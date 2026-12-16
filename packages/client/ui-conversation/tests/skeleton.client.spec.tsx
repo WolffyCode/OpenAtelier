@@ -156,6 +156,8 @@ function mount(
     headerOnly?: boolean
     /** Render the content as an embedded occurrence instead of the main one. */
     embedded?: boolean
+    /** The host's surface facts passed to the content. */
+    surface?: ConversationContentInputProps['surface']
   } = {},
 ) {
   const sessionId = 'sessionId' in options ? options.sessionId : SID
@@ -363,6 +365,8 @@ function mount(
   )) as ConversationContentProps['renderSlotChain']
   const SessionProvider: ConversationContentProps['SessionProvider'] = ({ children }) => children
   const moveDraft = vi.fn<WorkspaceSessionAdopter>()
+  const unregisterSurface = vi.fn<() => void>()
+  const registerSurface = vi.fn<ConversationContentProps['registerSurface']>(() => unregisterSurface)
   const renderFactorySlot = ((_name: string, input: ConversationContentInputProps, factoryOptions?: {
     slots?: Record<string, (props: never) => ReactNode>
   }) => {
@@ -391,6 +395,7 @@ function mount(
       renderSlotChain,
       renderFactorySlot,
       moveDraft,
+      registerSurface,
       t,
     }
     const useFactorySlot = ((name: string, fallback: (props: never) => ReactNode) => (
@@ -399,7 +404,10 @@ function mount(
     return (
       <FactoryViewsTestContext.Provider value={common}>
         <ConversationContent
-          {...({ ...common, ...runtimeProps, ...input, ...options.embedded === true && { variant: 'embedded' as const }, useFactorySlot })}
+          {...({
+            ...common, ...runtimeProps, ...input, ...options.embedded === true && { variant: 'embedded' as const },
+            ...options.surface !== undefined && { surface: options.surface }, useFactorySlot,
+          })}
         />
       </FactoryViewsTestContext.Provider>
     )
@@ -426,7 +434,8 @@ function mount(
   const props: ConversationSlotProps = { ...runtimeProps, renderSlot, renderFactorySlot }
   const view = render(<ConversationMainPanel {...props} />)
   return {
-    view, store, wiring, sink, retargetWorkspace, moveDraft, session, conversation, slotCalls, headerFactory, lineageOwners, seatOwners,
+    view, store, wiring, sink, retargetWorkspace, moveDraft, registerSurface, unregisterSurface,
+    session, conversation, slotCalls, headerFactory, lineageOwners, seatOwners,
     open,
     pickerOwner: () => pickerOwner,
     frameOwner: () => frameOwners.at(-1),
@@ -993,6 +1002,30 @@ describe('ConversationRoot resident composer', () => {
     }))
     expect(b.view.getByRole('alert').textContent).toContain('Message send failed (offline)')
     expect(b.view.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('registers the full page once as the main surface of its Session on the content root', () => {
+    const b = mount(sessionSnapshotOf())
+    const content = b.view.container.querySelector('[data-conversation-content]')
+    expect(b.registerSurface).toHaveBeenCalledOnce()
+    expect(b.registerSurface).toHaveBeenCalledWith({ sessionId: SID, element: content, kind: 'main' })
+    b.view.unmount()
+    expect(b.unregisterSurface).toHaveBeenCalledOnce()
+  })
+
+  it('registers an embedded occurrence with the host surface facts', () => {
+    const onScreen = createSnapshotStore(true)
+    const viewed = createSnapshotStore(false)
+    const b = mount(sessionSnapshotOf(), undefined, undefined, { embedded: true, surface: { instance: 'card-a', onScreen, viewed } })
+    const content = b.view.container.querySelector('[data-conversation-content]')
+    expect(b.registerSurface).toHaveBeenCalledExactlyOnceWith({
+      sessionId: SID, element: content, kind: 'embedded', instance: 'card-a', onScreen, viewed,
+    })
+  })
+
+  it('registers no surface before a Session is selected', () => {
+    const b = mount(sessionSnapshotOf(), undefined, undefined, { sessionId: undefined })
+    expect(b.registerSurface).not.toHaveBeenCalled()
   })
 
   it('marks the body with its occurrence variant for stylesheets scoped to the main Conversation', () => {

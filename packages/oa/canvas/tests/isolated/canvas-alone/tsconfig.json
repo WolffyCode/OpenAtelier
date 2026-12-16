@@ -1,0 +1,4 @@
+{ "extends": "../../../../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "src", "noEmit": true, "composite": false, "incremental": false },
+  "include": ["src"],
+  "references": [{ "path": "../../../../../../vendor/cordis" }, { "path": "../../../../../client/ui-slots" }, { "path": "../../../tsconfig.client.json" }] }

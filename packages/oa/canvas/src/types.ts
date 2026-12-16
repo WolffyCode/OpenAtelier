@@ -1,0 +1,141 @@
+/**
+ * Canvas record ids and records shared by the Host (storage) and browser programs; types only. Every record field later
+ * phases need is here from v1, so 1b and later do not bump the domain version and clear the owner's canvas.
+ * @module @openatelier/canvas/types
+ */
+import type { Branded } from '@deepseek-ai/dsh-brand'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import type { HostId } from '@openatelier/hosts/types'
+
+/** The id of one canvas. */
+export type CanvasId = Branded<'openatelier.canvasId'>
+/** The id of one card on a canvas. */
+export type CardId = Branded<'openatelier.cardId'>
+/** The id of one component (tab) in a card. */
+export type ComponentId = Branded<'openatelier.componentId'>
+
+/** A stored canvas. */
+export interface CanvasRecord {
+  readonly id: CanvasId
+  readonly name: string
+  readonly color: string
+  readonly order: number
+  readonly status: 'open' | 'deleting'
+  readonly deletingSince?: number
+}
+
+/** A rectangle on the screen: CSS pixels from the top-left corner of the canvas area. */
+export interface ScreenRect {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/**
+ * Where a card pinned to the screen stays, and how large it is drawn there. The card keeps the zoom it was pinned at,
+ * so pinning and unpinning at one zoom do not resize its header and content (owner 2026-12-16), and zooming the canvas
+ * later leaves it as it is; its layout size is the screen size divided by `scale`.
+ */
+export interface PinnedPlace extends ScreenRect {
+  /** The canvas zoom when the card was pinned. */
+  readonly scale: number
+}
+
+/** A stored card: world rectangle, stacking order, selected tab and lifecycle. */
+export interface CardRecord {
+  readonly id: CardId
+  readonly canvasId: CanvasId
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly z: number
+  readonly selected?: ComponentId
+  readonly status: 'pending' | 'open' | 'closed'
+  readonly closedAt?: number
+  /** Pinned to the screen: drawn here whatever the camera does; the world rectangle is not used meanwhile. */
+  readonly pinned?: PinnedPlace
+}
+
+/** A stored component, one tab of a card. Only the layout fields are checked here; the kind's own schema checks `state`. */
+export interface ComponentRecord {
+  readonly id: ComponentId
+  readonly cardId: CardId
+  readonly order: number
+  readonly kind: string
+  readonly hostId?: HostId
+  readonly state: JsonValue
+  readonly alias?: string
+  readonly release: 'none' | 'releasing' | 'released'
+  readonly releaseIdentity?: string
+}
+
+/** The table names of the domain. */
+export type CanvasTable = 'canvases' | 'cards' | 'components'
+
+/** Every record of the domain at one moment. */
+export interface CanvasSnapshot {
+  readonly canvases: readonly CanvasRecord[]
+  readonly cards: readonly CardRecord[]
+  readonly components: readonly ComponentRecord[]
+}
+
+/**
+ * The card fields a window changes on a card that already exists. Only what this window changed is sent, so two windows
+ * changing different fields of one card never overwrite each other; `null` removes an optional field. A patch can open a
+ * closed card again (`status: 'open'`); closing goes through `close-card`, which the Host settles.
+ */
+export interface CardPatchFields {
+  readonly x?: number
+  readonly y?: number
+  readonly w?: number
+  readonly h?: number
+  readonly z?: number
+  readonly selected?: ComponentId | null
+  readonly status?: CardRecord['status']
+  readonly closedAt?: number | null
+  readonly pinned?: PinnedPlace | null
+}
+
+/**
+ * One change of a window's write. A window never sends a whole record over one it already shows: it sends the fields
+ * it changed, a new state, or what the user meant (close this tab, close this card). The Host settles each against
+ * what is stored when the write's turn comes, so a window acting on an old view cannot undo another window's change.
+ * `keepsCard` of `close-tab` says the window still holds a placeholder tab in the card (memory only, 0310 §3.1), so the
+ * card stays open when its last stored tab closes. `release-card` takes back a card a window wrote for a placeholder
+ * whose tab did not land: the Host deletes it only while it is still pending with no tab, so a window that cannot tell
+ * whether its write landed (the reply was lost) never closes a card that did open. `move-tab` moves a tab into a card,
+ * before one of its tabs or, with `before: null`, after the last; a card it leaves empty goes (merging a card into
+ * another, spec 4-09, moves each of its tabs in one write).
+ */
+export type CanvasChange =
+  | { readonly type: 'card'; readonly value: CardRecord }
+  | { readonly type: 'card-patch'; readonly id: CardId; readonly fields: CardPatchFields }
+  | { readonly type: 'component'; readonly value: ComponentRecord }
+  | { readonly type: 'component-state'; readonly id: ComponentId; readonly state: JsonValue }
+  | { readonly type: 'close-tab'; readonly id: ComponentId; readonly keepsCard: boolean }
+  | { readonly type: 'close-card'; readonly id: CardId }
+  | { readonly type: 'release-card'; readonly id: CardId }
+  | { readonly type: 'move-tab'; readonly id: ComponentId; readonly cardId: CardId; readonly before: ComponentId | null }
+
+/** A change as storage takes it and the follow stream sends it back: a whole record put into its table, or a delete. */
+export type StoredChange =
+  | { readonly type: 'canvas'; readonly value: CanvasRecord }
+  | { readonly type: 'card'; readonly value: CardRecord }
+  | { readonly type: 'component'; readonly value: ComponentRecord }
+  | { readonly type: 'delete'; readonly table: CanvasTable; readonly id: string }
+
+/**
+ * A place in one Host run's commit order: `epoch` names the run, `seq` counts its commits. It is not stored; a window
+ * uses it to tell which of its own writes a baseline or a later commit already holds.
+ */
+export interface CanvasRevision {
+  readonly epoch: string
+  readonly seq: number
+}
+
+/** Frames of the follow stream: the whole snapshot first, then each committed change, each with its revision. */
+export type CanvasFollowFrame =
+  | { readonly type: 'baseline'; readonly value: CanvasSnapshot; readonly revision: CanvasRevision }
+  | { readonly type: 'commit'; readonly change: StoredChange; readonly revision: CanvasRevision }

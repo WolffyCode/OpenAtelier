@@ -1,0 +1,20 @@
+OpenAtelier
+
+This product includes icons developed by JetBrains s.r.o. and contributors
+as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community).
+Copyright 2000-2026 JetBrains s.r.o. and contributors.
+
+The expui icons general/add, general/chevronDown, general/close, general/locate,
+general/moreVertical, general/pin, general/search, github/comment and nodes/folder
+are adapted from OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing
+and theme colors, as are OpenIDEA's own general/archive, general/fullscreen,
+general/windowRestore and toolwindows/agents.
+The canvas also uses OpenIDEA design token values.
+Copyright 2026 OpenIDEA contributors.
+These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
+
+OpenAtelier is not affiliated with JetBrains s.r.o.
+IntelliJ and IntelliJ IDEA are trademarks of JetBrains s.r.o.
+
+Inter and JetBrains Mono are distributed under the SIL Open Font License 1.1.
+See shell/src/client/assets/fonts/Inter-OFL.txt and JetBrainsMono-OFL.txt.

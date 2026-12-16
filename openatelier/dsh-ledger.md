@@ -165,6 +165,198 @@
 | 0311-D4 | `scripts/gen-client-catalog.ts` | 在插槽引用列表中保留来源可确定的同名类型 |
 | 0311-D4 | `scripts/slot-walk.spec.ts` | 验证两包同名、转导出、同名函数、形参遮蔽、别名、索引外声明和可见来源冲突 |
 | 0311-D4 | `scripts/gen-client-catalog.spec.ts` | 核对聊天助手与用户操作插槽均引用 MessageId |
+| 0310-D1 | `packages/account/deepseek-chat-import/package.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/account/deepseek-chat-import/src/client/ImportSessions.tsx` | 默认工作区改读命令对象 |
+| 0310-D1 | `packages/account/deepseek-chat-import/src/client/mount.ts` | 注入 uiSession，给导入对话框命令对象 |
+| 0310-D1 | `packages/account/deepseek-chat-import/tests/import-sessions.client.spec.tsx` | 夹具改用会话界面登记 |
+| 0310-D1 | `packages/account/deepseek-chat-import/tests/mount.client.spec.ts` | 夹具提供 uiSession |
+| 0310-D1 | `packages/account/deepseek-chat-import/tsconfig.client.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx` | 输入框预设按 shown 判断 |
+| 0310-D1 | `packages/client/ui-agent-preset/src/client/AgentPresetSeat.tsx` | 新会话预设按 shown 判断 |
+| 0310-D1 | `packages/client/ui-agent-preset/src/client/index.ts` | 座位按 shown 判断；设置里的动作改读命令对象 |
+| 0310-D1 | `packages/client/ui-agent-preset/tests/apply.client.spec.ts` | 整页界面替身；inject 断言加 uiSession |
+| 0310-D1 | `packages/client/ui-agent-preset/tests/components.client.spec.tsx` | 夹具从 mainView 换成 shown |
+| 0310-D1 | `packages/client/ui-attachment/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-attachment/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-attachment/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-attachment/package.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 附件区接收元素交给拖放归属判断 |
+| 0310-D1 | `packages/client/ui-attachment/src/client/drop-events.ts` | 外部文件只进落点那一处；不归自己的照样挡住浏览器打开 |
+| 0310-D1 | `packages/client/ui-attachment/src/client/index.ts` | 注入 uiSession，给附件区 claimsDrop |
+| 0310-D1 | `packages/client/ui-attachment/tests/composer-attachments.client.spec.tsx` | 新增多个输入框的拖放归属测试 |
+| 0310-D1 | `packages/client/ui-attachment/tests/plugin.client.spec.ts` | inject 断言加 uiSession；核 claimsDrop 转到 surfaces |
+| 0310-D1 | `packages/client/ui-attachment/tsconfig.json` | 依赖 ui-session（会话界面登记） |
+| 0310-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-conversation/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-conversation/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-conversation/src/client/apply.ts` | 对话正文工厂和两个子插座脱离 main 登记 |
+| 0310-D1 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 工厂输入加 surface，注入加 registerSurface |
+| 0310-D1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 工厂根元素登记会话界面 |
+| 0310-D1 | `packages/client/ui-conversation/tests/apply-wiring.client.spec.tsx` | 新增没有 main 时正文工厂照样在 |
+| 0310-D1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 注入 registerSurface；新增整页和嵌入的登记测试 |
+| 0310-D1 | `packages/client/ui-open-in-app/src/client/index.ts` | ⌥⌘O 改读命令对象 |
+| 0310-D1 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 夹具改用会话界面；inject 断言加 uiSession |
+| 0310-D1 | `packages/client/ui-session-status/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session-status/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session-status/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session-status/src/client/acknowledge.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/index.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/model.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/read.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/src/client/status.ts` | 正在看改读 uiSession.surfaces.viewing |
+| 0310-D1 | `packages/client/ui-session-status/tests/access.client.spec.ts` | 正在看替身改成 viewing |
+| 0310-D1 | `packages/client/ui-session-status/tests/acknowledge.client.spec.ts` | 正在看替身改成 viewing；新增宿主报告隐藏时不确认已读、显示后才确认 |
+| 0310-D1 | `packages/client/ui-session-status/tests/status-view.client.spec.ts` | 未读改读 viewing；新增两处同时在看的测试 |
+| 0310-D1 | `packages/client/ui-session-status/tests/status.client.spec.ts` | 正在看替身改成 viewing |
+| 0310-D1 | `packages/client/ui-session-status/tests/viewing-from-main-view.client.ts` | 测试替身：单个整页时的正在看 |
+| 0310-D1 | `packages/client/ui-session/README.i18n.yaml` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session/README.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session/README.zh.md` | 说明会话界面登记带来的行为 |
+| 0310-D1 | `packages/client/ui-session/src/client/index.ts` | 提供 uiSession.surfaces，在 document 上跟焦点和按下 |
+| 0310-D1 | `packages/client/ui-session/src/client/surfaces.ts` | 会话界面登记：正在看、有界面、命令对象、焦点持有者、拖放归属 |
+| 0310-D1 | `packages/client/ui-session/tests/surfaces.client.spec.ts` | 会话界面登记的单测，含焦点持有者和拖放归属 |
+| 0310-D2 | `packages/client/ui-workspace/README.i18n.yaml` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
+| 0310-D2 | `packages/client/ui-workspace/README.md` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
+| 0310-D2 | `packages/client/ui-workspace/README.zh.md` | 说明会话界面登记带来的行为，说明两种导航模式和排除规则 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/locales.ts` | 删掉随全局页判断一起没用的 shortcut.closePanel 词条，补导航超时提示 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/navigation.ts` | startSession 的当前会话改读命令对象，宿主导航排队、超时和卸载清理，统一工作区解析、排除空白会话和用户分叉，显式返回导航承诺并保留原异常 |
+| 0310-D2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成，G2 三个公开方法的说明正文进了它 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 会话快捷键改读命令对象；删掉到不了的全局页判断，快捷键分叉由 requestFork 处理，整页不自动打开 |
+| 0310-D2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 整页命令对象替身，配置夹具并验证启动时直接接手，收窄测试匹配器类型或注明模拟方法仅供检查，断言不变 |
+| 0310-D1 | `packages/client/ui-workspace/tests/session-status.client.ts` | 整页命令对象替身 |
+| 0310-D2 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 命令对象替身；全局页时的原因断言改成 noSession；新增焦点在 B 只作用于 B，两处来源断言改验 requestFork(a, { openWhenUnhosted: false })，重试次数改验 requestFork 三次 |
+| 0310-D2 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 整页命令对象替身，配置夹具，验证导航生命周期、排队、分叉、排除、草稿，显式丢弃测试回调返回值，断言不变 |
+| 0310-D1 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 面板的当前会话改读命令对象 |
+| 0310-D1 | `packages/extensions/ui-cordis/src/client/index.ts` | 注入 uiSession，给面板命令对象 |
+| 0310-D1 | `packages/extensions/ui-cordis/src/client/slots.ts` | 面板注入加 commandTarget |
+| 0310-D1 | `packages/extensions/ui-cordis/tests/panel-placement.client.spec.tsx` | 夹具改用命令对象钩子 |
+| 0310-D1 | `packages/client/ui-primitives/src/client/use-value-source.ts` | useValueSource：把渲染时的值发布成身份不变的可观察来源（右栏可见性交给会话界面） |
+| 0310-D1 | `packages/client/ui-primitives/src/client/index.ts` | 导出 useValueSource |
+| 0310-D1 | `packages/client/ui-primitives/tests/use-value-source.client.spec.tsx` | useValueSource 的单测 |
+| 0310-D1 | `packages/client/ui-primitives/README.md` | 说明 useValueSource |
+| 0310-D1 | `packages/client/ui-primitives/README.zh.md` | 说明 useValueSource |
+| 0310-D1 | `packages/client/ui-primitives/README.i18n.yaml` | 说明 useValueSource 的翻译记录 |
+| 0310-D1 | `packages/client/ui-subagent/src/client/sidebar-chat/index.tsx` | 右栏子 agent 对话把页签可见性交给会话界面（surface.onScreen） |
+| 0310-D1 | `packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx` | 新增右栏收起后不算正在看、不当命令对象、展开后恢复的串联回归，收窄测试匹配器类型或注明模拟方法仅供检查，断言不变 |
+| 0310-D1 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 右栏侧边对话把页签可见性交给会话界面 |
+| 0310-D1 | `packages/experimental/client-ui-sidechat/tests/views.client.spec.tsx` | 核页签可见性交给会话界面 |
+| 0310-D1 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewChat.tsx` | 评审对话把宿主可见性交给会话界面 |
+| 0310-D1 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetailPane.tsx` | 把宿主可见性传给评审对话 |
+| 0310-D1 | `packages/experimental/client-ui-forge/src/client/slots.ts` | forge.review.conversation 加 onScreen |
+| 0310-D1 | `packages/experimental/client-ui-forge/tests/review-chat.client.spec.tsx` | 核宿主可见性交给会话界面 |
+| 0310-D5 | `docs/subsystems/client-modules.md` | 开机图声明必需条目字段 |
+| 0310-D5 | `docs/subsystems/client-modules.zh.md` | 开机图声明必需条目字段 |
+| 0310-D5 | `packages/client/modules/README.i18n.yaml` | 同步开机图的必需条目字段和缺项报告的双语记录 |
+| 0310-D5 | `packages/client/modules/README.md` | 开机图的必需条目字段和缺项报告 |
+| 0310-D5 | `packages/client/modules/README.zh.md` | 开机图的必需条目字段和缺项报告 |
+| 0310-D5 | `packages/client/modules/package.json` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/src/client/manifest.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/src/index.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/modules/tests/node-half.client.spec.ts` | 验证部署清单、缺项和激活失败 |
+| 0310-D5 | `packages/client/web/README.i18n.yaml` | 同步部署清单和默认激活检查的双语记录 |
+| 0310-D5 | `packages/client/web/README.md` | 部署清单和默认激活检查 |
+| 0310-D5 | `packages/client/web/README.zh.md` | 部署清单和默认激活检查 |
+| 0310-D5 | `packages/client/web/src/boot-client.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/client/web/tests/boot-client.client.spec.ts` | 验证部署清单、缺项和激活失败 |
+| 0310-D5 | `packages/test-support/client-runtime/src/assembly/test-client.ts` | 测试运行时使用同一份激活清单 |
+| 0310-D2 | `packages/client/ui-workspace/tests/navigation-config.client.ts` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-chat/src/client/apply.ts` | 从这里分叉交 requestFork，保留截止序号和统计，由服务按模式打开一次 |
+| 0310-D2 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 夹具实现 requestFork，按 openWhenUnhosted 打开 |
+| 0310-D2 | `packages/client/ui-workspace/src/client/index.ts` | 传递导航配置，菜单经 requestFork 且不自动打开整页 |
+| 0310-D2 | `packages/client/ui-workspace/src/index.ts` | 工作区导航配置 |
+| 0310-D2 | `packages/client/ui-workspace/src/types.ts` | 宿主导航开关和超时的共享类型 |
+| 0310-D2 | `packages/client/ui-workspace/tests/access-assembly.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-workspace/tests/config.host.spec.ts` | 验证宿主导航默认值和超时限制 |
+| 0310-D2 | `packages/client/ui-workspace/tests/host-home-staleness.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D2 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 使用带宿主模式和超时的工作区配置夹具 |
+| 0310-D4 | `packages/client/ui-sidebar-right/README.i18n.yaml` | 同步页面命令的中英文说明 |
+| 0310-D4 | `packages/client/ui-sidebar-right/README.md` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/README.zh.md` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/package.json` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/client/index.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/client/service.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/client/shortcuts.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/index.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/src/types.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tests/apply.client.spec.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D4 | `packages/client/ui-sidebar-right/tsconfig.json` | 页面命令优先交给宿主并保护桌面窗口 |
+| 0310-D3 | `packages/client/ui-chat/src/client/apply.ts` | 文件链接、网址和压缩摘要锁定发起会话并跟随打开能力 |
+| 0310-D3 | `packages/client/ui-chat/src/client/chat/compaction-preview.ts` | 文件链接、网址和压缩摘要锁定发起会话并跟随打开能力 |
+| 0310-D3 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 验证文件链接、网址和压缩摘要锁定发起会话并跟随打开能力 |
+| 0310-D3 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 右栏测试夹具按服务提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-chat/tests/fence-slot.client.spec.tsx` | 右栏测试夹具按服务提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-chat/tests/quota-notice.client.spec.tsx` | 右栏测试夹具按服务提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-deliverables/src/client/index.ts` | 改动卡打开文件时携带来源会话 |
+| 0310-D3 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 验证改动卡打开文件时携带来源会话 |
+| 0310-D3 | `packages/client/ui-open-in-app/src/client/context-menus.tsx` | 网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/src/client/index.ts` | 网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 验证网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/tests/context-menus.client.spec.ts` | 文件操作菜单夹具提供浏览器可用性 |
+| 0310-D3 | `packages/client/ui-open-in-app/tests/context-menu-actions.client.spec.ts` | 验证网址菜单跟随接手者的浏览器可用性 |
+| 0310-D3 | `packages/client/ui-plan/package.json` | 计划点击的无头浏览器测试依赖 |
+| 0310-D3 | `packages/client/ui-plan/src/client/PlanCard.tsx` | 区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-plan/src/client/index.ts` | 区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 验证区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-plan/tests/plan-open.e2e.ts` | 无头浏览器验证计划自动预览与切换会话后点击的触发方式和来源 |
+| 0310-D3 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 验证区分计划自动预览与手动打开并携带来源会话 |
+| 0310-D3 | `packages/client/ui-reference/src/client/index.ts` | 文件引用携带来源会话 |
+| 0310-D3 | `packages/client/ui-reference/tests/browser-plugin.client.spec.ts` | 验证文件引用携带来源会话 |
+| 0310-D3 | `packages/client/ui-sidebar-right/README.i18n.yaml` | 说明右栏接手者的登记、撤销和来源规则 |
+| 0310-D3 | `packages/client/ui-sidebar-right/README.md` | 说明右栏接手者的登记、撤销和来源规则 |
+| 0310-D3 | `packages/client/ui-sidebar-right/README.zh.md` | 说明右栏接手者的登记、撤销和来源规则 |
+| 0310-D3 | `packages/client/ui-sidebar-right/src/client/index.ts` | 右栏打开接手者、五个入口和可用性订阅 |
+| 0310-D3 | `packages/client/ui-sidebar-right/src/client/service.ts` | 右栏打开接手者、五个入口和可用性订阅 |
+| 0310-D3 | `packages/client/ui-sidebar-right/tests/open-handler.client.spec.ts` | 验证右栏打开接手者、五个入口和可用性订阅，显式丢弃测试回调返回值，断言不变 |
+| 0310-D3 | `packages/client/ui-skill/src/client/index.ts` | 技能文档携带来源会话 |
+| 0310-D3 | `packages/client/ui-skill/tests/browser-plugin.client.spec.ts` | 验证技能文档携带来源会话 |
+| 0310-D3 | `packages/client/ui-subagent/src/client/index.ts` | 子会话侧开以父会话为发起者 |
+| 0310-D3 | `packages/client/ui-subagent/tests/browser-plugin.client.spec.ts` | 验证子会话侧开以父会话为发起者 |
+| 0313-D1 | `apps/desktop/src/welcome-backend.ts` | 桌面窗口开机外观按部署方给的可选外观收窄 |
+| 0313-D1 | `apps/desktop/tests/welcome-host.spec.ts` | 验证桌面窗口开机外观按可选外观收窄 |
+| 0313-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成，主题快照的可选外观字段和 setTheme 拒绝不给的外观的说明进了它 |
+| 0313-D1 | `packages/client/ui-layout/tests/theme-presenter.client.spec.ts` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-settings-account/tests/account.client.spec.tsx` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-settings-account/tests/onboarding.client.spec.tsx` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-sidebar-terminal/tests/terminal-body.client.spec.tsx` | 主题快照夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-theme/README.i18n.yaml` | 说明部署方可选外观 |
+| 0313-D1 | `packages/client/ui-theme/README.md` | 说明部署方可选外观 |
+| 0313-D1 | `packages/client/ui-theme/README.zh.md` | 说明部署方可选外观 |
+| 0313-D1 | `packages/client/ui-theme/src/client/AppearanceRow.module.css` | 部署方不给的外观方块灰掉 |
+| 0313-D1 | `packages/client/ui-theme/src/client/AppearanceRow.tsx` | 部署方不给的外观方块灰掉 |
+| 0313-D1 | `packages/client/ui-theme/src/client/index.ts` | 主题运行时按可选外观收窄偏好、拒绝不给的外观，快照带可选外观 |
+| 0313-D1 | `packages/client/ui-theme/src/client/settings-store.ts` | 外观行镜像可选外观 |
+| 0313-D1 | `packages/client/ui-theme/src/index.ts` | 部署方配置可选外观，开机注入按它收窄 |
+| 0313-D1 | `packages/client/ui-theme/src/theme-settings.ts` | 可选外观字段、校验和收窄规则 |
+| 0313-D1 | `packages/client/ui-theme/tests/appearance-row.client.spec.tsx` | 验证不给的外观方块灰掉 |
+| 0313-D1 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 设置夹具补可选外观字段 |
+| 0313-D1 | `packages/client/ui-theme/tests/config.host.spec.ts` | 验证可选外观默认值、空列表拒绝和开机注入收窄 |
+| 0313-D1 | `packages/client/ui-theme/tests/settings-store.client.spec.ts` | 验证外观行镜像可选外观 |
+| 0313-D1 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好收窄和拒绝不给的外观 |
+| 0313-D1 | `packages/test-support/client-runtime/src/theme.ts` | 主题快照夹具补可选外观字段 |
+| 0313-D2 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 按桌面三层打包层加一份整行主题 config 的用户层，验证改字号、重启后仍只给深色，部署方改可选外观仍生效 |
+| 0313-D2 | `apps/desktop/src/welcome-backend.ts` | 桌面窗口开机外观只按设置描述的 base 收窄 |
+| 0313-D2 | `apps/desktop/tests/welcome-host.spec.ts` | 验证窗口开机外观只认 base 的可选外观 |
+| 0313-D2 | `packages/client/ui-theme/README.i18n.yaml` | 说明可选外观只从用户层以下读 |
+| 0313-D2 | `packages/client/ui-theme/README.md` | 说明可选外观只从用户层以下读 |
+| 0313-D2 | `packages/client/ui-theme/README.zh.md` | 说明可选外观只从用户层以下读 |
+| 0313-D2 | `packages/client/ui-theme/src/client/index.ts` | 主题运行时从设置快照的 base 读可选外观 |
+| 0313-D2 | `packages/client/ui-theme/src/index.ts` | 开机注入从设置描述的 base 读可选外观 |
+| 0313-D2 | `packages/client/ui-theme/src/theme-settings.ts` | offeredPreferences：从用户层以下的合成值取可选外观 |
+| 0313-D2 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 验证外观行按 base 灰掉、用户层的值不算 |
+| 0313-D2 | `packages/client/ui-theme/tests/config.host.spec.ts` | 验证开机注入按 base 收窄、用户层的值不算 |
+| 0313-D2 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好按 base 收窄、拒绝不给的外观 |
+| 0313-D12 | `packages/client/ui-theme/src/client/index.ts` | 拿掉桌面字号固定键 ⌘= ⌘−（给画布缩放），字号只在设置里调 |
+| 0313-D12 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 字号快捷键用例换成「不登记任何快捷键」 |
+| 0313-D12 | `packages/client/ui-theme/package.json` | 不再注入快捷键服务 |
+| 0313-D12 | `packages/client/ui-theme/tsconfig.client.json` | 源码不再引用快捷键包 |
+| 0313-D12 | `packages/client/ui-theme/README.md` | 说明不再登记字号快捷键 |
+| 0313-D12 | `packages/client/ui-theme/README.zh.md` | 说明不再登记字号快捷键 |
+| 0313-D12 | `packages/client/ui-theme/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D12 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键参考里删掉已不存在的两个字号命令的排序 |
+| 0313-D12 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 参考排序用例去掉两个字号命令 |
 
 ## 定制
 
@@ -308,9 +500,6 @@
 | 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
-| 0310-D7 | `tsconfig.base.json` | 我们的新包按导出子路径加编译路径 |
-| 0310-D7 | `tsconfig.host.json` | 两面共用的 agent-contracts 进根 Host 项目 |
-| 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 包说明的模型体验 |
 | 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
 | 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
@@ -318,6 +507,33 @@
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
 | 0311-D3 | `scripts/gen-cordis-catalog.ts` | 为目录的七个私有服务登记文档归属，公开服务目录保持原边界 |
 | 0311-D3 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐项检查七个私有服务的说明和漏登报错 |
+| 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
+| 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
+| 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
+| 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
+| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布、对话组件和主机是浏览器服务，逐键登记客户端 README 归属 |
+| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐键核对文档路径及服务名，撤销登记应报分区错误 |
+| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 记录本机身份服务的页面和设置面板的浏览器文档归属 |
+| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉本机身份映射或设置面板归属会报错 |
+| 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记本机身份服务的提供方和消费方 |
+| 0310-D7 | `docs/capability-seams.md` | 生成本机身份服务关系图 |
+| 0310-D7 | `docs/capability-seams.zh.md` | 在中文关系图中说明本机身份服务的提供方和消费方 |
+| 0310-D7 | `docs/capability-seams.i18n.yaml` | 同步本机身份服务关系图的双语记录 |
+| 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布存储服务归存储页，它的记录类型和提交版本由画布说明承担文档 |
+| 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
+| 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
+| 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |
+| 0310-D7 | `docs/capability-seams.zh.md` | 在中文关系图中说明画布存储服务的提供方和消费方 |
+| 0310-D7 | `docs/capability-seams.i18n.yaml` | 同步画布存储服务关系图的双语记录 |
+| 0310-D7 | `docs/subsystems/web-server.md` | 生成本机身份服务的说明 |
+| 0310-D7 | `docs/subsystems/web-server.zh.md` | 生成本机身份服务的中文页目录 |
+| 0310-D7 | `docs/subsystems/storage.md` | 生成画布存储服务的说明，写入按 Host 当时的记录结算、回执带提交版本 |
+| 0310-D7 | `docs/subsystems/storage.zh.md` | 生成画布存储服务的中文页目录，写入按 Host 当时的记录结算、回执带提交版本 |
+| 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
+| 0310-D7 | `apps/desktop-host/package.json` | 桌面宿主依赖七个画布插件 |
+| 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
+| 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
+| 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 
 ## 删除
 
@@ -355,9 +571,6 @@
 | 0307-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有品牌插件清单 |
 | 0307-D6 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 桌面组合检查和身份选项的 Host 服务目录 |
 | 0307-D6 | `pnpm-lock.yaml` | 桌面组合和启动身份检查 |
-| 0310-P1 | `pnpm-lock.yaml` | agent 协议标识私有包 |
-| 0310-P1 | `docs/config-catalog.md` | agent 协议标识私有包的源入口 |
-| 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识私有包的源入口 |
 | 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
 | 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
 | 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
@@ -375,6 +588,64 @@
 | 0311-P4 | `docs/config-catalog.zh.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
 | 0311-P4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | Paseo 的 Claude 提供方列入可加载插件 |
 | 0311-D1 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 活动登记的销毁确认参数和恢复状态 |
+| 0310-P1 | `pnpm-lock.yaml` | agent 协议标识和画布七个私有包 |
+| 0310-D1 | `pnpm-lock.yaml` | 三个包依赖 ui-session |
+| 0310-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 右栏三处对话插槽加 onScreen |
+| 0310-P1 | `docs/config-catalog.md` | agent 协议标识和画布七个私有包的源入口 |
+| 0310-P1 | `docs/config-catalog.zh.md` | agent 协议标识和画布七个私有包的源入口 |
+| 0310-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 画布七个私有包清单 |
+| 0310-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 画布、外框、对话组件契约声明的插槽 |
+| 0310-D5 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 标明浏览器模块包支持配置 |
+| 0310-D5 | `docs/config-catalog.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `docs/config-catalog.zh.md` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 浏览器必需条目配置和启动审计 |
+| 0310-D5 | `pnpm-lock.yaml` | 浏览器必需条目配置和启动审计 |
+| 0310-D2 | `docs/config-catalog.md` | 工作区的宿主导航、等待时限和最近视图配置 |
+| 0310-D2 | `docs/config-catalog.zh.md` | 工作区的宿主导航、等待时限和最近视图配置 |
+| 0310-P6 | `docs/config-catalog.md` | 正文认领等待时限 |
+| 0310-P6 | `docs/config-catalog.zh.md` | 正文认领等待时限 |
+| 0310-P6 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 对话组件与工作区导航的配置标识 |
+| 0310-P6 | `pnpm-lock.yaml` | 对话组件依赖和最近会话的文本搜索索引 |
+| 0310-P7 | `pnpm-lock.yaml` | 嵌入正文依赖 |
+| 0310-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 对话卡嵌入正文的会话级插座 |
+| 0310-D4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 标明右栏支持宿主页面命令配置 |
+| 0310-D4 | `docs/config-catalog.md` | 页面命令宿主配置 |
+| 0310-D4 | `docs/config-catalog.zh.md` | 页面命令宿主配置 |
+| 0310-D4 | `pnpm-lock.yaml` | 页面命令宿主配置依赖 |
+| 0310-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 标明外框提供的舞台和浮岛插槽 |
+| 0310-P2 | `pnpm-lock.yaml` | 外框的布局、主题、会话和浏览器测试依赖 |
+| 0310-P4 | `pnpm-lock.yaml` | 主机身份文件和远程服务依赖 |
+| 0310-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记设置外壳的浮层 |
+| 0310-P5 | `pnpm-lock.yaml` | 设置外壳的插槽、权限、命令和会话依赖 |
+| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成本机身份服务的模型目录 |
+| 0310-D3 | `pnpm-lock.yaml` | 计划点击的无头浏览器测试依赖 |
+| 0310-P8 | `pnpm-lock.yaml` | 地址桥接入右栏、上下文菜单和语言服务 |
+| 0310-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成画布存储服务的模型目录，写入协议带关页签、关卡、收回占位卡和新状态，回执带提交版本 |
+| 0310-P3 | `pnpm-lock.yaml` | 画布的存储领域、远程服务、右栏页面命令和测试依赖 |
+| 0310-P3 | `docs/config-catalog.md` | 画布注入存储领域 |
+| 0310-P3 | `docs/config-catalog.zh.md` | 画布注入存储领域 |
+| 0310-D7 | `pnpm-lock.yaml` | desktop-host 增加七个画布插件依赖 |
+| 0310-P9 | `pnpm-lock.yaml` | 品牌插件移除旧侧栏开发依赖 |
+| 0310-P9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 移除品牌插件在旧侧栏的标记和标题登记 |
+| 0313-D1 | `docs/config-catalog.md` | ui-theme 的 allowedPreferences 配置 |
+| 0313-D1 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 配置 |
+| 0313-D2 | `docs/config-catalog.md` | ui-theme 的 allowedPreferences 说明改成只从用户层以下读 |
+| 0313-D2 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 说明改成只从用户层以下读 |
+| 0313-D3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约加了 attention（对话组件报在跑），画布插槽的出处行号跟着移 |
+| 0313-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录加了 pinned 和 ScreenRect |
+| 0313-D5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布写入的 CanvasChange 加了 move-tab（并成页签） |
+| 0313-D6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约删了 attention（Esc 不再还原放大的卡） |
+| 0313-D7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡片记录的 pinned 换成 PinnedPlace（多了固定时的缩放比 scale） |
+| 0313-P10 | `pnpm-lock.yaml` | 对话插件加会话状态和快捷键两个开发依赖（浮岛的未读数和键位） |
+| 0313-D10 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳加了浮岛的画布段插槽 `oa.shell.island.canvas`，浮岛项顺序改了说明，对话插件的浮岛项改到 island.tsx |
+| 0313-P11 | `pnpm-lock.yaml` | 对话插件加 ui-layout、api-remotes、util-workspace-path 三个开发依赖（会话面板挂在外壳浮层、按主机家目录缩写工作区路径） |
+| 0313-D11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了浮岛元素属性 ISLAND_ATTRIBUTE，浮岛插槽的出处行号跟着移；对话插件的浮岛项和会话面板换了文件 |
+
+## 迁走
+
+| 来源路径 | 迁法 | 去向 | 基线 | 拷了哪些文件 | 变更号 |
+|---|---|---|---|---|---|
+| `packages/client/ui-layout/src/client/theme-presenter.ts` | 重写接手 | `@openatelier/shell` | `05d72686` | `packages/client/ui-layout/src/client/theme-presenter.ts` | 0310-D6 |
 
 ## 暂缓（没改）
 

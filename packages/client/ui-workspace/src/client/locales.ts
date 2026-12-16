@@ -7,6 +7,7 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'defaultWorkspace.failed': '无法创建默认工作区，请通过“选择工作区”选择文件夹',
+  'navigation.ownerMissing': '未能连接会话导航，请重试。',
   'draft.workspaceRequired': '请先选择工作区',
   'draft.initializationFailed': '暂时无法填入草稿，请稍后重试',
   'group.ungrouped': '未分组',
@@ -14,7 +15,6 @@ export const zh = {
   'session.untitled': '未命名',
   'shortcut.noSession': '请先选择一个会话',
   'shortcut.closeDialog': '请先关闭打开的对话框',
-  'shortcut.closePanel': '请先关闭打开的面板，返回会话',
   'shortcut.archivedReading': '已归档的会话没有未读提醒',
   'shortcut.toggleRead': '切换已读/未读',
   'shortcut.readingUnavailable': '当前无法修改阅读状态，请刷新页面以重新连接',
@@ -151,6 +151,7 @@ export type WorkspaceKey = keyof typeof zh
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'defaultWorkspace.failed': 'Unable to create default workspace. Use Choose workspace to select a folder.',
+  'navigation.ownerMissing': 'Session navigation is unavailable. Try again.',
   'draft.workspaceRequired': 'Choose a workspace first.',
   'draft.initializationFailed': 'Could not fill the draft. Please try again shortly.',
   'group.ungrouped': 'Ungrouped',
@@ -158,7 +159,6 @@ export const en = {
   'session.untitled': 'Untitled',
   'shortcut.noSession': 'Select a session first',
   'shortcut.closeDialog': 'Close the open dialog first',
-  'shortcut.closePanel': 'Close the open panel to return to the session',
   'shortcut.archivedReading': 'Archived sessions have no unread reminders',
   'shortcut.toggleRead': 'Toggle read/unread',
   'shortcut.readingUnavailable': 'Reading state is unavailable. Reload the page to reconnect.',
@@ -292,6 +292,7 @@ export const en = {
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   'defaultWorkspace.failed': 'デフォルトのワークスペースを作成できません。ワークスペースを選択してフォルダーを選んでください。',
+  'navigation.ownerMissing': 'セッションを開けません。再試行してください。',
   'draft.workspaceRequired': '先にワークスペースを選択してください。',
   'draft.initializationFailed': '下書きを埋め込めませんでした。しばらくしてからもう一度お試しください。',
   'group.ungrouped': 'グループなし',
@@ -299,7 +300,6 @@ export const ja = {
   'session.untitled': '無題',
   'shortcut.noSession': '先にセッションを選択してください',
   'shortcut.closeDialog': '先に開いているダイアログを閉じてください',
-  'shortcut.closePanel': '開いているパネルを閉じてセッションに戻ってください',
   'shortcut.archivedReading': 'アーカイブ済みのセッションには未読の通知がありません',
   'shortcut.toggleRead': '既読・未読を切り替え',
   'shortcut.readingUnavailable': '現在、既読状態を変更できません。ページを再読み込みして接続し直してください。',
@@ -433,6 +433,7 @@ export const ja = {
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   'defaultWorkspace.failed': 'No se puede crear el espacio de trabajo predeterminado. Utilice Elegir espacio de trabajo para seleccionar una carpeta.',
+  'navigation.ownerMissing': 'No se puede abrir la sesión. Inténtelo de nuevo.',
   'draft.workspaceRequired': 'Elija un espacio de trabajo primero.',
   'draft.initializationFailed': 'No se pudo completar el borrador. Inténtelo de nuevo en breve.',
   'group.ungrouped': 'Desagrupados',
@@ -440,7 +441,6 @@ export const es = {
   'session.untitled': 'Sin título',
   'shortcut.noSession': 'Seleccione una sesión primero',
   'shortcut.closeDialog': 'Cierre primero el cuadro de diálogo abierto',
-  'shortcut.closePanel': 'Cierre el panel abierto para volver a la sesión',
   'shortcut.archivedReading': 'Las sesiones archivadas no tienen avisos de no leído',
   'shortcut.toggleRead': 'Alternar leído/no leído',
   'shortcut.readingUnavailable': 'El estado de lectura no está disponible. Recarga la página para volver a conectarte.',
@@ -574,6 +574,7 @@ export const es = {
 /** French dictionary, checked against the English keys. */
 export const fr = {
   'defaultWorkspace.failed': 'Impossible de créer un espace de travail par défaut. Utilisez Choisir un espace de travail pour sélectionner un dossier.',
+  'navigation.ownerMissing': 'Navigation indisponible. Réessayez.',
   'draft.workspaceRequired': "Choisissez d'abord un espace de travail.",
   'draft.initializationFailed': 'Impossible de remplir le projet. Veuillez réessayer sous peu.',
   'group.ungrouped': 'Non groupé',
@@ -581,7 +582,6 @@ export const fr = {
   'session.untitled': 'Sans titre',
   'shortcut.noSession': "Sélectionnez d'abord une session",
   'shortcut.closeDialog': "Fermez d'abord la boîte de dialogue ouverte",
-  'shortcut.closePanel': 'Fermez le panneau ouvert pour revenir à la session',
   'shortcut.archivedReading': "Les sessions archivées n'ont pas de rappel non lu",
   'shortcut.toggleRead': 'Basculer lu/non lu',
   'shortcut.readingUnavailable': 'Le statut de lecture est indisponible. Rechargez la page pour vous reconnecter.',
@@ -715,6 +715,7 @@ export const fr = {
 /** German dictionary, checked against the English keys. */
 export const de = {
   'defaultWorkspace.failed': 'Der Standardarbeitsbereich kann nicht erstellt werden. Verwenden Sie „Arbeitsbereich auswählen“, um einen Ordner auszuwählen.',
+  'navigation.ownerMissing': 'Sitzungsnavigation nicht verfügbar. Versuchen Sie es erneut.',
   'draft.workspaceRequired': 'Wählen Sie zunächst einen Arbeitsbereich.',
   'draft.initializationFailed': 'Der Entwurf konnte nicht ausgefüllt werden. Bitte versuchen Sie es in Kürze noch einmal.',
   'group.ungrouped': 'Nicht gruppiert',
@@ -722,7 +723,6 @@ export const de = {
   'session.untitled': 'Ohne Titel',
   'shortcut.noSession': 'Wählen Sie zunächst eine Sitzung aus',
   'shortcut.closeDialog': 'Schließen Sie zuerst den geöffneten Dialog',
-  'shortcut.closePanel': 'Schließen Sie das geöffnete Panel, um zur Sitzung zurückzukehren',
   'shortcut.archivedReading': 'Archivierte Sitzungen haben keine Ungelesen-Hinweise',
   'shortcut.toggleRead': 'Gelesen/ungelesen umschalten',
   'shortcut.readingUnavailable': 'Der Lesestatus ist nicht verfügbar. Lade die Seite neu, um die Verbindung wiederherzustellen.',
@@ -856,6 +856,7 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'defaultWorkspace.failed': 'Невозможно создать рабочую область по умолчанию. Используйте «Выбрать рабочее пространство», чтобы выбрать папку.',
+  'navigation.ownerMissing': 'Навигация по сеансам недоступна. Повторите попытку.',
   'draft.workspaceRequired': 'Сначала выберите рабочее место.',
   'draft.initializationFailed': 'Не удалось заполнить черновик. Пожалуйста, повторите попытку в ближайшее время.',
   'group.ungrouped': 'Разгруппировано',
@@ -863,7 +864,6 @@ export const ru = {
   'session.untitled': 'Без названия',
   'shortcut.noSession': 'Сначала выберите сеанс',
   'shortcut.closeDialog': 'Сначала закройте открытое диалоговое окно',
-  'shortcut.closePanel': 'Закройте открытую панель, чтобы вернуться к сеансу',
   'shortcut.archivedReading': 'У архивных сеансов нет напоминаний о непрочитанном',
   'shortcut.toggleRead': 'Переключить прочитано/не прочитано',
   'shortcut.readingUnavailable': 'Статус прочтения недоступен. Перезагрузите страницу для повторного подключения.',
@@ -997,6 +997,7 @@ export const ru = {
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   'defaultWorkspace.failed': 'Não foi possível criar o espaço de trabalho padrão. Use Escolher espaço de trabalho para selecionar uma pasta.',
+  'navigation.ownerMissing': 'Navegação de sessões indisponível. Tente novamente.',
   'draft.workspaceRequired': 'Escolha um espaço de trabalho primeiro.',
   'draft.initializationFailed': 'Não foi possível preencher o rascunho. Por favor, tente novamente em breve.',
   'group.ungrouped': 'Desagrupado',
@@ -1004,7 +1005,6 @@ export const pt = {
   'session.untitled': 'Sem título',
   'shortcut.noSession': 'Selecione uma sessão primeiro',
   'shortcut.closeDialog': 'Feche primeiro a caixa de diálogo aberta',
-  'shortcut.closePanel': 'Feche o painel aberto para voltar à sessão',
   'shortcut.archivedReading': 'Sessões arquivadas não têm avisos de não lido',
   'shortcut.toggleRead': 'Alternar lido/não lido',
   'shortcut.readingUnavailable': 'O estado de leitura está indisponível. Recarregue a página para voltar a conectar.',

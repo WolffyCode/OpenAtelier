@@ -1,0 +1,49 @@
+/**
+ * The test-only kind `openatelier.test-note` (0310 §1.3, §2.6): it has `create.initial`, accepts the conversation
+ * scene, and lets the canvas be tested without knowing the chat component. Registered only in tests.
+ * @module
+ */
+import { z } from 'zod'
+import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
+
+/** The persisted state of a test note: what it shows. */
+export interface TestNoteState {
+  readonly note: string
+}
+
+declare module '@openatelier/canvas/client/contract' {
+  interface CanvasComponentStateMap {
+    'openatelier.test-note': TestNoteState
+  }
+}
+
+/** The kind name. */
+export const TEST_NOTE_KIND = 'openatelier.test-note'
+/** A session id the note declines, so a test can reach the `unsupported` outcome. */
+export const DECLINED_SESSION = 'declined'
+
+/**
+ * Build the test-note type; fields can be overridden per test.
+ * @param overrides - fields that differ from the default type.
+ * @returns the type to register.
+ */
+export function testNoteType(overrides: Partial<CanvasComponentType<'openatelier.test-note'>> = {}): CanvasComponentType<'openatelier.test-note'> {
+  return {
+    implementation: '@openatelier/canvas-tests#note',
+    kind: TEST_NOTE_KIND,
+    label: () => 'Note',
+    icon: 'note',
+    color: 'tools',
+    defaultSize: { w: 300, h: 200 },
+    minSize: { w: 120, h: 80 },
+    host: 'per-host',
+    multiple: true,
+    state: z.object({ note: z.string() }).strict(),
+    identity: state => state.note,
+    create: { order: 20, initial: () => ({ note: 'initial' }) },
+    accepts: {
+      'openatelier.core/conversation': target => target.target.session === DECLINED_SESSION ? undefined : { note: target.target.session },
+    },
+    ...overrides,
+  }
+}

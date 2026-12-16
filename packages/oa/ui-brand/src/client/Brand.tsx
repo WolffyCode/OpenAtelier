@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** Neutral placeholder shared by the collapsed sidebar and blank conversation.
+/** Neutral placeholder for the blank conversation.
  * @param props - Size supplied by the slot owner.
  * @returns An initial in the surrounding text color.
  */
@@ -16,11 +16,4 @@ export function BrandMark({ size }: { size: number }) {
  */
 export function HeroFrame({ children }: { children: ReactNode }) {
   return <>{children}</>
-}
-
-/** Sidebar title shared by all channels.
- * @returns The product title from the client build.
- */
-export function BrandName() {
-  return <span data-oa-name="">{process.env.DSH_CLIENT_PRODUCT_NAME}</span>
 }

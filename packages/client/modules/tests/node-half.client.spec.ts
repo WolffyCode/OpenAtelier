@@ -165,6 +165,9 @@ function constructWithRoute(
     entryBaseUrl?: string
     internal?: NonNullable<Context['loader']['internal']>
     onEntries?: () => void
+    ready?: Promise<void>
+    required?: string[]
+    disabled?: string[]
     /** Extra Loader entry options per package name, read at every enumeration. */
     entryOptions?: Record<string, Record<string, unknown>>
   } = {},
@@ -175,6 +178,7 @@ function constructWithRoute(
   ctx.baseUrl = options.contextBaseUrl ?? pathToFileURL(root!).href + '/'
   ctx.provide('loader', {
     internal: options.internal,
+    await: () => options.ready ?? Promise.resolve(),
     *entries() {
       options.onEntries?.()
       for (const packageName of packageNames) {
@@ -182,7 +186,7 @@ function constructWithRoute(
           options: { id: packageName, ...options.entryOptions?.[packageName], name: packageName },
           // The Loader addresses an entry's plugin instance as `entry.fiber.ctx.fiber`.
           fiber: { ctx: { fiber: {} } },
-          disabled: false,
+          disabled: options.disabled?.includes(packageName) ?? false,
           parent: { tree: { ctx: { baseUrl: options.entryBaseUrl ?? ctx.baseUrl } } },
         }
       }
@@ -198,7 +202,8 @@ function constructWithRoute(
     tapIndex: () => () => {},
   }
   ctx.provide('webServer', webServer as WebServer)
-  const service = new ClientModuleRegistry(ctx)
+  const config = ClientModuleRegistry.Config(options.required === undefined ? {} : { requiredClientEntries: options.required })
+  const service = new ClientModuleRegistry(ctx, config)
   owned.ready = route.promise
   return { context: ctx, service, route: route.promise }
 }
@@ -1295,6 +1300,74 @@ function emitLoaderEntryChange(context: Context, name: string): void {
     parent: { fiber: {} },
   } as never)
 }
+
+describe('deployment requirements', () => {
+  const shell = '@fixture/shell'
+  const sibling = '@fixture/sibling'
+
+  it.each([
+    { name: 'misspelled package', required: '@fixture/she11', enabled: [shell] },
+    { name: 'omitted shell', required: shell, enabled: [sibling] },
+  ])('reports $name only after loader settlement and still serves the graph', async ({ required, enabled }) => {
+    for (const name of enabled) writeBuiltPackage(name, {})
+    const ready = Promise.withResolvers<undefined>()
+    const { context, service } = constructWithRoute(enabled, { ready: ready.promise, required: [required] })
+    const error = vi.spyOn(context.logger, 'error').mockImplementation(() => {})
+    await Promise.resolve()
+    expect(error).not.toHaveBeenCalled()
+    ready.resolve(undefined)
+    await ready.promise
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(required))
+    expect(service.graph().entries.map(row => row.id)).toEqual(enabled)
+    expect(modulesClient.parseBootManifest(service.graphFor(undefined)).required).toEqual([required])
+  })
+
+  it('reports every missing name, including disabled rows, in one diagnostic', async () => {
+    writeBuiltPackage(shell, {})
+    const { context, service } = constructWithRoute([shell], { disabled: [shell], required: [sibling, shell] })
+    const error = vi.spyOn(context.logger, 'error').mockImplementation(() => {})
+    await Promise.resolve()
+    expect(service.graph().entries).toEqual([])
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(sibling))
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(shell))
+  })
+
+  it('waits for late siblings and publishes removals, reporting each gap until repaired only once', async () => {
+    writeBuiltPackage(shell, {})
+    writeBuiltPackage(sibling, {})
+    const ready = Promise.withResolvers<undefined>()
+    const enabled: string[] = []
+    const { context, service } = constructWithRoute(enabled, { ready: ready.promise, required: [shell] })
+    const error = vi.spyOn(context.logger, 'error').mockImplementation(() => {})
+    enabled.push(shell)
+    emitLoaderEntryChange(context, shell)
+    ready.resolve(undefined)
+    await ready.promise
+    expect(error).not.toHaveBeenCalled()
+    enabled.pop()
+    emitLoaderEntryChange(context, shell)
+    await Promise.resolve()
+    expect(service.graph().entries).toEqual([])
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(shell))
+    enabled.push(sibling)
+    emitLoaderEntryChange(context, sibling)
+    await Promise.resolve()
+    expect(error).toHaveBeenCalledTimes(1)
+    enabled.push(shell)
+    emitLoaderEntryChange(context, shell)
+    await Promise.resolve()
+    enabled.pop()
+    emitLoaderEntryChange(context, shell)
+    await Promise.resolve()
+    expect(error).toHaveBeenCalledTimes(2)
+  })
+
+  it('distinguishes omitted requirements from a deployment with no required entries', () => {
+    writeBuiltPackage(shell, {})
+    expect(construct([]).graph()).not.toHaveProperty('required')
+    expect(constructWithRoute([], { required: [] }).service.graph().required).toEqual([])
+  })
+})
 
 describe('shared module declarations', () => {
   it('accepts external requests and carries them onto the graph row', () => {

@@ -48,8 +48,14 @@
   cursor: pointer;
 }
 
+/* A deployment that pins the palette keeps the other cubes visible but inert. */
+.themeCube:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 @media (hover: hover) {
-  .themeCube:hover:not(.selected) {
+  .themeCube:hover:not(.selected, :disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }

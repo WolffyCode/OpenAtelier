@@ -120,6 +120,7 @@ export function apply(ctx: ClientContext): void {
   })
   const openChildAside = (address: SubagentAddress): void => {
     ctx.sidebarRight.openResource(subagentChatAddress(address), {
+      origin: address.parentSessionId,
       kind: 'subagentchat',
       preferNewPane: true,
     })

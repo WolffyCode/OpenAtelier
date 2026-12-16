@@ -58,15 +58,19 @@ export function createWorkspaceShortcutControls(): WorkspaceShortcutControls {
  */
 export function installWorkspaceShortcuts(
   ctx: Context,
-  navigation: Pick<UiWorkspace, 'startSession' | 'forkSession'>,
+  navigation: Pick<UiWorkspace, 'startSession' | 'requestFork'>,
   controls: ReturnType<typeof createWorkspaceShortcutControls>,
   archiveSession: (sessionId: SessionId) => void,
   reportForkFailure: (reason: 'unavailable' | 'failed') => void,
   markSession: (sessionId: SessionId, unread: boolean) => void,
 ): void {
   const t = ctx.locale.bind('workspace')
-  const current = () => Object.values(ctx.sessions.list.getSnapshot().byId)
-    .find(row => (row.retainedBy.mainView ?? 0) > 0)
+  // Session commands act on the command target (the Conversation the user is working in), not on the main-view
+  // retention, which stays on the full-page Session while another view has the user's attention.
+  const current = () => {
+    const sessionId = ctx.uiSession.surfaces.commandTarget.getSnapshot()
+    return sessionId === undefined ? undefined : ctx.sessions.list.getSnapshot().byId[sessionId]
+  }
   const addReason = () => ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0
     ? t('shortcut.noPicker')
     : controls.state.getSnapshot().directoryBusy ? t('shortcut.directoryBusy') : null
@@ -91,7 +95,7 @@ export function installWorkspaceShortcuts(
     })
   register('session.rename', () => t('rename.session.title'), ['rename session'], 'KeyG', ['primary', 'alt'], ['primary', 'alt'], (context) => {
     const target = current()
-    return target === undefined || target.blank || (context.modal !== null && context.modal !== 'sidebar') || ctx.layout.panelInfo.getSnapshot().activePanelId !== null
+    return target === undefined || target.blank || (context.modal !== null && context.modal !== 'sidebar')
       ? { status: 'blocked', reason: t('shortcut.noSession') }
       : { status: 'handled', run: () => { controls.rename(target.id, target.title?.trim() ?? '') } }
   })
@@ -101,7 +105,7 @@ export function installWorkspaceShortcuts(
     if (target.blank) return { status: 'blocked', reason: t('shortcut.noCompletedTurn') }
     return { status: 'handled', run: () => {
       // The main view owns history opening for this target.
-      void navigation.forkSession(target.id).catch((error: unknown) => {
+      void navigation.requestFork(target.id, { openWhenUnhosted: false }).catch((error: unknown) => {
         // Client plugin bundles do not share error-class identity.
         const unavailable = error instanceof Error && error.name === 'SessionForkError'
           && (error as SessionForkError).rpcError.code === 'session/fork-unavailable'
@@ -133,7 +137,6 @@ export function installWorkspaceShortcuts(
       // Like the row menu, a Peer that may not mark reading has no reading command.
       if (!ctx.remoteAccess.source('session', target.id, 'sessionStatus/mark').getSnapshot()) return { status: 'pass' }
       if (context.modal !== null) return { status: 'blocked', reason: t('shortcut.closeDialog') }
-      if (ctx.layout.panelInfo.getSnapshot().activePanelId !== null) return { status: 'blocked', reason: t('shortcut.closePanel') }
       if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(target.id)) {
         return { status: 'blocked', reason: t('shortcut.archivedReading') }
       }

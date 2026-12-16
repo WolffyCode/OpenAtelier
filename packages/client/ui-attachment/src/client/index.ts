@@ -8,13 +8,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-trajectory/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { ComposerAttachments, type ComposerAttachmentsInjected } from './ComposerAttachments.tsx'
 import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
 
 type MessageImagesInjected = SlotFactoryMap['conversation.images.content']['inject']
 
 /** Slot registry required by the attachment presentation plugin. */
-export const inject = ['slots', 'fileDrag']
+export const inject = ['slots', 'fileDrag', 'uiSession']
 
 /**
  * Register composer attachments and the shared gallery with its domain adapters.
@@ -29,7 +30,10 @@ export function apply(ctx: ClientContext): void {
   }, MessageImagesContent)
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
-    inject: (): ComposerAttachmentsInjected => ({ readFileDrag: ctx.fileDrag.read }),
+    inject: (): ComposerAttachmentsInjected => ({
+      readFileDrag: ctx.fileDrag.read,
+      claimsDrop: (target, receiver) => ctx.uiSession.surfaces.claimsDrop(target, receiver),
+    }),
     locale: 'conversation',
   }, ComposerAttachments))
   ctx.slots.inject('conversation.chat.message.images', () => ctx.slots.register({

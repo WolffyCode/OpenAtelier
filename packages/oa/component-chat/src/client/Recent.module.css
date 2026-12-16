@@ -1,0 +1,259 @@
+/* The session list (演示页 .slist and .row): filter field, state tabs, rows grouped by workspace. */
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--dsw-alias-label-primary-dimmed);
+}
+
+.search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0 10px 6px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--oa-bg-field);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
+}
+
+.search > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary-dimmed);
+  font: inherit;
+}
+
+.search > input::placeholder {
+  color: var(--dsw-alias-label-caption);
+}
+
+/* The browser's own clear button would duplicate Esc. */
+.search > input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.filters {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 8px 6px;
+}
+
+.filters > button {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.filters > button[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-multi-select);
+  color: var(--dsw-alias-label-primary);
+}
+
+.filterCount {
+  margin-left: 3px;
+  color: var(--dsw-alias-label-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.filters > button[aria-pressed='true'] .filterCount {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.note, .empty {
+  padding: 4px 14px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+}
+
+.empty {
+  padding: 16px 12px;
+  text-align: center;
+}
+
+.rows {
+  flex: 1;
+  min-height: 0;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A workspace heads its Sessions; the rows are indented one step (演示页 --depth 18px). */
+.groupRow, .row {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.groupRow {
+  padding: 0 8px 0 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Folded shut: the chevron points right, as in a tree (IDEA tool windows). */
+.groupRow[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+
+/* The workspace name keeps its width; the path after it gives way first. */
+.groupRow > .label {
+  flex: none;
+  max-width: 70%;
+  font-weight: 600;
+}
+
+.chevron, .folder, .icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.chevron {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.folder, .icon {
+  color: var(--dsw-alias-menu-icon);
+}
+
+.label {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hint {
+  overflow: hidden;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.rowLine {
+  display: flex;
+  align-items: center;
+}
+
+.row {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px 0 24px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row[aria-current='true'] {
+  background: var(--dsw-alias-button-ghost-active-fill);
+}
+
+.row[data-archived='true'] > .label {
+  color: var(--dsw-alias-label-caption);
+}
+
+/* On the row icon's top-right corner, ringed by the popup surface. */
+.unread {
+  position: absolute;
+  top: 5px;
+  left: 34px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-link-line);
+  box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-layer-2);
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta > svg {
+  margin-right: 2px;
+  opacity: 0.75;
+}
+
+.restore {
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.spinner {
+  color: var(--dsw-alias-label-tertiary);
+  animation: spin 1s steps(8) infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+@media (hover: hover) {
+  .filters > button:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary-dimmed);
+  }
+
+  .row:hover, .groupRow:hover, .restore:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

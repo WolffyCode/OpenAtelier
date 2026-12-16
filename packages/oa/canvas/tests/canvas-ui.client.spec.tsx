@@ -1,0 +1,264 @@
+// @vitest-environment jsdom
+import { act, fireEvent } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasService, CardOpenResult, OpenResult } from '../src/contract.ts'
+import type { CardId } from '../src/types.ts'
+import { mountCanvasUi, MemoryCanvasStore, memoryStorage } from './support/canvas-ui.client.tsx'
+import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+
+const NOTE = testNoteType().implementation
+
+const bodySignals: AbortSignal[] = []
+
+function NoteBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
+  const info = useComponentInfo<typeof TEST_NOTE_KIND>()
+  if (!bodySignals.includes(info.component.signal)) bodySignals.push(info.component.signal)
+  const { focusRequest } = info.component
+  const request = useSyncExternalStore(listener => focusRequest.subscribe(listener), () => focusRequest.getSnapshot())
+  return <div data-testid='note-body' data-focus-seq={request.seq}>
+    note:{info.component.state.note}
+    <input data-testid='note-input' />
+    <button type='button' onClick={() => { info.actions.setState({ note: 'edited' }) }}>edit</button>
+  </div>
+}
+
+function NoteCreate({ useComponentCreate }: PropsRuntime<'canvas.component.create'>) {
+  const create = useComponentCreate<typeof TEST_NOTE_KIND>()
+  return <div>
+    <button type='button' onClick={() => { create.resolve({ note: 'picked' }) }}>pick</button>
+    <button type='button' onClick={() => { create.cancel() }}>cancel</button>
+  </div>
+}
+
+async function mountWithNotes(options: Parameters<typeof mountCanvasUi>[0] = {}) {
+  const mounted = await mountCanvasUi(options)
+  const { runtime, canvas } = mounted
+  act(() => {
+    canvas.registerType(testNoteType())
+    runtime.slots.register({ name: 'canvas.component.body', key: NOTE }, NoteBody)
+    runtime.slots.register({ name: 'canvas.component.create', key: NOTE }, NoteCreate)
+  })
+  return mounted
+}
+
+async function opened(result: Promise<OpenResult | CardOpenResult>) {
+  let value: OpenResult | CardOpenResult | undefined
+  await act(async () => { value = await result })
+  if (value?.status !== 'opened' && value?.status !== 'revealed') throw new Error(`not opened: ${JSON.stringify(value)}`)
+  return value
+}
+
+function cardElement(container: HTMLElement, cardId: CardId): HTMLElement {
+  const element = container.querySelector(`[data-oa-card="${cardId}"]`)
+  if (!(element instanceof HTMLElement)) throw new Error('card not drawn')
+  return element
+}
+
+function headOf(card: HTMLElement): HTMLElement {
+  const head = card.querySelector('[data-oa-card-head]')
+  if (!(head instanceof HTMLElement)) throw new Error('no header')
+  return head
+}
+
+async function addNote(canvas: CanvasService, note: string, userInitiated = true) {
+  return opened(canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note } }, userInitiated }))
+}
+
+describe('canvas plugin', () => {
+  it('creates the first canvas, names it in the island, and draws nothing else yet', async () => {
+    const { store, island, stage } = await mountWithNotes()
+    expect(store.snapshot.canvases).toHaveLength(1)
+    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: '#7a6ff0' })
+    expect(island.container.textContent).toBe('CCanvas 1')
+    expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
+    expect(stage.container.textContent).toContain('100%')
+  })
+
+  it('opens a new empty card from the empty-canvas menu, offers the grid, and walks the create view to a body', async () => {
+    const { stage, menus, runtime, store } = await mountWithNotes()
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    if (!(root instanceof HTMLElement)) throw new Error('no stage')
+    fireEvent.contextMenu(root, { clientX: 300, clientY: 200 })
+    const [menu] = menus.opened
+    expect(menu?.target).toMatchObject({ kind: 'canvas', value: { at: { x: 300, y: 200 } } })
+    if (menu === undefined) return
+    const items = await menus.actions(menu.target)
+    expect(items.map(item => item.id)).toEqual(['new-card', 'fit-all', 'actual-size'])
+    await act(async () => { await items[0]?.run?.() })
+    await act(async () => { await runtime.flush() })
+    const grid = stage.view.getByRole('button', { name: /Note/u })
+    fireEvent.click(grid)
+    await act(async () => { await runtime.flush() })
+    fireEvent.click(stage.view.getByRole('button', { name: 'pick' }))
+    await act(async () => { await runtime.flush() })
+    expect(stage.view.getByTestId('note-body').textContent).toContain('note:picked')
+    expect(store.snapshot.cards[0]).toMatchObject({ x: 300, y: 200 })
+  })
+
+  it('gives the header click the keyboard and a click in the body only the focus', async () => {
+    const { canvas, stage } = await mountWithNotes()
+    const result = await addNote(canvas, 'a', false)
+    const card = cardElement(stage.container, result.cardId)
+    fireEvent.pointerDown(stage.view.getByTestId('note-input'))
+    expect(canvas.focused.getSnapshot()).toEqual({ cardId: result.cardId, componentId: result.componentId })
+    expect(stage.view.getByTestId('note-body').dataset.focusSeq).toBe('0')
+    fireEvent.click(headOf(card))
+    expect(stage.view.getByTestId('note-body').dataset.focusSeq).toBe('1')
+    expect(card.hasAttribute('data-focused')).toBe(true)
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    if (!(root instanceof HTMLElement)) throw new Error('no stage')
+    fireEvent.pointerDown(root)
+    expect(canvas.focused.getSnapshot()).toBeUndefined()
+  })
+})
+
+describe('gestures', () => {
+  it('pans with ⌘ + drag from the empty canvas and from card content, and zooms with ⌘ + wheel but not a plain wheel', async () => {
+    const { canvas, stage, storage } = await mountWithNotes()
+    await addNote(canvas, 'a', false)
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    if (!(root instanceof HTMLElement)) throw new Error('no stage')
+    const world = stage.container.querySelector('[data-oa-world]')
+    if (!(world instanceof HTMLElement)) throw new Error('no world')
+    fireEvent.pointerDown(root, { button: 0, metaKey: true, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 12, clientY: 10, pointerId: 1 })
+    expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 60, clientY: 40, pointerId: 1 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 70, clientY: 40, pointerId: 1 })
+    const panned = 'translate(60px, 30px) scale(1)'
+    expect(world.style.transform).toBe(panned)
+    fireEvent.pointerUp(root, { pointerId: 1 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 200, clientY: 40, pointerId: 1 })
+    expect(world.style.transform).toBe(panned)
+    fireEvent.pointerDown(stage.view.getByTestId('note-input'), { button: 0, metaKey: true, clientX: 10, clientY: 10, pointerId: 2 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 300, clientY: 300, pointerId: 2 })
+    fireEvent.pointerUp(root, { pointerId: 2 })
+    const pannedFromContent = 'translate(350px, 320px) scale(1)'
+    expect(world.style.transform).toBe(pannedFromContent)
+    fireEvent.wheel(root, { deltaY: 100 })
+    expect(world.style.transform).toBe(pannedFromContent)
+    fireEvent.wheel(root, { deltaY: -100, metaKey: true, clientX: 0, clientY: 0 })
+    expect(world.style.transform).toContain('scale(1.1)')
+    vi.useFakeTimers()
+    fireEvent.wheel(root, { deltaY: 100, ctrlKey: true, clientX: 0, clientY: 0 })
+    vi.advanceTimersByTime(300)
+    vi.useRealTimers()
+    expect(storage.getItem('openatelier.canvas.camera.canvas-ui')).toBe(JSON.stringify({ x: -350, y: -320, zoom: 1 }))
+  })
+
+  it('does nothing for a plain drag on the empty canvas, even if ⌘ is pressed during it', async () => {
+    const { stage } = await mountWithNotes()
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    const world = stage.container.querySelector('[data-oa-world]')
+    if (!(root instanceof HTMLElement) || !(world instanceof HTMLElement)) throw new Error('no stage')
+    fireEvent.pointerDown(root, { button: 0, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 50, clientY: 0 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 90, clientY: 0 })
+    expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
+  })
+
+  it('stops panning when ⌘ is let go', async () => {
+    const { stage } = await mountWithNotes()
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    const world = stage.container.querySelector('[data-oa-world]')
+    if (!(root instanceof HTMLElement) || !(world instanceof HTMLElement)) throw new Error('no stage')
+    fireEvent.pointerDown(root, { button: 0, metaKey: true, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(root, { metaKey: false, clientX: 50, clientY: 0 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 90, clientY: 0 })
+    expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
+  })
+
+  it('moves a card by its header and resizes it no smaller than its kind allows', async () => {
+    const { canvas, stage, store } = await mountWithNotes()
+    const result = await addNote(canvas, 'a', false)
+    const card = cardElement(stage.container, result.cardId)
+    const head = headOf(card)
+    const { x, y } = store.snapshot.cards[0]!
+    fireEvent.pointerDown(head, { button: 0, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(head, { clientX: 140, clientY: 130 })
+    expect(card.style.left).toBe('52px')
+    fireEvent.pointerUp(head, { clientX: 140, clientY: 130 })
+    fireEvent.click(head)
+    await act(async () => { await Promise.resolve() })
+    expect(store.snapshot.cards[0]).toMatchObject({ x: x + 40, y: y + 30 })
+    expect(canvas.focused.getSnapshot()).toBeUndefined()
+    const corner = card.querySelector('[data-edge="se"]')
+    if (!(corner instanceof HTMLElement)) throw new Error('no corner')
+    fireEvent.pointerDown(corner, { button: 0, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(corner, { clientX: -1000, clientY: -1000 })
+    fireEvent.pointerUp(corner, { clientX: -1000, clientY: -1000 })
+    await act(async () => { await Promise.resolve() })
+    expect(store.snapshot.cards[0]).toMatchObject({ w: 120, h: 80 })
+  })
+})
+
+describe('tabs', () => {
+  it('switches, adds and closes tabs from the header', async () => {
+    const { canvas, stage, runtime } = await mountWithNotes()
+    const first = await addNote(canvas, 'a', false)
+    await opened(canvas.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
+    const card = cardElement(stage.container, first.cardId)
+    const tabs = card.querySelectorAll('[role="tab"]')
+    expect(tabs).toHaveLength(2)
+    expect(stage.view.getByTestId('note-body').textContent).toContain('note:b')
+    const firstTab = tabs[0]
+    if (!(firstTab instanceof HTMLElement)) throw new Error('no tab')
+    const shownSignal = bodySignals.at(-1)
+    fireEvent.click(firstTab)
+    await act(async () => { await runtime.flush() })
+    expect(stage.view.getByTestId('note-body').textContent).toContain('note:a')
+    expect(shownSignal?.aborted).toBe(true)
+    expect(bodySignals.at(-1)?.aborted).toBe(false)
+    fireEvent.click(stage.view.getAllByRole('button', { name: 'Add another tab' })[0] ?? card)
+    await act(async () => { await runtime.flush() })
+    fireEvent.click(stage.view.getByRole('button', { name: 'cancel' }))
+    await act(async () => { await runtime.flush() })
+    fireEvent.click(stage.view.getAllByRole('button', { name: 'Close tab' })[0] ?? card)
+    await act(async () => { await runtime.flush() })
+    expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)
+    fireEvent.click(stage.view.getByRole('button', { name: 'Close this card' }))
+    await act(async () => { await runtime.flush() })
+    expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
+  })
+})
+
+describe('tabs that cannot open', () => {
+  it('says so for a missing plugin, a broken state, missing content and an archived one', async () => {
+    const restore = vi.fn(async () => {})
+    const states = new Map<string, { kind: 'ok' } | { kind: 'missing' } | { kind: 'archived'; restore: () => Promise<void> } | { kind: 'needs-plugin'; label: () => string }>([
+      ['gone', { kind: 'missing' }],
+      ['old', { kind: 'archived', restore }],
+      ['cli', { kind: 'needs-plugin', label: () => 'needs the CLI plugin' }],
+    ])
+    const { canvas, stage, runtime } = await mountCanvasUi()
+    act(() => {
+      canvas.registerType(testNoteType({
+        availability: ref => ({ getSnapshot: () => states.get(ref.state.note) ?? { kind: 'ok' }, subscribe: () => () => {} }),
+        state: z.object({ note: z.string().min(1) }),
+      }))
+    })
+    await addNote(canvas, 'gone', false)
+    await addNote(canvas, 'old', false)
+    await addNote(canvas, 'cli', false)
+    expect(stage.container.textContent).toContain('This content can no longer be found')
+    expect(stage.container.textContent).toContain('needs the CLI plugin')
+    expect(stage.container.textContent).toContain('This component cannot be drawn in this version yet')
+    fireEvent.click(stage.view.getByRole('button', { name: 'Unarchive' }))
+    await act(async () => { await runtime.flush() })
+    expect(restore).toHaveBeenCalledOnce()
+  })
+})
+
+describe('camera', () => {
+  it('starts from the camera saved for this canvas', async () => {
+    const storage = memoryStorage()
+    storage.setItem('openatelier.canvas.camera.canvas-ui', JSON.stringify({ x: 5, y: 6, zoom: 0.5 }))
+    const store = new MemoryCanvasStore()
+    const { stage } = await mountWithNotes({ storage, store })
+    expect(stage.container.querySelector('[data-oa-world]')?.getAttribute('style')).toContain('scale(0.5)')
+    expect(stage.container.textContent).toContain('50%')
+  })
+})

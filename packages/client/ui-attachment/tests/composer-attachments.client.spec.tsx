@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 import type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, ComposerAttachmentsProps,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { SessionSurfaceRegistry } from '@deepseek-ai/dsh-client-ui-session/src/client/surfaces.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
 
 beforeEach(() => {
@@ -90,6 +93,8 @@ function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Paramete
     t,
     ...overrides,
     readFileDrag: () => undefined,
+    // One full page owns every drop; ownership across several composers is covered with the real registry below.
+    claimsDrop: () => true,
     useDocumentPortal: () => Portal,
   }
 }
@@ -488,4 +493,94 @@ it('accepts internal file tokens only inside the composer without the full-page 
   data.set('application/x-dsh-file', 'foreign')
   fireEvent.drop(target, { dataTransfer: transfer })
   expect(onAddFiles).toHaveBeenCalledOnce()
+})
+
+describe('drop ownership across composers', () => {
+  const A = 'session-a' as SessionId
+  const B = 'session-b' as SessionId
+
+  function surfaces(focusOwner: boolean) {
+    const registry = new SessionSurfaceRegistry()
+    const disposers: (() => void)[] = []
+    if (focusOwner) disposers.push(registry.registerFocusOwner({ commandInstance: createSnapshotStore<string | undefined>(undefined) }))
+    const composer = (sessionId: SessionId, kind: 'main' | 'embedded') => {
+      const root = document.createElement('section')
+      document.body.append(root)
+      disposers.push(registry.register({ sessionId, element: root, kind }))
+      const onAddFiles = vi.fn()
+      render(<ComposerAttachments {...props({ onAddFiles })}
+        claimsDrop={(target, receiver) => registry.claimsDrop(target, receiver)} />, { container: root })
+      return { root, onAddFiles }
+    }
+    const outside = document.createElement('div')
+    document.body.append(outside)
+    onTestFinished(() => {
+      for (const dispose of disposers.splice(0)) dispose()
+      document.body.replaceChildren()
+    })
+    return { composer, outside }
+  }
+
+  const fileTransfer = () => ({ types: ['Files'], files: [attachment('dropped').file], items: [], dropEffect: 'none' })
+
+  it('gives an external file only to the composer under the drop, once', () => {
+    const s = surfaces(true)
+    const a = s.composer(A, 'embedded')
+    const b = s.composer(B, 'embedded')
+    const dataTransfer = fileTransfer()
+    fireEvent.dragEnter(a.root, { dataTransfer })
+    fireEvent.dragOver(a.root, { dataTransfer })
+    expect(dataTransfer.dropEffect).toBe('copy')
+    expect(fireEvent.drop(a.root, { dataTransfer })).toBe(false)
+    expect(a.onAddFiles).toHaveBeenCalledOnce()
+    expect(b.onAddFiles).not.toHaveBeenCalled()
+  })
+
+  it('gives a drop on the same Session shown twice only to the occurrence under it', () => {
+    const s = surfaces(false)
+    const main = s.composer(A, 'main')
+    const embedded = s.composer(A, 'embedded')
+    fireEvent.drop(embedded.root, { dataTransfer: fileTransfer() })
+    expect(embedded.onAddFiles).toHaveBeenCalledOnce()
+    expect(main.onAddFiles).not.toHaveBeenCalled()
+  })
+
+  it('keeps the single-page rule without a focus owner: a drop outside every surface goes to the full page', () => {
+    const s = surfaces(false)
+    const main = s.composer(A, 'main')
+    const embedded = s.composer(B, 'embedded')
+    fireEvent.drop(s.outside, { dataTransfer: fileTransfer() })
+    expect(main.onAddFiles).toHaveBeenCalledOnce()
+    expect(embedded.onAddFiles).not.toHaveBeenCalled()
+  })
+
+  it('attaches a drop outside every surface nowhere under a focus owner, without letting the browser open it', () => {
+    const s = surfaces(true)
+    const a = s.composer(A, 'embedded')
+    const b = s.composer(B, 'embedded')
+    const dataTransfer = fileTransfer()
+    expect(fireEvent.dragEnter(s.outside, { dataTransfer })).toBe(false)
+    expect(document.querySelector('[role="status"]')).toBeNull()
+    expect(fireEvent.dragOver(s.outside, { dataTransfer })).toBe(false)
+    expect(dataTransfer.dropEffect).toBe('none')
+    expect(fireEvent.drop(s.outside, { dataTransfer })).toBe(false)
+    expect(a.onAddFiles).not.toHaveBeenCalled()
+    expect(b.onAddFiles).not.toHaveBeenCalled()
+  })
+
+  it('ends the owning composer drag when the drag leaves the window over no surface', () => {
+    const s = surfaces(true)
+    const a = s.composer(A, 'embedded')
+    const dataTransfer = fileTransfer()
+    fireEvent.dragEnter(a.root, { dataTransfer })
+    expect(document.querySelector('[role="status"]')).not.toBeNull()
+    const leftViewport = new Event('dragleave', { bubbles: true, cancelable: true })
+    Object.defineProperties(leftViewport, {
+      dataTransfer: { value: dataTransfer },
+      clientX: { value: -1 },
+      clientY: { value: 5 },
+    })
+    act(() => { document.body.dispatchEvent(leftViewport) })
+    expect(document.querySelector('[role="status"]')).toBeNull()
+  })
 })

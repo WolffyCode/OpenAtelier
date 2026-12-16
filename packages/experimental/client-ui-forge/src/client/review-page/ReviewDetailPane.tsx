@@ -243,8 +243,8 @@ function ReviewDetailView({
   ), [actions, bindChanges, hostVisible, quoteChanges, queueId, tab, useStore, t])
   const showChatTab = useCallback((frame: ForgeReviewChangeRequest): ReactNode => (
     <ReviewChat frame={frame} sessionId={conversationId} conversation={conversation} onConversation={onConversation} chat={chat}
-      renderSlot={renderSlot} SessionProvider={SessionProvider} t={t} />
-  ), [SessionProvider, chat, conversation, conversationId, onConversation, renderSlot, t])
+      visible={hostVisible} renderSlot={renderSlot} SessionProvider={SessionProvider} t={t} />
+  ), [SessionProvider, chat, conversation, conversationId, hostVisible, onConversation, renderSlot, t])
   return (
     <ReviewDetail
       url={url}

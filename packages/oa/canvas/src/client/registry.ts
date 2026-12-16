@@ -1,0 +1,175 @@
+/**
+ * Registered component types. The canvas keeps one type-erased record per registration: state passes the kind's
+ * schema before identity, accepts, title or availability ever see it (0310 §2.1). Per kind the `extension` priority
+ * wins over `builtin`; a second registration on the same kind and priority throws.
+ * @module
+ */
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import type {
+  Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
+  SceneKind, Size,
+} from '../contract.ts'
+import type { CardId, ComponentId } from '../types.ts'
+import { ValueSource } from './observable.ts'
+
+/** Where a component sits, without its state. */
+export interface ComponentPlace {
+  readonly id: ComponentId
+  readonly cardId: CardId
+  readonly hostId: HostId | undefined
+}
+
+/** The result of checking a state against its kind's schema. */
+export type ParsedState = { readonly ok: true; readonly state: unknown } | { readonly ok: false }
+
+/** A registered type as the canvas reads it: `string` kinds and `unknown` states. */
+export interface ErasedComponentType {
+  readonly implementation: string
+  readonly kind: string
+  readonly priority: 'extension' | 'builtin'
+  readonly label: () => string
+  readonly icon: string
+  readonly color: 'chat' | 'tools' | 'list'
+  readonly defaultSize: Size
+  readonly minSize: Size | undefined
+  readonly host: 'per-host' | 'client'
+  readonly multiple: boolean
+  readonly create: { readonly order: number; readonly description: (() => string) | undefined } | undefined
+  readonly hasInitial: boolean
+  /** Check a state against the kind's schema. */
+  parse(state: unknown): ParsedState
+  /** The identity of a checked state; undefined when the kind has none. */
+  identityOf(state: unknown): string | undefined
+  /** Whether the kind accepts this scene at all. */
+  acceptsScene(scene: SceneKind): boolean
+  /** The state for a scene target; undefined when the kind does not accept it. */
+  accept<S extends SceneKind>(scene: S, target: CanvasSceneMap[S], host: HostId | undefined): unknown
+  /** The initial state for a create context; undefined when the kind has no `create.initial`. */
+  initial(context: ComponentCreateContext): unknown
+  /** The live title of a component; undefined when the kind has none or the state does not parse. */
+  title(place: ComponentPlace, state: unknown): HostObservable<string> | undefined
+  /** The availability of a component; undefined when the kind does not report one or the state does not parse. */
+  availability(place: ComponentPlace, state: unknown): HostObservable<Availability> | undefined
+}
+
+const DEFAULT_PRIORITY = 'builtin'
+
+function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedComponentType {
+  const parse = (state: unknown): ReturnType<typeof type.state.safeParse> => type.state.safeParse(state)
+  const refOf = (place: ComponentPlace, state: unknown): ComponentRef<K> | undefined => {
+    const parsed = parse(state)
+    if (!parsed.success) return undefined
+    // `ComponentStateOf<K>` is `CanvasComponentStateMap[K]` for every merged kind, which TypeScript cannot resolve for
+    // a generic `K`; this is the one place the canvas narrows a checked state to the kind's view of it.
+    const checked = parsed.data as ComponentStateOf<K>
+    return { ...place, state: checked }
+  }
+  const { create } = type
+  return {
+    implementation: type.implementation,
+    kind: type.kind,
+    priority: type.priority ?? DEFAULT_PRIORITY,
+    label: type.label,
+    icon: type.icon,
+    color: type.color,
+    defaultSize: type.defaultSize,
+    minSize: type.minSize,
+    host: type.host,
+    multiple: type.multiple,
+    create: create === undefined ? undefined : { order: create.order, description: create.description },
+    hasInitial: create?.initial !== undefined,
+    parse: (state) => {
+      const parsed = parse(state)
+      return parsed.success ? { ok: true, state: parsed.data } : { ok: false }
+    },
+    identityOf: (state) => {
+      const parsed = parse(state)
+      if (!parsed.success) return undefined
+      if (!type.multiple) return type.kind
+      return type.identity?.(parsed.data)
+    },
+    acceptsScene: scene => type.accepts?.[scene] !== undefined,
+    // Without merged kinds the state type is `never`, which the lint reads as a void call; it is the kind's state.
+    // oxlint-disable-next-line typescript/no-confusing-void-expression
+    accept: (scene, target, host) => type.accepts?.[scene]?.(target, host),
+    // oxlint-disable-next-line typescript/no-confusing-void-expression -- the same `never` state as `accept`
+    initial: context => create?.initial?.(context),
+    title: (place, state) => {
+      const ref = refOf(place, state)
+      return ref === undefined ? undefined : type.title?.(ref)
+    },
+    availability: (place, state) => {
+      const ref = refOf(place, state)
+      return ref === undefined ? undefined : type.availability?.(ref)
+    },
+  }
+}
+
+/** The registered types and which one is in force per kind. */
+export class TypeRegistry {
+  private readonly registrations: ErasedComponentType[] = []
+  /** Bumps on every registration change, so derived views know to recompute. */
+  readonly revision = new ValueSource(0)
+
+  /**
+   * Register a type.
+   * @param type - the component type.
+   * @returns the disposer.
+   * @throws when the same kind already has a registration of the same priority.
+   */
+  register<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
+    const erased = erase(type)
+    const clash = this.registrations.find(other => other.kind === erased.kind && other.priority === erased.priority)
+    if (clash !== undefined) {
+      throw new Error(`canvas: kind "${erased.kind}" already has a ${erased.priority} type (${clash.implementation})`)
+    }
+    this.registrations.push(erased)
+    this.bump()
+    return () => {
+      const index = this.registrations.indexOf(erased)
+      if (index < 0) return
+      this.registrations.splice(index, 1)
+      this.bump()
+    }
+  }
+
+  /**
+   * The type in force for a kind: an extension over the built-in one.
+   * @param kind - the component kind.
+   * @returns the type, or undefined when none is registered.
+   */
+  effective(kind: string): ErasedComponentType | undefined {
+    const forKind = this.registrations.filter(type => type.kind === kind)
+    return forKind.find(type => type.priority === 'extension') ?? forKind[0]
+  }
+
+  /**
+   * The types in force, each kind once, extensions first and then in registration order.
+   * @returns the types.
+   */
+  inForce(): ErasedComponentType[] {
+    const kinds = [...new Set(this.registrations.map(type => type.kind))]
+    const types = kinds.map(kind => this.effective(kind)).filter(type => type !== undefined)
+    return types.toSorted((left, right) => rankOf(left) - rankOf(right))
+  }
+
+  /**
+   * The types the new-component grid lists, by `create.order`.
+   * @returns the creatable types.
+   */
+  creatable(): ErasedComponentType[] {
+    return this.inForce()
+      .flatMap(type => type.create === undefined ? [] : [{ type, order: type.create.order }])
+      .toSorted((left, right) => left.order - right.order)
+      .map(entry => entry.type)
+  }
+
+  private bump(): void {
+    this.revision.set(this.revision.getSnapshot() + 1)
+  }
+}
+
+function rankOf(type: ErasedComponentType): number {
+  return type.priority === 'extension' ? 0 : 1
+}

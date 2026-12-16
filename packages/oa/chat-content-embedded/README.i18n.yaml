@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/chat-content-embedded/README.md
+/:
+  en: 81409e75dac43a7e
+  zh: c01d8d9cdc4a3037
+/openatelier-chat-content-embedded:
+  en: b6185bf7c39926df
+  zh: 9116091d15e2811f
+/openatelier-chat-content-embedded/summary:
+  en: 8e98c1fcb97a9e2c
+  zh: ae67081b6bb6f59b
+/openatelier-chat-content-embedded/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: f366d2759fbb78b1
+/openatelier-chat-content-embedded/use-this-package:
+  en: 9c2fdd9f10916ce4
+  zh: 6766fbfecb19a749
+/openatelier-chat-content-embedded/understand-the-implementation:
+  en: 1c2d01a439bb38a6
+  zh: e1e1d9af4376091c
+/openatelier-chat-content-embedded/model-experience:
+  en: 65893b3684365aa8
+  zh: d9982d5244bcae0e
+/openatelier-chat-content-embedded/model-experience/kv-cache-effect:
+  en: 45904fd068993021
+  zh: 9e33cad62fd03ce3
+/openatelier-chat-content-embedded/known-limitations-and-deferred-work:
+  en: f34d05158857b7cc
+  zh: 7c3729e6d602ec5e
+/openatelier-chat-content-embedded/known-limitations-and-deferred-work/dev-note:
+  en: e5eaa9d108498db9
+  zh: df5dec02fc4b0ddf

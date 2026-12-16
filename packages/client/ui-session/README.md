@@ -16,6 +16,7 @@ Domain plugins publish requests awaiting the user through `ctx.uiSession.registe
 
 - [Access Hooks](#access-hooks)
 - [Sub-services](#sub-services)
+- [Session surfaces](#session-surfaces)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -31,6 +32,11 @@ The package injects the Client `remoteAccess` service and publishes Session acce
 ## Sub-services
 
 `ctx.uiSession` has the type `UiSessionService`. A package that provides a sub-service `x` as the Cordis service `uiSession.x`, read as `ctx.uiSession.x`, merges the member `x` into that interface; [`dsh-client-ui-session-status`](../ui-session-status/README.md) provides `ctx.uiSession.sessionStatus` this way.
+
+<a id="session-surfaces"></a>
+## Session surfaces
+
+`ctx.uiSession.surfaces` registers every mounted Conversation: the `conversation.content` Factory registers its root, `main` for the full page and `embedded` elsewhere, with the host's instance id and on-screen and viewed sources. It answers four questions. `viewing` holds the Sessions being read, for reading state. `shown` holds the Sessions with any surface. `commandTarget` is the Session window-level commands act on: by default the surface holding keyboard focus, else the surface acted in last while it is on screen, else an on-screen full page; a host that owns focus registers one focus owner whose `commandInstance` names the target instead, with no fallback. `claimsDrop(target, receiver)` gives an external drop to the receiver inside the innermost surface under it; outside every surface only an on-screen full page takes it, and nobody does while a focus owner is registered. The `mainView` retention keeps only its own meaning: which Session fills the main column.
 
 <a id="model-experience"></a>
 ## Model Experience

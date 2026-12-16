@@ -1,0 +1,189 @@
+import { useSyncExternalStore } from 'react'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type {
+  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardOpenResult, CardSummary,
+  ComponentCreateInfo, ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
+  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo,
+} from '@openatelier/canvas/client/contract'
+import { CHAT_KIND, type ChatKind, type ChatState } from '../../src/contract.ts'
+
+/** Stateful host of the real chat slots. Closing a card preserves its records, closing a tab removes its record. */
+export class FakeCanvas implements CanvasService {
+  readonly cards = createSnapshotStore<readonly CardSummary[]>([])
+  readonly components = createSnapshotStore<readonly ComponentSummary[]>([])
+  readonly focused = createSnapshotStore<{ componentId: ComponentId; cardId: CardId } | undefined>(undefined)
+  readonly currentCanvas = createSnapshotStore(brandString<CanvasId>('test'))
+  readonly requests: CreateCardOptions[] = []
+  readonly visible = createSnapshotStore(true)
+  readonly focus = createSnapshotStore({ seq: 0, taken: 0 })
+  readonly pending = new Map<CardId, AbortController>()
+  publishAfterReturn = false
+  withdrawSelection = false
+  private readonly publications: Array<() => void> = []
+  private sequence = 0
+  private body: AbortController | undefined
+  type!: CanvasComponentType<ChatKind>
+
+  constructor(readonly runtime: SlotTestRuntime) {}
+
+  publish() {
+    for (const commit of this.publications.splice(0)) commit()
+  }
+
+  async declare(service: CanvasService = this) {
+    this.runtime.ctx.provide('canvas', service)
+    await this.runtime.declare({
+      'canvas.component.body': { kind: 'keyed', scope: 'root', inject: { hooks: {
+        componentInfo: (_standard, source) => function useInfo() {
+          // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
+          return useSyncExternalStore(source.subscribe, source.getSnapshot)
+        } as UseCanvasComponentInfo,
+      } } },
+      'canvas.component.create': { kind: 'keyed', scope: 'root', inject: { hooks: {
+        componentCreate: (_standard, source) => (() => source.getSnapshot()),
+      } } },
+      'canvas.component.icon': { kind: 'keyed', scope: 'root' },
+      'oa.shell.island.item': { kind: 'list', scope: 'root' },
+      'shell.overlay': { kind: 'list', scope: 'root' },
+    })
+  }
+
+  registerType<K extends ComponentKind>(type: CanvasComponentType<K>) {
+    if (this.type || type.kind !== CHAT_KIND) throw new Error('Unexpected component')
+    this.type = type as CanvasComponentType<K> & CanvasComponentType<ChatKind>
+    return () => { Reflect.deleteProperty(this, 'type') }
+  }
+
+  canOpen(request: SceneRequest) {
+    return createSnapshotStore(Boolean(this.type.accepts?.[request.scene]?.(request.target, request.host)))
+  }
+
+  async open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
+    const state = this.type.accepts?.[request.scene]?.(request.target, request.host)
+    if (!state) return { status: 'rejected', reason: 'no-acceptor' }
+    const result = await this.createCard({ first: { kind: CHAT_KIND, mode: 'state', state }, userInitiated: options.userInitiated })
+    if (result.status === 'empty-card') throw new Error('No chat in result')
+    return result
+  }
+
+  async createCard(options: CreateCardOptions): Promise<CardOpenResult> {
+    this.requests.push(options)
+    const id = brandString<CardId>('card-' + String(++this.sequence))
+    this.cards.set([...this.cards.getSnapshot(), {
+      id, canvasId: this.currentCanvas.getSnapshot(), status: 'open', placed: true,
+      rect: { x: 0, y: 0, ...this.type.defaultSize }, componentIds: [], selected: undefined,
+    }])
+    if (!options.first) return { status: 'empty-card', cardId: id }
+    try {
+      return await this.addComponent(id, options.first, options)
+    } finally {
+      this.cards.set(this.cards.getSnapshot().filter(card => card.id !== id || card.componentIds.length))
+    }
+  }
+
+  async addComponent(cardId: CardId, first: NewComponent, options: { userInitiated: boolean }): Promise<OpenResult> {
+    // Other kinds merged into the same program (0310 §2.6 `both`) never reach this chat-only fake.
+    if (first.kind !== CHAT_KIND) throw new Error('fake canvas: only the chat kind')
+    const controller = new AbortController()
+    const { signal } = controller
+    this.pending.set(cardId, controller)
+    try {
+      let state: ChatState | undefined
+      if (first.mode === 'state') state = first.state
+      if (first.mode === 'init') state = await first.init(signal)
+      if (first.mode === 'create') {
+        const choice = Promise.withResolvers<ChatState | undefined>()
+        const info: ComponentCreateInfo<ChatKind> = {
+          context: {
+            signal, canvasId: this.currentCanvas.getSnapshot(), cardId, host: first.host,
+            near: this.focused.getSnapshot()?.componentId,
+          },
+          resolve: choice.resolve, cancel: () => { controller.abort() },
+        }
+        signal.addEventListener('abort', () => { choice.resolve(undefined) }, { once: true })
+        this.runtime.renderSlot('canvas.component.create', {}, {
+          entryKey: this.type.implementation, hookContext: createSnapshotStore(info),
+        })
+        state = await choice.promise
+      }
+      if (!state || signal.aborted) return { status: 'cancelled' }
+      // CanvasModel drops the picker placeholder before publishing the component in the same commit step.
+      if (first.mode === 'create') {
+        controller.abort()
+        if (this.withdrawSelection) return { status: 'cancelled' }
+      }
+      const parsed = this.type.state.parse(state)
+      const same = this.components.getSnapshot().find(item => item.hostId === first.host &&
+        this.type.identity!(this.type.state.parse(item.state)) === this.type.identity!(parsed))
+      if (same) return await this.reveal(same.id, { userInitiated: options.userInitiated, focus: options.userInitiated })
+      const id = brandString<ComponentId>('tab-' + String(++this.sequence))
+      const publish = () => { this.components.set([...this.components.getSnapshot(), {
+        cardId, id, state: parsed, status: 'open', title: '', hostId: first.host, kind: CHAT_KIND,
+      }]) }
+      if (this.publishAfterReturn) this.publications.push(publish)
+      else publish()
+      this.cards.set(this.cards.getSnapshot().map(card => card.id === cardId
+        ? { ...card, componentIds: [...card.componentIds, id], selected: id } : card))
+      if (options.userInitiated) this.focused.set({ componentId: id, cardId })
+      return { status: 'opened', componentId: id, cardId }
+    } finally {
+      controller.abort()
+      this.pending.delete(cardId)
+    }
+  }
+
+  async reveal(id: CardId | ComponentId, options: RevealOptions): Promise<OpenResult> {
+    const item = this.components.getSnapshot().find(entry => entry.id === id || entry.cardId === id)
+    if (!item) return { status: 'rejected', reason: 'invalid-target' }
+    this.components.set(this.components.getSnapshot().map(entry => entry.cardId === item.cardId ? { ...entry, status: 'open' } : entry))
+    this.cards.set(this.cards.getSnapshot().map(card => card.id === item.cardId ? { ...card, status: 'open', selected: item.id } : card))
+    if (options.focus) this.focused.set({ componentId: item.id, cardId: item.cardId })
+    return { status: 'revealed', cardId: item.cardId, componentId: item.id }
+  }
+
+  async close(id: CardId | ComponentId) {
+    for (const [card, request] of this.pending) {
+      if (card === id) request.abort()
+    }
+    this.unmountBody()
+    this.components.set(this.components.getSnapshot().filter(item => item.id !== id)
+      .map(item => item.cardId === id ? { ...item, status: 'closed' } : item))
+    this.cards.set(this.cards.getSnapshot().map(card => ({
+      ...card, status: card.id === id ? 'closed' : card.status, componentIds: card.componentIds.filter(tab => tab !== id),
+    })))
+    this.focused.set(undefined)
+    return true
+  }
+
+  unmountBody() {
+    this.body?.abort()
+    this.body = undefined
+    this.runtime.renderSlot('canvas.component.body', {}, { entryKey: 'unmounted' })
+  }
+
+  mountBody(id: ComponentId) {
+    const item = this.components.getSnapshot().find(entry => entry.id === id)!
+    this.body = new AbortController()
+    const info: CanvasComponentInfo<ChatKind> = {
+      component: {
+        ...item, state: this.type.state.parse(item.state), kind: CHAT_KIND, selected: createSnapshotStore(true),
+        focused: createSnapshotStore(true), visible: this.visible, viewed: this.visible,
+        focusRequest: this.focus, signal: this.body.signal,
+      },
+      actions: {
+        claimFocus: () => { this.focused.set({ componentId: id, cardId: item.cardId }) },
+        close: () => this.close(id),
+        focusTaken: (seq) => { this.focus.set({ seq, taken: seq }) },
+        setState: (state) => {
+          const next = this.type.state.parse(state)
+          this.components.set(this.components.getSnapshot().map(entry => entry.id === id ? { ...entry, state: next } : entry))
+          source.set({ ...info, component: { ...info.component, state: next } })
+        },
+      },
+    }
+    const source = createSnapshotStore(info)
+    return this.runtime.renderSlot('canvas.component.body', {}, { entryKey: this.type.implementation, hookContext: source })
+  }
+}

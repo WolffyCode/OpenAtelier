@@ -3,7 +3,7 @@
  * (figma 501:30012 'Frame 2117131228'): title + three preference cubes.
  * Registered by this package — the theme feature owns its own settings
  * surface. Selection follows the persisted preference, never the resolved
- * active theme.
+ * active theme; cubes the deployment does not offer stay visible but disabled.
  */
 import clsx from 'clsx'
 import {
@@ -41,6 +41,7 @@ const CUBES: readonly { id: ThemePreference; labelKey: ThemeKey; Icon: typeof Ic
  */
 export function AppearanceRow({ t, setTheme, useStore }: AppearanceRowComponentProps) {
   const preference = useStore(s => s.preference)
+  const allowedPreferences = useStore(s => s.allowedPreferences)
   return (
     <div className={css.group}>
       <div className={css.title}>{t('appearance.title')}</div>
@@ -51,6 +52,7 @@ export function AppearanceRow({ t, setTheme, useStore }: AppearanceRowComponentP
             type="button"
             className={clsx(css.themeCube, preference === id && css.selected)}
             aria-pressed={preference === id}
+            disabled={!allowedPreferences.includes(id)}
             onClick={() => { setTheme(id) }}
           >
             <Icon />

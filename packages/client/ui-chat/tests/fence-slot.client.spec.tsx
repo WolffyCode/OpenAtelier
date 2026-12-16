@@ -86,7 +86,7 @@ async function renderChat(events: readonly SessionEventLikeEntry[]) {
   } as never)
   runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
   runtime.ctx.provide('layout', { openRightbar: vi.fn(), closeRightbar: vi.fn() } as never)
-  runtime.ctx.provide('sidebarRight', { openResource: vi.fn(), openTab: vi.fn() } as never)
+  runtime.ctx.provide('sidebarRight', { canOpen: () => createSnapshotStore(true), openResource: vi.fn(), openTab: vi.fn() } as never)
   runtime.ctx.provide('sidebarRightTabs', { register: vi.fn(() => () => {}), get: vi.fn(() => ({})), subscribe: vi.fn(() => () => {}) } as never)
   runtime.ctx.provide('resources', { register: vi.fn(() => () => {}) } as never)
   runtime.remote.provideNamespaces({ session: {} })

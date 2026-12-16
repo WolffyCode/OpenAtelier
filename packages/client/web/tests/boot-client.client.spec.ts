@@ -51,6 +51,59 @@ function stateSink(): { states: Map<string, EntryStateLabel[]>; onEntryState: (n
   }
 }
 
+describe('deployment boot policy', () => {
+  const shell = '@fixture/shell'
+  const sibling = '@fixture/sibling'
+
+  it.each(['shell', null, [1], [shell, false]])('rejects malformed required names (%j)', (required) => {
+    expect(() => parseBootManifest({ ...graphOf([shell]), required })).toThrow('required must be a string array')
+  })
+
+  it.each([
+    { name: 'misspelled package', entry: shell, required: '@fixture/she11' },
+    { name: 'omitted shell', entry: sibling, required: shell },
+  ])('rejects a graph with a $name', async ({ entry, required }) => {
+    const { modules } = modulesOf({ ...graphOf([entry]), required: [required] }, { [entry]: { apply() {} } })
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await expect(bootClient({ ctx, modules, manifest: modules.manifest })).rejects.toThrow(
+      `${required} (required): missing from the boot graph`,
+    )
+  })
+
+  it('checks the supplied roster even if the original graph contained the package', async () => {
+    const graph = { ...graphOf([shell, sibling]), required: [shell] }
+    const { modules } = modulesOf(graph, { [shell]: { apply() {} }, [sibling]: { apply() {} } })
+    const manifest = { ...modules.manifest, plugins: modules.manifest.plugins.filter(row => row.id !== shell) }
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await expect(bootClient({ ctx, modules, manifest })).rejects.toThrow(`${shell} (required): missing from the boot graph`)
+  })
+
+  it.each([
+    { reason: 'pending (waiting for service', plugin: { inject: ['missing'], apply() {} } },
+    { reason: 'failed: Error: broken shell', plugin: { apply() { throw new Error('broken shell') } } },
+  ])('reports an inactive deployment entry as $reason', async ({ reason, plugin }) => {
+    const { modules } = modulesOf({ ...graphOf([shell]), required: [shell] }, { [shell]: plugin })
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
+    await expect(bootClient({ ctx, modules, manifest: modules.manifest })).rejects.toThrow(`${shell} (required): ${reason}`)
+  })
+
+  it('replaces the built-in list even when the deployment list is empty', async () => {
+    const { modules } = modulesOf({ ...graphOf([REQUIRED_ID]), required: [] }, {
+      [REQUIRED_ID]: { inject: ['missing'], apply() {} },
+    })
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => { warning.mockRestore() })
+    await bootClient({ ctx, modules, manifest: modules.manifest })
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining(`${REQUIRED_ID}: pending`))
+  })
+})
+
 describe('bootClient', () => {
   it('activates every seeded row without touching the bundle transport', async () => {
     const graph = graphOf(['provider', 'consumer'])
@@ -176,6 +229,7 @@ describe('bootClient', () => {
 })
 
 describe('assertEntriesActive', () => {
+  const manifest = { plugins: [] }
   interface FakeEntry { name: string; fiber?: { state: number; inject: Record<string, null>; await?: () => Promise<unknown> } }
 
   /** A settled failed fiber whose `await()` rethrows its recorded activation error, as Cordis does. */
@@ -197,13 +251,13 @@ describe('assertEntriesActive', () => {
 
   it('passes without a warning when every entry is active', async () => {
     const warn = vi.fn<(message: string) => void>()
-    await assertEntriesActive(auditCtx([{ name: REQUIRED_ID, fiber: { state: FIBER_STATE.ACTIVE, inject: {} } }]), silent, warn)
+    await assertEntriesActive(auditCtx([{ name: REQUIRED_ID, fiber: { state: FIBER_STATE.ACTIVE, inject: {} } }]), silent, manifest, warn)
     expect(warn).not.toHaveBeenCalled()
   })
 
   it('ignores required names absent from the boot graph', async () => {
     const warn = vi.fn<(message: string) => void>()
-    await assertEntriesActive(auditCtx([{ name: 'subset-only', fiber: { state: FIBER_STATE.ACTIVE, inject: {} } }]), silent, warn)
+    await assertEntriesActive(auditCtx([{ name: 'subset-only', fiber: { state: FIBER_STATE.ACTIVE, inject: {} } }]), silent, manifest, warn)
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -216,7 +270,7 @@ describe('assertEntriesActive', () => {
     ], { present: {} })
     const warn = vi.fn<(message: string) => void>()
 
-    await assertEntriesActive(ctx, silent, warn)
+    await assertEntriesActive(ctx, silent, manifest, warn)
 
     expect(warn).toHaveBeenCalledExactlyOnceWith([
       'web boot: warning: 4 entries did not activate',
@@ -235,7 +289,7 @@ describe('assertEntriesActive', () => {
     ])
     const warn = vi.fn<(message: string) => void>()
 
-    await expect(assertEntriesActive(ctx, silent, warn)).rejects.toThrow([
+    await expect(assertEntriesActive(ctx, silent, manifest, warn)).rejects.toThrow([
       'web boot: 2 required entries did not activate',
       `${REQUIRED_ID} (required): import failed (see console for the import error)`,
       'optional: failed: RangeError: out of range',
@@ -245,7 +299,7 @@ describe('assertEntriesActive', () => {
   })
 
   it('uses the singular form for one required entry', async () => {
-    await expect(assertEntriesActive(auditCtx([{ name: REQUIRED_ID }]), silent))
+    await expect(assertEntriesActive(auditCtx([{ name: REQUIRED_ID }]), silent, manifest))
       .rejects.toThrow('web boot: 1 required entry did not activate\n')
   })
 
@@ -253,7 +307,7 @@ describe('assertEntriesActive', () => {
     const recorded = new Map([['lost', new Error('client-modules: could not load "lost": plugins/??lost/client.js&rev=0: bundle script failed to load')]])
     const modules = { importError: (id: string) => recorded.get(id) }
     const warn = vi.fn<(message: string) => void>()
-    await assertEntriesActive(auditCtx([{ name: 'lost' }, { name: 'quiet' }]), modules, warn)
+    await assertEntriesActive(auditCtx([{ name: 'lost' }, { name: 'quiet' }]), modules, manifest, warn)
     expect(warn).toHaveBeenCalledExactlyOnceWith([
       'web boot: warning: 2 entries did not activate',
       'lost: import failed: client-modules: could not load "lost": plugins/??lost/client.js&rev=0: bundle script failed to load',

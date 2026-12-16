@@ -102,6 +102,14 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'localHostIdentity',
+    pkg: '@openatelier/hosts',
+    title: 'Local Host identity',
+    mode: 'service',
+    consumers: ['@openatelier/hosts'],
+    note: 'Persists a UUID and host name per application data directory for the connected browser’s host list.',
+  },
+  {
     key: 'deviceHub',
     pkg: 'device-hub',
     title: 'Device directory',
@@ -741,6 +749,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['workspace'],
     note: 'Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state.',
+  },
+  {
+    key: 'canvasStore',
+    pkg: '@openatelier/canvas',
+    title: 'Canvas store',
+    mode: 'service',
+    consumers: ['@openatelier/canvas'],
+    note: 'Keeps canvases, cards and components in their own domain; only the canvas plugin’s browser half follows and writes them.',
   },
   {
     key: 'messageFeedback',

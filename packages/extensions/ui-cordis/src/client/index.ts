@@ -35,7 +35,7 @@ export type { CordisKey } from './locales.ts'
 
 /** Required services for historical cards, the panel, and Remote lifecycle actions. */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.dynamicCordisRunner', 'dynamicCordisRunner',
+  'slots', 'locale', 'remote', 'remote.dynamicCordisRunner', 'dynamicCordisRunner', 'uiSession',
 ]
 
 /** Mount every Cordis browser surface over the shared Host inventory. */
@@ -94,6 +94,7 @@ export function apply(ctx: ClientContext): void {
         runErrors: runner.lastRunError,
         loaded,
         renderFailures: runner.renderFailures,
+        commandTarget: ctx.uiSession.surfaces.commandTarget,
       },
       onApprove: (requestId, approveFutureVersions) => runner.approve(requestId, approveFutureVersions),
       onDecline: requestId => runner.decline(requestId),

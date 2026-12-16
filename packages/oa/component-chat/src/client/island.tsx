@@ -1,0 +1,80 @@
+/**
+ * The conversation items on the floating island (spec 3-01): Sessions with the unread count, new Session, search.
+ * @module
+ */
+import { ShortcutKeys, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionsPanelState } from './sessions-panel.tsx'
+import { AddIcon, SearchIcon, SessionsIcon } from './icons.tsx'
+import css from './Island.module.css'
+
+type Copy = PropsLocale<'oaChat'>
+
+/** Effective keycaps of a shortcut command; empty when the command is not bound. */
+export type IslandKeys = HostObservable<readonly string[]>
+
+/** Wait before an island tooltip shows, so sweeping across the island stays quiet. */
+const TOOLTIP_DELAY_MS = 500
+/** Above this the badge shows a plus sign instead of the exact number (演示页 .count stays one or two digits). */
+const MAX_SHOWN_UNREAD = 99
+
+/** What the Sessions item injects: the panel it toggles and the unread count. */
+export type IslandSessionsInjected = {
+  readonly togglePanel: (anchor: HTMLElement) => void
+  readonly hooks: { readonly unreadCount: HostObservable<number>; readonly sessionsPanel: HostObservable<SessionsPanelState> }
+}
+
+/**
+ * The Sessions item: the agents icon with the unread count in its corner; a click opens or closes the panel.
+ * @param props - panel toggle, unread count and panel state hooks, copy.
+ * @returns the item.
+ */
+export function IslandSessions({ t, togglePanel, useUnreadCount, useSessionsPanel }: Copy & InjectFace<IslandSessionsInjected>) {
+  const unread = useUnreadCount(count => count)
+  const isOpen = useSessionsPanel(state => state.open)
+  const hasUnread = unread > 0
+  const shownUnread = unread > MAX_SHOWN_UNREAD ? `${String(MAX_SHOWN_UNREAD)}+` : String(unread)
+  const label = hasUnread ? t('sessionsUnread', { count: unread }) : t('sessions')
+  return <Tooltip label={label} side="bottom" delayMs={TOOLTIP_DELAY_MS} disabled={isOpen}>
+    <button type="button" className={css.iconButton} aria-label={label} aria-pressed={isOpen} data-oa-island-sessions=''
+      onClick={(event) => { togglePanel(event.currentTarget) }}>
+      <SessionsIcon />
+      {hasUnread && <span className={css.count} aria-hidden='true'>{shownUnread}</span>}
+    </button>
+  </Tooltip>
+}
+
+/** What the new Session item injects: the start action and the effective keys of the new Session command. */
+export type NewSessionInjected = { readonly start: () => void; readonly hooks: { readonly newSessionKeys: IslandKeys } }
+
+/**
+ * The new Session item.
+ * @param props - start action, keys hook and copy.
+ * @returns the plus button.
+ */
+export function NewSession({ t, start, useNewSessionKeys }: Copy & InjectFace<NewSessionInjected>) {
+  const keys = useNewSessionKeys(value => value)
+  return <Tooltip label={t('newSession')} shortcutKeys={keys} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
+    <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><AddIcon /></button>
+  </Tooltip>
+}
+
+/** What the search item injects: the effective keys of the search command. */
+export type IslandSearchInjected = { readonly hooks: { readonly searchKeys: IslandKeys } }
+
+/**
+ * The search item: magnifier, the word and its keycaps. What it opens waits for the owner's decision (the command
+ * palette of spec 2-08 does not exist yet), so the button is drawn without an action.
+ * @param props - keys hook and copy.
+ * @returns the search button.
+ */
+export function IslandSearch({ t, useSearchKeys }: Copy & InjectFace<IslandSearchInjected>) {
+  const keys = useSearchKeys(value => value)
+  return <Tooltip label={t('searchHint')} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
+    <button type="button" className={css.search}>
+      <SearchIcon />
+      <span>{t('search')}</span>
+      {keys.length > 0 && <ShortcutKeys keys={keys} className={css.keys} />}
+    </button>
+  </Tooltip>
+}

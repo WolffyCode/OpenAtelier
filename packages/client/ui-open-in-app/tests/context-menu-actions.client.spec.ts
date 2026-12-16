@@ -48,8 +48,8 @@ async function boot() {
   const copyImage = vi.fn<(source: FileActionSource) => Promise<void>>().mockResolvedValue()
   const fileActions = { save, copyImage, canSaveAs: true }
   const sessions = createSnapshotStore({ byId: { [sessionId]: { cwd: '/workspace' } }, projectionsBySession: {} })
-  const sidebar = { openResourceIn: vi.fn(), openTabIn: vi.fn() }
-  const browserTab = vi.fn(() => ({}))
+  const browserTab = createSnapshotStore(true)
+  const sidebar = { openResourceIn: vi.fn(), openTabIn: vi.fn(), canOpen: () => browserTab }
   const directoryFetch = vi.fn(async () => new Response(JSON.stringify({ apps: ['vscode', 'finder'] })))
   const directories = new OpenInAppController(directoryFetch)
   const paths = new OpenInAppPathController(remote)
@@ -58,7 +58,6 @@ async function boot() {
   ctx.provide('sessions', { list: sessions } as never)
   ctx.provide('fileActions', fileActions as never)
   ctx.provide('sidebarRight', sidebar as never)
-  ctx.provide('sidebarRightTabs', { get: browserTab } as never)
   const fiber = ctx.plugin({ apply: (plugin: Context) => {
     registerContextMenus(plugin, paths, key => key, directories, report)
     registerFileMenus(plugin, ctx.fileActions, key => key)
@@ -325,8 +324,12 @@ it('opens links in the registered browser, externally, and on the clipboard', as
   await h.choose(target, 'open-in-app.url/copy')
   expect(h.writeText).toHaveBeenCalledWith(target.value.url)
   await vi.waitFor(() => { expect(h.notify).toHaveBeenLastCalledWith('menu.copied', true) })
-  h.browserTab.mockReturnValueOnce(undefined as never)
-  expect((await h.resolve(target)).source.getSnapshot()[0]?.disabled).toBe(true)
+  const live = await h.resolve(target)
+  h.browserTab.set(false)
+  expect(live.source.getSnapshot()[0]?.disabled).toBe(true)
+  h.browserTab.set(true)
+  expect(live.source.getSnapshot()[0]?.disabled).not.toBe(true)
+  live.dispose()
 })
 
 it('copies links where the async Clipboard API is missing and reports a refused copy', async () => {

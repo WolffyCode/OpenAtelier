@@ -105,10 +105,14 @@ describe('desktop package-set selection', () => {
 
 const macProvider = '@deepseek-ai/dsh-cua-macos'
 const webBundle = '@deepseek-ai/dsh-web-app'
+const plugins = ['ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge']
+  .map(name => '@openatelier/' + name)
 const targetManifests = () => new Map<string, PackedDesktopPackage>([
   ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh', { dependencies: { [webBundle]: '1.0.0' } })],
-  ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host', { dependencies: { '@openatelier/ui-brand': '1.0.0' } })],
-  ['@openatelier/ui-brand', packed('@openatelier/ui-brand')],
+  ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host', {
+    dependencies: Object.fromEntries(plugins.map(name => [name, '1.0.0'])),
+  })],
+  ...plugins.map(name => [name, packed(name)] as const),
   [webBundle, packed(webBundle, {
     optionalDependencies: { [macProvider]: '1.0.0' }, dependencies: { '@deepseek-ai/dsh-cua': '1.0.0' },
   })],
@@ -140,6 +144,13 @@ it.each([{ os: 'darwin' }, { cpu: [42] }])('rejects malformed platform constrain
   const packages = targetManifests()
   packages.set(macProvider, packed(macProvider, constraints))
   expect(() => selectDesktopPackageClosure(packages, { platform: 'win32', arch: 'x64' })).toThrow(/has invalid/u)
+})
+
+it.each(plugins)('rejects an unpacked desktop plugin %s', (name) => {
+  const packages = targetManifests()
+  packages.delete(name)
+  expect(() => selectDesktopPackageClosure(packages, { platform: 'darwin', arch: 'arm64' }))
+    .toThrow('requires unpacked package ' + name)
 })
 
 it.each([true, false])('requires the brand dependency and filters platform tarballs (brand=%s)', (includeBrand) => {

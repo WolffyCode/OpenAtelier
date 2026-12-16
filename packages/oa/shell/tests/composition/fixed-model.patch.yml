@@ -1,0 +1,9 @@
+- insert:
+    - id: llm-mock
+      name: '@deepseek-ai/dsh-llm-mock'
+      config:
+        reply: 'canvas test reply'
+- id: agent-default-model
+  config:
+    provider: mock
+    model: mock

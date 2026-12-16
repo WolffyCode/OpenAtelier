@@ -1,0 +1,117 @@
+/**
+ * A canvas model over an in-memory Host that echoes every write like the follow stream does. It imports no test
+ * framework, so the real-browser fixture builds on it as well as the unit tests.
+ */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '@openatelier/hosts/client/contract'
+import { CanvasModel, type CanvasModelOptions, type Viewport } from '../../src/client/canvas-model.ts'
+import { ValueSource } from '../../src/client/observable.ts'
+import { CanvasRecords } from '../../src/client/records.ts'
+import { TypeRegistry } from '../../src/client/registry.ts'
+import { HOME_CAMERA, type AreaSize, type Camera } from '../../src/layout/world.ts'
+import { committedChanges, type StoredRecords } from '../../src/records.ts'
+import type { CanvasChange, CanvasId, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange } from '../../src/types.ts'
+
+/** The canvas every in-memory model shows. */
+export const CANVAS_ID = brandString<CanvasId>('canvas-1')
+/** The run of the in-memory Host. */
+const MEMORY_EPOCH = 'memory'
+/** The in-memory Host's clock: every card it closes closes at this time. */
+export const MEMORY_NOW = 1000
+/** The local Host. */
+export const LOCAL_HOST = brandString<HostId>('host-local')
+
+/** Options of one in-memory canvas. */
+export interface MemoryCanvasOptions {
+  readonly snapshot?: CanvasSnapshot
+  readonly createViews?: readonly string[]
+  readonly area?: AreaSize
+  readonly notifyUnsupported: () => void
+  readonly decidePlacement?: CanvasModelOptions['decidePlacement']
+}
+
+/**
+ * Build a model whose writes land in a fake Host and come back as echoes.
+ * @param options - starting records, create views and the unsupported-kind notice.
+ * @returns the model and the pieces tests inspect; `external` commits a change as if another window wrote it,
+ *   `externalWrite` settles another window's write first, and `echoes` holds commits back from this window.
+ */
+export function memoryCanvas(options: MemoryCanvasOptions) {
+  const sent: CanvasChange[][] = []
+  const failures: Error[] = []
+  const stored = memoryStoredRecords(options.snapshot ?? { canvases: [], cards: [], components: [] })
+  let seq = 0
+  // Echoes held back reach the window later, in commit order, like a follow stream that is behind.
+  let held: (() => void)[] | undefined
+  // A commit the Host makes on its own or for another window reaches this window's records the same way as its own.
+  const commit = (change: StoredChange): void => {
+    stored.put(change)
+    const revision = { epoch: MEMORY_EPOCH, seq: ++seq }
+    const echo = (): void => { records.confirm(change, revision) }
+    if (held === undefined) echo()
+    else held.push(echo)
+  }
+  const echoes = {
+    /** Keep what the Host commits from reaching this window. */
+    hold: (): void => { held ??= [] },
+    /** Hand this window everything held back, in order. */
+    release: (): void => {
+      const pending = held ?? []
+      held = undefined
+      for (const echo of pending) echo()
+    },
+  }
+  // Another window's write, settled against what the in-memory Host stores like this window's own.
+  const externalWrite = (changes: readonly CanvasChange[]): void => {
+    for (const change of committedChanges(changes, stored, MEMORY_NOW)) commit(change)
+  }
+  const records: CanvasRecords = new CanvasRecords(async (changes) => {
+    const failure = failures.shift()
+    if (failure !== undefined) throw failure
+    const committed = committedChanges(changes, stored, MEMORY_NOW)
+    sent.push([...changes])
+    await Promise.resolve()
+    for (const change of committed) commit(change)
+    return { epoch: MEMORY_EPOCH, seq }
+  }, () => MEMORY_NOW)
+  records.replace(options.snapshot ?? { canvases: [], cards: [], components: [] }, { epoch: MEMORY_EPOCH, seq })
+  const registry = new TypeRegistry()
+  const camera = new ValueSource<Camera>(HOME_CAMERA)
+  const area = new ValueSource<AreaSize>(options.area ?? { width: 1000, height: 800 })
+  const viewport: Viewport = { camera, area }
+  const createViews = new Set(options.createViews ?? [])
+  let next = 0
+  const model = new CanvasModel({
+    records,
+    canvasId: CANVAS_ID,
+    registry,
+    localHost: LOCAL_HOST,
+    viewport,
+    hasCreateView: implementation => createViews.has(implementation),
+    notifyUnsupported: options.notifyUnsupported,
+    newId: () => `id-${String(++next)}`,
+    ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
+  })
+  return { model, records, registry, camera, area, sent, failures, external: commit, externalWrite, echoes }
+}
+
+/**
+ * An in-memory Host's records: the shared settlement reads them and the Host's commits update them.
+ * @param snapshot - the records at start.
+ * @returns the records, with `put` for a commit.
+ */
+export function memoryStoredRecords(snapshot: CanvasSnapshot): StoredRecords & { put(change: StoredChange): void } {
+  const cards = new Map<string, CardRecord>(snapshot.cards.map(card => [card.id, card]))
+  const components = new Map<string, ComponentRecord>(snapshot.components.map(component => [component.id, component]))
+  return {
+    card: id => cards.get(id),
+    component: id => components.get(id),
+    componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),
+    put: (change) => {
+      if (change.type === 'card') cards.set(change.value.id, change.value)
+      if (change.type === 'component') components.set(change.value.id, change.value)
+      if (change.type === 'delete' && change.table === 'cards') cards.delete(change.id)
+      if (change.type === 'delete' && change.table === 'components') components.delete(change.id)
+    },
+  }
+}

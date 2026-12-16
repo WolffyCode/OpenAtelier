@@ -17,6 +17,7 @@ import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Shortcuts, ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { TabMenuContent } from '../src/client/shell/TabMenuContent.tsx'
+import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
@@ -86,7 +87,7 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
   ctx.provide('sessions', { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
   ctx.provide('uiSession', { adapter: { current } } as never)
   ctx.provide('uiResponsive', {} as never)
-  const fiber = ctx.plugin({ inject: [...inject], apply })
+  const fiber = ctx.plugin({ inject: [...inject], apply }, syncedConfig({ hostPageCommands: false }))
   await fiber.await()
   const seat = (name: string): Recorded => {
     const entry = registered.find(candidate => candidate.name === name)
@@ -345,7 +346,7 @@ describe('ui-sidebar-right apply', () => {
     expect(ctx.get('sidebarRightTabs')).toBeUndefined()
     expect(registered).toEqual([])
     expect(dictionaries.size).toBe(0)
-    await ctx.plugin({ inject: [...inject], apply }).await()
+    await ctx.plugin({ inject: [...inject], apply }, syncedConfig({ hostPageCommands: false })).await()
     expect(ctx.sidebarRightTabs.get('guide')?.id).toBe(GUIDE_ID)
     expect(registered).toHaveLength(7)
   })

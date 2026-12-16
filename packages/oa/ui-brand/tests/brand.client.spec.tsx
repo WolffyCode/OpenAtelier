@@ -5,13 +5,13 @@ import { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '../src/client/index.ts'
-import { BrandMark, BrandName, HeroFrame } from '../src/client/Brand.tsx'
+import { BrandMark, HeroFrame } from '../src/client/Brand.tsx'
 
 afterEach(() => { cleanup(); vi.unstubAllEnvs() })
 
-const slots = ['sidebar.brand.mark', 'sidebar.brand.name', 'conversation.hero.brand.mark', 'conversation.hero.frame'] as const
+const slots = ['conversation.hero.brand.mark', 'conversation.hero.frame'] as const
 
-it.each(['local', 'official'])('owns and releases all four %s slots and the copy rules', async (profile) => {
+it.each(['local', 'official'])('owns and releases both %s hero slots and the copy rules', async (profile) => {
   vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', profile)
   vi.stubEnv('DSH_CLIENT_PRODUCT_NAME', 'OpenAtelier')
   const ctx = new Context()
@@ -62,11 +62,6 @@ it.each(['local', 'official'])('owns and releases all four %s slots and the copy
     expect(locale.bind('pluginManager')('restartNotice', { reason: 'DSH' })).toBe('Restart OpenAtelier. DSH')
     expect(locale.bind('pluginManager')('versionsBlocked')).toBe('Newer versions need a DSH update')
     expect(locale.bind('entryCustomization')('createPrompt.sidebar')).toBe('Create a DSH plugin with a left sidebar entry.')
-    const sidebar = render(<><BrandMark size={24} /><BrandName /></>)
-    expect(sidebar.container.textContent).toBe('OpenAtelier')
-    sidebar.rerender(<BrandMark size={24} />)
-    expect(sidebar.container.querySelector('[data-oa-mark]')?.getAttribute('width')).toBe('24')
-    expect(sidebar.container.textContent).toBe('')
     const hero = render(<HeroFrame><BrandMark size={34} />content</HeroFrame>)
     expect(hero.container.querySelector('[data-oa-mark]')?.getAttribute('width')).toBe('34')
     expect(hero.container.textContent).toBe('content')

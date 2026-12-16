@@ -1,0 +1,48 @@
+---
+description: "Conversation component for OpenAtelier canvas cards."
+kind: "package-reference"
+---
+
+# @openatelier/component-chat
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The browser plugin registers conversation cards and owns Workspace navigation when `hostNavigation` is enabled.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+## Use this package
+
+This package owns the browser service `ctx.chatComponent` for conversation target registration, content providers and the set of Sessions on the canvas. Its public types live in `./client/contract`.
+
+A package that adds a conversation target kind merges it into `ConversationTargetMap` and registers it through `ctx.chatComponent.registerTargetType`. A content provider registers through `registerContentProvider` and renders `oa.chat.content` under its id.
+
+Open Recent sessions from the island or a new card. Both lists match Session titles and Workspace names locally. Message search adds other matches after the local results when enabled. Turn on Show archived to see archived Sessions and restore them with Unarchive. Choosing a Session already on the canvas reveals its original card, including a closed card.
+
+## Understand the implementation
+
+Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target. Set `contentResolveTimeoutMs` to change the three-second deadline.
+
+## Model Experience
+
+None, as the package only changes the browser presentation.
+
+#### KV Cache effect
+
+Prompt content and cache keys stay unchanged.
+
+## Known Limitations and Deferred Work
+
+- A missing target plugin leaves the saved target intact. Reinstall its provider to use the conversation.
+
+### Dev Note
+
+The package is private and is not published.

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { AgentContext, SessionBinding, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { AgentContext, ISessions, SessionBinding, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { SessionSurfaceRegistry } from '@deepseek-ai/dsh-client-ui-session/src/client/surfaces.ts'
 import { FixtureSession, type SessionFixtureSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installReadingAcknowledgements } from '../src/client/acknowledge.ts'
+import { viewingFromMainView } from './viewing-from-main-view.client.ts'
 import type { SessionReadSnapshot } from '../src/client/model.ts'
 import type { SessionReadState } from '../src/types.ts'
 
@@ -25,9 +28,11 @@ interface HarnessOptions {
   readonly selected?: boolean
   /** Whether the reading baseline is ready at install time. */
   readonly ready?: boolean
+  /** Viewed Sessions; defaults to the main view of the list. */
+  readonly viewing?: (list: ISessions['list']) => HostObservable<ReadonlySet<SessionId>>
 }
 
-function harness({ manual = false, completedTurn = 1, selected = true, ready = true }: HarnessOptions = {}) {
+function harness({ manual = false, completedTurn = 1, selected = true, ready = true, viewing = viewingFromMainView }: HarnessOptions = {}) {
   const ctx = new Context()
   roots.push(ctx)
   const id = SessionId('viewed')
@@ -59,7 +64,7 @@ function harness({ manual = false, completedTurn = 1, selected = true, ready = t
   vi.stubGlobal('cancelAnimationFrame', () => { frame = undefined })
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-  installReadingAcknowledgements(ctx, { list, binding: () => binding }, { state, acknowledge: mark })
+  installReadingAcknowledgements(ctx, { list, binding: () => binding }, { state, acknowledge: mark }, viewing(list))
   const paint = async () => {
     const callback = frame
     frame = undefined
@@ -288,4 +293,28 @@ it('acknowledges a completed turn only after the body advances to the next turn'
   start(3)
   await b.paint()
   expect(b.mark).toHaveBeenCalledExactlyOnceWith(b.id, 2, false)
+})
+
+it('does not acknowledge a mounted Conversation while its host reports it hidden, and does once it is shown again', async () => {
+  // An embedded Conversation in a collapsed right Sidebar: still registered, but its host reports it off screen.
+  const registry = new SessionSurfaceRegistry()
+  const onScreen = createSnapshotStore(false)
+  const b = harness({ selected: false, viewing: () => registry.viewing })
+  const element = document.createElement('section')
+  document.body.append(element)
+  const dispose = registry.register({ sessionId: b.id, element, kind: 'embedded', onScreen })
+  try {
+    await b.paint()
+    b.body(2)
+    b.record({ completedTurn: 2 })
+    await b.paint()
+    expect(b.mark).not.toHaveBeenCalled()
+    onScreen.set(true)
+    await b.paint()
+    expect(b.mark).toHaveBeenCalledOnce()
+    expect(b.mark.mock.calls[0]?.[1]).toBe(2)
+  } finally {
+    dispose()
+    element.remove()
+  }
 })

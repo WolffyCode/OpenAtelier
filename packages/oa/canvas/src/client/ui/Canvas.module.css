@@ -1,0 +1,569 @@
+/*
+ * Canvas, cards and the zoom chip. Colors come from DSH's alias tokens, which the shell retints to the frozen spec's
+ * openIdea dark palette (shell palette.ts); shapes follow the frozen spec (画布UI设计/README.md「令牌」,
+ * 整窗画布.html .canvas / .card / .card-head / .tab / .zoomchip): the 20 px dot grid that moves with the camera and shows
+ * while a card is moved or resized, card radius 10, header 36 high, tabs 26 high, zoom chip 32 high 12 pixels from the
+ * bottom-right corner, and the card shadows of cards and the zoom chip.
+ */
+
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--dsw-alias-bg-base);
+  /* The stage writes the camera's dot spacing and offset (CanvasStage.tsx) so the grid pans and zooms with the cards. */
+  background-size: var(--oa-dot-spacing, 20px) var(--oa-dot-spacing, 20px);
+  background-position: var(--oa-dot-x, 0) var(--oa-dot-y, 0);
+  user-select: none;
+}
+
+/* The owner wants a plain canvas, with the dots only while a card is moved or resized (演示页 30-卡片.css .canvas.arranging). */
+.stage[data-arranging] {
+  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
+}
+
+/* ⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
+.stage[data-meta-held],
+.stage[data-meta-held] * {
+  cursor: grab;
+}
+
+/* A pan keeps its hand and selects no text over whatever card it crosses. */
+.stage[data-panning],
+.stage[data-panning] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+  overflow: hidden;
+  user-select: text;
+}
+
+.card[data-focused] {
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus);
+}
+
+.head {
+  font-size: var(--oa-shell-font-size);
+  position: relative;
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 12px;
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.card[data-focused] .head > .title {
+  color: var(--dsw-alias-label-primary);
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tabs {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Tabs that no longer fit scroll sideways (wheel or trackpad), with no visible scrollbar, so every tab stays reachable. */
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: relative;
+}
+
+.tab {
+  height: 26px;
+  display: inline-flex;
+  /* A long title shrinks its tab down to a readable minimum and ends in an ellipsis rather than pushing the others out. */
+  flex: 0 1 auto;
+  min-width: 64px;
+  max-width: 200px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.tab .title {
+  /* The title takes the room a shrunk or widened tab has, so its × always sits at the tab's end. */
+  flex: 1 1 auto;
+  color: inherit;
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  .tab:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* The selected tab is grey on other cards and blue on the focused one (令牌.css --bg-tab-inactive, --bg-tab-selected). */
+.tab[aria-selected='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--oa-tab-inactive-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-tab-inactive-stroke);
+}
+
+.card[data-focused] .tab[aria-selected='true'] {
+  background: var(--oa-tab-selected-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);
+}
+
+.tabClose {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  opacity: 0;
+}
+
+.tabClose:focus-visible,
+.tab[aria-selected='true'] .tabClose {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .tab:hover .tabClose {
+    opacity: 1;
+  }
+}
+
+.grow {
+  flex: 1;
+  min-width: 4px;
+}
+
+/* The maximize button shows on the card under the pointer and on the focused card (整窗画布.html .hover-only). */
+.headButton[data-hover-only] {
+  opacity: 0;
+}
+
+.card[data-focused] .headButton[data-hover-only],
+.headButton[data-hover-only]:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .card:hover .headButton[data-hover-only] {
+    opacity: 1;
+  }
+}
+
+/* A card pinned to the screen: a blue outline, and its pin lit on a blue ground (owner 2026-12-16). */
+.card[data-pinned] {
+  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), var(--oa-card-shadow-focus);
+}
+
+.headButton[aria-pressed='true'] {
+  background: var(--dsw-alias-appearance-selected-fill);
+  color: var(--dsw-alias-brand-primary);
+}
+
+/* Merging a moved card into another as tabs (演示页 30-卡片.css .merge-src, .merge-target, .merge-chip, spec 4-09):
+   the moved card gives way to a chip at the pointer, the target's header turns green with a line where the tabs go. */
+.card[data-merge-source] {
+  opacity: 0;
+}
+
+.card[data-merge-target] {
+  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow-focus);
+}
+
+.card[data-merge-target] .head {
+  background: var(--oa-merge-bg);
+}
+
+.mergeInsert {
+  flex: none;
+  align-self: stretch;
+  width: 2px;
+  margin: 7px 0;
+  border-radius: 1px;
+  background: var(--oa-merge);
+  box-shadow: 0 0 8px var(--oa-merge);
+}
+
+.mergeChip {
+  position: absolute;
+  z-index: 2147483647;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: 0 0 0 1px var(--oa-merge), 0 10px 28px rgba(0, 0, 0, 0.6);
+  font-size: var(--oa-shell-font-size);
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+}
+
+.mergeChip > em {
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--oa-merge);
+}
+
+/* Snap guides while a card is moved (演示页 30-卡片.css .guides): 1 px pink lines, the 12-pixel gap with its number. */
+.guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.guide {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--oa-guide);
+}
+
+.guide[data-guide='vertical'] {
+  width: 1px;
+}
+
+.guide[data-guide='horizontal'] {
+  height: 1px;
+}
+
+.guide[data-guide='gap-across'] {
+  height: 1px;
+}
+
+.guide[data-guide='gap-down'] {
+  width: 1px;
+}
+
+.guide > b {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--oa-guide);
+  color: var(--dsw-alias-label-on-color);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+/* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
+.shade {
+  position: absolute;
+  background: var(--oa-maximized-shade);
+}
+
+.headButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  padding: 0;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .headButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* Keep the gutter stable while the thumb grows from 4 to 6 px. */
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  --dsh-scrollbar-width: 10px;
+  --dsh-scrollbar-thumb-border: 3px;
+  --dsh-scrollbar-thumb: transparent;
+  --dsh-scrollbar-thumb-hover: transparent;
+}
+
+.body [data-oa-scrolling] {
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+@media (hover: hover) {
+  .body .content:hover {
+    --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+    --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  }
+
+  .body ::-webkit-scrollbar-thumb:hover {
+    --dsh-scrollbar-thumb-border: 2px;
+  }
+}
+
+/* An inactive timeline (no overflow) leaves both edges unmasked. */
+@property --oa-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --oa-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fadeTop {
+  to { --oa-fade-top: 18px; }
+}
+
+@keyframes fadeBottom {
+  from { --oa-fade-bottom: 18px; }
+}
+
+.content [data-conversation-scroll] {
+  overscroll-behavior-y: contain;
+  mask-image: linear-gradient(transparent, black var(--oa-fade-top), black calc(100% - var(--oa-fade-bottom)), transparent);
+  animation-name: fadeTop, fadeBottom;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(self y), scroll(self y);
+  animation-range: 0px 18px, calc(100% - 18px) 100%;
+}
+
+.body[data-availability='archived'] > .content {
+  opacity: .55;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-card-tile-fill);
+}
+
+.message {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+}
+
+.button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+.grid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  overflow: auto;
+}
+
+.gridTitle {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.gridItems {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.gridItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-card-tile-fill);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .gridItem:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.gridDescription {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+/* Inside the card, which clips what sticks out: edges 5px (the top 4px) clear of the corners, corners 14 and 12 (frozen
+   spec 整窗画布.html「改大小：四边四角」 .rz). */
+.resize[data-edge='n'], .resize[data-edge='s'] { left: 14px; right: 14px; cursor: ns-resize; }
+.resize[data-edge='e'], .resize[data-edge='w'] { top: 14px; bottom: 14px; width: 5px; cursor: ew-resize; }
+.resize[data-edge='n'] { top: 0; height: 4px; }
+.resize[data-edge='s'] { bottom: 0; height: 5px; }
+.resize[data-edge='e'] { right: 0; }
+.resize[data-edge='w'] { left: 0; }
+.resize[data-edge='se'], .resize[data-edge='sw'] { width: 14px; height: 14px; }
+.resize[data-edge='ne'], .resize[data-edge='nw'] { width: 12px; height: 12px; }
+.resize[data-edge='ne'] { top: 0; right: 0; cursor: nesw-resize; }
+.resize[data-edge='sw'] { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize[data-edge='nw'] { top: 0; left: 0; cursor: nwse-resize; }
+.resize[data-edge='se'] { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* The bottom-right grip shows only while the card is pointed at (frozen spec .rz.se::after). */
+.resize[data-edge='se']::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--dsw-alias-label-caption);
+  border-bottom: 1.5px solid var(--dsw-alias-label-caption);
+  border-bottom-right-radius: 3px;
+  opacity: 0;
+  transition: opacity 80ms cubic-bezier(.2, 0, 0, 1);
+}
+
+@media (hover: hover) {
+  .card:hover .resize[data-edge='se']::after {
+    opacity: 1;
+  }
+}
+
+.zoomChip {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+  z-index: 2;
+}
+
+.zoomButton {
+  height: 24px;
+  min-width: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: var(--oa-shell-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .zoomButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* The island draws the pill; the canvas name is one item in it (spec .isle .canvas-btn, .pbadge.l). */
+.canvasName {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--dsw-alias-label-on-color);
+  font-size: 11px;
+  font-weight: 700;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-canvas-color) 85%, var(--dsw-alias-label-on-color)), var(--oa-canvas-color));
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .2);
+}

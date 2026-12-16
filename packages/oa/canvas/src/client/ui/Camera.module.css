@@ -1,0 +1,54 @@
+/* The camera's own marks on the stage: the one-line gesture hint (演示页 10-页面和画布.css .ghint). */
+.hint {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--dsw-alias-label-primary-dimmed);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: hint-in 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.hint > kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--oa-border);
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.hintSeparator {
+  width: 1px;
+  height: 14px;
+  background: var(--oa-border-strong);
+}
+
+.hintMuted {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint {
+    animation: none;
+  }
+}

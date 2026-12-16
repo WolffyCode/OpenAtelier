@@ -26,6 +26,7 @@ export function themeSnapshot(options: ThemeHookOptions = {}): ThemeSnapshot {
   const colorScheme = options.colorScheme ?? 'light'
   return Object.freeze({
     preference: colorScheme,
+    allowedPreferences: Object.freeze(['light', 'dark', 'system'] as const),
     fontSizes: Object.freeze({ text: 14, code: 11, terminal: 13 }),
     fontFamilies: Object.freeze({ text: '', code: '', terminal: '' }),
     active: colorScheme === 'dark' ? DARK : LIGHT,

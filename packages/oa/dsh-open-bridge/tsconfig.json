@@ -1,0 +1,19 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
+  "include": ["src"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../core/session" },
+    { "path": "../../util/brand" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../../client/ui-sidebar-right" },
+    { "path": "../../client/ui-context-menu" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../agent-contracts" },
+    { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../canvas/tsconfig.client.json" },
+    { "path": "../component-chat" },
+    { "path": "../chat-content-embedded/tsconfig.ids.json" }
+  ]
+}

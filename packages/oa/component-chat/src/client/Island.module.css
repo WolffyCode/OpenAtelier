@@ -1,0 +1,93 @@
+/* Island items (演示页 .ibtn.s28, .count, .searchbtn): 28 high on the 36 high island the shell draws. */
+.iconButton {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-menu-icon);
+  cursor: pointer;
+}
+
+.iconButton:active {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* Pressed while the panel it opened is showing (冻结稿 3-11). */
+.iconButton[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-multi-select);
+}
+
+/* The unread count sits on the icon's top-right corner, cut out from the island by a ring of its surface. */
+.count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--dsw-alias-brand-primary);
+  box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  text-align: center;
+}
+
+.search {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-caption);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.search > svg {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.search:active {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* The whole combination sits in one box on the island (演示页 kbd), unlike the plain keys ShortcutKeys draws. */
+.keys {
+  gap: 1px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--oa-border);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+@media (hover: hover) {
+  .iconButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .search:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-secondary);
+  }
+}

@@ -34,12 +34,13 @@ it('offers image actions on file targets, copies absolute paths, and keeps save 
     readBytes: async () => ({ ok: true as const, value: { data: [...new TextEncoder().encode('<svg/>')] } }),
   } }
   ctx.provide('remote', remote as never)
+  ctx.provide('sidebarRight', { canOpen: () => createSnapshotStore(false) } as never)
   ctx.provide('contextMenus', { register: registry.register.bind(registry), notify } as never)
   ctx.provide('sessions', { list: createSnapshotStore({ byId: { [id]: { cwd: '/workspace' } }, projectionsBySession: {} }) } as never)
   ctx.provide('fileActions', { save, copyImage: copy, canSaveAs: true } as never)
   const paths = new OpenInAppPathController(remote)
   const directories = new OpenInAppController()
-  const fiber = ctx.plugin({ apply: (plugin: Context) => {
+  const fiber = ctx.plugin({ inject: ['sidebarRight'], apply: (plugin: Context) => {
     registerContextMenus(plugin, paths, key => key, directories, vi.fn())
     registerFileMenus(plugin, ctx.fileActions, key => key)
   } })

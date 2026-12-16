@@ -17,6 +17,7 @@ import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: the `useMediaQuery` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type { AgentPresetSeatState } from './seat-store.ts'
@@ -31,6 +32,8 @@ export interface AgentPresetSeatInjected {
     developerTools: ObservableSnapshot<boolean>
     /** Seat snapshot bound by the renderer as useAgentPresetSeat. */
     agentPresetSeat: SnapshotStore<AgentPresetSeatState>
+    /** Sessions with a mounted Conversation (`uiSession.surfaces.shown`); bound by the renderer as useSurfaceShown. */
+    surfaceShown: ObservableSnapshot<ReadonlySet<SessionId>>
   }
   /** Read the roster when the chip first renders. */
   load: () => Promise<void>
@@ -72,15 +75,14 @@ export type AgentPresetSeatProps =
 /**
  * Render the new-session agent-preset chip.
  * @param props - composed slot props.
- * @returns The chip and any pending selection refusal, or null outside the main view.
+ * @returns The chip and any pending selection refusal, or null while the Session has no mounted Conversation.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
+  sessionId, useSurfaceShown, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
-  const main = useSessionRetainInfo(info => sessionId === undefined
-    || (info?.retainedBy.mainView ?? 0) > 0)
+  const isShown = useSurfaceShown(shown => sessionId === undefined || shown.has(sessionId))
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 
   useEffect(() => {
@@ -113,7 +115,7 @@ export function AgentPresetSeat({
   }, [state.introduce, ready, label, introduced])
 
   // A refused initial composition still needs its Toast when there is no chip to show.
-  if (!main) return null
+  if (!isShown) return null
 
   // One wrapper span: the chip is a flex row with a gap, so loose character
   // spans would each pick up the gap between them.

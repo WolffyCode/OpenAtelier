@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
+import { useEffect, useRef } from 'react'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { SessionSurfaceRegistry } from '@deepseek-ai/dsh-client-ui-session/src/client/surfaces.ts'
+import type { ConversationContentInputProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
@@ -14,7 +18,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import {
   ConversationSlotPanel, FixedChatConversationView, parseSubagentChatAddress,
-  registerSidebarChat, sessionChatAddress, subagentChatAddress, SUBAGENT_CHAT_ID, type SidebarChatTabProps,
+  registerSidebarChat, sessionChatAddress, subagentChatAddress, SUBAGENT_CHAT_ID, type ConversationSlotPanelProps,
+  type SidebarChatTabProps,
 } from '../src/client/sidebar-chat/index.tsx'
 import { SidebarChatTab } from '../src/client/sidebar-chat/index.tsx'
 
@@ -224,7 +229,9 @@ describe('Sidebar chat components', () => {
     expect(view.getByText('child conversation')).toBeTruthy()
     // React 18 passes a legacy context object as a second argument; React 19 passes none.
     expect(SessionProvider.mock.lastCall?.[0]).toEqual(expect.objectContaining({ session: reference }))
-    expect(renderSlot).toHaveBeenCalledWith('sidebar.chat.conversation', {})
+    expect(renderSlot).toHaveBeenCalledWith('sidebar.chat.conversation', {
+      onScreen: expect.objectContaining({ getSnapshot: expect.any(Function) as unknown }) as unknown,
+    })
   })
 
   it.each([
@@ -267,6 +274,7 @@ describe('Sidebar chat components', () => {
     const snapshot = { ...sessionSnapshot(CHILD), ...patch } as SessionSnapshot
     const renderFactorySlot = vi.fn(() => null)
     const openWorkspace = vi.fn()
+    const onScreen = createSnapshotStore(true)
     render(<ConversationSlotPanel {...({
       sessionId: CHILD,
       useSession: (select: (value: SessionSnapshot) => unknown) => select(snapshot),
@@ -275,10 +283,10 @@ describe('Sidebar chat components', () => {
         ids: [], byId: { [CHILD]: { blank: summaryBlank } }, phase: 'ready', projectionsBySession: {}, jobsBySession: {},
       } as unknown as SessionListState),
       renderFactorySlot,
-    } as unknown as Parameters<typeof ConversationSlotPanel>[0])} openWorkspace={openWorkspace} />)
+    } as unknown as Parameters<typeof ConversationSlotPanel>[0])} openWorkspace={openWorkspace} onScreen={onScreen} />)
     expect(renderFactorySlot).toHaveBeenCalledWith(
       'conversation.content',
-      { variant: 'embedded', ...expected, onWorkspaceSelected: openWorkspace },
+      { variant: 'embedded', ...expected, onWorkspaceSelected: openWorkspace, surface: { onScreen } },
       { slots: { views: FixedChatConversationView } },
     )
   })
@@ -287,5 +295,78 @@ describe('Sidebar chat components', () => {
     const renderSlot = vi.fn(() => null)
     render(<FixedChatConversationView {...({ renderSlot } as unknown as ConversationViewsProps)} />)
     expect(renderSlot).toHaveBeenCalledWith('conversation.session', { view: 'chat' })
+  })
+})
+
+describe('Sidebar chat Session surface', () => {
+  /** Registers the occurrence the way the `conversation.content` Factory does, from the input it receives. */
+  function FactoryStandIn({ registry, input }: { registry: SessionSurfaceRegistry; input: ConversationContentInputProps }) {
+    const root = useRef<HTMLDivElement>(null)
+    const onScreen = input.surface?.onScreen
+    useEffect(() => registry.register({
+      sessionId: CHILD, element: root.current!, kind: 'embedded', ...(onScreen === undefined ? {} : { onScreen }),
+    }), [registry, onScreen])
+    return <div ref={root} data-testid="child-body"><textarea aria-label="child composer" /></div>
+  }
+
+  function bench() {
+    const registry = new SessionSurfaceRegistry()
+    const uninstall = registry.install(document)
+    const outside = document.createElement('input')
+    document.body.append(outside)
+    let visible = true
+    const reference = { sessionId: CHILD } as SessionReference
+    const snapshot = sessionSnapshot(CHILD)
+    const renderFactorySlot = (_name: string, input: ConversationContentInputProps) => <FactoryStandIn registry={registry} input={input} />
+    const sessions = { ids: [], byId: { [CHILD]: { blank: false } }, phase: 'ready', projectionsBySession: {}, jobsBySession: {} }
+    const renderSlot = (_name: string, owner: { onScreen: ObservableSnapshot<boolean> }) => {
+      const panel: Partial<ConversationSlotPanelProps> = {
+        sessionId: CHILD,
+        useSession: ((select: (value: SessionSnapshot) => unknown) => select(snapshot)) as never,
+        useConversation: ((select: (value: { activeTargets: ReadonlySet<string> }) => unknown) =>
+          select({ activeTargets: new Set() })) as never,
+        useSessions: ((select: (value: typeof sessions) => unknown) => select(sessions)) as never,
+        renderFactorySlot: renderFactorySlot as never,
+        openWorkspace: vi.fn(),
+        onScreen: owner.onScreen,
+      }
+      return <ConversationSlotPanel {...panel as ConversationSlotPanelProps} />
+    }
+    const SessionProvider = ({ children }: { children: ReactNode }) => <>{children}</>
+    const props = (): Partial<SidebarChatTabProps> => ({
+      useTabInfo: (() => ({ tab: { contentId: subagentChatAddress(ADDRESS), visible } })) as never,
+      useResource: (() => ({ status: 'live', value: { address: ADDRESS, reference }, failure: undefined })) as never,
+      SessionProvider: SessionProvider as never,
+      renderSlot: renderSlot as never,
+    })
+    const view = render(<SidebarChatTab {...props() as SidebarChatTabProps} />)
+    const setVisible = (next: boolean) => {
+      visible = next
+      view.rerender(<SidebarChatTab {...props() as SidebarChatTabProps} />)
+    }
+    return { registry, view, outside, setVisible, uninstall }
+  }
+
+  it('stops counting a collapsed tab as read or as the command target while it stays mounted', async () => {
+    const b = bench()
+    try {
+      act(() => { b.view.getByLabelText('child composer').focus() })
+      expect(b.registry.viewing.getSnapshot().has(CHILD)).toBe(true)
+      expect(b.registry.commandTarget.getSnapshot()).toBe(CHILD)
+      // The user collapses the right Sidebar and the keyboard leaves the chat; the body stays mounted.
+      act(() => { b.outside.focus() })
+      b.setVisible(false)
+      await act(async () => { await Promise.resolve() })
+      expect(b.view.getByTestId('child-body')).toBeTruthy()
+      expect(b.registry.shown.getSnapshot().has(CHILD)).toBe(true)
+      expect(b.registry.viewing.getSnapshot().has(CHILD)).toBe(false)
+      expect(b.registry.commandTarget.getSnapshot()).toBeUndefined()
+      b.setVisible(true)
+      expect(b.registry.viewing.getSnapshot().has(CHILD)).toBe(true)
+      expect(b.registry.commandTarget.getSnapshot()).toBe(CHILD)
+    } finally {
+      b.uninstall()
+      b.outside.remove()
+    }
   })
 })

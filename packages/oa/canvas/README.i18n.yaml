@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/canvas/README.md
+/:
+  en: 02b6c76da49aa74d
+  zh: 1cbd2b5e9dbde123
+/openatelier-canvas:
+  en: 69da55457115a31e
+  zh: 6454345619c4650e
+/openatelier-canvas/summary:
+  en: fa1f7ee41bbbaa60
+  zh: fefe7e457bbf59cd
+/openatelier-canvas/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: f366d2759fbb78b1
+/openatelier-canvas/use-this-package:
+  en: 46eac4dee997e257
+  zh: 1bf9560ade7dd27f
+/openatelier-canvas/use-this-package/run-the-component-contract-test:
+  en: 70225194948a83bb
+  zh: d61929b8fec50409
+/openatelier-canvas/understand-the-implementation:
+  en: 7df45b1fb8cb0684
+  zh: d6fb8def125739db
+/openatelier-canvas/model-experience:
+  en: 65893b3684365aa8
+  zh: d9982d5244bcae0e
+/openatelier-canvas/model-experience/kv-cache-effect:
+  en: 45904fd068993021
+  zh: 9e33cad62fd03ce3
+/openatelier-canvas/known-limitations-and-deferred-work:
+  en: 0147a233530f28b3
+  zh: 4e610b57717f7eb0
+/openatelier-canvas/known-limitations-and-deferred-work/dev-note:
+  en: e5eaa9d108498db9
+  zh: df5dec02fc4b0ddf

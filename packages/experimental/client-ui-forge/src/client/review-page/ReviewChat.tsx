@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConversationViewsProps, WorkspaceSelectedHandler, WorkspaceSessionAdopter } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -70,7 +70,7 @@ export type ReviewConversationProps = PropsRuntime<'forge.review.conversation'> 
  * @returns the embedded conversation.
  */
 export function ReviewConversation({
-  sessionId, useSession, useConversation, useSessions, renderFactorySlot, headline, onWorkspaceSelected,
+  sessionId, useSession, useConversation, useSessions, renderFactorySlot, headline, onWorkspaceSelected, onScreen,
 }: ReviewConversationProps): ReactNode {
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
@@ -81,7 +81,9 @@ export function ReviewConversation({
   const phase = settling ? 'settling' : hero ? 'hero' : 'active'
   return (
     <div className={css.conversation} data-forge-review-conversation={sessionId}>
-      {renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero, headline, onWorkspaceSelected }, {
+      {renderFactorySlot('conversation.content', {
+        variant: 'embedded', phase, hero, headline, onWorkspaceSelected, surface: { onScreen },
+      }, {
         slots: { views: ReviewChatView },
       })}
     </div>
@@ -232,6 +234,8 @@ export interface ReviewChatProps extends Pick<PropsRenderSlots<'forge.review.con
   readonly onConversation: (sessionId: SessionId | null) => void
   /** What the tab asks of the forge panel. */
   readonly chat: ReviewChatFace
+  /** Whether the page or right-Sidebar tab hosting the chat is visible; a collapsed Sidebar keeps it mounted. */
+  readonly visible: boolean
   /** Forge panel copy. */
   readonly t: Translate
 }
@@ -287,9 +291,10 @@ function ChatBar({ frame, sessionId, reference, chat, onConversation, t }: {
  * @returns the tab body.
  */
 export function ReviewChat({
-  frame, sessionId, conversation, onConversation, chat, renderSlot, SessionProvider, t,
+  frame, sessionId, conversation, onConversation, chat, visible, renderSlot, SessionProvider, t,
 }: ReviewChatProps): ReactNode {
   const { failed, reference, start } = conversation
+  const onScreen = useValueSource(visible)
   useEffect(() => {
     if (sessionId === undefined && !failed) void start()
   }, [sessionId, failed, start])
@@ -333,6 +338,7 @@ export function ReviewChat({
         {renderSlot('forge.review.conversation', {
           headline: t('reviewPage.chat.headline', { name: `${repository.name} ${name}` }),
           onWorkspaceSelected: selectWorkspace,
+          onScreen,
         })}
       </SessionProvider>
     </div>

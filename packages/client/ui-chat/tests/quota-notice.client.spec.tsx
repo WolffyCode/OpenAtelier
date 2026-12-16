@@ -57,7 +57,7 @@ async function bench() {
   } as never)
   runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
   runtime.ctx.provide('layout', { openRightbar: () => {}, closeRightbar: () => {} } as never)
-  runtime.ctx.provide('sidebarRight', { openResource: () => {}, openTab: () => {} } as never)
+  runtime.ctx.provide('sidebarRight', { canOpen: () => createSnapshotStore(true), openResource: () => {}, openTab: () => {} } as never)
   runtime.ctx.provide('sidebarRightTabs', {
     register: () => () => {}, get: () => ({}), subscribe: () => () => {},
   } as never)

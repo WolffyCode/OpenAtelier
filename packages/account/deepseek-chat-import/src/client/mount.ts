@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-account/client'
 import type {} from '@deepseek-ai/dsh-deepseek-chat-import/remote'
@@ -19,7 +20,7 @@ import { importFromAccount, uploadArchive } from './upload.ts'
 import type { UploadAnswer } from './upload.ts'
 
 /** Services the browser half reads. */
-export const inject = ['remote', 'slots', 'locale', 'sessions']
+export const inject = ['remote', 'slots', 'locale', 'sessions', 'uiSession']
 
 /**
  * Register the dictionaries and the `settings.general.group.data.item` row, which General settings shows in its Data management
@@ -100,7 +101,7 @@ function registerUi(ctx: Context): void {
     name: 'shell.overlay', id: 'deepseek-chat-import.failure', inject: () => toast,
   }, ImportToast))
   const injected: DeepseekChatImportInjected = {
-    hooks: { accountSource },
+    hooks: { accountSource, commandTarget: ctx.uiSession.surfaces.commandTarget },
     reportError: (text) => { failures.set({ text, sequence: ++sequence }) },
     readHostLimits: async () => {
       try {

@@ -1,0 +1,34 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/index.ts",
+    "src/host"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/values" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../agent-contracts" },
+    { "path": "../../client/ui-context-menu" },
+    { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../../client/shortcuts/tsconfig.client.json" },
+    { "path": "../../api/gateway/tsconfig.client.json" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../client/ui-session" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../shell" },
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/crypto" },
+    { "path": "../../client/ui-sidebar-right" }
+  ]
+}

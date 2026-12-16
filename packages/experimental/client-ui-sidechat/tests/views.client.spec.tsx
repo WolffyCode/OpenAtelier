@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { MessageId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { en as commonEn } from '../../../client/locale/src/locales/en.ts'
@@ -27,12 +28,17 @@ it('shows loading and failure feedback before binding the retained child around 
   const reference = { id: 'child' }
   const received = vi.fn()
   let resource: { status: string; value: unknown } = { status: 'loading', value: undefined }
+  let visible = true
+  const owners: { onScreen: ObservableSnapshot<boolean> }[] = []
   const props: Partial<Parameters<typeof SidechatTab>[0]> = {
     t,
-    useTabInfo: () => ({ tab: { contentId: 'resource' } }) as never,
+    useTabInfo: () => ({ tab: { contentId: 'resource', visible } }) as never,
     useResource: () => resource as never,
     SessionProvider: ({ session, children }) => { received(session); return <>{children}</> },
-    renderSlot: () => <span>Child conversation</span>,
+    renderSlot: ((_name: string, owner: { onScreen: ObservableSnapshot<boolean> }) => {
+      owners.push(owner)
+      return <span>Child conversation</span>
+    }) as never,
   }
   const view = render(<SidechatTab {...props as Parameters<typeof SidechatTab>[0]} />)
   expect(view.getByRole('status').textContent).toBe(en.loading)
@@ -43,6 +49,13 @@ it('shows loading and failure feedback before binding the retained child around 
   view.rerender(<SidechatTab {...props as Parameters<typeof SidechatTab>[0]} />)
   expect(view.getByText('Child conversation')).toBeDefined()
   expect(received).toHaveBeenCalledWith(reference)
+  // A collapsed right Sidebar keeps the tab mounted; the Conversation hears that it is hidden.
+  const onScreen = owners.at(-1)!.onScreen
+  expect(onScreen.getSnapshot()).toBe(true)
+  visible = false
+  view.rerender(<SidechatTab {...props as Parameters<typeof SidechatTab>[0]} />)
+  expect(owners.at(-1)!.onScreen).toBe(onScreen)
+  expect(onScreen.getSnapshot()).toBe(false)
 })
 
 it('paints the base ground and isolates the tab stacking context so a floating panel keeps its resize corner above the composer', () => {
@@ -66,11 +79,14 @@ it('renders the embedded Chat content directly in the active phase without a Her
     inputs.push(input)
     return options.slots.views({ renderSlot: (name, owner) => <span>{name}:{JSON.stringify(owner)}</span> })
   }
+  const onScreen = createSnapshotStore(true)
   const props: Partial<Parameters<typeof SidechatConversation>[0]> = {
     renderFactorySlot: renderFactorySlot as never,
+    onScreen,
   }
   render(<SidechatConversation {...props as Parameters<typeof SidechatConversation>[0]} />)
-  expect(inputs.map(({ onWorkspaceSelected: _pick, ...rest }) => rest)).toEqual([{ variant: 'embedded', phase: 'active', hero: false }])
+  expect(inputs.map(({ onWorkspaceSelected: _pick, ...rest }) => rest))
+    .toEqual([{ variant: 'embedded', phase: 'active', hero: false, surface: { onScreen } }])
   expect(document.body.textContent).toBe('conversation.session:{"view":"chat"}')
   // The Hero never shows, so a Workspace pick has nothing to adopt.
   const adopt = vi.fn()

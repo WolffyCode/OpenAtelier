@@ -56,6 +56,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   connection: 'web-server.md',
   remoteConnection: 'web-server.md',
   deviceHub: 'web-server.md',
+  // The Host exposes this connection's persisted identity alongside its device services.
+  localHostIdentity: 'web-server.md',
   'connection.authentication': 'web-server.md',
   pluginManager: 'boot.md',
   actionCards: 'boot.md',
@@ -154,6 +156,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   spillStore: 'spill.md',
   storage: 'storage.md',
   storageDomain: 'storage.md',
+  // The canvas keeps its cards in its own storage domain and serves them to its browser half through this Remote.
+  canvasStore: 'storage.md',
   remoteConfig: 'boot.md',
   subagentModelSelection: 'subagent.md',
   subagents: 'subagent.md',
@@ -235,7 +239,12 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   fileUpload: 'client-side browser upload service — packages/client/file-upload/README.md owns the API',
   deviceInfo: 'client-side browser information service — packages/client/ui-device-info/README.md owns the API',
   uiRenderer: 'client-side interface-typed browser service — packages/client/ui-renderer/README.md owns the API',
+  canvas: 'client-side card placement and focus service — packages/oa/canvas/README.md owns the API',
+  chatComponent: 'client-side conversation target and content registry — packages/oa/component-chat/README.md owns the API',
+  hosts: 'client-side reachable Host registry — packages/oa/hosts/README.md owns the API',
   uiSession: 'client-side Session source adapter — packages/client/ui-session/README.md owns the API',
+  // The panel exists only in a browser with settings access and has no Host class to project.
+  settingsPanel: 'client-side settings navigation — packages/oa/settings/README.md owns the API',
   uiConversation: 'client-side Conversation registries and assembler — packages/client/ui-conversation/README.md owns the API',
   uiWorkspace: 'client-side Workspace navigation adapter — packages/client/ui-workspace/README.md owns the API',
   settingsSchema: 'client-side schema introspection service — packages/client/ui-settings/README.md owns the API',
@@ -1298,6 +1307,11 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
+  // Only the canvas plugin's own browser half calls `canvasStore`, so its record types stay with the package.
+  CanvasChange: 'canvas record writes are owned by packages/oa/canvas/README.md',
+  CanvasFollowFrame: 'canvas record stream frames are owned by packages/oa/canvas/README.md',
+  CanvasId: 'canvas record ids are owned by packages/oa/canvas/README.md',
+  CanvasRevision: 'canvas commit order is owned by packages/oa/canvas/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',

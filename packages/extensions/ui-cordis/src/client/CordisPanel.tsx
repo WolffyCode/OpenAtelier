@@ -259,7 +259,7 @@ function RemoveAction({ label, agentId, pluginId, busy, runAction, onRemove }: {
 /** Render the inventory panel and its unified footer action. */
 export function CordisPanel({
   wide,
-  useSessions, useDocumentViewport, useInventory, useActiveRuns, useRunErrors, useLoaded, useRenderFailures,
+  useCommandTarget, useDocumentViewport, useInventory, useActiveRuns, useRunErrors, useLoaded, useRenderFailures,
   onApprove, onDecline, onRun, onStop, onRemove, onRefresh, t,
 }: CordisPanelProps) {
   const inventory = useInventory(snapshot => snapshot)
@@ -267,8 +267,7 @@ export function CordisPanel({
   const errors = useRunErrors(snapshot => snapshot)
   const loaded = useLoaded(snapshot => snapshot)
   const renderFailures = useRenderFailures(snapshot => snapshot)
-  const current = useSessions(state => Object.values(state.byId)
-    .find(session => (session.retainedBy.mainView ?? 0) > 0)?.id)
+  const current = useCommandTarget(target => target)
   const viewport = useDocumentViewport()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<Record<string, CordisDynamicPackageId>>({})

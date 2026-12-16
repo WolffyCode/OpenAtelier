@@ -3,6 +3,12 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { apply, Config } from '../src/index.ts'
 
 describe('ui-workspace host', () => {
+  it('defaults to the main view and limits the owner wait to a natural number of milliseconds', () => {
+    expect(Config({}).hostNavigation?.get()).toBe(false)
+    expect(Config({}).hostNavigationTimeoutMs?.get()).toBe(10000)
+    expect(() => Config({ hostNavigationTimeoutMs: -1 })).toThrow()
+  })
+
   it('keeps ten recent views by default and rejects a negative or fractional limit', () => {
     expect(Config({}).recentViewLimit?.get()).toBe(10)
     expect(Config({ recentViewLimit: 3 }).recentViewLimit?.get()).toBe(3)
@@ -17,7 +23,7 @@ describe('ui-workspace host', () => {
     let received: Config | undefined
     const fiber = ctx.plugin({
       Config,
-      apply: (_ctx: Context, config: Config) => { received = config; apply() },
+      apply: (_ctx: Context, config: Config) => { received = config; apply(_ctx, config) },
     }, { recentViewLimit: 4 })
     await expect(fiber.await()).resolves.toBeDefined()
     expect(received?.recentViewLimit.get()).toBe(4)

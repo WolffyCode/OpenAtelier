@@ -1,0 +1,270 @@
+/**
+ * The session catalog and the session list drawn from it (spec 3-11): the Sessions panel and the new card's
+ * "Recent sessions" picker show the same list, grouped by workspace, filtered by state and by the typed text.
+ * @module
+ */
+import { useCallback, useMemo, useState, useSyncExternalStore, type ChangeEvent } from 'react'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
+import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ComponentCreateInfo } from '@openatelier/canvas/client/contract'
+import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import type { ChatKind } from '../contract.ts'
+import type { CanvasSessions } from './sessions.ts'
+import { observe } from './targets.ts'
+import { sessionTime } from './session-time.ts'
+import { ArchiveIcon, ChatIcon, ChevronDownIcon, FolderIcon, LocateIcon, SearchIcon, Spinner } from './icons.tsx'
+import css from './Recent.module.css'
+
+/** Row icons are 16 px (演示页 .row .ic). */
+const ROW_ICON_SIZE = 16
+
+/** One listed Session. */
+export interface SessionRow {
+  readonly id: SessionId
+  readonly title: string
+  /** Groups the list: the workspace id, or the working directory of a Session outside every workspace. */
+  readonly group: string
+  /** The workspace's stored title; the list shows the default workspace under its localized name. */
+  readonly workspace: string
+  /** The workspace directory, home-rooted paths written with `~`. */
+  readonly path: string
+  readonly updatedAt: number
+  readonly archived: boolean
+  readonly running: boolean
+  readonly unread: boolean
+  /** Already shown on this canvas, so opening it brings that card into view. */
+  readonly present: boolean
+}
+
+/** The list's state filters (演示页 07-浮层.js SESSION_FILTERS); "all" leaves archived Sessions out. */
+export const SESSION_FILTERS = ['all', 'running', 'unread', 'archived'] as const
+export type SessionFilter = typeof SESSION_FILTERS[number]
+
+const FILTER_TESTS: Record<SessionFilter, (row: SessionRow) => boolean> = {
+  all: row => !row.archived,
+  running: row => !row.archived && row.running,
+  unread: row => !row.archived && row.unread,
+  archived: row => row.archived,
+}
+
+/**
+ * The Session catalog every list and the island read, with the actions a row offers.
+ * @param ctx - plugin scope with the Session, workspace and status services.
+ * @param sessions - the canvas's open Sessions and its placement policy.
+ * @returns the observed rows, unread count and current Session, unarchiving and opening.
+ */
+export function recentSessions(ctx: Context, sessions: CanvasSessions) {
+  const status = ctx.uiSession.sessionStatus
+  const rows = observe([ctx.sessions.list, ctx.workspaces.list, sessions.sessionsOnCanvas, status], () => {
+    const list = ctx.sessions.list.getSnapshot()
+    const workspaces = ctx.workspaces.list.getSnapshot()
+    const states = status.getSnapshot()
+    const owners = new Map<SessionId, { id: string; title: string; path: string }>()
+    for (const item of workspaces.items) {
+      const owner = { id: item.workspaceId, title: item.title || item.path, path: item.path }
+      for (const id of item.sessionIds) owners.set(id, owner)
+    }
+    const archived = new Set(workspaces.archivedSessionIds)
+    const home = ctx.remote.$host.home
+    const result: SessionRow[] = []
+    for (const id of list.ids) {
+      const summary = list.byId[id]
+      if (!summary || summary.blank) continue
+      const owner = owners.get(id)
+      const cwd = summary.cwd ?? ''
+      const state = states.get(id)
+      result.push({
+        id, updatedAt: summary.updatedAt, title: summary.displayTitle,
+        group: owner?.id ?? cwd, workspace: owner?.title ?? cwd, path: abbreviateHomePath(owner?.path ?? cwd, home),
+        archived: archived.has(id), running: state?.running ?? summary.running, unread: state?.completionUnread ?? false,
+        present: sessions.sessionsOnCanvas.getSnapshot().has(toOaSessionId(id)),
+      })
+    }
+    result.sort((left, right) => right.updatedAt - left.updatedAt)
+    return result
+  })
+  // Archived Sessions are out of sight in the list, so their reminders do not count on the island.
+  const unreadCount = observe([rows], () => rows.getSnapshot().filter(FILTER_TESTS.unread).length)
+  return {
+    rows,
+    unreadCount,
+    /** The Session the user is working in, marked in the list (演示页 .row.sel). */
+    current: ctx.uiSession.surfaces.commandTarget,
+    restore: (id: SessionId) => ctx.uiWorkspace.unarchiveSession(id),
+    open: sessions.openRecent.bind(sessions),
+  }
+}
+
+type Copy = PropsLocale<'oaChat'>
+type Recent = ReturnType<typeof recentSessions>
+
+/** Workspace groups folded shut in one list; the Sessions panel keeps its own across closing and reopening. */
+export type GroupFolds = SnapshotStore<ReadonlySet<string>>
+
+/** @returns an empty set of folded groups. */
+export function groupFolds(): GroupFolds {
+  return createSnapshotStore<ReadonlySet<string>>(new Set())
+}
+
+function toggleFold(folds: GroupFolds, key: string): void {
+  const next = new Set(folds.getSnapshot())
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  folds.set(next)
+}
+
+interface SessionGroup {
+  readonly key: string
+  readonly workspace: string
+  readonly path: string
+  readonly rows: SessionRow[]
+}
+
+/** Group rows by workspace in the order each workspace first appears, which is most recent activity first. */
+function groupRows(rows: readonly SessionRow[]): SessionGroup[] {
+  const groups = new Map<string, SessionGroup>()
+  for (const row of rows) {
+    const group = groups.get(row.group) ?? { key: row.group, workspace: row.workspace, path: row.path, rows: [] }
+    group.rows.push(row)
+    groups.set(row.group, group)
+  }
+  return [...groups.values()]
+}
+
+/** Copy keys of the weekdays in `Date.getDay` order, Sunday first. */
+const WEEKDAY_KEYS = [
+  'time.weekday.0', 'time.weekday.1', 'time.weekday.2', 'time.weekday.3', 'time.weekday.4', 'time.weekday.5', 'time.weekday.6',
+] as const
+
+/** Month and day are written with two digits (冻结稿 12-12). */
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** The row's trailing text: "running" while busy, otherwise when it last changed. */
+function rowTime(t: Copy['t'], row: SessionRow, now: number): string {
+  if (row.running) return t('state.running')
+  const time = sessionTime(row.updatedAt, now)
+  switch (time.kind) {
+    case 'now': return t('time.now')
+    case 'minutes': return t('time.minutes', { n: time.n })
+    case 'hours': return t('time.hours', { n: time.n })
+    case 'yesterday': return t('time.yesterday')
+    case 'weekday': return t(WEEKDAY_KEYS[time.day] ?? 'time.weekday.0')
+    case 'date': return `${twoDigits(time.month)}-${twoDigits(time.day)}`
+    case 'fullDate': return `${String(time.year)}-${twoDigits(time.month)}-${twoDigits(time.day)}`
+  }
+}
+
+function RowIcon({ row }: { readonly row: SessionRow }) {
+  if (row.running) return <Spinner className={css.spinner} />
+  if (row.archived) return <ArchiveIcon />
+  return <ChatIcon size={ROW_ICON_SIZE} />
+}
+
+interface ListProps extends Copy {
+  readonly recent: Recent
+  readonly creation?: ComponentCreateInfo<ChatKind>
+  readonly close: () => void
+  /** Folded groups to keep beyond this list's lifetime; without it the list folds for as long as it is shown. */
+  readonly folds?: GroupFolds
+}
+
+/**
+ * The session list: the filter field (focused on open), the state tabs and the rows grouped by workspace, each
+ * group folding shut from its header. The typed text narrows by title and workspace.
+ * @param props - the catalog, the creation the pick completes when shown in a new card, closing, folds and copy.
+ * @returns the list.
+ */
+export function RecentSessions({ t, recent, creation, close, folds: keptFolds }: ListProps) {
+  // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
+  const stored = useSyncExternalStore(recent.rows.subscribe, recent.rows.getSnapshot)
+  const defaultWorkspace = t('defaultWorkspace')
+  const rows = useMemo(
+    () => stored.map(row => ({ ...row, workspace: workspaceDisplayTitle(row.workspace, defaultWorkspace) })),
+    [stored, defaultWorkspace],
+  )
+  // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
+  const current = useSyncExternalStore(recent.current.subscribe, recent.current.getSnapshot)
+  const [text, setText] = useState('')
+  const [filter, setFilter] = useState<SessionFilter>('all')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string>()
+  const [ownFolds] = useState(groupFolds)
+  const folds = keptFolds ?? ownFolds
+  // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
+  const folded = useSyncExternalStore(folds.subscribe, folds.getSnapshot)
+  const query = text.trim()
+  const change = useCallback((event: ChangeEvent<HTMLInputElement>) => { setText(event.currentTarget.value) }, [])
+  const index = useMemo(() => new TextSearchIndex(rows, row => ({ fuzzy: [row.title, row.workspace] })), [rows])
+  const typed = useMemo(() => query ? index.search(query) : rows, [rows, query, index])
+  const groups = useMemo(() => groupRows(typed.filter(FILTER_TESTS[filter])), [typed, filter])
+  const now = Date.now()
+
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
+    setFailure(undefined)
+    try {
+      await action()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = async (id: SessionId) => {
+    if (await recent.open(id, creation)) close()
+  }
+  const emptyNote = query ? t('noMatch', { query }) : t('emptyFilter')
+
+  return <section className={css.list} aria-label={t('recent')}>
+    <label className={css.search}>
+      <SearchIcon />
+      <input type="search" value={text} aria-label={t('filter')} placeholder={t('filter')} spellCheck={false} autoFocus onChange={change} />
+    </label>
+    <div className={css.filters} role="group" aria-label={t('filters')}>
+      {SESSION_FILTERS.map(key => <button key={key} type="button" aria-pressed={filter === key} onClick={() => { setFilter(key) }}>
+        {t(`filter.${key}`)}
+        {key !== 'all' && <span className={css.filterCount}>{rows.filter(FILTER_TESTS[key]).length}</span>}
+      </button>)}
+    </div>
+    {failure && <div role="alert" className={css.note}>{failure}</div>}
+    <div className={css.rows}>
+      {groups.length === 0 && <div role="status" className={css.empty}>{emptyNote}</div>}
+      {groups.map(group => <div key={group.key} role="group" aria-label={group.workspace}>
+        <button type="button" className={css.groupRow} aria-expanded={!folded.has(group.key)}
+          onClick={() => { toggleFold(folds, group.key) }}>
+          <span className={css.chevron}><ChevronDownIcon /></span>
+          <span className={css.folder}><FolderIcon /></span>
+          <span className={css.label}>{group.workspace}</span>
+          {group.path !== group.workspace && <span className={css.hint}>{group.path}</span>}
+        </button>
+        {!folded.has(group.key) && group.rows.map(row => <div key={row.id} className={css.rowLine}>
+          <button type="button" disabled={busy} className={css.row} data-archived={row.archived} data-session-row=''
+            aria-current={row.id === current}
+            onClick={() => { void run(() => pick(row.id)) }}>
+            <span className={css.icon}><RowIcon row={row} /></span>
+            {row.unread && <span className={css.unread} aria-label={t('unread')} />}
+            <span className={css.label}>{row.title}</span>
+            <span className={css.meta}>
+              {row.present && <LocateIcon label={t('locate')} />}
+              {rowTime(t, row, now)}
+            </span>
+          </button>
+          {row.archived && <button type="button" disabled={busy} className={css.restore}
+            onClick={() => { void run(() => recent.restore(row.id)) }}>{t('restore')}</button>}
+        </div>)}
+      </div>)}
+    </div>
+    {creation && <Button size="sm" onClick={close}>{t('back')}</Button>}
+  </section>
+}

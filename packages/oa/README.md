@@ -27,7 +27,14 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`identity`](identity/README.md) | Resolves channel names, data roots and the Host environment. |
 | [`paseo-runtime`](paseo-runtime/README.md) | Manages private Paseo process resources. |
 | [`ui-brand`](ui-brand/README.md) | Supplies the sidebar and blank conversation artwork and product copy. |
+| [`hosts`](hosts/README.md) | Publishes the host list and host identity types. |
+| [`shell`](shell/README.md) | Occupies the window and declares the stage and island slots. |
+| [`canvas`](canvas/README.md) | Draws the canvas and cards; owns the component contract. |
+| [`settings`](settings/README.md) | Shows the settings panel over the canvas. |
+| [`component-chat`](component-chat/README.md) | Registers the conversation component kind. |
+| [`chat-content-embedded`](chat-content-embedded/README.md) | Renders DSH conversation content; converts Session ids. |
+| [`dsh-open-bridge`](dsh-open-bridge/README.md) | Takes DSH right-sidebar open requests. |
 
 ## Dev Note
 
-All packages remain private. `identity` and `ui-brand` ship with the desktop application; `agent-contracts` has types only and ships nothing.
+All packages remain private. `identity` and `ui-brand` ship with the desktop application. The seven canvas packages join the desktop package set together with their behavior. `agent-contracts` has types only and ships nothing.

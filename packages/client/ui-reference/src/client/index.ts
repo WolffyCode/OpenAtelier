@@ -83,7 +83,7 @@ export function apply(ctx: ClientContext): void {
         ...presenceFor(sessionId),
         resolveFilePath: path => resolveWorkspacePath(sessionDirectory(sessions, sessionId), path),
         openFile: (path) => {
-          ctx.sidebarRight.openResource(fileAddressFor(sessionId, sessionDirectory(sessions, sessionId), path))
+          ctx.sidebarRight.openResource(fileAddressFor(sessionId, sessionDirectory(sessions, sessionId), path), { origin: sessionId })
         },
       }),
     }, FileReference)
@@ -188,7 +188,8 @@ export function apply(ctx: ClientContext): void {
     openReference(session, { ref, appearance }) {
       if (appearance !== 'file') return false
       const path = mentionPath(ref)
-      ctx.sidebarRight.openResource(fileAddressFor(session.sessionId, sessionDirectory(sessions, session.sessionId), path))
+      const { sessionId } = session
+      ctx.sidebarRight.openResource(fileAddressFor(sessionId, sessionDirectory(sessions, sessionId), path), { origin: sessionId })
       return true
     },
     codec: {

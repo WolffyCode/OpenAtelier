@@ -1,7 +1,7 @@
 /** The side tab: retained child reference, embedded Chat content, live title, notices and row dialogs. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconCheckOutlineRegular, IconQueueOutlineRegular, IconQuoteOutlineRegular, StateDot, Toast, Tooltip,
+  IconCheckOutlineRegular, IconQueueOutlineRegular, IconQuoteOutlineRegular, StateDot, Toast, Tooltip, useValueSource,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { MessageId } from '@deepseek-ai/dsh-api-remotes/client'
@@ -24,10 +24,19 @@ import css from './views.module.css'
 function SidechatChatView({ renderSlot }: ConversationViewsProps) {
   return <>{renderSlot('conversation.session', { view: 'chat' })}</>
 }
+/** What the side conversation tab tells its Conversation occurrence. */
+export interface SidechatConversationOwnerProps {
+  /** Whether the tab is visible; a collapsed right Sidebar keeps the tab mounted but hidden. */
+  readonly onScreen: ObservableSnapshot<boolean>
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
-    /** Replace the embedded child Conversation; receives its Session scope and no owner data. Absence leaves the tab body empty. */
-    'sidechat.conversation': { kind: 'single'; scope: 'session' }
+    /**
+     * Replace the embedded child Conversation; receives its Session scope and whether the tab is visible. Absence leaves
+     * the tab body empty.
+     */
+    'sidechat.conversation': { kind: 'single'; scope: 'session'; owner: SidechatConversationOwnerProps }
   }
 }
 
@@ -55,10 +64,11 @@ export function SidechatTab({ useResource, useTabInfo, SessionProvider, renderSl
   PropsRuntime<'sidebar.right.pane.tab'> & PropsRenderSlots<'sidechat.conversation'> & PropsLocale<typeof NS>) {
   const { tab } = useTabInfo()
   const resource = useResource<'sidechat'>(tab.contentId)
+  const onScreen = useValueSource(tab.visible)
   return <div className={css.root} data-sidechat="" data-sidebar-chat="">
     {resource.value === undefined
       ? <p className={css.notice} role={resource.status === 'failed' ? 'alert' : 'status'}>{t(resource.status === 'failed' ? 'openFailed' : 'loading')}</p>
-      : <SessionProvider session={resource.value}>{renderSlot('sidechat.conversation', {})}</SessionProvider>}
+      : <SessionProvider session={resource.value}>{renderSlot('sidechat.conversation', { onScreen })}</SessionProvider>}
   </div>
 }
 
@@ -98,8 +108,10 @@ function finalizedReplyText(snapshot: ChatSnapshot, messageId: MessageId): strin
  * @param props - shared Factory renderer.
  * @returns embedded Conversation tree.
  */
-export function SidechatConversation({ renderFactorySlot }: PropsRuntime<'sidechat.conversation'> & PropsRenderFactories) {
-  return renderFactorySlot('conversation.content', { variant: 'embedded', phase: 'active', hero: false, onWorkspaceSelected: ignoreWorkspacePick }, {
+export function SidechatConversation({ renderFactorySlot, onScreen }: PropsRuntime<'sidechat.conversation'> & PropsRenderFactories) {
+  return renderFactorySlot('conversation.content', {
+    variant: 'embedded', phase: 'active', hero: false, onWorkspaceSelected: ignoreWorkspacePick, surface: { onScreen },
+  }, {
     slots: { views: SidechatChatView },
   })
 }

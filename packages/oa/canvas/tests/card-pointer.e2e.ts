@@ -1,0 +1,892 @@
+/**
+ * Real pointer input on the real canvas UI in headless Chromium. jsdom does not retarget events to a captured pointer,
+ * so only a browser shows whether a click lands where the pointer is: a card that captured the pointer on
+ * `pointerdown` kept the `pointerup` and `click` of a press on another card, and that card was never selected.
+ */
+import { join } from 'node:path'
+import { build } from 'vite'
+import tsconfigPaths from 'vite-tsconfig-paths'
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+/** What the fixture page (support/browser-canvas.client.tsx) publishes on `window.oaCanvasFixture`. */
+/** One card as the tests read it. */
+export interface FixtureCard {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly status: string
+  readonly tabs: number
+  /** Component records of the card, shown or not. */
+  readonly components: number
+  readonly selected?: string
+  readonly pinned?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly scale: number }
+}
+
+/** What the page publishes. */
+export interface CanvasFixture {
+  readonly ids: { readonly a: string; readonly b: string; readonly c: string; readonly p: string }
+  readonly focusedCard: () => string | undefined
+  readonly cards: () => readonly FixtureCard[]
+  readonly camera: () => { readonly x: number; readonly y: number; readonly zoom: number }
+  /** Clicks the link in a card body received. */
+  readonly linkClicks: () => number
+  readonly menus: string[]
+  /** Another window writing to the same Host. */
+  readonly elsewhere: {
+    readonly move: (id: string, fields: { readonly x?: number; readonly y?: number; readonly w?: number; readonly h?: number }) => void
+    readonly closeCard: (id: string) => void
+  }
+  /** Keep the Host's commits from reaching this window until they are released. */
+  readonly holdEchoes: () => void
+  readonly releaseEchoes: () => void
+  /** The Host refuses the next write this window sends. */
+  readonly refuseNextWrite: () => void
+}
+
+const REPO_ROOT = join(import.meta.dirname, '../../../..')
+const ENTRY = join(import.meta.dirname, 'support/browser-canvas.client.tsx')
+
+let browser: Browser | undefined
+let page: Page
+let html = ''
+
+async function buildFixture(): Promise<string> {
+  const result = await build({
+    configFile: false,
+    root: join(import.meta.dirname, '..'),
+    logLevel: 'error',
+    plugins: [tsconfigPaths({ projects: [join(REPO_ROOT, 'tsconfig.base.json')] })],
+    oxc: { jsx: { runtime: 'automatic', development: false } },
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    build: { write: false, minify: false, lib: { entry: ENTRY, name: 'CanvasFixture', formats: ['iife'] } },
+  })
+  if ('on' in result) throw new Error('expected an in-memory build, not a watcher')
+  const outputs = (Array.isArray(result) ? result : [result]).flatMap(bundle => bundle.output)
+  const script = outputs.flatMap(output => output.type === 'chunk' ? [output.code] : []).join('\n')
+  const css = outputs.flatMap((output) => {
+    if (output.type !== 'asset' || !output.fileName.endsWith('.css')) return []
+    return [typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)]
+  }).join('\n')
+  return `<!doctype html><html><head><style>${css}</style></head>`
+    + `<body style="margin:0"><div id="root" style="position:fixed;inset:0"></div><script>${script}</script></body></html>`
+}
+
+function fixture<T>(read: (canvas: CanvasFixture) => T): Promise<T> {
+  return page.evaluate(`(${read.toString()})(window.oaCanvasFixture)`) as Promise<T>
+}
+
+const ids = (): Promise<CanvasFixture['ids']> => fixture(canvas => canvas.ids)
+const focusedCard = (): Promise<string | undefined> => fixture(canvas => canvas.focusedCard())
+const cardOf = async (id: string) => (await fixture(canvas => canvas.cards())).find(card => card.id === id)
+const head = (id: string) => page.locator(`[data-oa-card="${id}"] [data-oa-card-head]`)
+/** Where the page draws a card, in world pixels (the fixture's camera stays at 100%). */
+const drawnRectOf = (id: string) => page.locator(`[data-oa-card="${id}"]`).evaluate((element: HTMLElement) => (
+  { x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth, h: element.offsetHeight }
+))
+
+/** A point on a card's header away from its tabs and buttons. */
+async function headSpot(id: string): Promise<{ x: number; y: number }> {
+  const box = await head(id).boundingBox()
+  if (box === null) throw new Error(`no header for ${id}`)
+  return { x: box.x + box.width * 0.55, y: box.y + box.height / 2 }
+}
+
+beforeAll(async () => {
+  html = await buildFixture()
+  const executablePath = process.env.DSH_PLAYWRIGHT_EXECUTABLE_PATH
+  browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
+})
+
+afterAll(async () => {
+  await browser?.close()
+})
+
+beforeEach(async () => {
+  if (browser === undefined) throw new Error('no browser')
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const errors: string[] = []
+  page.on('pageerror', (error) => { errors.push(error.message) })
+  await page.setContent(html)
+  await page.waitForFunction('window.oaCanvasFixture !== undefined')
+  expect(errors).toEqual([])
+  return async () => { await page.close() }
+})
+
+describe('clicks land where the pointer is', () => {
+  it('selects card A when it is clicked while card B is selected, and B again after', async () => {
+    const { a, b } = await ids()
+    expect(await focusedCard()).toBe(b)
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.up()
+    expect(await focusedCard()).toBe(a)
+    const back = await headSpot(b)
+    await page.mouse.click(back.x, back.y)
+    expect(await focusedCard()).toBe(b)
+  })
+
+  it('counts a press that moves less than the drag threshold as a click, and does not move the card', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 2, spot.y + 1)
+    await page.mouse.up()
+    expect(await focusedCard()).toBe(a)
+    expect(await cardOf(a)).toMatchObject({ x: before?.x, y: before?.y })
+  })
+
+  it('runs the header buttons: + at the end of a tab strip adds a tab, × closes the card', async () => {
+    const { b, c } = await ids()
+    expect(await page.locator(`[data-oa-card="${b}"] button[aria-label="card.add"]`).count()).toBe(0)
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.add"]`).click()
+    await expect.poll(async () => (await cardOf(c))?.tabs).toBe(3)
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.close"]`).click()
+    await expect.poll(async () => (await cardOf(c))?.status).toBe('closed')
+    expect(await page.locator(`[data-oa-card="${c}"]`).count()).toBe(0)
+  })
+
+  it('closes a card whose first tab is still waiting from its header ×', async () => {
+    const { p } = await ids()
+    await page.locator(`[data-oa-card="${p}"] button[aria-label="card.close"]`).click()
+    await expect.poll(() => cardOf(p)).toBeUndefined()
+    expect(await page.locator(`[data-oa-card="${p}"]`).count()).toBe(0)
+  })
+
+  it('switches tabs and closes one with its ×', async () => {
+    const { c } = await ids()
+    const tabs = page.locator(`[data-oa-card="${c}"] [role="tab"]`)
+    await tabs.nth(0).click({ position: { x: 14, y: 13 } })
+    const first = await tabs.nth(0).getAttribute('data-tab')
+    expect((await cardOf(c))?.selected).toBe(first)
+    await tabs.nth(1).click({ position: { x: 14, y: 13 } })
+    const second = await tabs.nth(1).getAttribute('data-tab')
+    expect((await cardOf(c))?.selected).toBe(second)
+    await tabs.nth(0).locator('button[aria-label="tab.close"]').click()
+    await expect.poll(async () => (await cardOf(c))?.tabs).toBe(1)
+  })
+
+  it('keeps the tab after a very long title in sight and clickable', async () => {
+    const { c } = await ids()
+    const strip = await page.locator(`[data-oa-card="${c}"] [role="tablist"]`).boundingBox()
+    const second = page.locator(`[data-oa-card="${c}"] [role="tab"]`).nth(1)
+    const box = await second.boundingBox()
+    if (strip === null || box === null) throw new Error('no tab strip')
+    expect(box.x + box.width).toBeLessThanOrEqual(strip.x + strip.width + 1)
+    await page.mouse.click(box.x + box.width / 3, box.y + box.height / 2)
+    expect((await cardOf(c))?.selected).toBe(await second.getAttribute('data-tab'))
+  })
+
+  it('does not switch tabs when a drag starts on a tab', async () => {
+    const { c } = await ids()
+    const before = await cardOf(c)
+    const first = await page.locator(`[data-oa-card="${c}"] [role="tab"]`).nth(0).boundingBox()
+    const strip = await page.locator(`[data-oa-card="${c}"] [role="tablist"]`).boundingBox()
+    if (first === null || strip === null) throw new Error('no tab')
+    // The strip scrolls the selected tab into sight, so only the end of the first tab may show: press its visible start,
+    // clear of its close button.
+    const pressX = Math.max(first.x, strip.x) + 6
+    await page.mouse.move(pressX, first.y + first.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(pressX, first.y + first.height / 2 + 120, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(c))?.y).toBe((before?.y ?? 0) + 120)
+    expect((await cardOf(c))?.selected).toBe(before?.selected)
+  })
+
+  it('opens the zoom menu from the zoom chip', async () => {
+    await page.locator('[data-oa-canvas-control] button').click()
+    expect(await fixture(canvas => canvas.menus)).toEqual(['canvas-zoom'])
+  })
+})
+
+describe('drags capture the pointer only while they drag', () => {
+  it('moves a card by its header and lets the pointer go on release', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 60, spot.y + 30, { steps: 6 })
+    expect(await head(a).evaluate(element => element.hasPointerCapture(1))).toBe(true)
+    await page.mouse.move(spot.x + 120, spot.y + 60, { steps: 6 })
+    await page.mouse.up()
+    expect(await head(a).evaluate(element => element.hasPointerCapture(1))).toBe(false)
+    await expect.poll(async () => (await cardOf(a))?.x).toBe((before?.x ?? 0) + 120)
+    expect((await cardOf(a))?.y).toBe((before?.y ?? 0) + 60)
+  })
+
+  it('shows the dot grid only while a card is moved or resized', async () => {
+    const { a } = await ids()
+    const canvas = page.locator('[data-oa-canvas]')
+    const dots = () => canvas.evaluate(element => getComputedStyle(element).backgroundImage)
+    expect(await dots()).toBe('none')
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 40, spot.y + 20, { steps: 6 })
+    expect(await dots()).toContain('radial-gradient')
+    await page.mouse.up()
+    expect(await dots()).toBe('none')
+    const card = await page.locator(`[data-oa-card="${a}"]`).boundingBox()
+    if (card === null) throw new Error('no card box')
+    await page.mouse.move(card.x + card.width - 4, card.y + card.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(card.x + card.width + 40, card.y + card.height / 2, { steps: 6 })
+    expect(await dots()).toContain('radial-gradient')
+    await page.mouse.up()
+    expect(await dots()).toBe('none')
+    await page.mouse.move(700, 800)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(640, 760, { steps: 6 })
+    expect(await dots()).toBe('none')
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  })
+
+  it('snaps a moved card to the top of the card beside it and moves it freely with ⌘ held (spec 4-06)', async () => {
+    const { a, b } = await ids()
+    const top = (await cardOf(b))?.y
+    const guides = () => page.locator('[data-oa-guides] [data-guide]').count()
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 20, spot.y + 5, { steps: 6 })
+    expect(await guides()).toBeGreaterThan(0)
+    await page.mouse.up()
+    expect(await guides()).toBe(0)
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(top)
+    const again = await headSpot(a)
+    await page.keyboard.down('Meta')
+    await page.mouse.move(again.x, again.y)
+    await page.mouse.down()
+    await page.mouse.move(again.x + 20, again.y + 5, { steps: 6 })
+    expect(await guides()).toBe(0)
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await expect.poll(async () => (await cardOf(a))?.y).toBe((top ?? 0) + 5)
+  })
+
+  it('pans with ⌘ and left drag on the empty canvas', async () => {
+    const before = await fixture(canvas => canvas.camera())
+    await page.mouse.move(700, 800)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(640, 760, { steps: 6 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    const after = await fixture(canvas => canvas.camera())
+    const moved = { dx: Math.round((after.x - before.x) * after.zoom), dy: Math.round((after.y - before.y) * after.zoom) }
+    expect(moved).toEqual({ dx: 60, dy: 40 })
+    expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasPointerCapture(1))).toBe(false)
+  })
+})
+
+describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () => {
+  /** How far the camera moved on screen since `before`; it moves against the pointer, as the cards follow it. */
+  const pannedSince = async (before: { x: number; y: number }) => {
+    const after = await fixture(canvas => canvas.camera())
+    return { dx: Math.round((after.x - before.x) * after.zoom), dy: Math.round((after.y - before.y) * after.zoom) }
+  }
+  const boxOf = async (selector: string) => {
+    const box = await page.locator(selector).first().boundingBox()
+    if (box === null) throw new Error(`no box for ${selector}`)
+    return box
+  }
+  const isPanning = () => page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-panning'))
+
+  it('keeps panning from the empty canvas while the pointer slides across a card', async () => {
+    const { p } = await ids()
+    const card = await boxOf(`[data-oa-card="${p}"]`)
+    const before = await fixture(canvas => canvas.camera())
+    const placeBefore = await cardOf(p)
+    const start = { x: card.x + card.width + 80, y: card.y + card.height / 2 }
+    await page.mouse.move(start.x, start.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(card.x + 20, start.y + 10, { steps: 16 })
+    expect(await isPanning()).toBe(true)
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect(await pannedSince(before)).toEqual({ dx: Math.round(start.x - card.x - 20), dy: -10 })
+    expect(await isPanning()).toBe(false)
+    expect(await cardOf(p)).toEqual(placeBefore)
+  })
+
+  it('pans from a card body that keeps its own presses, without moving the card or selecting text', async () => {
+    const { a } = await ids()
+    const body = await boxOf(`[data-oa-card="${a}"] [data-fixture-body]`)
+    const before = await fixture(canvas => canvas.camera())
+    const placeBefore = await cardOf(a)
+    await page.mouse.move(body.x + 10, body.y + body.height / 2)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(body.x + 90, body.y + body.height / 2 + 50, { steps: 10 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect(await pannedSince(before)).toEqual({ dx: -80, dy: -50 })
+    expect(await cardOf(a)).toEqual(placeBefore)
+    expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+    expect(await fixture(canvas => canvas.linkClicks())).toBe(0)
+  })
+
+  it('leaves a ⌘ click that does not drag to the card: the link gets it and the card is focused', async () => {
+    const { a } = await ids()
+    const link = await boxOf(`[data-oa-card="${a}"] [data-fixture-link]`)
+    const before = await fixture(canvas => canvas.camera())
+    await page.mouse.move(link.x + link.width / 2, link.y + link.height / 2)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect(await fixture(canvas => canvas.linkClicks())).toBe(1)
+    expect(await pannedSince(before)).toEqual({ dx: 0, dy: 0 })
+    expect(await focusedCard()).toBe(a)
+  })
+
+  it('stops the moment ⌘ is released, though the button stays down', async () => {
+    const before = await fixture(canvas => canvas.camera())
+    await page.mouse.move(700, 800)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(660, 780, { steps: 6 })
+    await page.keyboard.up('Meta')
+    expect(await isPanning()).toBe(false)
+    await page.mouse.move(600, 740, { steps: 6 })
+    await page.mouse.up()
+    expect(await pannedSince(before)).toEqual({ dx: 40, dy: 20 })
+  })
+})
+
+describe('a card pinned to the screen (owner 2026-12-16)', () => {
+  const boxOf = async (id: string) => {
+    const box = await page.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`no box for ${id}`)
+    return { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) }
+  }
+  const metaPan = async (dx: number, dy: number) => {
+    await page.mouse.move(700, 800)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(700 + dx, 800 + dy, { steps: 6 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+
+  it('stays put on the screen while the canvas pans and zooms, moves on the screen, and lands where it is seen', async () => {
+    const { a } = await ids()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
+    const pinnedBox = await boxOf(a)
+    await metaPan(-120, -60)
+    expect(await boxOf(a)).toEqual(pinnedBox)
+    await page.mouse.move(900, 600)
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 300)
+    await page.keyboard.up('Meta')
+    await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeLessThan(1)
+    expect(await boxOf(a)).toEqual(pinnedBox)
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 30, spot.y + 20, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.pinned?.x).toBe((pinnedBox.x) + 30)
+    const moved = await boxOf(a)
+    expect(moved).toEqual({ ...pinnedBox, x: pinnedBox.x + 30, y: pinnedBox.y + 20 })
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeUndefined()
+    // It lands where it is seen, or, as here where that covers card B, at the nearest free spot beside it.
+    const landed = await boxOf(a)
+    const { b } = await ids()
+    const other = await boxOf(b)
+    const overlapsAcross = landed.x < other.x + other.w && other.x < landed.x + landed.w
+    const overlaps = overlapsAcross && landed.y < other.y + other.h && other.y < landed.y + landed.h
+    expect(overlaps).toBe(false)
+    expect(Math.hypot(landed.x - moved.x, landed.y - moved.y)).toBeLessThanOrEqual(300)
+    expect(landed.x).toBeGreaterThanOrEqual(0)
+  })
+
+  it('maximizes a pinned card and restores it to its pinned place, without a pin button meanwhile', async () => {
+    const { a } = await ids()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
+    const pinnedBox = await boxOf(a)
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
+    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).count()).toBe(0)
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
+    await expect.poll(() => boxOf(a)).toEqual(pinnedBox)
+    expect((await cardOf(a))?.pinned).toBeDefined()
+  })
+})
+
+describe('a card header is as tall as the frozen spec, at its zoom (令牌.css --card-head-h, owner 2026-12-16)', () => {
+  /** The header height at 100% (令牌.css --card-head-h). */
+  const HEAD_HEIGHT_PX = 36
+  /** Measured heights are fractions of a pixel at a zoom other than 100%. */
+  const PIXEL_DIGITS = 1
+  /** The test note kind's least size (support/test-note.client.ts minSize; a client file the Host project cannot import). */
+  const TEST_NOTE_LEAST = { w: 120, h: 80 }
+  const headHeight = (id: string) => head(id).evaluate(element => element.getBoundingClientRect().height)
+  const tabHeights = (id: string) => page.locator(`[data-oa-card="${id}"] [role="tab"]`)
+    .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().height))
+  const zoom = () => fixture(canvas => canvas.camera().zoom)
+  const zoomOut = async () => {
+    const before = await zoom()
+    await page.mouse.move(900, 600)
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 300)
+    await page.keyboard.up('Meta')
+    await expect.poll(zoom).toBeLessThan(before)
+  }
+  const pin = async (id: string) => {
+    await page.locator(`[data-oa-card="${id}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(id))?.pinned).toBeDefined()
+  }
+  const unpin = async (id: string) => {
+    await page.locator(`[data-oa-card="${id}"] button[aria-label="card.unpin"]`).click()
+    await expect.poll(async () => (await cardOf(id))?.pinned).toBeUndefined()
+  }
+
+  it('keeps one header height at 100% with one tab or a strip of them, pinned or not, maximized or not', async () => {
+    const { a, c } = await ids()
+    const heights: number[] = [await headHeight(a), await headHeight(c)]
+    await pin(a)
+    heights.push(await headHeight(a))
+    await unpin(a)
+    heights.push(await headHeight(a))
+    await pin(c)
+    heights.push(await headHeight(c))
+    await page.locator(`[data-oa-card="${c}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${c}"][data-maximized]`).waitFor()
+    heights.push(await headHeight(c))
+    expect(heights.every(height => height === HEAD_HEIGHT_PX)).toBe(true)
+    expect(new Set(await tabHeights(c)).size).toBe(1)
+  })
+
+  it('pins and unpins at a zoom other than 100% without the header changing height, and keeps it while the canvas zooms', async () => {
+    const { a } = await ids()
+    await zoomOut()
+    const pinnedAt = await zoom()
+    const seen = await headHeight(a)
+    expect(seen).toBeCloseTo(HEAD_HEIGHT_PX * pinnedAt, PIXEL_DIGITS)
+    const before = await cardOf(a)
+    await pin(a)
+    expect((await cardOf(a))?.pinned?.scale).toBe(pinnedAt)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    // Unpinned at the zoom it was pinned at, it is back in the world at the same size.
+    await unpin(a)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    const after = await cardOf(a)
+    expect(after?.w).toBeCloseTo(before?.w ?? 0, PIXEL_DIGITS)
+    expect(after?.h).toBeCloseTo(before?.h ?? 0, PIXEL_DIGITS)
+    await pin(a)
+    await zoomOut()
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+  })
+
+  it('keeps the zoom a card was pinned at through maximizing and restoring it, at 100% while maximized', async () => {
+    const { a } = await ids()
+    await zoomOut()
+    const seen = await headHeight(a)
+    const before = await cardOf(a)
+    await pin(a)
+    const pinnedBox = await page.locator(`[data-oa-card="${a}"]`).boundingBox()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
+    expect(await headHeight(a)).toBeCloseTo(HEAD_HEIGHT_PX, PIXEL_DIGITS)
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
+    await expect.poll(() => page.locator(`[data-oa-card="${a}"][data-maximized]`).count()).toBe(0)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    expect(await page.locator(`[data-oa-card="${a}"]`).boundingBox()).toEqual(pinnedBox)
+    await unpin(a)
+    expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
+    const after = await cardOf(a)
+    expect(after?.w).toBeCloseTo(before?.w ?? 0, PIXEL_DIGITS)
+    expect(after?.h).toBeCloseTo(before?.h ?? 0, PIXEL_DIGITS)
+  })
+
+  it('resizes a pinned card no smaller than its kind allows at the zoom it was pinned at', async () => {
+    const { a } = await ids()
+    await zoomOut()
+    const pinnedAt = await zoom()
+    await pin(a)
+    const grip = await page.locator(`[data-oa-card="${a}"] [data-edge="se"]`).boundingBox()
+    if (grip === null) throw new Error('no resize grip')
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(1, 1, { steps: 6 })
+    await page.mouse.up()
+    const least = { w: TEST_NOTE_LEAST.w * pinnedAt, h: TEST_NOTE_LEAST.h * pinnedAt }
+    await expect.poll(async () => (await cardOf(a))?.pinned?.w).toBeCloseTo(least.w, PIXEL_DIGITS)
+    expect((await cardOf(a))?.pinned?.h).toBeCloseTo(least.h, PIXEL_DIGITS)
+    const box = await page.locator(`[data-oa-card="${a}"]`).boundingBox()
+    expect(box?.width).toBeCloseTo(least.w, PIXEL_DIGITS)
+    expect(box?.height).toBeCloseTo(least.h, PIXEL_DIGITS)
+  })
+})
+
+describe('a moved card scrolls the canvas at the edge of the canvas area (owner 2026-12-16)', () => {
+  /** Long enough for several animation frames. */
+  const FRAMES_MS = 200
+  const camera = () => fixture(canvas => canvas.camera())
+  const screenBoxOf = async (id: string) => {
+    const box = await page.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`no box for ${id}`)
+    return box
+  }
+  /** The camera does not move over a few frames. */
+  const expectCameraStill = async () => {
+    const before = await camera()
+    await page.waitForTimeout(FRAMES_MS)
+    expect(await camera()).toEqual(before)
+  }
+  /** Where the card's style draws it in the world, unrounded. */
+  const leftOf = (id: string) => page.locator(`[data-oa-card="${id}"]`).evaluate((element: HTMLElement) => Number.parseFloat(element.style.left))
+  const pressHead = async (id: string) => {
+    const spot = await headSpot(id)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    return spot
+  }
+
+  it('scrolls while the pointer rests at an edge, keeps the card under it, stops off the edge and lands on release', async () => {
+    const { a } = await ids()
+    const before = await camera()
+    const grabbed = await screenBoxOf(a)
+    // ⌘ on the bare header moves the card without snapping, so it sits exactly under the pointer.
+    await page.keyboard.down('Meta')
+    const spot = await pressHead(a)
+    const offset = { x: spot.x - grabbed.x, y: spot.y - grabbed.y }
+    await page.mouse.move(spot.x + 300, 450, { steps: 6 })
+    await page.mouse.move(4, 450, { steps: 6 })
+    await expect.poll(async () => (await camera()).x).toBeLessThan(before.x - 100)
+    expect((await camera()).y).toBe(before.y)
+    const atEdge = await screenBoxOf(a)
+    expect(Math.abs(atEdge.x - (4 - offset.x))).toBeLessThanOrEqual(1)
+    expect(Math.abs(atEdge.y - (450 - offset.y))).toBeLessThanOrEqual(1)
+    await page.mouse.move(600, 450, { steps: 4 })
+    await expectCameraStill()
+    expect(Math.abs((await screenBoxOf(a)).x - (600 - offset.x))).toBeLessThanOrEqual(1)
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await expectCameraStill()
+    const drawnLeft = await leftOf(a)
+    await expect.poll(async () => (await cardOf(a))?.x).toBe(drawnLeft)
+    // At 100% the scroll goes by whole pixels, so the camera stays on the pixel grid.
+    expect(Number.isInteger((await camera()).x)).toBe(true)
+  })
+
+  it('scrolls down at the bottom edge, snapping as it goes', async () => {
+    const { a } = await ids()
+    const before = await camera()
+    const spot = await pressHead(a)
+    await page.mouse.move(spot.x + 300, 898, { steps: 8 })
+    await expect.poll(async () => (await camera()).y).toBeGreaterThan(before.y + 100)
+    await page.mouse.up()
+    await expectCameraStill()
+    const drawnTop = await page.locator(`[data-oa-card="${a}"]`).evaluate((element: HTMLElement) => Number.parseFloat(element.style.top))
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(drawnTop)
+  })
+
+  it('stops and puts the card back on Escape; the canvas stays where it scrolled', async () => {
+    const { a } = await ids()
+    const start = await cardOf(a)
+    const before = await camera()
+    await pressHead(a)
+    await page.mouse.move(1396, 450, { steps: 8 })
+    await expect.poll(async () => (await camera()).x).toBeGreaterThan(before.x + 50)
+    await page.keyboard.press('Escape')
+    await expectCameraStill()
+    expect((await drawnRectOf(a)).x).toBe(start?.x)
+    expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-arranging'))).toBe(false)
+    expect(await head(a).evaluate(element => element.hasPointerCapture(1))).toBe(false)
+    await page.mouse.move(700, 450, { steps: 4 })
+    await page.mouse.up()
+    await page.waitForTimeout(FRAMES_MS)
+    expect((await cardOf(a))?.x).toBe(start?.x)
+    expect((await cardOf(a))?.y).toBe(start?.y)
+  })
+
+  it('stops when another window closes the card mid-move', async () => {
+    const { a } = await ids()
+    const before = await camera()
+    await pressHead(a)
+    await page.mouse.move(4, 450, { steps: 8 })
+    await expect.poll(async () => (await camera()).x).toBeLessThan(before.x - 50)
+    await fixture((canvas) => { canvas.elsewhere.closeCard(canvas.ids.a) })
+    await expect.poll(() => page.locator(`[data-oa-card="${a}"]`).count()).toBe(0)
+    await expectCameraStill()
+    expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-arranging'))).toBe(false)
+    await page.mouse.up()
+  })
+
+  it('does not scroll for a pinned card, a maximized card or a resize', async () => {
+    const { a, b } = await ids()
+    const before = await camera()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
+    await pressHead(a)
+    await page.mouse.move(4, 450, { steps: 8 })
+    await page.waitForTimeout(FRAMES_MS)
+    await page.mouse.up()
+    expect(await camera()).toEqual(before)
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${b}"][data-maximized]`).waitFor()
+    await pressHead(b)
+    await page.mouse.move(4, 450, { steps: 8 })
+    await page.waitForTimeout(FRAMES_MS)
+    await page.mouse.up()
+    expect(await camera()).toEqual(before)
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.restore"]`).click()
+    await expect.poll(() => page.locator(`[data-oa-card="${b}"][data-maximized]`).count()).toBe(0)
+    const card = await screenBoxOf(b)
+    await page.mouse.move(card.x + card.width - 4, card.y + card.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(1396, card.y + card.height / 2, { steps: 8 })
+    await page.waitForTimeout(FRAMES_MS)
+    await page.mouse.up()
+    expect(await camera()).toEqual(before)
+  })
+})
+
+describe('a card dropped on another card\'s header merges into it as tabs (spec 4-09)', () => {
+  const chip = () => page.locator('[data-oa-merge-chip]')
+  const marked = (id: string, mark: 'merge-source' | 'merge-target') => page.locator(`[data-oa-card="${id}"][data-${mark}]`).count()
+  /** Press card `from`'s header and rest the pointer on card `onto`'s header. */
+  const dragOntoHeader = async (from: string, onto: string) => {
+    const spot = await headSpot(from)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    const target = await headSpot(onto)
+    await page.mouse.move(target.x, target.y, { steps: 8 })
+  }
+  const showsNoMerge = async () => {
+    await page.waitForTimeout(300)
+    expect(await chip().count()).toBe(0)
+  }
+
+  it('shows the merge after a short rest, and a release adds the tab at the end, shown and focused', async () => {
+    const { a, b } = await ids()
+    const moved = (await fixture(canvas => canvas.cards())).find(card => card.id === a)?.selected
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    expect(await chip().textContent()).toContain('merge.release')
+    expect(await marked(a, 'merge-source')).toBe(1)
+    expect(await marked(b, 'merge-target')).toBe(1)
+    expect(await page.locator(`[data-oa-card="${b}"] [data-oa-merge-insert]`).count()).toBe(1)
+    expect(await page.locator('[data-oa-guides] [data-guide]').count()).toBe(0)
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a)) === undefined).toBe(true)
+    await expect.poll(async () => (await cardOf(b))?.tabs).toBe(2)
+    expect((await cardOf(b))?.selected).toBe(moved)
+    expect(await focusedCard()).toBe(b)
+    expect(await page.locator(`[data-oa-card="${b}"] [role="tab"][aria-selected="true"]`).getAttribute('data-tab')).toBe(moved)
+    expect(await chip().count()).toBe(0)
+    expect(await marked(b, 'merge-target')).toBe(0)
+  })
+
+  it('leaves the dragged card as it was, focused, when the Host refuses the merge', async () => {
+    const { a, b } = await ids()
+    const before = await drawnRectOf(a)
+    const errors: string[] = []
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    await fixture((canvas) => { canvas.refuseNextWrite() })
+    await page.mouse.up()
+    await expect.poll(() => errors.some(error => error.includes('canvas: a card change failed'))).toBe(true)
+    expect(await cardOf(a)).toMatchObject({ tabs: 1, components: 1 })
+    expect((await cardOf(b))?.tabs).toBe(1)
+    expect(await drawnRectOf(a)).toEqual(before)
+    expect(await focusedCard()).toBe(a)
+    expect(await marked(a, 'merge-source')).toBe(0)
+    expect(await marked(b, 'merge-target')).toBe(0)
+    expect(await chip().count()).toBe(0)
+  })
+
+  it('does not merge when the pointer leaves the header before the release', async () => {
+    const { a, b } = await ids()
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    await page.mouse.move(700, 650, { steps: 6 })
+    await expect.poll(() => chip().count()).toBe(0)
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.status).toBe('open')
+    expect((await cardOf(b))?.tabs).toBe(1)
+    expect(await marked(a, 'merge-source')).toBe(0)
+  })
+
+  it('cancels the merge and the move on Escape', async () => {
+    const { a, b } = await ids()
+    const start = await cardOf(a)
+    await dragOntoHeader(a, b)
+    await chip().waitFor()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => chip().count()).toBe(0)
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+    expect(await cardOf(a)).toEqual(start)
+    expect((await cardOf(b))?.tabs).toBe(1)
+  })
+
+  it('takes nothing into its own header, a card still being created or a pinned card, and moves no pinned card', async () => {
+    const { a, b, p } = await ids()
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 30, spot.y, { steps: 6 })
+    await showsNoMerge()
+    await page.mouse.up()
+    await dragOntoHeader(a, p)
+    await showsNoMerge()
+    await page.mouse.up()
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(b))?.pinned).toBeDefined()
+    await dragOntoHeader(a, b)
+    await showsNoMerge()
+    await page.mouse.up()
+    await dragOntoHeader(b, a)
+    await showsNoMerge()
+    await page.mouse.up()
+    expect((await cardOf(a))?.tabs).toBe(1)
+    expect((await cardOf(b))?.tabs).toBe(1)
+  })
+})
+
+describe('⌘ + wheel over a card only zooms the canvas (owner 2026-12-16)', () => {
+  const scrollerOf = (id: string) => page.locator(`[data-oa-card="${id}"] [data-fixture-scroller]`)
+  const scrollTopOf = (id: string) => scrollerOf(id).evaluate(element => element.scrollTop)
+
+  it('leaves content that scrolls itself alone under ⌘ + wheel and pinch, and scrolls it under a plain wheel', async () => {
+    const { a } = await ids()
+    const box = await scrollerOf(a).boundingBox()
+    if (box === null) throw new Error('no scroller')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const before = await fixture(canvas => canvas.camera())
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 200)
+    await page.keyboard.up('Meta')
+    await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeLessThan(before.zoom)
+    expect(await scrollTopOf(a)).toBe(0)
+    const zoomed = await fixture(canvas => canvas.camera())
+    // A trackpad pinch arrives as a wheel with ctrlKey.
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -100)
+    await page.keyboard.up('Control')
+    await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeGreaterThan(zoomed.zoom)
+    expect(await scrollTopOf(a)).toBe(0)
+    const pinched = await fixture(canvas => canvas.camera())
+    await page.mouse.wheel(0, 120)
+    await expect.poll(() => scrollTopOf(a)).toBeGreaterThan(0)
+    expect(await fixture(canvas => canvas.camera())).toEqual(pinched)
+  })
+})
+
+describe('another window changes the card while this one drags it (N3)', () => {
+  it('keeps the width another window set while this window moved the card by its header', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    if (before === undefined) throw new Error('no card')
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 60, spot.y + 30, { steps: 6 })
+    await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { w: 470 }) })
+    expect((await cardOf(a))?.w).toBe(470)
+    await page.mouse.move(spot.x + 120, spot.y + 60, { steps: 6 })
+    // What the user sees while still dragging: the new width, at the place the pointer took the card.
+    expect(await drawnRectOf(a)).toEqual({ x: before.x + 120, y: before.y + 60, w: 470, h: before.h })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.x).toBe(before.x + 120)
+    expect(await cardOf(a)).toMatchObject({ y: before.y + 60, w: 470, h: before.h })
+    expect(await drawnRectOf(a)).toEqual({ x: before.x + 120, y: before.y + 60, w: 470, h: before.h })
+  })
+
+  it('keeps the place another window set while this window resized the card from its right edge', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const edge = await page.locator(`[data-oa-card="${a}"] [data-edge="e"]`).boundingBox()
+    if (before === undefined || edge === null) throw new Error('no card edge')
+    const start = { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 }
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 40, start.y, { steps: 6 })
+    await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { x: 60, y: 300 }) })
+    await page.mouse.move(start.x + 80, start.y, { steps: 6 })
+    // While still resizing, the card stays where the other window put it and grows by the pointer.
+    expect(await drawnRectOf(a)).toEqual({ x: 60, y: 300, w: before.w + 80, h: before.h })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.w).toBe(before.w + 80)
+    expect(await cardOf(a)).toMatchObject({ x: 60, y: 300, h: before.h })
+    expect(await drawnRectOf(a)).toEqual({ x: 60, y: 300, w: before.w + 80, h: before.h })
+  })
+})
+
+describe('another window closes the card before this one hears of it (N1)', () => {
+  it('keeps both tabs when this window closes the tab it does not show', async () => {
+    const { c } = await ids()
+    await fixture((canvas) => {
+      canvas.holdEchoes()
+      canvas.elsewhere.closeCard(canvas.ids.c)
+    })
+    const tabs = page.locator(`[data-oa-card="${c}"] [role="tab"]`)
+    expect(await tabs.count()).toBe(2)
+    await tabs.nth(0).locator('button[aria-label="tab.close"]').click()
+    await fixture((canvas) => { canvas.releaseEchoes() })
+    await expect.poll(async () => (await cardOf(c))?.status).toBe('closed')
+    expect((await cardOf(c))?.components).toBe(2)
+    expect(await page.locator(`[data-oa-card="${c}"]`).count()).toBe(0)
+  })
+})
+
+describe('resize handles sit inside the card (frozen spec 整窗画布.html .rz)', () => {
+  /** Press at a point of card A's frame, drag by (dx, dy) and release. */
+  async function dragFrom(point: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.mouse.move(point.x + dx, point.y + dy, { steps: 6 })
+    await page.mouse.up()
+  }
+
+  async function frameOf(id: string) {
+    const box = await page.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`no card ${id}`)
+    return box
+  }
+
+  it('shows the bottom-right grip only while the card is pointed at', async () => {
+    const { a } = await ids()
+    const grip = page.locator(`[data-oa-card="${a}"] [data-edge="se"]`)
+    const opacity = () => grip.evaluate(element => getComputedStyle(element, '::after').opacity)
+    await page.mouse.move(5, 880)
+    await expect.poll(opacity).toBe('0')
+    const box = await frameOf(a)
+    await page.mouse.move(box.x + box.width - 30, box.y + box.height - 30)
+    await expect.poll(opacity).toBe('1')
+  })
+
+  it('resizes from 4px inside the right edge, where only half a straddling handle used to reach', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const box = await frameOf(a)
+    await dragFrom({ x: box.x + box.width - 4.5, y: box.y + box.height / 2 }, 50, 0)
+    await expect.poll(async () => (await cardOf(a))?.w).toBe((before?.w ?? 0) + 50)
+  })
+
+  it('resizes from 11px inside the bottom-right corner, where only 8px of a straddling corner used to reach', async () => {
+    const { a } = await ids()
+    const before = await cardOf(a)
+    const box = await frameOf(a)
+    await dragFrom({ x: box.x + box.width - 11, y: box.y + box.height - 11 }, 30, 20)
+    await expect.poll(async () => (await cardOf(a))?.w).toBe((before?.w ?? 0) + 30)
+    expect(await cardOf(a)).toMatchObject({ x: before?.x, y: before?.y, h: (before?.h ?? 0) + 20 })
+  })
+})

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { contextKeyMap, contextMergeFiles, eventNameList } from './cordis-walk.ts'
-import { SERVICE_WALK_EXEMPTIONS, walkPartitionProblems } from './gen-cordis-catalog.ts'
+import { SERVICE_PAGE, SERVICE_WALK_EXEMPTIONS, TYPE_LINK_EXEMPTIONS, walkPartitionProblems } from './gen-cordis-catalog.ts'
 import type { WalkPartitionInput, WalkPartitionMaps } from './gen-cordis-catalog.ts'
 
 const roots: string[] = []
@@ -65,9 +65,56 @@ describe('walkPartitionProblems', () => {
     ])
   })
 
+  it.each([
+    ['canvas', 'canvas'], ['chatComponent', 'component-chat'], ['hosts', 'hosts'],
+  ] as const)('requires the browser service ctx.%s to name its documentation owner', (key, pkg) => {
+    const { input, maps } = baseline()
+    const source = `packages/oa/${pkg}/src/contract.ts`
+    const readme = `packages/oa/${pkg}/README.md`
+    const reason = SERVICE_WALK_EXEMPTIONS[key]!
+    expect(reason).toContain(readme)
+    expect(readFileSync(join(import.meta.dirname, '..', readme), 'utf8')).toContain('`ctx.' + key + '`')
+    const declaredKeys = new Map(input.declaredKeys).set(key, source)
+    const serviceWalkExemptions = { ...maps.serviceWalkExemptions, [key]: reason }
+    expect(walkPartitionProblems({ ...input, declaredKeys }, { ...maps, serviceWalkExemptions })).toEqual([])
+    expect(walkPartitionProblems({ ...input, declaredKeys }, maps)).toEqual([
+      expect.stringContaining(`ctx.${key} (${source}) is declared in a Context merge but invisible`),
+    ])
+  })
+
   it('accepts a partition where every declared key and event is rendered or exempted', () => {
     const { input, maps } = baseline()
     expect(walkPartitionProblems(input, maps)).toEqual([])
+  })
+
+  it('requires the rendered local Host identity on the connection and device page', () => {
+    const { input, maps } = baseline()
+    const key = 'localHostIdentity'
+    const source = 'packages/oa/hosts/src/index.ts'
+    const declaredKeys = new Map(input.declaredKeys).set(key, source)
+    const renderedKeys = new Map(input.renderedKeys).set(key, source)
+    const surface = { ...input, declaredKeys, renderedKeys }
+    expect(SERVICE_PAGE[key]).toBe('web-server.md')
+    const servicePage = { ...maps.servicePage, [key]: SERVICE_PAGE[key]! }
+    expect(walkPartitionProblems(surface, { ...maps, servicePage })).toEqual([])
+    expect(walkPartitionProblems(surface, maps)).toEqual([
+      expect.stringContaining('service ctx.localHostIdentity (packages/oa/hosts/src/index.ts) has no SERVICE_PAGE entry'),
+    ])
+  })
+
+  it('requires browser settings navigation to name its package documentation', () => {
+    const { input, maps } = baseline()
+    const key = 'settingsPanel'
+    const readme = 'packages/oa/settings/README.md'
+    const reason = SERVICE_WALK_EXEMPTIONS[key]!
+    expect(reason).toContain(readme)
+    expect(readFileSync(join(import.meta.dirname, '..', readme), 'utf8')).toContain('`ctx.settingsPanel`')
+    const declaredKeys = new Map(input.declaredKeys).set(key, 'packages/oa/settings/src/client/index.ts')
+    const serviceWalkExemptions = { ...maps.serviceWalkExemptions, [key]: reason }
+    expect(walkPartitionProblems({ ...input, declaredKeys }, { ...maps, serviceWalkExemptions })).toEqual([])
+    expect(walkPartitionProblems({ ...input, declaredKeys }, maps)).toEqual([
+      expect.stringContaining('ctx.settingsPanel (packages/oa/settings/src/client/index.ts) is declared in a Context merge but invisible'),
+    ])
   })
 
   it('rejects a declared event that is neither rendered nor exempted, naming its file', () => {
@@ -137,6 +184,28 @@ describe('walkPartitionProblems', () => {
       expect.stringContaining("EVENT_SCOPE_PAGE maps 'specter/*' but the projection discovers no such scope"),
     ]))
     expect(problems).toHaveLength(4)
+  })
+
+  it('requires the canvas store on the storage page, with its record types owned by the canvas README', () => {
+    const { input, maps } = baseline()
+    const key = 'canvasStore'
+    const source = 'packages/oa/canvas/src/index.ts'
+    const surface = {
+      ...input,
+      declaredKeys: new Map(input.declaredKeys).set(key, source),
+      renderedKeys: new Map(input.renderedKeys).set(key, source),
+    }
+    expect(SERVICE_PAGE[key]).toBe('storage.md')
+    expect(walkPartitionProblems(surface, { ...maps, servicePage: { ...maps.servicePage, [key]: SERVICE_PAGE[key]! } })).toEqual([])
+    expect(walkPartitionProblems(surface, maps)).toEqual([
+      expect.stringContaining('service ctx.canvasStore (packages/oa/canvas/src/index.ts) has no SERVICE_PAGE entry'),
+    ])
+    const readme = 'packages/oa/canvas/README.md'
+    const readmeText = readFileSync(join(import.meta.dirname, '..', readme), 'utf8')
+    for (const type of ['CanvasChange', 'CanvasFollowFrame', 'CanvasId', 'CanvasRevision']) {
+      expect(TYPE_LINK_EXEMPTIONS[type]).toContain(readme)
+      expect(readmeText).toContain(`\`${type}\``)
+    }
   })
 })
 

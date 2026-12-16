@@ -6,12 +6,10 @@
  * settings scope loads and stores the preference in the user-settings
  * document. The plugin also registers the Appearance and font settings rows
  * into the settings General section — the theme feature owns its own settings
- * surface. Desktop shortcuts adjust text, code, and terminal font sizes together.
+ * surface.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { BoundActions, RootStandardSourceContribution, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { NormalizedBinding } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 // Type-only: the ctx.configForms Context merge. Cross-plugin collaboration
 // goes through the service, never a value import (client bundle purity gate).
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -29,9 +27,9 @@ import { installIconSprite, type IconReplacements } from './icon-sprite.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type ThemeKey } from './locales.ts'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
-  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, sectionFontSizes,
-  THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
+  allowedPreference, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
+  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, offeredPreferences, sectionFontSizes,
+  THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
   type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
 } from '../theme-settings.ts'
 
@@ -115,8 +113,10 @@ export interface ThemeDefinition {
 
 /** Immutable theme state published on every change. */
 export interface ThemeSnapshot {
-  /** The persisted preference (may be `system`). */
+  /** The persisted preference (may be `system`), narrowed to the offered preferences. */
   preference: ThemePreference
+  /** Built-in preferences the deployment offers; the Appearance row disables the rest. */
+  allowedPreferences: readonly ThemePreference[]
   /** Integer px font sizes by role, each within its `FONT_SIZE_SPECS` range (`text` is the conversation content size). */
   fontSizes: FontSizes
   /** Normalized user font lists by role; `''` selects the role's built-in stack. */
@@ -200,6 +200,7 @@ export class ThemeRuntime {
   private readonly host: ConfigForm<ThemeSettings>
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
   private preference: ThemePreference
+  private allowedPreferences: readonly ThemePreference[] = THEME_PREFERENCES
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
   private revision = 0
@@ -236,7 +237,6 @@ export class ThemeRuntime {
     }
     ctx.effect(() => host.subscribe(() => { this.adopt() }), 'ui-theme: settings scope adoption')
     this.adopt()
-    installFontSizeShortcuts(ctx, (delta) => { this.adjustFontSizes(delta) })
   }
 
   /**
@@ -270,11 +270,15 @@ export class ThemeRuntime {
    * Switch the theme preference — the only user preference write entry.
    * Built-in preferences are written through the settings scope and every
    * accepted value emits `theme/change`.
-   * @param id - a registered theme id or `system`; unknown ids throw.
+   * @param id - a registered theme id or `system`; unknown ids and built-in
+   * preferences the deployment does not offer throw.
    */
   setTheme(id: string): void {
     if (id !== 'system' && !this.themes.some(t => t.id === id)) {
       throw new Error(`theme "${id}" is not registered`)
+    }
+    if (isThemePreference(id) && !this.allowedPreferences.includes(id)) {
+      throw new Error(`theme preference "${id}" is not offered; offered: ${this.allowedPreferences.join(', ')}`)
     }
     if (this.preference === id) return
     this.preference = id as ThemePreference
@@ -294,28 +298,6 @@ export class ThemeRuntime {
     if (this.fontSizes[role] === px) return
     this.fontSizes = Object.freeze({ ...this.fontSizes, [role]: px })
     this.write(() => this.host.set(spec.field, px))
-    this.publish()
-  }
-
-  /**
-   * Step all font sizes within their own ranges and save changed fields in one mutation.
-   * Emits one `theme/change`; no write or event occurs when every role is at its limit.
-   * @param delta - one pixel to add or remove from each role's current size.
-   */
-  private adjustFontSizes(delta: 1 | -1): void {
-    const fontSizes = { ...this.fontSizes }
-    const fields: Record<string, number> = {}
-    for (const role of FONT_ROLES) {
-      const { field, min, max } = FONT_SIZE_SPECS[role]
-      const px = Math.max(min, Math.min(max, fontSizes[role] + delta))
-      if (px === fontSizes[role]) continue
-      fontSizes[role] = px
-      fields[field] = px
-    }
-    const ops = Object.entries(fields).map(([field, value]) => ({ op: 'set' as const, path: [field], value }))
-    if (ops.length === 0) return
-    this.fontSizes = Object.freeze(fontSizes)
-    this.write(() => this.host.mutate(ops))
     this.publish()
   }
 
@@ -346,13 +328,17 @@ export class ThemeRuntime {
   /** Adopt the scope's accepted durable preference without writing it back. */
   private adopt(): void {
     if (this.pendingWrites > 0) return
-    const section = this.host.getSnapshot().value
+    const { value: section, base } = this.host.getSnapshot()
     if (section === undefined) return
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
-    if (this.preference === section.preference
+    const offered = offeredPreferences(base)
+    const preference = allowedPreference(section.preference, offered)
+    const isSameOffer = sameItems(this.allowedPreferences, offered)
+    if (this.preference === preference && isSameOffer
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
-    this.preference = section.preference
+    this.preference = preference
+    this.allowedPreferences = Object.freeze([...offered])
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
     this.publish()
@@ -424,6 +410,7 @@ export class ThemeRuntime {
     if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
     return Object.freeze({
       preference: this.preference,
+      allowedPreferences: this.allowedPreferences,
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
       active: this.composeActive(active),
@@ -454,6 +441,11 @@ export class ThemeRuntime {
     this.snapshot = this.buildSnapshot()
     this.ctx.emit('theme/change', this.snapshot)
   }
+}
+
+/** Whether two preference lists hold the same entries in the same order. */
+function sameItems(left: readonly ThemePreference[], right: readonly ThemePreference[]): boolean {
+  return left.length === right.length && left.every((preference, index) => preference === right[index])
 }
 
 /** Preserve the Host boot palette while the settings scope is loading. */
@@ -571,39 +563,6 @@ function dynamicToken(name: string): ThemeTokenInspection {
   }
 }
 
-/** Register desktop font-size keys when keyboard and locale services are available. */
-function installFontSizeShortcuts(ctx: ClientContext, adjust: (delta: 1 | -1) => void): void {
-  ctx.inject(['shortcuts', 'locale'], (scope) => {
-    if (scope.shortcuts.runtime !== 'desktop') return
-    const t = scope.locale.bind(SETTINGS_NS)
-    const combinations: { binding: NormalizedBinding; delta: 1 | -1 }[] = []
-    // Fixed bindings drive both reservation and matching.
-    for (const [direction, code, delta] of [['increase', 'Equal', 1], ['decrease', 'Minus', -1]] as const) {
-      const binding = { code, modifiers: ['primary'] as const }
-      const bindings = direction === 'increase'
-        ? [binding, { code, modifiers: ['primary', 'shift'] as const }] as const : [binding] as const
-      for (const candidate of bindings) {
-        combinations.push({ binding: scope.shortcuts.describeBinding(candidate).binding as NormalizedBinding, delta })
-      }
-      scope.effect(() => scope.shortcuts.registerFixed({
-        id: `fontSize.${direction}` as ShortcutCommandId, label: () => t(`fontSize.text.${direction}`),
-        keys: scope.shortcuts.describeBinding(binding).keys,
-        bindings, group: 'application',
-      }), `ui-theme: ${direction} font size reference`)
-    }
-    scope.effect(() => scope.shortcuts.observeFixedInput((input) => {
-      if (input.type === 'reset') return
-      const { gesture, context } = input
-      if (gesture.composing || gesture.defaultPrevented || gesture.repeat || context.region === 'terminal') return
-      const matched = combinations.find(({ binding }) => binding.code === gesture.code
-        && (['control', 'alt', 'shift', 'meta'] as const).every(modifier => gesture[modifier] === binding.modifiers.includes(modifier)))
-      if (matched === undefined) return
-      input.consume()
-      adjust(matched.delta)
-    }), 'ui-theme: font size input')
-  })
-}
-
 /**
  * Required services: settings transport plus slots/locale for the Appearance
  * row. `remote` carries the forwarded settings invalidation that
@@ -615,8 +574,6 @@ export const inject = ['slots', 'locale', 'remote', 'configForms']
  * Client plugin body: publish the `useTheme` standard prop, provide the theme
  * service, and register the feature-owned Appearance and font settings rows
  * into the General section's item slot (a feature owns its settings surface).
- * Desktop font-size shortcuts share all three font-size settings when the
- * keyboard service is available.
  * @param ctx - client cordis context.
  */
 export function apply(ctx: ClientContext): void {
@@ -641,7 +598,7 @@ export function apply(ctx: ClientContext): void {
   const fontStore = createFontRowStore()
   let fontBound: BoundActions<typeof fontStore> | undefined
   const sync = (snapshot: ThemeSnapshot): void => {
-    bound?.sync(snapshot.preference, snapshot.revision)
+    bound?.sync(snapshot.preference, snapshot.allowedPreferences, snapshot.revision)
     fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
   }
   ctx.on('theme/change', sync)

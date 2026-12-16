@@ -571,6 +571,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'canvasStore',
+    summary: 'Serve the canvas records: one domain, repaired once at open, followed by every window.',
+    description: 'Serve the canvas records: one domain, repaired once at open, followed by every window.',
+    methods: [
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>',
+        description: 'Follow the store: the whole snapshot, then each committed change in write order.',
+        parameters: [{ name: 'signal', description: 'ends this follow.' }],
+        returns: 'the frames.',
+      },
+      {
+        signature: '@Remote async write(changes: readonly CanvasChange[]): Promise<CanvasRevision>',
+        description: 'Apply changes durably, in order. Each (a new record, a card\'s changed fields, a new state, closing a tab or a card) is settled against what is stored when the write\'s turn comes, and each record is checked against its table\'s schema; a change that no longer fits refuses the whole write before anything lands.',
+        parameters: [{ name: 'changes', description: 'the ordered changes of one step.' }],
+        returns: 'the revision of the write\'s last commit.',
+      },
+      {
+        signature: '@Remote async ensureCanvas(name: string, color: string): Promise<CanvasId>',
+        description: 'The first open canvas, created with the given name and color when there is none.',
+        parameters: [{ name: 'name', description: 'name of a canvas created now.' }, { name: 'color', description: 'color of a canvas created now.' }],
+        returns: 'the canvas id.',
+      },
+    ],
+  },
+  {
     key: 'claudeCodeMods',
     summary: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events.',
     description: 'The bridge service: loaded mods, their hooks, and the harness listeners that raise their events. Mods join through ClaudeCodeMods.add, which defineMod calls when a mod plugin mounts. The Remote methods let a Client draw each session\'s band above the prompt and press its buttons.',
@@ -3312,6 +3337,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Stream one model call as raw chunks (token-level deltas). Replay state is retained only when the same adapter instance owns its historical provider and the target provider. Final adapter selection remains fixed through asynchronous exact-model resolution and dispatch. Adapter selection, dispatch, and iteration failures become terminal `error` or `aborted` finish chunks; middleware, nested-call, cleanup, and consumer failures remain thrown.',
         parameters: [{ name: 'options', description: 'the full request; `options.provider` selects the adapter.' }],
         returns: 'the chunk stream, possibly wrapped by `llm/stream` listeners.',
+      },
+    ],
+  },
+  {
+    key: 'localHostIdentity',
+    summary: 'Publish the local identity only after the file has been read or durably created.',
+    description: 'Publish the local identity only after the file has been read or durably created.',
+    methods: [
+      {
+        signature: '@Remote async describe(): Promise<{ id: string; name: string }>',
+        description: 'Read the identity shared by windows using this application data directory.',
+        parameters: [],
+        returns: 'The persisted UUID and host name.',
       },
     ],
   },
@@ -7949,6 +7987,46 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CachedSnapshotOptions {\n    readonly acceptLowerFormatVersion?: boolean;\n}',
   },
   {
+    name: 'CanvasChange',
+    declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'release-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'move-tab\';\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly before: ComponentId | null;\n};',
+  },
+  {
+    name: 'CanvasFollowFrame',
+    declaration: 'export type CanvasFollowFrame = {\n    readonly type: \'baseline\';\n    readonly value: CanvasSnapshot;\n    readonly revision: CanvasRevision;\n} | {\n    readonly type: \'commit\';\n    readonly change: StoredChange;\n    readonly revision: CanvasRevision;\n};',
+  },
+  {
+    name: 'CanvasId',
+    declaration: 'export type CanvasId = Branded<\'openatelier.canvasId\'>;',
+  },
+  {
+    name: 'CanvasRecord',
+    declaration: 'export interface CanvasRecord {\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n    readonly order: number;\n    readonly status: \'open\' | \'deleting\';\n    readonly deletingSince?: number;\n}',
+  },
+  {
+    name: 'CanvasRevision',
+    declaration: 'export interface CanvasRevision {\n    readonly epoch: string;\n    readonly seq: number;\n}',
+  },
+  {
+    name: 'CanvasSnapshot',
+    declaration: 'export interface CanvasSnapshot {\n    readonly canvases: readonly CanvasRecord[];\n    readonly cards: readonly CardRecord[];\n    readonly components: readonly ComponentRecord[];\n}',
+  },
+  {
+    name: 'CanvasTable',
+    declaration: 'export type CanvasTable = \'canvases\' | \'cards\' | \'components\';',
+  },
+  {
+    name: 'CardId',
+    declaration: 'export type CardId = Branded<\'openatelier.cardId\'>;',
+  },
+  {
+    name: 'CardPatchFields',
+    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: PinnedPlace | null;\n}',
+  },
+  {
+    name: 'CardRecord',
+    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: PinnedPlace;\n}',
+  },
+  {
     name: 'ChangeRequestActivity',
     declaration: 'export interface ChangeRequestActivity {\n    readonly items: readonly ChangeRequestActivityItem[];\n    readonly truncated: boolean;\n    readonly viewerCanComment: boolean;\n}',
   },
@@ -8199,6 +8277,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CompactionTrigger',
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
+  },
+  {
+    name: 'ComponentId',
+    declaration: 'export type ComponentId = Branded<\'openatelier.componentId\'>;',
+  },
+  {
+    name: 'ComponentRecord',
+    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n}',
   },
   {
     name: 'CompositionRowEnablement',
@@ -9667,6 +9753,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
   },
   {
+    name: 'HostId',
+    declaration: 'export type HostId = Branded<\'openatelier.hostId\'>;',
+  },
+  {
     name: 'HostResolver',
     declaration: 'export type HostResolver = (hostname: string) => Promise<readonly string[]>;',
   },
@@ -11089,6 +11179,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat[\'thinkingTokenBudgetField\']>;',
   },
   {
+    name: 'PinnedPlace',
+    declaration: 'export interface PinnedPlace extends ScreenRect {\n    readonly scale: number;\n}',
+  },
+  {
     name: 'PlatformSession',
     declaration: 'export interface PlatformSession {\n    readonly origin: string;\n    readonly token: string;\n    readonly userId: AccountUserId | null;\n    readonly embeddedPageDist?: string;\n    readonly requestHeaders?: Readonly<Record<string, string>>;\n}',
   },
@@ -11889,6 +11983,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeKey',
     declaration: 'export type ScopeKey = object;',
+  },
+  {
+    name: 'ScreenRect',
+    declaration: 'export interface ScreenRect {\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -13077,6 +13175,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface StorageForms {\n}',
   },
   {
+    name: 'StoredChange',
+    declaration: 'export type StoredChange = {\n    readonly type: \'canvas\';\n    readonly value: CanvasRecord;\n} | {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'delete\';\n    readonly table: CanvasTable;\n    readonly id: string;\n};',
+  },
+  {
     name: 'StoredEvent',
     declaration: 'export interface StoredEvent {\n    digest: string;\n    message?: ImMessageKey;\n    receivedAt: number;\n}',
   },
@@ -14060,7 +14162,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebBootGraph',
-    declaration: 'export interface WebBootGraph {\n    rev: string;\n    release?: WebBootRelease;\n    entries: WebBootEntry[];\n    batches: WebBootBatch[];\n}',
+    declaration: 'export interface WebBootGraph {\n    required?: string[];\n    rev: string;\n    release?: WebBootRelease;\n    entries: WebBootEntry[];\n    batches: WebBootBatch[];\n}',
   },
   {
     name: 'WebBootRelease',
@@ -14441,6 +14543,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/agents': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/approval': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/attachments': { 'PromptContentPart': 'packages/attachment/attachment/src/types.ts' },
+  'service/canvasStore': { 'HostId': 'packages/oa/hosts/src/types.ts' },
   'service/claudeCodeMods': { 'ToolCallResult': 'packages/experimental/claude-code-mods/src/types.ts' },
   'service/cliAccounts': { 'Failure': '' },
   'service/compaction': { 'Session': 'packages/core/session/src/session.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
@@ -14486,7 +14589,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/typert': { 'TypertFace': 'packages/typert/registry/src/types.ts' },
   'service/userQuestions': { 'ToolCallId': 'packages/llm/llm/src/brand.ts' },
   'service/workingDirectory': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
-  'service/workspaceController': { 'WorkspaceId': 'packages/workspace/workspace/src/types.ts' },
+  'service/workspaceController': { 'WorkspaceCreateRequest': 'packages/api/workspace-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts' },
   'service/workspaceRegistry': { 'WorkspaceId': 'ambiguous:WorkspaceId', 'Activity': 'packages/workspace/workspace/src/types.ts' },
   'event/agent/assistant-stream': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'event/agent/pre-step': { 'ModelSelection': 'packages/core/agent/src/types.ts' },

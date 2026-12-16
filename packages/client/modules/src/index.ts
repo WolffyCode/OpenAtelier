@@ -36,6 +36,7 @@ import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { Service } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
@@ -654,6 +655,12 @@ window.__ModuleLoader__={
   return rows
 }
 
+/** Host policy for browser plugin activation. */
+export interface Config {
+  /** Complete package names. Omission preserves the built-in browser policy. */
+  requiredClientEntries?: string[]
+}
+
 /**
  * The web plugin table service: incremental `dsh.client` scan + wire composition
  * + bundle and package-asset route + index injection rows. Construction runs
@@ -663,6 +670,14 @@ window.__ModuleLoader__={
  */
 export class ClientModuleRegistry extends Service {
   static inject = ['loader']
+  static Config = z.object({
+    // A bare array schema defaults to [], which would turn off the browser's built-in checks.
+    requiredClientEntries: z.union([z.array(z.string().required())]),
+  })
+
+  private readonly required: string[] | undefined
+  private isLoaderReady = false
+  private lastMissing: string[] = []
 
   /**
    * Host release identity published in every graph: this package's version, which releases share
@@ -686,9 +701,11 @@ export class ClientModuleRegistry extends Service {
    * Build the service: subscribe, seed, and run the activation flush.
    * Bundle routes follow the optional Web carrier's injected lifecycle.
    * @param ctx - plugin context carrying Loader and an optional Web carrier.
+   * @param config - Deployment-specific browser activation requirements.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'clientModules')
+    this.required = config.requiredClientEntries
     const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
     // The client build fixes this read into the built Host artifact.
     const commit = process.env.DSH_CLIENT_COMMIT_HASH
@@ -724,6 +741,15 @@ export class ClientModuleRegistry extends Service {
     this.flush(err => failures.push(err))
     if (failures.length > 0) {
       throw new ClientPackageCompositionError(failures)
+    }
+
+    // The initial scan can precede sibling fibers. Waiting inside activation would wait on ourselves.
+    if (this.required !== undefined) {
+      void ctx.loader.await().then(() => {
+        if (ctx.fiber.uid === null) return
+        this.isLoaderReady = true
+        this.checkRequiredEntries()
+      })
     }
 
     const registerWebCarrier = (webCtx: Context): void => {
@@ -910,8 +936,23 @@ export class ClientModuleRegistry extends Service {
     return {
       rev: shortHash(JSON.stringify({ entries: rows, batches })),
       release: this.release,
+      ...(this.required === undefined ? {} : { required: this.required }),
       entries: rows,
       batches,
+    }
+  }
+
+  private checkRequiredEntries(): void {
+    const { required, entries } = this.composed
+    if (required === undefined) return
+    const present = new Set(entries.map(row => row.id))
+    const missing = [...new Set(required)].filter(name => !present.has(name))
+    const isSameAsLastReport = missing.length === this.lastMissing.length
+      && missing.every((name, index) => name === this.lastMissing[index])
+    if (isSameAsLastReport) return
+    this.lastMissing = missing
+    if (missing.length > 0) {
+      this.ctx.logger.error(`client-modules: required entries missing from the boot graph: ${missing.join(', ')}`)
     }
   }
 
@@ -1205,6 +1246,7 @@ export class ClientModuleRegistry extends Service {
       return
     }
     this.composed = composed
+    if (this.isLoaderReady) this.checkRequiredEntries()
     this.notifyGraphChanged()
   }
 

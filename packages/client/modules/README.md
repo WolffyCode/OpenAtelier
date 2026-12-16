@@ -29,6 +29,8 @@ Use [`DshClientManifest`](../../util/package-manifest/README.md) for the declara
 
 Use it when you compose or build a browser client plugin: the package turns a package's `dsh.client` declaration into a loadable browser bundle with no per-plugin wiring. It activates with the web composition; the shell boots it before any plugin runs.
 
+Set `requiredClientEntries` on the Host modules entry to publish an explicit list of browser package names in `WebBootGraph.required`. After the Loader settles, the Host reports missing names on each change to the missing set and keeps serving the current graph.
+
 ### Declaring a client plugin
 
 A browser plugin package declares `dsh.client` in its `package.json` with `platform: 'web'`, exports a `./client` bundle, and lists any non-baseline module requests under `dsh.client.external`. The host half turns each declaration into a served bundle under `/plugins`, ordered so dynamic providers load before their consumers.

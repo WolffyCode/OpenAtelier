@@ -346,6 +346,22 @@ Types: [BrowserDetailsReport](../../packages/host/device-hub/README.zh.md#regist
 
 Source: [`packages/host/device-hub/src/index.ts`](../../packages/host/device-hub/src/index.ts)
 
+<a id="ctxlocalhostidentity--localhostidentity"></a>
+
+### `ctx.localHostIdentity` — `LocalHostIdentity`
+
+Publish the local identity only after the file has been read or durably created.
+
+```ts cordis-catalog
+/**
+ * Read the identity shared by windows using this application data directory.
+ * @returns The persisted UUID and host name.
+ */
+@Remote async describe(): Promise<{ id: string; name: string }>
+```
+
+Source: [`packages/oa/hosts/src/index.ts`](../../packages/oa/hosts/src/index.ts)
+
 <a id="ctxremoteconnection--remoteconnection"></a>
 
 ### `ctx.remoteConnection` — `RemoteConnection`

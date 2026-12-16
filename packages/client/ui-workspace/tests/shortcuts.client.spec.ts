@@ -1,7 +1,7 @@
 /** Workspace commands capture their business target before the dispatcher executes them. */
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState, SessionSummary, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -10,7 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ShortcutCommand, ShortcutGesture, ShortcutPlatform } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { PanelInfo, MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
-import { provideSessionStatus } from './session-status.client.ts'
+import { fullPageCommandTarget, provideSessionStatus } from './session-status.client.ts'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from '../src/client/shortcuts.ts'
 import { en, zh } from '../src/client/locales.ts'
 
@@ -24,7 +24,11 @@ const row = (id: string, main = false): SessionSummary => ({
   id: sid(id), title: id, displayTitle: id, cwd: `/workspace/${id}`, blank: false,
   running: false, updatedAt: 0, retainedBy: main ? { mainView: 1 } : {},
 })
-async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutPlatform = 'macos') {
+async function bench(
+  runtime: 'web' | 'desktop' = 'desktop',
+  platform: ShortcutPlatform = 'macos',
+  surfaceTarget?: ObservableSnapshot<SessionId | undefined>,
+) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   const registry = new ShortcutRegistry(runtime, platform)
@@ -47,7 +51,10 @@ async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutP
   ctx.provide('layout', { panelInfo })
   const workspaces = createSnapshotStore<{ readonly archivedSessionIds: readonly SessionId[] }>({ archivedSessionIds: [] })
   ctx.provide('workspaces', { list: workspaces } as never)
-  const status = provideSessionStatus(ctx)
+  // The full page is the only surface here; another main panel unmounts it, so commands have no target.
+  const commandTarget = surfaceTarget
+    ?? fullPageCommandTarget(() => list.getSnapshot(), () => panelInfo.getSnapshot().activePanelId !== null)
+  const status = provideSessionStatus(ctx, { commandTarget })
   const access = createSnapshotStore(true)
   ctx.provide('remoteAccess', { source: () => access })
   const directory = createSnapshotStore(true)
@@ -57,7 +64,7 @@ async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutP
   locale.setLocale('en')
   ctx.provide('locale', locale)
   const navigation = {
-    startSession: vi.fn(), forkSession: vi.fn(async () => 'fork-child' as SessionId), archiveSession: vi.fn(async (_sessionId: SessionId) => {}),
+    startSession: vi.fn(), requestFork: vi.fn(async () => 'fork-child' as SessionId), archiveSession: vi.fn(async (_sessionId: SessionId) => {}),
   }
   const controls = createWorkspaceShortcutControls()
   const reportForkFailure = vi.fn()
@@ -170,6 +177,18 @@ describe('workspace shortcut ownership', () => {
     expect(b.registry.dispatch(key('KeyO'), context, consume).status).toBe('blocked')
   })
 
+  it('acts on the command target, not on the Session the full page still retains', async () => {
+    // Session a keeps the main-view retention; the user works in an embedded Conversation of Session b.
+    const target = createSnapshotStore<SessionId | undefined>(sid('b'))
+    const b = await bench('desktop', 'macos', target)
+    const archive = b.commands.get('session.archive')!.resolve(context)
+    expect(archive.status).toBe('handled')
+    if (archive.status === 'handled') archive.run()
+    expect(b.navigation.archiveSession).toHaveBeenCalledExactlyOnceWith('b')
+    target.set(undefined)
+    expect(b.commands.get('session.archive')!.resolve(context)).toMatchObject({ status: 'blocked', reason: en['shortcut.noSession'] })
+  })
+
   it('captures rename and archive targets while the main Session changes', async () => {
     const b = await bench()
     for (const command of ['session.rename', 'session.archive']) {
@@ -191,7 +210,7 @@ describe('workspace shortcut ownership', () => {
     expect(b.registry.dispatch(key('KeyF', { alt: true }), context, vi.fn()).status).toBe('handled')
     await Promise.resolve()
     expect(b.loadOlder).not.toHaveBeenCalled()
-    expect(b.navigation.forkSession).toHaveBeenCalledWith('a')
+    expect(b.navigation.requestFork).toHaveBeenCalledWith('a', { openWhenUnhosted: false })
   })
 
   it('captures the source Session and lets the Host choose its last completed turn', async () => {
@@ -200,26 +219,26 @@ describe('workspace shortcut ownership', () => {
     b.select('b')
     if (resolution.status !== 'handled') throw new Error('nonblank Session was unavailable')
     resolution.run()
-    expect(b.navigation.forkSession).toHaveBeenCalledWith('a')
+    expect(b.navigation.requestFork).toHaveBeenCalledWith('a', { openWhenUnhosted: false })
   })
 
   it('blocks absent or blank Sessions and permits retry while running after the Host refuses a fork', async () => {
     const b = await bench()
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    b.navigation.forkSession.mockRejectedValueOnce(new SessionForkError(
+    b.navigation.requestFork.mockRejectedValueOnce(new SessionForkError(
       new RemoteError('session/fork-unavailable', 'no completed turn', { sessionId: sid('a') }), sid('a'),
     ))
     const invoke = () => b.registry.dispatch(key('KeyF', { alt: true }), context, vi.fn())
     expect(invoke().status).toBe('handled')
     await vi.waitFor(() => { expect(b.reportForkFailure).toHaveBeenCalledExactlyOnceWith('unavailable') })
     expect(warning).not.toHaveBeenCalled()
-    b.navigation.forkSession.mockRejectedValueOnce(new Error('connection closed'))
+    b.navigation.requestFork.mockRejectedValueOnce(new Error('connection closed'))
     expect(invoke().status).toBe('handled')
     await vi.waitFor(() => { expect(b.reportForkFailure).toHaveBeenNthCalledWith(2, 'failed') })
     expect(warning).toHaveBeenCalledOnce()
     b.list.set({ ...b.list.getSnapshot(), byId: { [sid('a')]: { ...row('a', true), running: true } } })
     expect(invoke().status).toBe('handled')
-    expect(b.navigation.forkSession).toHaveBeenCalledTimes(3)
+    expect(b.navigation.requestFork).toHaveBeenCalledTimes(3)
     b.list.set({ ...b.list.getSnapshot(), byId: { [sid('a')]: { ...row('a', true), blank: true } } })
     expect(invoke()).toMatchObject({ status: 'blocked', reason: en['shortcut.noCompletedTurn'] })
     b.list.set({ ...b.list.getSnapshot(), byId: {} })
@@ -276,7 +295,7 @@ it('blocks reading shortcuts while unavailable or outside the main Conversation 
   b.access.set(true)
   expect(command.resolve({ ...context, modal: 'settings' })).toMatchObject({ status: 'blocked', reason: en['shortcut.closeDialog'] })
   b.panelInfo.set({ activePanelId: 'plugins' as MainPanelId })
-  expect(command.resolve(context)).toMatchObject({ status: 'blocked', reason: en['shortcut.closePanel'] })
+  expect(command.resolve(context)).toMatchObject({ status: 'blocked', reason: en['shortcut.noSession'] })
   b.panelInfo.set({ activePanelId: null })
   b.workspaces.set({ archivedSessionIds: [sid('a')] })
   expect(command.resolve(context)).toMatchObject({ status: 'blocked', reason: en['shortcut.archivedReading'] })

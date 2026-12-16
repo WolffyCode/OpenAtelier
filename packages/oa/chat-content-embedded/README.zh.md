@@ -1,0 +1,49 @@
+---
+description: "OpenAtelier 对话组件里嵌入的 DSH 对话正文。"
+kind: "package-reference"
+---
+
+# @openatelier/chat-content-embedded
+
+[English](README.md) | 中文
+
+## 概述
+
+这个浏览器插件在对话卡中显示本机 DSH 会话。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+id 只用 `toOaSessionId`、`toDshSessionId` 转换，不把一种品牌断言成另一种。用它们的项目引用 `tsconfig.ids.json`，不引浏览器项目。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+挂载的正文持有会话的对话数据。首屏工作区选择器先持有目标会话，再移动草稿。连续选择目录时，过期的选择不会替换目标。绑定就绪后，输入框响应画布发出的焦点请求。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。本包只改变界面呈现。
+
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 本插件只处理本机会话。远程主机需要其他正文提供者。
+
+<a id="dev-note"></a>
+### 开发备注
+
+本包私有，不发布。

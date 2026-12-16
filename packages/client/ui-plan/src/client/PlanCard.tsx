@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { FileTypeIcon, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { SidebarOpenTrigger } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SubmittedPlan } from './plan.ts'
 import type {} from './plan-definition.ts'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -14,7 +15,7 @@ import css from './PlanPreview.module.css'
 /** Session-bound navigation for logged plans. */
 export interface PlanOpenInjected {
   /** Open or focus the exact submitted plan. */
-  openPlan: (callId: ToolCallId) => void
+  openPlan: (callId: ToolCallId, trigger?: SidebarOpenTrigger) => void
 }
 
 /** Turn-keyed submitted plans and Session-bound navigation. */
@@ -28,7 +29,7 @@ export interface PlanCardsInjected extends PlanOpenInjected {
 /** Session-bound preview navigation for one pending review. */
 export interface PlanReviewOpenInjected {
   /** Open the logged plan, or the request's temporary document when no invocation exists. */
-  openReview: (review: PropsRuntime<'conversation.plan-review.actions'>['review'], requestKey: string) => void
+  openReview: (review: PropsRuntime<'conversation.plan-review.actions'>['review'], requestKey: string, trigger: SidebarOpenTrigger) => void
   readonly hooks: {
     /** The Session on screen, whose right Sidebar the opens land in; `undefined` while none is. */
     readonly sidebarMounted: HostObservable<SessionId | undefined>
@@ -75,9 +76,9 @@ export function PlanReviewOpen({ review, requestKey, openReview, useSidebarMount
   const mounted = useSidebarMounted(session => session !== undefined)
   useEffect(() => {
     if (opened || !mounted) return
-    openReview(review, requestKey)
+    openReview(review, requestKey, 'auto')
     actions.markOpened(identity)
   }, [identity, opened, mounted, openReview, review, requestKey, actions])
   return <button type="button" className={css.reviewLink} title={t('preview.open')} aria-label={t('preview.open')}
-    onClick={() => { openReview(review, requestKey) }}>{t('preview.full')}<IconChevronRightOutlineRegular size={14} /></button>
+    onClick={() => { openReview(review, requestKey, 'user') }}>{t('preview.full')}<IconChevronRightOutlineRegular size={14} /></button>
 }

@@ -1,0 +1,117 @@
+/**
+ * The page the real-browser pointer tests load (card-pointer.e2e.ts): the real `CanvasStage`, `CardFrame`,
+ * `StageController` and `CanvasModel` over an in-memory Host, with four cards whose bodies hold a link and keep their own
+ * presses. A and B hold one tab each and B is focused; C holds two tabs, the first with a title far wider than the card;
+ * P is a card whose first tab still waits for its `init`. The page publishes what the tests read on
+ * `window.oaCanvasFixture`, and stands in for another window writing to the same Host.
+ */
+import { createElement, useSyncExternalStore, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { ValueSource } from '../../src/client/observable.ts'
+import { StageController } from '../../src/client/stage.ts'
+import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
+import type { CardId, CardPatchFields } from '../../src/types.ts'
+import { CANVAS_ID, memoryCanvas } from './memory-canvas.client.ts'
+import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
+
+declare global {
+  // The e2e test owns the shape it reads (card-pointer.e2e.ts, CanvasFixture).
+  interface Window { oaCanvasFixture?: unknown }
+}
+
+function selectorHook<T>(source: HostObservable<T>) {
+  return function useSelected<R>(selector: (value: T) => R): R {
+    return useSyncExternalStore(listener => source.subscribe(listener), () => selector(source.getSnapshot()))
+  }
+}
+
+/** Clicks the link inside a card body received; a ⌘ click that does not drag must still land there. */
+let linkClicks = 0
+
+/**
+ * Card content scrolls itself from its own wheel listener, as DSH's draft input hands the wheel on to the conversation
+ * (view-binding.ts installDraftWheel): preventing the default does not stop it, only taking the event before it does.
+ */
+function scrollsItself(element: HTMLDivElement | null): void {
+  element?.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    element.scrollTop += event.deltaY
+  }, { passive: false })
+}
+
+/**
+ * Card content that keeps its own pointer presses, as editors and terminals do: a pan must start in the capture phase.
+ * It is taller than the card, in a scroller that scrolls itself on the wheel.
+ */
+function renderSlot(name: string): ReactNode {
+  if (name !== 'canvas.component.body') return null
+  return <div data-fixture-scroller='' ref={scrollsItself} style={{ height: '100%', overflow: 'auto' }}>
+    <p data-fixture-body='' onPointerDown={(event) => { event.stopPropagation() }}>
+      body text to press on <a href='#link' data-fixture-link='' onClick={(event) => {
+        event.preventDefault()
+        linkClicks += 1
+      }}>link</a>
+    </p>
+    <div style={{ height: 1000 }} />
+  </div>
+}
+
+async function start(): Promise<void> {
+  const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
+  const { model, registry, camera, area, records, echoes, externalWrite, failures } = world
+  // Tabs are titled by their note, so one card can carry a title far longer than its header.
+  model.registerType(testNoteType({ title: ref => ({ getSnapshot: () => ref.state.note, subscribe: () => () => {} }) }))
+  const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
+  // P's init never ends, so its card stays waiting with a placeholder tab; nothing awaits it.
+  void model.createCard({ at: { x: 40, y: 400 }, first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => new Promise(() => {}) }, userInitiated: false })
+  const c = await model.createCard({ at: { x: 800, y: 40 }, first: note('c1 '.padEnd(400, 'long conversation title ')), userInitiated: false })
+  const a = await model.createCard({ at: { x: 40, y: 40 }, first: note('a'), userInitiated: false })
+  const b = await model.createCard({ at: { x: 420, y: 40 }, first: note('b'), userInitiated: true })
+  const pending = model.drawn.getSnapshot().find(card => card.record.status === 'pending')
+  if (pending === undefined || c.status !== 'opened' || a.status !== 'opened' || b.status !== 'opened') throw new Error('fixture: cards not opened')
+  await model.addComponent(c.cardId, note('c2'), { userInitiated: false })
+  const menus: string[] = []
+  const stage = new StageController(model, registry, { camera, area }, CANVAS_ID, new ValueSource(true), (target: ContextMenuTarget) => {
+    menus.push(target.kind)
+  })
+  window.oaCanvasFixture = {
+    ids: { a: a.cardId, b: b.cardId, c: c.cardId, p: pending.record.id },
+    focusedCard: () => model.focused.getSnapshot()?.cardId,
+    cards: () => [...records.getSnapshot().cards.values()].map(card => ({
+      id: card.id, x: card.x, y: card.y, w: card.w, h: card.h, status: card.status, selected: card.selected, pinned: card.pinned,
+      tabs: model.drawn.getSnapshot().find(drawn => drawn.record.id === card.id)?.tabs.length ?? 0,
+      components: [...records.getSnapshot().components.values()].filter(component => component.cardId === card.id).length,
+    })),
+    // Another window: it changes sides of a card or closes it; this window hears of it when the echoes are released.
+    elsewhere: {
+      move: (id: CardId, fields: CardPatchFields) => { externalWrite([{ type: 'card-patch', id, fields }]) },
+      closeCard: (id: CardId) => { externalWrite([{ type: 'close-card', id }]) },
+    },
+    holdEchoes: () => { echoes.hold() },
+    refuseNextWrite: () => { failures.push(new Error('fixture: the Host refused this write')) },
+    releaseEchoes: () => { echoes.release() },
+    camera: () => camera.getSnapshot(),
+    linkClicks: () => linkClicks,
+    menus,
+  }
+  const props = {
+    renderSlot,
+    t: (key: string) => key,
+    stage,
+    useDrawn: selectorHook(model.drawn),
+    useFocused: selectorHook(model.focused),
+    useCamera: selectorHook(camera),
+    useMaximized: selectorHook(model.maximized),
+    useArea: selectorHook(area),
+    useGuides: selectorHook(stage.guides),
+    useContextMenu: () => ({ getTriggerProps: () => ({}) }),
+  }
+  const container = document.getElementById('root')
+  if (container === null) throw new Error('fixture: no root')
+  // The slot runtime's prop types are not built by hand here; the stage reads exactly these members.
+  createRoot(container).render(createElement(CanvasStage, props as never))
+}
+
+start().catch((error: unknown) => { console.error('fixture failed', error) })

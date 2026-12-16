@@ -11,6 +11,9 @@ export const THEME_SETTINGS_NAMESPACE = 'ui-theme'
 /** Field carrying the selected built-in theme preference. */
 export const THEME_PREFERENCE_FIELD = 'preference'
 
+/** Field carrying the built-in preferences the Appearance row offers. */
+export const ALLOWED_PREFERENCES_FIELD = 'allowedPreferences'
+
 /** Field carrying the conversation content font size. */
 export const FONT_SIZE_FIELD = 'fontSize'
 
@@ -92,6 +95,8 @@ export type FontFamilies = Readonly<Record<FontRole, string>>
 export interface ThemeSettings {
   /** Selected built-in preference. */
   preference: ThemePreference
+  /** Built-in preferences the deployment offers; read only from the layers beneath the user's ({@link offeredPreferences}). */
+  allowedPreferences: ThemePreference[]
   /** Conversation content font size in px (integer within {@link FONT_SIZE_MIN}..{@link FONT_SIZE_MAX}). */
   fontSize: number
   /** Code-block font size in px (integer within the {@link FONT_SIZE_SPECS} `code` range). */
@@ -113,6 +118,40 @@ export interface ThemeSettings {
  */
 export function fontSizeSchema(spec: FontSizeSpec): z<number> {
   return z.number().step(1).min(spec.min).max(spec.max).default(spec.default)
+}
+
+/**
+ * Non-empty list of offered built-in preferences, all three by default.
+ * @returns the validated list schema.
+ */
+export function allowedPreferencesSchema(): z<ThemePreference[]> {
+  return z.array(z.union([...THEME_PREFERENCES])).min(1).default([...THEME_PREFERENCES])
+}
+
+/**
+ * Resolve the preference to apply. A stored preference the deployment no longer
+ * offers falls back to the first offered one, so a deployment offering only
+ * `dark` stays dark whatever an earlier release stored.
+ * @param preference - stored preference.
+ * @param allowedPreferences - offered preferences (non-empty).
+ * @returns the preference to apply.
+ */
+export function allowedPreference(preference: ThemePreference, allowedPreferences: readonly ThemePreference[]): ThemePreference {
+  if (allowedPreferences.includes(preference)) return preference
+  return allowedPreferences[0] ?? preference
+}
+
+/**
+ * The built-in preferences the deployment offers. Saving any theme setting stores the row's whole config in the
+ * user's patch layer, which replaces the deployment's config of that row, so only the layers beneath the user's
+ * (a settings descriptor's `base`) say what the deployment offers; the user's own copy of the field is never read.
+ * @param base - the theme row's composed config beneath the user's patch layer.
+ * @returns the offered preferences; all three when that config offers no valid list.
+ */
+export function offeredPreferences(base: unknown): readonly ThemePreference[] {
+  const offered: unknown = typeof base === 'object' && base !== null ? Reflect.get(base, ALLOWED_PREFERENCES_FIELD) : undefined
+  const isOfferedList = Array.isArray(offered) && offered.length > 0 && offered.every(isThemePreference)
+  return isOfferedList ? offered : THEME_PREFERENCES
 }
 
 /**
@@ -138,6 +177,7 @@ export function isFontSize(role: FontRole, px: number): boolean {
 /** Durable theme schema; also the wire envelope the browser scope validates against. */
 export const ThemeSettingsSchema: z<ThemeSettings> = z.object({
   [THEME_PREFERENCE_FIELD]: z.union([...THEME_PREFERENCES]).default(DEFAULT_PREFERENCE),
+  [ALLOWED_PREFERENCES_FIELD]: allowedPreferencesSchema(),
   [FONT_SIZE_FIELD]: fontSizeSchema(FONT_SIZE_SPECS.text),
   [FONT_SIZE_SPECS.code.field]: fontSizeSchema(FONT_SIZE_SPECS.code),
   [FONT_SIZE_SPECS.terminal.field]: fontSizeSchema(FONT_SIZE_SPECS.terminal),

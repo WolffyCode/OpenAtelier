@@ -8,6 +8,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { SessionSurfaceRegistry } from '@deepseek-ai/dsh-client-ui-session/src/client/surfaces.ts'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { DeepseekChatImportInjected } from '../src/client/ImportSessions.tsx'
@@ -57,6 +58,8 @@ async function fixture(
   } as never)
   ctx.provide('sessions', { refresh } as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
+  // No Conversation is mounted in this bench, so no Session is the command target.
+  ctx.provide('uiSession', { surfaces: new SessionSurfaceRegistry() } as never)
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({ name: 'root', children: {
     'settings.general.group.data.item': { kind: 'list', scope: 'root' },

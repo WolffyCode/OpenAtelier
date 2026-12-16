@@ -93,6 +93,7 @@ async function bench(options: {
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('zh')
   ctx.provide('locale', locale)
+  ctx.provide('uiSession', { surfaces: fullPageSurfaces(ctx) } as never)
   const calls: string[] = []
   let savedDefault = ROSTER.value.presets.find(row => row.isDefault)?.id ?? 'standard'
   let presetRevision = 0
@@ -251,7 +252,40 @@ function uiWorkspaceDouble() {
   }
 }
 
-/** A sessions double whose list can be moved and whose changes are pushed. */
+/** Per bench Context: the `current` Session of its latest sessions double and that double's change feed. */
+const fullPages = new WeakMap<Context, { readonly current: () => string | undefined; readonly subscribe: (fn: () => void) => () => void }>()
+
+/**
+ * `uiSession.surfaces` for a bench whose only surface is the full page showing the sessions double's `current`
+ * Session: that Session is both shown and the command target.
+ * @param ctx - bench root Context.
+ * @returns the surfaces double.
+ */
+function fullPageSurfaces(ctx: Context) {
+  const current = (): SessionId | undefined => {
+    const id = fullPages.get(ctx)?.current()
+    return id === undefined ? undefined : brandString<SessionId>(id)
+  }
+  const subscribe = (fn: () => void) => fullPages.get(ctx)?.subscribe(fn) ?? (() => {})
+  let shownId: SessionId | undefined
+  let shown: ReadonlySet<SessionId> = new Set()
+  return {
+    shown: {
+      getSnapshot: () => {
+        const id = current()
+        if (id !== shownId) {
+          shownId = id
+          shown = new Set(id === undefined ? [] : [id])
+        }
+        return shown
+      },
+      subscribe,
+    },
+    commandTarget: { getSnapshot: current, subscribe },
+  }
+}
+
+/** A sessions double whose list can be moved and whose changes are pushed; `current` is the full-page Session. */
 function sessionsDouble(ctx: Context, state: {
   current?: string
   byId: Record<string, {
@@ -261,6 +295,14 @@ function sessionsDouble(ctx: Context, state: {
   }>
 }) {
   const listeners = new Set<() => void>()
+  const surfaceListeners = new Set<() => void>()
+  fullPages.set(ctx, {
+    current: () => state.current,
+    subscribe: (fn) => {
+      surfaceListeners.add(fn)
+      return () => { surfaceListeners.delete(fn) }
+    },
+  })
   const bindings = new Map<string, { sessionId: SessionId; ctx: Context }>()
   const snapshot = () => ({
     ...state,
@@ -303,7 +345,7 @@ function sessionsDouble(ctx: Context, state: {
       },
     }),
     /** Push a list change the way the runtime's store does. */
-    notify: () => { for (const fn of listeners) fn() },
+    notify: () => { for (const fn of [...listeners, ...surfaceListeners]) fn() },
     listenerCount: () => listeners.size,
   }
 }
@@ -373,7 +415,7 @@ describe('ui-agent-preset apply', () => {
 
   it('declares the services it uses', () => {
     expect(inject).toEqual([
-      'slots', 'sessions', 'locale', 'remote', 'remote.agentPresets', 'remote.settings', 'configForms', 'uiResponsive',
+      'slots', 'sessions', 'uiSession', 'locale', 'remote', 'remote.agentPresets', 'remote.settings', 'configForms', 'uiResponsive',
     ])
   })
 

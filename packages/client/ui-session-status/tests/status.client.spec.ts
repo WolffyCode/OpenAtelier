@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionReadSnapshot } from '../src/client/model.ts'
 import { apply } from '../src/client/index.ts'
 import { UiSessionStatus } from '../src/client/status.ts'
+import { viewingFromMainView } from './viewing-from-main-view.client.ts'
 import type { SessionReadState } from '../src/types.ts'
 
 const sessionId = (value: string): SessionId => value as SessionId
@@ -44,7 +45,7 @@ function bench() {
     getSnapshot: () => model().getSnapshot(),
   }
   const create = (scope: Context = ctx, catalog: Pick<ISessions, 'list' | 'binding'> = sessions) => {
-    latest = new UiSessionStatus(scope, catalog, pending)
+    latest = new UiSessionStatus(scope, catalog, pending, viewingFromMainView(catalog.list))
     latest.reading.replace([])
     return latest
   }
@@ -283,7 +284,7 @@ describe('session-status apply', () => {
     const b = bench()
     const provideRoot = vi.fn()
     b.ctx.provide('slots', { provideRoot } as never)
-    b.ctx.provide('uiSession', { pendingInteractions: b.pending } as never)
+    b.ctx.provide('uiSession', { pendingInteractions: b.pending, surfaces: { viewing: viewingFromMainView(b.list) } } as never)
     b.ctx.provide('sessions', { list: b.list, binding: () => undefined } as never)
     b.ctx.provide('remoteAccess', { whenAccess: () => () => {} } as never)
 

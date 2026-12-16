@@ -20,6 +20,7 @@ import { en } from '../src/client/locales.ts'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { observeSidebarFocus, sidebarTargetFromElement } from '../src/client/focus.ts'
 
+const desktopPolicy = { get: () => false }
 const SESSION = 'focus-session' as SessionId
 const releases: Array<() => void> = []
 afterEach(() => { cleanup(); for (const release of releases.splice(0).reverse()) release(); document.body.replaceChildren() })
@@ -448,7 +449,7 @@ describe('sidebar keyboard commands', () => {
     const h = harness(), commands = new Map<string, ShortcutCommand>()
     releases.push(registerSidebarShortcuts({ runtime: 'web', register: (command) => {
       commands.set(command.id, command); return () => { commands.delete(command.id) }
-    } }, h.controller, makeTranslate(en), vi.fn()))
+    } }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
     const context = { target: null, region: 'page', modal: null } as const
     expect(commands.get('page.close')!.resolve(context)).toMatchObject({ status: 'blocked', reason: en['command.noFocus'] })
     h.controller.openTab('files')
@@ -467,7 +468,7 @@ describe('sidebar keyboard commands', () => {
     const h = harness(), commands = new Map<string, ShortcutCommand>(), closeWindow = vi.fn()
     releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
       commands.set(command.id, command); return () => { commands.delete(command.id) }
-    } }, h.controller, makeTranslate(en), closeWindow))
+    } }, h.controller, makeTranslate(en), closeWindow, desktopPolicy))
     h.controller.openTabFromTarget('files', h.controller.commandTarget(null)!)
     h.controller.close(h.controller.active()!.id)
     const surface = h.store.getSnapshot().bySession[SESSION]!
@@ -486,7 +487,7 @@ describe('sidebar keyboard commands', () => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', platform)
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
-      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn()))
+      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
     const consume = vi.fn()
     const gesture = { code: 'KeyB', meta: platform === 'macos', control: platform === 'windows', alt: true,
       shift: false, repeat: false, composing: false, defaultPrevented: false }
@@ -515,7 +516,7 @@ describe('sidebar keyboard commands', () => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', 'windows')
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
-      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn()))
+      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
     const pane = h.paneElement()
     pane.focus()
     const context = { target: pane, region: 'page' as const, modal: null }
@@ -534,7 +535,7 @@ describe('sidebar keyboard commands', () => {
     releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
       commands.set(command.id, command)
       return () => { commands.delete(command.id) }
-    } }, h.controller, makeTranslate(en), vi.fn()))
+    } }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
     const split = commands.get('pane.split')!
     const fullscreen = commands.get('pane.fullscreen.toggle')!
     const toggle = commands.get('sidebar.right.toggle')!
@@ -575,7 +576,7 @@ describe('sidebar keyboard commands', () => {
     const h = harness()
     const registry = new ShortcutRegistry('web', platform)
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
-      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn()))
+      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
     expect(registry.catalog.getSnapshot().map(row => row.id)).toEqual([
       'sidebar.right.toggle', 'pane.split', 'pane.fullscreen.toggle', 'page.close', 'page.refresh',
     ])
@@ -589,7 +590,7 @@ describe('page close and refresh', () => {
     h.controller.split()
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn()
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
+    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow, desktopPolicy))
     const gesture = { code: 'KeyW', meta: platform === 'macos', control: platform === 'windows', alt: false,
       shift: false, repeat: false, composing: false, defaultPrevented: false }
     const first = Object.values(h.layout().tabs)[0]!
@@ -609,7 +610,7 @@ describe('page close and refresh', () => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn()
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
+    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow, desktopPolicy))
     h.controller.openTab('files')
     const files = h.controller.active()!.id
     const element = h.tabElement(files)
@@ -650,7 +651,7 @@ describe('page close and refresh', () => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn(), closeModal = vi.fn()
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
+    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow, desktopPolicy))
     render(createElement(Modal, { open: true, title: 'Settings', shortcutModal: 'settings', closeLabel: 'Close', onClose: closeModal }))
     const context = { target: document.activeElement, region: 'page' as const, modal: 'settings' }
     const gesture = { code: 'KeyW', meta: platform === 'macos', control: platform !== 'macos', alt: false,
@@ -670,7 +671,7 @@ describe('page close and refresh', () => {
     const h = harness()
     const registry = new ShortcutRegistry('desktop', platform)
     const closeWindow = vi.fn(), closeModal = vi.fn()
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
+    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow, desktopPolicy))
     render(createElement(Modal, { open: true, title: 'Settings', shortcutModal: 'settings', closeLabel: 'Close', onClose: closeModal }))
     render(createElement('div', { role: 'dialog', 'aria-modal': 'true', 'data-shortcut-modal': 'platform' }))
     let deliver: (input: DesktopShortcutInput) => void = () => {}
@@ -690,7 +691,7 @@ describe('page close and refresh', () => {
     const tab = h.controller.active()!.id
     const closeWindow = vi.fn()
     const registry = new ShortcutRegistry('desktop', 'macos')
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow))
+    releases.push(registerSidebarShortcuts({ register: command => registry.register(command), runtime: 'desktop' }, h.controller, makeTranslate(en), closeWindow, desktopPolicy))
     const off = h.controller.registerCloseHandler('terminal', () => { throw new Error('cleanup failed') })
     releases.push(off)
     const context = { target: h.tabElement(tab), region: 'page' as const, modal: null }
@@ -721,5 +722,96 @@ describe('page close and refresh', () => {
     expect(h.controller.closeTarget(target)).toBe('stale')
     h.controller._undo()
     expect(h.controller.closeTarget(target)).toBe('stale')
+  })
+})
+
+describe('host page commands', () => {
+  const context = { target: null, region: 'page' as const, modal: null }
+  const close = 'page.close' as ShortcutCommandId
+  const gesture = { code: 'KeyW', meta: true, control: false, alt: false, shift: false,
+    repeat: false, composing: false, defaultPrevented: false }
+
+  function pageCommands(get: () => boolean | undefined) {
+    const { controller } = harness()
+    const registry = new ShortcutRegistry('desktop', 'macos')
+    const commands = new Map<string, ShortcutCommand>()
+    const closeWindow = vi.fn()
+    releases.push(registerSidebarShortcuts({
+      runtime: 'desktop',
+      register(command) {
+        commands.set(command.id, command)
+        return registry.register(command)
+      },
+    }, controller, makeTranslate(en), closeWindow, { get }))
+    return { controller, registry, closeWindow, commands }
+  }
+
+  it.each([true, undefined])('consumes close before registration and during remount when policy is %s', (policy) => {
+    const { controller, registry, closeWindow } = pageCommands(() => policy)
+    const consume = vi.fn()
+    const handler = { resolve: () => ({ status: 'pass' as const }) }
+    expect(registry.dispatch(gesture, context, consume).status).toBe('blocked')
+    const release = controller.registerPageCommandHandler(handler)
+    expect(() => controller.registerPageCommandHandler(handler)).toThrow('already registered')
+    registry.invoke(close, context)
+    release()
+    expect(registry.dispatch(gesture, context, consume).status).toBe('blocked')
+    const replacement = controller.registerPageCommandHandler(handler)
+    release()
+    expect(() => controller.registerPageCommandHandler(handler)).toThrow('already registered')
+    replacement()
+    expect(consume).toHaveBeenCalledTimes(2)
+    expect(closeWindow).not.toHaveBeenCalled()
+  })
+
+  it('rechecks window ownership before a captured native close runs', () => {
+    let reserved = false
+    const { commands, closeWindow } = pageCommands(() => reserved)
+    const decision = commands.get(close)!.resolve(context)
+    if (decision.status !== 'handled') throw new Error('Missing desktop close action')
+    reserved = true
+    decision.run()
+    expect(closeWindow).not.toHaveBeenCalled()
+  })
+
+  it('runs once per key or menu action, consumes blocked refresh and preserves the captured focus guard', () => {
+    const { controller, registry, closeWindow, commands } = pageCommands(() => true)
+    let focus = 'first'
+    const run = vi.fn()
+    const consume = vi.fn()
+    releases.push(controller.registerPageCommandHandler({
+      resolve(command, input) {
+        if (command === 'refresh') return { status: 'blocked', reason: 'no refresh' }
+        const target = focus
+        return { status: 'handled', run() {
+          if (focus === target) run(input.source)
+        } }
+      },
+    }))
+    const captured = commands.get(close)!.resolve(context)
+    focus = 'second'
+    if (captured.status !== 'handled') throw new Error('Missing owner action')
+    captured.run()
+    expect(run).not.toHaveBeenCalled()
+    registry.dispatch(gesture, context, consume)
+    registry.dispatch({ ...gesture, repeat: true }, context, consume)
+    expect(run).toHaveBeenCalledTimes(1)
+    registry.invoke(close, context)
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(run).toHaveBeenLastCalledWith('menu')
+    expect(registry.dispatch({ ...gesture, code: 'KeyR' }, context, consume)).toMatchObject({ status: 'blocked', reason: 'no refresh' })
+    expect(consume).toHaveBeenCalledTimes(3)
+    expect(closeWindow).not.toHaveBeenCalled()
+  })
+
+  it('dismisses settings before asking the page owner', () => {
+    const { controller, registry } = pageCommands(() => true)
+    const resolve = vi.fn(() => ({ status: 'pass' as const }))
+    releases.push(controller.registerPageCommandHandler({ resolve }))
+    const onClose = vi.fn()
+    render(createElement(Modal, { open: true, title: 'Settings', shortcutModal: 'settings', closeLabel: 'Close', onClose }))
+    registry.invoke(close, { ...context, modal: 'settings' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(resolve).not.toHaveBeenCalled()
   })
 })

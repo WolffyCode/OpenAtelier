@@ -23,7 +23,7 @@
  */
 
 // Type-only: pulls the Session Controller service merge (ctx.sessions).
-import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionBinding, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -72,7 +72,7 @@ export { AGENT_PRESET_SETTINGS_NS, writeDefaultPreset } from './settings-store.t
 
 /** Required services (cordis fiber inject); `uiResponsive` owns the hero chip's `useMediaQuery` prop. */
 export const inject = [
-  'slots', 'sessions', 'locale', 'remote', 'remote.agentPresets', 'remote.settings', 'configForms', 'uiResponsive',
+  'slots', 'sessions', 'uiSession', 'locale', 'remote', 'remote.agentPresets', 'remote.settings', 'configForms', 'uiResponsive',
 ]
 
 /**
@@ -99,16 +99,17 @@ export function apply(ctx: ClientContext): void {
     const seat = new AgentPresetSeatController(ctx, () => {
       if (ctx.sessions.binding(binding.sessionId) !== binding) return undefined
       const summary = ctx.sessions.list.getSnapshot().byId[binding.sessionId]
-      return summary !== undefined
-        && (ctx.sessions.retainInfo(binding.sessionId).getSnapshot().retainedBy.mainView ?? 0) > 0
+      return summary !== undefined && ctx.uiSession.surfaces.shown.getSnapshot().has(binding.sessionId)
         ? summary
         : undefined
     }, staged)
     seats.set(binding, seat)
     const dispose = binding.ctx.effect(() => {
-      const stop = ctx.sessions.list.subscribe(() => { void seat.apply() })
+      const stopList = ctx.sessions.list.subscribe(() => { void seat.apply() })
+      const stopShown = ctx.uiSession.surfaces.shown.subscribe(() => { void seat.apply() })
       return () => {
-        stop()
+        stopList()
+        stopShown()
         seats.delete(binding)
         boundSeatDisposers.delete(dispose)
       }
@@ -128,13 +129,14 @@ export function apply(ctx: ClientContext): void {
     void unboundSeat.apply()
     for (const seat of seats.values) void seat.apply()
   }), 'ui-agent-preset: Developer tools gate')
-  const mainBlank = () => Object.values(ctx.sessions.list.getSnapshot().byId)
-    .find((session) => {
-      /* v8 ignore next -- retained source counts omit zero-valued entries. */
-      return session.blank && (session.retainedBy.mainView ?? 0) > 0
-    })
-  const mainBlankSeat = (): AgentPresetSeatController | undefined => {
-    const summary = mainBlank()
+  /** The command target's Session while it is blank: the one a Settings action or a new creator draft updates. */
+  const commandTargetBlank = (): SessionSummary | undefined => {
+    const sessionId = ctx.uiSession.surfaces.commandTarget.getSnapshot()
+    const summary = sessionId === undefined ? undefined : ctx.sessions.list.getSnapshot().byId[sessionId]
+    return summary?.blank === true ? summary : undefined
+  }
+  const commandTargetBlankSeat = (): AgentPresetSeatController | undefined => {
+    const summary = commandTargetBlank()
     const binding = summary === undefined ? undefined : ctx.sessions.binding(summary.id)
     return binding === undefined ? undefined : seatFor(binding)
   }
@@ -197,7 +199,11 @@ export function apply(ctx: ClientContext): void {
       const binding = sessionId === undefined ? undefined : ctx.sessions.binding(sessionId)
       const seat = binding === undefined ? unboundSeat : seatFor(binding)
       return {
-        hooks: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
+        hooks: {
+          agentPresetSeat: seat.store,
+          developerTools: ctx.configForms.developerTools.enabled,
+          surfaceShown: ctx.uiSession.surfaces.shown,
+        },
         load: () => seat.load(),
         select: async (id: string) => {
           const state = seat.store.getSnapshot()
@@ -239,9 +245,9 @@ export function apply(ctx: ClientContext): void {
 
     const startCreatorDraft = () => {
       // The Host composes the reused draft or new Session; the stage only drives the chip's display and introduction.
-      // Navigation opens another blank when the main blank lists a different preset, so that blank is not staged.
-      const listed = mainBlank()?.projectionValues?.agentPreset
-      if (typeof listed !== 'string' || listed === 'cordis') (mainBlankSeat() ?? unboundSeat).stage('cordis', true)
+      // Navigation opens another blank when the command target's blank lists a different preset, so that blank is not staged.
+      const listed = commandTargetBlank()?.projectionValues?.agentPreset
+      if (typeof listed !== 'string' || listed === 'cordis') (commandTargetBlankSeat() ?? unboundSeat).stage('cordis', true)
       scope.uiWorkspace.startSession(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })
     }
 
@@ -288,8 +294,7 @@ export function apply(ctx: ClientContext): void {
 
   /** Capture the exact blank Session one Settings action may update. */
   const captureBlankSessionSync = (): ((id: string) => Promise<string | undefined>) => {
-    const summary = Object.values(ctx.sessions.list.getSnapshot().byId)
-      .find(session => session.blank && (session.retainedBy.mainView ?? 0) > 0)
+    const summary = commandTargetBlank()
     const binding = summary === undefined ? undefined : ctx.sessions.binding(summary.id)
     const seat = binding === undefined ? undefined : seatFor(binding)
     const sessionId = seat?.blankSessionId()

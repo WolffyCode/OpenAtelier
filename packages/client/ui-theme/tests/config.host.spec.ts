@@ -30,12 +30,13 @@ describe('ui-theme host', () => {
     const ctx = new Context()
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: DEFAULT_PREFERENCE, fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: DEFAULT_PREFERENCE, allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' })
     await configuration.update({ preference: 'dark', fontSize: 10, codeFontSize: 16, codeFontFamily: '"Iosevka"' })
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: 'dark', fontSize: 10, codeFontSize: 16, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '"Iosevka"', terminalFontFamily: '' })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ preference: 'dark', allowedPreferences: ['light', 'dark', 'system'], fontSize: 10, codeFontSize: 16, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '"Iosevka"', terminalFontFamily: '' })
     await configuration.update({ fontSize: 22 })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ preference: 'dark', fontSize: 22 })
     await expect(configuration.update({ preference: 'sepia' })).rejects.toThrow()
+    await expect(configuration.update({ allowedPreferences: [] })).rejects.toThrow()
     await expect(configuration.update({ fontSize: 9 })).rejects.toThrow()
     await expect(configuration.update({ fontSize: 23 })).rejects.toThrow()
     await expect(configuration.update({ codeFontSize: 17 })).rejects.toThrow()
@@ -67,6 +68,17 @@ describe('ui-theme host', () => {
     expect(rowText(collect(ctx)[1])).toContain('"22px"')
     await fiber.dispose()
     expect(collect(ctx)).toEqual([{ kind: 'script', placement: 'head', text: 'window.afterTheme=true' }])
+  })
+
+  it('boots with the first preference the layers beneath the user offer, whatever the user layer stores', async () => {
+    const ctx = new Context()
+    const describe = () => [{ ns: 'ui-theme', base: { allowedPreferences: ['dark'] } }]
+    ctx.provide('settings', { configure: () => () => {}, describe } as never)
+    const configuration = await liveConfig(ctx, { Config, apply })
+    await configuration.update({ preference: 'system', allowedPreferences: ['light', 'dark', 'system'] })
+    expect(rowText(collect(ctx)[1])).toContain('const preference = "dark"')
+    expect(rowText(collect(ctx)[0])).toContain('color-scheme:dark')
+    await configuration.fiber.dispose()
   })
 
   it('uses the system preference without a settings provider', async () => {

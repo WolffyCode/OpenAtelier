@@ -68,10 +68,10 @@ export function apply(ctx: ClientContext): void {
     title: () => t('preview.title'),
   }), 'ui-plan: sidebar type')
   const open = (sessionId: SessionId): PlanOpenInjected => ({
-    openPlan: (callId) => {
+    openPlan: (callId, trigger = 'user') => {
       const child = ctx.sessions.subagentAddress(sessionId)
       const session = child === undefined ? { kind: 'session' as const, sessionId } : { kind: 'subagent' as const, ...child }
-      ctx.sidebarRight.openResource(planAddress({ session, callId }))
+      ctx.sidebarRight.openResource(planAddress({ session, callId }), { origin: sessionId, trigger })
     },
   })
   const reviewWindow = randomUUID()
@@ -97,9 +97,13 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('conversation.plan-review.actions', () => ctx.slots.register({
     name: 'conversation.plan-review.actions', id: previewId, locale: NS, store: reviewStore,
     inject: (sessionId: SessionId): PlanReviewOpenInjected => ({
-      openReview: (review, requestKey) => {
-        if (review.callId !== undefined) { open(sessionId).openPlan(review.callId); return }
+      openReview: (review, requestKey, trigger) => {
+        if (review.callId !== undefined) {
+          open(sessionId).openPlan(review.callId, trigger)
+          return
+        }
         ctx.sidebarRight.openResource(reviewPreviewAddress(sessionId, `${reviewWindow}:${requestKey}`), {
+          origin: sessionId, trigger,
           params: { planReview: { markdown: review.plan, title: extractMarkdownPlainText(review.plan, { mode: 'first-line' }) } },
         })
       },

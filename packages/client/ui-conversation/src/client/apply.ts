@@ -365,6 +365,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       widthControls: { scope: 'root' },
     },
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
+      registerSurface: registration => ctx.uiSession.surfaces.register(registration),
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
       },
@@ -583,6 +584,11 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     },
   }, InputBar)
 
+  // The Conversation content and its Session body stay available without the full page: embedded hosts render
+  // `conversation.content` while no `main` slot is declared. The two child slots are declared by the Factory.
+  ctx.effect(() => registerConversationContent(), 'ui-conversation: Conversation content')
+  slots.inject('conversation.session', () => registerConversationSession())
+  slots.inject('conversation.composer.bar', () => registerComposerBar())
   slots.inject('main', function* () {
     yield slots.register({
       name: 'main',
@@ -590,11 +596,8 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       children: { 'main.conversation': { kind: 'single', scope: 'session-maybe', inject: shellInjected } },
     }, ConversationPanel)
     yield registerConversationRoot()
-    yield registerConversationContent()
-    yield registerConversationSession()
     yield registerHeader()
     yield registerSessionHeader()
-    yield registerComposerBar()
   })
 
   ctx.plugin(ConversationController, {

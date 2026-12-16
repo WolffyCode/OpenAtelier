@@ -8,6 +8,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SessionReadSnapshot } from '../src/client/model.ts'
 import { UiSessionStatus } from '../src/client/status.ts'
+import { viewingFromMainView } from './viewing-from-main-view.client.ts'
 import type { SessionReadState } from '../src/types.ts'
 
 const viewed = 'viewed' as SessionId
@@ -19,7 +20,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function bench() {
+function bench(viewing?: ReturnType<typeof createSnapshotStore<ReadonlySet<SessionId>>>) {
   const ctx = new Context()
   roots.push(ctx)
   ctx.provide('remote', { $on: () => () => {} } as never)
@@ -40,7 +41,7 @@ function bench() {
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const service = new UiSessionStatus(ctx, { list, binding: (id: SessionId) => bindings.get(id) as never },
-    createSnapshotStore<ReadonlyMap<SessionId, SessionPendingInteraction>>(new Map()))
+    createSnapshotStore<ReadonlyMap<SessionId, SessionPendingInteraction>>(new Map()), viewing ?? viewingFromMainView(list))
   const reading: { set(value: SessionReadSnapshot): void } = service.reading.state
   reading.set({ ready: true, items: { [viewed]: record(viewed, {}), [other]: record(other, {}) } })
   const status = (id: SessionId) => service.getSnapshot().get(id)
@@ -106,4 +107,15 @@ it('does not rebuild the table when the viewed Session snapshot changes without 
   expect(rebuild).not.toHaveBeenCalled()
   expect(b.service.getSnapshot()).toBe(before)
   expect(changed).not.toHaveBeenCalled()
+})
+
+it('hides the natural reminders of every viewed Session and shows one again once it leaves view', () => {
+  // Two embedded Conversations (canvas cards) viewed at once; neither is the full page.
+  const viewing = createSnapshotStore<ReadonlySet<SessionId>>(new Set([viewed, other]))
+  const b = bench(viewing)
+  expect(b.status(viewed)?.completionUnread).toBe(false)
+  expect(b.status(other)?.completionUnread).toBe(false)
+  viewing.set(new Set([viewed]))
+  expect(b.status(viewed)?.completionUnread).toBe(false)
+  expect(b.status(other)).toMatchObject({ completionUnread: true, completionFailed: true })
 })

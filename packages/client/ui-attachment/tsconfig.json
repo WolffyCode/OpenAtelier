@@ -46,6 +46,9 @@
     },
     {
       "path": "../ui-context-menu"
+    },
+    {
+      "path": "../ui-session"
     }
   ]
 }
