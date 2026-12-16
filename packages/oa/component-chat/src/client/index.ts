@@ -15,6 +15,7 @@ import { ChatBody, contentHook } from './content.tsx'
 import { IslandSearch, IslandSessions, NewSession, type IslandKeys } from './island.tsx'
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
+import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { registerCardMenu } from './card-menu.ts'
 import { CanvasSessions } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
@@ -63,7 +64,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 // Commands registered by ui-workspace (packages/client/ui-workspace/src/client/shortcuts.ts); the island shows their keys.
 const NEW_SESSION_COMMAND = 'session.new'
-const SEARCH_COMMAND = 'session.search'
 
 /**
  * Follow a command's effective keycaps in the shortcut catalog, so a user rebinding shows on the island.
@@ -77,7 +77,7 @@ function commandKeys(ctx: Context, id: string): IslandKeys {
 }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote']
+export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
 
 /**
  * @param ctx - browser plugin scope.
@@ -173,7 +173,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   }, NewSession)), 'component-chat: new session')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.search', order: ISLAND_ORDER.search, locale,
-    inject: () => ({ hooks: { searchKeys: commandKeys(ctx, SEARCH_COMMAND) } }),
+    inject: () => ({
+      toggle: () => { ctx.search.toggle() },
+      hooks: { searchKeys: commandKeys(ctx, SEARCH_TOGGLE_COMMAND), searchOpen: ctx.search.isOpen },
+    }),
   }, IslandSearch)), 'component-chat: search')
   ctx.effect(() => registerCardMenu(ctx, targets, t), 'component-chat: card menu')
   ctx.effect(() => ctx.uiWorkspace.registerNavigationOwner(sessions), 'component-chat: navigation')

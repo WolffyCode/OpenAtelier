@@ -65,7 +65,8 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.search:active {
+.search:active,
+.search[aria-pressed='true'] {
   background: var(--dsw-alias-interactive-bg-active);
 }
 

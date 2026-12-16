@@ -1,0 +1,45 @@
+---
+description: "Search panel of the OpenAtelier canvas: one tab per provider over the canvas shown."
+kind: "package-reference"
+---
+
+# @openatelier/search
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This private browser plugin provides `ctx.search`: ⇧⌘F and the island's search button open one panel at the top centre of the window, with one tab per provider. The host matches, orders and paints what was typed; a provider only hands over what its tab holds on the canvas shown.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+## Use this package
+
+Inject `search` and call `ctx.search.register(provider)` with a `SearchProvider` from `./client/contract`. `candidates(scope)` gives everything the tab holds on the canvas `scope.canvasId`, most recent first, each item with the `keys` the host matches; `recent(scope)` lists what shows before anything is typed; `row(item)` gives the icon, the marks at the right and any indented rows; `openTargets(item)` says which tabs already show it; `open(item, how)` opens it into one of them or a new card, or returns a `SearchStep` the panel asks next; `describeOpen` writes what ↩ does; `emptyHint(scope)` is the line shown while the tab holds nothing on that canvas. A tab with `fromPlugin` carries a small「Plugin」mark. `ctx.search.registerFind(componentId, find)` takes ⌘F while that component is the focused tab; without one, ⌘F does nothing.
+
+## Understand the implementation
+
+`SearchModel` keeps which tab shows, the text each tab was searched for and the selected row; the tab used last and each tab's text stay in `localStorage` under `openatelier.search.*`. Typed text matches through `@deepseek-ai/dsh-util-text-search`, and Chinese also matches by the first letters of every pinyin reading of each character (`pinyin-pro`), so `cmm` finds 重命名. Rows rank by how well they match, then by the provider's order; the matched runs are painted. Tab and ⇧Tab turn tabs around the ends and keep the text; Esc steps back from a second step or closes; a press outside the panel closes it. The panel draws in the shell's overlay slot.
+
+## Model Experience
+
+None, as the package only changes the browser presentation.
+
+#### KV Cache effect
+
+Prompt content and cache keys stay unchanged.
+
+## Known Limitations and Deferred Work
+
+- The conversation, card and command tabs and the「already open」choice arrive in later merges; until the choice exists, an item open somewhere goes to the first place it is open.
+- A tab searching file contents will add its own query later; providers now hand over candidates only.
+
+### Dev Note
+
+The package is private and is not published.

@@ -7,7 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { IslandSessions } from '../src/client/island.tsx'
+import { IslandSearch, IslandSessions } from '../src/client/island.tsx'
 import { recentSessions } from '../src/client/recent.tsx'
 import { sessionsPanelStore, type SessionsPanelState } from '../src/client/sessions-panel.tsx'
 
@@ -61,4 +61,20 @@ it('shows the count on the Sessions icon only while something is unread and togg
   expect(panel.store.getSnapshot()).toEqual({ open: true, anchor: button })
   fireEvent.click(button)
   expect(panel.store.getSnapshot()).toEqual({ open: false })
+})
+
+it('opens and closes the search panel from its button, pressed while the panel is open, marked as its opener', () => {
+  const isOpen = createSnapshotStore(false)
+  const toggle = () => { isOpen.set(!isOpen.getSnapshot()) }
+  const useSearchOpen = <T,>(select: (value: boolean) => T): T => select(isOpen.getSnapshot())
+  const useSearchKeys = <T,>(select: (value: readonly never[]) => T): T => select([])
+  const item = () => <IslandSearch t={key => key} toggle={toggle} useSearchOpen={useSearchOpen} useSearchKeys={useSearchKeys} />
+  const view = render(item())
+  const button = screen.getByRole('button', { name: /search/u })
+  expect(button.getAttribute('aria-pressed')).toBe('false')
+  expect(button.hasAttribute('data-oa-search-opener')).toBe(true)
+  fireEvent.click(button)
+  view.rerender(item())
+  expect(isOpen.getSnapshot()).toBe(true)
+  expect(button.getAttribute('aria-pressed')).toBe('true')
 })

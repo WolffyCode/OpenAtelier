@@ -8,6 +8,7 @@ import type {
   OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
 } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import type { SearchService } from '@openatelier/search/client/contract'
 import { CHAT_KIND, type ChatKind, type ChatState } from '../../src/contract.ts'
 
 /** A grid's chat icon: the kind's `start` makes the tab's state, as the canvas's grid tab does (卡片实现规格 10.3). */
@@ -54,8 +55,23 @@ export class FakeCanvas implements CanvasService {
     for (const commit of this.publications.splice(0)) commit()
   }
 
+  /** Stands in for `ctx.search`: counts how often the island toggles the panel. */
+  readonly search = {
+    toggles: 0,
+    isOpen: createSnapshotStore(false),
+    register: () => () => {},
+    open: () => { this.search.isOpen.set(true) },
+    close: () => { this.search.isOpen.set(false) },
+    toggle: () => {
+      this.search.toggles += 1
+      this.search.isOpen.set(!this.search.isOpen.getSnapshot())
+    },
+    registerFind: () => () => {},
+  } satisfies SearchService & { toggles: number }
+
   async declare(service: CanvasService = this) {
     this.runtime.ctx.provide('canvas', service)
+    this.runtime.ctx.provide('search', this.search)
     await this.runtime.declare({
       'canvas.component.body': { kind: 'keyed', scope: 'root', inject: { hooks: {
         componentInfo: (_standard, source) => function useInfo() {

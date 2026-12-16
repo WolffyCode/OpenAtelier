@@ -24,6 +24,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/command-keys": {
+      "types": "./lib/types/client/command-keys.d.ts",
+      "default": "./lib/types/client/command-keys.js"
+    },
     "./client/canvases-contract": {
       "types": "./lib/types/canvases-contract.d.ts",
       "default": "./lib/types/canvases-contract.js"

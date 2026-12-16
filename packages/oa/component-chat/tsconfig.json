@@ -43,6 +43,9 @@
       "path": "../ui-brand"
     },
     {
+      "path": "../search"
+    },
+    {
       "path": "../chat-content-embedded/tsconfig.ids.json"
     },
     {

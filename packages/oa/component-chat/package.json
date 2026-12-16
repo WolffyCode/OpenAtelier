@@ -28,6 +28,7 @@
       "inject": [
         "@openatelier/canvas",
         "@openatelier/hosts",
+        "@openatelier/search",
         "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-ui-session-status",
         "@deepseek-ai/dsh-client-shortcuts",
@@ -61,6 +62,7 @@
     "@openatelier/canvas": "workspace:*",
     "@openatelier/shell": "workspace:*",
     "@openatelier/ui-brand": "workspace:*",
+    "@openatelier/search": "workspace:*",
     "react": "^19.3.1",
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
     "@openatelier/agent-contracts": "workspace:*",

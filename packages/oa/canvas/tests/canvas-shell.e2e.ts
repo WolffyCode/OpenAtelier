@@ -709,6 +709,67 @@ it('draws the snap guides in the secondary teal with its glow while a card is mo
   expect(look).toEqual({ background: 'rgb(61, 214, 195)', glow: 'rgba(61, 214, 195, 0.55) 0px 0px 6px 0px' })
 })
 
+/** The probe's hold on the search panel's tabs (E4) and what they were asked to open. */
+interface SearchWindow {
+  __OA_PROBE__: { searchTab(id: string, titles: readonly string[]): void }
+  __OA_OPENED__: readonly (readonly [string, string])[]
+}
+
+it('opens the search panel with ⇧⌘F at the top centre, matches pinyin first letters, turns tabs with Tab and opens a row (E4)', async () => {
+  const { page } = await openCanvas()
+  await page.evaluate(() => {
+    const probe = (window as unknown as SearchWindow).__OA_PROBE__
+    probe.searchTab('Chat', ['修登录被踢出', 'Deploy notes'])
+    probe.searchTab('Cards', ['登录页'])
+  })
+  const panel = page.locator('[data-oa-search]')
+  const input = panel.locator('input')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  // The panel scales in for 160ms; measure where it lands.
+  await panel.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+  const box = await panel.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box === null ? undefined : [Math.round(box.y), Math.round(box.width), Math.round(box.x + box.width / 2)])
+    .toEqual([52, 640, (viewport?.width ?? 0) / 2])
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('INPUT')
+  await input.fill('dl')
+  const rows = panel.locator('[data-oa-search-row]')
+  await expect.poll(() => rows.allInnerTexts()).toEqual(['修登录被踢出', 'Deploy notes'])
+  expect(await rows.first().locator('mark').innerText()).toBe('登录')
+  await page.keyboard.press('Tab')
+  await expect.poll(() => panel.locator('[role="tab"][aria-selected="true"]').innerText()).toBe('Cards')
+  expect(await input.inputValue()).toBe('dl')
+  await expect.poll(() => rows.allInnerTexts()).toEqual(['登录页'])
+  await page.keyboard.press('Enter')
+  await panel.waitFor({ state: 'detached' })
+  expect(await page.evaluate(() => (window as unknown as SearchWindow).__OA_OPENED__)).toEqual([['Cards0', 'newCard']])
+})
+
+it('opens and closes search from the island button, closes it on Esc and outside, and leaves ⌘F to the tab (E4)', async () => {
+  const { page } = await openCanvas()
+  await page.evaluate(() => { (window as unknown as SearchWindow).__OA_PROBE__.searchTab('Cards', ['登录页']) })
+  const panel = page.locator('[data-oa-search]')
+  const button = page.locator('[data-oa-search-opener]')
+  await button.click()
+  await panel.waitFor()
+  expect(await button.getAttribute('aria-pressed')).toBe('true')
+  await button.click()
+  await panel.waitFor({ state: 'detached' })
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await page.mouse.click(700, 700)
+  await panel.waitFor({ state: 'detached' })
+  // ⌘F (⌥⌘F on the web) goes to the focused tab; no tab takes it here, so nothing opens.
+  await page.keyboard.press('Meta+Alt+KeyF')
+  await page.waitForTimeout(300)
+  expect(await panel.count()).toBe(0)
+})
+
 it('opens the Sessions panel on the canvas under the island with the cursor in the filter, and closes it on Esc or outside', async () => {
   const { page } = await openCanvas()
   await newChat(page)

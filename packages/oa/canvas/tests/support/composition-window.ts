@@ -21,7 +21,7 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         window.__OA_PROBE__={
@@ -39,6 +39,9 @@ function overlay(home: string, scripted: boolean) {
           restore:id=>ctx.canvases.restore(id),
           showUndo:(text,ms)=>{window.__OA_UNDONE__=0;ctx.toasts.show({kind:'undo',text,ms,onUndo:()=>{window.__OA_UNDONE__+=1}})},
           ask:(request)=>{window.__OA_ANSWER__=null;void ctx.confirm.ask(request).then(answer=>{window.__OA_ANSWER__=answer})},
+          searchTab:(id,titles)=>{const items=titles.map((title,at)=>({id:id+at,keys:{title}}));const list={getSnapshot:()=>items,subscribe:()=>()=>{}};
+            window.__OA_OPENED__=window.__OA_OPENED__??[];ctx.search.register({id,tab:()=>id,placeholder:()=>'search '+id,candidates:()=>list,recent:()=>items,
+            row:()=>({icon:null}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>'open '+id,emptyHint:()=>undefined})},
           addresses:origin=>{
             const nav=ctx.sidebarRight
             nav.openResource('dsh-resource://file/one',{origin})

@@ -1,0 +1,124 @@
+/**
+ * The search extension point (E4, S12 四): the host draws one panel with one tab per provider and does the matching,
+ * the order, pinyin first letters, the keyboard and where things open; a provider only says what its tab holds on
+ * the canvas shown, how a row looks and how a row opens.
+ * @module
+ */
+import type { ReactNode } from 'react'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { FocusTarget } from '@openatelier/canvas/client/contract'
+import type { CanvasId } from '@openatelier/canvas/types'
+
+/** What a tab searches over: only the canvas shown (S12 四). */
+export interface SearchScope {
+  readonly canvasId: CanvasId
+}
+
+/** The texts the host matches typed text against. */
+export interface SearchKeys {
+  /** The name a row shows; matched fuzzily and by pinyin first letters. */
+  readonly title: string
+  /** The second line, such as a workspace or a folder; matched as a substring and by pinyin first letters. */
+  readonly subtitle?: string
+  /** Anything else a user may know the item by. */
+  readonly extra?: readonly string[]
+}
+
+/** One thing a tab can find. */
+export interface SearchItem {
+  /** Unique within its provider; the host keeps a row selected across updates by it. */
+  readonly id: string
+  readonly keys: SearchKeys
+}
+
+/** A small mark at the right of a row: a state, a count, a key. */
+export interface RowBadge {
+  readonly label: string
+  readonly tone: 'accent' | 'attention' | 'secondary' | 'muted'
+  readonly icon?: ReactNode
+}
+
+/** How a row looks: the provider fills the parts, the host draws the frame, the selection and the matches. */
+export interface SearchRow {
+  readonly icon: ReactNode
+  readonly right?: readonly RowBadge[]
+  /** Rows indented under this one, as a card's tabs under the card. */
+  readonly children?: readonly SearchItem[]
+}
+
+/** Where an item opens: into a tab it is already open in, or into a new card (S12 五). */
+export type SearchOpenHow = { readonly into: 'existing'; readonly target: FocusTarget } | { readonly into: 'newCard' }
+
+/** A second choice an item asks for in the panel, as「切换画布」lists the canvases (S12 三, 命令). */
+export interface SearchStep {
+  /** The crumb shown before the input. */
+  readonly title: string
+  readonly provider: SearchProvider
+}
+
+/** One tab of the panel. */
+export interface SearchProvider<Item extends SearchItem = SearchItem> {
+  readonly id: string
+  /** The tab's name, as「对话」. */
+  readonly tab: () => string
+  /** What the input says while empty, as「搜会话」. */
+  readonly placeholder: () => string
+  /** Tabs of plugins sort by this among themselves, before the commands tab. */
+  readonly order?: number
+  /** Whether the tab comes from a plugin rather than the host: its name carries a small「插件」. */
+  readonly fromPlugin?: boolean
+  /** Everything the tab holds on the canvas, most recently used first; the host matches typed text against it. */
+  readonly candidates: (scope: SearchScope) => HostObservable<readonly Item[]>
+  /** What the tab lists before anything is typed (S12 三). */
+  readonly recent: (scope: SearchScope) => readonly Item[]
+  readonly row: (item: Item) => SearchRow
+  /** The tabs on the canvas shown this item is open in already; with any, the host asks where to go first. */
+  readonly openTargets: (item: Item) => readonly FocusTarget[]
+  /**
+   * Open the item, or ask a second choice in the panel.
+   * @returns the next step, or undefined when the item is done.
+   */
+  readonly open: (item: Item, how: SearchOpenHow) => SearchStep | undefined
+  /** What ↩ does for the item, written at the right of the footer, as「↩ 没开着，新建卡片打开」. */
+  readonly describeOpen: (item: Item, targets: readonly FocusTarget[]) => string
+  /** The line in the middle while the tab holds nothing on this canvas; undefined while it does (S12 三). */
+  readonly emptyHint: (scope: SearchScope) => string | undefined
+}
+
+/** How a tab searches inside itself for ⌘F, which the host hands to the focused tab (S12 一.3). */
+export type FindInTab = () => void
+
+/** `ctx.search`. */
+export interface SearchService {
+  /**
+   * Add a tab.
+   * @returns take it away again.
+   */
+  register<Item extends SearchItem>(provider: SearchProvider<Item>): () => void
+  /** Open the panel, on the tab used last. */
+  open(): void
+  close(): void
+  /** ⇧⌘F and the search button: open, or close while open. */
+  toggle(): void
+  readonly isOpen: HostObservable<boolean>
+  /**
+   * Take ⌘F while a component is the focused tab; with none registered, ⌘F does nothing.
+   * @returns stop taking it.
+   */
+  registerFind(componentId: FocusTarget['componentId'], find: FindInTab): () => void
+}
+
+/** The command id of ⇧⌘F, for whoever shows its key, as the search button does. */
+export const SEARCH_TOGGLE_COMMAND = 'search.toggle'
+
+/** Marks what opens the panel, so a press on it toggles the panel rather than closing it first. */
+export const SEARCH_OPENER_ATTRIBUTE = 'data-oa-search-opener'
+
+/** The service name of {@link SearchService}. */
+export const SEARCH_SERVICE = 'search'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    search: SearchService
+  }
+}

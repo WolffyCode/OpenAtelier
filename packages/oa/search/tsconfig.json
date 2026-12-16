@@ -1,0 +1,18 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
+  "include": ["src"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../client/locale/tsconfig.client.json" },
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-layout" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../../client/store" },
+    { "path": "../../client/shortcuts/tsconfig.client.json" },
+    { "path": "../../util/text-search" },
+    { "path": "../canvas/tsconfig.client.json" },
+    { "path": "../shell" },
+    { "path": "../ui-brand" }
+  ]
+}

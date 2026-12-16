@@ -28,6 +28,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`shell`](shell/README.zh.md) | 占用窗口，声明舞台和浮岛插槽。 |
 | [`canvas`](canvas/README.zh.md) | 画画布和卡片，持有组件契约。 |
 | [`settings`](settings/README.zh.md) | 在画布上方显示设置面板。 |
+| [`search`](search/README.zh.md) | 在画布上方打开搜索面板，每个提供方一个页签。 |
 | [`component-chat`](component-chat/README.zh.md) | 登记对话组件种类。 |
 | [`chat-content-embedded`](chat-content-embedded/README.zh.md) | 画 DSH 对话正文，转换会话 id。 |
 | [`dsh-open-bridge`](dsh-open-bridge/README.zh.md) | 接住 DSH 右栏的打开请求。 |

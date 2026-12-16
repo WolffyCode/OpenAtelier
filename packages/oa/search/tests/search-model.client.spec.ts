@@ -1,0 +1,119 @@
+/** The search panel's model (E4, S12): tabs in order, remembered text, recent rows, matching, steps and the canvas. */
+import { describe, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { CanvasId } from '@openatelier/canvas/types'
+import type { SearchItem, SearchProvider } from '../src/contract.ts'
+import { SearchModel } from '../src/client/search-model.ts'
+
+function memoryStorage() {
+  const values = new Map<string, string>()
+  return { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
+}
+
+const item = (id: string, title: string): SearchItem => ({ id, keys: { title } })
+
+function provider(
+  id: string, order: number | undefined, items: readonly SearchItem[], extra: Partial<SearchProvider> = {},
+): SearchProvider {
+  const candidates = createSnapshotStore(items)
+  return {
+    id, ...order === undefined ? {} : { order }, tab: () => id, placeholder: () => `search ${id}`,
+    candidates: () => candidates, recent: () => items.slice(0, 1), row: () => ({ icon: null }),
+    openTargets: () => [], open: vi.fn(() => undefined), describeOpen: () => 'open', emptyHint: () => undefined,
+    ...extra,
+  }
+}
+
+function modelWith(storage = memoryStorage()) {
+  const canvas = createSnapshotStore('canvas-1' as CanvasId)
+  return { model: new SearchModel({ canvas, storage }), canvas, storage }
+}
+
+describe('the search panel', () => {
+  it('orders tabs, opens on the tab used last with its text, and lists recent rows until something is typed', () => {
+    const storage = memoryStorage()
+    storage.setItem('openatelier.search.tab', 'cards')
+    storage.setItem('openatelier.search.text.cards', 'pla')
+    const { model } = modelWith(storage)
+    model.register(provider('commands', 900, [item('c1', 'Close card')]))
+    model.register(provider('cards', 400, [item('k1', 'Plan'), item('k2', 'Notes')]))
+    model.register(provider('chat', 100, [item('s1', '修登录')]))
+    model.open()
+    const view = model.view.getSnapshot()
+    expect(view.tabs.map(tab => tab.id)).toEqual(['chat', 'cards', 'commands'])
+    expect(view).toMatchObject({ isOpen: true, tabId: 'cards', text: 'pla', placeholder: 'search cards' })
+    expect(view.rows.map(row => row.item.id)).toEqual(['k1'])
+    model.setText('')
+    expect(model.view.getSnapshot().rows.map(row => row.item.id)).toEqual(['k1'])
+    expect(storage.values.get('openatelier.search.text.cards')).toBe('')
+  })
+
+  it('turns tabs with Tab and ⇧Tab around the ends, keeping the text and searching it there', () => {
+    const { model, storage } = modelWith()
+    model.register(provider('chat', 100, [item('s1', '修登录')]))
+    model.register(provider('cards', 400, [item('k1', '登录页')]))
+    model.open()
+    model.setText('dl')
+    model.turnTab(-1)
+    expect(model.view.getSnapshot()).toMatchObject({ tabId: 'cards', text: 'dl' })
+    expect(model.view.getSnapshot().rows.map(row => row.item.id)).toEqual(['k1'])
+    model.turnTab(1)
+    expect(model.view.getSnapshot().tabId).toBe('chat')
+    expect(storage.values.get('openatelier.search.tab')).toBe('chat')
+  })
+
+  it('moves and keeps the selection inside the rows, and opens the selected row then closes', () => {
+    const { model } = modelWith()
+    const chat = provider('chat', 100, [item('s1', 'a'), item('s2', 'b')], { recent: () => [item('s1', 'a'), item('s2', 'b')] })
+    model.register(chat)
+    model.open()
+    model.moveSelection(5)
+    expect(model.view.getSnapshot().selected).toBe(1)
+    model.moveSelection(-9)
+    expect(model.view.getSnapshot().selected).toBe(0)
+    expect(model.selection()?.describe).toBe('open')
+    model.openSelected({ into: 'newCard' })
+    expect(chat.open).toHaveBeenCalledWith(item('s1', 'a'), { into: 'newCard' })
+    expect(model.view.getSnapshot().isOpen).toBe(false)
+  })
+
+  it('goes on to a second step in the panel and back with Esc, then closes', () => {
+    const { model } = modelWith()
+    const canvases = provider('canvases', undefined, [item('cv2', 'Canvas 2')])
+    model.register(provider('commands', 900, [item('switch', 'Switch canvas')], {
+      recent: () => [item('switch', 'Switch canvas')],
+      open: () => ({ title: 'Switch canvas', provider: canvases }),
+    }))
+    model.open()
+    model.openSelected({ into: 'newCard' })
+    expect(model.view.getSnapshot()).toMatchObject({ isOpen: true, steps: ['Switch canvas'], placeholder: 'search canvases' })
+    model.turnTab(1)
+    expect(model.view.getSnapshot().steps).toEqual(['Switch canvas'])
+    model.escape()
+    expect(model.view.getSnapshot()).toMatchObject({ isOpen: true, steps: [] })
+    model.escape()
+    expect(model.view.getSnapshot().isOpen).toBe(false)
+  })
+
+  it('searches again when the canvas shown changes, and shows the empty hint of a tab with nothing on it', () => {
+    const { model, canvas } = modelWith()
+    const hint = vi.fn((scope: { canvasId: CanvasId }) => (scope.canvasId === 'canvas-2' ? 'nothing here' : undefined))
+    model.register(provider('chat', 100, [], { emptyHint: hint }))
+    model.open()
+    expect(model.view.getSnapshot().emptyHint).toBeUndefined()
+    canvas.set('canvas-2' as CanvasId)
+    expect(model.view.getSnapshot().emptyHint).toBe('nothing here')
+  })
+
+  it('drops a tab taken away and refuses one registered twice', () => {
+    const { model } = modelWith()
+    const release = model.register(provider('chat', 100, []))
+    expect(() => model.register(provider('chat', 100, []))).toThrow('already registered')
+    model.register(provider('cards', 400, []))
+    model.open()
+    release()
+    expect(model.view.getSnapshot().tabs.map(tab => tab.id)).toEqual(['cards'])
+    model.toggle()
+    expect(model.view.getSnapshot().isOpen).toBe(false)
+  })
+})

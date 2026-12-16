@@ -27,6 +27,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`shell`](shell/README.md) | Occupies the window and declares the stage and island slots. |
 | [`canvas`](canvas/README.md) | Draws the canvas and cards; owns the component contract. |
 | [`settings`](settings/README.md) | Shows the settings panel over the canvas. |
+| [`search`](search/README.md) | Opens the search panel over the canvas, one tab per provider. |
 | [`component-chat`](component-chat/README.md) | Registers the conversation component kind. |
 | [`chat-content-embedded`](chat-content-embedded/README.md) | Renders DSH conversation content; converts Session ids. |
 | [`dsh-open-bridge`](dsh-open-bridge/README.md) | Takes DSH right-sidebar open requests. |

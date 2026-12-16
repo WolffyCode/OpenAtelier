@@ -1,0 +1,333 @@
+/**
+ * The search panel's model (E4, S12): which tab shows, what each tab was last searched for, the rows of the tab
+ * shown and which one is selected, and the second step a row may ask for. The panel draws it and sends it the user's
+ * keys; providers only hand over candidates. The tab used last and each tab's last text stay on this device.
+ * @module
+ */
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { FocusTarget } from '@openatelier/canvas/client/contract'
+import type { CanvasId } from '@openatelier/canvas/types'
+import type { SearchItem, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
+import { matchItems, type MatchedItem } from './matching.ts'
+
+/** Where the panel keeps what it remembers on this device. */
+export interface SearchStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+const TAB_KEY = 'openatelier.search.tab'
+const TEXT_KEY_PREFIX = 'openatelier.search.text.'
+/** Tabs without an order of their own come before the commands tab (S12 三). */
+export const PLUGIN_TAB_ORDER = 500
+
+/** A tab as the panel lists it. */
+export interface SearchTab {
+  readonly id: string
+  readonly label: string
+  readonly fromPlugin: boolean
+}
+
+/** What the panel shows now. */
+export interface SearchView {
+  readonly isOpen: boolean
+  readonly tabs: readonly SearchTab[]
+  readonly tabId: string | undefined
+  readonly text: string
+  readonly placeholder: string
+  /** The crumbs of second steps, first to last (S12 三, 命令). */
+  readonly steps: readonly string[]
+  readonly rows: readonly MatchedItem<SearchItem>[]
+  readonly selected: number
+  /** The line in the middle while the tab holds nothing on this canvas (S12 三). */
+  readonly emptyHint: string | undefined
+}
+
+/** What the model needs from the window. */
+export interface SearchModelOptions {
+  /** The canvas shown: tabs only search it. */
+  readonly canvas: HostObservable<CanvasId>
+  readonly storage: SearchStorage
+}
+
+const CLOSED: SearchView = {
+  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], rows: [], selected: 0, emptyHint: undefined,
+}
+
+/** The search panel of one window. */
+export class SearchModel {
+  readonly view: SnapshotStore<SearchView> = createSnapshotStore(CLOSED)
+  private readonly providers = new Map<string, SearchProvider>()
+  /** Second steps, first to last; their providers stand in for the tab's while they are open. */
+  private steps: SearchStep[] = []
+  private releaseCandidates: (() => void) | undefined
+  private releaseCanvas: (() => void) | undefined
+  private candidates: readonly SearchItem[] = []
+  private isOpen = false
+  private text = ''
+  private selected = 0
+  private tabId: string | undefined
+
+  /** @param options - the canvas shown and where to remember. */
+  constructor(private readonly options: SearchModelOptions) {
+    this.tabId = this.read(TAB_KEY) ?? undefined
+  }
+
+  /**
+   * Add a tab.
+   * @param provider - the tab.
+   * @returns take it away again.
+   */
+  register<Item extends SearchItem>(provider: SearchProvider<Item>): () => void {
+    if (this.providers.has(provider.id)) throw new Error(`search: a tab ${provider.id} is already registered`)
+    // The model hands a provider back only items it got from that provider's own candidates and recent rows.
+    const tab = provider as unknown as SearchProvider
+    this.providers.set(tab.id, tab)
+    this.refresh()
+    return () => {
+      if (this.providers.get(tab.id) !== tab) return
+      this.providers.delete(tab.id)
+      if (this.tabId === tab.id) this.steps = []
+      this.refresh()
+    }
+  }
+
+  /** Open on the tab used last, with the text it was last searched for. */
+  open(): void {
+    if (this.isOpen) return
+    this.isOpen = true
+    this.steps = []
+    this.text = this.textOf(this.currentTab()?.id)
+    this.selected = 0
+    this.releaseCanvas = this.options.canvas.subscribe(() => { this.refresh() })
+    this.refresh()
+  }
+
+  close(): void {
+    if (!this.isOpen) return
+    this.isOpen = false
+    this.steps = []
+    this.releaseCanvas?.()
+    this.releaseCanvas = undefined
+    this.refresh()
+  }
+
+  /** ⇧⌘F and the search button. */
+  toggle(): void {
+    if (this.isOpen) this.close()
+    else this.open()
+  }
+
+  /**
+   * What the user typed: kept for the tab, searched again.
+   * @param text - the input's text.
+   */
+  setText(text: string): void {
+    this.text = text
+    this.selected = 0
+    const tab = this.currentTab()
+    if (tab !== undefined && this.steps.length === 0) this.write(TEXT_KEY_PREFIX + tab.id, text)
+    this.publish()
+  }
+
+  /**
+   * Tab and ⇧Tab: the next or the previous tab, around the ends; the text stays and is searched there (S12 三).
+   * @param direction - 1 right, -1 left.
+   */
+  turnTab(direction: 1 | -1): void {
+    const tabs = this.orderedTabs()
+    if (tabs.length === 0 || this.steps.length > 0) return
+    const at = Math.max(0, tabs.findIndex(tab => tab.id === this.currentTab()?.id))
+    this.showTab((tabs[(at + direction + tabs.length) % tabs.length] as SearchProvider).id)
+  }
+
+  /**
+   * Show a tab, keeping the text typed.
+   * @param tabId - the tab.
+   */
+  showTab(tabId: string): void {
+    if (!this.providers.has(tabId)) return
+    this.tabId = tabId
+    this.steps = []
+    this.selected = 0
+    this.write(TAB_KEY, tabId)
+    this.write(TEXT_KEY_PREFIX + tabId, this.text)
+    this.refresh()
+  }
+
+  /**
+   * ↑ and ↓.
+   * @param delta - rows to move by.
+   */
+  moveSelection(delta: number): void {
+    const count = this.view.getSnapshot().rows.length
+    if (count === 0) return
+    this.selected = Math.min(count - 1, Math.max(0, this.selected + delta))
+    this.publish()
+  }
+
+  /**
+   * Select a row, as the pointer does.
+   * @param index - the row.
+   */
+  select(index: number): void {
+    this.selected = index
+    this.publish()
+  }
+
+  /**
+   * How a row looks, as the provider of what shows draws it.
+   * @param item - a row's item.
+   * @returns its parts; undefined while nothing shows.
+   */
+  rowOf(item: SearchItem): SearchRow | undefined {
+    return this.activeProvider()?.row(item)
+  }
+
+  /** @returns the row selected and where it is open already, for ↩ and the footer. */
+  selection(): { readonly item: SearchItem; readonly targets: readonly FocusTarget[]; readonly describe: string } | undefined {
+    const provider = this.activeProvider()
+    const item = this.view.getSnapshot().rows[this.selected]?.item
+    if (provider === undefined || item === undefined) return undefined
+    const targets = provider.openTargets(item)
+    return { item, targets, describe: provider.describeOpen(item, targets) }
+  }
+
+  /**
+   * ↩ on the selected row (S12 五): into where it is open already, else a new card. The「已经开着」choice between the
+   * two comes with the third merge; until then an item open somewhere goes to the first place it is open.
+   */
+  activate(): void {
+    const target = this.selection()?.targets[0]
+    this.openSelected(target === undefined ? { into: 'newCard' } : { into: 'existing', target })
+  }
+
+  /**
+   * Open the selected row as asked, or go on to the second step it asks for.
+   * @param how - into a tab it is open in, or a new card.
+   */
+  openSelected(how: SearchOpenHow): void {
+    const provider = this.activeProvider()
+    const item = this.view.getSnapshot().rows[this.selected]?.item
+    if (provider === undefined || item === undefined) return
+    const step = provider.open(item, how)
+    if (step === undefined) {
+      this.close()
+      return
+    }
+    this.steps.push(step)
+    this.text = ''
+    this.selected = 0
+    this.refresh()
+  }
+
+  /**
+   * Esc: back from a second step, or close (S12 八).
+   */
+  escape(): void {
+    if (this.steps.length === 0) {
+      this.close()
+      return
+    }
+    this.back()
+  }
+
+  /** ⌫ in an empty input during a second step, and Esc there: one step back. */
+  back(): void {
+    if (this.steps.length === 0) return
+    this.steps.pop()
+    this.text = this.steps.length === 0 ? this.textOf(this.currentTab()?.id) : ''
+    this.selected = 0
+    this.refresh()
+  }
+
+  /** Stop following the canvas and the candidates: the plugin goes. */
+  dispose(): void {
+    this.close()
+    this.releaseCandidates?.()
+    this.releaseCandidates = undefined
+  }
+
+  private orderedTabs(): readonly SearchProvider[] {
+    return [...this.providers.values()].toSorted((left, right) => (left.order ?? PLUGIN_TAB_ORDER) - (right.order ?? PLUGIN_TAB_ORDER))
+  }
+
+  /** The tab remembered, or the first when it is gone. */
+  private currentTab(): SearchProvider | undefined {
+    const remembered = this.tabId === undefined ? undefined : this.providers.get(this.tabId)
+    return remembered ?? this.orderedTabs()[0]
+  }
+
+  /** The provider of what the panel shows: the last second step's, or the tab's. */
+  private activeProvider(): SearchProvider | undefined {
+    return this.steps.at(-1)?.provider ?? this.currentTab()
+  }
+
+  private scope(): SearchScope {
+    return { canvasId: this.options.canvas.getSnapshot() }
+  }
+
+  /** Follow the candidates of what shows (the tab, a second step, the canvas changed) and draw the view again. */
+  private refresh(): void {
+    this.releaseCandidates?.()
+    this.releaseCandidates = undefined
+    this.candidates = []
+    if (!this.isOpen) {
+      this.view.set(CLOSED)
+      return
+    }
+    const provider = this.activeProvider()
+    if (provider !== undefined) {
+      const candidates = provider.candidates(this.scope())
+      this.releaseCandidates = candidates.subscribe(() => {
+        this.candidates = candidates.getSnapshot()
+        this.publish()
+      })
+      this.candidates = candidates.getSnapshot()
+    }
+    this.publish()
+  }
+
+  /** Draw the view from what is followed now. */
+  private publish(): void {
+    if (!this.isOpen) return
+    const provider = this.activeProvider()
+    const candidates = this.candidates
+    const tabs = this.orderedTabs().map(tab => ({ id: tab.id, label: tab.tab(), fromPlugin: tab.fromPlugin === true }))
+    const scope = this.scope()
+    const isBlank = this.text.trim() === ''
+    const rows = provider === undefined
+      ? []
+      : isBlank ? matchItems(provider.recent(scope), '') : matchItems(candidates, this.text)
+    this.selected = Math.min(this.selected, Math.max(0, rows.length - 1))
+    this.view.set({
+      isOpen: true,
+      tabs,
+      tabId: this.currentTab()?.id,
+      text: this.text,
+      placeholder: provider?.placeholder() ?? '',
+      steps: this.steps.map(step => step.title),
+      rows,
+      selected: this.selected,
+      emptyHint: provider?.emptyHint(scope),
+    })
+  }
+
+  private textOf(tabId: string | undefined): string {
+    return tabId === undefined ? '' : this.read(TEXT_KEY_PREFIX + tabId) ?? ''
+  }
+
+  private read(key: string): string | null {
+    return this.options.storage.getItem(key)
+  }
+
+  private write(key: string, value: string): void {
+    try {
+      this.options.storage.setItem(key, value)
+    } catch (error) {
+      // A full or blocked storage only means the panel forgets this next time.
+      console.warn('search: could not remember', key, error)
+    }
+  }
+}

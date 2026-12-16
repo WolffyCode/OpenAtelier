@@ -74,6 +74,7 @@
       - '@openatelier/component-chat'
       - '@openatelier/chat-content-embedded'
       - '@openatelier/dsh-open-bridge'
+      - '@openatelier/search'
 - insert:
     - id: oa-hosts
       name: '@openatelier/hosts'
@@ -89,6 +90,8 @@
       name: '@openatelier/chat-content-embedded'
     - id: oa-dsh-open-bridge
       name: '@openatelier/dsh-open-bridge'
+    - id: oa-search
+      name: '@openatelier/search'
 - id: ui-theme
   config:
     preference: dark

@@ -899,7 +899,8 @@ it('forks the focused conversation from the web shortcut while a grid card waits
   await say(page, 'fork me')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   await page.locator(editor).click()
-  await page.keyboard.press('Meta+Shift+KeyF')
+  // On the web ⌥⇧⌘F forks; ⇧⌘F opens search (S12 六).
+  await page.keyboard.press('Meta+Alt+Shift+KeyF')
   await expect.poll(() => page.locator(editor).count()).toBe(2)
   await page.getByText('Chat', { exact: true }).waitFor()
 })

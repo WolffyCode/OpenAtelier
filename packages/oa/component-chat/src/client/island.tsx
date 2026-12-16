@@ -5,6 +5,7 @@
 import { ShortcutKeys, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionsPanelState } from './sessions-panel.tsx'
+import { SEARCH_OPENER_ATTRIBUTE } from '@openatelier/search/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import css from './Island.module.css'
 
@@ -59,19 +60,29 @@ export function NewSession({ t, start, useNewSessionKeys }: Copy & InjectFace<Ne
   </Tooltip>
 }
 
-/** What the search item injects: the effective keys of the search command. */
-export type IslandSearchInjected = { readonly hooks: { readonly searchKeys: IslandKeys } }
+/** What the search item injects: the panel's toggle, whether it is open and the effective keys of ⇧⌘F. */
+export type IslandSearchInjected = {
+  readonly toggle: () => void
+  readonly hooks: { readonly searchKeys: IslandKeys; readonly searchOpen: HostObservable<boolean> }
+}
 
 /**
- * The search item: magnifier, the word and its keycaps. What it opens waits for the owner's decision (the command
- * palette of spec 2-08 does not exist yet), so the button is drawn without an action.
- * @param props - keys hook and copy.
+ * The search item: magnifier, the word and its keycaps; it opens and closes the search panel (E4, S12 一.1) and looks
+ * pressed while the panel is open.
+ * @param props - the toggle, keys and open hooks and copy.
  * @returns the search button.
  */
-export function IslandSearch({ t, useSearchKeys }: Copy & InjectFace<IslandSearchInjected>) {
+export function IslandSearch({ t, toggle, useSearchKeys, useSearchOpen }: Copy & InjectFace<IslandSearchInjected>) {
   const keys = useSearchKeys(value => value)
+  const isOpen = useSearchOpen(value => value)
   return <Tooltip label={t('searchHint')} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
-    <button type="button" className={css.search}>
+    <button
+      type="button"
+      className={css.search}
+      aria-pressed={isOpen}
+      {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }}
+      onClick={toggle}
+    >
       <Icon name='general/search' size={14} />
       <span>{t('search')}</span>
       {keys.length > 0 && <ShortcutKeys keys={keys} className={css.keys} />}

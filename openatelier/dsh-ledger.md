@@ -647,6 +647,10 @@
 | 0313-D42 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了提示条和确认框的类型，外壳插槽的出处行号跟着下移 |
 | 0313-D44 | `pnpm-lock.yaml` | 外壳、画布、对话插件加品牌包 ui-brand 依赖（G4 图标表只在品牌包一处） |
 | 0313-D45 | `pnpm-lock.yaml` | 设置插件加品牌包 ui-brand 依赖（浮岛的设置齿轮从图标表取） |
+| 0313-D49 | `pnpm-lock.yaml` | 新的搜索插件和它的依赖（pinyin-pro 3.29.5、dsh-util-text-search 等），对话插件加搜索插件依赖 |
+| 0313-D49 | `docs/config-catalog.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
+| 0313-D49 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
+| 0313-D49 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加搜索插件 |
 | 0313-D22 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「建会话中」的插槽 `canvas.component.starting`、打开的 inNewCard 和 placesOf，画布插槽的出处行号跟着移 |
 | 0313-D9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约删了创建界面和图标两个插槽（宫格页签替掉了），组件登记换成 glyph、color、order、inGrid、start，画布插槽的出处行号跟着移 |
 | 0313-D24 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约的 glyph 回到 IconName、新卡加了 pointer 落点，画布插槽的出处行号跟着移 |
