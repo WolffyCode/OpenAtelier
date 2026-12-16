@@ -1,15 +1,19 @@
 /**
  * The window's link to the host it runs on, read off DSH's connection (G8). DSH never gives up: it retries with a
- * growing delay, at most about every ten seconds. `failed` is this window's own call once the link has gone
- * {@link FAILED_AFTER_MS} without a connection; it keeps trying and is `connected` again as soon as it gets through.
+ * growing delay, at most about every ten seconds. `failed` is this window's own call (owner's S16): a start that has not
+ * got through in {@link FAILED_AT_START_MS}, or a dropped link not back in {@link FAILED_AFTER_DROP_MS}; it keeps trying
+ * and is `connected` again as soon as it gets through.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type { HostLink, HostLinkState, HostLinkStatus } from '../contract.ts'
 
-/** Without a connection this long, the link counts as failed (owner to confirm with S16; change it here only). */
-export const FAILED_AFTER_MS = 30_000
+/** A start that has not got through this long counts as failed: the waiting page turns into the failed page. */
+export const FAILED_AT_START_MS = 60_000
+
+/** A dropped link that has not come back this long counts as failed: the notice becomes one that needs the user. */
+export const FAILED_AFTER_DROP_MS = 120_000
 
 /** What the link reads of DSH's connection. */
 export type LinkConnection = Pick<ConnectionHandle, 'state' | 'reconnect'>
@@ -77,10 +81,11 @@ export class ConnectionHostLink implements HostLink {
 
   private startFailTimer(): void {
     this.stopFailTimer()
+    const failAfterMs = this.hasConnected ? FAILED_AFTER_DROP_MS : FAILED_AT_START_MS
     this.failTimer = setTimeout(() => {
       this.failTimer = undefined
       this.show('failed')
-    }, FAILED_AFTER_MS)
+    }, failAfterMs)
   }
 
   private stopFailTimer(): void {
