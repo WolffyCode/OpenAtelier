@@ -634,6 +634,35 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
   })
 })
 
+describe('⌘ + wheel over a card only zooms the canvas (owner 2026-12-16)', () => {
+  const scrollerOf = (id: string) => page.locator(`[data-oa-card="${id}"] [data-fixture-scroller]`)
+  const scrollTopOf = (id: string) => scrollerOf(id).evaluate(element => element.scrollTop)
+
+  it('leaves content that scrolls itself alone under ⌘ + wheel and pinch, and scrolls it under a plain wheel', async () => {
+    const { a } = await ids()
+    const box = await scrollerOf(a).boundingBox()
+    if (box === null) throw new Error('no scroller')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const before = await fixture(canvas => canvas.camera())
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 200)
+    await page.keyboard.up('Meta')
+    await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeLessThan(before.zoom)
+    expect(await scrollTopOf(a)).toBe(0)
+    const zoomed = await fixture(canvas => canvas.camera())
+    // A trackpad pinch arrives as a wheel with ctrlKey.
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -100)
+    await page.keyboard.up('Control')
+    await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeGreaterThan(zoomed.zoom)
+    expect(await scrollTopOf(a)).toBe(0)
+    const pinched = await fixture(canvas => canvas.camera())
+    await page.mouse.wheel(0, 120)
+    await expect.poll(() => scrollTopOf(a)).toBeGreaterThan(0)
+    expect(await fixture(canvas => canvas.camera())).toEqual(pinched)
+  })
+})
+
 describe('another window changes the card while this one drags it (N3)', () => {
   it('keeps the width another window set while this window moved the card by its header', async () => {
     const { a } = await ids()

@@ -30,15 +30,32 @@ function selectorHook<T>(source: HostObservable<T>) {
 /** Clicks the link inside a card body received; a ⌘ click that does not drag must still land there. */
 let linkClicks = 0
 
-/** Card content that keeps its own pointer presses, as editors and terminals do: a pan must start in the capture phase. */
+/**
+ * Card content scrolls itself from its own wheel listener, as DSH's draft input hands the wheel on to the conversation
+ * (view-binding.ts installDraftWheel): preventing the default does not stop it, only taking the event before it does.
+ */
+function scrollsItself(element: HTMLDivElement | null): void {
+  element?.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    element.scrollTop += event.deltaY
+  }, { passive: false })
+}
+
+/**
+ * Card content that keeps its own pointer presses, as editors and terminals do: a pan must start in the capture phase.
+ * It is taller than the card, in a scroller that scrolls itself on the wheel.
+ */
 function renderSlot(name: string): ReactNode {
   if (name !== 'canvas.component.body') return null
-  return <p data-fixture-body='' onPointerDown={(event) => { event.stopPropagation() }}>
-    body text to press on <a href='#link' data-fixture-link='' onClick={(event) => {
-      event.preventDefault()
-      linkClicks += 1
-    }}>link</a>
-  </p>
+  return <div data-fixture-scroller='' ref={scrollsItself} style={{ height: '100%', overflow: 'auto' }}>
+    <p data-fixture-body='' onPointerDown={(event) => { event.stopPropagation() }}>
+      body text to press on <a href='#link' data-fixture-link='' onClick={(event) => {
+        event.preventDefault()
+        linkClicks += 1
+      }}>link</a>
+    </p>
+    <div style={{ height: 1000 }} />
+  </div>
 }
 
 async function start(): Promise<void> {

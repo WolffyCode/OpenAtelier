@@ -190,15 +190,19 @@ export function CanvasStage({
     const releaseCamera = camera.subscribe(place)
     const observer = new ResizeObserver(() => { area.set({ width: element.clientWidth, height: element.clientHeight }) })
     observer.observe(element)
-    // Wheel listeners must not be passive to keep ⌘ + wheel and pinch from zooming the page.
+    // ⌘ + wheel and pinch only zoom the canvas, wherever the pointer is. Card content may scroll itself from its own
+    // wheel listener (DSH's draft input hands the wheel on to the conversation, view-binding.ts installDraftWheel),
+    // which preventing the default does not stop, so the canvas takes the event in the capture phase before any card
+    // content sees it. A plain wheel goes on to the content. Not passive, to keep it from zooming the page.
     const onWheel = (event: WheelEvent): void => {
       const isZoom = event.metaKey || event.ctrlKey
       if (!isZoom) return
       event.preventDefault()
+      event.stopPropagation()
       const bounds = element.getBoundingClientRect()
       stage.wheelZoom(event, { x: event.clientX - bounds.left, y: event.clientY - bounds.top })
     }
-    element.addEventListener('wheel', onWheel, { passive: false })
+    element.addEventListener('wheel', onWheel, { passive: false, capture: true })
     // While ⌘ is held the pointer is a hand everywhere on the canvas: a drag now pans (spec 1-01).
     const view = element.ownerDocument.defaultView
     const holdMeta = (isHeld: boolean): void => {
@@ -214,7 +218,7 @@ export function CanvasStage({
     return () => {
       releaseCamera()
       observer.disconnect()
-      element.removeEventListener('wheel', onWheel)
+      element.removeEventListener('wheel', onWheel, { capture: true })
       view?.removeEventListener('keydown', onKeyDown)
       view?.removeEventListener('keyup', onKeyUp)
       view?.removeEventListener('blur', onBlur)
