@@ -1,10 +1,10 @@
 /**
- * Snapping a moved card to the cards in sight (spec 4-06, 演示页 05-手势.js snapMove): left to left, right to right,
- * and edge to edge with the 12-pixel gap; each axis snaps to its nearest candidate within 8 screen pixels, and every
- * candidate at that same distance draws its guide.
+ * Snapping a moved or resized card to the cards in sight (spec 4-06, 4-07, 演示页 05-手势.js snapMove): left to left,
+ * right to right, and edge to edge with the 12-pixel gap; each axis snaps to its nearest candidate within 8 screen
+ * pixels, and every candidate at that same distance draws its guide. A resize snaps only the sides it moves.
  * @module
  */
-import { CARD_GAP, type WorldRect } from './world.ts'
+import { CARD_GAP, type Extent, type WorldRect } from './world.ts'
 
 /** How near, in screen pixels, an edge has to come before it snaps. */
 export const SNAP_PX = 8
@@ -77,26 +77,78 @@ export function snapMove(moved: WorldRect, others: readonly WorldRect[], zoom: n
   const threshold = SNAP_PX / zoom
   const across = hitsOn(candidatesAlong(others, rect => rect.x, rect => rect.w), moved.x, moved.w, threshold)
   const down = hitsOn(candidatesAlong(others, rect => rect.y, rect => rect.h), moved.y, moved.h, threshold)
-  const x = moved.x + (across[0]?.shift ?? 0)
-  const y = moved.y + (down[0]?.shift ?? 0)
+  const rect = { ...moved, x: moved.x + (across[0]?.shift ?? 0), y: moved.y + (down[0]?.shift ?? 0) }
+  return { rect, guides: guidesOf(across, down, rect) }
+}
+
+/** Which side of each axis a resize moves: the near side (left, top), the far side (right, bottom), or neither. */
+export interface ResizedSides {
+  readonly across: 'near' | 'far' | undefined
+  readonly down: 'near' | 'far' | undefined
+}
+
+/**
+ * The hits of the one side a resize moves on an axis. Only candidates for that side count (a left side meets left
+ * sides and the gap after a right side), and none that would make the card smaller than it may be.
+ */
+function sideHits(
+  candidates: readonly Candidate[], side: 'near' | 'far' | undefined, start: number, size: number, least: number, threshold: number,
+): readonly Hit[] {
+  if (side === undefined) return []
+  const end = start + size
+  const sizeAt = (at: number): number => side === 'near' ? end - at : at - start
+  const allowed = candidates.filter(candidate => candidate.edge === side && sizeAt(candidate.at) >= least)
+  return hitsOn(allowed, start, size, threshold)
+}
+
+/**
+ * Snap a resized card: only the sides the drag moves go to the edges of the cards in sight (spec 4-07).
+ * @param resized - where the drag puts the card, already no smaller than `least`.
+ * @param sides - the sides the drag moves.
+ * @param least - the least size the card may have.
+ * @param others - the other cards in sight.
+ * @param zoom - the camera's zoom, which turns the screen threshold into world units.
+ * @returns the snapped rectangle and its guides.
+ */
+export function snapResize(
+  resized: WorldRect, sides: ResizedSides, least: Extent, others: readonly WorldRect[], zoom: number,
+): { rect: WorldRect; guides: SnapGuide[] } {
+  const threshold = SNAP_PX / zoom
+  const acrossCandidates = candidatesAlong(others, rect => rect.x, rect => rect.w)
+  const downCandidates = candidatesAlong(others, rect => rect.y, rect => rect.h)
+  const across = sideHits(acrossCandidates, sides.across, resized.x, resized.w, least.w, threshold)
+  const down = sideHits(downCandidates, sides.down, resized.y, resized.h, least.h, threshold)
+  const shiftX = across[0]?.shift ?? 0
+  const shiftY = down[0]?.shift ?? 0
+  const rect = {
+    x: sides.across === 'near' ? resized.x + shiftX : resized.x,
+    y: sides.down === 'near' ? resized.y + shiftY : resized.y,
+    w: sides.across === 'near' ? resized.w - shiftX : resized.w + shiftX,
+    h: sides.down === 'near' ? resized.h - shiftY : resized.h + shiftY,
+  }
+  return { rect, guides: guidesOf(across, down, rect) }
+}
+
+/** The guides of the hits on both axes, for a card that ends up at `rect`. */
+function guidesOf(across: readonly Hit[], down: readonly Hit[], rect: WorldRect): SnapGuide[] {
   const guides: SnapGuide[] = []
   for (const hit of across) {
     const { other } = hit
     if (hit.isGap) {
-      const gapStart = hit.edge === 'near' ? other.x + other.w : x + moved.w
-      guides.push({ kind: 'gap-across', x: gapStart, y: Math.max(y, other.y) + GAP_MARK_INSET })
+      const gapStart = hit.edge === 'near' ? other.x + other.w : rect.x + rect.w
+      guides.push({ kind: 'gap-across', x: gapStart, y: Math.max(rect.y, other.y) + GAP_MARK_INSET })
     } else {
-      guides.push({ kind: 'vertical', x: hit.at, y1: Math.min(y, other.y), y2: Math.max(y + moved.h, other.y + other.h) })
+      guides.push({ kind: 'vertical', x: hit.at, y1: Math.min(rect.y, other.y), y2: Math.max(rect.y + rect.h, other.y + other.h) })
     }
   }
   for (const hit of down) {
     const { other } = hit
     if (hit.isGap) {
-      const gapStart = hit.edge === 'near' ? other.y + other.h : y + moved.h
-      guides.push({ kind: 'gap-down', x: Math.max(x, other.x) + GAP_MARK_INSET, y: gapStart })
+      const gapStart = hit.edge === 'near' ? other.y + other.h : rect.y + rect.h
+      guides.push({ kind: 'gap-down', x: Math.max(rect.x, other.x) + GAP_MARK_INSET, y: gapStart })
     } else {
-      guides.push({ kind: 'horizontal', y: hit.at, x1: Math.min(x, other.x), x2: Math.max(x + moved.w, other.x + other.w) })
+      guides.push({ kind: 'horizontal', y: hit.at, x1: Math.min(rect.x, other.x), x2: Math.max(rect.x + rect.w, other.x + other.w) })
     }
   }
-  return { rect: { ...moved, x, y }, guides }
+  return guides
 }

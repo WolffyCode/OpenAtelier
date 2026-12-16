@@ -16,7 +16,7 @@ import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
 import {
   cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type ZoomTier,
 } from '../layout/camera.ts'
-import { snapMove, type SnapGuide } from '../layout/snap.ts'
+import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
 import {
   ACTUAL_SIZE, pannedCamera, rectsOverlap, viewportOf, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect,
@@ -29,8 +29,8 @@ import type { TypeRegistry } from './registry.ts'
 
 /** A pointer has to move this far before a press becomes a drag (spec「平移」). */
 export const DRAG_THRESHOLD_PX = 4
-/** Minimum card size when none of its kinds names one. */
-export const DEFAULT_MIN_SIZE: Extent = { w: 160, h: 100 }
+/** Minimum card size when none of its kinds names one (spec 4-07, 卡片实现规格 10.2: 260 × 180). */
+export const DEFAULT_MIN_SIZE: Extent = { w: 260, h: 180 }
 /** How near an edge of the canvas area the pointer of a moved card scrolls the canvas that way (演示页 EDGE_PAN_ZONE). */
 export const EDGE_PAN_ZONE_PX = 28
 /**
@@ -115,6 +115,19 @@ export function resizedRect(start: WorldRect, edge: ResizeEdge, delta: Point, mi
     w,
     h,
   }
+}
+
+/**
+ * Which side of one axis a resize from an edge or corner moves.
+ * @param edge - the edge or corner dragged.
+ * @param near - the edge letter of the axis's near side (w, n).
+ * @param far - the edge letter of the axis's far side (e, s).
+ * @returns the side it moves; undefined when it moves neither.
+ */
+function sideOf(edge: ResizeEdge, near: 'w' | 'n', far: 'e' | 's'): 'near' | 'far' | undefined {
+  if (edge.includes(near)) return 'near'
+  if (edge.includes(far)) return 'far'
+  return undefined
 }
 
 /**
@@ -398,16 +411,40 @@ export class StageController {
       this.guides.set([])
       return moved
     }
+    const snapped = snapMove(moved, this.othersInSight(cardId), this.viewport.camera.getSnapshot().zoom)
+    this.guides.set(snapped.guides)
+    return snapped.rect
+  }
+
+  /**
+   * Where a resized card goes: the sides the drag moves snap to the cards in sight, never making it smaller than
+   * `least`, unless ⌘ is held (spec 4-07). Shows the guides it snaps to.
+   * @param cardId - the card being resized.
+   * @param resized - where the drag puts it, already no smaller than `least`.
+   * @param edge - the edge or corner dragged.
+   * @param least - the least size its kinds allow.
+   * @param isSnapping - false while ⌘ is held.
+   * @returns the rectangle to draw it at and, on release, to write.
+   */
+  resizedPlace(cardId: CardId, resized: WorldRect, edge: ResizeEdge, least: Extent, isSnapping: boolean): WorldRect {
+    if (!isSnapping) {
+      this.guides.set([])
+      return resized
+    }
+    const sides = { across: sideOf(edge, 'w', 'e'), down: sideOf(edge, 'n', 's') }
+    const snapped = snapResize(resized, sides, least, this.othersInSight(cardId), this.viewport.camera.getSnapshot().zoom)
+    this.guides.set(snapped.guides)
+    return snapped.rect
+  }
+
+  /** The other open cards in the world that are in sight: what a moved or resized card snaps to (演示页 viewportShare). */
+  private othersInSight(cardId: CardId): WorldRect[] {
     const { camera, area } = this.viewport
-    const view = camera.getSnapshot()
-    const inSight = viewportOf(view, area.getSnapshot())
-    const others = this.model.drawn.getSnapshot()
+    const inSight = viewportOf(camera.getSnapshot(), area.getSnapshot())
+    return this.model.drawn.getSnapshot()
       .filter(card => card.record.id !== cardId && card.record.status === 'open' && !isPinned(card.record))
       .map(card => ({ x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }))
       .filter(rect => rectsOverlap(rect, inSight))
-    const snapped = snapMove(moved, others, view.zoom)
-    this.guides.set(snapped.guides)
-    return snapped.rect
   }
 
   /** The move ended: take the guides, the merge preview and a dragged-out tab away and stop scrolling at the edge. */

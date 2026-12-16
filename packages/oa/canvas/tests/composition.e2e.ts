@@ -1101,10 +1101,40 @@ it('puts a chat tab dropped on another card\'s header into that card on the real
   expect(firstId).not.toBe(thirdId)
 })
 
+it('snaps a chat card\'s dragged top edge level with the next card\'s top on the real Host (spec 4-07, owner 2026-12-16)', async () => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const secondId = String(await second.getAttribute('data-oa-card'))
+  const top = (card: Locator) => card.evaluate((element: HTMLElement) => element.offsetTop)
+  const firstTop = await top(first)
+  // Move the second card 40 pixels down with ⌘ held, so it does not snap back level.
+  const head = await headerPoint(second)
+  await page.keyboard.down('Meta')
+  await page.mouse.move(head.x, head.y)
+  await page.mouse.down()
+  await page.mouse.move(head.x, head.y + 40, { steps: 8 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  await expect.poll(() => top(second)).toBe(firstTop + 40)
+  // Drag its top edge up to 3 pixels below the first card's top.
+  const edge = await second.locator('[data-edge="n"]').boundingBox()
+  if (!edge) throw new Error('No top edge')
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 - 37, { steps: 8 })
+  await expect.poll(() => page.locator('[data-oa-guides] [data-guide="horizontal"]').count()).toBeGreaterThan(0)
+  expect(await second.locator('[data-oa-size-badge]').count()).toBe(1)
+  await page.mouse.up()
+  await expect.poll(() => top(second)).toBe(firstTop)
+  await expect.poll(() => storedRecord(sandbox.home, secondId)?.y).toBe(firstTop)
+})
+
 /** The fields of a stored card or component these tests read. */
 interface StoredRecord {
   readonly id?: string
   readonly selected?: string
+  readonly y?: number
   readonly w?: number
   readonly h?: number
   readonly order?: number

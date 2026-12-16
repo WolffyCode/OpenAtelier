@@ -951,6 +951,50 @@ describe('another window closes the card before this one hears of it (N1)', () =
   })
 })
 
+describe('a resized card snaps the sides it moves to the cards in sight (spec 4-07, owner 2026-12-16)', () => {
+  /** Drag an edge of a card by a distance, holding the press for checks before the release. */
+  const pressEdge = async (id: string, edge: string) => {
+    const handle = await page.locator(`[data-oa-card="${id}"] [data-edge="${edge}"]`).boundingBox()
+    if (handle === null) throw new Error(`no ${edge} edge on ${id}`)
+    return { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }
+  }
+
+  it('brings a dragged top edge level with the next card\'s top, draws the line and shows the size meanwhile', async () => {
+    const { a, b } = await ids()
+    const other = await cardOf(b)
+    // Card A starts 103 pixels lower than B; its top edge is dragged up to 3 pixels below B's top.
+    await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { y: 143 }) })
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(143)
+    const before = await cardOf(a)
+    const top = await pressEdge(a, 'n')
+    await page.mouse.move(top.x, top.y)
+    await page.mouse.down()
+    await page.mouse.move(top.x, top.y - 100, { steps: 8 })
+    await expect.poll(() => page.locator('[data-oa-guides] [data-guide]').count()).toBeGreaterThan(0)
+    await expect.poll(() => page.locator(`[data-oa-card="${a}"] [data-oa-size-badge]`).textContent())
+      .toBe(`${String(before?.w)} × ${String((before?.h ?? 0) + 143 - (other?.y ?? 0))}`)
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(other?.y)
+    expect((await cardOf(a))?.h).toBe((before?.h ?? 0) + 143 - (other?.y ?? 0))
+    expect(await page.locator('[data-oa-guides] [data-guide]').count()).toBe(0)
+    expect(await page.locator('[data-oa-size-badge]').count()).toBe(0)
+  })
+
+  it('resizes freely with ⌘ held', async () => {
+    const { a } = await ids()
+    await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { y: 143 }) })
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(143)
+    const top = await pressEdge(a, 'n')
+    await page.mouse.move(top.x, top.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(top.x, top.y - 100, { steps: 8 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await expect.poll(async () => (await cardOf(a))?.y).toBe(43)
+  })
+})
+
 describe('resize handles sit inside the card (frozen spec 整窗画布.html .rz)', () => {
   /** Press at a point of card A's frame, drag by (dx, dy) and release. */
   async function dragFrom(point: { x: number; y: number }, dx: number, dy: number): Promise<void> {

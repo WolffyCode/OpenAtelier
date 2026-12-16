@@ -11,7 +11,7 @@ import {
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CardId, ComponentId, PinnedPlace } from '../../types.ts'
-import type { Point, WorldRect } from '../../layout/world.ts'
+import type { Extent, Point, WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
@@ -165,6 +165,8 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   // Where a tab dragged along the strip would go, in pixels from the header's left edge; and which tab is dragged.
   const [tabInsert, setTabInsert] = useState<number | undefined>(undefined)
   const [draggedTab, setDraggedTab] = useState<ComponentId | undefined>(undefined)
+  // The size a resize gives the card, shown beside it while the drag lasts (演示页 .guide.size).
+  const [resizedSize, setResizedSize] = useState<Extent | undefined>(undefined)
   const merge = useObserved(stage.mergePreview)
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
@@ -439,16 +441,21 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       followPinnedDrag(event, (dx, dy) => ({ ...pinned, ...resizedRect(pinned, edge, { x: dx, y: dy }, screenMin) }))
       return
     }
-    const moved = (dx: number, dy: number): Partial<WorldRect> =>
-      resizedFields(resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min), edge)
+    // The sides it moves snap to the cards in sight; holding ⌘ resizes freely (spec 4-07). The size shows beside.
+    let place: WorldRect = rect
     followDrag(event, {
-      move: (dx, dy) => {
+      move: (dx, dy, next) => {
         markArranging(true)
-        preview(moved(dx, dy))
+        const resized = resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min)
+        place = stage.resizedPlace(cardId, resized, edge, min, !next.metaKey)
+        preview(resizedFields(place, edge))
+        setResizedSize({ w: place.w, h: place.h })
       },
-      end: (hasMoved, dx, dy) => {
+      end: (hasMoved) => {
         markArranging(false)
-        if (hasMoved) stage.placeCard(cardId, moved(dx, dy))
+        stage.endMove()
+        setResizedSize(undefined)
+        if (hasMoved) stage.placeCard(cardId, resizedFields(place, edge))
       },
     })
   }
@@ -607,6 +614,9 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     {shown === undefined && <NewComponentGrid cardId={cardId} context={context} />}
     {shown?.kind === 'component' && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}
     {shown?.kind === 'placeholder' && <PlaceholderContent key={shown.placeholder.id} placeholder={shown.placeholder} context={context} />}
+    {resizedSize !== undefined && <div className={css.sizeBadge} data-oa-size-badge=''>
+      {`${String(Math.round(resizedSize.w))} × ${String(Math.round(resizedSize.h))}`}
+    </div>}
     {!isMaximized && EDGES.map(edge => (
       <div key={edge} className={css.resize} data-edge={edge} onPointerDown={onResizePointerDown(edge)} />
     ))}
