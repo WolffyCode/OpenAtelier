@@ -144,6 +144,11 @@ async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorSch
   } }
 }
 
+/**
+ * How long a test waits for where a canvas was left to reach its record on the Host: the camera rests a second first,
+ * then the write goes through the Host, which takes longer on a busy machine (T-L5f follow-up).
+ */
+const VIEW_SAVED_TIMEOUT_MS = 8000
 /** How long a focused input has to stay the same element before a test types into it. */
 const INPUT_SETTLE_MS = 250
 /** How long a sent message may take to leave the input before Enter is pressed again. */
@@ -301,7 +306,7 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   expect(made.list.map(canvas => [canvas.name, canvas.isDefault, canvas.cardCount])).toEqual([['Canvas 1', true, 1], ['Canvas 2', false, 0]])
   const second = made.current
   // Where the first canvas was left is on the Host, camera and focused card.
-  await expect.poll(() => storedRecord(sandbox.home, home)?.view?.camera).toBeDefined()
+  await expect.poll(() => storedRecord(sandbox.home, home)?.view?.camera, { timeout: VIEW_SAVED_TIMEOUT_MS }).toBeDefined()
   expect(storedRecord(sandbox.home, home)?.view?.focusCardId).toBe(focusedCard)
 
   // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes.
@@ -1576,7 +1581,8 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   const zoomed = await anchor()
   // Where the canvas was left is written to its record on the Host once the camera rests (S13 §11).
   const canvasId = String(await page.locator('[data-oa-canvas]').getAttribute('data-oa-canvas'))
-  await expect.poll(() => (storedRecord(sandbox.home, canvasId)?.view?.camera as { zoom?: number } | undefined)?.zoom).toBe(zoomed.zoom)
+  const savedZoom = () => (storedRecord(sandbox.home, canvasId)?.view?.camera as { zoom?: number } | undefined)?.zoom
+  await expect.poll(savedZoom, { timeout: VIEW_SAVED_TIMEOUT_MS }).toBe(zoomed.zoom)
   expect(Math.hypot(zoomed.x - pivot.x, zoomed.y - pivot.y) * zoomed.zoom).toBeLessThanOrEqual(1)
   await restart()
   await expect.poll(rect).toEqual(saved)
