@@ -13,6 +13,16 @@ it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvip
   expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()
 })
 
+it('leaves out the Paseo bundled plugins and keeps the rest of the server', () => {
+  const bundled = '@getpaseo/server/dist/server/builtin-plugins'
+  for (const path of [bundled, bundled + '/claude-usage-source/package.json', 'host/node_modules/' + bundled + '/zai-usage-source/index.js']) {
+    expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBe('Paseo bundled plugins')
+  }
+  for (const path of ['@getpaseo/server/dist/server/server/plugins/builtin/index.js', 'other/dist/server/builtin-plugins/index.js']) {
+    expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()
+  }
+})
+
 it('omits development artifacts while preserving executable modules, assets and license files', async () => {
   const root = mkdtempSync(join(tmpdir(), 'desktop-file-policy-'))
   const source = join(root, 'source')

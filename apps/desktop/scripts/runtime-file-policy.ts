@@ -47,5 +47,7 @@ export function desktopRuntimeFileExclusion(
     if (file.endsWith('.pdb')) return 'node-pty debug symbols'
   }
   if (name === '@koromix/koffi-win32-x64' && entry === 'win32_x64/koffi.lib') return 'Koffi import library'
+  // Several bundled plugins read local credentials or reach vendor services; the private daemon starts without them.
+  if (name === '@getpaseo/server' && /^dist\/server\/builtin-plugins(?:\/|$)/u.test(entry)) return 'Paseo bundled plugins'
   return undefined
 }
