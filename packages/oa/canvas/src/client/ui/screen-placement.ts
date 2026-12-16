@@ -5,6 +5,9 @@
  */
 import type { Camera } from '../../layout/world.ts'
 
+/** Pinned cards stay above every card in the world, below a maximized card and its shade (CanvasStage). */
+export const PINNED_Z_BASE = 1_000_000_000
+
 /** A rectangle drawn in world coordinates at screen size: the world's own scale is undone with `scale`. */
 export interface ScreenPlacement {
   readonly left: number

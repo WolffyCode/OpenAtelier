@@ -676,7 +676,7 @@ it('opens one header menu from ⋮ and a right click, below the header, with the
   const fromMore = await readMenu()
   const headerBottom = header.y + header.height
   expect(fromRightClick.items).toEqual([
-    'default-workspace · This computer', 'Maximize', 'Add another tab',
+    'default-workspace · This computer', 'Maximize', 'Pin to screen', 'Add another tab',
     'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
     'Close this card',
   ])
@@ -764,6 +764,21 @@ it('restores a maximized card before a new card opens, and leaves a running one 
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   expect(await maximized.count()).toBe(0)
   expect(await first.isVisible()).toBe(true)
+})
+
+it('keeps a card pinned to the screen through a restart, and closes it while pinned', async () => {
+  const { page, restart } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  await card.getByRole('button', { name: 'Pin to screen' }).click()
+  await card.and(page.locator('[data-pinned]')).waitFor()
+  const pinned = await card.boundingBox()
+  await restart()
+  await page.locator('[data-pinned]').waitFor()
+  expect(await page.locator('[data-pinned]').boundingBox()).toEqual(pinned)
+  expect(await page.locator('[data-pinned]').getByRole('button', { name: 'Unpin' }).getAttribute('aria-pressed')).toBe('true')
+  await page.locator('[data-pinned]').getByRole('button', { name: 'Close this card' }).click()
+  await expect.poll(() => page.locator(cards).count()).toBe(0)
 })
 
 it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {

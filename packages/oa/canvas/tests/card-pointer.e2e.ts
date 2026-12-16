@@ -22,6 +22,7 @@ export interface FixtureCard {
   /** Component records of the card, shown or not. */
   readonly components: number
   readonly selected?: string
+  readonly pinned?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 }
 
 /** What the page publishes. */
@@ -183,10 +184,14 @@ describe('clicks land where the pointer is', () => {
     const { c } = await ids()
     const before = await cardOf(c)
     const first = await page.locator(`[data-oa-card="${c}"] [role="tab"]`).nth(0).boundingBox()
-    if (first === null) throw new Error('no tab')
-    await page.mouse.move(first.x + 20, first.y + first.height / 2)
+    const strip = await page.locator(`[data-oa-card="${c}"] [role="tablist"]`).boundingBox()
+    if (first === null || strip === null) throw new Error('no tab')
+    // The strip scrolls the selected tab into sight, so only the end of the first tab may show: press its visible start,
+    // clear of its close button.
+    const pressX = Math.max(first.x, strip.x) + 6
+    await page.mouse.move(pressX, first.y + first.height / 2)
     await page.mouse.down()
-    await page.mouse.move(first.x + 20, first.y + first.height / 2 + 120, { steps: 6 })
+    await page.mouse.move(pressX, first.y + first.height / 2 + 120, { steps: 6 })
     await page.mouse.up()
     await expect.poll(async () => (await cardOf(c))?.y).toBe((before?.y ?? 0) + 120)
     expect((await cardOf(c))?.selected).toBe(before?.selected)
@@ -354,6 +359,69 @@ describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () =>
     await page.mouse.move(600, 740, { steps: 6 })
     await page.mouse.up()
     expect(await pannedSince(before)).toEqual({ dx: 40, dy: 20 })
+  })
+})
+
+describe('a card pinned to the screen (owner 2026-12-16)', () => {
+  const boxOf = async (id: string) => {
+    const box = await page.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`no box for ${id}`)
+    return { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) }
+  }
+  const metaPan = async (dx: number, dy: number) => {
+    await page.mouse.move(700, 800)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(700 + dx, 800 + dy, { steps: 6 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+
+  it('stays put on the screen while the canvas pans and zooms, moves on the screen, and lands where it is seen', async () => {
+    const { a } = await ids()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
+    const pinnedBox = await boxOf(a)
+    await metaPan(-120, -60)
+    expect(await boxOf(a)).toEqual(pinnedBox)
+    await page.mouse.move(900, 600)
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 300)
+    await page.keyboard.up('Meta')
+    await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeLessThan(1)
+    expect(await boxOf(a)).toEqual(pinnedBox)
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 30, spot.y + 20, { steps: 6 })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(a))?.pinned?.x).toBe((pinnedBox.x) + 30)
+    const moved = await boxOf(a)
+    expect(moved).toEqual({ ...pinnedBox, x: pinnedBox.x + 30, y: pinnedBox.y + 20 })
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeUndefined()
+    // It lands where it is seen, or, as here where that covers card B, at the nearest free spot beside it.
+    const landed = await boxOf(a)
+    const { b } = await ids()
+    const other = await boxOf(b)
+    const overlapsAcross = landed.x < other.x + other.w && other.x < landed.x + landed.w
+    const overlaps = overlapsAcross && landed.y < other.y + other.h && other.y < landed.y + landed.h
+    expect(overlaps).toBe(false)
+    expect(Math.hypot(landed.x - moved.x, landed.y - moved.y)).toBeLessThanOrEqual(300)
+    expect(landed.x).toBeGreaterThanOrEqual(0)
+  })
+
+  it('maximizes a pinned card and restores it to its pinned place, without a pin button meanwhile', async () => {
+    const { a } = await ids()
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
+    const pinnedBox = await boxOf(a)
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
+    await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
+    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).count()).toBe(0)
+    await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
+    await expect.poll(() => boxOf(a)).toEqual(pinnedBox)
+    expect((await cardOf(a))?.pinned).toBeDefined()
   })
 })
 

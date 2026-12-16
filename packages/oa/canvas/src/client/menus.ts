@@ -56,7 +56,11 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       order: MAXIMIZE_ORDER,
       resolve: (target) => {
         const label = stage.isMaximized() ? t('card.restore') : t('card.maximize')
-        return [{ id: 'maximize', label, commandId: MAXIMIZE_COMMAND, run: () => { stage.toggleMaximize(target.cardId) } }]
+        const maximize = { id: 'maximize', label, commandId: MAXIMIZE_COMMAND, run: () => { stage.toggleMaximize(target.cardId) } }
+        // A maximized card shows no pin action; it comes back pinned when restored.
+        if (stage.isMaximized()) return [maximize]
+        const pinLabel = stage.isPinned(target.cardId) ? t('card.unpin') : t('card.pin')
+        return [maximize, { id: 'pin', label: pinLabel, run: () => { stage.togglePin(target.cardId) } }]
       },
     }),
     menus.register({

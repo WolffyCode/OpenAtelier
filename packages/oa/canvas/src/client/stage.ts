@@ -20,7 +20,8 @@ import {
   ACTUAL_SIZE, pannedCamera, rectsOverlap, viewportOf, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect,
 } from '../layout/world.ts'
 import { ValueSource } from './observable.ts'
-import type { CanvasId, CardId, ComponentId } from '../types.ts'
+import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
+import type { CanvasId, CardId, ComponentId, ScreenRect } from '../types.ts'
 import type { CanvasModel, DrawnCard, Viewport } from './canvas-model.ts'
 import type { TypeRegistry } from './registry.ts'
 
@@ -308,6 +309,45 @@ export class StageController {
   /** The move ended: take the guides away. */
   endMove(): void {
     this.guides.set([])
+  }
+
+  /**
+   * Pin a card to the screen where it is seen, or put a pinned card back in the world where it is seen (no smaller
+   * than its kinds allow). A pinned card is kept wholly inside the canvas area.
+   * @param cardId - the card.
+   */
+  togglePin(cardId: CardId): void {
+    const card = this.drawnCard(cardId)
+    if (card === undefined) return
+    const { camera, area } = this.viewport
+    const view = camera.getSnapshot()
+    const pinned = card.record.pinned
+    if (pinned === undefined) {
+      const seen = clampedIntoArea(screenRectOf(card.record, view), area.getSnapshot())
+      this.model.pinCard(cardId, seen).catch(reportFailure)
+      return
+    }
+    const min = this.minSizeOf(card)
+    const world = worldRectOf(clampedIntoArea(pinned, area.getSnapshot()), view)
+    this.model.unpinCard(cardId, { ...world, w: Math.max(world.w, min.w), h: Math.max(world.h, min.h) }).catch(reportFailure)
+  }
+
+  /**
+   * @param cardId - the card.
+   * @returns whether it is pinned to the screen.
+   */
+  isPinned(cardId: CardId): boolean {
+    const card = this.drawnCard(cardId)
+    return card !== undefined && isPinned(card.record)
+  }
+
+  /**
+   * Move or resize a pinned card on the screen.
+   * @param cardId - the card.
+   * @param pinned - its new place on the screen.
+   */
+  placePinned(cardId: CardId, pinned: ScreenRect): void {
+    this.model.pinCard(cardId, clampedIntoArea(pinned, this.viewport.area.getSnapshot())).catch(reportFailure)
   }
 
   /** Clear the focus: a click on the empty canvas. */

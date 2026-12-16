@@ -5,12 +5,12 @@
  * @module
  */
 import {
-  useEffect, useMemo, useRef,
+  useEffect, useLayoutEffect, useMemo, useRef,
   type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { CardId, ComponentId } from '../../types.ts'
+import type { CardId, ComponentId, ScreenRect } from '../../types.ts'
 import type { Attention } from '../../contract.ts'
 import type { WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
@@ -19,7 +19,8 @@ import { CANVAS_CARD_MENU_TARGET } from '../../contract.ts'
 import { ComponentContent, NewComponentGrid, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
-import { placementStyle, type ScreenPlacement } from './screen-placement.ts'
+import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
+import { clampedIntoArea } from '../screen-rect.ts'
 import { revealedScrollLeft } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 
@@ -49,6 +50,14 @@ function MaximizeIcon() {
     <path d="M10 2.5H12.5C13.0523 2.5 13.5 2.94772 13.5 3.5V6" stroke="currentColor" strokeLinecap="round" />
     <path d="M13.5 10V12.5C13.5 13.0523 13.0523 13.5 12.5 13.5H10" stroke="currentColor" strokeLinecap="round" />
     <path d="M6 13.5H3.5C2.94772 13.5 2.5 13.0523 2.5 12.5V10" stroke="currentColor" strokeLinecap="round" />
+  </svg>
+}
+
+// IntelliJ Platform expui general/pin, adapted to JSX and currentColor. See packages/oa/NOTICE.
+function PinIcon() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+    <path fillRule="evenodd" clipRule="evenodd" fill="currentColor" d="M6.48057 5.70711L6.26727 7.20016C6.19763 7.68767 5.90122 8.07205 5.53634 8.29289C4.78518 8.74751 4.39847 9.41436 4.19857 10H11.8015C11.6016 9.41434 11.2149 8.74746 10.4637 8.29284C10.0988 8.07201 9.80236 7.68762 9.73272 7.20009L9.51943 5.70711C9.39072 4.80611 10.0899 4 11 4V3L5 3V4C5.91014 4 6.60928 4.80611 6.48057 5.70711ZM5.27732 7.05873C5.25463 7.2176 5.15585 7.35428 5.01856 7.43737C3.84968 8.14481 3.35768 9.22759 3.15058 10.0138C3.0099 10.5478 3.44776 11 4.00005 11H12C12.5523 11 12.9902 10.5478 12.8495 10.0138C12.6424 9.22757 12.1504 8.14475 10.9814 7.43732C10.8442 7.35423 10.7454 7.21754 10.7227 7.05867L10.5094 5.56569C10.4667 5.26712 10.6984 5 11 5C11.5523 5 12 4.55228 12 4V3C12 2.44772 11.5523 2 11 2H5C4.44772 2 4 2.44772 4 3V4C4 4.55228 4.44772 5 5 5C5.3016 5 5.53327 5.26712 5.49062 5.56569L5.27732 7.05873Z" />
+    <path fill="currentColor" d="M7.5 11H8.5V14.5C8.5 14.7761 8.27614 15 8 15C7.72386 15 7.5 14.7761 7.5 14.5V11Z" />
   </svg>
 }
 
@@ -102,7 +111,13 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   const addKind = tabs.length > 1 ? stage.creatableKind(cardId) : undefined
   const isMaximized = maximized !== undefined
+  const pinned = isMaximized ? undefined : record.pinned
   const placedStyle = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z }
+  // While a pinned card is dragged on the screen, where it is drawn before the write lands.
+  // A pinned card's place is written outside React (below); React leaves those properties alone.
+  const cardStyle = maximized === undefined ? (pinned === undefined ? placedStyle : undefined) : placementStyle(maximized)
+  const pinnedDrag = useRef<ScreenRect | undefined>(undefined)
+  const drawPinned = useRef<() => void>(() => {})
   const shownRecord = shown?.kind === 'component' ? shown.record : undefined
   const shownType = shownRecord === undefined ? undefined : stage.registry.effective(shownRecord.kind)
   // A new state or a new type asks again, as the card content does for availability.
@@ -112,6 +127,36 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     return shownType?.attention(place, shownRecord.state) ?? NO_ATTENTION
   }, [shownType, shownRecord])
   const attention = useObserved(attentionSource)
+
+  // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
+  // world itself does (CanvasStage), drawn at screen size and kept inside the canvas area.
+  useLayoutEffect(() => {
+    const element = frame.current
+    if (pinned === undefined || element === null) return undefined
+    const { camera, area } = stage.viewport
+    const draw = (): void => {
+      const screen = clampedIntoArea(pinnedDrag.current ?? pinned, area.getSnapshot())
+      const placement = screenPlacement(camera.getSnapshot(), screen, PINNED_Z_BASE + record.z)
+      element.style.left = `${String(placement.left)}px`
+      element.style.top = `${String(placement.top)}px`
+      element.style.width = `${String(placement.width)}px`
+      element.style.height = `${String(placement.height)}px`
+      element.style.transform = `scale(${String(placement.scale)})`
+      element.style.transformOrigin = '0 0'
+      element.style.zIndex = String(placement.z)
+    }
+    drawPinned.current = draw
+    draw()
+    const releaseCamera = camera.subscribe(draw)
+    const releaseArea = area.subscribe(draw)
+    return () => {
+      releaseCamera()
+      releaseArea()
+      drawPinned.current = () => {}
+      element.style.transform = ''
+      element.style.transformOrigin = ''
+    }
+  }, [stage, pinned, record.z])
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
 
   useEffect(() => {
@@ -149,6 +194,10 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     if (event.button !== 0 || isOnControl || isMaximized) return
     // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
     suppressClick.current = false
+    if (pinned !== undefined) {
+      followPinnedDrag(event, (dx, dy) => ({ ...pinned, x: pinned.x + dx, y: pinned.y + dy }))
+      return
+    }
     let place: WorldRect = rect
     followDrag(event, {
       // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06).
@@ -165,10 +214,31 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       },
     })
   }
+  // A pinned card moves and resizes on the screen and does not snap: it lines up with nothing in the world.
+  const followPinnedDrag = (event: ReactPointerEvent<HTMLElement>, moved: (dx: number, dy: number) => ScreenRect): void => {
+    followDrag(event, {
+      move: (dx, dy) => {
+        markArranging(true)
+        pinnedDrag.current = moved(dx, dy)
+        drawPinned.current()
+      },
+      end: (hasMoved, dx, dy) => {
+        markArranging(false)
+        pinnedDrag.current = undefined
+        suppressClick.current = hasMoved
+        if (hasMoved) stage.placePinned(cardId, moved(dx, dy))
+        else drawPinned.current()
+      },
+    })
+  }
   const onResizePointerDown = (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLElement>): void => {
     if (event.button !== 0) return
     event.stopPropagation()
     const min = stage.minSizeOf(card)
+    if (pinned !== undefined) {
+      followPinnedDrag(event, (dx, dy) => resizedRect(pinned, edge, { x: dx, y: dy }, min))
+      return
+    }
     const moved = (dx: number, dy: number): Partial<WorldRect> =>
       resizedFields(resizedRect(rect, edge, { x: dx / zoom(), y: dy / zoom() }, min), edge)
     followDrag(event, {
@@ -223,7 +293,8 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     data-focused={isFocused ? '' : undefined}
     data-maximized={isMaximized ? '' : undefined}
     onKeyDown={onKeyDown}
-    style={maximized === undefined ? placedStyle : placementStyle(maximized)}
+    data-pinned={pinned === undefined ? undefined : ''}
+    style={cardStyle}
   >
     <div
       ref={head}
@@ -281,6 +352,19 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
         </svg>
       </button>}
       <span className={css.grow} />
+      {!isMaximized && <button
+        type='button'
+        className={css.headButton}
+        data-control=''
+        data-hover-only={pinned === undefined ? '' : undefined}
+        aria-pressed={pinned !== undefined}
+        aria-label={pinned === undefined ? t('card.pin') : t('card.unpin')}
+        title={pinned === undefined ? t('card.pin') : t('card.unpin')}
+        onClick={(event) => {
+          event.stopPropagation()
+          stage.togglePin(cardId)
+        }}
+      ><PinIcon /></button>}
       <button
         type='button'
         className={css.headButton}

@@ -22,7 +22,7 @@ import type {
   CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
-import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../types.ts'
+import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, ScreenRect } from '../types.ts'
 import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, viewportOf, type AreaSize, type Camera, type Extent, type WorldRect } from '../layout/world.ts'
@@ -331,6 +331,34 @@ export class CanvasModel implements CanvasService {
     const card = this.cardRecord(cardId)
     if (card === undefined) return NOTHING_WRITTEN
     return this.write([{ type: 'card', value: { ...card, ...moved } }])
+  }
+
+  /**
+   * Pin a card to the screen, or move a pinned card on it.
+   * @param cardId - the card.
+   * @param pinned - where it stays on the screen.
+   * @returns the write.
+   */
+  pinCard(cardId: CardId, pinned: ScreenRect): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined) return NOTHING_WRITTEN
+    return this.write([{ type: 'card', value: { ...card, pinned } }])
+  }
+
+  /**
+   * Put a pinned card back in the world where it is seen; when it would cover another card it goes to the nearest
+   * free spot, as a card opened at a point does (placeNear), so it stays where the user looks.
+   * @param cardId - the card.
+   * @param seen - its world rectangle under the current camera.
+   * @returns the write.
+   */
+  unpinCard(cardId: CardId, seen: WorldRect): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined) return NOTHING_WRITTEN
+    const others = this.worldCards().filter(other => other.id !== cardId && other.status === 'open').map(rectOf)
+    const spot = placeNear({ w: seen.w, h: seen.h }, seen, others)
+    const { pinned: _pinned, ...rest } = card
+    return this.write([{ type: 'card', value: { ...rest, ...spot } }])
   }
 
   /**

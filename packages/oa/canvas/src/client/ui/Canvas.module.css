@@ -193,6 +193,16 @@
   }
 }
 
+/* A card pinned to the screen: a blue outline, and its pin lit on a blue ground (owner 2026-12-16). */
+.card[data-pinned] {
+  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), var(--oa-card-shadow-focus);
+}
+
+.headButton[aria-pressed='true'] {
+  background: var(--dsw-alias-appearance-selected-fill);
+  color: var(--dsw-alias-brand-primary);
+}
+
 /* Snap guides while a card is moved (演示页 30-卡片.css .guides): 1 px pink lines, the 12-pixel gap with its number. */
 .guides {
   position: absolute;

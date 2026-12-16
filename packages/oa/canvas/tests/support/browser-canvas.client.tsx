@@ -63,7 +63,7 @@ async function start(): Promise<void> {
     ids: { a: a.cardId, b: b.cardId, c: c.cardId, p: pending.record.id },
     focusedCard: () => model.focused.getSnapshot()?.cardId,
     cards: () => [...records.getSnapshot().cards.values()].map(card => ({
-      id: card.id, x: card.x, y: card.y, w: card.w, h: card.h, status: card.status, selected: card.selected,
+      id: card.id, x: card.x, y: card.y, w: card.w, h: card.h, status: card.status, selected: card.selected, pinned: card.pinned,
       tabs: model.drawn.getSnapshot().find(drawn => drawn.record.id === card.id)?.tabs.length ?? 0,
       components: [...records.getSnapshot().components.values()].filter(component => component.cardId === card.id).length,
     })),
