@@ -116,6 +116,19 @@ describe('open a scene', () => {
     expect(model.cards.getSnapshot().find(card => card.id === first.cardId)?.componentIds).toHaveLength(2)
   })
 
+  it('leaves a card pinned to the screen out of placement: a new card goes where it would without it', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const first = await model.open(openRequest('s1'), { userInitiated: false })
+    if (first.status !== 'opened') throw new Error('not opened')
+    const placed = cardOf(harness, first.cardId)
+    harness.externalWrite([{ type: 'card-patch', id: first.cardId, fields: { pinned: { x: 500, y: 300, w: 300, h: 200 } } }])
+    await settle()
+    const next = await model.open(openRequest('s2'), { userInitiated: false })
+    if (next.status !== 'opened') throw new Error('not opened')
+    expect(cardOf(harness, next.cardId)).toMatchObject({ x: placed?.x, y: placed?.y })
+  })
+
   it('leaves focus and camera alone for a background open', async () => {
     const harness = noteHarness()
     harness.camera.set({ x: 5000, y: 5000, zoom: 1 })

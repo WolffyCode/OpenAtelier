@@ -40,6 +40,7 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   selected: componentId.exactOptional(),
   status: z.enum(['pending', 'open', 'closed']),
   closedAt: z.number().exactOptional(),
+  pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent }).strict().exactOptional(),
 }).strict()
 
 /** Validates a stored component; `release` is required, so a record without it is invalid and set aside. */
@@ -65,7 +66,19 @@ export function newComponentRecord(fields: Omit<ComponentRecord, 'release' | 'al
 }
 
 /** The card fields a patch can carry, in a fixed order. */
-const PATCHABLE_CARD_FIELDS = ['x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt'] as const satisfies readonly (keyof CardPatchFields)[]
+const PATCHABLE_CARD_FIELDS = [
+  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned',
+] as const satisfies readonly (keyof CardPatchFields)[]
+
+/**
+ * Whether a card is pinned to the screen. A pinned card is not a card in the world: what is computed over world
+ * rectangles (fitting all cards, where a new card goes, snapping, the minimap, stacks, off-screen hints) leaves it out.
+ * @param card - the card.
+ * @returns true while it is pinned.
+ */
+export function isPinned(card: CardRecord): boolean {
+  return card.pinned !== undefined
+}
 
 /**
  * The fields this window changed on a card: what differs between the card it saw and the card it wants.

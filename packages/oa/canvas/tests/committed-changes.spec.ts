@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { cardPatchOf, committedChanges, newComponentRecord, type StoredRecords } from '../src/records.ts'
+import { cardPatchOf, committedChanges, isPinned, newComponentRecord, type StoredRecords } from '../src/records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../src/types.ts'
 
 const id = brandString<CardId>('card')
@@ -25,6 +25,33 @@ function stored(cards: readonly CardRecord[], components: readonly ComponentReco
 function settle(changes: readonly CanvasChange[], records: StoredRecords) {
   return committedChanges(changes, records, NOW)
 }
+
+describe('pinning a card to the screen', () => {
+  const pinned = { x: 40, y: 60, w: 300, h: 200 }
+
+  it('stores the screen rectangle and takes it away again with null, the way every optional field goes', () => {
+    const [pin] = settle([{ type: 'card-patch', id, fields: { pinned } }], stored([card]))
+    expect(pin).toEqual({ type: 'card', value: { ...card, pinned } })
+    const pinnedCard = { ...card, pinned }
+    expect(isPinned(pinnedCard)).toBe(true)
+    const [unpin] = settle([{ type: 'card-patch', id, fields: { x: 7, y: 8, w: 300, h: 200, pinned: null } }], stored([pinnedCard]))
+    expect(unpin).toEqual({ type: 'card', value: { ...card, x: 7, y: 8, w: 300, h: 200 } })
+    expect(unpin?.type === 'card' && Object.hasOwn(unpin.value, 'pinned')).toBe(false)
+    expect(isPinned(card)).toBe(false)
+  })
+
+  it('keeps one window unpinning and another moving apart, and a late move never pins the card again', () => {
+    const pinnedCard = { ...card, pinned }
+    const seenByMover = cardPatchOf(card, { ...card, z: 4 })
+    expect(seenByMover).toEqual({ z: 4 })
+    const [unpinned] = settle([{ type: 'card-patch', id, fields: { pinned: null } }], stored([pinnedCard]))
+    if (unpinned?.type !== 'card') throw new Error('expected a card')
+    const [late] = settle([{ type: 'card-patch', id, fields: seenByMover }], stored([unpinned.value]))
+    expect(late).toEqual({ type: 'card', value: { ...card, z: 4 } })
+    expect(cardPatchOf(card, pinnedCard)).toEqual({ pinned })
+    expect(cardPatchOf(pinnedCard, card)).toEqual({ pinned: null })
+  })
+})
 
 describe('settling one write', () => {
   it('stores a new card and applies a patch to it later in the same write', () => {

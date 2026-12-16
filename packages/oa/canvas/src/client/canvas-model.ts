@@ -21,7 +21,7 @@ import type {
   CanvasComponentType, CanvasService, CardOpenResult, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   CreateCardOptions, FocusRequest, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
 } from '../contract.ts'
-import { newComponentRecord } from '../records.ts'
+import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../types.ts'
 import { cameraRevealing } from '../layout/camera.ts'
 import { isClearSpot, placeBeside, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
@@ -793,6 +793,11 @@ export class CanvasModel implements CanvasService {
     return [...this.view.cards.values()].filter(card => card.canvasId === this.options.canvasId)
   }
 
+  /** The cards in the world, without the ones pinned to the screen. */
+  private worldCards(): CardRecord[] {
+    return this.canvasCards().filter(card => !isPinned(card))
+  }
+
   private hasPlaceholders(cardId: CardId): boolean {
     return [...this.placeholders.values()].some(placeholder => placeholder.cardId === cardId)
   }
@@ -842,8 +847,9 @@ export class CanvasModel implements CanvasService {
 
   /** A card record placed by step 6: at a point, beside a card, or in a free spot in view. */
   private newCardRecord(size: Extent, placement: Placement, status: CardRecord['status'], id?: CardId): CardRecord {
-    const others = this.canvasCards().filter(card => card.status !== 'closed').map(rectOf)
-    const near = placement.nearCard === undefined ? undefined : this.openCard(placement.nearCard)
+    const others = this.worldCards().filter(card => card.status !== 'closed').map(rectOf)
+    const nearCard = placement.nearCard === undefined ? undefined : this.openCard(placement.nearCard)
+    const near = nearCard === undefined || isPinned(nearCard) ? undefined : nearCard
     const rect = this.placeRect(size, placement, near, others)
     return {
       id: id ?? this.newComponentCardId(),
@@ -868,7 +874,7 @@ export class CanvasModel implements CanvasService {
   /** A closed card opened again: back at its spot, or further right when that is taken. */
   private reopened(card: CardRecord): CardRecord {
     if (card.status !== 'closed') return card
-    const others = this.canvasCards().filter(other => other.id !== card.id && other.status === 'open').map(rectOf)
+    const others = this.worldCards().filter(other => other.id !== card.id && other.status === 'open').map(rectOf)
     const spot = isClearSpot(rectOf(card), others) ? rectOf(card) : slideRightToClear(rectOf(card), others)
     const { closedAt: _closedAt, ...rest } = card
     return { ...rest, ...spot, status: 'open', z: this.topZ() + 1 }

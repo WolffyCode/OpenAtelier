@@ -15,6 +15,7 @@ import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
 import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, type WheelDelta } from '../layout/camera.ts'
 import { snapMove, type SnapGuide } from '../layout/snap.ts'
+import { isPinned } from '../records.ts'
 import {
   ACTUAL_SIZE, pannedCamera, rectsOverlap, viewportOf, worldPointAt, type AreaSize, type Extent, type Point, type WorldRect,
 } from '../layout/world.ts'
@@ -204,7 +205,8 @@ export class StageController {
   /** Frame every open card; with none, nothing moves. */
   fitAll(): void {
     const { camera, area } = this.viewport
-    const fitted = cameraFitting(this.model.drawn.getSnapshot().map(card => card.record), area.getSnapshot())
+    const worldCards = this.model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card))
+    const fitted = cameraFitting(worldCards, area.getSnapshot())
     if (fitted !== undefined) camera.set(fitted)
   }
 
@@ -295,7 +297,7 @@ export class StageController {
     const view = camera.getSnapshot()
     const inSight = viewportOf(view, area.getSnapshot())
     const others = this.model.drawn.getSnapshot()
-      .filter(card => card.record.id !== cardId && card.record.status === 'open')
+      .filter(card => card.record.id !== cardId && card.record.status === 'open' && !isPinned(card.record))
       .map(card => ({ x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }))
       .filter(rect => rectsOverlap(rect, inSight))
     const snapped = snapMove(moved, others, view.zoom)

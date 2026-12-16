@@ -24,6 +24,14 @@ export interface CanvasRecord {
   readonly deletingSince?: number
 }
 
+/** A rectangle on the screen: CSS pixels from the top-left corner of the canvas area. */
+export interface ScreenRect {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
 /** A stored card: world rectangle, stacking order, selected tab and lifecycle. */
 export interface CardRecord {
   readonly id: CardId
@@ -36,6 +44,8 @@ export interface CardRecord {
   readonly selected?: ComponentId
   readonly status: 'pending' | 'open' | 'closed'
   readonly closedAt?: number
+  /** Pinned to the screen: drawn here whatever the camera does; the world rectangle is not used meanwhile. */
+  readonly pinned?: ScreenRect
 }
 
 /** A stored component, one tab of a card. Only the layout fields are checked here; the kind's own schema checks `state`. */
@@ -75,6 +85,7 @@ export interface CardPatchFields {
   readonly selected?: ComponentId | null
   readonly status?: CardRecord['status']
   readonly closedAt?: number | null
+  readonly pinned?: ScreenRect | null
 }
 
 /**
