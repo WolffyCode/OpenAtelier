@@ -16,7 +16,7 @@ import { CanvasRecords } from '../src/client/records.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
 import { HOME_CAMERA, type AreaSize, type Camera } from '../src/layout/world.ts'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId } from '../src/types.ts'
-import { LOCAL_HOST } from './support/memory-canvas.client.ts'
+import { INSTANT_MOTION, LOCAL_HOST } from './support/memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const contexts: Context[] = []
@@ -134,6 +134,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     area: new ValueSource<AreaSize>({ width: 1000, height: 800 }),
     isLocked: () => false,
     worldCards: () => [],
+    motion: INSTANT_MOTION,
   })
   const model = new CanvasModel({
     records,

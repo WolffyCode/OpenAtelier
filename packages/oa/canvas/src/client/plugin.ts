@@ -19,7 +19,7 @@ import {
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
 import { isPinned } from '../records.ts'
-import { CameraController } from './camera-controller.ts'
+import { CameraController, type CameraMotion } from './camera-controller.ts'
 import { CameraStore } from './camera-store.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
@@ -57,6 +57,8 @@ export interface CanvasEnvironment {
   readonly storage: DeviceStorage
   readonly newId: () => string
   readonly now: () => number
+  /** The camera's clock: animation frames, the time and the reduced-motion preference. */
+  readonly motion: CameraMotion
 }
 
 /** `ctx.canvas` exposes the service contract only, not the model's view-facing members. */
@@ -155,6 +157,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     area,
     isLocked: () => model.maximized.getSnapshot() !== undefined,
     worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
+    motion: environment.motion,
   })
   const model: CanvasModel = new CanvasModel({
     records,

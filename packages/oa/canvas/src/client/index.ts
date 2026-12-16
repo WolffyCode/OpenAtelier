@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import remote from '@openatelier/canvas/remote'
 import type {} from '../contract.ts'
+import { windowCameraMotion } from './camera-controller.ts'
 import { installCanvas } from './plugin.ts'
 
 /** Browser services the canvas uses. */
@@ -25,6 +26,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     storage: window.localStorage,
     newId: () => randomUUID(),
     now: () => Date.now(),
+    motion: windowCameraMotion(window),
   }))
   try {
     await owner

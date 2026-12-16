@@ -232,12 +232,11 @@ export class StageController {
   }
 
   /**
-   * Bring a card into view the way every opening does (spec 2-06 ⇧⌘2): no move when it shows whole, else the least
-   * move, and back to 100% first when zoomed below readable; a maximized other card is restored first.
+   * Aim at a card (spec 2-06 ⇧⌘2, S3): the camera flies it to the middle, back to 100% first when zoomed below
+   * readable; a maximized other card is restored first.
    * @param cardId - the card.
    */
   revealCard(cardId: CardId): void {
-    this.camera.glideNext()
     // The card is already the focused one; moving the camera must not take the keyboard from where it is.
     this.model.reveal(cardId, { userInitiated: true, focus: false }).catch(reportFailure)
   }

@@ -409,6 +409,70 @@ it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with 
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
 })
 
+/** Pan the focused card about two and a half windows off to the left with ⌘ + drag. */
+async function sendCardFarAway(page: Page) {
+  await page.keyboard.down('Meta')
+  await page.mouse.move(1600, 600)
+  await page.mouse.down()
+  await page.mouse.move(-1000, 600, { steps: 10 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+}
+
+/** The world's zoom on every frame for a while, read from its transform. */
+function sampleWorldZoom(page: Page, ms: number) {
+  return page.evaluate(async (duration) => {
+    const world = document.querySelector<HTMLElement>('[data-oa-world]')
+    const zooms: number[] = []
+    const end = performance.now() + duration
+    while (performance.now() < end) {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      zooms.push(Number(/scale\(([^)]+)\)/u.exec(world?.style.transform ?? '')?.[1]))
+    }
+    return zooms
+  }, ms)
+}
+
+/** How far the card's middle is from the canvas's middle, in screen pixels. */
+async function offMiddle(page: Page, card: Locator) {
+  const box = await card.boundingBox()
+  const area = await page.locator('[data-oa-canvas]').boundingBox()
+  if (box === null || area === null) throw new Error('No card or canvas')
+  return Math.hypot(box.x + box.width / 2 - (area.x + area.width / 2), box.y + box.height / 2 - (area.y + area.height / 2))
+}
+
+it('flies ⇧⌘2 to a far card by zooming out to no less than 50% and lands it in the middle (C9)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  await sendCardFarAway(page)
+  const [zooms] = await Promise.all([sampleWorldZoom(page, 1200), page.keyboard.press('Meta+Shift+Digit2')])
+  expect(Math.min(...zooms)).toBeLessThan(0.95)
+  expect(Math.min(...zooms)).toBeGreaterThanOrEqual(0.5)
+  expect(zooms.at(-1)).toBe(1)
+  expect(await offMiddle(page, card)).toBeLessThan(2)
+})
+
+it('stops a flight where it is on a wheel, and jumps with reduced motion (C9)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  await sendCardFarAway(page)
+  await page.keyboard.press('Meta+Shift+Digit2')
+  await page.waitForTimeout(150)
+  await page.mouse.move(800, 500)
+  await page.mouse.wheel(0, 1)
+  const stopped = await cameraOf(page)
+  await page.waitForTimeout(1000)
+  expect(await cameraOf(page)).toEqual(stopped)
+  expect(await offMiddle(page, card)).toBeGreaterThan(100)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await sendCardFarAway(page)
+  await page.keyboard.press('Meta+Shift+Digit2')
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+  expect(await offMiddle(page, card)).toBeLessThan(2)
+})
+
 it('draws a ⌘ + drag pan at once while a key zoom is still gliding, without sliding after it', async () => {
   const { page } = await openCanvas()
   await newChat(page)

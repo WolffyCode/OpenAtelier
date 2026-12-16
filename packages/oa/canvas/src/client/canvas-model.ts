@@ -844,7 +844,7 @@ export class CanvasModel implements CanvasService {
       this.focused.set({ cardId: card.id, componentId: placeholder.id })
       // A starting view takes the keyboard while its tab is made, so what the user types right away is kept (K12).
       if (placeholder.hasStartingView) this.requestKeyboard(placeholder.id)
-      this.bringIntoView(card)
+      this.bringIntoView(card, false)
     }
     return { result: { status: 'held', placeholder }, written }
   }
@@ -1030,7 +1030,7 @@ export class CanvasModel implements CanvasService {
     if (userInitiated || wasFocused) this.focused.set(committed)
     if (userInitiated) {
       this.requestKeyboard(component.id)
-      this.bringIntoView(opened)
+      this.bringIntoView(opened, false)
     }
     return { result, written }
   }
@@ -1043,7 +1043,7 @@ export class CanvasModel implements CanvasService {
     const written = this.write([{ type: 'card', value: card }])
     if (userInitiated) {
       this.focused.set(undefined)
-      this.bringIntoView(card)
+      this.bringIntoView(card, false)
     }
     return { result: { status: 'empty-card', cardId: card.id }, written }
   }
@@ -1061,7 +1061,7 @@ export class CanvasModel implements CanvasService {
     this.decidePlacement({ kind: card.status === 'closed' ? 'reopen' : 'reveal', cardId: card.id, userInitiated: options.userInitiated })
     const reopened = this.reopened(card)
     const written = reopened === card ? NOTHING_WRITTEN : this.write([{ type: 'card', value: reopened }])
-    if (options.userInitiated) this.bringIntoView(reopened)
+    if (options.userInitiated) this.bringIntoView(reopened, true)
     return { result: { status: 'empty-card', cardId: card.id }, written }
   }
 
@@ -1077,7 +1077,7 @@ export class CanvasModel implements CanvasService {
     const written = isUnchanged ? NOTHING_WRITTEN : this.write([{ type: 'card', value: selected }])
     if (userInitiated) {
       this.focused.set({ cardId: card.id, componentId: component.id })
-      this.bringIntoView(selected)
+      this.bringIntoView(selected, true)
     }
     if (focus) this.requestKeyboard(component.id)
     return { result: { status: 'revealed', cardId: card.id, componentId: component.id }, written }
@@ -1483,12 +1483,18 @@ export class CanvasModel implements CanvasService {
     source.set({ seq: current.seq + 1, taken: current.taken })
   }
 
-  private bringIntoView(card: CardRecord): void {
+  /**
+   * Bring a card the user asked for into sight.
+   * @param card - the card.
+   * @param center - aimed at (a reveal, an open of what already exists): it goes to the middle (S3); just opened: the
+   *   least move shows it.
+   */
+  private bringIntoView(card: CardRecord, center: boolean): void {
     // Going to another card while one is maximized restores it first (spec 4-11, as VS Code's maximized editor group).
     const maximized = this.maximized.getSnapshot()
     if (maximized === card.id) return
     if (maximized !== undefined) this.restore()
-    this.options.camera.reveal(rectOf(card), { userInitiated: true })
+    this.options.camera.reveal({ cardId: card.id, rect: rectOf(card), isPinned: isPinned(card) }, { userInitiated: true, center })
   }
 
   private bumpLocal(): void {

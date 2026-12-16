@@ -7,6 +7,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import * as shell from '@openatelier/shell/client'
 import type { CanvasService } from '../src/contract.ts'
 import { installCanvas } from '../src/client/plugin.ts'
+import { INSTANT_MOTION } from './support/memory-canvas.client.ts'
 import { prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
@@ -23,7 +24,9 @@ it('draws the canvas in the shell stage and its name in the island, and opens a 
   let release: (() => Promise<void>) | undefined
   let next = 0
   await act(async () => {
-    release = await installCanvas(runtime.ctx, store, { window, storage, newId: () => `smoke-${String(++next)}`, now: () => 1 })
+    release = await installCanvas(runtime.ctx, store, {
+      window, storage, newId: () => `smoke-${String(++next)}`, now: () => 1, motion: INSTANT_MOTION,
+    })
   })
   const canvas = runtime.ctx.get('canvas') as CanvasService
   act(() => {

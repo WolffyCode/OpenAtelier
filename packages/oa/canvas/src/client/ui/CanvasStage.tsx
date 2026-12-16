@@ -15,6 +15,7 @@ import type { StageController } from '../stage.ts'
 import type { GestureHints } from '../gesture-hints.ts'
 import type { CardSlots } from './CardContent.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { REDUCED_MOTION_FADE_MS } from '../../layout/camera-flight.ts'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
@@ -42,9 +43,8 @@ type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected
 const PERCENT = 100
 /** A plain press on the empty canvas that moves this far is a drag, and earns the drag hint (演示页 startBlankPress). */
 const BLANK_DRAG_HINT_PX = 8
-/** How long a key, menu or reveal camera move glides (令牌.css --dur-slow), and its curve (--ease). */
-const CAMERA_GLIDE_MS = 220
-const CAMERA_GLIDE = `transform ${String(CAMERA_GLIDE_MS)}ms cubic-bezier(0.2, 0, 0, 1)`
+/** With reduced motion the canvas fades in from this after a jump (镜头过渡 演示页 startFlight). */
+const REDUCED_MOTION_FROM_OPACITY = 0.4
 
 function worldTransformOf(camera: Camera): string {
   return `translate(${String(-camera.x * camera.zoom)}px, ${String(-camera.y * camera.zoom)}px) scale(${String(camera.zoom)})`
@@ -106,24 +106,17 @@ export function CanvasStage({
     /* v8 ignore next -- the effect runs after both elements mounted */
     if (element === null || layer === null) return undefined
     const { camera, area } = stage.camera
-    // A move that did not ask to glide (a pan, a ⌘ + wheel zoom) is drawn at once, even during an earlier glide.
-    let glidesSeen = stage.camera.glides.getSnapshot()
+    // Every camera move is drawn as it comes: flights set the camera frame by frame (S3), the hand's moves at once.
     const place = (): void => {
-      const glides = stage.camera.glides.getSnapshot()
-      if (glides === glidesSeen) layer.style.transition = ''
-      glidesSeen = glides
       const current = camera.getSnapshot()
       layer.style.transform = worldTransformOf(current)
       placeDotGrid(element, current)
     }
     place()
     const releaseCamera = camera.subscribe(place)
-    // A key, menu or reveal move glides to the new camera instead of jumping (令牌.css --dur-slow, --ease).
-    let glideTimer: ReturnType<typeof setTimeout> | undefined
-    const releaseGlides = stage.camera.glides.subscribe(() => {
-      layer.style.transition = CAMERA_GLIDE
-      clearTimeout(glideTimer)
-      glideTimer = setTimeout(() => { layer.style.transition = '' }, CAMERA_GLIDE_MS)
+    // With reduced motion a move jumps, and the canvas fades in instead (S3 2.10).
+    const releaseJumps = stage.camera.jumps.subscribe(() => {
+      layer.animate([{ opacity: REDUCED_MOTION_FROM_OPACITY }, { opacity: 1 }], { duration: REDUCED_MOTION_FADE_MS })
     })
     const observer = new ResizeObserver(() => { area.set({ width: element.clientWidth, height: element.clientHeight }) })
     observer.observe(element)
@@ -132,6 +125,8 @@ export function CanvasStage({
     // which preventing the default does not stop, so the canvas takes the event in the capture phase before any card
     // content sees it. A plain wheel goes on to the content. Not passive, to keep it from zooming the page.
     const onWheel = (event: WheelEvent): void => {
+      // Any wheel stops a flight where it is (S3 2.9).
+      stage.camera.cancelFlight()
       const isZoom = event.metaKey || event.ctrlKey
       if (!isZoom) {
         // A plain wheel on the empty canvas does nothing (spec 1-03); the browser must not scroll the page either.
@@ -162,15 +157,19 @@ export function CanvasStage({
     const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Meta') holdMeta(true) }
     const onKeyUp = (event: KeyboardEvent): void => { if (event.key === 'Meta') holdMeta(false) }
     const onBlur = (): void => { holdMeta(false) }
+    // Any key stops a flight where it is (S3 2.9). In the capture phase, so a key that starts the next flight (⇧⌘2
+    // again) stops this one before its command runs.
+    const stopFlight = (): void => { stage.camera.cancelFlight() }
+    view?.addEventListener('keydown', stopFlight, { capture: true })
     view?.addEventListener('keydown', onKeyDown)
     view?.addEventListener('keyup', onKeyUp)
     view?.addEventListener('blur', onBlur)
     return () => {
       releaseCamera()
-      releaseGlides()
-      clearTimeout(glideTimer)
+      releaseJumps()
       observer.disconnect()
       element.removeEventListener('wheel', onWheel, { capture: true })
+      view?.removeEventListener('keydown', stopFlight, { capture: true })
       view?.removeEventListener('keydown', onKeyDown)
       view?.removeEventListener('keyup', onKeyUp)
       view?.removeEventListener('blur', onBlur)

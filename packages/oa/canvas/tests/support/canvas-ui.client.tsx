@@ -15,6 +15,7 @@ import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT, type ToastHandle, type ToastReque
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
+import { INSTANT_MOTION } from './memory-canvas.client.ts'
 import { committedChanges } from '../../src/records.ts'
 import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
@@ -283,7 +284,9 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   let next = 0
   let release: (() => Promise<void>) | undefined
   await act(async () => {
-    release = await installCanvas(ctx, store, { window, storage, newId: () => `ui-${String(++next)}`, now: () => UI_NOW })
+    release = await installCanvas(ctx, store, {
+      window, storage, newId: () => `ui-${String(++next)}`, now: () => UI_NOW, motion: INSTANT_MOTION,
+    })
   })
   const canvas = ctx.get('canvas') as CanvasService
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})

@@ -1,17 +1,53 @@
 /**
- * The camera of one window (0310 §6.2, spec「交互规则 · 手势」「缩放三档」): where it looks, the canvas area, and every
- * move of it — panning, ⌘ + wheel and pinch zooming, key and menu zoom steps, 100%, framing all cards and bringing a
- * card into view. Moves that glide count in {@link CameraController.glides}; the stage draws them.
+ * The camera of one window (0310 §6.2, spec「交互规则 · 手势」「缩放三档」, 镜头过渡规格 S3): where it looks, the canvas
+ * area, and every move of it — panning, ⌘ + wheel and pinch zooming, key and menu zoom steps, 100%, framing all cards
+ * and bringing a card to the user. Every move that is not the hand's own flies frame by frame along the paths of
+ * `camera-flight.ts`; {@link CameraController.flight} tells the card layer what the flight shows.
  * @module
  */
 import {
   cameraFitting, cameraRevealing, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type WheelZoom,
   type ZoomTier,
 } from '../layout/camera.ts'
+import { cameraCentering, isWithinSnap, planFlight, type CameraFlight } from '../layout/camera-flight.ts'
 import {
   ACTUAL_SIZE, pannedCamera, viewportOf, worldPointAt, type AreaSize, type Camera, type Point, type WorldRect,
 } from '../layout/world.ts'
+import type { CardId } from '../types.ts'
 import { ValueSource } from './observable.ts'
+
+/** The zoom chip shows whole percents. */
+const SHOWN_ZOOM_PER_UNIT = 100
+
+/** The window's clock for flights: animation frames, the time, and whether the user asked for reduced motion. */
+export interface CameraMotion {
+  /**
+   * Run once on the next animation frame.
+   * @returns cancel it.
+   */
+  readonly frame: (run: (now: number) => void) => () => void
+  readonly now: () => number
+  /** `prefers-reduced-motion: reduce`: moves jump instead of flying (S3 2.10). */
+  readonly isReduced: () => boolean
+}
+
+/**
+ * The clock of a browser window: its animation frames, `performance.now()` and its reduced-motion preference.
+ * @param window - the window.
+ * @returns the clock.
+ */
+export function windowCameraMotion(window: Window): CameraMotion {
+  // Asked at each move, so turning the preference on takes effect at once.
+  const reducedMotion = (): MediaQueryList => window.matchMedia('(prefers-reduced-motion: reduce)')
+  return {
+    frame: (run) => {
+      const handle = window.requestAnimationFrame(run)
+      return () => { window.cancelAnimationFrame(handle) }
+    },
+    now: () => window.performance.now(),
+    isReduced: () => reducedMotion().matches,
+  }
+}
 
 /** What the camera reads of the canvas besides itself. */
 export interface CameraControllerOptions {
@@ -23,27 +59,61 @@ export interface CameraControllerOptions {
   readonly isLocked: () => boolean
   /** The cards in the world, pinned ones left out: what framing all cards frames. */
   readonly worldCards: () => readonly WorldRect[]
+  readonly motion: CameraMotion
 }
 
-/** Reveal options: only a move the user asked for moves the camera (L7). */
+/** The card a reveal brings to the user. */
+export interface RevealTarget {
+  readonly cardId: CardId
+  readonly rect: WorldRect
+  /** A pinned card sits on the screen already; bringing it to the user only gives it the focus (S3 2.8). */
+  readonly isPinned: boolean
+}
+
+/**
+ * How a reveal moves the camera: only a move the user asked for moves it (L7, S3, owner 12-16). Aiming at a card puts
+ * it in the middle (⇧⌘2, the Sessions panel, search, notifications); a card just opened is shown with the least move.
+ */
 export interface CameraRevealOptions {
   readonly userInitiated: boolean
+  readonly center: boolean
+}
+
+/** What a flight in progress shows besides the camera (S3 2.2, 2.6, 3). */
+export interface CameraFlightView {
+  /** The card flown to, if any. */
+  readonly targetCardId: CardId | undefined
+  /** The other cards are dimmed (far flights, until the focus frame comes). */
+  readonly dimsOthers: boolean
+  /** The target's focus frame may show: from 60% of a near flight, 75% of a far one. */
+  readonly isFocusShown: boolean
+}
+
+interface Playing {
+  readonly flight: CameraFlight
+  readonly startedAt: number
+  readonly targetCardId: CardId | undefined
+  readonly to: Camera
+  cancelFrame: () => void
+  hasChangedTier: boolean
 }
 
 /** The camera of one window and its moves. */
 export class CameraController {
   readonly camera: ValueSource<Camera>
   readonly area: ValueSource<AreaSize>
-  /**
-   * Counts the camera moves that should glide rather than jump (演示页 applyView glide): a key or menu zoom, framing all
-   * cards and bringing one into view. The stage animates the move that follows each count.
-   */
-  readonly glides = new ValueSource(0)
-  /** The tier cards draw in at the camera's zoom (spec「缩放三档」). */
+  /** The tier cards draw in at the camera's zoom (spec「缩放三档」); it holds still during a flight (S3 2.7). */
   readonly tier = new ValueSource<ZoomTier>('normal')
+  /** The flight in progress; undefined while the camera rests or follows the hand. */
+  readonly flight = new ValueSource<CameraFlightView | undefined>(undefined)
+  /** Counts the moves made at once for reduced motion; the stage fades the canvas in after each (S3 2.10). */
+  readonly jumps = new ValueSource(0)
   private lastWheelZoom: WheelZoom | undefined
+  private playing: Playing | undefined
+  /** Where a flight stopped by a key was going; the next zoom step goes on from there. */
+  private landingZoom: number | undefined
 
-  /** @param options - the camera, the area and what the camera reads of the canvas. */
+  /** @param options - the camera, the area, the clock and what the camera reads of the canvas. */
   constructor(private readonly options: CameraControllerOptions) {
     this.camera = options.camera
     this.area = options.area
@@ -64,21 +134,25 @@ export class CameraController {
   }
 
   /**
-   * Pan by a pointer movement.
+   * Pan by a pointer movement; a flight stops where it is first.
    * @param delta - screen pixels moved since the last call.
    */
   panBy(delta: Point): void {
     if (this.options.isLocked()) return
+    this.cancelFlight()
+    this.landingZoom = undefined
     this.camera.set(pannedCamera(this.camera.getSnapshot(), delta))
   }
 
   /**
-   * Zoom by one ⌘ + wheel or pinch event.
+   * Zoom by one ⌘ + wheel or pinch event; a flight stops where it is first.
    * @param wheel - the event's delta.
    * @param anchor - the pointer relative to the canvas area.
    */
   wheelZoom(wheel: WheelDelta, anchor: Point): void {
     if (this.options.isLocked()) return
+    this.cancelFlight()
+    this.landingZoom = undefined
     const current = this.camera.getSnapshot()
     const last = this.lastWheelZoom
     // The pinch goes on from the hand's zoom only while nothing else moved the camera since its last event.
@@ -90,18 +164,15 @@ export class CameraController {
   }
 
   /**
-   * Keep {@link tier} following the camera.
+   * Keep {@link tier} following the camera while no flight holds it.
    * @returns stop following.
    */
   followZoomTier(): () => void {
-    const update = (): void => { this.tier.set(zoomTier(this.camera.getSnapshot().zoom, this.tier.getSnapshot())) }
+    const update = (): void => {
+      if (this.playing === undefined) this.updateTier()
+    }
     update()
     return this.camera.subscribe(update)
-  }
-
-  /** The next camera move glides. */
-  glideNext(): void {
-    this.glides.set(this.glides.getSnapshot() + 1)
   }
 
   /**
@@ -109,33 +180,111 @@ export class CameraController {
    * @param direction - 1 in, -1 out.
    */
   zoomStep(direction: 1 | -1): void {
-    const current = this.camera.getSnapshot()
-    this.glideNext()
-    this.camera.set(zoomAroundCenter(current, this.area.getSnapshot(), nextZoomStep(current.zoom, direction)))
+    // Steps add up: a key pressed while the last step flies goes on from where that one was going, so two quick ⌥⌘−
+    // from 40% reach 20%. Resting, a step goes from the zoom the chip shows (100.4% steps as 100%).
+    const shown = Math.round(this.camera.getSnapshot().zoom * SHOWN_ZOOM_PER_UNIT) / SHOWN_ZOOM_PER_UNIT
+    const base = this.playing?.to.zoom ?? this.landingZoom ?? shown
+    this.flyAroundCenter(nextZoomStep(base, direction))
   }
 
   /** Back to 100% around the middle of the canvas area. */
   actualSize(): void {
-    this.glideNext()
-    this.camera.set(zoomAroundCenter(this.camera.getSnapshot(), this.area.getSnapshot(), ACTUAL_SIZE))
+    this.flyAroundCenter(ACTUAL_SIZE)
   }
 
   /** Frame every card in the world; with none, nothing moves. */
   fitAll(): void {
     const fitted = cameraFitting(this.options.worldCards(), this.area.getSnapshot())
     if (fitted === undefined) return
-    this.glideNext()
-    this.camera.set(fitted)
+    const area = this.area.getSnapshot()
+    this.fly(fitted, worldPointAt(fitted, { x: area.width / 2, y: area.height / 2 }), undefined)
   }
 
   /**
-   * Bring a world rectangle into view the way every opening does: no move when it shows whole, else the least move,
-   * and back to 100% first when zoomed below readable.
-   * @param rect - the rectangle, a card's.
-   * @param options - only a move the user asked for moves the camera.
+   * Bring a card to the user (S3 2): aimed at, it flies to the middle; just opened, the least move shows it whole. A
+   * pinned card, or one aimed at that is already within 24 screen pixels of the middle, keeps the camera where it is.
+   * @param target - the card.
+   * @param options - whether the user asked for it, and whether it is aimed at.
    */
-  reveal(rect: WorldRect, options: CameraRevealOptions): void {
-    if (!options.userInitiated) return
-    this.camera.set(cameraRevealing(this.camera.getSnapshot(), rect, this.area.getSnapshot()))
+  reveal(target: RevealTarget, options: CameraRevealOptions): void {
+    if (!options.userInitiated || target.isPinned) return
+    const from = this.camera.getSnapshot()
+    const area = this.area.getSnapshot()
+    const to = options.center ? cameraCentering(from, target.rect, area) : cameraRevealing(from, target.rect, area)
+    const isNearlyThere = options.center && isWithinSnap(from, to)
+    if (to === from || isNearlyThere) return
+    const anchor = { x: target.rect.x + target.rect.w / 2, y: target.rect.y + target.rect.h / 2 }
+    this.fly(to, anchor, options.center ? target.cardId : undefined)
+  }
+
+  /** Stop a flight where it is (S3 2.9): the next move starts from here. */
+  cancelFlight(): void {
+    const playing = this.playing
+    if (playing === undefined) return
+    playing.cancelFrame()
+    this.playing = undefined
+    this.landingZoom = playing.to.zoom
+    this.flight.set(undefined)
+    this.updateTier()
+  }
+
+  private flyAroundCenter(zoom: number): void {
+    const from = this.camera.getSnapshot()
+    const area = this.area.getSnapshot()
+    const middle = { x: area.width / 2, y: area.height / 2 }
+    this.fly(zoomAroundCenter(from, area, zoom), worldPointAt(from, middle), undefined)
+  }
+
+  /**
+   * Fly to a camera, or jump there with reduced motion.
+   * @param to - the camera to end on.
+   * @param anchor - the world point the flight aims at.
+   * @param targetCardId - the card aimed at; only those may take the far path.
+   */
+  private fly(to: Camera, anchor: Point, targetCardId: CardId | undefined): void {
+    this.cancelFlight()
+    const from = this.camera.getSnapshot()
+    if (this.options.motion.isReduced()) {
+      this.camera.set(to)
+      this.jumps.set(this.jumps.getSnapshot() + 1)
+      return
+    }
+    const flight = planFlight({ from, to, anchor, area: this.area.getSnapshot(), toCard: targetCardId !== undefined })
+    const playing: Playing = {
+      flight, startedAt: this.options.motion.now(), targetCardId, to, cancelFrame: () => {}, hasChangedTier: false,
+    }
+    this.playing = playing
+    this.step(playing, playing.startedAt)
+  }
+
+  private step(playing: Playing, now: number): void {
+    if (this.playing !== playing) return
+    const { flight } = playing
+    const elapsed = (now - playing.startedAt) / flight.durationMs
+    // A flight with no length to it (nothing to move across) lands at once.
+    const progress = Number.isFinite(elapsed) ? Math.min(1, elapsed) : 1
+    this.camera.set(flight.at(progress))
+    if (!playing.hasChangedTier && progress >= flight.tierAt) {
+      playing.hasChangedTier = true
+      this.tier.set(zoomTier(playing.to.zoom, this.tier.getSnapshot()))
+    }
+    if (progress >= 1) {
+      this.playing = undefined
+      this.landingZoom = undefined
+      this.flight.set(undefined)
+      this.updateTier()
+      return
+    }
+    const isFocusShown = progress >= flight.focusAt
+    const shown = this.flight.getSnapshot()
+    const dimsOthers = flight.dimsOthers && !isFocusShown
+    if (shown?.isFocusShown !== isFocusShown || shown.dimsOthers !== dimsOthers || shown.targetCardId !== playing.targetCardId) {
+      this.flight.set({ targetCardId: playing.targetCardId, dimsOthers, isFocusShown })
+    }
+    playing.cancelFrame = this.options.motion.frame((next) => { this.step(playing, next) })
+  }
+
+  private updateTier(): void {
+    this.tier.set(zoomTier(this.camera.getSnapshot().zoom, this.tier.getSnapshot()))
   }
 }

@@ -4,7 +4,7 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import { CameraController } from '../../src/client/camera-controller.ts'
+import { CameraController, type CameraMotion } from '../../src/client/camera-controller.ts'
 import { CanvasModel, type CanvasModelOptions } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
@@ -25,12 +25,24 @@ export const MEMORY_NOW = 1000
 export const LOCAL_HOST = brandString<HostId>('host-local')
 
 /** Options of one in-memory canvas. */
+/** A clock on which every camera flight lands in the same call, so tests read the camera where it ends. */
+export const INSTANT_MOTION: CameraMotion = {
+  frame: (run) => {
+    run(Number.POSITIVE_INFINITY)
+    return () => {}
+  },
+  now: () => 0,
+  isReduced: () => false,
+}
+
 export interface MemoryCanvasOptions {
   readonly snapshot?: CanvasSnapshot
   readonly createViews?: readonly string[]
   /** Implementations that show a starting view while their `init` runs. */
   readonly startingViews?: readonly string[]
   readonly area?: AreaSize
+  /** The camera's clock; flights land at once by default. */
+  readonly motion?: CameraMotion
   readonly notifyUnsupported: () => void
   readonly decidePlacement?: CanvasModelOptions['decidePlacement']
 }
@@ -89,6 +101,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     area,
     isLocked: () => model.maximized.getSnapshot() !== undefined,
     worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
+    motion: options.motion ?? INSTANT_MOTION,
   })
   const shownCanvas = new ValueSource<CanvasId>(CANVAS_ID)
   const createViews = new Set(options.createViews ?? [])
