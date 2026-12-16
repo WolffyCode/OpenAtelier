@@ -12,8 +12,8 @@ Keep product files in `openatelier/`, `packages/oa/`, `apps/desktop/oa-icons/` a
 
 ## Upstream updates
 
-Integrate feature branches into `alpha-2.0` by fast-forward only. The ledger reserves merge commits for upstream updates.
+Integrate feature branches into `alpha-2.0` by fast-forward only. A feature branch that has to catch up merges a pinned `alpha-2.0` commit, never the branch name; the ledger check verifies the merged line commit by commit. Every other merge commit is an upstream update.
 
 Fetch the upstream branch without tags. Merge with `--no-ff --no-commit` on an integration branch. Resolve local edits, remove upstream automation, advance the ledger to the incoming parent and reconcile all retained rows. Stage the result and run `node openatelier/scripts/check-dsh-ledger.ts --cached`. Use the subject `dsh: 合并 DeepSeek Harness <revision> (<version>)` for the merge.
 
-Run `node --test openatelier/scripts/check-dsh-ledger.test.ts` for the history fixtures. Before publishing, refresh the remote tracking branches, run `node openatelier/scripts/check-before-push.ts` and review all new commits and binary sources. The scan checks the initial snapshot, integration parents, added content and final ledger. It cannot establish whether arbitrary content is safe to publish.
+Run `node --test openatelier/scripts/check-dsh-ledger.test.ts` for the history fixtures. `node openatelier/scripts/check-dsh-resolutions.ts <alpha> <reviewed>` compares the working lock with the integrated `alpha-2.0` commit and reports every difference; `check-before-push.ts` pins both commits, so after merging `alpha-2.0` again, move its `resolutionBaseline` to that commit and to a reviewed commit from before the merge. Before publishing, refresh the remote tracking branches, run `node openatelier/scripts/check-before-push.ts` and review all new commits and binary sources. The scan checks the initial snapshot, integration parents, added content, final ledger and lock resolutions. It cannot establish whether arbitrary content is safe to publish.

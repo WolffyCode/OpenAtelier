@@ -1,5 +1,4 @@
-/** Check a candidate lock against the DSH baseline and the reviewed Paseo graph. */
-import assert from 'node:assert/strict'
+/** Check a candidate lock against the DSH baseline and the reviewed Paseo graph, reporting every difference. */
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { load } from 'js-yaml'
@@ -19,43 +18,54 @@ const lockSchema = z.object({
 })
 type Lock = z.infer<typeof lockSchema>
 
-function baseline(ref: string): Lock {
-  const commit = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}')
+function commitOf(ref: string): string {
+  return git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}')
+}
+
+function baseline(commit: string): Lock {
   return lockSchema.parse(load(git('show', commit + ':' + lockPath)))
 }
 
+type Problems = string[]
+
+function expectEqual(problems: Problems, actual: unknown, expected: unknown, message: string): void {
+  if (!isDeepStrictEqual(actual, expected)) problems.push(message)
+}
+
 const canvas = 'packages/oa/canvas'
+const contracts = 'packages/oa/agent-contracts'
+type Importer = Lock['importers'][string]
 
 /**
  * 0310's canvas used vite-tsconfig-paths without declaring typescript, so pnpm filled the peer from whatever the lock
  * held, and Paseo brings typescript 5.9.3. Canvas now declares the root's typescript; nothing else may change.
- * @param actual Canvas in the candidate lock.
- * @param root The workspace root in the candidate lock.
- * @returns Canvas without that one declaration.
  */
-function canvasBeforeTypescript(actual: Lock['importers'][string], root: Lock['importers'][string] | undefined) {
-  const added = actual['devDependencies']?.['typescript']
-  assert.deepEqual(added, root?.['devDependencies']?.['typescript'], 'Canvas typescript differs from the root')
+function checkCanvas(problems: Problems, actual: Importer, original: Importer, root: Importer | undefined): void {
+  expectEqual(problems, actual['devDependencies']?.['typescript'], root?.['devDependencies']?.['typescript'],
+    'Canvas typescript differs from the root')
   const devDependencies = Object.fromEntries(Object.entries(actual['devDependencies'] ?? {}).filter(([name]) => name !== 'typescript'))
-  return { ...actual, devDependencies }
+  expectEqual(problems, { ...actual, devDependencies }, original, 'Importer drift in ' + canvas)
 }
 
-function checkImporters(base: Lock, candidate: Lock): void {
+function checkImporters(problems: Problems, base: Lock, candidate: Lock): void {
   for (const [path, original] of Object.entries(base.importers)) {
     const actual = candidate.importers[path]
-    assert(actual, 'Missing importer ' + path)
-    if (path === canvas) {
-      assert.deepEqual(canvasBeforeTypescript(actual, candidate.importers['.']), original, 'Importer drift in ' + path)
+    if (!actual) {
+      problems.push('Missing importer ' + path)
       continue
     }
-    if (path !== 'packages/oa/agent-contracts') {
-      assert.deepEqual(actual, original, 'Importer drift in ' + path)
+    if (path === canvas) {
+      checkCanvas(problems, actual, original, candidate.importers['.'])
+      continue
+    }
+    if (path !== contracts) {
+      expectEqual(problems, actual, original, 'Importer drift in ' + path)
       continue
     }
     // This existing package acquired new Host dependencies. Preserve every old binding.
     for (const [group, entries] of Object.entries(original)) {
       for (const [name, entry] of Object.entries(entries)) {
-        assert.deepEqual(actual[group]?.[name], entry, 'Changed contract dependency ' + name)
+        expectEqual(problems, actual[group]?.[name], entry, 'Changed contract dependency ' + name)
       }
     }
   }
@@ -63,39 +73,66 @@ function checkImporters(base: Lock, candidate: Lock): void {
 
 // Overrides can update peer declarations. Only accept metadata already reviewed
 // for the same package, with the old integrity and actual edges unchanged.
-function checkRecords(base: Lock, candidate: Lock, reviewed: Lock, group: 'packages' | 'snapshots'): string[] {
+function checkRecords(problems: Problems, base: Lock, candidate: Lock, reviewed: Lock, group: 'packages' | 'snapshots'): string[] {
   const changes: string[] = []
   const metadata = group === 'packages' ? ['peerDependencies', 'peerDependenciesMeta'] : ['transitivePeerDependencies']
   for (const [key, original] of Object.entries(base[group])) {
     const actual = candidate[group][key]
-    assert(actual, 'Missing ' + group + ' entry ' + key)
+    if (!actual) {
+      problems.push('Missing ' + group + ' entry ' + key)
+      continue
+    }
     if (isDeepStrictEqual(actual, original)) continue
-    const expected = { ...original }
     const previous = reviewed[group][key]
-    assert(previous, 'Unreviewed change in ' + key)
+    if (!previous) {
+      problems.push('Unreviewed change in ' + key)
+      continue
+    }
+    const expected = { ...original }
     for (const field of metadata) {
       if (Object.hasOwn(previous, field)) expected[field] = previous[field]
       else delete expected[field]
     }
-    assert.deepEqual(actual, expected, group + ' drift in ' + key)
+    expectEqual(problems, actual, expected, group + ' drift in ' + key)
     changes.push(key)
   }
   return changes
 }
 
-function paseoGraph(lock: Lock): Set<string> {
+/** Entries the baseline lacks, such as this line's own dependencies, must be exactly the reviewed ones. */
+function checkAdditions(problems: Problems, base: Lock, candidate: Lock, reviewed: Lock): number {
+  let additions = 0
+  for (const group of ['packages', 'snapshots'] as const) {
+    for (const [key, actual] of Object.entries(candidate[group])) {
+      if (Object.hasOwn(base[group], key)) continue
+      additions++
+      const previous = reviewed[group][key]
+      if (!previous) problems.push('Unreviewed new ' + group + ' entry ' + key)
+      else expectEqual(problems, actual, previous, 'New ' + group + ' entry drift in ' + key)
+    }
+  }
+  return additions
+}
+
+function paseoGraph(problems: Problems, lock: Lock): Set<string> {
   const graph = new Set<string>()
   function visit(key: string): void {
     if (graph.has(key)) return
     const snapshot = lock.snapshots[key]
-    assert(snapshot, 'Missing Paseo snapshot ' + key)
+    if (!snapshot) {
+      problems.push('Missing Paseo snapshot ' + key)
+      return
+    }
     graph.add(key)
     for (const edges of [snapshot.dependencies, snapshot.optionalDependencies]) {
       for (const [name, ref] of Object.entries(edges ?? {})) visit(Object.hasOwn(lock.snapshots, ref) ? ref : name + '@' + ref)
     }
   }
-  const runtime = lock.importers['packages/oa/paseo-runtime']?.dependencies
-  assert(runtime, 'Missing Paseo runtime importer')
+  const runtime = lock.importers['packages/oa/paseo-runtime']?.['dependencies']
+  if (!runtime) {
+    problems.push('Missing Paseo runtime importer')
+    return graph
+  }
   for (const name of ['@getpaseo/client', '@getpaseo/server']) {
     const { version } = z.object({ version: z.string() }).parse(runtime[name])
     visit(name + '@' + version)
@@ -103,28 +140,53 @@ function paseoGraph(lock: Lock): Set<string> {
   return graph
 }
 
-function checkPaseo(reviewed: Lock, candidate: Lock): number {
-  const graph = paseoGraph(candidate)
-  assert.deepEqual(graph, paseoGraph(reviewed), 'Paseo dependency closure changed')
+function checkPaseo(problems: Problems, reviewed: Lock, candidate: Lock): number {
+  const graph = paseoGraph(problems, candidate)
+  expectEqual(problems, graph, paseoGraph(problems, reviewed), 'Paseo dependency closure changed')
   for (const key of graph) {
     const name = key.split('(', 1)[0]
-    assert(name && candidate.packages[name], 'Missing Paseo package ' + key)
-    assert.deepEqual(candidate.packages[name], reviewed.packages[name], 'Paseo package drift in ' + name)
-    assert.deepEqual(candidate.snapshots[key], reviewed.snapshots[key], 'Paseo snapshot drift in ' + key)
+    if (!name || !candidate.packages[name]) {
+      problems.push('Missing Paseo package ' + key)
+      continue
+    }
+    expectEqual(problems, candidate.packages[name], reviewed.packages[name], 'Paseo package drift in ' + name)
+    expectEqual(problems, candidate.snapshots[key], reviewed.snapshots[key], 'Paseo snapshot drift in ' + key)
   }
   return graph.size
 }
 
-const [alphaRef, reviewedRef] = process.argv.slice(2)
-if (!alphaRef || !reviewedRef) throw new Error('Usage: node check-dsh-resolutions.ts <alpha-ref> <reviewed-paseo-ref>')
-const base = baseline(alphaRef)
-const reviewed = baseline(reviewedRef)
-const candidate = lockSchema.parse(load(readFileSync(lockPath, 'utf8')))
-checkImporters(base, candidate)
-console.log(JSON.stringify({
-  alphaRef, reviewedRef, importers: Object.keys(base.importers).length,
-  packages: Object.keys(base.packages).length, snapshots: Object.keys(base.snapshots).length,
-  peerMetadata: checkRecords(base, candidate, reviewed, 'packages'),
-  transitivePeerMetadata: checkRecords(base, candidate, reviewed, 'snapshots'),
-  paseoSnapshots: checkPaseo(reviewed, candidate),
-}))
+/**
+ * @param alphaRef The integrated alpha-2.0 commit whose resolutions must survive.
+ * @param reviewedRef A reviewed commit from before that integration, whose own additions are the accepted ones.
+ * @param lockText The candidate lock, the working tree's by default.
+ * @returns What was compared, with every difference found rather than the first.
+ * @throws Error when the reference contains the integration or is the checked commit itself.
+ */
+export function checkResolutions(alphaRef: string, reviewedRef: string, lockText = readFileSync(lockPath, 'utf8')) {
+  const alpha = commitOf(alphaRef)
+  const reference = commitOf(reviewedRef)
+  if (reference === commitOf('HEAD')) throw new Error('The reviewed reference is the checked commit itself')
+  if (git('merge-base', alpha, reference) === alpha) throw new Error('The reviewed reference already contains ' + alpha)
+  const base = baseline(alpha)
+  const reviewed = baseline(reference)
+  const candidate = lockSchema.parse(load(lockText))
+  const problems: Problems = []
+  checkImporters(problems, base, candidate)
+  return {
+    alphaRef: alpha, reviewedRef: reference, importers: Object.keys(base.importers).length,
+    packages: Object.keys(base.packages).length, snapshots: Object.keys(base.snapshots).length,
+    peerMetadata: checkRecords(problems, base, candidate, reviewed, 'packages'),
+    transitivePeerMetadata: checkRecords(problems, base, candidate, reviewed, 'snapshots'),
+    additions: checkAdditions(problems, base, candidate, reviewed),
+    paseoSnapshots: checkPaseo(problems, reviewed, candidate),
+    problems,
+  }
+}
+
+if (import.meta.main) {
+  const [alphaRef, reviewedRef] = process.argv.slice(2)
+  if (!alphaRef || !reviewedRef) throw new Error('Usage: node check-dsh-resolutions.ts <integrated-alpha-ref> <reviewed-ref-before-it>')
+  const result = checkResolutions(alphaRef, reviewedRef)
+  console.log(JSON.stringify(result, null, 1))
+  if (result.problems.length > 0) process.exitCode = 1
+}

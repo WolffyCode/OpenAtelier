@@ -1,10 +1,17 @@
 /** Inspect the imported snapshot and every newly published product commit. */
 import assert from 'node:assert/strict'
 import { checkLedger, git, historyJoin } from './check-dsh-ledger.ts'
+import { checkResolutions } from './check-dsh-resolutions.ts'
 
 const upstream = '5cbf6b8d614020bb10f4c1343b0f26c61a40767f'
 const snapshot = '7c1883ac0f4910512b76c20df72e9cf0e755e107'
 const parent = 'c9324a1e36982ae86f03b490dba8226ad3dec295'
+// The integrated alpha-2.0 commit and a reviewed commit from before that integration. Move both when alpha-2.0 is
+// merged again: the reference must be reviewed and independent of the lock being checked, or it would check itself.
+const resolutionBaseline = {
+  alpha: 'ef6b1e08eb6f163155c0c72462eb43b23fde0a94',
+  reviewed: 'ea9540dad1a92bc99f1824f212cac4119ba64928',
+}
 const join = historyJoin('HEAD')
 assert.equal(git('show', '-s', '--format=%P', snapshot), parent)
 assert.equal(git('diff', '--name-only', upstream, snapshot), 'vendor/cosmokit/README.md')
@@ -34,4 +41,6 @@ for (const commit of commits) {
   }
 }
 checkLedger()
-console.log(`Checked snapshot, history, ${commits.length} product commits and ledger`)
+const { problems } = checkResolutions(resolutionBaseline.alpha, resolutionBaseline.reviewed)
+if (problems.length > 0) throw new Error(`Lock resolutions drifted:\n${problems.join('\n')}`)
+console.log(`Checked snapshot, history, ${commits.length} product commits, ledger and lock resolutions`)
