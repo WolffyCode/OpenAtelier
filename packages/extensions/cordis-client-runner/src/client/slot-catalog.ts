@@ -4561,7 +4561,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.island.canvas\', () => ctx.slots.register(\n      { name: \'oa.shell.island.canvas\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:21',
+    source: 'packages/oa/shell/src/contract.ts:23',
   },
   {
     key: 'oa.shell.island.item',
@@ -4615,7 +4615,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.island.item\', () => ctx.slots.register(\n      { name: \'oa.shell.island.item\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:26',
+    source: 'packages/oa/shell/src/contract.ts:28',
   },
   {
     key: 'oa.shell.stage',
@@ -4650,7 +4650,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.stage\', () => ctx.slots.register(\n      { name: \'oa.shell.stage\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:19',
+    source: 'packages/oa/shell/src/contract.ts:21',
   },
   {
     key: 'plugins.add.actions',
@@ -6616,6 +6616,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-sidechat SidechatToast id \'sidechat.notice\'',
       'experimental-inspector InspectorLauncher',
       'session-auto-resume RecoveryCard id \'session-auto-resume.card\'',
+      '@openatelier/component-chat SessionsPanel id \'component-chat.sessions-panel\'',
       '@openatelier/settings SettingsOverlay',
       'session-log-export SessionMarkdownCopyToast id \'session-log-download.copy-toast\'',
       'session-log-export SessionLogDownloadDialog id \'session-log-download\'',

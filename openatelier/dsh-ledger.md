@@ -584,6 +584,7 @@
 | 0313-P10 | `pnpm-lock.yaml` | 对话插件加会话状态和快捷键两个开发依赖（浮岛的未读数和键位） |
 | 0313-D10 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳加了浮岛的画布段插槽 `oa.shell.island.canvas`，浮岛项顺序改了说明，对话插件的浮岛项改到 island.tsx |
 | 0313-P11 | `pnpm-lock.yaml` | 对话插件加 ui-layout、api-remotes、util-workspace-path 三个开发依赖（会话面板挂在外壳浮层、按主机家目录缩写工作区路径） |
+| 0313-D11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了浮岛元素属性 ISLAND_ATTRIBUTE，浮岛插槽的出处行号跟着移；对话插件的浮岛项和会话面板换了文件 |
 
 ## 迁走
 
