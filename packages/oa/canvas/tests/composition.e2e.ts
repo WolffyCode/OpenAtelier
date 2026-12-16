@@ -15,7 +15,7 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','uiWorkspace','sidebarRight','hostStatus'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         window.__OA_PROBE__={
@@ -23,6 +23,12 @@ function overlay(home: string, scripted: boolean) {
           ready:()=>ctx.uiWorkspace.defaultWorkspace()!==undefined,
           sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
+          canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
+            switcher:ctx.canvases.switcher.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
+          confirmSwitcher:()=>ctx.canvases.confirmSwitcher(),
+          switchTo:id=>ctx.canvases.switchTo(id),
+          confirmRemoval:()=>ctx.canvases.confirmRemoval(),
+          restore:id=>ctx.canvases.restore(id),
           addresses:origin=>{
             const nav=ctx.sidebarRight
             nav.openResource('dsh-resource://file/one',{origin})
@@ -211,6 +217,93 @@ it('tells the link to the Host: connected, reconnecting while the Host is down, 
   await expect.poll(hostLink, { timeout: 15_000 }).toBe('reconnecting')
   await startHost()
   await expect.poll(hostLink, { timeout: 30_000 }).toBe('connected')
+})
+
+interface CanvasListProbe {
+  current: string
+  list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
+  trash: { id: string; name: string }[]
+  switcher: { selected: string } | null
+  removal: { canvasId: string; refused?: string } | null
+}
+
+/** The canvas list as the window's model has it; the menu that draws it comes with S13's interface. */
+function canvasList(page: Page) {
+  return page.evaluate(() => (window as unknown as { __OA_PROBE__: { canvases(): CanvasListProbe } }).__OA_PROBE__.canvases())
+}
+
+/** Send a canvas list command the menu will send once it is drawn (S13, 乙 item 8). */
+function canvasCommand(page: Page, name: 'confirmSwitcher' | 'confirmRemoval' | 'switchTo' | 'restore', id?: string) {
+  return page.evaluate(([command, canvasId]) => {
+    const probe = (window as unknown as { __OA_PROBE__: Record<string, (id?: string) => unknown> }).__OA_PROBE__
+    return probe[command]!(canvasId)
+  }, [name, id] as const)
+}
+
+it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focused card on the Host; ⇧⌘J and ⌥⇧⌘⌫ (web) only ask (C7)', async () => {
+  const { page, sandbox, restart } = await openCanvas()
+  const canvasName = page.locator('[data-oa-canvas-name]')
+  await newChat(page)
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  const home = (await canvasList(page)).current
+  // A real ⌘ + drag moves the camera of the first canvas.
+  await page.keyboard.down('Meta')
+  await page.mouse.move(900, 600)
+  await page.mouse.down()
+  await page.mouse.move(700, 500, { steps: 6 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  const panned = await cameraOf(page)
+  expect(panned.transform).not.toBe('translate(0px, 0px) scale(1)')
+  const focusedCard = await page.locator(cards + '[data-focused]').getAttribute('data-oa-card')
+
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  expect(await page.locator(cards).count()).toBe(0)
+  expect((await cameraOf(page)).transform).toBe('translate(0px, 0px) scale(1)')
+  const made = await canvasList(page)
+  expect(made.list.map(canvas => [canvas.name, canvas.isDefault, canvas.cardCount])).toEqual([['Canvas 1', true, 1], ['Canvas 2', false, 0]])
+  const second = made.current
+  // Where the first canvas was left is on the Host, camera and focused card.
+  await expect.poll(() => storedRecord(sandbox.home, home)?.view?.camera).toBeDefined()
+  expect(storedRecord(sandbox.home, home)?.view?.focusCardId).toBe(focusedCard)
+
+  // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes.
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
+  expect((await canvasList(page)).list).toHaveLength(2)
+  // ⇧⌘J opens the switcher on the canvas shown; a second press picks the next, going round.
+  await page.keyboard.press('Shift+Meta+KeyJ')
+  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: second })
+  await page.keyboard.press('Shift+Meta+KeyJ')
+  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: home })
+  await canvasCommand(page, 'confirmSwitcher')
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.locator(cards + '[data-focused]').waitFor()
+  expect(await cameraOf(page)).toEqual(panned)
+
+  // A restart comes back to the canvas this client showed last, at the camera and focused card it was left with.
+  await restart()
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.locator(cards + '[data-focused]').waitFor()
+  expect((await cameraOf(page)).transform).toBe(panned.transform)
+
+  // Deleting the canvas shown goes to the one above; restoring brings it back to its place and shows it.
+  await canvasCommand(page, 'switchTo', second)
+  await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
+  await canvasCommand(page, 'confirmRemoval')
+  await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
+  expect((await canvasList(page)).trash.map(canvas => canvas.name)).toEqual(['Canvas 2'])
+  await canvasCommand(page, 'restore', second)
+  await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
+  expect((await canvasList(page)).list.map(canvas => canvas.name)).toEqual(['Canvas 1', 'Canvas 2'])
+
+  // The default canvas is never deleted: ⇧⌘⌫ there only says so.
+  await canvasCommand(page, 'switchTo', home)
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: home, refused: 'default' })
 })
 
 it('keeps the active tab when closing settings', async () => {
@@ -1303,6 +1396,7 @@ it('snaps a chat card\'s dragged top edge level with the next card\'s top on the
 /** The fields of a stored card or component these tests read. */
 interface StoredRecord {
   readonly id?: string
+  readonly view?: { readonly camera: unknown; readonly focusCardId?: string }
   readonly selected?: string
   readonly y?: number
   readonly w?: number
@@ -1411,7 +1505,7 @@ it('pans with ⌘ + left drag across a real chat card and from inside it', async
 })
 
 it('restores moved and resized cards and the pointer-anchored camera after restart', async () => {
-  const { page, restart } = await openCanvas()
+  const { page, sandbox, restart } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
   const world = page.locator('[data-oa-world]')
@@ -1450,11 +1544,9 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   await expect.poll(async () => (await anchor()).zoom).toBeGreaterThan(pivot.zoom)
   await page.keyboard.up('Meta')
   const zoomed = await anchor()
-  const key = 'openatelier.canvas.camera.' + String(await page.locator('[data-oa-canvas]').getAttribute('data-oa-canvas'))
-  await page.waitForFunction(({ key, zoom }) => {
-    const value = localStorage.getItem(key)
-    return value !== null && (JSON.parse(value) as { zoom: number }).zoom === zoom
-  }, { key, zoom: zoomed.zoom })
+  // Where the canvas was left is written to its record on the Host once the camera rests (S13 §11).
+  const canvasId = String(await page.locator('[data-oa-canvas]').getAttribute('data-oa-canvas'))
+  await expect.poll(() => (storedRecord(sandbox.home, canvasId)?.view?.camera as { zoom?: number } | undefined)?.zoom).toBe(zoomed.zoom)
   expect(Math.hypot(zoomed.x - pivot.x, zoomed.y - pivot.y) * zoomed.zoom).toBeLessThanOrEqual(1)
   await restart()
   await expect.poll(rect).toEqual(saved)

@@ -20,6 +20,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardOpenResult, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions, SceneRequest,
+  UnfinishedTab,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
@@ -67,7 +68,8 @@ export function allowEveryPlacement(): PlacementDecision {
 
 export interface CanvasModelOptions {
   readonly records: CanvasRecords
-  readonly canvasId: CanvasId
+  /** The canvas this window shows; switching it shows another canvas's cards with the same model (C7). */
+  readonly canvas: HostObservable<CanvasId>
   readonly registry: TypeRegistry
   readonly localHost: HostId
   readonly viewport: Viewport
@@ -84,6 +86,12 @@ export interface CanvasModelOptions {
 export interface OpenChoice {
   /** The tabs showing it, the card on top first. */
   readonly candidates: readonly FocusTarget[]
+}
+
+/** What this window held on a canvas it is not showing: given back when the canvas is shown again (C7). */
+interface HeldOnCanvas {
+  readonly focus?: FocusTarget | undefined
+  readonly maximized?: CardId | undefined
 }
 
 /** A tab still waiting for its state: a create view or a running `init`. Memory only. */
@@ -150,6 +158,10 @@ export class CanvasModel implements CanvasService {
   /** A placeholder tab the user is looking at, per card; committed tabs are selected in the card record. */
   private readonly placeholderSelection = new Map<CardId, ComponentId>()
   private readonly focusRequests = new Map<ComponentId, ValueSource<FocusRequest>>()
+  /** The focus and maximized card of each canvas this window is not showing now. */
+  private readonly heldOnCanvas = new Map<CanvasId, HeldOnCanvas>()
+  /** The canvas the window showed last, so a switch knows which canvas it left. */
+  private shownCanvasId: CanvasId
   /** Targets whose close is queued but not done yet. */
   private readonly closing = new Set<string>()
   /** Bumps whenever memory-only state that the drawn cards read changes. */
@@ -169,14 +181,18 @@ export class CanvasModel implements CanvasService {
 
   /** @param options - records, registry, viewport and the plugin's helpers. */
   constructor(private readonly options: CanvasModelOptions) {
-    const { records, registry, canvasId } = options
-    this.currentCanvas = { getSnapshot: () => canvasId, subscribe: () => () => {} }
-    const sources = [records, this.local, registry.revision]
+    const { records, registry, canvas } = options
+    this.currentCanvas = canvas
+    this.shownCanvasId = canvas.getSnapshot()
+    const sources = [records, canvas, this.local, registry.revision]
     this.drawn = derived(sources, () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
-    this.cards = derived([records], () => this.computeCards(), sameItemsBy(sameCardSummary))
+    this.cards = derived([records, canvas], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
     // The records and the model are made together for one connection and dropped together, so this needs no release.
     records.subscribe(() => { this.reconcile() })
+    canvas.subscribe(() => { this.switchCanvas() })
+    // A start comes back to the card that had the focus where the canvas was left; the keyboard waits for a click.
+    this.focused.set(this.leftFocusOn(this.shownCanvasId))
   }
 
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
@@ -229,6 +245,26 @@ export class CanvasModel implements CanvasService {
     if (!isCandidate) return Promise.resolve({ status: 'rejected', reason: 'invalid-target' })
     this.openChoice.set(undefined)
     return this.reveal(componentId, { userInitiated: true, focus: true })
+  }
+
+  /**
+   * The tabs of a canvas's open cards that have not finished something, as their kinds report it now; the confirmation
+   * before deleting the canvas lists them (C7).
+   * @param canvasId - the canvas, shown or not.
+   * @returns the tabs, card by card.
+   */
+  unfinishedOn(canvasId: CanvasId): readonly UnfinishedTab[] {
+    const unfinished: UnfinishedTab[] = []
+    const openCards = [...this.view.cards.values()].filter(card => card.canvasId === canvasId && card.status === 'open')
+    for (const card of openCards) {
+      for (const component of this.componentsOf(card.id)) {
+        const type = this.options.registry.effective(component.kind)
+        const place = { id: component.id, cardId: card.id, hostId: component.hostId }
+        const work = type?.unfinished(place, component.state)?.getSnapshot()
+        if (work !== undefined) unfinished.push({ cardId: card.id, componentId: component.id, work })
+      }
+    }
+    return unfinished
   }
 
   /** Give up the open waiting for a pick: nothing moves. */
@@ -429,7 +465,7 @@ export class CanvasModel implements CanvasService {
     const source = tab === undefined ? undefined : this.openCard(tab.cardId)
     const isSoleTab = source !== undefined && this.componentsOf(source.id).length < 2
     if (tab === undefined || source === undefined || isSoleTab || isPinned(source)) return NOTHING_WRITTEN
-    const card: CardRecord = { id: this.newComponentCardId(), canvasId: this.options.canvasId, ...rect, z: this.topZ() + 1, status: 'open' }
+    const card: CardRecord = { id: this.newComponentCardId(), canvasId: this.currentCanvasId(), ...rect, z: this.topZ() + 1, status: 'open' }
     const written = this.write([{ type: 'card', value: card }, { type: 'move-tab', id: tabId, cardId: card.id, before: null }])
     this.focus({ cardId: card.id, componentId: tabId }, true)
     return written.catch((error: unknown) => {
@@ -530,7 +566,7 @@ export class CanvasModel implements CanvasService {
    */
   createContextOf(placeholder: Placeholder): ComponentCreateContext {
     return {
-      canvasId: this.options.canvasId,
+      canvasId: this.currentCanvasId(),
       cardId: placeholder.cardId,
       host: placeholder.hostId,
       near: placeholder.near,
@@ -582,7 +618,7 @@ export class CanvasModel implements CanvasService {
     // reveals one of the cards as before and moves nothing.
     if (options.userInitiated) {
       this.openChoice.set(undefined)
-      const shownInOpenCards = this.sameComponents(acceptor.type, hostId, parsed.state)
+      const shownInOpenCards = this.sameComponents(this.currentCanvasId(), acceptor.type, hostId, parsed.state)
         .filter(component => this.openCard(component.cardId) !== undefined)
       if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
     }
@@ -708,7 +744,7 @@ export class CanvasModel implements CanvasService {
     const cardId = 'card' in cardTarget ? cardTarget.card.id : this.newComponentCardId()
     const signal = new AbortController().signal
     const near = this.focused.getSnapshot()?.componentId
-    const state = type.initial({ canvasId: this.options.canvasId, cardId, host: hostId, near, signal })
+    const state = type.initial({ canvasId: this.currentCanvasId(), cardId, host: hostId, near, signal })
     const parsed = type.parse(state)
     if (!parsed.ok) return done({ result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN })
     const placed = 'card' in cardTarget ? cardTarget : { placement: cardTarget.placement, newCardId: cardId }
@@ -727,14 +763,22 @@ export class CanvasModel implements CanvasService {
     if (outcome.state === undefined) return { result: { status: 'cancelled' }, written: this.withdraw(placeholder) }
     const parsed = placeholder.type.parse(outcome.state)
     if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: this.withdraw(placeholder) }
-    const existing = this.findSame(placeholder.type, placeholder.hostId, parsed.state)
+    const card = this.storedCard(placeholder.cardId)
+    /* v8 ignore next -- reconcile withdraws a placeholder as soon as its card is gone, so it is never committed */
+    if (card === undefined) return { result: { status: 'cancelled' }, written: this.withdraw(placeholder) }
+    const existing = this.findSame(card.canvasId, placeholder.type, placeholder.hostId, parsed.state)
+    if (existing !== undefined && card.canvasId !== this.currentCanvasId()) {
+      // The same content is already on the canvas the user left: it is the focus there, and nothing moves here.
+      if (placeholder.userInitiated) this.holdFocusOn(card.canvasId, { cardId: existing.cardId, componentId: existing.id })
+      return { result: { status: 'revealed', cardId: existing.cardId, componentId: existing.id }, written: this.withdraw(placeholder) }
+    }
     if (existing !== undefined) {
       const withdrawn = this.withdraw(placeholder)
       const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated)
       const written = Promise.all([withdrawn, revealed.written]).then(() => {
         if (revealed.result.status !== 'revealed' || placeholder.isNewCard || placeholder.mode !== 'create') return
         // A successful pick elsewhere consumes an empty grid. Another tab may have arrived during the reveal.
-        const source = this.cardRecord(placeholder.cardId)
+        const source = this.storedCard(placeholder.cardId)
         if (source?.status === 'open' && !this.hasPlaceholders(source.id) && this.componentsOf(source.id).length === 0) {
           return this.closeCard(source)
         }
@@ -742,9 +786,6 @@ export class CanvasModel implements CanvasService {
       return { result: revealed.result, written }
     }
     this.dropPlaceholder(placeholder)
-    const card = this.cardRecord(placeholder.cardId)
-    /* v8 ignore next -- reconcile withdraws a placeholder as soon as its card is gone, so it is never committed */
-    if (card === undefined) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
     const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, placeholder.id)
     if (!placeholder.isNewCard) return committed
     // The pending card was written for this tab alone: when its write fails the card is taken back (review R5). The
@@ -761,7 +802,7 @@ export class CanvasModel implements CanvasService {
     type: ErasedComponentType, state: unknown, hostId: HostId | undefined,
     target: ResolvedDestination, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
-    const existing = this.findSame(type, hostId, state)
+    const existing = this.findSame(this.currentCanvasId(), type, hostId, state)
     if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated)
     if ('card' in target) {
       this.decidePlacement({ kind: 'into-card', cardId: target.card.id, userInitiated })
@@ -790,13 +831,21 @@ export class CanvasModel implements CanvasService {
     changes.push({ type: 'component', value: component }, { type: 'card', value: opened })
     this.dropPlaceholderSelection(card.id)
     const written = this.write(changes)
+    const committed: FocusTarget = { cardId: card.id, componentId: component.id }
+    const result: OpenResult = { status: 'opened', ...committed }
+    // A tab the user started on a canvas they have left since lands there, and the canvas shown is left alone.
+    if (card.canvasId !== this.currentCanvasId()) {
+      const wasFocusedThere = replacing !== undefined && this.heldOnCanvas.get(card.canvasId)?.focus?.componentId === replacing
+      if (userInitiated || wasFocusedThere) this.holdFocusOn(card.canvasId, committed)
+      return { result, written }
+    }
     const wasFocused = replacing !== undefined && this.focused.getSnapshot()?.componentId === replacing
-    if (userInitiated || wasFocused) this.focused.set({ cardId: card.id, componentId: component.id })
+    if (userInitiated || wasFocused) this.focused.set(committed)
     if (userInitiated) {
       this.requestKeyboard(component.id)
       this.bringIntoView(opened)
     }
-    return { result: { status: 'opened', cardId: card.id, componentId: component.id }, written }
+    return { result, written }
   }
 
   // ---- empty cards, reveal, close ----------------------------------------------------------------------------------
@@ -891,7 +940,7 @@ export class CanvasModel implements CanvasService {
 
   /** Whether a placeholder's card can still take it: open, or the pending card written for it. */
   private isPlaceholderHome(placeholder: Placeholder): boolean {
-    const status = this.cardRecord(placeholder.cardId)?.status
+    const status = this.storedCard(placeholder.cardId)?.status
     return status === 'open' || (status === 'pending' && placeholder.isNewCard)
   }
 
@@ -909,6 +958,57 @@ export class CanvasModel implements CanvasService {
     const maximized = this.maximized.getSnapshot()
     if (maximized !== undefined && this.openCard(maximized) === undefined) this.restore()
     this.dropGoneCandidates()
+  }
+
+  /**
+   * Showing another canvas only shows another part of the same model (owner 2026-12-17): the focus and maximized card
+   * of the canvas left are kept for it and given back when it is shown again, and the tabs still being created there (a
+   * grid pick, a session being made) go on. Only a waiting pick, which is about this very moment, goes.
+   */
+  private switchCanvas(): void {
+    const left = this.shownCanvasId
+    const shown = this.currentCanvasId()
+    if (left === shown) return
+    this.heldOnCanvas.set(left, { focus: this.focused.getSnapshot(), maximized: this.maximized.getSnapshot() })
+    this.shownCanvasId = shown
+    const held = this.heldOnCanvas.get(shown)
+    this.heldOnCanvas.delete(shown)
+    this.openChoice.set(undefined)
+    // What this window held there wins; a canvas it has not shown yet comes back to where any window left it.
+    const heldFocus = held?.focus !== undefined && this.isShown(held.focus) ? held.focus : undefined
+    const focus = held === undefined ? this.leftFocusOn(shown) : heldFocus
+    const maximized = held?.maximized !== undefined && this.openCard(held.maximized) !== undefined ? held.maximized : undefined
+    this.focused.set(focus)
+    this.maximized.set(maximized)
+    if (focus !== undefined) this.requestKeyboard(focus.componentId)
+  }
+
+  /**
+   * The card that has the focus on a canvas: the focus of the canvas shown, or the one kept for a canvas this window
+   * left; written with where the canvas was left.
+   * @param canvasId - the canvas.
+   * @returns the card; undefined without a focus there.
+   */
+  focusedCardOn(canvasId: CanvasId): CardId | undefined {
+    if (canvasId === this.shownCanvasId) return this.focused.getSnapshot()?.cardId
+    return this.heldOnCanvas.get(canvasId)?.focus?.cardId
+  }
+
+  /** The tab shown in the card that had the focus where the canvas was left, while that card is still open. */
+  private leftFocusOn(canvasId: CanvasId): FocusTarget | undefined {
+    const cardId = this.view.canvases.get(canvasId)?.view?.focusCardId
+    const card = cardId === undefined ? undefined : this.openCard(cardId)
+    const componentId = card === undefined ? undefined : this.shownTabOf(card)
+    return card === undefined || componentId === undefined ? undefined : { cardId: card.id, componentId }
+  }
+
+  /**
+   * Focus a tab committed on a canvas this window is not showing: it is the focus there once that canvas is shown.
+   * @param target - the tab and its card.
+   * @param canvasId - the card's canvas.
+   */
+  private holdFocusOn(canvasId: CanvasId, target: FocusTarget): void {
+    this.heldOnCanvas.set(canvasId, { ...this.heldOnCanvas.get(canvasId), focus: target })
   }
 
   /**
@@ -945,6 +1045,9 @@ export class CanvasModel implements CanvasService {
   private withdraw(placeholder: Placeholder): Promise<void> {
     this.dropPlaceholder(placeholder)
     if (this.focused.getSnapshot()?.componentId === placeholder.id) this.focused.set(undefined)
+    for (const [canvasId, held] of this.heldOnCanvas) {
+      if (held.focus?.componentId === placeholder.id) this.heldOnCanvas.set(canvasId, { ...held, focus: undefined })
+    }
     return placeholder.isNewCard ? this.releaseNewCard(placeholder.cardId) : NOTHING_WRITTEN
   }
 
@@ -973,9 +1076,14 @@ export class CanvasModel implements CanvasService {
     return this.options.records.getSnapshot()
   }
 
+  /** A card on any canvas: a tab still being created goes on while its canvas is not shown. */
+  private storedCard(cardId: string): CardRecord | undefined {
+    return this.view.cards.get(cardId)
+  }
+
   private cardRecord(cardId: string): CardRecord | undefined {
     const card = this.view.cards.get(cardId)
-    return card?.canvasId === this.options.canvasId ? card : undefined
+    return card?.canvasId === this.currentCanvasId() ? card : undefined
   }
 
   private openCard(cardId: CardId): CardRecord | undefined {
@@ -994,8 +1102,12 @@ export class CanvasModel implements CanvasService {
       .toSorted((left, right) => left.order - right.order)
   }
 
+  private currentCanvasId(): CanvasId {
+    return this.options.canvas.getSnapshot()
+  }
+
   private canvasCards(): CardRecord[] {
-    return [...this.view.cards.values()].filter(card => card.canvasId === this.options.canvasId)
+    return [...this.view.cards.values()].filter(card => card.canvasId === this.currentCanvasId())
   }
 
   /** The cards in the world, without the ones pinned to the screen. */
@@ -1014,20 +1126,22 @@ export class CanvasModel implements CanvasService {
   }
 
   /** The same content on this canvas: same host, kind and identity, in an open or closed card. */
-  /** The committed tabs of this canvas, in open or closed cards, that show the same content as this state. */
-  private sameComponents(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord[] {
+  /** The committed tabs of a canvas, in open or closed cards, that show the same content as this state. */
+  private sameComponents(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord[] {
     const identity = type.identityOf(state)
     if (identity === undefined) return []
     const hostKey = hostId ?? CLIENT_HOST
-    const cardIds = new Set(this.canvasCards().filter(card => card.status !== 'pending').map(card => card.id))
+    const cardIds = new Set([...this.view.cards.values()]
+      .filter(card => card.canvasId === canvasId && card.status !== 'pending')
+      .map(card => card.id))
     return [...this.view.components.values()].filter(component => cardIds.has(component.cardId)
       && component.kind === type.kind
       && (component.hostId ?? CLIENT_HOST) === hostKey
       && type.identityOf(component.state) === identity)
   }
 
-  private findSame(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
-    return this.sameComponents(type, hostId, state)[0]
+  private findSame(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
+    return this.sameComponents(canvasId, type, hostId, state)[0]
   }
 
   private hostFor(type: ErasedComponentType, requested: HostId | undefined): HostId | undefined {
@@ -1063,7 +1177,7 @@ export class CanvasModel implements CanvasService {
     const rect = this.placeRect(size, placement, near, others)
     return {
       id: id ?? this.newComponentCardId(),
-      canvasId: this.options.canvasId,
+      canvasId: this.currentCanvasId(),
       ...rect,
       z: this.topZ() + 1,
       status,

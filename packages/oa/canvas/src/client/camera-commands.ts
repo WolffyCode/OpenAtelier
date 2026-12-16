@@ -5,6 +5,7 @@
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { primaryKey, shiftPrimaryKey, type CommandDefaults } from './command-keys.ts'
 import type { StageController } from './stage.ts'
 
 /** Ids of the camera commands; menus show their live bindings. */
@@ -29,22 +30,6 @@ export interface CameraCommandCopy {
   readonly noFocus: () => string
 }
 
-type Defaults = ShortcutCommand['defaults']
-
-/** A key with ⌘ (Ctrl elsewhere) on the desktop, and with ⌥ added on the web. */
-function primaryKey(code: string): Defaults {
-  const desktop = { code, modifiers: ['primary'] } as const
-  const web = { code, modifiers: ['primary', 'alt'] } as const
-  return { 'desktop:macos': desktop, 'desktop:windows': desktop, 'desktop:linux': desktop, 'web:macos': web, 'web:windows': web }
-}
-
-/** A key with ⇧⌘ (⇧Ctrl elsewhere), which a browser leaves alone. */
-function shiftPrimaryKey(code: string): Defaults {
-  const binding = { code, modifiers: ['primary', 'shift'] } as const
-  return {
-    'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding, 'web:macos': binding, 'web:windows': binding,
-  }
-}
 
 /**
  * The five camera commands.
@@ -54,7 +39,7 @@ function shiftPrimaryKey(code: string): Defaults {
  */
 export function cameraCommands(stage: StageController, copy: CameraCommandCopy): ShortcutCommand[] {
   const command = (
-    id: ShortcutCommandId, label: () => string, aliases: string[], defaults: Defaults, act: () => void,
+    id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
   ): ShortcutCommand => ({
     id, label, aliases, defaults,
     // Zooming is wanted while typing in a card or a terminal too, as DSH's font-size keys were.

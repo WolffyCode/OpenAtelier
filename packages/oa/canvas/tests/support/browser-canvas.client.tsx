@@ -9,13 +9,13 @@ import { createElement, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { CameraStorage } from '../../src/client/camera-store.ts'
+import type { DeviceStorage } from '../../src/client/device-storage.ts'
 import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CardId, CardPatchFields } from '../../src/types.ts'
-import { CANVAS_ID, memoryCanvas } from './memory-canvas.client.ts'
+import { memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
 
 declare global {
@@ -61,7 +61,7 @@ function renderSlot(name: string): ReactNode {
 }
 
 /** A storage that lives as long as the page. */
-function memoryStorage(): CameraStorage {
+function memoryStorage(): DeviceStorage {
   const items = new Map<string, string>()
   return { getItem: key => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) } }
 }
@@ -81,7 +81,7 @@ async function start(): Promise<void> {
   if (pending === undefined || c.status !== 'opened' || a.status !== 'opened' || b.status !== 'opened') throw new Error('fixture: cards not opened')
   await model.addComponent(c.cardId, note('c2'), { userInitiated: false })
   const menus: string[] = []
-  const stage = new StageController(model, registry, { camera, area }, CANVAS_ID, new ValueSource(true), (target: ContextMenuTarget) => {
+  const stage = new StageController(model, registry, { camera, area }, new ValueSource(true), (target: ContextMenuTarget) => {
     menus.push(target.kind)
   })
   window.oaCanvasFixture = {
@@ -114,6 +114,7 @@ async function start(): Promise<void> {
     useMaximized: selectorHook(model.maximized),
     useArea: selectorHook(area),
     useGuides: selectorHook(stage.guides),
+    useCanvas: selectorHook(model.currentCanvas),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
     hints: new GestureHints(memoryStorage()),

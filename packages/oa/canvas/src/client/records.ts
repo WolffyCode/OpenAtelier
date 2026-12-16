@@ -207,9 +207,12 @@ export class CanvasRecords {
   }
 
   private shownRecords(): StoredRecords {
+    const canvases = this.canvases.current()
     const cards = this.cards.current()
     const components = this.components.current()
     return {
+      canvas: id => canvases.get(id),
+      canvases: () => [...canvases.values()],
       card: id => cards.get(id),
       component: id => components.get(id),
       componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),

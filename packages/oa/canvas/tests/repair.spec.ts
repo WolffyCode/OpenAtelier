@@ -47,7 +47,7 @@ describe('read-time repair', () => {
   it('gathers components of a missing card into a new card right of the others, written in order', () => {
     const existing = card('existing', { x: 0, y: 0, w: 100, h: 100, z: 4, selected: brandString<ComponentId>('e') })
     const changes = repairChanges({
-      canvases: [{ ...canvas, id: brandString<CanvasId>('later'), order: 5 }, canvas, { ...canvas, id: brandString<CanvasId>('gone'), order: -1, status: 'deleting' }],
+      canvases: [{ ...canvas, id: brandString<CanvasId>('later'), order: 5 }, canvas, { ...canvas, id: brandString<CanvasId>('gone'), order: -1, status: 'deleted' }],
       cards: [existing],
       components: [component('e', 'existing', 0), component('o2', 'missing', 1), component('o1', 'missing', 0)],
     }, mint)

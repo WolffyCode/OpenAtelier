@@ -17,12 +17,16 @@ import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_CREATE_SLOT, COMPONENT_ICON_SLOT, type CanvasService,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
-import { CameraStore, type CameraStorage } from './camera-store.ts'
+import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
+import { CameraStore } from './camera-store.ts'
+import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
+import { canvasListCommands } from './canvas-commands.ts'
+import { CanvasesModel } from './canvases-model.ts'
 import { GestureHints } from './gesture-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { derived, ValueSource } from './observable.ts'
@@ -44,10 +48,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
-/** What the browser gives the canvas: the window, where the camera is kept, ids and time. */
+/** What the browser gives the canvas: the window, what it keeps on this device, ids and time. */
 export interface CanvasEnvironment {
   readonly window: Window
-  readonly storage: CameraStorage
+  readonly storage: DeviceStorage
   readonly newId: () => string
   readonly now: () => number
 }
@@ -70,6 +74,52 @@ function serviceOf(model: CanvasModel): CanvasService {
 }
 
 /**
+ * Write where the canvas shown was left as soon as the window hides or goes away: a window closed right after a pan
+ * would otherwise lose it.
+ * @param window - the window.
+ * @param camera - the camera store.
+ * @returns the disposer.
+ */
+function keepViewWhenHidden(window: Window, camera: CameraStore): () => void {
+  const onHidden = (): void => {
+    if (window.document.visibilityState === 'hidden') camera.flush()
+  }
+  const onPageHide = (): void => { camera.flush() }
+  window.document.addEventListener('visibilitychange', onHidden)
+  window.addEventListener('pagehide', onPageHide)
+  return () => {
+    window.document.removeEventListener('visibilitychange', onHidden)
+    window.removeEventListener('pagehide', onPageHide)
+  }
+}
+
+/** `ctx.canvases` exposes the service contract only. */
+function serviceOfCanvases(canvases: CanvasesModel): CanvasesService {
+  return {
+    list: canvases.list,
+    current: canvases.current,
+    trash: canvases.trash,
+    switcher: canvases.switcher,
+    removal: canvases.removal,
+    openSwitcher: () => { canvases.openSwitcher() },
+    pickNext: () => { canvases.pickNext() },
+    pickPrevious: () => { canvases.pickPrevious() },
+    confirmSwitcher: () => { canvases.confirmSwitcher() },
+    closeSwitcher: () => { canvases.closeSwitcher() },
+    askRemove: (id) => { canvases.askRemove(id) },
+    confirmRemoval: () => canvases.confirmRemoval(),
+    dismissRemoval: () => { canvases.dismissRemoval() },
+    switchTo: (id) => { canvases.switchTo(id) },
+    createDefault: () => canvases.createDefault(),
+    create: fields => canvases.create(fields),
+    rename: (id, name, color) => canvases.rename(id, name, color),
+    remove: id => canvases.remove(id),
+    restore: id => canvases.restore(id),
+    move: (id, index) => canvases.move(id, index),
+  }
+}
+
+/**
  * Install the canvas.
  * @param ctx - the plugin context, with `slots`, `contextMenus`, `hosts`, `uiSession`, `sidebarRight`, `locale` and
  *   `remote`.
@@ -80,19 +130,24 @@ function serviceOf(model: CanvasModel): CanvasService {
 export async function installCanvas(ctx: Context, store: CanvasStoreRemote, environment: CanvasEnvironment): Promise<() => Promise<void>> {
   const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
   const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
-  const connection = await connectCanvasStore(ctx.remote, store, { firstCanvasName: t('canvas.defaultName'), now: environment.now }).catch((error: unknown) => {
+  const defaultName = (n: number) => t('canvas.defaultName', { n })
+  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now }
+  const connection = await connectCanvasStore(ctx.remote, store, connectionOptions).catch((error: unknown) => {
     releaseLocale()
     throw error
   })
   const { records, canvasId } = connection
-  const camera = new CameraStore(canvasId, environment.storage)
+  const canvases = new CanvasesModel({
+    records, defaultCanvas: canvasId, storage: environment.storage, newId: environment.newId, defaultName,
+  })
+  const camera = CameraStore.source()
   const hints = new GestureHints(environment.storage)
   const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
   const foreground = windowForeground(environment.window)
   const registry = new TypeRegistry()
   const model = new CanvasModel({
     records,
-    canvasId,
+    canvas: canvases.current,
     registry,
     localHost: ctx.hosts.local,
     viewport: { camera, area },
@@ -100,11 +155,15 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     newId: environment.newId,
   })
-  const stage = new StageController(model, registry, { camera, area }, canvasId, foreground.source, (target, point) => {
+  const views = new CameraStore({
+    camera, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
+  })
+  const stage = new StageController(model, registry, { camera, area }, foreground.source, (target, point) => {
     ctx.contextMenus.open(target, point)
   })
-  const canvasLabel = derived([records], () => {
-    const canvas = records.getSnapshot().canvases.get(canvasId)
+  const canvasLabel = derived([canvases.list, canvases.current], () => {
+    const shownId = canvases.current.getSnapshot()
+    const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
     return canvas === undefined ? undefined : { name: canvas.name, color: canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   const reasons: PageCommandReasons = {
@@ -114,6 +173,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   }
   const releases = [
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
+    ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, t),
     stage.followZoomTier(),
@@ -127,6 +187,12 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       maximized: () => t('command.maximized'),
       noFocus: reasons.noFocus,
     }).map(command => ctx.shortcuts.register(command)),
+    ...canvasListCommands(canvases, {
+      openSwitcher: () => t('canvas.openSwitcher'),
+      createDefault: () => t('canvas.createDefault'),
+      askRemove: () => t('canvas.askRemove'),
+    }).map(command => ctx.shortcuts.register(command)),
+    keepViewWhenHidden(environment.window, views),
     ctx.uiSession.surfaces.registerFocusOwner({
       commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),
     }),
@@ -139,7 +205,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         [COMPONENT_ICON_SLOT]: { kind: 'keyed', scope: 'root' },
       },
       inject: () => ({
-        hooks: { drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area, guides: stage.guides },
+        hooks: {
+          drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area, guides: stage.guides,
+          canvas: model.currentCanvas,
+        },
         stage,
         hints,
       }),
@@ -151,7 +220,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   ]
   return async () => {
     for (const release of releases.toReversed()) release()
-    camera.dispose()
+    views.dispose()
     foreground.dispose()
     await connection.dispose()
     releaseLocale()

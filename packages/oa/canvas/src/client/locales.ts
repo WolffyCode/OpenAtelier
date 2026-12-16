@@ -2,7 +2,10 @@
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
-  'canvas.defaultName': '画布 1',
+  'canvas.defaultName': '画布 {n}',
+  'canvas.openSwitcher': '切换画布',
+  'canvas.createDefault': '新建画布',
+  'canvas.askRemove': '删除画布…',
   'canvas.unsupported': '这类内容这一版还不能在画布上看',
   'menu.newCard': '新建卡片',
   'menu.fitAll': '看全部卡片',
@@ -47,7 +50,10 @@ export type CanvasLocaleKey = keyof typeof zh
 
 /** English dictionary. */
 export const en = {
-  'canvas.defaultName': 'Canvas 1',
+  'canvas.defaultName': 'Canvas {n}',
+  'canvas.openSwitcher': 'Switch canvas',
+  'canvas.createDefault': 'New canvas',
+  'canvas.askRemove': 'Delete canvas…',
   'canvas.unsupported': 'This kind of content cannot be shown on the canvas yet',
   'menu.newCard': 'New card',
   'menu.fitAll': 'Fit all cards',
@@ -89,7 +95,10 @@ export const en = {
 
 /** Japanese dictionary. */
 export const ja = {
-  'canvas.defaultName': 'キャンバス 1',
+  'canvas.defaultName': 'キャンバス {n}',
+  'canvas.openSwitcher': 'キャンバスを切り替え',
+  'canvas.createDefault': '新しいキャンバス',
+  'canvas.askRemove': 'キャンバスを削除…',
   'canvas.unsupported': 'この種類の内容はまだキャンバスに表示できません',
   'menu.newCard': '新しいカード',
   'menu.fitAll': 'すべてのカードを表示',
@@ -131,7 +140,10 @@ export const ja = {
 
 /** Spanish dictionary. */
 export const es = {
-  'canvas.defaultName': 'Lienzo 1',
+  'canvas.defaultName': 'Lienzo {n}',
+  'canvas.openSwitcher': 'Cambiar de lienzo',
+  'canvas.createDefault': 'Nuevo lienzo',
+  'canvas.askRemove': 'Eliminar lienzo…',
   'canvas.unsupported': 'Este tipo de contenido aún no se puede mostrar en el lienzo',
   'menu.newCard': 'Nueva tarjeta',
   'menu.fitAll': 'Ver todas las tarjetas',
@@ -173,7 +185,10 @@ export const es = {
 
 /** French dictionary. */
 export const fr = {
-  'canvas.defaultName': 'Canevas 1',
+  'canvas.defaultName': 'Canevas {n}',
+  'canvas.openSwitcher': 'Changer de canevas',
+  'canvas.createDefault': 'Nouveau canevas',
+  'canvas.askRemove': 'Supprimer le canevas…',
   'canvas.unsupported': 'Ce type de contenu ne peut pas encore être affiché sur le canevas',
   'menu.newCard': 'Nouvelle carte',
   'menu.fitAll': 'Afficher toutes les cartes',
@@ -215,7 +230,10 @@ export const fr = {
 
 /** German dictionary. */
 export const de = {
-  'canvas.defaultName': 'Leinwand 1',
+  'canvas.defaultName': 'Leinwand {n}',
+  'canvas.openSwitcher': 'Leinwand wechseln',
+  'canvas.createDefault': 'Neue Leinwand',
+  'canvas.askRemove': 'Leinwand löschen…',
   'canvas.unsupported': 'Diese Art von Inhalt kann auf der Leinwand noch nicht angezeigt werden',
   'menu.newCard': 'Neue Karte',
   'menu.fitAll': 'Alle Karten anzeigen',
@@ -257,7 +275,10 @@ export const de = {
 
 /** Russian dictionary. */
 export const ru = {
-  'canvas.defaultName': 'Холст 1',
+  'canvas.defaultName': 'Холст {n}',
+  'canvas.openSwitcher': 'Переключить холст',
+  'canvas.createDefault': 'Новый холст',
+  'canvas.askRemove': 'Удалить холст…',
   'canvas.unsupported': 'Такое содержимое пока нельзя показать на холсте',
   'menu.newCard': 'Новая карточка',
   'menu.fitAll': 'Показать все карточки',
@@ -299,7 +320,10 @@ export const ru = {
 
 /** Portuguese dictionary. */
 export const pt = {
-  'canvas.defaultName': 'Tela 1',
+  'canvas.defaultName': 'Tela {n}',
+  'canvas.openSwitcher': 'Trocar de tela',
+  'canvas.createDefault': 'Nova tela',
+  'canvas.askRemove': 'Excluir tela…',
   'canvas.unsupported': 'Este tipo de conteúdo ainda não pode ser mostrado na tela',
   'menu.newCard': 'Novo cartão',
   'menu.fitAll': 'Ver todos os cartões',

@@ -78,7 +78,7 @@ describe('canvas store', () => {
     const [first, second] = await Promise.all([store.ensureCanvas('Canvas 1', 'blue'), store.ensureCanvas('Other', 'red')])
     expect(second).toBe(first)
     const baseline = await baselineOf(store)
-    expect(baseline.canvases).toEqual([{ id: first, name: 'Canvas 1', color: 'blue', order: 0, status: 'open' }])
+    expect(baseline.canvases).toEqual([{ id: first, name: 'Canvas 1', color: 'blue', order: 0, isDefault: true, status: 'open' }])
   })
 
   it('writes in order, follows each change and reads it back after a restart', async () => {
@@ -246,14 +246,49 @@ describe('canvas store', () => {
     expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
   })
 
-  it('picks the lowest-order open canvas', async () => {
+  it('finds the default canvas wherever it is in the list', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
-    const later = { id: brandString<CanvasId>('later'), name: 'b', color: 'red', order: 2, status: 'open' as const }
     const first = { id: brandString<CanvasId>('first'), name: 'a', color: 'red', order: 1, status: 'open' as const }
-    const leaving = { id: brandString<CanvasId>('leaving'), name: 'c', color: 'red', order: 0, status: 'deleting' as const, deletingSince: 1 }
-    await seedCanvases(root, [later, first, leaving])
+    const moved = { id: brandString<CanvasId>('default'), name: 'b', color: 'red', order: 2, isDefault: true as const, status: 'open' as const }
+    await seedCanvases(root, [moved, first])
     const { store } = await startHost(root)
-    expect(await store.ensureCanvas('x', 'blue')).toBe('first')
+    expect(await store.ensureCanvas('x', 'blue')).toBe('default')
+  })
+
+  it('makes a default canvas first in the list over canvases from before it, which stay ordinary', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const older = { id: brandString<CanvasId>('older'), name: 'a', color: 'red', order: 1, status: 'open' as const }
+    const deleted = { id: brandString<CanvasId>('deleted'), name: 'c', color: 'red', order: -5, status: 'deleted' as const, deletedAt: 1, deletedIndex: 0 }
+    await seedCanvases(root, [older, deleted])
+    const { store } = await startHost(root)
+    const made = await store.ensureCanvas('Canvas 1', 'blue')
+    expect(made).not.toBe('older')
+    const canvases = (await baselineOf(store)).canvases
+    expect(canvases.find(canvas => canvas.id === made)).toEqual({ id: made, name: 'Canvas 1', color: 'blue', order: 0, isDefault: true, status: 'open' })
+    expect(canvases.find(canvas => canvas.id === 'older')).toEqual(older)
+  })
+
+  it('keeps a new canvas, its place, its cards and where it was left through a delete, a restart and a restore (C7)', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { ctx, store } = await startHost(root)
+    const home = await store.ensureCanvas('Canvas 1', 'blue')
+    const other = brandString<CanvasId>('other')
+    const view = { camera: { x: 3, y: 4, zoom: 0.5 }, focusCardId: cardId }
+    await store.write([{ type: 'create-canvas', id: other, name: 'Canvas 2', color: 'teal' }])
+    await store.write([{ type: 'card', value: cardOf(other) }, { type: 'canvas-patch', id: other, fields: { view } }])
+    await store.write([{ type: 'move-canvas', id: other, before: home }])
+    await store.write([{ type: 'delete-canvas', id: other }])
+    await expect(store.write([{ type: 'delete-canvas', id: home }])).rejects.toThrow(/default canvas/)
+    const reopened = await restart(ctx, root)
+    const deleted = (await baselineOf(reopened)).canvases.find(canvas => canvas.id === other)
+    expect(deleted).toMatchObject({ status: 'deleted', deletedIndex: 0, view })
+    await reopened.write([{ type: 'restore-canvas', id: other }])
+    const baseline = await baselineOf(reopened)
+    const restored = baseline.canvases.find(canvas => canvas.id === other)
+    const kept = baseline.canvases.find(canvas => canvas.id === home)
+    expect(restored).toEqual({ id: other, name: 'Canvas 2', color: 'teal', order: -1, status: 'open', view })
+    expect(kept?.order).toBe(0)
+    expect(baseline.cards).toEqual([cardOf(other)])
   })
 
   it('ignores other domains and ends every follow when the store stops', async () => {

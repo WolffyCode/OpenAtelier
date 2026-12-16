@@ -65,8 +65,10 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
   async write(changes: readonly CanvasChange[]): Promise<{ readonly ok: true; readonly value: CanvasRevision }> {
     await Promise.resolve()
     this.writes.push(changes)
-    const { cards, components } = this.snapshot
+    const { canvases, cards, components } = this.snapshot
     const committed = committedChanges(changes, {
+      canvas: id => canvases.find(canvas => canvas.id === id),
+      canvases: () => canvases,
       card: id => cards.find(card => card.id === id),
       component: id => components.find(component => component.id === id),
       componentsOf: cardId => components.filter(component => component.cardId === cardId),
@@ -77,9 +79,9 @@ export class MemoryCanvasStore implements CanvasStoreRemote {
 
   async ensureCanvas(name: string, color: string): Promise<{ readonly ok: true; readonly value: CanvasId }> {
     await Promise.resolve()
-    const existing = this.snapshot.canvases[0]
+    const existing = this.snapshot.canvases.find(canvas => canvas.isDefault === true)
     if (existing !== undefined) return { ok: true, value: existing.id }
-    const canvas: CanvasRecord = { id: brandString<CanvasId>('canvas-ui'), name, color, order: 0, status: 'open' }
+    const canvas: CanvasRecord = { id: brandString<CanvasId>('canvas-ui'), name, color, order: 0, isDefault: true, status: 'open' }
     this.commit({ type: 'canvas', value: canvas })
     return { ok: true, value: canvas.id }
   }

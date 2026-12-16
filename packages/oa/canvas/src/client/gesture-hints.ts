@@ -5,7 +5,7 @@
  * @module
  */
 import { ValueSource } from './observable.ts'
-import type { CameraStorage } from './camera-store.ts'
+import type { DeviceStorage } from './device-storage.ts'
 
 /** What a hint teaches. */
 export type GestureHint = 'wheel-blank' | 'drag-blank'
@@ -27,7 +27,7 @@ export class GestureHints {
   private seq = 0
 
   /** @param storage - where the counts are kept. */
-  constructor(private readonly storage: CameraStorage) {}
+  constructor(private readonly storage: DeviceStorage) {}
 
   /**
    * Show a hint unless it has shown {@link HINT_LIMIT} times on this device.

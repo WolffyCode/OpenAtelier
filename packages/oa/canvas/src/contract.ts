@@ -98,6 +98,12 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
     readonly [S in SceneKind]?: (target: CanvasSceneMap[S], host: HostId | undefined) => CanvasComponentStateMap[K] | undefined
   }
   readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
+  /**
+   * What a tab has not finished (a file edited and not written, a process still running): deleting a canvas lists it
+   * before it asks (C7), and so does closing a card (K8). Undefined while there is nothing. A kind whose content outlives
+   * the card leaves it out (a chat's draft is kept with its session, a running session goes on).
+   */
+  readonly unfinished?: (ref: ComponentRef<K>) => HostObservable<UnfinishedWork | undefined>
 }
 
 /** A request to open a scene; omitting `host` means the local host. */
@@ -118,6 +124,21 @@ export interface OpenOptions {
 export interface FocusTarget {
   readonly cardId: CardId
   readonly componentId: ComponentId
+}
+
+/**
+ * What a tab has not finished, as its kind reports it (S13 §6). `unsaved`: changes not written, kept with the tab and
+ * still there when its canvas is restored; `running`: a process that stops with the card. `detail` says which, in the
+ * user's words ("3 changes", "pnpm dev").
+ */
+export interface UnfinishedWork {
+  readonly kind: 'unsaved' | 'running'
+  readonly detail: string
+}
+
+/** A tab that has not finished something, and what. */
+export interface UnfinishedTab extends FocusTarget {
+  readonly work: UnfinishedWork
 }
 
 /**

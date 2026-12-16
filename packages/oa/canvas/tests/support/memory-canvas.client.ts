@@ -10,7 +10,9 @@ import { CanvasRecords } from '../../src/client/records.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
 import { HOME_CAMERA, type AreaSize, type Camera } from '../../src/layout/world.ts'
 import { committedChanges, type StoredRecords } from '../../src/records.ts'
-import type { CanvasChange, CanvasId, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange } from '../../src/types.ts'
+import type {
+  CanvasChange, CanvasId, CanvasRecord, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange,
+} from '../../src/types.ts'
 
 /** The canvas every in-memory model shows. */
 export const CANVAS_ID = brandString<CanvasId>('canvas-1')
@@ -79,11 +81,12 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   const camera = new ValueSource<Camera>(HOME_CAMERA)
   const area = new ValueSource<AreaSize>(options.area ?? { width: 1000, height: 800 })
   const viewport: Viewport = { camera, area }
+  const shownCanvas = new ValueSource<CanvasId>(CANVAS_ID)
   const createViews = new Set(options.createViews ?? [])
   let next = 0
   const model = new CanvasModel({
     records,
-    canvasId: CANVAS_ID,
+    canvas: shownCanvas,
     registry,
     localHost: LOCAL_HOST,
     viewport,
@@ -92,7 +95,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     newId: () => `id-${String(++next)}`,
     ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
   })
-  return { model, records, registry, camera, area, sent, failures, external: commit, externalWrite, echoes }
+  return { model, records, registry, camera, area, shownCanvas, sent, failures, external: commit, externalWrite, echoes }
 }
 
 /**
@@ -101,13 +104,17 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
  * @returns the records, with `put` for a commit.
  */
 export function memoryStoredRecords(snapshot: CanvasSnapshot): StoredRecords & { put(change: StoredChange): void } {
+  const canvases = new Map<string, CanvasRecord>(snapshot.canvases.map(canvas => [canvas.id, canvas]))
   const cards = new Map<string, CardRecord>(snapshot.cards.map(card => [card.id, card]))
   const components = new Map<string, ComponentRecord>(snapshot.components.map(component => [component.id, component]))
   return {
+    canvas: id => canvases.get(id),
+    canvases: () => [...canvases.values()],
     card: id => cards.get(id),
     component: id => components.get(id),
     componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),
     put: (change) => {
+      if (change.type === 'canvas') canvases.set(change.value.id, change.value)
       if (change.type === 'card') cards.set(change.value.id, change.value)
       if (change.type === 'component') components.set(change.value.id, change.value)
       if (change.type === 'delete' && change.table === 'cards') cards.delete(change.id)

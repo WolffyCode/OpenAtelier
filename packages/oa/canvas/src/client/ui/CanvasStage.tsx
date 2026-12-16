@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import { CARD_GAP, type AreaSize, type Camera } from '../../layout/world.ts'
-import type { CardId, ComponentId } from '../../types.ts'
+import type { CanvasId, CardId, ComponentId } from '../../types.ts'
 import type { FocusTarget } from '../../contract.ts'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { DetachedTab, StageController } from '../stage.ts'
@@ -29,6 +29,7 @@ export type StageInjected = {
     readonly maximized: HostObservable<CardId | undefined>
     readonly area: HostObservable<AreaSize>
     readonly guides: HostObservable<readonly SnapGuide[]>
+    readonly canvas: HostObservable<CanvasId>
   }
   readonly stage: StageController
   readonly hints: GestureHints
@@ -199,7 +200,7 @@ function HintWords({ kind, t }: { readonly kind: GestureHint } & PropsLocale<'oa
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useContextMenu,
+  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
@@ -213,6 +214,7 @@ export function CanvasStage({
   // The camera stays put while a card is maximized, so only then does the stage follow it in React.
   const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
   const area = useArea(size => size)
+  const canvasId = useCanvas(id => id)
   const guides = useGuides(drawn => drawn)
   const tier = useObserved(stage.tier)
   // Below 50% cards only show (spec 1-07): what was half typed in one stops taking keys.
@@ -430,7 +432,7 @@ export function CanvasStage({
   return <div
     ref={root}
     className={css.stage}
-    data-oa-canvas={stage.canvasId}
+    data-oa-canvas={canvasId}
     data-oa-tier={tier}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}

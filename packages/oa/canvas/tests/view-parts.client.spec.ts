@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { CameraStore } from '../src/client/camera-store.ts'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import {
@@ -9,9 +8,8 @@ import {
 } from '../src/client/stage.ts'
 import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
 import type { AreaSize } from '../src/layout/world.ts'
-import type { CanvasId, CardId, ComponentId } from '../src/types.ts'
+import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
-import { memoryStorage } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const START = { x: 100, y: 100, w: 300, h: 200 }
@@ -83,8 +81,9 @@ function manualFrames() {
 function stageOf(harness: ReturnType<typeof canvasHarness>) {
   const area = new ValueSource<AreaSize>({ width: 1000, height: 800 })
   const opened: unknown[] = []
-  const stage = new StageController(harness.model, harness.registry, { camera: harness.camera, area }, brandString<CanvasId>('canvas-1'),
-    new ValueSource(true), (target) => { opened.push(target) })
+  const stage = new StageController(harness.model, harness.registry, { camera: harness.camera, area }, new ValueSource(true), (target) => {
+    opened.push(target)
+  })
   return { stage, area, opened }
 }
 
@@ -376,50 +375,6 @@ describe('component signals', () => {
     expect(source.getSnapshot()).toBe(false)
     hasFocus.mockRestore()
     hidden.mockRestore()
-  })
-})
-
-describe('camera storage', () => {
-  const canvasId = brandString<CanvasId>('c')
-  const key = 'openatelier.canvas.camera.c'
-
-  it('starts at home for a missing, unreadable or malformed camera and clamps a stored zoom', () => {
-    const storage = memoryStorage()
-    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    storage.setItem(key, '{broken')
-    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
-    expect(warn).toHaveBeenCalledOnce()
-    warn.mockRestore()
-    storage.setItem(key, JSON.stringify({ x: 'a' }))
-    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
-    storage.setItem(key, JSON.stringify({ x: 1, y: 2, zoom: 9 }))
-    expect(new CameraStore(canvasId, storage).getSnapshot()).toEqual({ x: 1, y: 2, zoom: 2 })
-  })
-
-  it('writes after the camera rests, flushes on dispose, and survives a full storage', () => {
-    vi.useFakeTimers()
-    const storage = memoryStorage()
-    const store = new CameraStore(canvasId, storage)
-    store.set({ x: 1, y: 1, zoom: 1 })
-    store.set({ x: 2, y: 2, zoom: 1 })
-    vi.advanceTimersByTime(100)
-    expect(storage.getItem(key)).toBeNull()
-    vi.advanceTimersByTime(200)
-    expect(storage.getItem(key)).toBe(JSON.stringify({ x: 2, y: 2, zoom: 1 }))
-    store.set({ x: 3, y: 3, zoom: 1 })
-    store.dispose()
-    expect(storage.getItem(key)).toBe(JSON.stringify({ x: 3, y: 3, zoom: 1 }))
-    store.dispose()
-    const full = memoryStorage()
-    full.setItem = () => { throw new Error('full') }
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const failing = new CameraStore(canvasId, full)
-    failing.set({ x: 9, y: 9, zoom: 1 })
-    vi.advanceTimersByTime(300)
-    expect(warn).toHaveBeenCalledWith('canvas: the camera could not be saved', expect.any(Error))
-    warn.mockRestore()
-    vi.useRealTimers()
   })
 })
 

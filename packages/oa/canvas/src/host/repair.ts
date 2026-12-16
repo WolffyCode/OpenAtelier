@@ -10,6 +10,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { randomUUID } from 'node:crypto'
 import { slideRightToClear } from '../layout/placement.ts'
 import { boundsOf, type Extent } from '../layout/world.ts'
+import { openCanvasesInOrder } from '../records.ts'
 import type { StoredChange, CanvasRecord, CanvasSnapshot, CardId, CardRecord, ComponentRecord } from '../types.ts'
 
 /** Size of a card that gathers recovered tabs; their kinds' sizes are unknown to the Host. */
@@ -35,8 +36,9 @@ function componentsByCard(components: readonly ComponentRecord[]): Map<string, C
   return grouped
 }
 
-function openCanvasOf(canvases: readonly CanvasRecord[]): CanvasRecord | undefined {
-  return canvases.filter(canvas => canvas.status === 'open').toSorted((left, right) => left.order - right.order)[0]
+// Recovered tabs go where the user always finds them: the default canvas, which cannot be deleted.
+function canvasForRecovered(canvases: readonly CanvasRecord[]): CanvasRecord | undefined {
+  return canvases.find(canvas => canvas.isDefault === true) ?? openCanvasesInOrder(canvases)[0]
 }
 
 function repairCard(card: CardRecord, components: CardComponents | undefined): StoredChange | undefined {
@@ -52,8 +54,8 @@ function repairCard(card: CardRecord, components: CardComponents | undefined): S
 }
 
 /**
- * Collect the writes that repair a snapshot. Recovered cards go to the first open canvas, right of the top-left of
- * its cards; without an open canvas the orphans wait for the next start, after the browser has created one.
+ * Collect the writes that repair a snapshot. Recovered cards go to the default canvas (else the first open one), right
+ * of the top-left of its cards; without one the orphans wait for the next start, after the browser has created one.
  * @param snapshot - every record read at open.
  * @param newCardId - mints the id of a recovered card.
  * @returns the ordered writes; empty when nothing needs repair.
@@ -67,7 +69,7 @@ export function repairChanges(snapshot: CanvasSnapshot, newCardId: () => CardId 
   }
   const cardIds = new Set<string>(snapshot.cards.map(card => card.id))
   const orphanGroups = [...grouped.entries()].filter(([cardId]) => !cardIds.has(cardId))
-  const canvas = openCanvasOf(snapshot.canvases)
+  const canvas = canvasForRecovered(snapshot.canvases)
   if (canvas === undefined || orphanGroups.length === 0) return changes
   const placed = snapshot.cards.filter(card => card.canvasId === canvas.id)
   const others = [...placed]

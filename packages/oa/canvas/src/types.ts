@@ -14,14 +14,42 @@ export type CardId = Branded<'openatelier.cardId'>
 /** The id of one component (tab) in a card. */
 export type ComponentId = Branded<'openatelier.componentId'>
 
-/** A stored canvas. */
+/**
+ * A stored canvas. A deleted canvas goes into the recently deleted canvases with its cards and stays there until it is
+ * restored: nothing deletes it for good (owner, S13 §7).
+ */
 export interface CanvasRecord {
   readonly id: CanvasId
   readonly name: string
+  /** A CSS color, one of the project colors for a canvas made in this version. */
   readonly color: string
+  /** Place in the canvas list, smallest first; fractions, so moving one canvas changes only its own. */
   readonly order: number
-  readonly status: 'open' | 'deleting'
-  readonly deletingSince?: number
+  /** The canvas made on first start: it cannot be deleted. Only `ensureCanvas` writes it, on one canvas. */
+  readonly isDefault?: true
+  readonly status: 'open' | 'deleted'
+  /** When it was deleted. */
+  readonly deletedAt?: number
+  /** How many open canvases came before it when it was deleted: restoring puts it back there. */
+  readonly deletedIndex?: number
+  /** Where a window left it, so the next window that shows it, and a restore, come back to it (S13 §11). */
+  readonly view?: CanvasView
+}
+
+/**
+ * The camera a canvas was left at and the card that had the focus. Each window moves its own camera; it reads this
+ * when it starts showing the canvas, and writes it when it stops, hides, or its camera rests.
+ */
+export interface CanvasView {
+  readonly camera: { readonly x: number; readonly y: number; readonly zoom: number }
+  readonly focusCardId?: CardId
+}
+
+/** The canvas fields a window changes: renaming, recoloring, or where it left the canvas. Only what changed is sent. */
+export interface CanvasPatchFields {
+  readonly name?: string
+  readonly color?: string
+  readonly view?: CanvasView
 }
 
 /** A rectangle on the screen: CSS pixels from the top-left corner of the canvas area. */
@@ -107,7 +135,9 @@ export interface CardPatchFields {
  * whose tab did not land: the Host deletes it only while it is still pending with no tab, so a window that cannot tell
  * whether its write landed (the reply was lost) never closes a card that did open. `move-tab` moves a tab into a card,
  * before one of its tabs or, with `before: null`, after the last; a card it leaves empty goes (merging a card into
- * another, spec 4-09, moves each of its tabs in one write).
+ * another, spec 4-09, moves each of its tabs in one write). The canvas changes say what the user meant too: a new canvas
+ * goes after the last, `move-canvas` puts one before another open canvas or last, `delete-canvas` moves one into the
+ * recently deleted canvases and `restore-canvas` brings it back.
  */
 export type CanvasChange =
   | { readonly type: 'card'; readonly value: CardRecord }
@@ -118,6 +148,11 @@ export type CanvasChange =
   | { readonly type: 'close-card'; readonly id: CardId }
   | { readonly type: 'release-card'; readonly id: CardId }
   | { readonly type: 'move-tab'; readonly id: ComponentId; readonly cardId: CardId; readonly before: ComponentId | null }
+  | { readonly type: 'create-canvas'; readonly id: CanvasId; readonly name: string; readonly color: string }
+  | { readonly type: 'canvas-patch'; readonly id: CanvasId; readonly fields: CanvasPatchFields }
+  | { readonly type: 'move-canvas'; readonly id: CanvasId; readonly before: CanvasId | null }
+  | { readonly type: 'delete-canvas'; readonly id: CanvasId }
+  | { readonly type: 'restore-canvas'; readonly id: CanvasId }
 
 /** A change as storage takes it and the follow stream sends it back: a whole record put into its table, or a delete. */
 export type StoredChange =

@@ -11,7 +11,9 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { canvasDomain } from './host/domain.ts'
 import { ChangeFollower } from './host/follower.ts'
 import { repairChanges } from './host/repair.ts'
-import { canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema, type StoredRecords } from './records.ts'
+import {
+  canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema, openCanvasesInOrder, type StoredRecords,
+} from './records.ts'
 import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord,
   ComponentRecord, StoredChange,
@@ -117,7 +119,8 @@ export default class CanvasStore extends TypertRemoteService {
   }
 
   /**
-   * The first open canvas, created with the given name and color when there is none.
+   * The default canvas, created first in the list with the given name and color when there is none: on first start,
+   * and over a store from before the default canvas, whose canvases stay ordinary ones.
    * @param name - name of a canvas created now.
    * @param color - color of a canvas created now.
    * @returns the canvas id.
@@ -126,11 +129,12 @@ export default class CanvasStore extends TypertRemoteService {
   async ensureCanvas(name: string, color: string): Promise<CanvasId> {
     const tables = this.requireTables()
     return this.exclusive(async () => {
-      const existing = [...tables.canvases.entries()].map(([, canvas]) => canvas)
-        .filter(canvas => canvas.status === 'open')
-        .toSorted((left, right) => left.order - right.order)[0]
+      const canvases = [...tables.canvases.entries()].map(([, canvas]) => canvas)
+      const existing = canvases.find(canvas => canvas.isDefault === true)
       if (existing !== undefined) return existing.id
-      const canvas = canvasRecordSchema.parse({ id: randomUUID(), name, color, order: 0, status: 'open' })
+      const first = openCanvasesInOrder(canvases)[0]
+      const order = first === undefined ? 0 : first.order - 1
+      const canvas = canvasRecordSchema.parse({ id: randomUUID(), name, color, order, isDefault: true, status: 'open' })
       await tables.canvases.put(canvas.id, canvas)
       return brandString<CanvasId>(canvas.id)
     })
@@ -181,6 +185,8 @@ export default class CanvasStore extends TypertRemoteService {
 
 function storedRecordsOf(tables: CanvasTables): StoredRecords {
   return {
+    canvas: id => tables.canvases.get(id),
+    canvases: () => [...tables.canvases.entries()].map(([, canvas]) => canvas),
     card: id => tables.cards.get(id),
     component: id => tables.components.get(id),
     componentsOf: cardId => [...tables.components.entries()]

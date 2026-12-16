@@ -7,8 +7,8 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/types'
 import type {
-  CanvasChange, CanvasId, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord, ComponentId, ComponentRecord,
-  StoredChange,
+  CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord, ComponentId,
+  ComponentRecord, StoredChange,
 } from './types.ts'
 
 const canvasId = z.string().min(1).transform(brandString<CanvasId>)
@@ -24,8 +24,14 @@ export const canvasRecordSchema: z.ZodType<CanvasRecord> = z.object({
   name: z.string(),
   color: z.string(),
   order: z.number(),
-  status: z.enum(['open', 'deleting']),
-  deletingSince: z.number().exactOptional(),
+  isDefault: z.literal(true).exactOptional(),
+  status: z.enum(['open', 'deleted']),
+  deletedAt: z.number().exactOptional(),
+  deletedIndex: z.number().int().nonnegative().exactOptional(),
+  view: z.object({
+    camera: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).strict(),
+    focusCardId: cardId.exactOptional(),
+  }).strict().exactOptional(),
 }).strict()
 
 /** Validates a stored card. */
@@ -109,8 +115,20 @@ export function patchedCard(current: CardRecord, fields: CardPatchFields): CardR
   return cardRecordSchema.parse(merged)
 }
 
+/**
+ * The open canvases in list order.
+ * @param canvases - every canvas, in any order.
+ * @returns the open ones, smallest order first.
+ */
+export function openCanvasesInOrder(canvases: Iterable<CanvasRecord>): CanvasRecord[] {
+  return [...canvases].filter(canvas => canvas.status === 'open').toSorted((left, right) => left.order - right.order)
+}
+
 /** What is stored when a write's turn comes, as the settlement reads it. */
 export interface StoredRecords {
+  canvas(id: string): CanvasRecord | undefined
+  /** Every canvas, open or deleted, in any order. */
+  canvases(): readonly CanvasRecord[]
   card(id: string): CardRecord | undefined
   component(id: string): ComponentRecord | undefined
   /** Every component of a card, in any order. */
@@ -119,10 +137,22 @@ export interface StoredRecords {
 
 /** The stored records with what the write settled so far laid over them, so a later change sees an earlier one. */
 class SettlingRecords {
+  private readonly canvasRecords = new Map<string, CanvasRecord>()
   private readonly cards = new Map<string, CardRecord | undefined>()
   private readonly components = new Map<string, ComponentRecord | undefined>()
 
   constructor(private readonly stored: StoredRecords) {}
+
+  canvas(id: string): CanvasRecord | undefined {
+    return this.canvasRecords.get(id) ?? this.stored.canvas(id)
+  }
+
+  /** The open canvases in list order. */
+  openCanvases(): CanvasRecord[] {
+    const byId = new Map<string, CanvasRecord>(this.stored.canvases().map(canvas => [canvas.id, canvas]))
+    for (const [id, canvas] of this.canvasRecords) byId.set(id, canvas)
+    return openCanvasesInOrder(byId.values())
+  }
 
   card(id: string): CardRecord | undefined {
     return this.cards.has(id) ? this.cards.get(id) : this.stored.card(id)
@@ -143,6 +173,7 @@ class SettlingRecords {
   }
 
   put(change: StoredChange): StoredChange {
+    if (change.type === 'canvas') this.canvasRecords.set(change.value.id, change.value)
     if (change.type === 'card') this.cards.set(change.value.id, change.value)
     if (change.type === 'component') this.components.set(change.value.id, change.value)
     if (change.type === 'delete' && change.table === 'cards') this.cards.set(change.id, undefined)
@@ -175,10 +206,15 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing;
  * - moving a tab needs the tab in an open card and an open card to go to, and a `before` that is another tab of that
  *   card; it goes between its new neighbours without renumbering them, the card it leaves moves `selected` off it, and
- *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09).
+ *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09);
+ * - a new canvas must be new and named, and goes after the last open canvas; renaming and recoloring need it open and
+ *   keep a name, where it was left needs it there, deleted or not; moving one needs it open and a `before` that is
+ *   another open canvas;
+ * - deleting a canvas needs it open and not the default canvas, and remembers its place; its cards stay with it;
+ * - restoring needs it deleted, and puts it back at its place, or last when fewer canvases are open now.
  * @param changes - the write, in order.
  * @param stored - reads what is stored.
- * @param now - the time a card closes at.
+ * @param now - the time a card closes and a canvas is deleted at.
  * @returns the changes to store, every record whole.
  * @throws {Error} when the write is refused.
  */
@@ -212,7 +248,69 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
       return settledCardRelease(change.id, records)
     case 'move-tab':
       return settledTabMove(change.id, change.cardId, change.before, records)
+    case 'create-canvas':
+      return [{ type: 'canvas', value: settledCanvasCreate(change.id, change.name, change.color, records) }]
+    case 'canvas-patch':
+      return [{ type: 'canvas', value: settledCanvasPatch(change.id, change.fields, records) }]
+    case 'move-canvas':
+      return [{ type: 'canvas', value: settledCanvasMove(change.id, change.before, records) }]
+    case 'delete-canvas':
+      return [{ type: 'canvas', value: settledCanvasDelete(change.id, records, now) }]
+    case 'restore-canvas':
+      return [{ type: 'canvas', value: settledCanvasRestore(change.id, records) }]
   }
+}
+
+function settledCanvasCreate(id: CanvasId, name: string, color: string, records: SettlingRecords): CanvasRecord {
+  if (records.canvas(id) !== undefined) throw new Error(`canvas: canvas ${id} already exists`)
+  const open = records.openCanvases()
+  return canvasRecordSchema.parse({ id, name: checkedCanvasName(id, name), color, order: orderBetween(open, open.length), status: 'open' })
+}
+
+function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: SettlingRecords): CanvasRecord {
+  // Where a window left a canvas is kept while it is deleted too, so restoring it brings back its camera and focus.
+  const isViewOnly = fields.name === undefined && fields.color === undefined
+  const current = isViewOnly ? records.canvas(id) : openCanvas(id, records)
+  if (current === undefined) throw new Error(`canvas: canvas ${id} is gone`)
+  const name = fields.name === undefined ? current.name : checkedCanvasName(id, fields.name)
+  return canvasRecordSchema.parse({ ...current, ...fields, name })
+}
+
+function settledCanvasMove(id: CanvasId, before: CanvasId | null, records: SettlingRecords): CanvasRecord {
+  const current = openCanvas(id, records)
+  const others = records.openCanvases().filter(canvas => canvas.id !== id)
+  const beforeIndex = before === null ? others.length : others.findIndex(canvas => canvas.id === before)
+  if (beforeIndex < 0) throw new Error(`canvas: no other open canvas ${String(before)}`)
+  return { ...current, order: orderBetween(others, beforeIndex) }
+}
+
+function settledCanvasDelete(id: CanvasId, records: SettlingRecords, now: number): CanvasRecord {
+  const current = openCanvas(id, records)
+  if (current.isDefault === true) throw new Error(`canvas: canvas ${id} is the default canvas`)
+  const deletedIndex = records.openCanvases().findIndex(canvas => canvas.id === id)
+  return { ...current, status: 'deleted', deletedAt: now, deletedIndex }
+}
+
+function settledCanvasRestore(id: CanvasId, records: SettlingRecords): CanvasRecord {
+  const current = records.canvas(id)
+  if (current?.status !== 'deleted') throw new Error(`canvas: canvas ${id} is ${current?.status ?? 'gone'}`)
+  const open = records.openCanvases()
+  // Its place is gone when fewer canvases are open now than came before it: then it goes last.
+  const index = Math.min(current.deletedIndex ?? open.length, open.length)
+  const { deletedAt: _deletedAt, deletedIndex: _deletedIndex, ...kept } = current
+  return { ...kept, status: 'open', order: orderBetween(open, index) }
+}
+
+function openCanvas(id: CanvasId, records: SettlingRecords): CanvasRecord {
+  const canvas = records.canvas(id)
+  if (canvas?.status !== 'open') throw new Error(`canvas: canvas ${id} is ${canvas?.status ?? 'gone'}`)
+  return canvas
+}
+
+// A canvas always has a name to show in the canvas button; a name the same as another's is allowed (S13 §5).
+function checkedCanvasName(id: CanvasId, name: string): string {
+  if (name.trim() === '') throw new Error(`canvas: canvas ${id} needs a name`)
+  return name
 }
 
 function settledPatch(id: CardId, fields: CardPatchFields, records: SettlingRecords): CardRecord {
@@ -266,14 +364,15 @@ function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | n
 }
 
 /**
- * The order of a tab put before the tab at an index of a strip, or after the last: halfway between its neighbours.
- * @param tabs - the strip in order, the moved tab left out.
+ * The order of a tab or a canvas put before the one at an index of a list, or after the last: halfway between its
+ * neighbours, so no other moves.
+ * @param list - the list in order, the moved one left out.
  * @param index - where it goes.
  * @returns its order.
  */
-function orderBetween(tabs: readonly ComponentRecord[], index: number): number {
-  const previous = tabs[index - 1]
-  const next = tabs[index]
+function orderBetween(list: readonly { readonly order: number }[], index: number): number {
+  const previous = list[index - 1]
+  const next = list[index]
   if (next === undefined) return previous === undefined ? 0 : previous.order + 1
   if (previous === undefined) return next.order - 1
   return (previous.order + next.order) / 2

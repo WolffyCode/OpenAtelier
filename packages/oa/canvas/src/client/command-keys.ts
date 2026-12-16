@@ -1,0 +1,33 @@
+/**
+ * How the canvas builds its default keys (spec 画布交互 §6), the one place a key is made: ⌘ + a key stays for tabs and
+ * components and gets ⌥ added on the web, where a browser keeps many ⌘ keys for itself; ⇧⌘ + a key is the canvas's
+ * and the shell's, and a browser leaves it to the page.
+ * @module
+ */
+import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+
+/** The default keys of one command, per runtime and platform. */
+export type CommandDefaults = ShortcutCommand['defaults']
+
+/**
+ * A key with ⌘ (Ctrl elsewhere) on the desktop, and with ⌥ added on the web.
+ * @param code - the physical key.
+ * @returns the defaults.
+ */
+export function primaryKey(code: string): CommandDefaults {
+  const desktop = { code, modifiers: ['primary'] } as const
+  const web = { code, modifiers: ['primary', 'alt'] } as const
+  return { 'desktop:macos': desktop, 'desktop:windows': desktop, 'desktop:linux': desktop, 'web:macos': web, 'web:windows': web }
+}
+
+/**
+ * A key with ⇧⌘ (⇧Ctrl elsewhere), the same everywhere.
+ * @param code - the physical key.
+ * @returns the defaults.
+ */
+export function shiftPrimaryKey(code: string): CommandDefaults {
+  const binding = { code, modifiers: ['primary', 'shift'] } as const
+  return {
+    'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding, 'web:macos': binding, 'web:windows': binding,
+  }
+}

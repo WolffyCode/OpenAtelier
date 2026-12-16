@@ -130,7 +130,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   let next = 0
   const model = new CanvasModel({
     records,
-    canvasId,
+    canvas: new ValueSource(canvasId),
     registry: new TypeRegistry(),
     localHost: LOCAL_HOST,
     viewport: { camera: new ValueSource<Camera>(HOME_CAMERA), area: new ValueSource<AreaSize>({ width: 1000, height: 800 }) },

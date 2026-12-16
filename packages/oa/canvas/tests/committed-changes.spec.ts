@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { cardPatchOf, committedChanges, isPinned, newComponentRecord, type StoredRecords } from '../src/records.ts'
-import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord } from '../src/types.ts'
+import type { CanvasChange, CanvasId, CanvasRecord, CardId, CardRecord, ComponentId, ComponentRecord } from '../src/types.ts'
 
 const id = brandString<CardId>('card')
 const card: CardRecord = { id, canvasId: brandString<CanvasId>('canvas'), x: 1, y: 2, w: 30, h: 40, z: 0, status: 'open' }
@@ -14,8 +14,12 @@ function tab(name: string, order: number, cardId: CardId = id): ComponentRecord 
 const [x, y, z] = [tab('x', 0), tab('y', 1), tab('z', 2)]
 
 /** What is stored, as the settlement reads it. */
-function stored(cards: readonly CardRecord[], components: readonly ComponentRecord[] = []): StoredRecords {
+function stored(
+  cards: readonly CardRecord[], components: readonly ComponentRecord[] = [], canvases: readonly CanvasRecord[] = [],
+): StoredRecords {
   return {
+    canvas: canvasId => canvases.find(record => record.id === canvasId),
+    canvases: () => canvases,
     card: cardId => cards.find(record => record.id === cardId),
     component: componentId => components.find(record => record.id === componentId),
     componentsOf: cardId => components.filter(record => record.cardId === cardId),
@@ -219,5 +223,61 @@ describe('moving a tab (merging cards, spec 4-09)', () => {
     // Another window closed the target's tab q meanwhile; the window still names it as the place to insert before.
     const records = stored([card, other], [x, y, p])
     expect(() => settle([move(x, otherId), move(y, otherId, q)], records)).toThrow('has no other tab q')
+  })
+})
+
+describe('canvases: create, rename, move, delete into recently deleted, restore', () => {
+  const canvasOf = (name: string, order: number, fields: Partial<CanvasRecord> = {}): CanvasRecord => ({
+    id: brandString<CanvasId>(name), name, color: '#955ae0', order, status: 'open', ...fields,
+  })
+  const home = canvasOf('home', 0, { isDefault: true })
+  const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
+  const canvasesOf = (...canvases: CanvasRecord[]) => stored([], [], canvases)
+  const only = (changes: readonly CanvasChange[], records: StoredRecords): CanvasRecord => {
+    const [change] = settle(changes, records)
+    if (change?.type !== 'canvas') throw new Error('expected one canvas')
+    return change.value
+  }
+
+  it('puts a new canvas after the last open one, never as the default, and refuses an id that exists', () => {
+    const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'Canvas 4', color: '#3574f0' }], canvasesOf(home, a, b))
+    expect(made).toEqual({ id: 'new', name: 'Canvas 4', color: '#3574f0', order: 3, status: 'open' })
+    expect(() => settle([{ type: 'create-canvas', id: a.id, name: 'x', color: 'c' }], canvasesOf(home, a))).toThrow(/already exists/)
+    expect(() => settle([{ type: 'create-canvas', id: brandString<CanvasId>('n'), name: ' ', color: 'c' }], canvasesOf(home))).toThrow(/needs a name/)
+  })
+
+  it('renames and recolors only what was sent, keeps a name, and lets the default canvas be renamed', () => {
+    expect(only([{ type: 'canvas-patch', id: home.id, fields: { name: 'Release' } }], canvasesOf(home))).toEqual({ ...home, name: 'Release' })
+    expect(only([{ type: 'canvas-patch', id: a.id, fields: { color: '#24a394' } }], canvasesOf(a))).toEqual({ ...a, color: '#24a394' })
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { name: '' } }], canvasesOf(a))).toThrow(/needs a name/)
+    const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { name: 'x' } }], canvasesOf(gone))).toThrow(/is deleted/)
+  })
+
+  it('moves one canvas between its new neighbours without renumbering the others, the default canvas too', () => {
+    expect(only([{ type: 'move-canvas', id: b.id, before: a.id }], canvasesOf(home, a, b)).order).toBe(0.5)
+    expect(only([{ type: 'move-canvas', id: home.id, before: null }], canvasesOf(home, a, b))).toEqual({ ...home, order: 3 })
+    expect(only([{ type: 'move-canvas', id: b.id, before: home.id }], canvasesOf(home, a, b)).order).toBe(-1)
+    expect(() => settle([{ type: 'move-canvas', id: a.id, before: a.id }], canvasesOf(home, a))).toThrow(/no other open canvas/)
+  })
+
+  it('deletes into recently deleted with its place remembered, and never deletes the default canvas', () => {
+    expect(only([{ type: 'delete-canvas', id: b.id }], canvasesOf(home, a, b))).toEqual({ ...b, status: 'deleted', deletedAt: NOW, deletedIndex: 2 })
+    expect(() => settle([{ type: 'delete-canvas', id: home.id }], canvasesOf(home, a))).toThrow(/default canvas/)
+    const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
+    expect(() => settle([{ type: 'delete-canvas', id: a.id }], canvasesOf(home, gone))).toThrow(/is deleted/)
+  })
+
+  it('restores a canvas to its place, or last when its place is gone, and refuses one that is not deleted', () => {
+    const goneA = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
+    expect(only([{ type: 'restore-canvas', id: a.id }], canvasesOf(home, goneA, b))).toEqual({ ...a, order: 1 })
+    const goneB = { ...b, status: 'deleted' as const, deletedAt: 1, deletedIndex: 2 }
+    expect(only([{ type: 'restore-canvas', id: b.id }], canvasesOf(home, goneA, goneB)).order).toBe(1)
+    expect(() => settle([{ type: 'restore-canvas', id: a.id }], canvasesOf(home, a))).toThrow(/is open/)
+  })
+
+  it('sees an earlier change of the same write: delete then restore lands where it was', () => {
+    const changes = settle([{ type: 'delete-canvas', id: a.id }, { type: 'restore-canvas', id: a.id }], canvasesOf(home, a, b))
+    expect(changes.at(-1)).toEqual({ type: 'canvas', value: { ...a, order: 1 } })
   })
 })

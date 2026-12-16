@@ -1,0 +1,63 @@
+/**
+ * The canvas list's keys (spec 画布交互 §6.1, S13): ⇧⌘J opens the canvas menu to switch, and walks it on each press;
+ * ⇧⌘E makes a new canvas named "Canvas n" in the next unused color and shows it, without asking anything; ⇧⌘⌫ asks
+ * before deleting the canvas shown. The keys only change the canvas list's state; the menu and the question draw it.
+ * @module
+ */
+import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { CanvasesService } from '../canvases-contract.ts'
+import { shiftPrimaryKey, type CommandDefaults } from './command-keys.ts'
+
+/** Ids of the canvas list commands. */
+export const CANVAS_LIST_COMMANDS = {
+  openSwitcher: 'canvas.openSwitcher' as ShortcutCommandId,
+  createDefault: 'canvas.createDefault' as ShortcutCommandId,
+  askRemove: 'canvas.askRemove' as ShortcutCommandId,
+} as const
+
+/**
+ * ⇧⌘⌫. DSH keeps ⌫ with fewer than three modifiers from the web and from Linux, so the web takes ⌥⇧⌘⌫ and Linux has
+ * no default key; the command is still in the command list there.
+ */
+const ASK_REMOVE_KEYS: CommandDefaults = {
+  'desktop:macos': { code: 'Backspace', modifiers: ['primary', 'shift'] },
+  'desktop:windows': { code: 'Backspace', modifiers: ['primary', 'shift'] },
+  'web:macos': { code: 'Backspace', modifiers: ['primary', 'shift', 'alt'] },
+  'web:windows': { code: 'Backspace', modifiers: ['primary', 'shift', 'alt'] },
+}
+
+/** The copy the commands need. */
+export interface CanvasListCommandCopy {
+  readonly openSwitcher: () => string
+  readonly createDefault: () => string
+  readonly askRemove: () => string
+}
+
+/**
+ * The canvas list commands.
+ * @param canvases - the canvas list of this window.
+ * @param copy - labels.
+ * @returns the commands to register with the shortcut service.
+ */
+export function canvasListCommands(canvases: CanvasesService, copy: CanvasListCommandCopy): ShortcutCommand[] {
+  const command = (
+    id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
+  ): ShortcutCommand => ({
+    id, label, aliases, defaults,
+    // Global keys (§6 principle): they work while typing in a card too, unless the tab takes the same key itself.
+    regions: ['page', 'editable', 'terminal'],
+    modals: [],
+    resolve: () => ({ status: 'handled', run: act }),
+  })
+  return [
+    command(CANVAS_LIST_COMMANDS.openSwitcher, copy.openSwitcher, ['switch canvas'], shiftPrimaryKey('KeyJ'), () => {
+      canvases.openSwitcher()
+    }),
+    command(CANVAS_LIST_COMMANDS.createDefault, copy.createDefault, ['new canvas', 'create canvas'], shiftPrimaryKey('KeyE'), () => {
+      canvases.createDefault().catch((error: unknown) => { console.error('canvas: making a canvas failed', error) })
+    }),
+    command(CANVAS_LIST_COMMANDS.askRemove, copy.askRemove, ['delete canvas', 'remove canvas'], ASK_REMOVE_KEYS, () => {
+      canvases.askRemove(canvases.current.getSnapshot())
+    }),
+  ]
+}

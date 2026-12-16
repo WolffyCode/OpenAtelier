@@ -152,7 +152,6 @@ export class StageController {
    * @param model - the canvas.
    * @param registry - the registered types.
    * @param viewport - camera and canvas area.
-   * @param canvasId - the canvas shown.
    * @param foreground - whether the window is in front.
    * @param openMenu - opens the shared context menu for a target at a viewport point.
    */
@@ -160,10 +159,14 @@ export class StageController {
     readonly model: CanvasModel,
     readonly registry: TypeRegistry,
     readonly viewport: Viewport & { readonly area: HostObservable<AreaSize> & { set(area: AreaSize): void } },
-    readonly canvasId: CanvasId,
     readonly foreground: HostObservable<boolean>,
     private readonly openMenu: (target: ContextMenuTarget, point: Point) => void,
   ) {}
+
+  /** The canvas shown now; a card's header reads it when its menu opens. */
+  get canvasId(): CanvasId {
+    return this.model.currentCanvas.getSnapshot()
+  }
 
   /**
    * Read a card id off the DOM.

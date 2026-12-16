@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasService, CardOpenResult, OpenResult } from '../src/contract.ts'
-import type { CardId } from '../src/types.ts'
-import { mountCanvasUi, MemoryCanvasStore, memoryStorage } from './support/canvas-ui.client.tsx'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CanvasId, CanvasRecord, CardId } from '../src/types.ts'
+import { mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const NOTE = testNoteType().implementation
@@ -71,7 +72,7 @@ describe('canvas plugin', () => {
   it('creates the first canvas, names it in the island, and draws nothing else yet', async () => {
     const { store, island, stage } = await mountWithNotes()
     expect(store.snapshot.canvases).toHaveLength(1)
-    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: '#7a6ff0' })
+    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: '#955ae0' })
     expect(island.container.textContent).toBe('CCanvas 1')
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
     expect(stage.container.textContent).toContain('100%')
@@ -117,7 +118,7 @@ describe('canvas plugin', () => {
 
 describe('gestures', () => {
   it('pans with ⌘ + drag from the empty canvas and from card content, and zooms with ⌘ + wheel but not a plain wheel', async () => {
-    const { canvas, stage, storage } = await mountWithNotes()
+    const { canvas, stage, store } = await mountWithNotes()
     await addNote(canvas, 'a', false)
     const root = stage.container.querySelector('[data-oa-canvas]')
     if (!(root instanceof HTMLElement)) throw new Error('no stage')
@@ -144,9 +145,10 @@ describe('gestures', () => {
     expect(world.style.transform).toContain('scale(1.1)')
     vi.useFakeTimers()
     fireEvent.wheel(root, { deltaY: 100, ctrlKey: true, clientX: 0, clientY: 0 })
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(1000)
     vi.useRealTimers()
-    expect(storage.getItem('openatelier.canvas.camera.canvas-ui')).toBe(JSON.stringify({ x: -350, y: -320, zoom: 1 }))
+    // Where the canvas was left is kept on the Host once the camera rests (S13 §11).
+    await vi.waitFor(() => { expect(store.snapshot.canvases[0]?.view?.camera).toEqual({ x: -350, y: -320, zoom: 1 }) })
   })
 
   it('does nothing for a plain drag on the empty canvas, even if ⌘ is pressed during it', async () => {
@@ -253,11 +255,13 @@ describe('tabs that cannot open', () => {
 })
 
 describe('camera', () => {
-  it('starts from the camera saved for this canvas', async () => {
-    const storage = memoryStorage()
-    storage.setItem('openatelier.canvas.camera.canvas-ui', JSON.stringify({ x: 5, y: 6, zoom: 0.5 }))
-    const store = new MemoryCanvasStore()
-    const { stage } = await mountWithNotes({ storage, store })
+  it('starts from the camera the canvas was left at', async () => {
+    const left: CanvasRecord = {
+      id: brandString<CanvasId>('canvas-ui'), name: 'Canvas 1', color: '#955ae0', order: 0, isDefault: true, status: 'open',
+      view: { camera: { x: 5, y: 6, zoom: 0.5 } },
+    }
+    const store = new MemoryCanvasStore({ canvases: [left], cards: [], components: [] })
+    const { stage } = await mountWithNotes({ store })
     expect(stage.container.querySelector('[data-oa-world]')?.getAttribute('style')).toContain('scale(0.5)')
     expect(stage.container.textContent).toContain('50%')
   })

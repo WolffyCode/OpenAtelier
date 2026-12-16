@@ -24,6 +24,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/canvases-contract": {
+      "types": "./lib/types/canvases-contract.d.ts",
+      "default": "./lib/types/canvases-contract.js"
+    },
     "./package.json": "./package.json",
     "./remote": {
       "types": "./lib/typert.remote-client.d.ts",

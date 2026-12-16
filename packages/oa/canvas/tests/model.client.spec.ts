@@ -33,7 +33,12 @@ function sentLabel(change: CanvasChange): string {
     case 'close-tab':
     case 'close-card':
     case 'release-card':
-    case 'move-tab': return `${change.type}:`
+    case 'move-tab':
+    case 'create-canvas':
+    case 'canvas-patch':
+    case 'move-canvas':
+    case 'delete-canvas':
+    case 'restore-canvas': return `${change.type}:`
   }
 }
 
@@ -221,6 +226,94 @@ describe('open a scene', () => {
     harness.externalWrite([{ type: 'close-card', id: left.card.id }])
     await settle()
     expect(model.openChoice.getSnapshot()).toBeUndefined()
+  })
+
+  it('shows another canvas with the same model: its cards only, and each canvas keeps its focus, maximized card and tabs being made (C7)', async () => {
+    const other = brandString<CanvasId>('canvas-2')
+    const elsewhere = sameNoteCard('elsewhere', 's9', { canvasId: other })
+    const twin = sameNoteCard('twin', 's9', { canvasId: other, x: 400 })
+    const harness = noteHarness({
+      snapshot: { canvases: [], cards: [elsewhere.card, twin.card], components: [elsewhere.component, twin.component] },
+    })
+    const { model } = harness
+    const here = await model.open(openRequest('s1'), { userInitiated: true })
+    if (here.status !== 'opened') throw new Error('not opened')
+    model.maximize(here.cardId)
+    // A session still being made when the user switches away.
+    const made = Promise.withResolvers<{ note: string }>()
+    const making = model.addComponent(here.cardId, { kind: TEST_NOTE_KIND, mode: 'init', init: () => made.promise }, { userInitiated: true })
+    await settle()
+    harness.shownCanvas.set(other)
+    expect(model.currentCanvas.getSnapshot()).toBe(other)
+    expect(model.cards.getSnapshot().map(card => card.id).toSorted()).toEqual([elsewhere.card.id, twin.card.id])
+    expect(model.focused.getSnapshot()).toBeUndefined()
+    expect(model.maximized.getSnapshot()).toBeUndefined()
+    const there = await model.open(openRequest('s2'), { userInitiated: true })
+    if (there.status !== 'opened') throw new Error('not opened')
+    expect(cardOf(harness, there.cardId)?.canvasId).toBe(other)
+    expect(await model.open(openRequest('s9'), { userInitiated: true })).toMatchObject({ status: 'choosing' })
+    const cameraHere = harness.camera.getSnapshot()
+    made.resolve({ note: 's3' })
+    const committed = await making
+    if (committed.status !== 'opened') throw new Error('not made')
+    expect(committed.cardId).toBe(here.cardId)
+    expect(model.focused.getSnapshot()).toEqual({ cardId: there.cardId, componentId: there.componentId })
+    expect(harness.camera.getSnapshot()).toEqual(cameraHere)
+    harness.shownCanvas.set(CANVAS_ID)
+    expect(model.openChoice.getSnapshot()).toBeUndefined()
+    expect(model.cards.getSnapshot().map(card => card.id)).toEqual([here.cardId])
+    expect(model.focused.getSnapshot()).toEqual({ cardId: here.cardId, componentId: committed.componentId })
+    expect(model.maximized.getSnapshot()).toBe(here.cardId)
+    harness.shownCanvas.set(other)
+    expect(model.focused.getSnapshot()).toEqual({ cardId: there.cardId, componentId: there.componentId })
+    expect(model.maximized.getSnapshot()).toBeUndefined()
+  })
+
+  it('comes back to the card focused where a canvas was left: at start, and on a canvas not shown yet (C7)', () => {
+    const other = brandString<CanvasId>('canvas-2')
+    const left = sameNoteCard('left', 'l')
+    const leftThere = sameNoteCard('left-there', 'm', { canvasId: other })
+    const closed = sameNoteCard('closed', 'n', { canvasId: brandString<CanvasId>('canvas-3'), status: 'closed' })
+    const viewOn = (id: CanvasId, focusCardId: CardId) => ({
+      id, name: id, color: '#955ae0', order: 0, status: 'open' as const, view: { camera: { x: 0, y: 0, zoom: 1 }, focusCardId },
+    })
+    const harness = noteHarness({
+      snapshot: {
+        canvases: [viewOn(CANVAS_ID, left.card.id), viewOn(other, leftThere.card.id), viewOn(brandString<CanvasId>('canvas-3'), closed.card.id)],
+        cards: [left.card, leftThere.card, closed.card],
+        components: [left.component, leftThere.component, closed.component],
+      },
+    })
+    const { model } = harness
+    expect(model.focused.getSnapshot()).toEqual(left.target)
+    expect(model.focusedCardOn(CANVAS_ID)).toBe(left.card.id)
+    harness.shownCanvas.set(other)
+    expect(model.focused.getSnapshot()).toEqual(leftThere.target)
+    expect(model.focusedCardOn(CANVAS_ID)).toBe(left.card.id)
+    expect(model.focusedCardOn(other)).toBe(leftThere.card.id)
+    harness.shownCanvas.set(brandString<CanvasId>('canvas-3'))
+    expect(model.focused.getSnapshot()).toBeUndefined()
+  })
+
+  it('lists what the tabs of a canvas\'s open cards have not finished, as their kind says, on that canvas only (C7)', () => {
+    const other = brandString<CanvasId>('canvas-2')
+    const dirty = sameNoteCard('dirty', 'dirty', { canvasId: other })
+    const clean = sameNoteCard('clean', 'clean', { canvasId: other })
+    const closed = sameNoteCard('closed', 'dirty', { canvasId: other, status: 'closed' })
+    const shown = sameNoteCard('shown', 'dirty')
+    const records = [dirty, clean, closed, shown]
+    const harness = canvasHarness({
+      snapshot: { canvases: [], cards: records.map(record => record.card), components: records.map(record => record.component) },
+    })
+    harness.model.registerType(testNoteType({
+      unfinished: ref => ({
+        getSnapshot: () => ref.state.note === 'dirty' ? { kind: 'unsaved', detail: '3 changes' } : undefined,
+        subscribe: () => () => {},
+      }),
+    }))
+    const work = { kind: 'unsaved', detail: '3 changes' }
+    expect(harness.model.unfinishedOn(other)).toEqual([{ ...dirty.target, work }])
+    expect(harness.model.unfinishedOn(CANVAS_ID)).toEqual([{ ...shown.target, work }])
   })
 
   it('tells whether a scene can open as types come and go', () => {
