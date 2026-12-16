@@ -576,6 +576,7 @@
 | 0313-D1 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 配置 |
 | 0313-D2 | `docs/config-catalog.md` | ui-theme 的 allowedPreferences 说明改成只从用户层以下读 |
 | 0313-D2 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 说明改成只从用户层以下读 |
+| 0313-D3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布组件契约加了 attention（对话组件报在跑），画布插槽的出处行号跟着移 |
 
 ## 迁走
 
