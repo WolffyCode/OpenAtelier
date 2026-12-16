@@ -4,7 +4,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import type { ClaudeAccount } from '../src/account.ts'
 import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, LatestTurn, PaseoClient, Snapshot } from '../src/client.ts'
+import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
 type Listener = Parameters<PaseoClient['subscribe']>[0]
@@ -227,4 +229,13 @@ export async function next<T>(iterator: AsyncIterator<T>): Promise<T> {
   const result = await iterator.next()
   if (result.done) throw new Error('stream ended')
   return result.value
+}
+
+/** Forgets the account's read as an explicit refresh on a live connection does, without taking a lease from the run.
+ * @param account Account under test.
+ * @param generation Connection generation whose read is forgotten; the first lease a run hands out is on 1.
+ */
+export function forgetAccount(account: ClaudeAccount, generation = 1): void {
+  const { client } = fakePaseo()
+  account.forget(new Guard({ generation, client, lost: new AbortController().signal, release: () => {} }, new AbortController().signal))
 }

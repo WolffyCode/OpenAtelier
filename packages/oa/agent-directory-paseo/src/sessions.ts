@@ -11,7 +11,7 @@ import { claudeCodeId, offeredModes, selectableModels } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, Snapshot } from './client.ts'
 import { claude } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
-import { Guard, leases, type Stake, withLease } from './leases.ts'
+import { Guard, leases, Moment, type Offer, outlet, scoped, type Stake, withLease } from './leases.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Registration key of the aggregate Paseo provider. */
@@ -128,15 +128,20 @@ export class ClaudeSessions {
   ) {}
 
   /** @param signal Ends the stream.
-   * @yields A baseline per connection generation, then upserts and removals.
+   * @returns A baseline per connection generation, then upserts and removals.
    */
-  async *follow(signal: AbortSignal): AsyncGenerator<NativeFrame> {
+  follow(signal: AbortSignal): AsyncIterableIterator<NativeFrame> {
+    return outlet(this.frames(signal))
+  }
+
+  private async *frames(signal: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
     for await (const lease of leases(this.runtime, signal)) {
       // While the daemon is unavailable the directory keeps the last summary.
       if (!lease) {
         continue
       }
-      yield* this.observe(lease, AbortSignal.any([signal, lease.lost]))
+      const scope = AbortSignal.any([signal, lease.lost])
+      yield* scoped(this.observe(lease, scope), scope)
     }
   }
 
@@ -145,43 +150,42 @@ export class ClaudeSessions {
    * @param signal Caller cancellation before the daemon is asked.
    * @returns The created Session, claiming the proposed id.
    */
-  async create(request: Reservation, signal: AbortSignal): Promise<NativeSession> {
+  create(request: Reservation, signal: AbortSignal): Promise<NativeSession> {
     const { input, proposedId } = request
-    try {
-      return await withLease(this.runtime, signal, async (guard) => {
-        const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
-        const snapshot = entries.find(entry => entry.provider === claude)
-        const options = creationOptions(snapshot, input)
-        await this.requireAccount(guard)
-        const opened = (await guard.run(client => client.openProject(input.cwd))).take()
-        if (!opened.workspace) {
-          const code = opened.errorCode === 'directory_not_found' ? 'invalid' : 'offline'
-          throw new ProviderFailure(code, opened.error ?? 'The daemon did not open the directory')
-        }
-        const workspaceId = opened.workspace.id
-        const { sent } = await this.write(guard, client => client.createAgent({
-          provider: claude, cwd: input.cwd, workspaceId, ...options,
-          // The same reservation always uses the same key, so a retry returns the same agent.
-          idempotencyKey: `oa-create:${proposedId}`,
-          metadata: { [sessionMetadataKey]: proposedId },
-        }))
-        let agent: AgentSnapshot
-        try {
-          agent = await sent
-        } catch (error) {
-          throw delivered(error)
-        }
-        // The agent exists whatever happened meanwhile. Whether it may be written to is today's answer, not the
-        // answer of the connection or account the request started on.
-        const session = nativeSession(agent, this.instance, this.canWrite(guard))
-        if (session?.claimedId !== proposedId) {
-          throw new ProviderFailure('conflict', 'The created agent does not carry the reserved Session id')
-        }
-        return session
-      })
-    } catch (error) {
-      throw translate(error)
-    }
+    return withLease(this.runtime, signal, async (guard) => {
+      const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
+      const snapshot = entries.find(entry => entry.provider === claude)
+      const options = creationOptions(snapshot, input)
+      await this.account.confirm(guard)
+      const opened = (await guard.run(client => client.openProject(input.cwd))).take()
+      if (!opened.workspace) {
+        const code = opened.errorCode === 'directory_not_found' ? 'invalid' : 'offline'
+        throw new ProviderFailure(code, opened.error ?? 'The daemon did not open the directory')
+      }
+      const workspaceId = opened.workspace.id
+      const { sent } = await this.account.permit(guard, client => client.createAgent({
+        provider: claude, cwd: input.cwd, workspaceId, ...options,
+        // The same reservation always uses the same key, so a retry returns the same agent.
+        idempotencyKey: `oa-create:${proposedId}`,
+        metadata: { [sessionMetadataKey]: proposedId },
+      }))
+      try {
+        return await sent
+      } catch (error) {
+        throw delivered(error)
+      }
+    }, ({ outcome, moment }) => {
+      if ('error' in outcome) {
+        throw translate(outcome.error)
+      }
+      // The agent exists whatever happened meanwhile. Whether it may be written to is the answer as the result goes
+      // out, not the answer of the connection or account the request started on.
+      const session = nativeSession(outcome.value, this.instance, this.canWrite(moment))
+      if (session?.claimedId !== proposedId) {
+        throw new ProviderFailure('conflict', 'The created agent does not carry the reserved Session id')
+      }
+      return session
+    })
   }
 
   /** Delivers one prompt under the directory's message id. The daemon's receipt for that id makes a retry safe.
@@ -193,15 +197,15 @@ export class ClaudeSessions {
    * @param signal Caller cancellation before delivery starts.
    * @returns The accepted receipt.
    */
-  async send(native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal): Promise<SendReceipt> {
+  send(native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal): Promise<SendReceipt> {
     if (native.provider !== paseoProvider || native.instance !== this.instance) {
-      throw new ProviderFailure('not-found', 'The Session belongs to another installation')
+      return Promise.reject(new ProviderFailure('not-found', 'The Session belongs to another installation'))
     }
     // Decided before any await, so no other message to this agent can pass the checks below meanwhile.
     const held = this.claims.get(native.id)
     const isOtherMessage = held !== undefined && held.messageId !== messageId
     if (isOtherMessage && (held.attempts > 0 || held.isVerifying)) {
-      throw new ProviderFailure('busy', 'Another message to this agent is being delivered')
+      return Promise.reject(new ProviderFailure('busy', 'Another message to this agent is being delivered'))
     }
     // Either another message's claim is checked first, or this message holds the claim now.
     let start: { readonly verifying: DeliveryClaim } | { readonly claim: DeliveryClaim }
@@ -217,53 +221,57 @@ export class ClaudeSessions {
     let claim = 'claim' in start ? start.claim : undefined
     // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
     const progress: { attempt: Attempt } = { attempt: 'not-sent' }
-    try {
-      return await withLease(this.runtime, signal, async (guard) => {
-        const owned = 'verifying' in start ? await this.handOver(guard, native.id, start.verifying, messageId) : start.claim
-        // No other message can take a claim while a call is delivering under it (handOver needs no attempt in
-        // flight, settle frees only an idle claim), so from here the guard only has the connection to check.
-        claim = owned
-        const found = (await guard.run(client => client.fetchAgent(native.id))).take()
-        if (!found) {
-          throw new ProviderFailure('not-found', 'The daemon has no such agent')
-        }
-        await this.requireAccount(guard)
-        const { status, pendingPermissions } = found.agent
-        const isBusy = status === 'running' || status === 'initializing' || pendingPermissions.length > 0
-        // Paseo would interrupt or queue a busy agent, and neither is a plain send. A retry of the message that
-        // started the current turn goes through: the daemon answers it from its receipt without interrupting.
-        if (isBusy && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
-          throw new ProviderFailure('busy', 'The agent is working on another turn')
-        }
-        const text = input.prompt.map(block => block.text).join('\n\n')
-        const { sent } = await this.write(guard, (client) => {
-          progress.attempt = 'unsettled'
-          return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'interrupt' })
-        })
-        // Once handed over, its outcome is recorded whatever happened meanwhile.
-        try {
-          await sent
-        } catch (error) {
-          const failure = delivered(error)
-          // Only a conflict proves the daemon answered for this id. Anything else may still start the turn.
-          if (failure instanceof ProviderFailure && failure.code === 'conflict') {
-            progress.attempt = 'answered'
-          }
-          throw failure
-        }
-        progress.attempt = 'answered'
-        return { operationId: input.operationId, messageId, status: 'accepted' }
+    return withLease(this.runtime, signal, async (guard) => {
+      // A request the gate runs again already holds the claim it took over.
+      if (!claim && 'verifying' in start) {
+        claim = await this.handOver(guard, native.id, start.verifying, messageId)
+      }
+      // No other message can take a claim while a call is delivering under it (handOver needs no attempt in
+      // flight, settle frees only an idle claim), so from here the guard only has the connection to check.
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) {
+        throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      await this.account.confirm(guard)
+      const { status, pendingPermissions } = found.agent
+      const isBusy = status === 'running' || status === 'initializing' || pendingPermissions.length > 0
+      // Paseo would interrupt or queue a busy agent, and neither is a plain send. A retry of the message that
+      // started the current turn goes through: the daemon answers it from its receipt without interrupting.
+      if (isBusy && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
+        throw new ProviderFailure('busy', 'The agent is working on another turn')
+      }
+      const text = input.prompt.map(block => block.text).join('\n\n')
+      const { sent } = await this.account.permit(guard, (client) => {
+        progress.attempt = 'unsettled'
+        return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'interrupt' })
       })
-    } catch (error) {
-      throw translate(error)
-    } finally {
+      // Once handed over, its outcome is recorded whatever happened meanwhile.
+      try {
+        await sent
+      } catch (error) {
+        const failure = delivered(error)
+        // Only a conflict proves the daemon answered for this id. Anything else may still start the turn.
+        if (failure instanceof ProviderFailure && failure.code === 'conflict') {
+          progress.attempt = 'answered'
+        }
+        throw failure
+      }
+      progress.attempt = 'answered'
+      const receipt: SendReceipt = { operationId: input.operationId, messageId, status: 'accepted' }
+      return receipt
+    }, ({ outcome }) => {
+      // Settled before the result goes out, so the next message sees the agent free at once.
       if ('verifying' in start) {
         start.verifying.isVerifying = false
       }
       if (claim) {
         this.settle(native.id, claim, progress.attempt)
       }
-    }
+      if ('error' in outcome) {
+        throw translate(outcome.error)
+      }
+      return outcome.value
+    })
   }
 
   /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed
@@ -304,43 +312,11 @@ export class ClaudeSessions {
     }
   }
 
-  /** A write never goes out for an account the catalog shows signed out, and waits while the account is checked.
-   * @param guard The writing request.
+  /** @param moment Where the created Session goes out, or undefined once its connection is lost.
+   * @returns Whether its Session may be written to then: its connection is current and its account not signed out.
    */
-  private async requireAccount(guard: Guard<Client>): Promise<void> {
-    const { login } = (await this.account.read(guard)).take()
-    if (login === 'required') {
-      throw new ProviderFailure('login-required', 'Claude Code is signed out')
-    }
-  }
-
-  /** The write goes out in the same synchronous run as the check that the account read it relies on is still the
-   * account's, so a refresh started meanwhile is joined first. Every failure here comes before the daemon is given
-   * anything; the caller interprets the failure of what was sent.
-   * @param guard The writing request.
-   * @param call Starts the write on the client.
-   * @returns The write, already sent.
-   */
-  private async write<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): Promise<{ readonly sent: Promise<T> }> {
-    for (;;) {
-      const read = (await this.account.read(guard)).take()
-      if (read.login === 'required') {
-        throw new ProviderFailure('login-required', 'Claude Code is signed out')
-      }
-      if (this.account.isCurrent(read)) {
-        const sent = guard.use(call)
-        // Awaited by the caller. Marking it handled keeps an early rejection from being reported before that.
-        sent.catch(() => {})
-        return { sent }
-      }
-    }
-  }
-
-  /** @param guard The request that created an agent.
-   * @returns Whether its Session may be written to now: its connection is still current and its account not signed out.
-   */
-  private canWrite(guard: Guard<Client>): boolean {
-    return !guard.lease.lost.aborted && this.account.known(guard.lease.generation) !== 'required'
+  private canWrite(moment: Moment | undefined): boolean {
+    return moment !== undefined && this.account.shown(moment) !== 'required'
   }
 
   /** @param agentId Agent the claim holds.
@@ -360,13 +336,14 @@ export class ClaudeSessions {
     }
   }
 
-  private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<NativeFrame> {
-    const { generation } = lease
+  /** Offers are built where they are handed out (`outlet`), so a frame shows the connection and the account as they
+   * are then, and an agent as this view last read it.
+   */
+  private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
     const guard = new Guard(lease, scope)
-    // Every frame is checked in the same synchronous run that yields it.
-    const publish = (frame: NativeFrame) => {
-      guard.check()
-      return frame
+    const offer = (frame: (moment: Moment) => NativeFrame | undefined): Offer<NativeFrame> => () => {
+      const moment = Moment.of(guard)
+      return moment && frame(moment)
     }
     const changes = new UpdateBuffer<ViewChange>()
     let subscription: ReturnType<Client['observeAgents']> | undefined
@@ -375,7 +352,11 @@ export class ClaudeSessions {
     // A reader parked on a frame may never resume, so the listener goes as soon as the scope ends.
     scope.addEventListener('abort', unwatch, { once: true })
     const ref = (id: string): NativeRef => ({ provider: paseoProvider, instance: this.instance, id: brandString<NativeId>(id) })
-    const project = (agent: AgentSnapshot) => nativeSession(agent, this.instance, this.account.known(generation) !== 'required')
+    const project = (moment: Moment, agent: AgentSnapshot) => nativeSession(agent, this.instance, this.canWrite(moment))
+    const upsert = (agent: AgentSnapshot) => offer((moment): NativeFrame => {
+      const session = project(moment, agent)
+      return session ? { kind: 'upsert', entry: session } : { kind: 'remove', key: ref(agent.id) }
+    })
     // Later pages and buffered updates interleave, so an older copy of an agent must not replace a newer one.
     const agents = new Map<string, AgentSnapshot>()
     const isLatest = (agent: AgentSnapshot) => {
@@ -398,6 +379,7 @@ export class ClaudeSessions {
           }
         },
       })
+      // Nothing is asked or handed out from the first page except through the guard: further pages and frames check.
       let page = await subscription.ready
       for (;;) {
         for (const { agent } of page.entries) {
@@ -409,28 +391,30 @@ export class ClaudeSessions {
         const cursor = page.pageInfo.nextCursor
         page = (await guard.run(client => client.fetchAgents({ ...query, page: { limit: pageSize, cursor } }))).take()
       }
-      const entries = [...agents.values()].map(project).filter(session => session !== undefined)
-      yield publish({ kind: 'baseline', entries })
+      const baseline = [...agents.values()]
+      yield offer(moment => ({
+        kind: 'baseline',
+        entries: baseline.map(agent => project(moment, agent)).filter(session => session !== undefined),
+      }))
       for await (const change of changes.drain(scope)) {
         if (change.kind === 'account') {
           // Sending may have been withdrawn or restored for every agent.
-          for (const session of [...agents.values()].map(project)) {
-            if (session) {
-              yield publish({ kind: 'upsert', entry: session })
-            }
+          for (const agent of [...agents.values()]) {
+            yield offer((moment) => {
+              const session = project(moment, agent)
+              return session && { kind: 'upsert', entry: session }
+            })
           }
           continue
         }
         if (change.kind === 'remove') {
           agents.delete(change.agentId)
-          yield publish({ kind: 'remove', key: ref(change.agentId) })
+          yield offer(() => ({ kind: 'remove', key: ref(change.agentId) }))
           continue
         }
-        if (!isLatest(change.agent)) {
-          continue
+        if (isLatest(change.agent)) {
+          yield upsert(change.agent)
         }
-        const session = project(change.agent)
-        yield publish(session ? { kind: 'upsert', entry: session } : { kind: 'remove', key: ref(change.agent.id) })
       }
     } catch (error) {
       if (!scope.aborted) {

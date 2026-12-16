@@ -12,7 +12,7 @@ import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { ClaudeAccount } from '../src/account.ts'
 import { ClaudeSessions, nativeSession, paseoProvider } from '../src/sessions.ts'
-import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, hostId, next } from './fake-paseo.ts'
+import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, forgetAccount, hostId, next } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const cwd = '/work/project'
@@ -163,6 +163,8 @@ test('a subscription that cannot start ends the view with that error and release
   const failure = new Error('client closed')
   calls.observeAgents.mockImplementationOnce(() => { throw failure })
   await assert.rejects(sessions.follow(signal).next(), failure)
+  // The failure goes out where it is checked; the view lets go right after.
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(leases[0]!.released, 1)
 })
 
@@ -443,7 +445,7 @@ test('a write is refused for a signed-out account, even without a catalog reader
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
   assert.deepEqual(probes.map(([key, , phase]) => [key.split(':')[0], phase]), [['diagnostic', 'start'], ['diagnostic', 'finish']])
   assert.equal(calls.sendAgentMessage.mock.calls.length + calls.createAgent.mock.calls.length + calls.openProject.mock.calls.length, 0)
-  account.forget()
+  forgetAccount(account)
   const reading = Promise.withResolvers<{ diagnostic: string }>()
   calls.getProviderDiagnostic.mockReturnValueOnce(reading.promise)
   const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
@@ -462,12 +464,12 @@ test('the view withdraws sending when the account is found signed out, and resto
   const baseline = await next(stream)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['send'])
   const lease = await acquire(signal)
-  await account.read(new Guard(lease, signal))
+  await account.login(new Guard(lease, signal))
   const withdrawn = await next(stream)
   assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [])
   state.diagnostic = diagnosticOf('{"loggedIn":true}')
-  account.forget()
-  await account.read(new Guard(lease, signal))
+  forgetAccount(account)
+  await account.login(new Guard(lease, signal))
   const restored = await next(stream)
   assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['send'])
   lease.release()
@@ -693,14 +695,14 @@ test('a write waiting on an account read that a refresh replaced uses the newer 
   const { sessions, state, calls, account } = setup()
   state.agents = [agentSnapshot()]
   for (const write of ['send', 'create'] as const) {
-    account.forget()
+    forgetAccount(account)
     const old = Promise.withResolvers<{ diagnostic: string }>()
     calls.getProviderDiagnostic.mockReturnValueOnce(old.promise)
     const pending = write === 'send'
       ? sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
       : sessions.create(reservation({ modeId: 'default' }), signal)
     await tick()
-    account.forget()
+    forgetAccount(account)
     state.diagnostic = signedOut
     old.resolve({ diagnostic: diagnosticOf('{"loggedIn":true}') })
     await assert.rejects(pending, failsWith('login-required'))
@@ -718,7 +720,7 @@ test('a sign-out read while the directory is opened stops the creation before it
   })
   const creating = sessions.create(reservation({ modeId: 'default' }), signal)
   await tick()
-  account.forget()
+  forgetAccount(account)
   state.diagnostic = signedOut
   opened.resolve(undefined)
   await assert.rejects(creating, failsWith('login-required'))
@@ -733,7 +735,7 @@ test('an account change that withdraws sending stops at a lost connection, and l
   const stream = sessions.follow(controller.signal)
   await next(stream)
   const lease = await acquire(signal)
-  await account.read(new Guard(lease, signal))
+  await account.login(new Guard(lease, signal))
   const first = await next(stream)
   assert.deepEqual(first.kind === 'upsert' && first.entry.native.id, 'a')
   leases[0]!.lost.abort()
@@ -859,7 +861,7 @@ test('a sign-out read while a busy agent is checked for this message stops the d
   })
   const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
   await tick()
-  account.forget()
+  forgetAccount(account)
   state.diagnostic = signedOut
   looked.resolve(undefined)
   await assert.rejects(sending, failsWith('login-required'))

@@ -7,6 +7,7 @@ import { ClaudeAccount } from '../src/account.ts'
 import { ClaudeCatalog, claudeCodeId } from '../src/catalog.ts'
 import { loginFromDiagnostic } from '../src/discovery.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { Guard } from '../src/leases.ts'
 import { snapshotKey } from '../src/snapshot-watch.ts'
 import { claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, hostId, next } from './fake-paseo.ts'
 
@@ -452,6 +453,8 @@ test('a snapshot failure on a live connection ends the stream with that error an
   const { catalog, state, listeners, released, leases } = setup()
   state.snapshotFailure = failure
   await assert.rejects(catalog.follow(query, new AbortController().signal).next(), failure)
+  // The failure goes out where it is checked; the stream lets go right after.
+  await settle()
   assert.equal(leases[0]!.released, 1)
   assert.equal(listeners.size, 0)
   assert.equal(released.mock.calls.length, 1)
@@ -462,6 +465,8 @@ test('an event subscription that fails to start removes the listener and release
   const { catalog, calls, listeners, leases } = setup()
   calls.observeEvents.mockImplementationOnce(() => { throw failure })
   await assert.rejects(catalog.follow(query, new AbortController().signal).next(), failure)
+  // The failure goes out where it is checked; the stream lets go right after.
+  await settle()
   assert.equal(listeners.size, 0)
   assert.equal(leases[0]!.released, 1)
 })
@@ -512,6 +517,8 @@ test('a listener that cannot be added releases the lease and leaves nothing behi
   const { catalog, calls, leases } = setup()
   calls.subscribe.mockImplementationOnce(() => { throw failure })
   await assert.rejects(catalog.follow(query, new AbortController().signal).next(), failure)
+  // The failure goes out where it is checked; the stream lets go right after.
+  await settle()
   assert.equal(calls.observeEvents.mock.calls.length, 0)
   assert.equal(leases[0]!.released, 1)
 })
@@ -719,4 +726,22 @@ test('an account read for one directory updates every live view on the connectio
   assert.equal(listeners.size, 2)
   controller.abort()
   assert.equal(listeners.size, 1)
+})
+
+test('a view that resumes after its connection was replaced makes the newer connection read nothing again', async () => {
+  const { stream, state, push, calls, account, acquire, leases, first } = await follow(({ state }) => {
+    state.entries = [claudeSnapshot({ enabled: false })]
+  })
+  assert.equal(entryOf(first).availability, 'disabled')
+  // Enabled again, the source owes a check that starts the account over; the view parks on its loading frame.
+  push([claudeSnapshot()], cwd)
+  assert.equal(entryOf(await next(stream)).availability, 'loading')
+  leases[0]!.lost.abort()
+  const signal = new AbortController().signal
+  const newer = new Guard(await acquire(signal), signal)
+  state.diagnostic = signedOut
+  assert.equal(await account.login(newer), 'required')
+  assert.equal(entryOf(await next(stream)).availability, 'unreachable')
+  assert.equal(await account.login(newer), 'required')
+  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
 })

@@ -9,7 +9,7 @@ import type { PaseoClient as Client, Snapshot } from './client.ts'
 import type { ClaudeAccount } from './account.ts'
 import { claude, inspectClaude } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
-import { Guard, leases, withLease } from './leases.ts'
+import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
 
 type Installation = Awaited<ReturnType<typeof inspectClaude>>
@@ -123,25 +123,34 @@ export class ClaudeCatalog {
 
   /** @param query Host and directory to describe.
    * @param signal Ends the stream and releases its lease.
-   * @yields A baseline, then upserts. A lost connection reports the agent unreachable until a lease is regained.
+   * @returns A baseline, then upserts. A lost connection reports the agent unreachable until a lease is regained.
    */
-  async *follow(query: CatalogQuery, signal: AbortSignal): AsyncGenerator<CatalogFrame> {
+  follow(query: CatalogQuery, signal: AbortSignal): AsyncIterableIterator<CatalogFrame> {
+    return outlet(this.frames(query, signal))
+  }
+
+  private async *frames(query: CatalogQuery, signal: AbortSignal): AsyncGenerator<Offer<CatalogFrame>> {
     let first = true
     const frame = (entry: AgentEntry): CatalogFrame => {
       const kind = first ? 'baseline' : 'upsert'
       first = false
       return kind === 'baseline' ? { kind, entries: [entry] } : { kind, entry }
     }
+    const unreachableNow: Offer<CatalogFrame> = () => (signal.aborted ? undefined : frame(unreachable(query)))
     for await (const lease of leases(this.runtime, signal)) {
       if (!lease) {
-        yield frame(unreachable(query))
+        yield unreachableNow
         continue
       }
-      for await (const entry of this.observe(lease, query, AbortSignal.any([signal, lease.lost]))) {
-        yield frame(entry)
+      const scope = AbortSignal.any([signal, lease.lost])
+      for await (const offer of scoped(this.observe(lease, query, scope), scope)) {
+        yield () => {
+          const entry = offer()
+          return entry && frame(entry)
+        }
       }
       if (lease.lost.aborted) {
-        yield frame(unreachable(query))
+        yield unreachableNow
       }
     }
   }
@@ -151,8 +160,8 @@ export class ClaudeCatalog {
    * @param query Directory to refresh.
    * @param signal Caller cancellation.
    */
-  async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
-    await withLease(this.runtime, signal, async (guard) => {
+  refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
+    return withLease(this.runtime, signal, async (guard) => {
       const { generation } = guard.lease
       const request = query.cwd === undefined ? {} : { cwd: query.cwd }
       const { entries } = (await guard.run(client => client.getProvidersSnapshot(request))).take()
@@ -171,17 +180,21 @@ export class ClaudeCatalog {
       } finally {
         this.runtime.recordProbe(key, generation, 'finish')
       }
-      this.account.forget()
+      this.account.forget(guard)
       for (const view of this.views) {
         const isSameView = view.query.hostId === query.hostId && view.query.cwd === query.cwd && view.generation === generation
         if (isSameView) {
           view.watch.recheck()
         }
       }
-    })
+    }, ({ outcome }) => { valueOf(outcome) })
   }
 
-  private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<AgentEntry> {
+  /** Offers are built where they are handed out (`outlet`), so a frame shows the connection, the snapshot and the
+   * account as they are then. The view itself checks it is still live each time it resumes, before it changes anything
+   * shared, so a view resuming after its connection was replaced cannot make the newer connection check again.
+   */
+  private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<Offer<AgentEntry>> {
     const guard = new Guard(lease, scope)
     const watch = new SnapshotWatch({ runtime: this.runtime, guard, cwd: query.cwd, report: this.report })
     const view: View = { query, generation: lease.generation, watch }
@@ -203,45 +216,46 @@ export class ClaudeCatalog {
     const ended = () => scope.aborted
     // A refresh, a disabled or re-enabled source or a lost connection makes a check late, before each step and after.
     const isCurrent = () => !ended() && watch.checks === checked && watch.current?.enabled === true
-    const remember = (entry: AgentEntry) => {
-      published = JSON.stringify(entry)
+    const offer = (isWanted: () => boolean): Offer<AgentEntry> => () => {
+      const moment = Moment.of(guard)
+      if (!moment || !isWanted()) {
+        return undefined
+      }
+      const entry = claudeEntry(query, watch.current, this.shown(check, moment))
+      // A wake may bring no visible change, such as a global probe or a repeated snapshot.
+      const text = JSON.stringify(entry)
+      if (text === published) {
+        return undefined
+      }
+      published = text
       return entry
     }
     try {
       await watch.open(scope)
       while (!ended()) {
-        const snapshot = watch.current
         // A disabled source shows no check, and enabling it again asks for a new one.
-        const isOwed = snapshot?.enabled === true && watch.checks !== checked
+        const isOwed = watch.current?.enabled === true && watch.checks !== checked
         if (isOwed) {
           check = undefined
         }
-        const known = this.account.known(lease.generation)
-        const isAccountShown = check?.installation.availability === 'installed' && check.login !== 'checking'
-        if (check && isAccountShown && known !== undefined) {
-          check = { ...check, login: known }
-        }
-        const entry = claudeEntry(query, snapshot, check)
-        // A wake may bring no visible change, such as a global probe or a repeated snapshot.
-        if (JSON.stringify(entry) !== published) {
-          yield remember(entry)
-        }
+        yield offer(() => true)
         if (!isOwed) {
           await wakes.next()
           continue
         }
         checked = watch.checks
-        // A source enabled again may come back under another account, so the shared read starts over.
+        // A source enabled again may come back under another account, so the shared read starts over. Forgetting checks
+        // the view is still live, so a view resuming after its connection was replaced leaves the newer read alone.
         if (watch.enablements !== enablements) {
           enablements = watch.enablements
-          this.account.forget()
+          this.account.forget(guard)
         }
         for await (const stage of this.check(guard, isCurrent)) {
           if (!isCurrent()) {
             break
           }
           check = stage
-          yield remember(claudeEntry(query, watch.current, check))
+          yield offer(isCurrent)
         }
       }
     } catch (error) {
@@ -254,6 +268,16 @@ export class ClaudeCatalog {
       watch.close()
       await wakes.return(undefined)
     }
+  }
+
+  /** @param check The view's latest check.
+   * @param moment Where its frame is handed out.
+   * @returns The check, showing the account's latest answer once the account is known.
+   */
+  private shown(check: Check | undefined, moment: Moment): Check | undefined {
+    const isAccountShown = check?.installation.availability === 'installed' && check.login !== 'checking'
+    const login = isAccountShown ? this.account.shown(moment) : undefined
+    return check && login !== undefined ? { ...check, login } : check
   }
 
   /** Inspection comes first. The account is read only for an installed command. No command starts once the check is
@@ -285,7 +309,6 @@ export class ClaudeCatalog {
     if (!isCurrent()) {
       return
     }
-    const { login } = (await this.account.read(guard)).take()
-    yield { installation, login }
+    yield { installation, login: await this.account.login(guard) }
   }
 }
