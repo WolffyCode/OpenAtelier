@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { Attention, Availability, CanvasComponentType } from '@openatelier/canvas/client/contract'
+import type { Availability, CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
@@ -23,7 +23,7 @@ const en = {
   back: 'Back', close: 'Close', noResults: 'No sessions found', searchFailed: 'Content search failed. Showing local results.',
   chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
-  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer', running: 'Running',
+  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '按标题或工作区搜索', opening: '这个会话正在打开。',
@@ -31,7 +31,7 @@ const zh = {
   back: '返回', close: '关闭', noResults: '没有找到会话', searchFailed: '正文搜索失败，已显示本地结果。',
   chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
-  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机', running: '在跑',
+  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -70,8 +70,6 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.locale.register(locale, { en, zh }), 'component-chat: locale')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
-  // One value, so the canvas's view of a running conversation does not change while it keeps running.
-  const running: Attention = { state: 'running', label: () => t('running') }
   const type: CanvasComponentType = {
     kind: CHAT_KIND, implementation, label: () => t('chat'), icon: 'chat', color: 'chat',
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
@@ -85,12 +83,6 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
       return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.title?.trim() || t('newSession')
-    }),
-    attention: ({ state: { target } }) => observe([ctx.sessions.list], () => {
-      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-      if (target.type !== 'session') return undefined
-      const isRunning = ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.running === true
-      return isRunning ? running : undefined
     }),
     availability: ({ state: { target } }) => observe<Availability>(
       [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {

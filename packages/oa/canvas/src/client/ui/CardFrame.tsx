@@ -6,12 +6,11 @@
  */
 import {
   useEffect, useLayoutEffect, useMemo, useRef,
-  type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CardId, ComponentId, ScreenRect } from '../../types.ts'
-import type { Attention } from '../../contract.ts'
 import type { Point, WorldRect } from '../../layout/world.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
@@ -30,7 +29,6 @@ const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'wid
   ['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height'],
 ]
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
-const NO_ATTENTION: HostObservable<Attention | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /**
  * @param tab - a drawn tab.
@@ -127,15 +125,6 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
   const cardStyle = maximized === undefined ? (pinned === undefined ? placedStyle : undefined) : placementStyle(maximized)
   const pinnedDrag = useRef<ScreenRect | undefined>(undefined)
   const drawPinned = useRef<() => void>(() => {})
-  const shownRecord = shown?.kind === 'component' ? shown.record : undefined
-  const shownType = shownRecord === undefined ? undefined : stage.registry.effective(shownRecord.kind)
-  // A new state or a new type asks again, as the card content does for availability.
-  const attentionSource = useMemo(() => {
-    if (shownRecord === undefined) return NO_ATTENTION
-    const place = { id: shownRecord.id, cardId: shownRecord.cardId, hostId: shownRecord.hostId }
-    return shownType?.attention(place, shownRecord.state) ?? NO_ATTENTION
-  }, [shownType, shownRecord])
-  const attention = useObserved(attentionSource)
   const merge = useObserved(stage.mergePreview)
   const isMergeSource = merge?.sourceId === cardId
   const isMergeTarget = merge?.targetId === cardId
@@ -326,14 +315,6 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
       },
     })
   }
-  // Escape restores a maximized card that nothing inside handled (spec 4-11). While its run goes on, Escape stays the
-  // run's stop sequence (DSH: press it twice), so then only ⇧⌘↩, a double click or the restore button restore it.
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    const isRestoreKey = isMaximized && event.key === 'Escape' && !event.defaultPrevented
-    if (!isRestoreKey || attention?.state === 'running') return
-    event.preventDefault()
-    stage.toggleMaximize(cardId)
-  }
   const onHeadDoubleClick = (event: ReactMouseEvent<HTMLElement>): void => {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control], [role="tab"]') !== null
     if (!isOnControl) stage.toggleMaximize(cardId)
@@ -366,7 +347,6 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     data-oa-card={cardId}
     data-focused={isFocused ? '' : undefined}
     data-maximized={isMaximized ? '' : undefined}
-    onKeyDown={onKeyDown}
     data-pinned={pinned === undefined ? undefined : ''}
     data-merge-source={isMergeSource ? '' : undefined}
     data-merge-target={isMergeTarget ? '' : undefined}

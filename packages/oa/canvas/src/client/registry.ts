@@ -7,7 +7,7 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
-  Attention, Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
+  Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
   SceneKind, Size,
 } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
@@ -51,8 +51,6 @@ export interface ErasedComponentType {
   title(place: ComponentPlace, state: unknown): HostObservable<string> | undefined
   /** The availability of a component; undefined when the kind does not report one or the state does not parse. */
   availability(place: ComponentPlace, state: unknown): HostObservable<Availability> | undefined
-  /** What a component asks the user to notice; undefined when the kind does not report it or the state does not parse. */
-  attention(place: ComponentPlace, state: unknown): HostObservable<Attention | undefined> | undefined
 }
 
 const DEFAULT_PRIORITY = 'builtin'
@@ -104,10 +102,6 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     availability: (place, state) => {
       const ref = refOf(place, state)
       return ref === undefined ? undefined : type.availability?.(ref)
-    },
-    attention: (place, state) => {
-      const ref = refOf(place, state)
-      return ref === undefined ? undefined : type.attention?.(ref)
     },
   }
 }
