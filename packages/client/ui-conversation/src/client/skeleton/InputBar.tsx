@@ -194,12 +194,14 @@ export const InputBar = memo(function InputBar({
   }
 
   // Automatic desktop focus restores and reveals the draft selection without
-  // scrolling the conversation.
+  // scrolling the conversation. An embedded composer shares the page with other
+  // occurrences, so it takes the keyboard only when its host asks (`focus()`):
+  // one taking it on mount would pull the keyboard from wherever the user is.
   useEffect(() => {
     if (locked || editor === null) return
-    if (mobile) return
+    if (mobile || occurrence === 'embedded') return
     focusDraftEditor(editor, revealSelection)
-  }, [locked, sessionId, editor, mobile])
+  }, [locked, sessionId, editor, mobile, occurrence])
 
   // A read-only phase can move focus to the body. Restore the composer's
   // keyboard position without reopening the mobile keyboard or taking focus

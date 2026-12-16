@@ -3,6 +3,9 @@
 import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { $getRoot, $getSelection, $isRangeSelection, SELECTION_CHANGE_COMMAND, UNDO_COMMAND } from 'lexical'
+import { createElement } from 'react'
+import { act, render } from '@testing-library/react'
+import { ComposerContentEditable } from '../src/client/input/editor/ComposerContentEditable.tsx'
 import { DraftEditorRuntime } from '../src/client/input/editor/runtime.ts'
 import { focusDraftEditor, installDraftKeyboardDismissal } from '../src/client/input/editor/view-binding.ts'
 
@@ -226,4 +229,54 @@ it('removes focus preservation and update subscriptions when registration is dis
   f.editor.update(() => { $getRoot().getFirstDescendant()!.markDirty() }, { discrete: true })
   expect(document.activeElement).toBe(f.root)
   expect(f.onUpdate).not.toHaveBeenCalled()
+})
+
+it('takes a focus asked for before the editor is on the page once its root arrives, and only once', () => {
+  const f = fixture()
+  f.outside.focus()
+  f.editor.setRootElement(null)
+  f.runtime.focus()
+  expect(document.activeElement).toBe(f.outside)
+  f.editor.setRootElement(f.root)
+  expect(document.activeElement).toBe(f.root)
+  f.outside.focus()
+  f.editor.setRootElement(null)
+  f.editor.setRootElement(f.root)
+  expect(document.activeElement).toBe(f.outside)
+})
+
+it('mounts a composer with a retained selection without writing it into the page, so the keyboard stays where it is', () => {
+  const f = fixture()
+  f.outside.focus()
+  f.editor.setRootElement(null)
+  document.getSelection()!.collapse(f.outside, 0)
+  const view = render(createElement(ComposerContentEditable, { editor: f.editor, editable: true }))
+  onTestFinished(() => { view.unmount() })
+  const mounted = view.container.querySelector('[data-composer-input]')!
+  expect(mounted.textContent).toBe('alpha beta')
+  expect(document.activeElement).toBe(f.outside)
+  expect(mounted.contains(document.getSelection()!.anchorNode)).toBe(false)
+  act(() => {
+    f.runtime.focus()
+    f.editor.read(() => {})
+  })
+  expect(document.activeElement).toBe(mounted)
+  expect(f.domSelection().text).toBe('lph')
+})
+
+it('keeps the keyboard in a composer its host rebuilds while it holds the keyboard', () => {
+  const f = fixture()
+  expect(document.activeElement).toBe(f.root)
+  f.editor.setRootElement(null)
+  f.card.remove()
+  const rebuilt = document.createElement('div')
+  rebuilt.setAttribute('contenteditable', 'true')
+  document.body.append(rebuilt)
+  onTestFinished(() => { rebuilt.remove() })
+  f.editor.setRootElement(rebuilt)
+  expect(document.activeElement).toBe(rebuilt)
+  f.outside.focus()
+  f.editor.setRootElement(null)
+  f.editor.setRootElement(rebuilt)
+  expect(document.activeElement).toBe(f.outside)
 })

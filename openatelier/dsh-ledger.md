@@ -335,6 +335,11 @@
 | 0313-D12 | `packages/client/ui-theme/README.i18n.yaml` | 同步上面说明的翻译记录 |
 | 0313-D12 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键参考里删掉已不存在的两个字号命令的排序 |
 | 0313-D12 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 参考排序用例去掉两个字号命令 |
+| 0313-D8 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 嵌入的输入框（画布卡里）不在挂载、解锁、换会话时自己抢键盘，只在宿主要时拿 |
+| 0313-D8 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 编辑器还没挂上页面时要的焦点、拿着键盘时被宿主重建丢掉的焦点，都等下一个 root 挂上再落 |
+| 0313-D8 | `packages/client/ui-conversation/src/client/input/editor/ComposerContentEditable.tsx` | 绑 root 时不把保留的光标写进页面（写了会顺手抢键盘），键盘只经 focus() 给 |
+| 0313-D8 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 验证嵌入的输入框解锁、换会话都不抢键盘 |
+| 0313-D8 | `packages/client/ui-conversation/tests/editor-focus.client.spec.ts` | 验证先要的焦点等编辑器挂上才落、只落一次；挂上不抢键盘；拿着键盘被重建后接回 |
 
 ## 定制
 

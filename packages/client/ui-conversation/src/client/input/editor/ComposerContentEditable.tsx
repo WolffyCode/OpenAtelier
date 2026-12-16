@@ -8,7 +8,7 @@
  */
 import { useLayoutEffect, useRef } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
-import type { LexicalEditor } from 'lexical'
+import { SKIP_DOM_SELECTION_TAG, type LexicalEditor } from 'lexical'
 
 /** Host props: the editor binding plus the div passthroughs the bar owns. */
 export interface ComposerContentEditableProps extends HTMLAttributes<HTMLDivElement> {
@@ -28,6 +28,12 @@ export function ComposerContentEditable({ editor, editable, ...rest }: ComposerC
   useLayoutEffect(() => {
     const el = ref.current
     if (editor === null || el === null) return
+    // Binding a root reconciles the retained draft selection into the page, and a selection written into a
+    // contenteditable moves the keyboard there. A composer being mounted (several share a page on the canvas) must not
+    // take the keyboard from wherever the user is: it takes it only through focus(), which restores that selection.
+    // setRootElement commits with the editor's pending update tags (it adds its own the same way) and runs no transform
+    // that could add this one; an empty update would be dropped before the commit, tags and all.
+    editor._updateTags.add(SKIP_DOM_SELECTION_TAG)
     editor.setRootElement(el)
     return () => { editor.setRootElement(null) }
   }, [editor])

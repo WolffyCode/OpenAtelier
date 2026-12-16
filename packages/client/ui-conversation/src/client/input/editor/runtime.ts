@@ -82,6 +82,11 @@ export class DraftEditorRuntime {
   private lexiconSource: ObservableSnapshot<Lexicon> | undefined
   /** Undo and redo state owned by the registered history listener. */
   private readonly history: HistoryState = createEmptyHistoryState()
+  /**
+   * The editor takes the keyboard when it gets its next root: a `focus()` asked for while it had none, or a root it
+   * lost while holding the keyboard (its host rebuilt the composer).
+   */
+  private isFocusPending = false
 
   /** @param deps - model callbacks used by editor listeners and transforms. */
   constructor(private readonly deps: DraftEditorRuntimeDeps) {
@@ -125,6 +130,15 @@ export class DraftEditorRuntime {
       registerCommandChipSeat(this.editor),
       registerCommandChipSelection(this.editor),
       registerTextRefDecoration(this.editor, () => this.deps.lexicon()),
+      this.editor.registerRootListener((root, previousRoot) => {
+        // A root is unbound before its element leaves the page, so the element still says whether it held the keyboard.
+        const isKeyboardLeaving = previousRoot !== null && previousRoot.contains(previousRoot.ownerDocument.activeElement)
+        if (root === null) {
+          this.isFocusPending ||= isKeyboardLeaving
+          return
+        }
+        if (this.isFocusPending) this.focus()
+      }),
       () => {
         this.lexiconOff?.()
         this.lexiconOff = undefined
@@ -171,11 +185,14 @@ export class DraftEditorRuntime {
    */
   focus(): void {
     const root = this.editor.getRootElement()
+    // Asked before the composer is on the page (its host mounts it next): the focus lands when the root arrives.
+    this.isFocusPending = root === null
+    if (root === null) return
     // Reading through the editor commits a pending update first, so this is its newest selection.
-    const stored = !this.editor._updating && root?.contains(root.ownerDocument.activeElement) === false
+    const stored = !this.editor._updating && !root.contains(root.ownerDocument.activeElement)
       ? this.editor.read($getSelection)
       : null
-    root?.focus({ preventScroll: true })
+    root.focus({ preventScroll: true })
     this.editor.focus()
     if (stored !== null) this.editor.update(() => { $setSelection(stored.clone()) })
   }

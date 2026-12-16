@@ -1726,6 +1726,15 @@ describe('running and lock semantics', () => {
     expect(bench({ draft: 'a\nb' }).shell.snapshot.draft).toBe('a\nb')
   })
 
+  it('an embedded composer leaves the keyboard alone on unlock and on a session switch: its host asks for it', () => {
+    const { view, textarea, props, session } = bench({ disabled: true, draft: 'x', occurrence: 'embedded' })
+    const focused: (boolean | undefined)[] = []
+    textarea.focus = (options?: FocusOptions) => { focused.push(options?.preventScroll) }
+    act(() => { session.set(snapshotOf({ removed: false })) })
+    act(() => { view.rerender(<InputBar {...props} occurrence="embedded" sessionId={'s2' as SessionId} />) })
+    expect(focused).toEqual([])
+  })
+
   it('a session switch refocuses the editable surface with preventScroll', () => {
     const { view, textarea, props } = bench({ draft: 'line one' })
     const focused: (boolean | undefined)[] = []
