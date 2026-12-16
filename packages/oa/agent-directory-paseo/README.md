@@ -62,3 +62,5 @@ The checks do not change prompts or cache keys.
 ### Dev Note
 
 Run `pnpm exec vitest run packages/oa/agent-directory-paseo/tests` on macOS. The interleaving tests enumerate every schedule within a fixed number of deviations from a default order, so a failure names the exact schedule.
+
+`tests/real-glm.host.spec.ts` runs the whole flow on the real `claude` command through an Anthropic-compatible relay. It runs only with `OA_REAL_CLAUDE_GLM=1` on a machine whose Paseo configuration has the relay entry, reads that one entry, keeps it in a private daemon home that is removed afterwards, and writes evidence with the credentials replaced by `<redacted>`. It is not part of the default run.

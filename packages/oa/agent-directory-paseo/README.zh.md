@@ -68,3 +68,5 @@ Host 根据私有守护进程的快照、安装检查和账号状态，按主机
 ### 开发备注
 
 在 macOS 上运行 `pnpm exec vitest run packages/oa/agent-directory-paseo/tests`。交错测试枚举了在默认顺序上至多偏离固定次数的全部调度，失败时会给出确切的调度。
+
+`tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。

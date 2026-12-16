@@ -1,0 +1,327 @@
+/**
+ * The whole local flow against the real `claude` command, through an Anthropic-compatible relay, on a private Paseo
+ * 0.21.4 daemon, the Claude provider and the Host directory: discovery, creation, a streamed reply, an approval, a
+ * refused shell command, a question, a stop, and after a full restart the same Session with its first turn.
+ *
+ * Optional and local only: it runs when OA_REAL_CLAUDE_GLM=1 and the owner's Paseo configuration has the relay entry.
+ * The entry is read once, kept in memory, and written only into this run's private daemon home (0700, removed at the
+ * end). Evidence goes to its own directory with every credential and the relay address replaced by <redacted>.
+ */
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { test } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { createHostClient } from '@getpaseo/client/node'
+import type {
+  AgentId, Answer, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef,
+} from '@openatelier/agent-contracts/public'
+import { DirectoryHost } from '../../agent-directory/src/directory.ts'
+import { IndexStore } from '../../agent-directory/src/index-store.ts'
+import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
+import { serverResources } from '../../paseo-runtime/src/resources.ts'
+import { claudeProvider } from '../src/index.ts'
+
+const isEnabled = process.env.OA_REAL_CLAUDE_GLM === '1'
+const entryName = 'glm-opencodebay'
+const hostId = brandString<HostId>('host-real-glm')
+const agentId = brandString<AgentId>('claude-code')
+const runtimeRoot = join(import.meta.dirname, '../../paseo-runtime')
+// The installed packages live under the repository's store, which is the deployment root here.
+const repository = join(import.meta.dirname, '../../../..')
+const replyMs = 180_000
+const restartMs = 150_000
+const pollMs = 250
+
+interface RelayEntry {
+  readonly env: Readonly<Record<string, string>>
+  readonly models: readonly unknown[]
+  readonly disallowedTools?: readonly string[]
+}
+
+/** @returns The relay entry, or undefined when this machine has none. */
+function relayEntry(): RelayEntry | undefined {
+  const path = join(homedir(), '.paseo', 'config.json')
+  if (!existsSync(path)) return undefined
+  const config = JSON.parse(readFileSync(path, 'utf8')) as { agents?: { providers?: Record<string, RelayEntry> } }
+  return config.agents?.providers?.[entryName]
+}
+
+/** Everything a run writes under its private root, and the evidence kept after it. */
+function workspace(entry: RelayEntry) {
+  const secrets = Object.values(entry.env).filter(value => value.length > 0)
+  for (const value of Object.values(entry.env)) {
+    if (URL.canParse(value)) secrets.push(new URL(value).host)
+  }
+  const redact = (text: string) => secrets.reduce((result, secret) => result.split(secret).join('<redacted>'), text)
+  // The runtime only accepts a canonical root, and /tmp is a link on macOS.
+  const root = realpathSync(mkdtempSync('/tmp/oa-real-glm-'))
+  const evidence = mkdtempSync('/tmp/oa-real-glm-evidence-')
+  const paths = { data: join(root, 'data'), home: join(root, 'home'), work: join(root, 'work'), claude: join(root, 'claude'), index: join(root, 'index') }
+  for (const path of Object.values(paths)) mkdirSync(path, { mode: 0o700 })
+  writeFileSync(join(paths.data, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
+  const record = (step: string, facts: unknown) => {
+    appendFileSync(join(evidence, 'steps.jsonl'), redact(JSON.stringify({ at: new Date().toISOString(), step, facts })) + '\n')
+  }
+  const keepLogs = () => {
+    const home = join(paths.data, 'paseo')
+    if (!existsSync(home)) return
+    for (const file of readdirSync(home, { recursive: true, encoding: 'utf8' })) {
+      if (file.endsWith('.log')) writeFileSync(join(evidence, file.replaceAll('/', '_')), redact(readFileSync(join(home, file), 'utf8')))
+    }
+  }
+  return { root, evidence, paths, record, redact, keepLogs }
+}
+
+type Run = ReturnType<typeof workspace>
+
+/** The private daemon, the provider and the Host directory, as one Host start. */
+async function start(run: Run, entry: RelayEntry) {
+  const { paths } = run
+  const requireServer = createRequire(join(runtimeRoot, 'package.json'))
+  const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
+  const control = await import(controlUrl)
+  const warnings: string[] = []
+  const report = (error: unknown) => { warnings.push(run.redact(String(error))) }
+  const runtime = new PaseoRuntime({
+    root: paths.data, channel: 'alpha', installationId: 'real-glm', deploymentRoot: repository,
+    control, client: createHostClient, server: serverResources(repository, controlUrl),
+    command: process.execPath, executable: 'node',
+    environment: {
+      HOME: paths.home, PATH: process.env.PATH, LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: paths.home,
+      HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY, NO_PROXY: '127.0.0.1,localhost',
+    },
+    timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
+    claude: {
+      env: {
+        ...entry.env,
+        // Its own config directory keeps the command away from the owner's settings and keychain entry.
+        CLAUDE_CONFIG_DIR: paths.claude,
+        DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1',
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      },
+      models: entry.models,
+      ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
+    },
+  })
+  const provider = claudeProvider(runtime, { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }, report)
+  const store = await IndexStore.open(paths.index, hostId)
+  const host = new DirectoryHost(store, 60_000, report)
+  const unregister = host.register(provider)
+  // Like the Host's shutdown coordinator, wait until no probe is protected (about 65 seconds after the last one)
+  // before stopping: a stop refused for a probe leaves the daemon to the next launch (finding in the report).
+  const stop = async () => {
+    unregister()
+    await host.close()
+    const deadline = performance.now() + restartMs
+    let activity = await runtime.inspect(AbortSignal.timeout(5_000))
+    while (activity !== 'idle' && performance.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 2_000))
+      activity = await runtime.inspect(AbortSignal.timeout(5_000))
+    }
+    const signal = AbortSignal.timeout(20_000)
+    await runtime.freeze(signal)
+    return { activity, result: await runtime.stop('dispose', performance.now() + 15_000, signal) }
+  }
+  return { runtime, host, store, warnings, stop }
+}
+
+/** Follows one Session and keeps its rows and open requests. */
+function follow(host: DirectoryHost, ref: SessionRef, run: Run) {
+  const rows = new Map<string, Row>()
+  const state = { pending: [] as readonly Pending[], frames: 0, failure: undefined as string | undefined }
+  const controller = new AbortController()
+  const apply = (frame: ConversationFrame) => {
+    state.frames++
+    if (frame.kind === 'baseline') {
+      rows.clear()
+      for (const row of frame.page.rows) rows.set(row.id, row)
+      state.pending = frame.page.pending
+    } else if (frame.kind === 'upsert') {
+      rows.set(frame.row.id, frame.row)
+    } else if (frame.kind === 'retire') {
+      rows.delete(frame.id)
+    } else {
+      state.pending = frame.requests
+    }
+    appendFileSync(join(run.evidence, 'frames.jsonl'), run.redact(JSON.stringify(frame)) + '\n')
+  }
+  const done = (async () => {
+    try {
+      for await (const frame of host.follow(ref, undefined, controller.signal)) apply(frame)
+    } catch (error) {
+      if (!controller.signal.aborted) state.failure = run.redact(String(error))
+    }
+  })()
+  const ordered = () => [...rows.values()].sort((a, b) => sequence(a) - sequence(b))
+  const isKind = (row: Row, kind: string) => row.item.kind === 'update' && row.item.update.sessionUpdate === kind
+  const textOf = (list: readonly Row[], kind: string) => list
+    .flatMap(row => (row.item.kind === 'update' && row.item.update.sessionUpdate === kind && 'content' in row.item.update ? [row.item.update.content.text] : []))
+    .join('')
+  const users = () => ordered().filter(row => isKind(row, 'user_message_chunk')).length
+  // The rows after the newest user message.
+  const turn = () => {
+    const list = ordered()
+    const last = list.findLastIndex(row => isKind(row, 'user_message_chunk'))
+    return list.slice(last + 1)
+  }
+  const reply = () => textOf(turn(), 'agent_message_chunk')
+  const text = (kind: string) => textOf(ordered(), kind)
+  const kinds = () => [...new Set(ordered().map(row => (row.item.kind === 'update' ? row.item.update.sessionUpdate : row.item.kind)))]
+  return { rows, state, text, reply, users, turn, kinds, close: async () => { controller.abort(); await done } }
+}
+
+/** @param path A JSON file.
+ * @returns Its content, or undefined when it is missing.
+ */
+function readJson(path: string): unknown {
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
+}
+
+/** @param row A conversation row, whose id ends with its first event's sequence.
+ * @returns That sequence.
+ */
+function sequence(row: Row): number {
+  return Number(row.id.slice(row.id.lastIndexOf(':') + 1))
+}
+
+/** A condition polled until it holds. */
+type Check<T> = () => T | undefined | false | Promise<T | undefined | false>
+
+/** @param condition What to wait for.
+ * @param timeoutMs How long the model may take.
+ * @param what Shown when it never comes.
+ */
+async function until<T>(condition: Check<T>, timeoutMs: number, what: string): Promise<T> {
+  const deadline = performance.now() + timeoutMs
+  for (;;) {
+    const value = await condition()
+    if (value) return value
+    if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
+    await new Promise(resolve => setTimeout(resolve, pollMs))
+  }
+}
+
+const operation = (name: string) => brandString<OperationId>(`${name}-${randomBytes(4).toString('hex')}`)
+const prompt = (text: string) => ({ operationId: operation('send'), prompt: [{ type: 'text' as const, text }] })
+
+test.skipIf(!isEnabled)('the local flow runs end to end on the real command through the relay', { timeout: 30 * 60_000 }, async () => {
+  const entry = relayEntry()
+  if (!entry) {
+    console.warn(`OA_REAL_CLAUDE_GLM=1 but ~/.paseo/config.json has no agents.providers["${entryName}"]; skipped`)
+    return
+  }
+  const run = workspace(entry)
+  const marker = `OA-${randomBytes(4).toString('hex').toUpperCase()}`
+  const signal = AbortSignal.timeout(30 * 60_000)
+  let first: Awaited<ReturnType<typeof start>> | undefined
+  try {
+    first = await start(run, entry)
+    const { host } = first
+    const query = { hostId, cwd: run.paths.work }
+    // 1. Discovery: installed, a version, the account as the command reports it, and what may be done.
+    const agents = await host.listAgents(query, signal, agentId)
+    const claude = agents.find(agent => agent.id === agentId)
+    run.record('catalog', claude)
+    assert.ok(claude, 'Claude Code is listed')
+    if (!claude.capabilities.includes('create')) {
+      run.record('blocked', { reason: 'creation not offered', login: claude.login, availability: claude.availability })
+      assert.fail(`Creation is not offered: availability ${claude.availability}, login ${claude.login}`)
+    }
+    // 2. An empty Session, claimed under the reserved id.
+    // Always Ask, so a write and a command come to the user rather than to Paseo's own classifier.
+    const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, modeId: 'default' }, signal)
+    const listed = await host.listSessions({ hostId }, signal)
+    run.record('created', { ref, sessions: listed.length, claimed: listed.some(session => session.ref.id === ref.id) })
+    const conversation = follow(host, ref, run)
+    // The directory has no turn-end row from this provider (finding), so a turn ends when the Session is idle again
+    // after a reply to the newest message.
+    const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
+    const ended = async (before: number) => conversation.users() > before && conversation.turn().length > 0 && (await status()) === 'idle'
+    // 3. The first message, answered as a stream.
+    let before = conversation.users()
+    await host.send(ref, prompt(`Reply with exactly this word and nothing else: ${marker}`), signal)
+    await until(() => ended(before), replyMs, 'the first reply')
+    run.record('first-reply', { reply: conversation.reply(), kinds: conversation.kinds(), frames: conversation.state.frames })
+    // 4. A write that needs approval: the request shows what will be written, then is allowed once.
+    const content = `written-${marker}`
+    before = conversation.users()
+    await host.send(ref, prompt(`Use the Write tool to create the file approval.txt in the current directory containing exactly: ${content}`), signal)
+    const write = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the write approval')
+    run.record('write-request', write)
+    const allow = write.kind === 'permission' ? write.options.find(option => option.kind === 'allow_once') : undefined
+    assert.ok(allow, 'the write may be allowed once')
+    await host.respond(ref, write.requestId, { kind: 'permission', optionId: allow.optionId }, signal)
+    await until(() => ended(before), replyMs, 'the end of the write turn')
+    const written = join(run.paths.work, 'approval.txt')
+    run.record('write-result', { exists: existsSync(written), matches: existsSync(written) && readFileSync(written, 'utf8').trim() === content })
+    // 5. A shell command that changes something (Claude Code runs read-only ones like echo without asking): without
+    // a working directory from the daemon it can only be refused.
+    before = conversation.users()
+    await host.send(ref, prompt('Use the Bash tool to run: touch shell-check.txt'), signal)
+    const shell = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the shell approval')
+    run.record('shell-request', shell)
+    const refuse = shell.kind === 'permission' ? shell.options.find(option => option.kind === 'reject_once') : undefined
+    assert.ok(refuse, 'the shell command may be refused')
+    await host.respond(ref, shell.requestId, { kind: 'permission', optionId: refuse.optionId }, signal)
+    await until(() => ended(before), replyMs, 'the end of the shell turn')
+    run.record('shell-result', { created: existsSync(join(run.paths.work, 'shell-check.txt')), reply: conversation.reply(), kinds: conversation.turn().map(row => row.item.kind === 'update' ? row.item.update.sessionUpdate : row.item.kind) })
+    // 6. A question, answered with its own choice ids.
+    before = conversation.users()
+    await host.send(ref, prompt('Use the AskUserQuestion tool to ask me one question: "Pick a color" with the options Red and Blue. Then tell me what I picked.'), signal)
+    const asked = await until(() => conversation.state.pending.find(request => request.kind === 'question'), replyMs, 'the question')
+    run.record('question', asked)
+    if (asked.kind === 'question') {
+      const answer: Answer = { kind: 'question', answers: asked.questions.map(question => ({ questionId: question.id, choiceIds: [question.choices.at(-1)!.id] })) }
+      await host.respond(ref, asked.requestId, answer, signal)
+    }
+    await until(() => ended(before), replyMs, 'the end of the question turn')
+    run.record('question-result', { reply: conversation.reply() })
+    // 7. A stop during a long turn.
+    before = conversation.users()
+    await host.send(ref, prompt('Count from 1 to 400, one number per line, with no other text.'), signal)
+    await until(() => conversation.users() > before && conversation.reply().includes('\n12'), replyMs, 'the count to start')
+    await host.cancel(ref, signal)
+    await until(async () => (await status()) === 'idle', replyMs, 'the stopped turn to end')
+    run.record('stopped', { cutShort: !conversation.reply().includes('399'), tail: conversation.reply().slice(-40) })
+    const userMessages = [...conversation.rows.values()].filter(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk').length
+    await conversation.close()
+    // 8. Stop the Host and the private daemon, start again, find the same Session and continue it.
+    const daemon = () => (readJson(join(run.paths.data, 'paseo', 'paseo.pid')) as { pid?: number } | undefined)?.pid
+    const before1 = daemon()
+    const stopped = await first.stop()
+    run.record('stop-1', { ...stopped, daemonGone: !existsSync(join(run.paths.data, 'paseo', 'paseo.pid')) })
+    assert.deepEqual(stopped.result, { kind: 'stopped' }, 'the first daemon stopped')
+    first = undefined
+    first = await start(run, entry)
+    const again = await first.host.listSessions({ hostId }, signal)
+    const same = again.find(session => session.ref.id === ref.id)
+    run.record('restarted', { found: Boolean(same), sessions: again.length, newDaemon: daemon() !== undefined && daemon() !== before1 })
+    assert.ok(same, 'the same Session is found after the restart')
+    const resumed = follow(first.host, ref, run)
+    await until(() => resumed.state.frames > 0, restartMs, 'the history after the restart')
+    const again2 = first.host
+    const resumedStatus = async () => (await again2.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
+    before = resumed.users()
+    await first.host.send(ref, prompt('What was the exact word you replied with in your very first answer in this conversation? Reply with only that word.'), signal)
+    await until(async () => resumed.users() > before && resumed.turn().length > 0 && (await resumedStatus()) === 'idle', replyMs, 'the reply after the restart')
+    const replies = resumed.reply()
+    const afterUser = [...resumed.rows.values()].filter(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk').length
+    run.record('second-message', { reply: replies, remembers: replies.includes(marker), userMessagesBefore: userMessages, userMessagesWindow: afterUser })
+    await resumed.close()
+    run.record('warnings', first.warnings)
+  } catch (error) {
+    run.record('failure', { message: run.redact(error instanceof Error ? error.stack ?? error.message : String(error)) })
+    throw error
+  } finally {
+    if (first) run.record('stop-final', await first.stop().catch((error: unknown) => run.redact(String(error))))
+    run.keepLogs()
+    console.warn(`real GLM evidence: ${run.evidence}`)
+    // The private root holds the relay entry, so it goes as soon as the run is over.
+    rmSync(run.root, { recursive: true, force: true })
+  }
+})
