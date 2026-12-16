@@ -594,6 +594,24 @@ it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Ta
   expect(await answer()).toBe(true)
 })
 
+it('draws the snap guides in the secondary teal with its glow while a card is moved (G7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { second } = await addSecondCard(page)
+  const head = await headerPoint(second)
+  await page.mouse.move(head.x, head.y)
+  await page.mouse.down()
+  await page.mouse.move(head.x + 30, head.y + 2, { steps: 6 })
+  const line = page.locator('[data-oa-guides] [data-guide="horizontal"], [data-oa-guides] [data-guide="vertical"]').first()
+  await line.waitFor()
+  const look = await line.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { background: style.backgroundColor, glow: style.boxShadow }
+  })
+  await page.mouse.up()
+  expect(look).toEqual({ background: 'rgb(61, 214, 195)', glow: 'rgba(61, 214, 195, 0.55) 0px 0px 6px 0px' })
+})
+
 it('opens the Sessions panel on the canvas under the island with the cursor in the filter, and closes it on Esc or outside', async () => {
   const { page } = await openCanvas()
   await newChat(page)

@@ -112,10 +112,10 @@ function guideStyle(guide: SnapGuide, camera: Camera): CSSProperties {
   }
 }
 
-/** One snap guide on screen (演示页 05-手势.js drawGuides): a pink line, or the 12-pixel gap with its number. */
+/** One snap guide on screen (演示页 05-手势.js drawGuides, S1 G7): a teal line, or the 12-pixel gap with its number. */
 function GuideMark({ guide, camera }: { readonly guide: SnapGuide; readonly camera: Camera }) {
   const isGap = guide.kind === 'gap-across' || guide.kind === 'gap-down'
-  return <i className={css.guide} data-guide={guide.kind} style={guideStyle(guide, camera)}>{isGap && <b>{CARD_GAP}</b>}</i>
+  return <span className={css.guide} data-guide={guide.kind} style={guideStyle(guide, camera)}>{isGap && <b>{CARD_GAP}</b>}</span>
 }
 
 /**

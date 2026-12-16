@@ -352,7 +352,8 @@
   color: var(--oa-merge);
 }
 
-/* Snap guides while a card is moved (演示页 30-卡片.css .guides): 1 px pink lines, the 12-pixel gap with its number. */
+/* Snap guides while a card is moved (G7, S1 底色定稿 .gline .gmeas .g12): 1 px lines in the secondary teal with a faint
+   glow; the 12-pixel gap is a measure with short end caps and its number on a small glowing tag. */
 .guides {
   position: absolute;
   inset: 0;
@@ -368,10 +369,12 @@
 
 .guide[data-guide='vertical'] {
   width: 1px;
+  box-shadow: var(--oa-guide-glow);
 }
 
 .guide[data-guide='horizontal'] {
   height: 1px;
+  box-shadow: var(--oa-guide-glow);
 }
 
 .guide[data-guide='gap-across'] {
@@ -382,14 +385,55 @@
   width: 1px;
 }
 
+.guide[data-guide^='gap']::before,
+.guide[data-guide^='gap']::after {
+  content: '';
+  position: absolute;
+  background: var(--oa-guide);
+}
+
+.guide[data-guide='gap-across']::before,
+.guide[data-guide='gap-across']::after {
+  top: -3px;
+  width: 1px;
+  height: 7px;
+}
+
+.guide[data-guide='gap-across']::before {
+  left: 0;
+}
+
+.guide[data-guide='gap-across']::after {
+  right: 0;
+}
+
+.guide[data-guide='gap-down']::before,
+.guide[data-guide='gap-down']::after {
+  left: -3px;
+  width: 7px;
+  height: 1px;
+}
+
+.guide[data-guide='gap-down']::before {
+  top: 0;
+}
+
+.guide[data-guide='gap-down']::after {
+  bottom: 0;
+}
+
 .guide > b {
-  padding: 0 4px;
+  position: relative;
+  z-index: 1;
+  height: 16px;
+  padding: 0 5px;
   border-radius: 4px;
   background: var(--oa-guide);
-  color: var(--dsw-alias-label-on-color);
+  box-shadow: var(--oa-guide-glow);
+  color: var(--oa-guide-fg);
   font-size: 10px;
-  font-weight: 600;
-  line-height: 15px;
+  font-weight: 700;
+  line-height: 16px;
 }
 
 /* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
