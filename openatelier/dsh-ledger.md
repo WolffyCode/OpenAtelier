@@ -528,6 +528,11 @@
 | 0313-D47 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加搜索插件 |
 | 0313-D47 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具的私有插件清单加搜索插件 |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
+| 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
+| 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
+| 0313-D48 | `packages/client/ui-workspace/README.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
+| 0313-D48 | `packages/client/ui-workspace/README.zh.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
+| 0313-D48 | `packages/client/ui-workspace/README.i18n.yaml` | 同步分叉会话网页键说明的翻译记录 |
 | 0313-D40 | `docs/subsystems/storage.md` | 生成画布存储 `ensureCanvas` 的新说明：找默认画布，没有就建一张放最前 |
 | 0313-D40 | `docs/subsystems/storage.zh.md` | 同步画布存储 `ensureCanvas` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
