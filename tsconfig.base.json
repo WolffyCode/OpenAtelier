@@ -31,6 +31,7 @@
       "@openatelier/ui-brand": ["./packages/oa/ui-brand/src"],
       "@openatelier/ui-brand/client": ["./packages/oa/ui-brand/src/client"],
       "@openatelier/ui-brand/client/icons": ["./packages/oa/ui-brand/src/client/icons.tsx"],
+      "@openatelier/ui-brand/client/palette": ["./packages/oa/ui-brand/src/client/palette.ts"],
       "@openatelier/agent-contracts": ["./packages/oa/agent-contracts/src/index.ts"],
       "@openatelier/agent-contracts/ids": ["./packages/oa/agent-contracts/src/ids.ts"],
       "@openatelier/chat-content-embedded": ["./packages/oa/chat-content-embedded/src/index.ts"],
