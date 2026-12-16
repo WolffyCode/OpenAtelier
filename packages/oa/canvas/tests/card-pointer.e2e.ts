@@ -252,7 +252,7 @@ describe('drags capture the pointer only while they drag', () => {
     await page.keyboard.up('Meta')
   })
 
-  it('snaps a moved card to the top of the card beside it and moves it freely with ⌘ held (spec 4-06)', async () => {
+  it('snaps a moved card to the top of the card beside it and moves it freely once ⌘ is held during the move (spec 4-06)', async () => {
     const { a, b } = await ids()
     const top = (await cardOf(b))?.y
     const guides = () => page.locator('[data-oa-guides] [data-guide]').count()
@@ -264,11 +264,13 @@ describe('drags capture the pointer only while they drag', () => {
     await page.mouse.up()
     expect(await guides()).toBe(0)
     await expect.poll(async () => (await cardOf(a))?.y).toBe(top)
+    // A press with ⌘ pans (owner 2026-12-16); ⌘ held once the card is moving still lets it go free of the snap.
     const again = await headSpot(a)
-    await page.keyboard.down('Meta')
     await page.mouse.move(again.x, again.y)
     await page.mouse.down()
-    await page.mouse.move(again.x + 20, again.y + 5, { steps: 6 })
+    await page.mouse.move(again.x + 10, again.y + 2, { steps: 4 })
+    await page.keyboard.down('Meta')
+    await page.mouse.move(again.x + 20, again.y + 5, { steps: 4 })
     expect(await guides()).toBe(0)
     await page.mouse.up()
     await page.keyboard.up('Meta')
@@ -350,6 +352,34 @@ describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () =>
     expect(await fixture(canvas => canvas.linkClicks())).toBe(1)
     expect(await pannedSince(before)).toEqual({ dx: 0, dy: 0 })
     expect(await focusedCard()).toBe(a)
+  })
+
+  it('pans from anywhere on a card with ⌘: the bare header, the title, a pinned card\'s header and a resize edge', async () => {
+    const { a, b } = await ids()
+    await page.locator(`[data-oa-card="${b}"] button[aria-label="card.pin"]`).click()
+    await expect.poll(async () => (await cardOf(b))?.pinned).toBeDefined()
+    const title = await boxOf(`[data-oa-card="${a}"] [data-oa-card-head] [class*="title"]`)
+    const edge = await boxOf(`[data-oa-card="${a}"] [data-edge="e"]`)
+    const starts = [
+      { name: 'bare header', at: await headSpot(a) },
+      { name: 'title', at: { x: title.x + 4, y: title.y + title.height / 2 } },
+      { name: 'pinned header', at: await headSpot(b) },
+      { name: 'resize edge', at: { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 } },
+    ]
+    for (const start of starts) {
+      const before = await fixture(canvas => canvas.camera())
+      const cardsBefore = [await cardOf(a), await cardOf(b)]
+      await page.mouse.move(start.at.x, start.at.y)
+      await page.keyboard.down('Meta')
+      await page.mouse.down()
+      await page.mouse.move(start.at.x - 60, start.at.y - 30, { steps: 6 })
+      expect(await isPanning(), start.name).toBe(true)
+      expect(await page.locator('[data-oa-canvas]').getAttribute('data-arranging'), start.name).toBeNull()
+      await page.mouse.up()
+      await page.keyboard.up('Meta')
+      expect(await pannedSince(before), start.name).toEqual({ dx: 60, dy: 30 })
+      expect([await cardOf(a), await cardOf(b)], start.name).toEqual(cardsBefore)
+    }
   })
 
   it('stops the moment ⌘ is released, though the button stays down', async () => {
@@ -563,10 +593,11 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
     const { a } = await ids()
     const before = await camera()
     const grabbed = await screenBoxOf(a)
-    // ⌘ on the bare header moves the card without snapping, so it sits exactly under the pointer.
-    await page.keyboard.down('Meta')
+    // ⌘ held once the card moves frees it from snapping, so it sits exactly under the pointer; ⌘ at the press would pan.
     const spot = await pressHead(a)
     const offset = { x: spot.x - grabbed.x, y: spot.y - grabbed.y }
+    await page.mouse.move(spot.x + 10, spot.y, { steps: 2 })
+    await page.keyboard.down('Meta')
     await page.mouse.move(spot.x + 300, 450, { steps: 6 })
     await page.mouse.move(4, 450, { steps: 6 })
     await expect.poll(async () => (await camera()).x).toBeLessThan(before.x - 100)
@@ -980,15 +1011,16 @@ describe('a resized card snaps the sides it moves to the cards in sight (spec 4-
     expect(await page.locator('[data-oa-size-badge]').count()).toBe(0)
   })
 
-  it('resizes freely with ⌘ held', async () => {
+  it('resizes freely once ⌘ is held during the resize', async () => {
     const { a } = await ids()
     await fixture((canvas) => { canvas.elsewhere.move(canvas.ids.a, { y: 143 }) })
     await expect.poll(async () => (await cardOf(a))?.y).toBe(143)
     const top = await pressEdge(a, 'n')
     await page.mouse.move(top.x, top.y)
-    await page.keyboard.down('Meta')
     await page.mouse.down()
-    await page.mouse.move(top.x, top.y - 100, { steps: 8 })
+    await page.mouse.move(top.x, top.y - 10, { steps: 2 })
+    await page.keyboard.down('Meta')
+    await page.mouse.move(top.x, top.y - 100, { steps: 6 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
     await expect.poll(async () => (await cardOf(a))?.y).toBe(43)

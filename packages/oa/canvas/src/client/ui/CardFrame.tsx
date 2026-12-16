@@ -237,8 +237,8 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
 
   const onHeadPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
-    // A maximized card cannot be moved or resized (spec 4-11).
-    if (event.button !== 0 || isOnControl || isMaximized) return
+    // A maximized card cannot be moved or resized (spec 4-11). A press with ⌘ pans the canvas (CanvasStage.tsx).
+    if (event.button !== 0 || event.metaKey || isOnControl || isMaximized) return
     // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
     suppressClick.current = false
     if (pinned !== undefined) {
@@ -318,7 +318,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
     const isStored = stage.model.component(tabId) !== undefined
     const isHeldInPlace = pinned !== undefined || isMaximized
-    if (event.button !== 0 || isOnControl || !isStored || isHeldInPlace) return
+    if (event.button !== 0 || event.metaKey || isOnControl || !isStored || isHeldInPlace) return
     // The header's own press moves the whole card.
     event.stopPropagation()
     suppressClick.current = false
@@ -432,7 +432,7 @@ export function CardFrame({ card, isFocused, maximized, menus, context }: {
     })
   }
   const onResizePointerDown = (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLElement>): void => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || event.metaKey) return
     event.stopPropagation()
     const min = stage.minSizeOf(card)
     if (pinned !== undefined) {

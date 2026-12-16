@@ -163,14 +163,12 @@ function isOnEmptyCanvas(target: EventTarget | null, root: HTMLElement): boolean
 }
 
 /**
- * Whether ⌘ + left press here may pan: anywhere on the canvas and the cards (spec「平移」, 1-01, 1-02), except the canvas's
- * own controls and the bare part of a card header, where a press drags the card (演示页 05-手势.js).
+ * Whether ⌘ + left press here pans: anywhere on the canvas and the cards, card headers, titles, tabs and pinned cards
+ * included (owner 2026-12-16: 按着 ⌘ 在哪起手都是平移), except the canvas's own controls. The card's own presses step
+ * aside while ⌘ is held (CardFrame.tsx), so only a press without ⌘ moves a card.
  */
 function isPanSurface(target: Element): boolean {
-  if (target.closest('[data-oa-canvas-control]') !== null) return false
-  const isOnHead = target.closest('[data-oa-card-head]') !== null
-  const isOnHeadControl = target.closest('button[data-control], [role="tab"]') !== null
-  return !isOnHead || isOnHeadControl
+  return target.closest('[data-oa-canvas-control]') === null
 }
 
 /**

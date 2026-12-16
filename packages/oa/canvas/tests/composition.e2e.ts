@@ -588,6 +588,41 @@ it('keeps the canvas still when focus lands in a card out of sight, by Tab or by
   expect(await chip.boundingBox()).toEqual(chipBefore)
 })
 
+it('pans with ⌘ from a chat card\'s header and title, and rests a trackpad pinch at exactly 100% within 3%', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const placeOf = () => card.evaluate((element: HTMLElement) => ({ x: element.offsetLeft, y: element.offsetTop }))
+  const place = await placeOf()
+  const head = await headerPoint(card)
+  const title = await card.locator('[data-oa-card-head] [class*="title"]').first().boundingBox()
+  if (!title) throw new Error('No card title')
+  for (const start of [head, { x: title.x + 4, y: title.y + title.height / 2 }]) {
+    const before = await cameraOf(page)
+    await page.mouse.move(start.x, start.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(start.x + 50, start.y + 30, { steps: 6 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    expect((await cameraOf(page)).transform).not.toBe(before.transform)
+    expect(await placeOf()).toEqual(place)
+  }
+  // A trackpad pinch is a ⌃ + wheel of small pixel steps; 0.97 to 1.03 shows exactly 100%.
+  const scaleOf = async () => Number(/scale\((?<zoom>[^)]+)\)/u.exec((await cameraOf(page)).transform)?.groups?.zoom)
+  await page.mouse.move(800, 500)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, 5)
+  await expect.poll(scaleOf).toBeCloseTo(Math.exp(-0.05), 4)
+  await page.mouse.wheel(0, -3)
+  await expect.poll(scaleOf).toBe(1)
+  await page.mouse.wheel(0, -3)
+  await expect.poll(scaleOf).toBe(1)
+  await page.mouse.wheel(0, -3)
+  await expect.poll(scaleOf).toBeCloseTo(Math.exp(0.04), 4)
+  await page.keyboard.up('Control')
+})
+
 it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
   const { page } = await openCanvas()
   const before = await cameraOf(page)
@@ -1163,12 +1198,13 @@ it('snaps a chat card\'s dragged top edge level with the next card\'s top on the
   const secondId = String(await second.getAttribute('data-oa-card'))
   const top = (card: Locator) => card.evaluate((element: HTMLElement) => element.offsetTop)
   const firstTop = await top(first)
-  // Move the second card 40 pixels down with ⌘ held, so it does not snap back level.
+  // Move the second card 40 pixels down with ⌘ held once it moves, so it does not snap back level; ⌘ at the press would pan.
   const head = await headerPoint(second)
-  await page.keyboard.down('Meta')
   await page.mouse.move(head.x, head.y)
   await page.mouse.down()
-  await page.mouse.move(head.x, head.y + 40, { steps: 8 })
+  await page.mouse.move(head.x, head.y + 10, { steps: 2 })
+  await page.keyboard.down('Meta')
+  await page.mouse.move(head.x, head.y + 40, { steps: 6 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
   await expect.poll(() => top(second)).toBe(firstTop + 40)

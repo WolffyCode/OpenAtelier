@@ -89,6 +89,31 @@ function stageOf(harness: ReturnType<typeof canvasHarness>) {
 }
 
 describe('stage controller', () => {
+  it('pinches through 100%: rests there within 3%, goes on from the hand past it, and starts over after another move', () => {
+    const harness = canvasHarness()
+    const { stage } = stageOf(harness)
+    const anchor = { x: 500, y: 400 }
+    const pinch = (deltaY: number) => { stage.wheelZoom({ deltaY, deltaMode: 0 }, anchor) }
+    pinch(4)
+    expect(harness.camera.getSnapshot().zoom).toBeCloseTo(Math.exp(-0.04), 9)
+    pinch(-2)
+    expect(harness.camera.getSnapshot().zoom).toBe(1)
+    for (let event = 0; event < 4; event += 1) {
+      pinch(-1)
+      expect(harness.camera.getSnapshot().zoom).toBe(1)
+    }
+    pinch(-2)
+    expect(harness.camera.getSnapshot().zoom).toBeCloseTo(Math.exp(0.04), 9)
+    pinch(2)
+    expect(harness.camera.getSnapshot().zoom).toBe(1)
+    // A pan in between: the next pinch goes on from what shows.
+    stage.panBy({ x: 10, y: 0 })
+    pinch(-2)
+    expect(harness.camera.getSnapshot().zoom).toBe(1)
+    pinch(-2)
+    expect(harness.camera.getSnapshot().zoom).toBeCloseTo(Math.exp(0.04), 9)
+  })
+
   it('leaves the camera alone when there is nothing to fit, and uses the default minimum for an empty card', async () => {
     const harness = canvasHarness()
     const { minSize: _minSize, ...withoutMinimum } = testNoteType()

@@ -63,12 +63,30 @@ describe('camera', () => {
 
   it('zooms one step per wheel notch and smoothly per pinch, around the pointer', () => {
     const anchor = { x: 500, y: 400 }
-    expect(wheelZoomedCamera(HOME_CAMERA, { deltaY: -100, deltaMode: 0 }, anchor).zoom).toBe(1.1)
-    expect(wheelZoomedCamera(HOME_CAMERA, { deltaY: 40, deltaMode: 0 }, anchor).zoom).toBe(0.9)
-    expect(wheelZoomedCamera(HOME_CAMERA, { deltaY: -3, deltaMode: 1 }, anchor).zoom).toBe(1.1)
-    const pinch = wheelZoomedCamera(HOME_CAMERA, { deltaY: -10, deltaMode: 0 }, anchor)
-    expect(pinch.zoom).toBeCloseTo(Math.exp(0.1), 9)
-    expect(worldPointAt(pinch, anchor).x).toBeCloseTo(500, 9)
+    const zoomOf = (deltaY: number, deltaMode: number) => wheelZoomedCamera(HOME_CAMERA, { deltaY, deltaMode }, anchor, 1).camera.zoom
+    expect(zoomOf(-100, 0)).toBe(1.1)
+    expect(zoomOf(40, 0)).toBe(0.9)
+    expect(zoomOf(-3, 1)).toBe(1.1)
+    const pinch = wheelZoomedCamera(HOME_CAMERA, { deltaY: -10, deltaMode: 0 }, anchor, 1)
+    expect(pinch.camera.zoom).toBeCloseTo(Math.exp(0.1), 9)
+    expect(pinch.handZoom).toBe(pinch.camera.zoom)
+    expect(worldPointAt(pinch.camera, anchor).x).toBeCloseTo(500, 9)
+  })
+
+  it('rests a pinch at exactly 100% while the hand is within 3% of it, and lets go past that', () => {
+    const anchor = { x: 500, y: 400 }
+    const near = { x: 0, y: 0, zoom: 0.95 }
+    const inside = wheelZoomedCamera(near, { deltaY: -3, deltaMode: 0 }, anchor, 0.95)
+    expect(inside.camera.zoom).toBe(1)
+    expect(inside.handZoom).toBeCloseTo(0.95 * Math.exp(0.03), 9)
+    expect(worldPointAt(inside.camera, anchor)).toEqual(worldPointAt(near, anchor))
+    const stillInside = wheelZoomedCamera(inside.camera, { deltaY: -4, deltaMode: 0 }, anchor, inside.handZoom)
+    expect(stillInside.camera.zoom).toBe(1)
+    const past = wheelZoomedCamera(stillInside.camera, { deltaY: -3, deltaMode: 0 }, anchor, stillInside.handZoom)
+    expect(past.camera.zoom).toBeCloseTo(0.95 * Math.exp(0.1), 9)
+    expect(past.camera.zoom).toBeGreaterThan(1.03)
+    // A wheel notch still steps from what shows.
+    expect(wheelZoomedCamera(inside.camera, { deltaY: -100, deltaMode: 0 }, anchor, inside.handZoom).camera.zoom).toBe(1.1)
   })
 
   it('zooms around the middle of the area', () => {

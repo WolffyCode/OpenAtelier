@@ -14,7 +14,7 @@ import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/
 import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
 import {
-  cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type ZoomTier,
+  cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type WheelZoom, type ZoomTier,
 } from '../layout/camera.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
@@ -254,6 +254,8 @@ export class StageController {
     camera.set(pannedCamera(camera.getSnapshot(), delta))
   }
 
+  private lastWheelZoom: WheelZoom | undefined
+
   /**
    * Zoom by one ⌘ + wheel or pinch event.
    * @param wheel - the event's delta.
@@ -262,7 +264,14 @@ export class StageController {
   wheelZoom(wheel: WheelDelta, anchor: Point): void {
     if (this.isMaximized()) return
     const { camera } = this.viewport
-    camera.set(wheelZoomedCamera(camera.getSnapshot(), wheel, anchor))
+    const current = camera.getSnapshot()
+    const last = this.lastWheelZoom
+    // The pinch goes on from the hand's zoom only while nothing else moved the camera since its last event.
+    const handZoom = last !== undefined && last.camera === current ? last.handZoom : current.zoom
+    const zoomed = wheelZoomedCamera(current, wheel, anchor, handZoom)
+    camera.set(zoomed.camera)
+    // The camera keeps its old value when the new one is the same, as while a pinch rests at 100%.
+    this.lastWheelZoom = { camera: camera.getSnapshot(), handZoom: zoomed.handZoom }
   }
 
   /**
