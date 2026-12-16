@@ -13,7 +13,9 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './menus.ts'
-import { cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, type WheelDelta } from '../layout/camera.ts'
+import {
+  cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type ZoomTier,
+} from '../layout/camera.ts'
 import { snapMove, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
 import {
@@ -230,18 +232,44 @@ export class StageController {
   }
 
   /**
+   * Counts the camera moves that should glide rather than jump (演示页 applyView glide): a key or menu zoom, framing all
+   * cards and bringing one into view. The stage animates the move that follows each count.
+   */
+  readonly glides = new ValueSource(0)
+
+  /** The tier cards draw in at the camera's zoom (spec「缩放三档」). */
+  readonly tier = new ValueSource<ZoomTier>('normal')
+
+  /**
+   * Keep {@link tier} following the camera.
+   * @returns stop following.
+   */
+  followZoomTier(): () => void {
+    const { camera } = this.viewport
+    const update = (): void => { this.tier.set(zoomTier(camera.getSnapshot().zoom, this.tier.getSnapshot())) }
+    update()
+    return camera.subscribe(update)
+  }
+
+  private glideNext(): void {
+    this.glides.set(this.glides.getSnapshot() + 1)
+  }
+
+  /**
    * Zoom one 10% step around the middle of the canvas area.
    * @param direction - 1 in, -1 out.
    */
   zoomStep(direction: 1 | -1): void {
     const { camera, area } = this.viewport
     const current = camera.getSnapshot()
+    this.glideNext()
     camera.set(zoomAroundCenter(current, area.getSnapshot(), nextZoomStep(current.zoom, direction)))
   }
 
   /** Back to 100% around the middle of the canvas area. */
   actualSize(): void {
     const { camera, area } = this.viewport
+    this.glideNext()
     camera.set(zoomAroundCenter(camera.getSnapshot(), area.getSnapshot(), ACTUAL_SIZE))
   }
 
@@ -250,7 +278,20 @@ export class StageController {
     const { camera, area } = this.viewport
     const worldCards = this.model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card))
     const fitted = cameraFitting(worldCards, area.getSnapshot())
-    if (fitted !== undefined) camera.set(fitted)
+    if (fitted === undefined) return
+    this.glideNext()
+    camera.set(fitted)
+  }
+
+  /**
+   * Bring a card into view the way every opening does (spec 2-06 ⇧⌘2): no move when it shows whole, else the least
+   * move, and back to 100% first when zoomed below readable; a maximized other card is restored first.
+   * @param cardId - the card.
+   */
+  revealCard(cardId: CardId): void {
+    this.glideNext()
+    // The card is already the focused one; moving the camera must not take the keyboard from where it is.
+    this.model.reveal(cardId, { userInitiated: true, focus: false }).catch(reportFailure)
   }
 
   /**

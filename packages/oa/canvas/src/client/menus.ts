@@ -4,6 +4,7 @@
  * same targets (the chat component adds "New conversation" to `canvas`).
  * @module
  */
+import { CAMERA_COMMANDS } from './camera-commands.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
@@ -35,8 +36,10 @@ const CLOSE_ORDER = 90
  * @returns the disposer.
  */
 export function registerCanvasMenus(menus: ContextMenus, stage: StageController, t: Translate<CanvasLocaleKey>): () => void {
-  const fitAll = { id: 'fit-all', label: t('menu.fitAll'), run: () => { stage.fitAll() } }
-  const actualSize = { id: 'actual-size', label: t('menu.actualSize'), run: () => { stage.actualSize() } }
+  const fitAll = { id: 'fit-all', label: t('menu.fitAll'), commandId: CAMERA_COMMANDS.fitAll, run: () => { stage.fitAll() } }
+  const actualSize = {
+    id: 'actual-size', label: t('menu.actualSize'), commandId: CAMERA_COMMANDS.actualSize, run: () => { stage.actualSize() },
+  }
   const releases = [
     menus.register({
       id: 'openatelier.canvas.new-card',
@@ -86,8 +89,8 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       // Spec order of the zoom menu (整窗画布.html openZoomMenu): fit all, zoom in, zoom out, 100%.
       resolve: () => [
         fitAll,
-        { id: 'zoom-in', label: t('menu.zoomIn'), run: () => { stage.zoomStep(1) } },
-        { id: 'zoom-out', label: t('menu.zoomOut'), run: () => { stage.zoomStep(-1) } },
+        { id: 'zoom-in', label: t('menu.zoomIn'), commandId: CAMERA_COMMANDS.zoomIn, run: () => { stage.zoomStep(1) } },
+        { id: 'zoom-out', label: t('menu.zoomOut'), commandId: CAMERA_COMMANDS.zoomOut, run: () => { stage.zoomStep(-1) } },
         actualSize,
       ],
     }),

@@ -482,6 +482,76 @@ it('draws the island as grip, canvas name, divider, Sessions, New session, Searc
   expect(await island.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
 })
 
+// The zoom chip reads the camera's zoom; the world layer's transform is where the camera is.
+async function cameraOf(page: Page) {
+  const zoom = await page.locator('[data-oa-canvas-control] button[aria-haspopup="menu"]').innerText()
+  const transform = await page.locator('[data-oa-world]').evaluate(element => (element as HTMLElement).style.transform)
+  return { zoom: zoom.replace(/\s*⌄$/u, ''), transform }
+}
+
+it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const canvas = page.locator('[data-oa-canvas]')
+  expect((await cameraOf(page)).zoom).toBe('100%')
+  await page.keyboard.press('Meta+Alt+Equal')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('110%')
+  for (const expected of ['100%', '90%', '80%', '70%', '60%', '50%']) {
+    await page.keyboard.press('Meta+Alt+Minus')
+    await expect.poll(async () => (await cameraOf(page)).zoom).toBe(expected)
+  }
+  expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
+  await page.keyboard.press('Meta+Alt+Minus')
+  await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('thumb')
+  // Below 50% what was half typed stops taking keys.
+  expect(await page.locator(focus).count()).toBe(0)
+  for (let step = 0; step < 2; step += 1) await page.keyboard.press('Meta+Alt+Minus')
+  await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('summary')
+  await page.keyboard.press('Meta+Alt+Digit0')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
+  expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
+  // Pan the card out of sight, then ⇧⌘2 brings the focused card back whole.
+  const card = page.locator(cards)
+  await page.keyboard.down('Meta')
+  await page.mouse.move(900, 600)
+  await page.mouse.down()
+  await page.mouse.move(-900, 600, { steps: 8 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  const outOfSight = await card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.right < 0 || box.left > window.innerWidth
+  })
+  expect(outOfSight).toBe(true)
+  await page.keyboard.press('Meta+Shift+Digit2')
+  await expect.poll(() => card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight
+  })).toBe(true)
+  await page.keyboard.press('Meta+Shift+Digit1')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
+})
+
+it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
+  const { page } = await openCanvas()
+  const before = await cameraOf(page)
+  const hint = page.locator('[data-oa-hint]')
+  await page.mouse.move(700, 500)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => hint.getAttribute('data-oa-hint')).toBe('wheel-blank')
+  expect(await hint.innerText()).toContain('⌘')
+  for (let wheel = 0; wheel < 4; wheel += 1) await page.mouse.wheel(0, 300)
+  expect(await cameraOf(page)).toEqual(before)
+  expect(await page.evaluate(() => localStorage.getItem('openatelier.canvas.hint.wheel-blank'))).toBe('3')
+  await page.mouse.move(600, 400)
+  await page.mouse.down()
+  await page.mouse.move(760, 520, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(() => hint.getAttribute('data-oa-hint')).toBe('drag-blank')
+  expect(await cameraOf(page)).toEqual(before)
+  await hint.waitFor({ state: 'detached', timeout: 4000 })
+})
+
 it('opens the Sessions panel on the canvas under the island with the cursor in the filter, and closes it on Esc or outside', async () => {
   const { page } = await openCanvas()
   await newChat(page)

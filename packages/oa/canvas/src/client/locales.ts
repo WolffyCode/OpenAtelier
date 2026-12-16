@@ -32,6 +32,14 @@ export const zh = {
   'command.noFocus': '先选中一个页签',
   'command.closing': '这个页签正在关',
   'command.noRefresh': '画布上的页签这一版还不能刷新',
+  'menu.revealFocused': '对准焦点卡',
+  'command.maximized': '卡放大着，先还原再平移、缩放',
+  'hint.wheelBlank': '空白处滚轮不动画布',
+  'hint.dragBlank': '拖空白处不平移',
+  'hint.panWith': '+ 拖动 平移',
+  'hint.zoomWith': '+ 滚轮 缩放',
+  'hint.hold': '按住',
+  'hint.thenDrag': '再拖',
 } satisfies Record<string, string>
 
 /** Keys of the `oaCanvas` namespace. */
@@ -69,6 +77,14 @@ export const en = {
   'command.noFocus': 'Select a tab first',
   'command.closing': 'This tab is closing',
   'command.noRefresh': 'Canvas tabs cannot be refreshed in this version yet',
+  'menu.revealFocused': 'Reveal focused card',
+  'command.maximized': 'A card is maximized; restore it to pan or zoom',
+  'hint.wheelBlank': 'Scrolling on empty canvas does not move it',
+  'hint.dragBlank': 'Dragging empty canvas does not pan',
+  'hint.panWith': '+ drag to pan',
+  'hint.zoomWith': '+ scroll to zoom',
+  'hint.hold': 'Hold',
+  'hint.thenDrag': 'and drag',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Japanese dictionary. */
@@ -103,6 +119,14 @@ export const ja = {
   'command.noFocus': '先にタブを選択してください',
   'command.closing': 'このタブは閉じています',
   'command.noRefresh': 'キャンバスのタブはこのバージョンではまだ更新できません',
+  'menu.revealFocused': 'フォーカス中のカードへ移動',
+  'command.maximized': 'カードが最大化されています。元に戻してからパン・ズームしてください',
+  'hint.wheelBlank': '空白でスクロールしてもキャンバスは動きません',
+  'hint.dragBlank': '空白をドラッグしてもパンしません',
+  'hint.panWith': '+ ドラッグでパン',
+  'hint.zoomWith': '+ スクロールでズーム',
+  'hint.hold': '押しながら',
+  'hint.thenDrag': 'ドラッグ',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Spanish dictionary. */
@@ -137,6 +161,14 @@ export const es = {
   'command.noFocus': 'Seleccione primero una pestaña',
   'command.closing': 'Esta pestaña se está cerrando',
   'command.noRefresh': 'Las pestañas del lienzo aún no se pueden actualizar en esta versión',
+  'menu.revealFocused': 'Mostrar la tarjeta enfocada',
+  'command.maximized': 'Hay una tarjeta maximizada; restáurela para desplazar o hacer zoom',
+  'hint.wheelBlank': 'Desplazar sobre el lienzo vacío no lo mueve',
+  'hint.dragBlank': 'Arrastrar el lienzo vacío no lo desplaza',
+  'hint.panWith': '+ arrastrar para desplazar',
+  'hint.zoomWith': '+ rueda para hacer zoom',
+  'hint.hold': 'Mantenga',
+  'hint.thenDrag': 'y arrastre',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** French dictionary. */
@@ -171,6 +203,14 @@ export const fr = {
   'command.noFocus': 'Sélectionnez d’abord un onglet',
   'command.closing': 'Cet onglet est en cours de fermeture',
   'command.noRefresh': 'Les onglets du canevas ne peuvent pas encore être actualisés dans cette version',
+  'menu.revealFocused': 'Afficher la carte active',
+  'command.maximized': 'Une carte est agrandie ; restaurez-la pour déplacer ou zoomer',
+  'hint.wheelBlank': 'Faire défiler le canevas vide ne le déplace pas',
+  'hint.dragBlank': 'Glisser sur le canevas vide ne le déplace pas',
+  'hint.panWith': '+ glisser pour déplacer',
+  'hint.zoomWith': '+ molette pour zoomer',
+  'hint.hold': 'Maintenez',
+  'hint.thenDrag': 'puis glissez',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** German dictionary. */
@@ -205,6 +245,14 @@ export const de = {
   'command.noFocus': 'Wählen Sie zuerst einen Tab aus',
   'command.closing': 'Dieser Tab wird geschlossen',
   'command.noRefresh': 'Leinwand-Tabs können in dieser Version noch nicht aktualisiert werden',
+  'menu.revealFocused': 'Fokussierte Karte zeigen',
+  'command.maximized': 'Eine Karte ist maximiert; zum Verschieben oder Zoomen wiederherstellen',
+  'hint.wheelBlank': 'Scrollen auf leerer Leinwand bewegt sie nicht',
+  'hint.dragBlank': 'Ziehen auf leerer Leinwand verschiebt nicht',
+  'hint.panWith': '+ ziehen zum Verschieben',
+  'hint.zoomWith': '+ scrollen zum Zoomen',
+  'hint.hold': 'Halten Sie',
+  'hint.thenDrag': 'und ziehen',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Russian dictionary. */
@@ -239,6 +287,14 @@ export const ru = {
   'command.noFocus': 'Сначала выберите вкладку',
   'command.closing': 'Эта вкладка закрывается',
   'command.noRefresh': 'Вкладки холста пока нельзя обновить в этой версии',
+  'menu.revealFocused': 'Показать выбранную карточку',
+  'command.maximized': 'Карточка развёрнута; восстановите её, чтобы двигать или масштабировать',
+  'hint.wheelBlank': 'Прокрутка по пустому холсту его не двигает',
+  'hint.dragBlank': 'Перетаскивание пустого холста не сдвигает его',
+  'hint.panWith': '+ перетаскивание — сдвиг',
+  'hint.zoomWith': '+ прокрутка — масштаб',
+  'hint.hold': 'Удерживайте',
+  'hint.thenDrag': 'и тяните',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Portuguese dictionary. */
@@ -273,6 +329,14 @@ export const pt = {
   'command.noFocus': 'Selecione uma aba primeiro',
   'command.closing': 'Esta aba está fechando',
   'command.noRefresh': 'As abas da tela ainda não podem ser atualizadas nesta versão',
+  'menu.revealFocused': 'Mostrar o cartão em foco',
+  'command.maximized': 'Um cartão está maximizado; restaure-o para mover ou ampliar',
+  'hint.wheelBlank': 'Rolar na tela vazia não a move',
+  'hint.dragBlank': 'Arrastar a tela vazia não a move',
+  'hint.panWith': '+ arrastar para mover',
+  'hint.zoomWith': '+ rolar para ampliar',
+  'hint.hold': 'Segure',
+  'hint.thenDrag': 'e arraste',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** All dictionaries, registered under `oaCanvas`. */

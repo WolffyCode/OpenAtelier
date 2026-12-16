@@ -9,10 +9,34 @@ import {
   type AreaSize, type Camera, type Point, type WorldRect,
 } from './world.ts'
 
-/** From this zoom on, card content is readable and takes pointer and keyboard input (owner decision 0217). */
-export const READABLE_ZOOM = 0.5
 // 0.5 multiplied and divided a few times can come out as 0.4999999.
 const EPSILON = 1e-6
+/** From this zoom on, card content is readable and takes pointer and keyboard input (owner decision 0217). */
+export const READABLE_ZOOM = 0.5
+/** Below this zoom each card becomes its summary face (spec 1-08, 「缩放三档」). */
+export const SUMMARY_ZOOM = 0.3
+/** Going down a tier waits this much further below its edge, so a zoom resting on an edge does not flicker. */
+const TIER_HYSTERESIS = 0.03
+
+/** How cards draw at a zoom (spec「缩放三档」): as usual, as a view-only thumbnail, or as a summary face. */
+export type ZoomTier = 'normal' | 'thumb' | 'summary'
+
+/**
+ * The tier at a zoom. Going up takes the edge itself; going down takes 3% beyond it.
+ * @param zoom - the camera zoom.
+ * @param previous - the tier before this zoom.
+ * @returns the tier.
+ */
+export function zoomTier(zoom: number, previous: ZoomTier): ZoomTier {
+  if (zoom >= READABLE_ZOOM - EPSILON) return 'normal'
+  if (zoom >= SUMMARY_ZOOM - EPSILON) {
+    const staysNormal = previous === 'normal' && zoom >= READABLE_ZOOM - TIER_HYSTERESIS - EPSILON
+    return staysNormal ? 'normal' : 'thumb'
+  }
+  const staysThumb = previous === 'thumb' && zoom >= SUMMARY_ZOOM - TIER_HYSTERESIS - EPSILON
+  return staysThumb ? 'thumb' : 'summary'
+}
+
 // Zoom steps of the zoom buttons: every 10% from 10% to 200%. Dividing the step index keeps 0.3 exact.
 const STEPS_PER_ACTUAL_SIZE = 10
 const ZOOM_STEPS: readonly number[] = Array.from(

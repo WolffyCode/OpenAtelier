@@ -10,10 +10,12 @@ import { CARD_GAP, type AreaSize, type Camera } from '../../layout/world.ts'
 import type { CardId } from '../../types.ts'
 import type { DrawnCard, FocusTarget } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
+import type { GestureHint, GestureHints } from '../gesture-hints.ts'
 import type { CardContext, CardSlots } from './CardContent.tsx'
 import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
 import { placementStyle, screenPlacement } from './screen-placement.ts'
 import css from './Canvas.module.css'
+import cameraCss from './Camera.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { useObserved } from './use-observed.ts'
 
@@ -28,11 +30,21 @@ export type StageInjected = {
     readonly guides: HostObservable<readonly SnapGuide[]>
   }
   readonly stage: StageController
+  readonly hints: GestureHints
 }
 
 type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
 
 const PERCENT = 100
+/** A hint stays this long (演示页 05-手势.js showHint). */
+const HINT_SHOWN_MS = 2200
+/** A plain press on the empty canvas that moves this far is a drag, and earns the drag hint (演示页 startBlankPress). */
+const BLANK_DRAG_HINT_PX = 8
+/** ⌘ as the hints write it. */
+const COMMAND_KEY = '⌘'
+/** How long a key, menu or reveal camera move glides (令牌.css --dur-slow), and its curve (--ease). */
+const CAMERA_GLIDE_MS = 220
+const CAMERA_GLIDE = `transform ${String(CAMERA_GLIDE_MS)}ms cubic-bezier(0.2, 0, 0, 1)`
 
 function worldTransformOf(camera: Camera): string {
   return `translate(${String(-camera.x * camera.zoom)}px, ${String(-camera.y * camera.zoom)}px) scale(${String(camera.zoom)})`
@@ -139,12 +151,33 @@ function isPanSurface(target: Element): boolean {
 }
 
 /**
+ * One hint: what just did nothing, and the ⌘ way to do it (演示页 05-手势.js HINTS).
+ * @param props - the hint and the copy.
+ * @returns the hint's words.
+ */
+function HintWords({ kind, t }: { readonly kind: GestureHint } & PropsLocale<'oaCanvas'>) {
+  const separator = <span className={cameraCss.hintSeparator} />
+  if (kind === 'wheel-blank') {
+    return <>
+      <span>{t('hint.wheelBlank')}</span>{separator}
+      <kbd>{COMMAND_KEY}</kbd><span className={cameraCss.hintMuted}>{t('hint.panWith')}</span>
+      <kbd>{COMMAND_KEY}</kbd><span className={cameraCss.hintMuted}>{t('hint.zoomWith')}</span>
+    </>
+  }
+  return <>
+    <span>{t('hint.dragBlank')}</span>{separator}
+    <span className={cameraCss.hintMuted}>{t('hint.hold')}</span><kbd>{COMMAND_KEY}</kbd>
+    <span className={cameraCss.hintMuted}>{t('hint.thenDrag')}</span>
+  </>
+}
+
+/**
  * The canvas.
  * @param props - card slots, copy, the stage controller and its observables, and the context-menu hook.
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useContextMenu,
+  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
@@ -159,6 +192,19 @@ export function CanvasStage({
   const maximizedCamera = useCamera(camera => maximizedId === undefined ? undefined : camera)
   const area = useArea(size => size)
   const guides = useGuides(drawn => drawn)
+  const tier = useObserved(stage.tier)
+  // Below 50% cards only show (spec 1-07): what was half typed in one stops taking keys.
+  useEffect(() => {
+    const layer = world.current
+    const active = layer?.ownerDocument.activeElement
+    if (tier !== 'normal' && active instanceof HTMLElement && layer?.contains(active) === true) active.blur()
+  }, [tier])
+  const hint = useObserved(hints.shown)
+  useEffect(() => {
+    if (hint === undefined) return undefined
+    const timer = setTimeout(() => { hints.hide() }, HINT_SHOWN_MS)
+    return () => { clearTimeout(timer) }
+  }, [hint, hints])
   const mergeSourceId = useObserved(stage.mergePreview)?.sourceId
   const mergeSource = cards.find(card => card.record.id === mergeSourceId)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
@@ -188,6 +234,13 @@ export function CanvasStage({
     }
     place()
     const releaseCamera = camera.subscribe(place)
+    // A key, menu or reveal move glides to the new camera instead of jumping (令牌.css --dur-slow, --ease).
+    let glideTimer: ReturnType<typeof setTimeout> | undefined
+    const releaseGlides = stage.glides.subscribe(() => {
+      layer.style.transition = CAMERA_GLIDE
+      clearTimeout(glideTimer)
+      glideTimer = setTimeout(() => { layer.style.transition = '' }, CAMERA_GLIDE_MS)
+    })
     const observer = new ResizeObserver(() => { area.set({ width: element.clientWidth, height: element.clientHeight }) })
     observer.observe(element)
     // ⌘ + wheel and pinch only zoom the canvas, wherever the pointer is. Card content may scroll itself from its own
@@ -196,7 +249,20 @@ export function CanvasStage({
     // content sees it. A plain wheel goes on to the content. Not passive, to keep it from zooming the page.
     const onWheel = (event: WheelEvent): void => {
       const isZoom = event.metaKey || event.ctrlKey
-      if (!isZoom) return
+      if (!isZoom) {
+        // A plain wheel on the empty canvas does nothing (spec 1-03); the browser must not scroll the page either.
+        if (isOnEmptyCanvas(event.target, element)) {
+          event.preventDefault()
+          hints.offer('wheel-blank')
+          return
+        }
+        // Below 50% a card only shows (spec 1-07): its content does not scroll, and the wheel does nothing else.
+        if (stage.tier.getSnapshot() !== 'normal') {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
       const bounds = element.getBoundingClientRect()
@@ -217,13 +283,15 @@ export function CanvasStage({
     view?.addEventListener('blur', onBlur)
     return () => {
       releaseCamera()
+      releaseGlides()
+      clearTimeout(glideTimer)
       observer.disconnect()
       element.removeEventListener('wheel', onWheel, { capture: true })
       view?.removeEventListener('keydown', onKeyDown)
       view?.removeEventListener('keyup', onKeyUp)
       view?.removeEventListener('blur', onBlur)
     }
-  }, [stage])
+  }, [stage, hints])
 
 
   // ⌘ + left drag pans wherever it starts and whatever it crosses; releasing the button or ⌘ stops it. A ⌘ press that
@@ -260,6 +328,27 @@ export function CanvasStage({
     view.addEventListener('keyup', onKeyUp)
   }
 
+  // A plain drag on the empty canvas neither pans nor selects (spec 1-04); once it is clearly a drag, it says why.
+  const watchBlankDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const view = event.currentTarget.ownerDocument.defaultView
+    /* v8 ignore next -- an element that receives pointer events is in a document with a window */
+    if (view === null) return
+    const start = { x: event.clientX, y: event.clientY }
+    const stop = (): void => {
+      view.removeEventListener('pointermove', move)
+      view.removeEventListener('pointerup', stop)
+      view.removeEventListener('pointercancel', stop)
+    }
+    const move = (next: PointerEvent): void => {
+      if (Math.hypot(next.clientX - start.x, next.clientY - start.y) <= BLANK_DRAG_HINT_PX) return
+      stop()
+      hints.offer('drag-blank')
+    }
+    view.addEventListener('pointermove', move)
+    view.addEventListener('pointerup', stop)
+    view.addEventListener('pointercancel', stop)
+  }
+
   // Focus follows the pointer and the keyboard into cards; the header's own click asks for the keyboard. The capture
   // phase sees every press first, so a pan also starts on card content that stops its own pointer events.
   const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -275,6 +364,7 @@ export function CanvasStage({
     if (target.closest('[data-oa-canvas-control]') !== null) return
     if (cardId === undefined) {
       stage.clearFocus()
+      if (event.button === 0 && !event.metaKey) watchBlankDrag(event)
       return
     }
     if (target.closest('[data-oa-card-head]') === null) stage.focusCard(stage.cardIdOf(cardId), false)
@@ -296,6 +386,7 @@ export function CanvasStage({
     ref={root}
     className={css.stage}
     data-oa-canvas={stage.canvasId}
+    data-oa-tier={tier}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
     onContextMenu={onContextMenu}
@@ -315,6 +406,9 @@ export function CanvasStage({
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
     {mergeSource !== undefined && <MergeChip card={mergeSource} context={context} />}
+    {hint !== undefined && <div key={hint.seq} className={cameraCss.hint} role='status' data-oa-hint={hint.kind}>
+      <HintWords kind={hint.kind} t={t} />
+    </div>}
     <div className={css.zoomChip} data-oa-canvas-control=''>
       <button
         type='button'

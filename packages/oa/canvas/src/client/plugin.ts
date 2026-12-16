@@ -22,6 +22,8 @@ import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { maximizeCommand } from './maximize-command.ts'
+import { cameraCommands } from './camera-commands.ts'
+import { GestureHints } from './gesture-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
@@ -84,6 +86,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   })
   const { records, canvasId } = connection
   const camera = new CameraStore(canvasId, environment.storage)
+  const hints = new GestureHints(environment.storage)
   const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
   const foreground = windowForeground(environment.window)
   const registry = new TypeRegistry()
@@ -113,7 +116,17 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, t),
+    stage.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
+    ...cameraCommands(stage, {
+      zoomIn: () => t('menu.zoomIn'),
+      zoomOut: () => t('menu.zoomOut'),
+      actualSize: () => t('menu.actualSize'),
+      fitAll: () => t('menu.fitAll'),
+      revealFocused: () => t('menu.revealFocused'),
+      maximized: () => t('command.maximized'),
+      noFocus: reasons.noFocus,
+    }).map(command => ctx.shortcuts.register(command)),
     ctx.uiSession.surfaces.registerFocusOwner({
       commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),
     }),
@@ -128,6 +141,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       inject: () => ({
         hooks: { drawn: model.drawn, focused: model.focused, camera, maximized: model.maximized, area, guides: stage.guides },
         stage,
+        hints,
       }),
     }, CanvasStage)),
     ctx.slots.inject(ISLAND_CANVAS_SLOT, () => ctx.slots.register({
