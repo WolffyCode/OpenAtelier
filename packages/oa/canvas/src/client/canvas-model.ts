@@ -152,12 +152,27 @@ function linkGroupOf(_scene: SceneKind): string {
   return ALL_IN_ONE_LINK_GROUP
 }
 
-/** A linked open: the tab it comes from, that tab's card, the link group, and the card the group names if usable. */
+/**
+ * A linked open: the tab it comes from, that tab's card, the link group, the open card the group names, and the card it
+ * named when that one is closed or gone.
+ */
 interface LinkedRoute {
   readonly from: ComponentId
   readonly source: CardRecord
   readonly group: string
   readonly target: CardRecord | undefined
+  readonly previous: CardId | undefined
+}
+
+/**
+ * A link moved to a new card because the card it named was closed or is gone (owner 2026-12-17: a card closed is a card
+ * not wanted). The linkage panel's rules turn 「选择已有」 into 「新增后固定」 on it and say so (S9).
+ */
+export interface LinkRetarget {
+  readonly sourceCardId: CardId
+  readonly group: string
+  readonly previous: CardId
+  readonly next: CardId
 }
 
 /** What a commit carries besides the new tab. */
@@ -168,8 +183,6 @@ interface CommitExtras {
   readonly isNewCard?: boolean
   /** The tab that opened this one through a link. */
   readonly openedFrom?: ComponentId
-  /** Changes written before the tab in the same write (a closed card opened again, which a tab cannot go into). */
-  readonly before?: readonly CanvasChange[]
   /** Changes written after the tab in the same write (the link naming a new card). */
   readonly after?: readonly CanvasChange[]
 }
@@ -198,6 +211,7 @@ export class CanvasModel implements CanvasService {
   private shownCanvasId: CanvasId
   /** Targets whose close is queued but not done yet. */
   private readonly closing = new Set<string>()
+  private readonly linkRetargetListeners = new Set<(retarget: LinkRetarget) => void>()
   /** Bumps whenever memory-only state that the drawn cards read changes. */
   private readonly local = new ValueSource(0)
   private queue: Promise<unknown> = Promise.resolve()
@@ -866,15 +880,16 @@ export class CanvasModel implements CanvasService {
     if (source === undefined || openerType?.opensScene(scene) !== true) return undefined
     const group = linkGroupOf(scene)
     const linkedId = source.links?.[group]
-    const linkedCard = linkedId === undefined ? undefined : this.cardRecord(linkedId)
-    // A tab moved into the card its own card linked to makes that link point at itself: the next open goes to a new card.
-    const isTarget = linkedCard !== undefined && linkedCard.id !== source.id && linkedCard.status !== 'pending'
-    return { from, source, group, target: isTarget ? linkedCard : undefined }
+    const linkedCard = linkedId === undefined ? undefined : this.openCard(linkedId)
+    // A link names another card; one naming the card the open comes from (another window may write it) is no target.
+    const target = linkedCard?.id === source.id ? undefined : linkedCard
+    const previous = target === undefined ? linkedId : undefined
+    return { from, source, group, target, previous }
   }
 
   /**
-   * Open into the linked card: the same content already there is shown again; otherwise a new tab, with the card brought
-   * back to its place first when it was closed (再点开时它回来). Without a linked card, a new card beside the source
+   * Open into the linked card: the same content already there is shown again; otherwise a new tab. Without an open
+   * linked card (none yet, closed — the owner does not want it any more — or gone), a new card beside the source
    * (spec 4-01) becomes the group's card in the same write. Only the linked card is searched for the same content
    * (lead 2026-12-17, as 1.x): the same file shown elsewhere still opens here.
    */
@@ -885,17 +900,30 @@ export class CanvasModel implements CanvasService {
     if (target !== undefined) {
       const shown = this.findSameIn(target.id, type, hostId, state)
       if (shown !== undefined) return this.revealComponent(shown, userInitiated, userInitiated)
-      const isClosed = target.status === 'closed'
-      this.decidePlacement({ kind: isClosed ? 'reopen' : 'into-card', cardId: target.id, userInitiated })
-      const reopened = this.reopened(target)
-      const before: CanvasChange[] = isClosed ? [{ type: 'card', value: reopened }] : []
-      return this.commitInto(reopened, type, hostId, state, userInitiated, { openedFrom: route.from, before })
+      this.decidePlacement({ kind: 'into-card', cardId: target.id, userInitiated })
+      return this.commitInto(target, type, hostId, state, userInitiated, { openedFrom: route.from })
     }
     this.decidePlacement({ kind: 'new-card', userInitiated })
     const card = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
     const link: CanvasChange = { type: 'card-patch', id: route.source.id, fields: { links: { [route.group]: card.id } } }
     const extras: CommitExtras = { isNewCard: true, openedFrom: route.from, after: [link] }
-    return this.commitInto(card, type, hostId, state, userInitiated, extras)
+    const committed = this.commitInto(card, type, hostId, state, userInitiated, extras)
+    const { previous } = route
+    if (previous !== undefined) {
+      const retarget: LinkRetarget = { sourceCardId: route.source.id, group: route.group, previous, next: card.id }
+      for (const listener of this.linkRetargetListeners) listener(retarget)
+    }
+    return committed
+  }
+
+  /**
+   * Hear each link moved to a new card because the card it named was closed or is gone.
+   * @param listener - called once per move, after the write is queued.
+   * @returns the disposer.
+   */
+  onLinkRetargeted(listener: (retarget: LinkRetarget) => void): () => void {
+    this.linkRetargetListeners.add(listener)
+    return () => { this.linkRetargetListeners.delete(listener) }
   }
 
   /** Step 8 and 9: write the component, open and select it in its card, then bring it to the user if they asked. */
@@ -903,7 +931,7 @@ export class CanvasModel implements CanvasService {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, before = [], after = [] } = extras
+    const { replacing, isNewCard = false, openedFrom, after = [] } = extras
     const siblings = this.componentsOf(card.id)
     const order = Math.max(-1, ...siblings.map(sibling => sibling.order)) + 1
     const component = newComponentRecord({
@@ -914,7 +942,7 @@ export class CanvasModel implements CanvasService {
     const isEmptyCard = siblings.length === 0 && !this.hasPlaceholders(card.id)
     const sized = isEmptyCard && !isNewCard && card.status === 'open' ? { ...card, ...type.defaultSize } : card
     const opened: CardRecord = { ...sized, status: 'open', selected: component.id }
-    const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : [...before]
+    const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
     changes.push({ type: 'component', value: component }, { type: 'card', value: opened }, ...after)
     this.dropPlaceholderSelection(card.id)
     const written = this.write(changes)

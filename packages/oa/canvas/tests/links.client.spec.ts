@@ -77,17 +77,21 @@ describe('linkage: what a tab opens goes into the card its card links to (卡片
     expect(tabsOf(elsewhere.cardId)).toHaveLength(1)
   })
 
-  it('brings a closed linked card back to its place and opens into it', async () => {
+  it('treats a closed linked card as not wanted: a new card beside the source takes the link, and says so (owner 2026-12-17)', async () => {
     const { harness, cardOf, tabsOf, source } = linkingHarness()
+    const retargets: unknown[] = []
+    harness.model.onLinkRetargeted((retarget) => { retargets.push(retarget) })
     const from = await source()
     const first = opened(await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true }))
-    const place = cardOf(first.cardId)
     await harness.model.close(first.cardId)
+    const next = opened(await harness.model.open(resource('b.ts'), { from: from.componentId, userInitiated: true }))
+    expect(next.cardId).not.toBe(first.cardId)
     expect(cardOf(first.cardId)?.status).toBe('closed')
-    const back = opened(await harness.model.open(resource('b.ts'), { from: from.componentId, userInitiated: true }))
-    expect(back.cardId).toBe(first.cardId)
-    expect(cardOf(first.cardId)).toMatchObject({ status: 'open', x: place?.x, y: place?.y })
-    expect(tabsOf(first.cardId)).toHaveLength(2)
+    expect(tabsOf(first.cardId)).toHaveLength(1)
+    const sourceCard = cardOf(from.cardId)
+    expect(sourceCard?.links).toEqual({ all: next.cardId })
+    expect(cardOf(next.cardId)).toMatchObject({ x: (sourceCard?.x ?? 0) + (sourceCard?.w ?? 0) + CARD_GAP, y: sourceCard?.y })
+    expect(retargets).toEqual([{ sourceCardId: from.cardId, group: 'all', previous: first.cardId, next: next.cardId }])
   })
 
   it('opens a new card and links to it when the linked card is gone', async () => {
