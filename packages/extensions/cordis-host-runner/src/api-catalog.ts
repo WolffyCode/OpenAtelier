@@ -7562,7 +7562,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActivityRegistry',
-    declaration: 'export interface ActivityRegistry {\n    register(source: ActivitySource): () => void;\n}',
+    declaration: 'export interface ActivityRegistry {\n    register(source: ActivitySource, owner?: string): (result?: StopResult) => void;\n}',
   },
   {
     name: 'ActivitySource',
@@ -10134,7 +10134,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InterruptibleActivityRegistry',
-    declaration: 'export class InterruptibleActivityRegistry implements ActivityRegistry {\n    get version(): number;\n    constructor(private readonly logger: InterruptibleActivityLogger);\n    register(source: ActivitySource): () => void;\n    async inspect(signal: AbortSignal): Promise<Activity>;\n    async freeze(signal: AbortSignal): Promise<void>;\n    thaw(): void;\n    async stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult>;\n}',
+    declaration: 'export class InterruptibleActivityRegistry implements ActivityRegistry {\n    get version(): number;\n    get recovering(): boolean;\n    constructor(private readonly logger: InterruptibleActivityLogger);\n    register(source: ActivitySource, owner: string = source.constructor.name): (result?: StopResult) => void;\n    async inspect(signal: AbortSignal): Promise<Activity>;\n    async freeze(signal: AbortSignal): Promise<void>;\n    thaw(): void;\n    async stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult>;\n}',
   },
   {
     name: 'InvocationDescriptor',

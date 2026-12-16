@@ -394,3 +394,16 @@ it('bounds each silent update inspection without freezing or stopping work', asy
   }
   expect(calls).toEqual([])
 })
+
+it('reopens admission after the removed owner confirms destruction, never on removal alone', async () => {
+  const remove = activities.register({ ...activitySource([]), thaw() { throw new Error('disposed') } })
+  await inspect('lock')
+  remove()
+  await expect(inspect('unlock')).rejects.toThrow('thaw')
+  await expect(inspect('lock')).rejects.toThrow('already locked')
+  expect(control.locked).toBe(true)
+  remove({ kind: 'stopped' })
+  expect(control.locked).toBe(false)
+  expect(await inspect('lock')).toBe(false)
+  await inspect('unlock')
+})

@@ -117,9 +117,11 @@ export interface ActivityRegistry {
    * Add one source until the returned disposer runs. A source registered
    * while the registry is frozen is frozen immediately.
    * @param source - the contributed source; registering the same object twice adds two entries.
-   * @returns disposer removing exactly this registration.
+   * @param owner - lifecycle owner responsible for confirming destruction.
+   * @returns disposer removing exactly this registration. After releasing all
+   * resources, call the same disposer with the confirmed stop result.
    */
-  register(source: ActivitySource): () => void
+  register(source: ActivitySource, owner?: string): (result?: StopResult) => void
 }
 
 /**

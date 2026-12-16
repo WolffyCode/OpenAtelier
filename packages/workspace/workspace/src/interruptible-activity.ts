@@ -15,6 +15,10 @@ export interface InterruptibleActivityLogger {
 
 interface Registration {
   readonly source: ActivitySource
+  readonly owner: string
+  readonly generation: number
+  confirmed: boolean
+  handedOff: boolean
 }
 
 const STOPPED: StopResult = { kind: 'stopped' }
@@ -64,7 +68,7 @@ async function settleWithin<T>(
 export class InterruptibleActivityRegistry implements ActivityRegistry {
   private readonly registrations = new Set<Registration>()
   private readonly freezes = new Map<Registration, Freeze>()
-  private readonly unrestored = new Set<ActivitySource>()
+  private readonly unrestored = new Set<Registration>()
   private frozen = false
   private stopping = false
   private revision = 0
@@ -72,26 +76,40 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
   /** Invalidates checks across registrations, removals and recovery. */
   get version(): number { return this.revision }
 
+  /** Whether failed releases still block update admission. */
+  get recovering(): boolean { return this.unrestored.size > 0 }
+
   /** @param logger - receives source failures, which otherwise only change a reported result. */
   constructor(private readonly logger: InterruptibleActivityLogger) {}
 
   /**
    * Add one source until the returned disposer runs.
    * @param source - the contributed source.
-   * @returns disposer removing exactly this registration.
+   * @param owner - name of the lifecycle owner that releases this contribution.
+   * @returns a disposer scoped to this generation. Pass stopped only after destruction.
    */
-  register(source: ActivitySource): () => void {
+  register(source: ActivitySource, owner: string = source.constructor.name): (result?: StopResult) => void {
     if (this.stopping) throw new Error('interruptible activity: Host is stopping')
-    const registration: Registration = { source }
+    const registration: Registration = { source, owner, generation: this.revision, confirmed: false, handedOff: false }
     this.registrations.add(registration)
     this.revision++
     if (this.frozen) this.beginFreeze(registration)
-    return () => {
-      if (!this.registrations.delete(registration)) return
-      this.revision++
-      // Keep the release obligation until unlock, even after unregistration.
-      this.freezes.get(registration)?.controller.abort()
+    return (result) => {
+      if (this.registrations.delete(registration)) {
+        this.revision++
+        this.freezes.get(registration)?.controller.abort()
+      }
+      if (result?.kind === 'stopped') {
+        registration.confirmed = true
+        if (this.unrestored.delete(registration)) this.revision++
+      } else if (this.unrestored.has(registration)) this.handOff(registration)
     }
+  }
+
+  private handOff(registration: Registration): void {
+    if (registration.handedOff) return
+    registration.handedOff = true
+    this.logger.warn(`interruptible activity: registration ${String(registration.generation)} awaits destruction by ${registration.owner}`)
   }
 
   /**
@@ -134,20 +152,22 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
     this.revision++
     this.frozen = false
     for (const [registration, freeze] of this.freezes) {
-      this.unrestored.add(registration.source)
+      if (!registration.confirmed) this.unrestored.add(registration)
       freeze.controller.abort()
     }
     this.freezes.clear()
-    for (const source of this.unrestored) this.release(source)
+    for (const registration of this.unrestored) this.release(registration)
     if (this.unrestored.size > 0) throw new Error(`interruptible activity: ${String(this.unrestored.size)} source(s) did not thaw`)
   }
 
-  private release(source: ActivitySource): void {
+  private release(registration: Registration): void {
+    if (registration.confirmed || registration.handedOff) return
     try {
-      source.thaw()
-      this.unrestored.delete(source)
+      registration.source.thaw()
+      this.unrestored.delete(registration)
     } catch (error) {
-      this.unrestored.add(source)
+      this.unrestored.add(registration)
+      if (!this.registrations.has(registration)) this.handOff(registration)
       this.logger.warn(`interruptible activity: thaw failed: ${String(error)}`)
     }
   }
@@ -168,7 +188,7 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
         // An old completion must never thaw a newer freeze of the same source.
         if (controller.signal.aborted && !this.stopping && !this.freezes.has(registration)) {
           const refrozen = [...this.freezes.keys()].some(entry => entry.source === source)
-          if (!refrozen) this.release(source)
+          if (!refrozen) this.release(registration)
         }
       }
     }
@@ -191,6 +211,7 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
    */
   async stop(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult> {
     this.stopping = true
+    if (reason === 'update' && this.recovering) return { kind: 'pending', reason: 'unconfirmed' }
     if (this.registrations.size === 0) return STOPPED
     const budget = new AbortController()
     const scope = AbortSignal.any([signal, budget.signal])

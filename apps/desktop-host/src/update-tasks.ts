@@ -114,11 +114,15 @@ export interface DesktopUpdateTaskControl {
  */
 export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTaskControl {
   let lock: AbortController | undefined
+  // Unlock aborts the lock before thawing. Once its last release is
+  // confirmed by the owner, the abandoned lock no longer gates requests.
+  const locked = (): boolean => lock !== undefined
+    && (!lock.signal.aborted || ctx.get('workspaceRegistry')?.activities.recovering !== false)
   const hostLifetime = new AbortController()
   ctx.effect(() => () => { hostLifetime.abort(new Error('desktop update: Host is stopping')) })
   const pendingRequests = new Set<Promise<void>>()
   ctx.on('connection/request', async (_request, response, next) => {
-    if (lock !== undefined) {
+    if (locked()) {
       response.writeHead(503)
       response.end()
       return
@@ -144,7 +148,7 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
       })
     }
     if (!activities) throw new Error('desktop update: task services are unavailable')
-    if (lock !== undefined) throw new Error('desktop update: admission already locked')
+    if (locked()) throw new Error('desktop update: admission already locked')
     lock = new AbortController()
     const lifetime = AbortSignal.any([hostLifetime.signal, lock.signal])
     const version = activities.version
@@ -165,6 +169,6 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
   }
   return {
     request,
-    get locked() { return lock !== undefined },
+    get locked() { return locked() },
   }
 }

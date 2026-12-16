@@ -143,19 +143,19 @@
 | 0309-D9 | `packages/client/ui-settings-general/tests/components.client.spec.tsx` | 验证设置的产品版本与内核版本可以不同 |
 | 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
-| 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明可打断活动来源、登记口和停止结果 |
-| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 可打断活动登记表按版本检查，保留解冻责任，逆序停止且拒绝逾期确认 |
+| 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明活动登记和停止结果，撤销句柄可接收本代销毁确认 |
+| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 按登记代次冻结和逆序停止，拒绝逾期确认，撤销后解冻失败须由所有者确认销毁 |
 | 0311-D1 | `packages/workspace/workspace/src/index.ts` | 工作区注册表提供活动登记表并导出类型 |
-| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证登记变化、撤销和解冻重试、逆序停止、同步中止和截止边界 |
-| 0311-D1 | `packages/workspace/workspace/README.md` | 说明活动登记、复查、解冻重试和关停截止 |
-| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明活动登记、复查、解冻重试和关停截止 |
-| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步登记与关停恢复规则的双语记录 |
-| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 按请求时限冻结复查，拒绝忙、未知或失效的锁，解冻失败可重试 |
+| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证登记变化、逆序停止、截止、解冻重试和销毁确认的代次隔离 |
+| 0311-D1 | `packages/workspace/workspace/README.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步登记和销毁责任移交的双语记录 |
+| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 按时限冻结复查，拒绝忙、未知或失效的锁，解锁失败后仅在全部恢复或确认销毁时恢复准入 |
 | 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 限时检查可打断活动，同一份会话清单核对提醒 |
 | 0311-D1 | `apps/desktop-host/src/authentication.ts` | 显式关停按锁状态决定更新或退出，只有认证终止或断连才触发销毁 |
 | 0311-D1 | `apps/desktop-host/src/index.ts` | 经认证通道统一分派关停原因，校验更新动作并拒绝未停净更新的确认 |
 | 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动，限制无应答请求的生命周期 |
-| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证认证与关停监听顺序、更新锁代次、解冻重试和确认规则 |
+| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证认证与关停顺序、锁代次、解冻重试和撤销来源销毁后重新加锁 |
 | 0311-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 适配更新准入的新接口 |
 | 0311-D4 | `packages/typert/generator/src/cordis-catalog.ts` | 目录按每个服务和事件的声明来源选取类型，区分跨编译面引用、命名空间与泛型形参，歧义标记未解析，逐项登记同名引用的来源或排除决定，输出遵守箭头函数的参数括号规则 |
 | 0311-D4 | `packages/typert/generator/tests/cordis-catalog-runtime-types.spec.ts` | 覆盖同名来源、文本误收、跨编译面、歧义、声明与方法的泛型形参和命名空间成员 |
@@ -371,6 +371,7 @@
 | 0311-P3 | `docs/config-catalog.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
 | 0311-P3 | `docs/config-catalog.zh.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
 | 0311-P3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-D1 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 活动登记的销毁确认参数和恢复状态 |
 
 ## 暂缓（没改）
 
