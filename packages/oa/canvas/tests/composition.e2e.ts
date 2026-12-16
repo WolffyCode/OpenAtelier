@@ -555,6 +555,39 @@ it('draws a ⌘ + drag pan at once while a key zoom is still gliding, without sl
   expect(drawn.offset).toBeLessThan(0.5)
 })
 
+it('keeps the canvas still when focus lands in a card out of sight, by Tab or by script', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { second } = await addSecondCard(page)
+  const chip = page.locator('[data-oa-canvas-control]')
+  const chipBefore = await chip.boundingBox()
+  // Off to the right: the browser scrolls a box only to positive offsets.
+  await page.keyboard.down('Meta')
+  for (let pan = 0; pan < 2; pan += 1) {
+    await page.mouse.move(100, 800)
+    await page.mouse.down()
+    await page.mouse.move(1500, 800, { steps: 6 })
+    await page.mouse.up()
+  }
+  await page.keyboard.up('Meta')
+  expect(await page.locator(cards).evaluateAll(elements => elements.every((element) => {
+    const box = element.getBoundingClientRect()
+    return box.right < 0 || box.left > window.innerWidth
+  }))).toBe(true)
+  await page.mouse.click(800, 500)
+  for (let press = 0; press < 12; press += 1) await page.keyboard.press('Tab')
+  await second.locator(editor).evaluate((element) => { (element as HTMLElement).focus() })
+  const scrolled = await page.locator('[data-oa-canvas]').evaluate((stage) => {
+    const moved: string[] = []
+    for (let box: Element | null = stage; box !== null; box = box.parentElement) {
+      if (box.scrollLeft !== 0 || box.scrollTop !== 0) moved.push(box.tagName + ' ' + String(box.scrollLeft) + ',' + String(box.scrollTop))
+    }
+    return moved
+  })
+  expect(scrolled).toEqual([])
+  expect(await chip.boundingBox()).toEqual(chipBefore)
+})
+
 it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
   const { page } = await openCanvas()
   const before = await cameraOf(page)

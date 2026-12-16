@@ -9,7 +9,9 @@
 .stage {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box still scrolls when focus or script lands on a card out of sight, and that would carry
+     the cards, the zoom chip and the pinned cards away from the camera. */
+  overflow: clip;
   background-color: var(--dsw-alias-bg-base);
   /* The stage writes the camera's dot spacing and offset (CanvasStage.tsx) so the grid pans and zooms with the cards. */
   background-size: var(--oa-dot-spacing, 20px) var(--oa-dot-spacing, 20px);
