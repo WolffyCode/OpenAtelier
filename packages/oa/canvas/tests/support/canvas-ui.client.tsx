@@ -11,7 +11,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT, type ToastHandle, type ToastRequest } from '@openatelier/shell/client/contract'
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
@@ -180,6 +180,16 @@ export class RecordingShortcuts {
   }
 }
 
+/** Stands in for the shell's bar at the bottom centre: keeps what was shown. */
+export class RecordingToasts {
+  readonly shown: ToastRequest[] = []
+
+  show(request: ToastRequest): ToastHandle {
+    this.shown.push(request)
+    return { dismiss: () => {} }
+  }
+}
+
 /** Pointer ids each element holds captured; jsdom has no pointer capture of its own. */
 export const capturedPointers = new WeakMap<Element, Set<number>>()
 
@@ -253,10 +263,12 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   ctx.provide('shortcuts', shortcuts as never)
   const store = options.store ?? new MemoryCanvasStore()
   const storage = options.storage ?? memoryStorage()
+  const toasts = new RecordingToasts()
   if (options.standInShell !== false) {
+    ctx.provide('toasts', toasts)
     await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_CANVAS_SLOT]: { kind: 'single', scope: 'root' } })
   }
-  return { runtime, menus, store, storage, sidebar, shortcuts }
+  return { runtime, menus, store, storage, sidebar, shortcuts, toasts }
 }
 
 /**

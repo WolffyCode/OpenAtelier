@@ -5,7 +5,8 @@ as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-communit
 Copyright 2000-2026 JetBrains s.r.o. and contributors.
 
 The expui icons general/add, general/chevronDown, general/close, general/locate,
-general/moreVertical, general/pin, general/search, github/comment and nodes/folder
+general/locked, general/moreVertical, general/pin, general/search, github/comment,
+nodes/folder and status/warning
 are adapted from OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing
 and theme colors, as are OpenIDEA's own general/archive, general/fullscreen,
 general/windowRestore and toolwindows/agents.

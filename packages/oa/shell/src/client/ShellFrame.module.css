@@ -26,6 +26,8 @@
 }
 
 .frame {
+  /* How far the bar at the bottom centre sits from the window's bottom (S11 1.8); a bottom bar will raise it. */
+  --toast-bottom: 18px;
   --dsh-frame-top-clearance: 0px;
   --dsh-frame-chrome-top: 0px;
   --dsh-frame-leading-clearance: 0px;

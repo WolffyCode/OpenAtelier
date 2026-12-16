@@ -502,11 +502,11 @@ it('pans with ⌘ from a chat card\'s header and title, and rests a trackpad pin
 it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
   const { page } = await openCanvas()
   const before = await cameraOf(page)
-  const hint = page.locator('[data-oa-hint]')
+  const hint = page.locator('[data-oa-toast="hint"]')
   await page.mouse.move(700, 500)
   await page.mouse.wheel(0, 300)
-  await expect.poll(() => hint.getAttribute('data-oa-hint')).toBe('wheel-blank')
-  expect(await hint.innerText()).toContain('⌘')
+  await expect.poll(() => hint.innerText()).toContain('⌘ + drag to pan · ⌘ + scroll to zoom')
+  expect(await hint.innerText()).toContain('Scrolling on empty canvas does not move it')
   for (let wheel = 0; wheel < 4; wheel += 1) await page.mouse.wheel(0, 300)
   expect(await cameraOf(page)).toEqual(before)
   expect(await page.evaluate(() => localStorage.getItem('openatelier.canvas.hint.wheel-blank'))).toBe('3')
@@ -514,9 +514,84 @@ it('does nothing for a plain wheel or a plain drag on the empty canvas, and says
   await page.mouse.down()
   await page.mouse.move(760, 520, { steps: 6 })
   await page.mouse.up()
-  await expect.poll(() => hint.getAttribute('data-oa-hint')).toBe('drag-blank')
+  await expect.poll(() => hint.innerText()).toContain('Dragging empty canvas does not pan')
   expect(await cameraOf(page)).toEqual(before)
   await hint.waitFor({ state: 'detached', timeout: 4000 })
+})
+
+/** The probe's hold on the shell's bar and confirmation (G3), and what they answered. */
+interface OverlayWindow {
+  __OA_PROBE__: { showUndo(text: string, ms: number): void; ask(request: unknown): void }
+  __OA_UNDONE__: number
+  __OA_ANSWER__: boolean | null
+}
+
+function showUndo(page: Page, ms: number) {
+  return page.evaluate((shownMs) => { (window as unknown as OverlayWindow).__OA_PROBE__.showUndo('Closed 1 card', shownMs) }, ms)
+}
+
+function timesUndone(page: Page) {
+  return page.evaluate(() => (window as unknown as OverlayWindow).__OA_UNDONE__)
+}
+
+it('holds the undo bar while the pointer is on it, undoes once, and closes on × (G3)', async () => {
+  const { page } = await openCanvas()
+  const bar = page.locator('[data-oa-toast="undo"]')
+  await showUndo(page, 1500)
+  await bar.waitFor()
+  const box = await bar.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box === null || viewport === null ? undefined : Math.round(viewport.height - box.y - box.height)).toBe(18)
+  expect(box === null || viewport === null ? undefined : Math.round(box.x + box.width / 2)).toBe((viewport?.width ?? 0) / 2)
+  await bar.hover()
+  await page.waitForTimeout(2200)
+  await expect.poll(() => bar.count()).toBe(1)
+  await page.mouse.move(700, 300)
+  await bar.waitFor({ state: 'detached', timeout: 3000 })
+  await showUndo(page, 6000)
+  await bar.getByRole('button', { name: 'Undo' }).click()
+  await bar.waitFor({ state: 'detached' })
+  expect(await timesUndone(page)).toBe(1)
+  await showUndo(page, 6000)
+  await bar.getByRole('button', { name: 'Dismiss' }).click()
+  await bar.waitFor({ state: 'detached' })
+  expect(await timesUndone(page)).toBe(0)
+})
+
+it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Tab inside, and answers no on Esc or outside (G3)', async () => {
+  const { page } = await openCanvas()
+  const dialog = page.getByRole('alertdialog')
+  const anchor = { x: 1200, y: 60, width: 120, height: 28 }
+  const ask = (align: 'start' | 'end', at = anchor) => page.evaluate(([where, side]) => {
+    (window as unknown as OverlayWindow).__OA_PROBE__.ask({
+      title: 'Delete “Canvas 2”?', warning: true, body: 'Its cards go too.', confirmLabel: 'Delete', danger: true, anchor: where, align: side,
+      itemsTitle: 'Still running', items: [{ label: 'Chat A', where: 'Canvas 2', state: 'Replying', tone: 'attention', after: 'will stop' }],
+    })
+  }, [at, align] as const)
+  const answer = () => page.evaluate(() => (window as unknown as OverlayWindow).__OA_ANSWER__)
+  await ask('end')
+  await dialog.waitFor()
+  const box = await dialog.boundingBox()
+  expect(box === null ? undefined : [Math.round(box.x + box.width), Math.round(box.y)]).toEqual([1320, 94])
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Cancel')
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Delete')
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Cancel')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  expect(await answer()).toBe(false)
+  await ask('start', { x: 40, y: 960, width: 80, height: 24 })
+  await dialog.waitFor()
+  const above = await dialog.boundingBox()
+  expect(above === null ? undefined : [Math.round(above.x), Math.round(above.y + above.height)]).toEqual([40, 954])
+  await page.mouse.click(700, 300)
+  await dialog.waitFor({ state: 'detached' })
+  expect(await answer()).toBe(false)
+  await ask('end')
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  expect(await answer()).toBe(true)
 })
 
 it('opens the Sessions panel on the canvas under the island with the cursor in the filter, and closes it on Esc or outside', async () => {

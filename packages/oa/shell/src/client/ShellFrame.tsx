@@ -3,12 +3,14 @@ import { useEffect } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ISLAND_ATTRIBUTE, ISLAND_CANVAS_SLOT, ISLAND_ITEM_SLOT, SHELL_STAGE_SLOT } from '../contract.ts'
+import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
 import css from './ShellFrame.module.css'
 
 type TitleProps = Pick<PropsRuntime<'root'>, 'useSessions'> & PropsLocale<'common'>
   & InjectFace<{ hooks: { commandTarget: HostObservable<SessionId | undefined> } }>
 
 type FrameProps = TitleProps & PropsRenderSlots<typeof SHELL_STAGE_SLOT | typeof ISLAND_CANVAS_SLOT | typeof ISLAND_ITEM_SLOT | 'shell.bottom' | 'shell.overlay'>
+  & { readonly overlays: OverlaysProps }
 
 function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
   const product = process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
@@ -23,9 +25,10 @@ function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
 
 /** Render the extension slots owned by the shell.
  * @param props - Root hooks, localized copy and child slot renderer.
- * @returns Full-window stage, island (grip, canvas, divider, items), bottom row and overlays.
+ * @returns Full-window stage, island (grip, canvas, divider, items), bottom row, overlays, the bar at the bottom centre and
+ *   the confirmation.
  */
-export function ShellFrame({ renderSlot, ...title }: FrameProps) {
+export function ShellFrame({ renderSlot, overlays, ...title }: FrameProps) {
   return <div className={css.frame}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
@@ -37,5 +40,7 @@ export function ShellFrame({ renderSlot, ...title }: FrameProps) {
     </div>
     <div data-shell-bottom className={css.bottom}>{renderSlot('shell.bottom', {})}</div>
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
+    <ToastBar toasts={overlays.toasts} t={overlays.t} />
+    <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
   </div>
 }

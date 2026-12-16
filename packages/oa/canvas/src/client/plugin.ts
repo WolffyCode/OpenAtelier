@@ -144,7 +144,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     records, defaultCanvas: canvasId, storage: environment.storage, newId: environment.newId, defaultName,
   })
   const cameraSource = CameraStore.source()
-  const hints = new GestureHints(environment.storage)
+  const hints = new GestureHints(environment.storage, ctx.toasts, t)
   const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
   const foreground = windowForeground(environment.window)
   const registry = new TypeRegistry()

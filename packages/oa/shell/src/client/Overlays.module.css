@@ -1,0 +1,258 @@
+/* The bar at the bottom centre and the confirmation (G3): the popup material of S6 §4 and the shell's shared parts
+   (外壳共用件 dialog.css). Values come from the G1 tokens only. */
+
+.hint,
+.undo {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: var(--toast-bottom);
+  transform: translateX(-50%);
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+}
+
+.hint {
+  padding: 0 14px 0 12px;
+}
+
+.undo {
+  padding: 0 6px 0 10px;
+}
+
+.icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.warningFill {
+  fill: var(--oa-attention);
+}
+
+.warningMark {
+  fill: var(--oa-fg-on-attention);
+}
+
+.separator {
+  width: 1px;
+  height: 14px;
+  background: var(--oa-border-popup);
+}
+
+.detail {
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The countdown ring: the remaining part runs out over what is left of the bar's time. */
+.ring {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.ring circle {
+  fill: none;
+  stroke: var(--dsw-alias-label-tertiary);
+  stroke-width: 2;
+  stroke-opacity: 0.25;
+}
+
+.ring .ringLeft,
+.ring .ringLeftHeld {
+  stroke: var(--dsw-alias-label-secondary);
+  stroke-opacity: 1;
+  stroke-dashoffset: var(--oa-ring-from);
+}
+
+.ring .ringLeft {
+  animation: ring-runs-out var(--oa-ring-ms) linear forwards;
+}
+
+@keyframes ring-runs-out {
+  from { stroke-dashoffset: var(--oa-ring-from); }
+  to { stroke-dashoffset: var(--oa-ring-to); }
+}
+
+.undoButton {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--oa-action-text);
+  cursor: pointer;
+}
+
+.closeButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  padding: 0;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .closeButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.closeIcon {
+  width: 12px;
+  height: 12px;
+}
+
+/* A click anywhere outside the confirmation answers no. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+}
+
+.confirm {
+  position: fixed;
+  z-index: 5;
+  box-sizing: border-box;
+  width: 420px;
+  padding: 16px 18px 14px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-dialog);
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.body {
+  margin: 0 0 10px;
+  line-height: 1.65;
+}
+
+.note {
+  margin: 0 0 10px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.items {
+  margin: 0 0 10px;
+}
+
+.itemsTitle {
+  margin: 0 0 4px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.itemIcon {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  place-items: center;
+}
+
+.itemName,
+.itemState {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemName {
+  flex: 1;
+  color: var(--dsw-alias-label-primary);
+}
+
+.itemState {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.item small {
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.attention {
+  color: var(--oa-attention);
+}
+
+.muted {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.button {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  font: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary-dimmed);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--dsw-alias-brand-primary);
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.danger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* The button with the keyboard: a ring in the tone's focus color (S6 4b). Cancel has it when the question opens. */
+.button:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-2), 0 0 0 4px color-mix(in srgb, var(--oa-focus-ring) 90%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring .ringLeft {
+    animation: none;
+  }
+}

@@ -6,11 +6,23 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '../contract.ts'
+import { CONFIRM_SERVICE, TOASTS_SERVICE, type ConfirmService, type ToastService } from '../contract.ts'
 import { ShellLayout } from './layout.ts'
+import { dictionaries, type ShellLocaleKey } from './locales.ts'
+import { ConfirmModel, ToastModel } from './overlay-models.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from './theme-tokens.ts'
 import { ShellFrame } from './ShellFrame.tsx'
 import { ThemePresenter } from './theme-presenter.ts'
+
+/** The shell's copy namespace. */
+export const SHELL_LOCALE = 'oaShell'
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface LocaleNamespaceMap {
+    /** The shell's own overlays. */
+    oaShell: ShellLocaleKey
+  }
+}
 
 /** Browser services needed before mounting the frame. */
 export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
@@ -20,6 +32,14 @@ export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => {
+    const releaseLocale = ctx.locale.register(SHELL_LOCALE, dictionaries)
+    const t = ctx.locale.bind(SHELL_LOCALE)
+    const toasts = new ToastModel()
+    const confirm = new ConfirmModel()
+    const toastService: ToastService = { show: request => toasts.show(request) }
+    const confirmService: ConfirmService = { ask: request => confirm.ask(request) }
+    const releaseToasts = ctx.reflect.provide(TOASTS_SERVICE, toastService)
+    const releaseConfirm = ctx.reflect.provide(CONFIRM_SERVICE, confirmService)
     const layout = new ShellLayout()
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const releaseLayout = ctx.reflect.provide('layout', layout)
@@ -33,13 +53,18 @@ export function apply(ctx: Context): void {
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
       },
-      inject: () => ({ hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget } }),
+      inject: () => ({ hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget }, overlays: { toasts, confirm, t } }),
     }, ShellFrame)
-    return () => {
+    return async () => {
       releaseRoot()
       releasePanel()
       layout.dispose()
-      return releaseLayout()
+      await releaseLayout()
+      await releaseConfirm()
+      await releaseToasts()
+      confirm.dispose()
+      toasts.dispose()
+      releaseLocale()
     }
   }, 'shell: frame')
   // The replacement shell owns theme presentation when the original layout is disabled.

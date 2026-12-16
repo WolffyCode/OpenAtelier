@@ -1,33 +1,41 @@
 /**
  * The one-line hints that teach ⌘ (spec 1-03, 1-04): a plain wheel or a plain drag on the empty canvas does nothing, and
- * the first 3 times each says so. The count is kept on this device under `openatelier.canvas.hint.<kind>`, so the
- * hints stop for good once learned.
+ * the first 3 times each says so on the shell's bar at the bottom centre. The count is kept on this device under
+ * `openatelier.canvas.hint.<kind>`, so the hints stop for good once learned.
  * @module
  */
-import { ValueSource } from './observable.ts'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ToastService } from '@openatelier/shell/client/contract'
 import type { DeviceStorage } from './device-storage.ts'
+import type { CanvasLocaleKey } from './locales.ts'
 
 /** What a hint teaches. */
 export type GestureHint = 'wheel-blank' | 'drag-blank'
 
-/** A hint on show; `seq` tells two showings of the same kind apart, so the stage restarts its timer. */
-export interface ShownHint {
-  readonly kind: GestureHint
-  readonly seq: number
-}
-
 const KEY_PREFIX = 'openatelier.canvas.hint.'
 /** Each kind shows this many times on a device (演示页 05-手势.js HINT_LIMIT). */
 export const HINT_LIMIT = 3
+/** A hint stays this long (演示页 05-手势.js showHint). */
+export const HINT_SHOWN_MS = 2200
 
-/** The hint on show, and how many times each kind has shown on this device. */
+/** What just did nothing, and the ⌘ way to do it (演示页 05-手势.js HINTS). */
+const HINT_COPY = {
+  'wheel-blank': { text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail' },
+  'drag-blank': { text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
+} as const satisfies Record<GestureHint, { readonly text: CanvasLocaleKey; readonly detail: CanvasLocaleKey }>
+
+/** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {
-  /** The hint on show, until the stage hides it. */
-  readonly shown = new ValueSource<ShownHint | undefined>(undefined)
-  private seq = 0
-
-  /** @param storage - where the counts are kept. */
-  constructor(private readonly storage: DeviceStorage) {}
+  /**
+   * @param storage - where the counts are kept.
+   * @param toasts - the shell's bar the hints show on.
+   * @param t - the canvas copy.
+   */
+  constructor(
+    private readonly storage: DeviceStorage,
+    private readonly toasts: ToastService,
+    private readonly t: Translate<CanvasLocaleKey>,
+  ) {}
 
   /**
    * Show a hint unless it has shown {@link HINT_LIMIT} times on this device.
@@ -37,13 +45,8 @@ export class GestureHints {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
     this.write(kind, shownBefore + 1)
-    this.seq += 1
-    this.shown.set({ kind, seq: this.seq })
-  }
-
-  /** Take the hint off. */
-  hide(): void {
-    this.shown.set(undefined)
+    const copy = HINT_COPY[kind]
+    this.toasts.show({ kind: 'hint', icon: 'lock', text: this.t(copy.text), detail: this.t(copy.detail), ms: HINT_SHOWN_MS })
   }
 
   private count(kind: GestureHint): number {

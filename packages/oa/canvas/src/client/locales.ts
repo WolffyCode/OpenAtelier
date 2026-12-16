@@ -38,11 +38,9 @@ export const zh = {
   'menu.revealFocused': '对准焦点卡',
   'command.maximized': '卡放大着，先还原再平移、缩放',
   'hint.wheelBlank': '空白处滚轮不动画布',
+  'hint.wheelBlankDetail': '⌘ + 拖动 平移 · ⌘ + 滚轮 缩放',
   'hint.dragBlank': '拖空白处不平移',
-  'hint.panWith': '+ 拖动 平移',
-  'hint.zoomWith': '+ 滚轮 缩放',
-  'hint.hold': '按住',
-  'hint.thenDrag': '再拖',
+  'hint.dragBlankDetail': '按住 ⌘ 再拖',
 } satisfies Record<string, string>
 
 /** Keys of the `oaCanvas` namespace. */
@@ -86,11 +84,9 @@ export const en = {
   'menu.revealFocused': 'Reveal focused card',
   'command.maximized': 'A card is maximized; restore it to pan or zoom',
   'hint.wheelBlank': 'Scrolling on empty canvas does not move it',
+  'hint.wheelBlankDetail': '⌘ + drag to pan · ⌘ + scroll to zoom',
   'hint.dragBlank': 'Dragging empty canvas does not pan',
-  'hint.panWith': '+ drag to pan',
-  'hint.zoomWith': '+ scroll to zoom',
-  'hint.hold': 'Hold',
-  'hint.thenDrag': 'and drag',
+  'hint.dragBlankDetail': 'Hold ⌘ and drag',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Japanese dictionary. */
@@ -131,11 +127,9 @@ export const ja = {
   'menu.revealFocused': 'フォーカス中のカードへ移動',
   'command.maximized': 'カードが最大化されています。元に戻してからパン・ズームしてください',
   'hint.wheelBlank': '空白でスクロールしてもキャンバスは動きません',
+  'hint.wheelBlankDetail': '⌘ + ドラッグでパン · ⌘ + スクロールでズーム',
   'hint.dragBlank': '空白をドラッグしてもパンしません',
-  'hint.panWith': '+ ドラッグでパン',
-  'hint.zoomWith': '+ スクロールでズーム',
-  'hint.hold': '押しながら',
-  'hint.thenDrag': 'ドラッグ',
+  'hint.dragBlankDetail': '⌘ を押しながらドラッグ',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Spanish dictionary. */
@@ -176,11 +170,9 @@ export const es = {
   'menu.revealFocused': 'Mostrar la tarjeta enfocada',
   'command.maximized': 'Hay una tarjeta maximizada; restáurela para desplazar o hacer zoom',
   'hint.wheelBlank': 'Desplazar sobre el lienzo vacío no lo mueve',
+  'hint.wheelBlankDetail': '⌘ + arrastrar para desplazar · ⌘ + rueda para hacer zoom',
   'hint.dragBlank': 'Arrastrar el lienzo vacío no lo desplaza',
-  'hint.panWith': '+ arrastrar para desplazar',
-  'hint.zoomWith': '+ rueda para hacer zoom',
-  'hint.hold': 'Mantenga',
-  'hint.thenDrag': 'y arrastre',
+  'hint.dragBlankDetail': 'Mantenga ⌘ y arrastre',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** French dictionary. */
@@ -221,11 +213,9 @@ export const fr = {
   'menu.revealFocused': 'Afficher la carte active',
   'command.maximized': 'Une carte est agrandie ; restaurez-la pour déplacer ou zoomer',
   'hint.wheelBlank': 'Faire défiler le canevas vide ne le déplace pas',
+  'hint.wheelBlankDetail': '⌘ + glisser pour déplacer · ⌘ + molette pour zoomer',
   'hint.dragBlank': 'Glisser sur le canevas vide ne le déplace pas',
-  'hint.panWith': '+ glisser pour déplacer',
-  'hint.zoomWith': '+ molette pour zoomer',
-  'hint.hold': 'Maintenez',
-  'hint.thenDrag': 'puis glissez',
+  'hint.dragBlankDetail': 'Maintenez ⌘ puis glissez',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** German dictionary. */
@@ -266,11 +256,9 @@ export const de = {
   'menu.revealFocused': 'Fokussierte Karte zeigen',
   'command.maximized': 'Eine Karte ist maximiert; zum Verschieben oder Zoomen wiederherstellen',
   'hint.wheelBlank': 'Scrollen auf leerer Leinwand bewegt sie nicht',
+  'hint.wheelBlankDetail': '⌘ + ziehen zum Verschieben · ⌘ + scrollen zum Zoomen',
   'hint.dragBlank': 'Ziehen auf leerer Leinwand verschiebt nicht',
-  'hint.panWith': '+ ziehen zum Verschieben',
-  'hint.zoomWith': '+ scrollen zum Zoomen',
-  'hint.hold': 'Halten Sie',
-  'hint.thenDrag': 'und ziehen',
+  'hint.dragBlankDetail': 'Halten Sie ⌘ und ziehen',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Russian dictionary. */
@@ -311,11 +299,9 @@ export const ru = {
   'menu.revealFocused': 'Показать выбранную карточку',
   'command.maximized': 'Карточка развёрнута; восстановите её, чтобы двигать или масштабировать',
   'hint.wheelBlank': 'Прокрутка по пустому холсту его не двигает',
+  'hint.wheelBlankDetail': '⌘ + перетаскивание — сдвиг · ⌘ + прокрутка — масштаб',
   'hint.dragBlank': 'Перетаскивание пустого холста не сдвигает его',
-  'hint.panWith': '+ перетаскивание — сдвиг',
-  'hint.zoomWith': '+ прокрутка — масштаб',
-  'hint.hold': 'Удерживайте',
-  'hint.thenDrag': 'и тяните',
+  'hint.dragBlankDetail': 'Удерживайте ⌘ и тяните',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Portuguese dictionary. */
@@ -356,11 +342,9 @@ export const pt = {
   'menu.revealFocused': 'Mostrar o cartão em foco',
   'command.maximized': 'Um cartão está maximizado; restaure-o para mover ou ampliar',
   'hint.wheelBlank': 'Rolar na tela vazia não a move',
+  'hint.wheelBlankDetail': '⌘ + arrastar para mover · ⌘ + rolar para ampliar',
   'hint.dragBlank': 'Arrastar a tela vazia não a move',
-  'hint.panWith': '+ arrastar para mover',
-  'hint.zoomWith': '+ rolar para ampliar',
-  'hint.hold': 'Segure',
-  'hint.thenDrag': 'e arraste',
+  'hint.dragBlankDetail': 'Segure ⌘ e arraste',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** All dictionaries, registered under `oaCanvas`. */

@@ -1,6 +1,6 @@
 /**
- * The canvas in the shell's stage: the pointer routing, the wheel, the camera's transform of the world, the gesture
- * hints and the zoom chip. The camera moves the world through its `transform` without re-rendering React; the cards in
+ * The canvas in the shell's stage: the pointer routing, the wheel, the camera's transform of the world, offering the
+ * gesture hints and the zoom chip. The camera moves the world through its `transform` without re-rendering React; the cards in
  * it are `CardLayer.tsx`'s.
  * @module
  */
@@ -12,11 +12,10 @@ import type { CanvasId, CardId } from '../../types.ts'
 import type { FocusTarget } from '../../contract.ts'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
-import type { GestureHint, GestureHints } from '../gesture-hints.ts'
+import type { GestureHints } from '../gesture-hints.ts'
 import type { CardSlots } from './CardContent.tsx'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
 import css from './Canvas.module.css'
-import cameraCss from './Camera.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { useObserved } from './use-observed.ts'
 
@@ -40,12 +39,8 @@ export type StageInjected = {
 type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
 
 const PERCENT = 100
-/** A hint stays this long (演示页 05-手势.js showHint). */
-const HINT_SHOWN_MS = 2200
 /** A plain press on the empty canvas that moves this far is a drag, and earns the drag hint (演示页 startBlankPress). */
 const BLANK_DRAG_HINT_PX = 8
-/** ⌘ as the hints write it. */
-const COMMAND_KEY = '⌘'
 /** How long a key, menu or reveal camera move glides (令牌.css --dur-slow), and its curve (--ease). */
 const CAMERA_GLIDE_MS = 220
 const CAMERA_GLIDE = `transform ${String(CAMERA_GLIDE_MS)}ms cubic-bezier(0.2, 0, 0, 1)`
@@ -89,27 +84,6 @@ function isPanSurface(target: Element): boolean {
 }
 
 /**
- * One hint: what just did nothing, and the ⌘ way to do it (演示页 05-手势.js HINTS).
- * @param props - the hint and the copy.
- * @returns the hint's words.
- */
-function HintWords({ kind, t }: { readonly kind: GestureHint } & PropsLocale<'oaCanvas'>) {
-  const separator = <span className={cameraCss.hintSeparator} />
-  if (kind === 'wheel-blank') {
-    return <>
-      <span>{t('hint.wheelBlank')}</span>{separator}
-      <kbd>{COMMAND_KEY}</kbd><span className={cameraCss.hintMuted}>{t('hint.panWith')}</span>
-      <kbd>{COMMAND_KEY}</kbd><span className={cameraCss.hintMuted}>{t('hint.zoomWith')}</span>
-    </>
-  }
-  return <>
-    <span>{t('hint.dragBlank')}</span>{separator}
-    <span className={cameraCss.hintMuted}>{t('hint.hold')}</span><kbd>{COMMAND_KEY}</kbd>
-    <span className={cameraCss.hintMuted}>{t('hint.thenDrag')}</span>
-  </>
-}
-
-/**
  * The canvas.
  * @param props - card slots, copy, the stage controller and its observables, and the context-menu hook.
  * @returns the stage.
@@ -125,12 +99,6 @@ export function CanvasStage({
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
   const tier = useObserved(stage.camera.tier)
-  const hint = useObserved(hints.shown)
-  useEffect(() => {
-    if (hint === undefined) return undefined
-    const timer = setTimeout(() => { hints.hide() }, HINT_SHOWN_MS)
-    return () => { clearTimeout(timer) }
-  }, [hint, hints])
   useEffect(() => {
     const element = root.current
     const layer = world.current
@@ -328,9 +296,6 @@ export function CanvasStage({
       <CardLayer {...layer} />
     </div>
     <CardOverlays {...layer} />
-    {hint !== undefined && <div key={hint.seq} className={cameraCss.hint} role='status' data-oa-hint={hint.kind}>
-      <HintWords kind={hint.kind} t={t} />
-    </div>}
     <div className={css.zoomChip} data-oa-canvas-control=''>
       <button
         type='button'
