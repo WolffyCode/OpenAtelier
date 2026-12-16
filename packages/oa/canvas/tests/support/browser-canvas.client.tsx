@@ -9,6 +9,8 @@ import { createElement, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { CameraStorage } from '../../src/client/camera-store.ts'
+import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
@@ -56,6 +58,12 @@ function renderSlot(name: string): ReactNode {
     </p>
     <div style={{ height: 1000 }} />
   </div>
+}
+
+/** A storage that lives as long as the page. */
+function memoryStorage(): CameraStorage {
+  const items = new Map<string, string>()
+  return { getItem: key => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) } }
 }
 
 async function start(): Promise<void> {
@@ -107,6 +115,8 @@ async function start(): Promise<void> {
     useArea: selectorHook(area),
     useGuides: selectorHook(stage.guides),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
+    // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
+    hints: new GestureHints(memoryStorage()),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')
