@@ -8,7 +8,7 @@ import type { Capability, CreateInput, MessageId, SendInput, SendReceipt, Sessio
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from './account.ts'
 import { claudeCodeId, offeredModes, selectableModels } from './catalog.ts'
-import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, Snapshot } from './client.ts'
+import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { claude } from './discovery.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, withLease } from './leases.ts'
@@ -435,7 +435,7 @@ export class ClaudeSessions {
  * @param input Requested options.
  * @returns Model and mode for the daemon.
  */
-function creationOptions(snapshot: Snapshot | undefined, input: CreateInput) {
+function creationOptions(snapshot: ProviderSnapshot | undefined, input: CreateInput) {
   if (!snapshot?.enabled) {
     throw new ProviderFailure('unsupported', 'Claude Code is disabled in the private daemon')
   }

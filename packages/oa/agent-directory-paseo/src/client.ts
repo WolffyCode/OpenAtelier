@@ -8,7 +8,7 @@ type Result<K extends keyof Official> = Official[K] extends (...args: never[]) =
 type Listener = Parameters<Official['subscribe']>[0]
 
 /** One provider entry in a daemon snapshot. */
-export type Snapshot = Result<'getProvidersSnapshot'>['entries'][number]
+export type ProviderSnapshot = Result<'getProvidersSnapshot'>['entries'][number]
 
 /** A daemon agent as the directory and the creation call return it. */
 export type AgentSnapshot = Result<'createAgent'>
@@ -68,7 +68,7 @@ export interface TimelineObservation {
 
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
-  getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly Snapshot[]; readonly generatedAt: string }>
+  getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
   refreshProvidersSnapshot(options: { cwd?: string; providers: ['claude'] }): Promise<{ readonly acknowledged: boolean }>
   inspectProviderInstallation(provider: 'claude', options: { refresh: true }): Promise<
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>

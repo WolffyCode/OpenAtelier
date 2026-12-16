@@ -5,7 +5,7 @@ import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from '../src/account.ts'
-import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, Snapshot, TimelineObservation, TimelinePage } from '../src/client.ts'
+import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineObservation, TimelinePage } from '../src/client.ts'
 import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
@@ -18,7 +18,7 @@ export const hostId = brandString<HostId>('host-1')
 /** @param patch Fields that differ from a ready Claude entry.
  * @returns A Claude snapshot entry.
  */
-export function claudeSnapshot(patch: Partial<Snapshot> = {}): Snapshot {
+export function claudeSnapshot(patch: Partial<ProviderSnapshot> = {}): ProviderSnapshot {
   return {
     provider: 'claude', status: 'ready', enabled: true, defaultModeId: 'plan',
     models: [
@@ -83,7 +83,7 @@ type TimelineObserver = Parameters<TimelineObservation['subscribe']>[0]
 /** A daemon whose answers each test can change, with a record of every call. */
 export function fakePaseo() {
   const state = {
-    entries: [claudeSnapshot()] as Snapshot[],
+    entries: [claudeSnapshot()] as ProviderSnapshot[],
     installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
     inspectionError: null as string | null,
     diagnostic: diagnosticOf('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}'),
@@ -220,10 +220,10 @@ export function fakePaseo() {
     }),
   }
   const client: PaseoClient = { ...calls, ...sessionCalls }
-  /** @param entries Snapshot pushed for a directory, or the global one.
+  /** @param entries ProviderSnapshot pushed for a directory, or the global one.
    * @param generatedAt When the daemon produced it, defaulting to now.
    */
-  const push = (entries: Snapshot[], cwd?: string, generatedAt = now()) => {
+  const push = (entries: ProviderSnapshot[], cwd?: string, generatedAt = now()) => {
     for (const listener of listeners) {
       listener({ type: 'providers_snapshot_update', payload: { entries, generatedAt, ...(cwd === undefined ? {} : { cwd }) } })
     }

@@ -5,7 +5,7 @@ import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type {
   AgentEntry, AgentId, Availability, CatalogFrame, CatalogQuery, Capability, Choice, Login,
 } from '@openatelier/agent-contracts/public'
-import type { PaseoClient as Client, Snapshot } from './client.ts'
+import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { ClaudeAccount } from './account.ts'
 import { claude, inspectClaude } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
@@ -34,21 +34,21 @@ const label = 'Claude Code'
 const excludedModes = new Set(['plan'])
 const usable: readonly Capability[] = ['create', 'send', 'follow', 'cancel', 'respond']
 const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond']
-const states: Record<Snapshot['status'], Availability> = {
+const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }
 
 /** @param snapshot Claude's daemon entry.
  * @returns Models a user may select, with the daemon's default among them.
  */
-export function selectableModels(snapshot: Snapshot) {
+export function selectableModels(snapshot: ProviderSnapshot) {
   return (snapshot.models ?? []).filter(model => model.isSelectable !== false)
 }
 
 /** @param snapshot Claude's daemon entry.
  * @returns Modes offered to the user, never plan mode.
  */
-export function offeredModes(snapshot: Snapshot) {
+export function offeredModes(snapshot: ProviderSnapshot) {
   return (snapshot.modes ?? []).filter(mode => !excludedModes.has(mode.id))
 }
 
@@ -62,7 +62,7 @@ function choice(id: string, name: string, description: string | undefined): Choi
  * @param check The latest check of the command, absent until its installation is known.
  * @returns The public catalog entry.
  */
-export function claudeEntry(query: CatalogQuery, snapshot: Snapshot | undefined, check: Check | undefined): AgentEntry {
+export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | undefined, check: Check | undefined): AgentEntry {
   const entry: AgentEntry = {
     hostId: query.hostId, id: claudeCodeId, label, availability: 'disabled', login: 'not-applicable',
     models: [], modes: [], defaults: {}, capabilities: [],

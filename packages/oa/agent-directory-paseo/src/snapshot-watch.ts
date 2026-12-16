@@ -1,7 +1,7 @@
 /** Claude's daemon snapshots for one directory and the global catalog, with every probe recorded as it is observed. */
 import { createHash } from 'node:crypto'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import type { PaseoClient as Client, Snapshot } from './client.ts'
+import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { Guard } from './leases.ts'
 import { claude } from './discovery.ts'
 import { UpdateBuffer } from './update-buffer.ts'
@@ -11,13 +11,13 @@ const updateEvent = 'providers_snapshot_update'
 /** A snapshot read or pushed for one scope. A global one names no directory. */
 interface Reading {
   readonly cwd?: string | undefined
-  readonly entries: readonly Snapshot[]
+  readonly entries: readonly ProviderSnapshot[]
   readonly generatedAt: string
 }
 
 /** What one scope, global or a directory, last showed. */
 interface Observed {
-  snapshot: Snapshot | undefined
+  snapshot: ProviderSnapshot | undefined
   /** When the daemon produced the snapshot. An older one never replaces a newer one. */
   at: number
   loading: boolean
@@ -67,7 +67,7 @@ export class SnapshotWatch {
   }
 
   /** Claude's entry for the watched directory, or the global one. */
-  get current(): Snapshot | undefined {
+  get current(): ProviderSnapshot | undefined {
     return this.scopes.get(this.options.cwd)?.snapshot
   }
 
