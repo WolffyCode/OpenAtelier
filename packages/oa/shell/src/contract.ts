@@ -115,8 +115,10 @@ export interface ConfirmService {
   ask(question: ConfirmRequest): Promise<boolean>
 }
 
-/** Service names of {@link ToastService} and {@link ConfirmService}. */
+/** The service name of {@link ToastService}. */
 export const TOASTS_SERVICE = 'toasts'
+
+/** The service name of {@link ConfirmService}. */
 export const CONFIRM_SERVICE = 'confirm'
 
 declare module '@deepseek-ai/cordis' {
