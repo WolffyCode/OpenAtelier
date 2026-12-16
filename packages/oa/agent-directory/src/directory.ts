@@ -95,9 +95,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       this.loaded.delete(registration)
       for await (const frame of provider.sessions(signal)) {
         if (signal.aborted) break
+        let skipped = 0
         await this.store.update((state) => {
-          if (!signal.aborted) applyFrame(state, provider, frame)
+          if (!signal.aborted) skipped = applyFrame(state, provider, frame)
         })
+        // The identifiers are the provider's data, so the diagnostic names only the provider.
+        if (skipped > 0) this.report({ provider: provider.key, operation: 'sessions', category: 'unstorable-id' })
         if (this.registrations.get(provider.key) !== registration) break
         ready()
         this.loaded.add(registration)

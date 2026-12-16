@@ -17,8 +17,13 @@ const formatVersion = 1
 // A replacement Host can start while the old process drains interruptible work.
 export const writerHandoffMs = 8_000
 
+/** @returns Whether the index can store the value as an identifier. */
+export function isStorableId(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !value.includes('\0')
+}
+
 function identifier<T extends Branded<string>>() {
-  return z.string().min(1).refine(id => id.trim() === id && !id.includes('\0')).transform(value => brandString<T>(value))
+  return z.string().refine(isStorableId).transform(value => brandString<T>(value))
 }
 
 const route = {

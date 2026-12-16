@@ -3,7 +3,7 @@ import type { AgentProvider, NativeFrame, NativeRef, NativeSession, Reservation 
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId, SessionEntry } from '@openatelier/agent-contracts/public'
 import { failure } from './failures.ts'
-import { nativeKey, type Binding, type Snapshot } from './index-store.ts'
+import { isStorableId, nativeKey, type Binding, type Snapshot } from './index-store.ts'
 
 /** A registration has its own cancellation signal even when a provider object is reused. */
 export interface Registration {
@@ -67,26 +67,37 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
 }
 
 /** Replace just one installation's visible set, retaining hidden bindings for reconciliation. */
-export function applyFrame(state: Snapshot, provider: AgentProvider, frame: NativeFrame): void {
+function isStorable(session: NativeSession): boolean {
+  return isStorableId(session.native.id) && (session.claimedId === undefined || isStorableId(session.claimedId))
+}
+
+/**
+ * @returns How many sessions were left out because the index cannot store their identifiers, such as a DSH id with
+ *   surrounding spaces. One such session must not take every other session of the source offline.
+ */
+export function applyFrame(state: Snapshot, provider: AgentProvider, frame: NativeFrame): number {
   if (frame.kind === 'remove') {
     if (!owns(provider, frame.key)) throw failure('conflict')
     const removed = state.bindings.find(row => nativeKey(row.native) === nativeKey(frame.key))
     if (removed) removed.removed = true
-    return
+    return 0
   }
   if (frame.kind === 'upsert') {
+    if (!isStorable(frame.entry)) return 1
     if (frame.entry.claimedId !== undefined) bind(state, provider, frame.entry)
-    return
+    return 0
   }
-  const unclaimed = new Set(frame.entries.filter(entry => entry.claimedId === undefined).map(entry => nativeKey(entry.native)))
+  const entries = frame.entries.filter(isStorable)
+  const unclaimed = new Set(entries.filter(entry => entry.claimedId === undefined).map(entry => nativeKey(entry.native)))
   for (const row of state.bindings) {
     if (owns(provider, row.native) && !unclaimed.has(nativeKey(row.native))) row.removed = true
   }
   const ids = new Set<OaSessionId>()
-  for (const entry of frame.entries) {
+  for (const entry of entries) {
     if (entry.claimedId === undefined) continue
     const id = bind(state, provider, entry)
     if (ids.has(id)) throw failure('conflict')
     ids.add(id)
   }
+  return frame.entries.length - entries.length
 }

@@ -308,6 +308,25 @@ it('preserves the old generation and reports an invalid provider baseline', asyn
   reader.abort()
 })
 
+it('leaves out a session whose identifier the index cannot store and keeps the rest of the source online', async () => {
+  const { adapter } = fake
+  const kept = { ...fake.session('kept'), claimedId: brandString<OaSessionId>('kept-session') }
+  const padded = { ...fake.session(' padded '), claimedId: brandString<OaSessionId>('padded-session') }
+  fake.adapter.sessions.mockImplementation(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [padded, kept] }))
+  const reader = new AbortController()
+  const stream = index.follow(query, reader.signal)[Symbol.asyncIterator]()
+  await stream.next()
+  await vi.waitFor(() => { expect(report).toHaveBeenCalledOnce() })
+  expect(report).toHaveBeenCalledWith({ provider: adapter.key, operation: 'sessions', category: 'unstorable-id' })
+  expect(await index.list(query, live)).toMatchObject([{ ref: { id: kept.claimedId }, reachable: true }])
+  expect(readFileSync(path, 'utf8')).not.toContain('padded')
+  expect(await store.update(state => applyFrame(state, adapter, { kind: 'upsert', entry: padded }))).toBe(1)
+  const spaced = { ...kept, claimedId: brandString<OaSessionId>(' x') }
+  expect(await store.update(state => applyFrame(state, adapter, { kind: 'upsert', entry: spaced }))).toBe(1)
+  expect(readFileSync(path, 'utf8')).not.toContain('padded')
+  reader.abort()
+})
+
 it('waits for each catalog baseline but isolates a failed source and its stale disposer', async () => {
   const local = provider('local', 'embedded')
   const start = Promise.withResolvers<undefined>()
