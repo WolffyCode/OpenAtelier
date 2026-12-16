@@ -149,7 +149,7 @@ describe('cards on screen', () => {
     const { canvas, stage } = await withNotes()
     await settled(() => canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false }))
     expect(stage.container.textContent).toContain('Note x')
-    expect(stage.view.getAllByTestId('note-icon')[0]?.dataset.size).toBe('14')
+    expect(stage.view.getAllByTestId('note-icon')[0]?.dataset.size).toBe('16')
     await settled(() => canvas.createCard({ userInitiated: false }))
     expect(stage.container.textContent).toContain('A small note')
     expect(stage.container.textContent).toContain('Add a component')
