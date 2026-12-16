@@ -82,7 +82,7 @@ function textOf(value: unknown): string | undefined {
 }
 
 /** Claude's AskUserQuestion input. Each question is keyed by its full text, which is how Claude reads the answers
- * (paseo@f2d79300:packages/server/src/server/agent/providers/claude/agent.ts resolveClaudeAskUserQuestionAnswers).
+ * (paseo@f2d79300 server/agent/providers/claude/agent.ts resolveClaudeAskUserQuestionAnswers).
  * Claude lets the client add a free-text answer to any question.
  * @param input Request input.
  * @returns The questions, or undefined when any of them cannot be shown faithfully.

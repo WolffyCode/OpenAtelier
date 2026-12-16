@@ -44,7 +44,9 @@ interface Host {
   effect(register: () => () => void): void
 }
 
-/** @param runtime Shared private daemon.
+/** Claude Code as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
+ * runtime and one account read.
+ * @param runtime Shared private daemon.
  * @param options Conversation sizes and waits.
  * @param report Host warning for a check that failed on a live connection.
  * @returns Claude Code as one directory provider of this installation.

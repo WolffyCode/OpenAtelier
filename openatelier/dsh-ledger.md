@@ -371,6 +371,9 @@
 | 0311-P3 | `docs/config-catalog.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
 | 0311-P3 | `docs/config-catalog.zh.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
 | 0311-P3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P4 | `docs/config-catalog.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
+| 0311-P4 | `docs/config-catalog.zh.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
+| 0311-P4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | Paseo 的 Claude 提供方列入可加载插件 |
 | 0311-D1 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 活动登记的销毁确认参数和恢复状态 |
 
 ## 暂缓（没改）

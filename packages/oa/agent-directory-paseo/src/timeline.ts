@@ -131,7 +131,7 @@ function continuesReply(previous: HeldRow, item: Item, turnId: string | undefine
 
 /**
  * The rows one reader holds, folded from source events the way the daemon folds its projected pages
- * (paseo@f2d79300:packages/server/src/server/agent/timeline-projection.ts foldTimelineRow), so a live chunk lands in
+ * (paseo@f2d79300 server/agent/timeline-projection.ts foldTimelineRow), so a live chunk lands in
  * the row a later page returns for it, under the same anchor.
  */
 export class TimelineRows {

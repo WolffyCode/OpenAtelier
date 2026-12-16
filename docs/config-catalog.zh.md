@@ -6623,6 +6623,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory-paseo -->
+<a id="openatelieragent-directory-paseo"></a>
+
+## `@openatelier/agent-directory-paseo`
+
+- `inject`: `oaPaseoRuntime` · `oaProviderRegistry`
+- `source`: [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts)
+
+```ts config-catalog
+/** Conversation sizes and waits, set by the deployment. */
+export interface Config {
+  /** Rows of the newest whole turns a reader starts from. Defaults to 200. */
+  windowRows?: number
+  /** Live changes a reader may fall behind by before it gets a fresh window. Defaults to 1000. */
+  backlogLimit?: number
+  /** Milliseconds to wait for the daemon to confirm an answer. Defaults to 15000. */
+  answerTimeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-directory-paseo -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
 <a id="openatelierpaseo-runtime"></a>
 
@@ -6932,6 +6953,5 @@ export interface PaseoInstallation {
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
 | `@openatelier/agent-contracts` | — | [`packages/oa/agent-contracts/src/index.ts`](../packages/oa/agent-contracts/src/index.ts) |
-| `@openatelier/agent-directory-paseo` | — | [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts) |
 | `@openatelier/identity` | — | [`packages/oa/identity/index.mjs`](../packages/oa/identity/index.mjs) |
 <!-- END GENERATED config-catalog:library -->
