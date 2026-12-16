@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private plugin publishes the connected host. `./types` holds the host id types shared by Host and browser programs, and `./client/contract` declares `ctx.hosts`.
+This private plugin publishes the connected host and the window's link to it. `./types` holds the host id types shared by Host and browser programs, and `./client/contract` declares `ctx.hosts` and `ctx.hostStatus`.
 
 ## Table of Contents
 
@@ -25,11 +25,15 @@ This package owns the browser service `ctx.hosts` for the local host identity an
 
 Import `HostId` from `@openatelier/hosts/types` in Host code and from `./client/contract` in browser code. Inject `hosts` to read `ctx.hosts.local` and `ctx.hosts.list`.
 
+Inject `hostStatus` for the window's link to a host: `ctx.hostStatus.local` from the moment the window starts, and `ctx.hostStatus.of(hostId)` per host. A link has a `status` (`starting`, `connected`, `reconnecting`, `offline` or `failed`, with the time it began) and `reconnect()`, which tries again at once.
+
 ## Understand the implementation
 
 The Host requires an absolute `OA_DATA_ROOT`. On first use it saves a random UUID and the machine name in `<OA_DATA_ROOT>/oa/host.json` under a file lock. It writes atomically and moves invalid files to `host.json.bak-<timestamp>` before replacement. Removing the file while the Host is stopped creates a new identity on the next start.
 
-`ctx.localHostIdentity.describe()` returns this identity to the connected browser over Typert. The browser publishes one online local entry after a successful reply and removes it on disposal. A failed read prevents activation.
+`ctx.localHostIdentity.describe()` returns this identity to the connected browser over Typert. The browser publishes one local entry after a successful reply and removes it on disposal. A failed read prevents activation.
+
+The local link follows the connection's state. The connection never gives up and retries at most about every ten seconds, so `failed` is decided here: 30 seconds without a connection (`FAILED_AFTER_MS`). The link keeps retrying and becomes `connected` as soon as it gets through. While the browser is offline the link is `offline`, and the 30 seconds start once it is back online.
 
 ## Model Experience
 
@@ -41,7 +45,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Only the connected host is listed.
+- Only the connected host is listed, and only its link is followed.
 
 ### Dev Note
 

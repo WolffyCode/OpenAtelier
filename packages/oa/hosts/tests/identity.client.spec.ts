@@ -1,5 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '../src/contract.ts'
 import { apply, inject } from '../src/client/index.ts'
 
 function connection() {
@@ -13,6 +15,8 @@ function connection() {
   }
   const localHostIdentity = { describe }
   const unmount = vi.fn()
+  const connection = { state: { getSnapshot: () => undefined, subscribe: () => () => {} }, reconnect: vi.fn() }
+  ctx.provide('connection', connection as never)
   ctx.provide('remote', {
     localHostIdentity,
     async $mount() {
@@ -27,19 +31,24 @@ function connection() {
   return { ctx, plugin, reply, requested: request.promise, unmount }
 }
 
-it('keeps hosts unavailable until the identity arrives and withdraws it on disposal', async () => {
+it('keeps hosts unavailable until the identity arrives, gives the local link from the start, and withdraws both on disposal', async () => {
   const { ctx, plugin, requested, reply, unmount } = connection()
   await requested
   expect(ctx.get('hosts')).toBeUndefined()
+  const link = ctx.hostStatus.local
+  expect(link.status.getSnapshot().state).toBe('starting')
   const identity = { id: 'f29d71b1-23f1-4742-b7c2-4f5d519c3a68', name: 'test-host' }
+  expect(ctx.hostStatus.of(brandString<HostId>(identity.id))).toBeUndefined()
   reply.resolve({ ok: true, value: identity })
   await plugin.await()
   expect(ctx.hosts.local).toBe(identity.id)
+  expect(ctx.hostStatus.of(ctx.hosts.local)).toBe(link)
   const list = ctx.hosts.list
-  expect(list.getSnapshot()).toEqual([{ ...identity, isLocal: true, online: true }])
+  expect(list.getSnapshot()).toEqual([{ ...identity, isLocal: true }])
   expect(list.getSnapshot()).toBe(list.getSnapshot())
   await plugin.dispose()
   expect(ctx.get('hosts')).toBeUndefined()
+  expect(ctx.get('hostStatus')).toBeUndefined()
   expect(unmount).toHaveBeenCalledTimes(1)
 })
 
@@ -49,5 +58,6 @@ it('unmounts the remote contribution when reading the identity fails', async () 
   reply.resolve({ ok: false, error: 'offline' })
   await expect(plugin.await()).rejects.toThrow('Failed to read local host identity')
   expect(ctx.get('hosts')).toBeUndefined()
+  expect(ctx.get('hostStatus')).toBeUndefined()
   expect(unmount).toHaveBeenCalledTimes(1)
 })

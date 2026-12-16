@@ -13,5 +13,4 @@ export interface HostEntry {
   readonly name: string
   /** Whether this is the host the window is connected to. */
   readonly isLocal: boolean
-  readonly online: boolean
 }

@@ -15,13 +15,14 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','uiWorkspace','sidebarRight'],apply(ctx){
+    inject:['slots','canvas','uiWorkspace','sidebarRight','hostStatus'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         window.__OA_PROBE__={
           required:window.__DSH_BOOT__.required,
           ready:()=>ctx.uiWorkspace.defaultWorkspace()!==undefined,
           sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
+          hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           addresses:origin=>{
             const nav=ctx.sidebarRight
             nav.openResource('dsh-resource://file/one',{origin})
@@ -125,10 +126,14 @@ async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorSch
     expect(errors).toEqual([])
   })
   await launch(page, web.url, true)
-  return { page, sandbox, model, restart: async () => {
-    await page.goto('about:blank')
-    await web.stop()
+  const stopHost = () => web.stop()
+  const startHost = async () => {
     web = await startCanvasWeb(sandbox, { ...options, port: new URL(web.url).port })
+  }
+  return { page, sandbox, model, stopHost, startHost, restart: async () => {
+    await page.goto('about:blank')
+    await stopHost()
+    await startHost()
     await launch(page, web.url, false)
   } }
 }
@@ -196,6 +201,16 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await page.locator(cards).nth(1).waitFor()
   await page.locator('p').filter({ hasText: reply }).waitFor()
   expect(await firstCardPosition(first)).toEqual(initial)
+})
+
+it('tells the link to the Host: connected, reconnecting while the Host is down, connected again once it is back (G8)', async () => {
+  const { page, stopHost, startHost } = await openCanvas()
+  const hostLink = () => page.evaluate(() => (window as unknown as { __OA_PROBE__: { hostLink(): string } }).__OA_PROBE__.hostLink())
+  await expect.poll(hostLink).toBe('connected')
+  await stopHost()
+  await expect.poll(hostLink, { timeout: 15_000 }).toBe('reconnecting')
+  await startHost()
+  await expect.poll(hostLink, { timeout: 30_000 }).toBe('connected')
 })
 
 it('keeps the active tab when closing settings', async () => {

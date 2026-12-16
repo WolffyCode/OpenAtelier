@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有插件提供当前连接的主机。`./types` 放 Host 和浏览器两边共用的主机 id 类型，`./client/contract` 声明 `ctx.hosts`。
+这个私有插件提供当前连接的主机，以及窗口到它的连接状态。`./types` 放 Host 和浏览器两边共用的主机 id 类型，`./client/contract` 声明 `ctx.hosts` 和 `ctx.hostStatus`。
 
 ## 目录
 
@@ -26,12 +26,16 @@ kind: "package-reference"
 
 Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./client/contract` 引。注入 `hosts` 后读 `ctx.hosts.local` 和 `ctx.hosts.list`。
 
+注入 `hostStatus` 读窗口到主机的连接：`ctx.hostStatus.local` 从窗口一启动就有，`ctx.hostStatus.of(hostId)` 按主机取。每条连接有 `status`（`starting`、`connected`、`reconnecting`、`offline` 或 `failed`，带开始的时间）和立刻重试的 `reconnect()`。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
 Host 要求 `OA_DATA_ROOT` 是绝对路径。首次使用时，它在文件锁内把随机 UUID 和主机名原子写入 `<OA_DATA_ROOT>/oa/host.json`。文件损坏时先改名为 `host.json.bak-<时间戳>` 再重建。停机后移走该文件，下次启动会生成新身份。
 
-`ctx.localHostIdentity.describe()` 通过 Typert 把身份返回给已连接的浏览器。浏览器收到成功响应后才发布一条在线的本机记录，卸载时撤销。读取失败会阻止激活。
+`ctx.localHostIdentity.describe()` 通过 Typert 把身份返回给已连接的浏览器。浏览器收到成功响应后才发布一条本机记录，卸载时撤销。读取失败会阻止激活。
+
+本机连接跟着连接服务的状态走。连接服务从不放弃，最长约 10 秒重试一次，所以 `failed` 由这里判定：连续 30 秒没连上（`FAILED_AFTER_MS`）。之后照样重试，一连上就回到 `connected`。浏览器离线时是 `offline`，回到在线后才开始算这 30 秒。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -45,7 +49,7 @@ Host 要求 `OA_DATA_ROOT` 是绝对路径。首次使用时，它在文件锁�
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 目前只列出本机。
+- 目前只列出本机，也只跟踪本机的连接。
 
 <a id="dev-note"></a>
 ### 开发备注

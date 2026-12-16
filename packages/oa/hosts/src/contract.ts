@@ -16,9 +16,49 @@ export interface HostsService {
 /** Service name of {@link HostsService}. */
 export const HOSTS_SERVICE = 'hosts'
 
+/**
+ * How the window's link to a host is doing (G8): `starting` until the first attempt has an outcome, `reconnecting`
+ * after it had been connected, `offline` while the browser says it is offline, and `failed` once it has not been
+ * connected for a while (the link keeps trying, and is `connected` again as soon as it gets through).
+ */
+export type HostLinkState = 'starting' | 'connected' | 'reconnecting' | 'offline' | 'failed'
+
+/** A link state and when it began (`Date.now()` time). */
+export interface HostLinkStatus {
+  readonly state: HostLinkState
+  readonly since: number
+}
+
+/** The window's link to one host: its status, and a retry now. */
+export interface HostLink {
+  readonly status: HostObservable<HostLinkStatus>
+  /** Try to connect now instead of waiting for the next retry; a `failed` link starts counting again. */
+  reconnect(): void
+}
+
+/**
+ * `ctx.hostStatus`: provided as soon as the window starts, before the local host's id is read, so the startup screen
+ * and the lost-connection notice have a status from the first moment. Links are per host for more hosts later.
+ */
+export interface HostStatusService {
+  /** The link to the host this window runs on. */
+  readonly local: HostLink
+  /**
+   * The link to a host.
+   * @param hostId - the host.
+   * @returns its link; undefined for a host this window has no link to (and for the local host until its id is read).
+   */
+  of(hostId: HostId): HostLink | undefined
+}
+
+/** Service name of {@link HostStatusService}. */
+export const HOST_STATUS_SERVICE = 'hostStatus'
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The host list, provided by `@openatelier/hosts`. */
     hosts: HostsService
+    /** The window's links to hosts, provided by `@openatelier/hosts` from the start. */
+    hostStatus: HostStatusService
   }
 }
