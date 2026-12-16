@@ -1,10 +1,12 @@
 /** Offline web-profile fixture for headless canvas tests. */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
+import { initProfile, PROFILES_DIR } from '@deepseek-ai/dsh-app-boot'
+import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { configureDesktopEnvironment, desktopIdentity, desktopPaths } from '../../../identity/index.mjs'
 import { localClientBranding } from '../../../../../apps/desktop/scripts/local-client-branding.ts'
 import { SmokeChannel } from '../../../../../apps/desktop/scripts/smoke-channel.ts'
@@ -15,6 +17,7 @@ const startupTimeoutMs = 60_000
 const shutdownTimeoutMs = 10_000
 const modelKey = 'canvas-fixture-key'
 const webAnnouncement = 'dsh web: '
+const deploymentPatch = 'openatelier.patch.yml'
 
 /** Create a fresh environment for one test, reusable across its Host restarts.
  * @returns Isolated home, documents and application data with no inherited credentials.
@@ -30,7 +33,29 @@ export function isolatedEnvironment() {
     HOME: home, PATH: process.env.PATH, DSH_AGENTS_HOME: join(home, 'agents'), ...branding,
   }
   configureDesktopEnvironment(env, identity, { ...paths, documents }, branding.DSH_CLIENT_PRODUCT_VERSION)
+  installDeploymentLayer(paths.home)
   return { home, env }
+}
+
+/** Package name of the fixture bundle that carries the OpenAtelier deployment patch. */
+const deploymentBundle = '@openatelier/test-deployment'
+
+/**
+ * Put the OpenAtelier deployment patch where the packaged application has it: in a bundle layer, beneath the user's
+ * own patch layer and the command-line overlays. In the application `openatelier.patch.yml` ships in the
+ * `@deepseek-ai/dsh-desktop-host` bundle beside that bundle's desktop-only `cordis.patch.yml`; this bundle stands in
+ * only for the layer's position, so Settings sees the deployment's values as the base beneath the user layer.
+ * @param dshHome - the isolated Harness home.
+ */
+function installDeploymentLayer(dshHome: string): void {
+  const profileDir = join(dshHome, PROFILES_DIR, 'web')
+  initProfile(profileDir, [...PROFILE_TEMPLATES.web!.bundles, deploymentBundle])
+  const bundleDir = join(profileDir, 'node_modules', deploymentBundle)
+  mkdirSync(bundleDir, { recursive: true })
+  const manifest = { name: deploymentBundle, version: '0.0.0', private: true, dsh: { bundle: { patch: deploymentPatch } } }
+  writeFileSync(join(bundleDir, 'package.json'), JSON.stringify(manifest))
+  // A link keeps the fixture on the repository's current deployment patch.
+  symlinkSync(resolve('apps/desktop-host', deploymentPatch), join(bundleDir, deploymentPatch))
 }
 
 type Sandbox = ReturnType<typeof isolatedEnvironment>
@@ -139,7 +164,6 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   }
   const fixture = options.scripted ? 'scripted-model.patch.yml' : 'fixed-model.patch.yml'
   const patches = [
-    'apps/desktop-host/openatelier.patch.yml',
     ...(probe ? [probe] : []),
     join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),
     'apps/web/tests/pin-browse-picker.overlay.yml',
