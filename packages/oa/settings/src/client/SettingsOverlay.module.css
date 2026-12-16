@@ -24,6 +24,9 @@
   overflow: hidden;
   border-radius: var(--dsw-radius-panel);
   background: var(--dsw-alias-bg-layer-2);
+  /* The panel is an elevated surface; its scrolling nav and content take the elevated thumb pair (ui-theme scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   box-shadow: var(--dsw-elevation-prominent);
   outline: none;
 }
@@ -73,10 +76,12 @@
   background: var(--dsw-specific-sidebar-nav-item-active);
 }
 
-.close:hover,
-.panel nav button:hover,
-.gear:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .close:hover,
+  .panel nav button:hover,
+  .gear:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .content {

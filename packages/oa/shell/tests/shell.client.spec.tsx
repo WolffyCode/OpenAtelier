@@ -7,6 +7,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { ShellLayout } from '../src/client/layout.ts'
 import { apply, inject } from '../src/client/index.ts'
+import { OPENATELIER_PALETTE, PALETTE_SOURCE } from '../src/client/palette.ts'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER, SHELL_STAGE_SLOT } from '../src/contract.ts'
 
 it('keeps the conversation selected and cancels superseded or disposed navigation', () => {
@@ -37,16 +38,26 @@ it.each(['selectPanel', 'openRightbar', 'closeRightbar', 'toggleSidebar'] as con
 
 async function mountShell() {
   const runtime = await SlotTestRuntime.create()
+  const releasePalette = vi.fn()
+  const overrideTokens = vi.fn(() => releasePalette)
   onTestFinished(() => runtime.dispose())
   runtime.releasePanelInfoSource()
   const { ctx } = runtime
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
-  ctx.provide('theme', { getTheme: () => themeSnapshot() } as never)
+  ctx.provide('theme', { getTheme: () => themeSnapshot(), overrideTokens } as never)
   const shell = await runtime.mount({ inject, apply })
-  return { runtime, shell }
+  return { runtime, shell, overrideTokens, releasePalette }
 }
+
+it('lays the openIdea palette over the theme while mounted and removes it on unmount', async () => {
+  const { shell, overrideTokens, releasePalette } = await mountShell()
+  expect(overrideTokens).toHaveBeenCalledExactlyOnceWith(PALETTE_SOURCE, OPENATELIER_PALETTE)
+  expect(releasePalette).not.toHaveBeenCalled()
+  await shell.dispose()
+  expect(releasePalette).toHaveBeenCalledOnce()
+})
 
 it('tracks theme changes only while the shell owns the document', async () => {
   const { runtime, shell } = await mountShell()

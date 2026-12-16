@@ -33,8 +33,10 @@
   cursor: pointer;
 }
 
-.pick:hover, .restore:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .pick:hover, .restore:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .pick {

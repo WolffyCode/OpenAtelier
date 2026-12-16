@@ -31,6 +31,16 @@ function worldTransformOf(camera: Camera): string {
   return `translate(${String(-camera.x * camera.zoom)}px, ${String(-camera.y * camera.zoom)}px) scale(${String(camera.zoom)})`
 }
 
+/** World pixels between two dots of the canvas grid (令牌.css --canvas-dot, 整窗画布.html .canvas). */
+const DOT_SPACING = 20
+
+/** Move the canvas dot grid with the camera, so the dots stay put under the cards while panning and zooming. */
+function placeDotGrid(element: HTMLElement, camera: Camera): void {
+  element.style.setProperty('--oa-dot-spacing', `${String(DOT_SPACING * camera.zoom)}px`)
+  element.style.setProperty('--oa-dot-x', `${String(-camera.x * camera.zoom)}px`)
+  element.style.setProperty('--oa-dot-y', `${String(-camera.y * camera.zoom)}px`)
+}
+
 function elementOf(target: EventTarget | null): Element {
   /* v8 ignore next -- pointer and focus events inside the stage always come from an element */
   if (!(target instanceof Element)) throw new Error('canvas: an event came from outside an element')
@@ -67,7 +77,11 @@ export function CanvasStage({ renderSlot, t, stage, useDrawn, useFocused, useCam
     /* v8 ignore next -- the effect runs after both elements mounted */
     if (element === null || layer === null) return undefined
     const { camera, area } = stage.viewport
-    const place = (): void => { layer.style.transform = worldTransformOf(camera.getSnapshot()) }
+    const place = (): void => {
+      const current = camera.getSnapshot()
+      layer.style.transform = worldTransformOf(current)
+      placeDotGrid(element, current)
+    }
     place()
     const releaseCamera = camera.subscribe(place)
     const observer = new ResizeObserver(() => { area.set({ width: element.clientWidth, height: element.clientHeight }) })

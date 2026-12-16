@@ -1,4 +1,4 @@
-/** Browser shell owning the root, the navigation lifetime and the document theme. */
+/** Browser shell owning the root, the navigation lifetime, the document theme and OpenAtelier's palette. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '../contract.ts'
 import { ShellLayout } from './layout.ts'
+import { OPENATELIER_PALETTE, PALETTE_SOURCE } from './palette.ts'
 import { ShellFrame } from './ShellFrame.tsx'
 import { ThemePresenter } from './theme-presenter.ts'
 
@@ -53,4 +54,5 @@ export function apply(ctx: Context): void {
     }
   }, 'shell: theme')
   /* jscpd:ignore-end */
+  ctx.effect(() => ctx.theme.overrideTokens(PALETTE_SOURCE, OPENATELIER_PALETTE), 'shell: openIdea palette')
 }

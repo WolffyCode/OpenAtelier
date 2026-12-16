@@ -1,5 +1,5 @@
-// Card shadows follow the frozen spec (画布UI设计/整窗画布.html :27–:28, .card :257–:258, .zoomchip :179): token names
-// and shadow geometry are checked; colors follow the theme and are not.
+// Cards and the zoom chip use the frozen spec's shadow tokens (令牌.css --card-shadow, --card-shadow-focus); the shell's
+// palette owns their values, so only the token names and the focus ring are checked here.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -14,15 +14,8 @@ function declaration(selector: string, property: string): string {
   return value.trim()
 }
 
-/** The offsets, blur and spread of each shadow layer, without its color. */
-function geometry(shadow: string): string[] {
-  return shadow.split(/,\s*(?![^()]*\))/u).map(layer => layer.replace(/rgba?\([^)]*\)|var\([^)]*\)/gu, '').trim())
-}
-
-it('gives cards and the zoom chip the frozen card shadow tokens', () => {
-  expect(geometry(declaration('.stage', '--card-shadow'))).toEqual(['0 1px 2px', '0 10px 28px -10px'])
-  expect(geometry(declaration('.stage', '--card-shadow-focus'))).toEqual(['0 1px 2px', '0 18px 44px -14px'])
-  expect(declaration('.card', 'box-shadow')).toMatch(/^0 0 0 1px var\(--[\w-]+\), var\(--card-shadow\)$/u)
-  expect(declaration('.card[data-focused]', 'box-shadow')).toMatch(/^0 0 0 1px var\(--[\w-]+\), var\(--card-shadow-focus\)$/u)
-  expect(declaration('.zoomChip', 'box-shadow')).toMatch(/^0 0 0 1px var\(--[\w-]+\), var\(--card-shadow\)$/u)
+it('gives cards and the zoom chip the frozen card shadow tokens and the focused card the selected ring', () => {
+  expect(declaration('.card', 'box-shadow')).toBe('0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow)')
+  expect(declaration('.card[data-focused]', 'box-shadow')).toBe('0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus)')
+  expect(declaration('.zoomChip', 'box-shadow')).toBe('0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow)')
 })
