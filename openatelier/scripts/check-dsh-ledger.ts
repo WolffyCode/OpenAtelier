@@ -130,6 +130,32 @@ export function historyJoin(ref: string): string {
   return join
 }
 
+const upstreamMerge = 'dsh: 合并 DeepSeek Harness '
+
+/** @returns Whether `ancestor` is reachable from `ref`. */
+function contains(ref: string, ancestor: string): boolean {
+  return git('merge-base', ancestor, ref) === git('rev-parse', ancestor)
+}
+
+/** @returns The DSH commit a product line was last integrated with: the second parent of its newest upstream merge. */
+function upstreamOf(ref: string, join: string): string {
+  const merge = git('log', '--first-parent', '--merges', '--format=%H', '-1', '--grep=^' + upstreamMerge, `${join}..${ref}`)
+  return git('rev-parse', merge ? `${merge}^2` : `${join}^1`)
+}
+
+/** A product line merged in carries its own checked history; the newer of the two upstreams stays integrated.
+ * @param upstream The upstream integrated so far.
+ * @param incoming The product commit merged in.
+ * @param join The first integration both lines share.
+ * @returns The upstream integrated after the merge.
+ */
+function afterProductMerge(upstream: string, incoming: string, join: string): string {
+  const theirs = upstreamOf(incoming, join)
+  if (contains(upstream, theirs)) return upstream
+  if (!contains(theirs, upstream)) throw new Error(`Diverged upstream in ${incoming}`)
+  return theirs
+}
+
 /** Check the selected tree and all product commits since the first integration.
  * @param ref Revision to verify.
  * @param cached Inspect the index including a pending upstream merge.
@@ -141,19 +167,24 @@ export function checkLedger(ref = 'HEAD', cached = false): void {
   const commits = git('rev-list', '--first-parent', '--reverse', `${join}..${ref}`).split('\n').filter(Boolean)
   for (const commit of commits) {
     const parents = git('show', '-s', '--format=%P', commit).split(' ')
+    const incoming = parents[1]
     if (parents.length === 1) checkCommit(commit)
+    else if (parents.length === 2 && incoming && contains(incoming, join)) upstream = afterProductMerge(upstream, incoming, join)
     else {
-      if (parents.length !== 2 || !parents[1] || !git('show', '-s', '--format=%s', commit).startsWith('dsh: 合并 DeepSeek Harness ')) {
+      if (parents.length !== 2 || !incoming || !git('show', '-s', '--format=%s', commit).startsWith(upstreamMerge)) {
         throw new Error(`Unexpected merge ${commit}`)
       }
-      git('merge-base', '--is-ancestor', upstream, parents[1])
-      upstream = parents[1]
+      git('merge-base', '--is-ancestor', upstream, incoming)
+      upstream = incoming
     }
   }
   if (cached && existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD'))) {
     const incoming = git('rev-parse', 'MERGE_HEAD')
-    git('merge-base', '--is-ancestor', upstream, incoming)
-    upstream = incoming
+    if (contains(incoming, join)) upstream = afterProductMerge(upstream, incoming, join)
+    else {
+      git('merge-base', '--is-ancestor', upstream, incoming)
+      upstream = incoming
+    }
   }
   const { base, rows } = readLedger(tree)
   if (base !== upstream) throw new Error(`Expected upstream parent ${upstream}`)
