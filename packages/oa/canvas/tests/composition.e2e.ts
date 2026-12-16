@@ -372,10 +372,19 @@ it('creates a tab from the real menu and switches back to its draft', async () =
   await expect.poll(() => page.locator(focus).textContent()).toBe('第一段草稿')
 })
 
+it('opens on the canvas without asking for an API key when no model has credentials (owner 2026-12-16)', async () => {
+  const { page } = await openCanvas('keyed')
+  await page.locator('[data-oa-canvas]').waitFor()
+  // The official-DeepSeek step used to open by itself a moment after boot.
+  await page.waitForTimeout(1500)
+  expect(await page.getByText('Add an API key to get started', { exact: true }).count()).toBe(0)
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  await newChat(page)
+})
+
 it('routes the first credential through Settings to the keyed loopback model', async () => {
   const { page, model, restart } = await openCanvas('keyed')
   if (!model) throw new Error('Missing keyed endpoint')
-  await page.getByText('Configure later', { exact: true }).click()
   await newChat(page)
   await say(page, 'before credentials')
   await page.getByText(/This model needs credentials/).first().waitFor()

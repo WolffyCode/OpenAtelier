@@ -12,6 +12,9 @@
   disabled: true
 - id: ui-settings-account
   disabled: true
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
 - id: ui-account-notifications
   disabled: true
 - id: deepseek-chat-import
