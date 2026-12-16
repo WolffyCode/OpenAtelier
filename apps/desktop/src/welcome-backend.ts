@@ -37,6 +37,10 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isThemePreference(value: unknown): value is WelcomeState['themePreference'] {
+  return value === 'light' || value === 'dark' || value === 'system'
+}
+
 /**
  * Connect the native HTTP client to the Desktop Host; every request sends `cookie` explicitly and uses no cookie jar.
  * @param hostUrl - URL of the running Desktop Host; only its origin is used.
@@ -93,20 +97,18 @@ export function connectDesktopWelcome(
   const themePreference = (namespaces: unknown[]): WelcomeState['themePreference'] => {
     const theme = namespaces.find(item => record(item) && item.ns === 'ui-theme')
     if (theme === undefined) return 'system'
-    const value = record(theme) && record(theme.value) ? theme.value : undefined
-    const preference = value?.preference
-    if (preference !== 'light' && preference !== 'dark' && preference !== 'system') {
+    const preference = record(theme) && record(theme.value) ? theme.value.preference : undefined
+    if (!isThemePreference(preference)) {
       console.warn('desktop appearance: invalid Host theme preference; using system appearance')
       return 'system'
     }
-    // A deployment that offers fewer preferences pins the window to its first offered one, as ui-theme does.
-    const offered = Array.isArray(value?.allowedPreferences) ? value.allowedPreferences : undefined
-    const fallback: unknown = offered?.[0]
-    const isOffered = offered === undefined || offered.includes(preference)
-    if (isOffered) return preference
-    if (fallback === 'light' || fallback === 'dark' || fallback === 'system') return fallback
-    console.warn('desktop appearance: invalid offered theme preferences; using the stored preference')
-    return preference
+    // The window opens in the palette ui-theme boots with: the stored preference narrowed to the preferences the
+    // layers beneath the user's offer (ui-theme offeredPreferences). The main bundle is built before ui-theme's
+    // library, so it reads Settings' base itself instead of importing ui-theme.
+    const offered = record(theme) && record(theme.base) ? theme.base.allowedPreferences : undefined
+    const isOfferedList = Array.isArray(offered) && offered.length > 0 && offered.every(isThemePreference)
+    if (!isOfferedList || offered.includes(preference)) return preference
+    return offered[0] ?? preference
   }
   const read = async (): Promise<WelcomeState> => {
     const { settings, ref } = await settingsAndReference()

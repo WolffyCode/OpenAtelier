@@ -30,7 +30,7 @@ import { installThemeStyles } from './styles.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type ThemeKey } from './locales.ts'
 import {
   allowedPreference, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
-  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, sectionFontSizes,
+  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, offeredPreferences, sectionFontSizes,
   THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
   type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
 } from '../theme-settings.ts'
@@ -353,16 +353,17 @@ export class ThemeRuntime {
   /** Adopt the scope's accepted durable preference without writing it back. */
   private adopt(): void {
     if (this.pendingWrites > 0) return
-    const section = this.host.getSnapshot().value
+    const { value: section, base } = this.host.getSnapshot()
     if (section === undefined) return
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
-    const preference = allowedPreference(section.preference, section.allowedPreferences)
-    const isSameOffer = sameItems(this.allowedPreferences, section.allowedPreferences)
+    const offered = offeredPreferences(base)
+    const preference = allowedPreference(section.preference, offered)
+    const isSameOffer = sameItems(this.allowedPreferences, offered)
     if (this.preference === preference && isSameOffer
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
     this.preference = preference
-    this.allowedPreferences = Object.freeze([...section.allowedPreferences])
+    this.allowedPreferences = Object.freeze([...offered])
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
     this.publish()

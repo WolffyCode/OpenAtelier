@@ -1004,7 +1004,7 @@ export interface SidebarRightConfig {
 export interface Config {
   /** Browser palette preference. */
   preference: Volatile<ThemePreference>
-  /** Preferences the Appearance row offers; a deployment narrows it to pin the palette. */
+  /** Preferences the deployment offers; only the layers beneath the user's count ({@link offeredPreferences}). */
   allowedPreferences: Volatile<ThemePreference[]>
   /** Browser font size in pixels. */
   fontSize: Volatile<number>

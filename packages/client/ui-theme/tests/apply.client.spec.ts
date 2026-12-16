@@ -30,7 +30,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-async function bench(isLoopback = true) {
+async function bench(isLoopback = true, base: Record<string, unknown> = { allowedPreferences: ['light', 'dark', 'system'] }) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const locale = new LocaleRuntime(ctx)
@@ -41,6 +41,7 @@ async function bench(isLoopback = true) {
     ns: THEME_SETTINGS_NAMESPACE,
     schema: ThemeSettingsSchema.toJSON(),
     value: { ...section },
+    base,
     autoGenerate: true, applies: 'live' as const,
     secrets: [],
     revision: 0,
@@ -437,6 +438,21 @@ describe('ui-theme apply', () => {
     await vi.waitFor(() => {
       expect(remote.mutate).toHaveBeenCalledWith(THEME_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'dark' }], 0)
     })
+  })
+
+  it('greys the Appearance cubes the layers beneath the user do not offer, whatever the user layer stores', async () => {
+    const b = await bench(true, { allowedPreferences: ['dark'] })
+    b.setHostSection({ preference: 'light', allowedPreferences: ['light', 'dark', 'system'] })
+    b.events.emit('settings/document-updated', [THEME_SETTINGS_NAMESPACE, 0])
+    declareItems(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const theme = b.ctx.get('theme') as ThemeRuntime
+    await vi.waitFor(() => { expect(theme.getTheme().allowedPreferences).toEqual(['dark']) })
+    expect(theme.getTheme().preference).toBe('dark')
+    const { instance } = faceOf(b.slots)
+    expect(instance.getSnapshot().allowedPreferences).toEqual(['dark'])
+    expect(() => { theme.setTheme('light') }).toThrow('not offered')
+    expect(b.mutate).not.toHaveBeenCalled()
   })
 
   it('activates before a slow settings refresh and converges when it settles', async () => {

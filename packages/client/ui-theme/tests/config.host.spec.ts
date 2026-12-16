@@ -70,10 +70,12 @@ describe('ui-theme host', () => {
     expect(collect(ctx)).toEqual([{ kind: 'script', placement: 'head', text: 'window.afterTheme=true' }])
   })
 
-  it('boots with the first offered preference when the stored one is not offered', async () => {
+  it('boots with the first preference the layers beneath the user offer, whatever the user layer stores', async () => {
     const ctx = new Context()
+    const describe = () => [{ ns: 'ui-theme', base: { allowedPreferences: ['dark'] } }]
+    ctx.provide('settings', { configure: () => () => {}, describe } as never)
     const configuration = await liveConfig(ctx, { Config, apply })
-    await configuration.update({ preference: 'system', allowedPreferences: ['dark'] })
+    await configuration.update({ preference: 'system', allowedPreferences: ['light', 'dark', 'system'] })
     expect(rowText(collect(ctx)[1])).toContain('const preference = "dark"')
     expect(rowText(collect(ctx)[0])).toContain('color-scheme:dark')
     await configuration.fiber.dispose()

@@ -95,7 +95,7 @@ export type FontFamilies = Readonly<Record<FontRole, string>>
 export interface ThemeSettings {
   /** Selected built-in preference. */
   preference: ThemePreference
-  /** Built-in preferences the Appearance row offers; a deployment narrows it to pin the palette. */
+  /** Built-in preferences the deployment offers; read only from the layers beneath the user's ({@link offeredPreferences}). */
   allowedPreferences: ThemePreference[]
   /** Conversation content font size in px (integer within {@link FONT_SIZE_MIN}..{@link FONT_SIZE_MAX}). */
   fontSize: number
@@ -139,6 +139,19 @@ export function allowedPreferencesSchema(): z<ThemePreference[]> {
 export function allowedPreference(preference: ThemePreference, allowedPreferences: readonly ThemePreference[]): ThemePreference {
   if (allowedPreferences.includes(preference)) return preference
   return allowedPreferences[0] ?? preference
+}
+
+/**
+ * The built-in preferences the deployment offers. Saving any theme setting stores the row's whole config in the
+ * user's patch layer, which replaces the deployment's config of that row, so only the layers beneath the user's
+ * (a settings descriptor's `base`) say what the deployment offers; the user's own copy of the field is never read.
+ * @param base - the theme row's composed config beneath the user's patch layer.
+ * @returns the offered preferences; all three when that config offers no valid list.
+ */
+export function offeredPreferences(base: unknown): readonly ThemePreference[] {
+  const offered: unknown = typeof base === 'object' && base !== null ? Reflect.get(base, ALLOWED_PREFERENCES_FIELD) : undefined
+  const isOfferedList = Array.isArray(offered) && offered.length > 0 && offered.every(isThemePreference)
+  return isOfferedList ? offered : THEME_PREFERENCES
 }
 
 /**

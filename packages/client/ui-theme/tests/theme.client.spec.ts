@@ -209,9 +209,10 @@ describe('ThemeRuntime', () => {
     expect(theme.getTheme().preference).toBe('dark')
   })
 
-  it('narrows a stored preference to the offered ones and refuses the rest', () => {
+  it('narrows a stored preference to what the layers beneath the user offer and refuses the rest', () => {
     const { theme, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'system', allowedPreferences: ['dark'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
+    const value: ThemeSettings = { preference: 'system', allowedPreferences: ['light', 'dark', 'system'], fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }
+    host.publish({ status: 'ready', value, base: { allowedPreferences: ['dark'] }, revision: 1, writable: true })
     expect(theme.getTheme().preference).toBe('dark')
     expect(theme.getTheme().allowedPreferences).toEqual(['dark'])
     expect(theme.getTheme().active.colorScheme).toBe('dark')

@@ -13,13 +13,18 @@ import Loader from '../../../vendor/loader/src/index.ts'
 import ConfigEditor from '../../../packages/boot/config-editor/src/index.ts'
 import SettingsForms from '../../../packages/settings/settings/src/index.ts'
 import SystemPrompt, { renderPrompt } from '../../../packages/core/system-prompt/src/index.ts'
+import * as UiTheme from '../../../packages/client/ui-theme/src/index.ts'
+import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
 import { validateDesktopBundles } from '../src/desktop-bundles.ts'
 import { desktopProfileOptions } from '../src/index.ts'
 
 const defaults = readFileSync(new URL('../openatelier.patch.yml', import.meta.url), 'utf8')
 const names = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host']
 
-function fixture() {
+/** The rows the fixture's base bundle inserts. */
+const PROMPT_ROWS = [{ id: 'system-prompt', name: 'cordis:prompt' }]
+
+function fixture(baseRows: readonly object[] = PROMPT_ROWS) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-profile-')))
   const dir = join(home, 'profile')
   initProfile(dir, names)
@@ -32,7 +37,7 @@ function fixture() {
     mkdirSync(bundle, { recursive: true })
     const patch = name === names[2] ? [PROFILE_PATCH_FILENAME, 'openatelier.patch.yml'] : PROFILE_PATCH_FILENAME
     writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name, version: '1.0.0', dsh: { bundle: { patch } } }))
-    const rows = name === names[0] ? [{ insert: [{ id: 'system-prompt', name: 'cordis:prompt' }] }] : [{ insert: [] }]
+    const rows = name === names[0] ? [{ insert: baseRows }] : [{ insert: [] }]
     writeFileSync(join(bundle, PROFILE_PATCH_FILENAME), JSON.stringify(rows))
   }
   writeFileSync(defaultsPath, defaults)
@@ -124,3 +129,75 @@ it.each(['profile', 'home'].flatMap(layer => [true, false].map(desktop => ({ lay
       } finally { await ctx.fiber.dispose() }
     }
   })
+
+/** The theme row as the desktop bundles add it; the fixture loads the plugin through a builtin alias. */
+const THEME_ROW = { id: 'ui-theme', name: 'cordis:theme' }
+const EVERY_PREFERENCE = ['light', 'dark', 'system']
+/** The Peer an index render speaks for; the theme listener reads no field of it. */
+const PAGE_PEER = { principal: { kind: 'owner' } } as Parameters<WebServer['renderIndex']>[1]
+
+/** A user patch layer shaped like the one Settings wrote on the owner's machine: the theme row's whole config. */
+function ownerThemeLayer(preference: string): string {
+  return `- id: ui-theme\n  name: "cordis:theme"\n  config:\n    preference: ${preference}\n`
+    + '    fontSize: 16\n    codeFontSize: 16\n    terminalFontSize: 16\n'
+}
+
+/** Boot the desktop composition with the real Loader, ConfigEditor, Settings and ui-theme Host plugin.
+ * @param profile Launch context of the fixture profile.
+ * @returns The booted context.
+ */
+async function bootTheme(profile: ProfileContext): Promise<Context> {
+  const ctx = new Context()
+  ctx.baseUrl = pathToFileURL(profile.home).href + '/'
+  ctx.provide('profileContext', profile)
+  ctx.provide('sessionProjections', { register: async () => ({}) } as never)
+  await ctx.plugin(Loader)
+  ctx.loader.builtins.theme = UiTheme
+  await ctx.plugin(ConfigEditor)
+  await ctx.plugin(SettingsForms)
+  await mountRootInclude(ctx, join(profile.dir, 'cordis.yml'), readProfilePatches('test', profile))
+  await ctx.loader.await()
+  return ctx
+}
+
+/** What the three appearance readers see: Settings' base (browser ThemeRuntime, desktop welcome) and the Host boot script. */
+function themeReadout(ctx: Context) {
+  const descriptor = ctx.settings.describe().find(row => row.ns === 'ui-theme')
+  const table: IndexInjection[] = []
+  ctx.emit('webserver/index-inject', table, PAGE_PEER)
+  const script = table.find(row => row.kind === 'script' && row.text.includes('const preference'))
+  const bootPreference = script?.kind === 'script' ? /const preference = "(\w+)"/u.exec(script.text)?.[1] : undefined
+  return { offered: UiTheme.offeredPreferences(descriptor?.base), stored: descriptor?.value, bootPreference }
+}
+
+it.each(['dark', 'light'])('offers only dark over a user layer that stores the whole theme row (stored %s), through a font save and restart',
+  async (preference) => {
+    const { profile } = fixture([THEME_ROW])
+    writeFileSync(profile.patchPath, ownerThemeLayer(preference))
+    for (const restart of [false, true]) {
+      const ctx = await bootTheme(profile)
+      try {
+        const readout = themeReadout(ctx)
+        // The user layer replaces the deployment's whole config of the row, so the live value offers all three again.
+        expect(readout.stored).toMatchObject({ preference, allowedPreferences: EVERY_PREFERENCE })
+        expect(readout.offered).toEqual(['dark'])
+        expect(readout.bootPreference).toBe('dark')
+        if (!restart) await ctx.settings.mutate('ui-theme', [{ op: 'set', path: ['fontSize'], value: 17 }])
+      } finally { await ctx.fiber.dispose() }
+    }
+    expect(readFileSync(profile.patchPath, 'utf8')).toContain('fontSize: 17')
+  })
+
+it('keeps following the deployment after a first theme save copied its offer into the user layer', async () => {
+  const { profile, defaultsPath } = fixture([THEME_ROW])
+  const first = await bootTheme(profile)
+  try {
+    await first.settings.mutate('ui-theme', [{ op: 'set', path: ['fontSize'], value: 17 }])
+  } finally { await first.fiber.dispose() }
+  expect(readFileSync(profile.patchPath, 'utf8')).toMatch(/allowedPreferences:\n\s+- dark\n/u)
+  writeFileSync(defaultsPath, defaults.replace('allowedPreferences: [dark]', 'allowedPreferences: [dark, light]'))
+  const second = await bootTheme(profile)
+  try {
+    expect(themeReadout(second).offered).toEqual(['dark', 'light'])
+  } finally { await second.fiber.dispose() }
+})

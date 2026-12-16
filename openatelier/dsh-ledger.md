@@ -314,6 +314,18 @@
 | 0313-D1 | `packages/client/ui-theme/tests/settings-store.client.spec.ts` | 验证外观行镜像可选外观 |
 | 0313-D1 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好收窄和拒绝不给的外观 |
 | 0313-D1 | `packages/test-support/client-runtime/src/theme.ts` | 主题快照夹具补可选外观字段 |
+| 0313-D2 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | 按桌面三层打包层加一份整行主题 config 的用户层，验证改字号、重启后仍只给深色，部署方改可选外观仍生效 |
+| 0313-D2 | `apps/desktop/src/welcome-backend.ts` | 桌面窗口开机外观只按设置描述的 base 收窄 |
+| 0313-D2 | `apps/desktop/tests/welcome-host.spec.ts` | 验证窗口开机外观只认 base 的可选外观 |
+| 0313-D2 | `packages/client/ui-theme/README.i18n.yaml` | 说明可选外观只从用户层以下读 |
+| 0313-D2 | `packages/client/ui-theme/README.md` | 说明可选外观只从用户层以下读 |
+| 0313-D2 | `packages/client/ui-theme/README.zh.md` | 说明可选外观只从用户层以下读 |
+| 0313-D2 | `packages/client/ui-theme/src/client/index.ts` | 主题运行时从设置快照的 base 读可选外观 |
+| 0313-D2 | `packages/client/ui-theme/src/index.ts` | 开机注入从设置描述的 base 读可选外观 |
+| 0313-D2 | `packages/client/ui-theme/src/theme-settings.ts` | offeredPreferences：从用户层以下的合成值取可选外观 |
+| 0313-D2 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 验证外观行按 base 灰掉、用户层的值不算 |
+| 0313-D2 | `packages/client/ui-theme/tests/config.host.spec.ts` | 验证开机注入按 base 收窄、用户层的值不算 |
+| 0313-D2 | `packages/client/ui-theme/tests/theme.client.spec.ts` | 验证偏好按 base 收窄、拒绝不给的外观 |
 
 ## 定制
 
@@ -562,6 +574,8 @@
 | 0310-P9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 移除品牌插件在旧侧栏的标记和标题登记 |
 | 0313-D1 | `docs/config-catalog.md` | ui-theme 的 allowedPreferences 配置 |
 | 0313-D1 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 配置 |
+| 0313-D2 | `docs/config-catalog.md` | ui-theme 的 allowedPreferences 说明改成只从用户层以下读 |
+| 0313-D2 | `docs/config-catalog.zh.md` | ui-theme 的 allowedPreferences 说明改成只从用户层以下读 |
 
 ## 迁走
 

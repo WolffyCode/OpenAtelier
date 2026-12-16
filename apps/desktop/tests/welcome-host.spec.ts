@@ -42,14 +42,15 @@ describe('desktop welcome Web operations', () => {
     expect(await backend.read()).toMatchObject({ themePreference: 'system' })
   })
 
-  it('pins the window theme to the first preference a deployment offers', async () => {
+  it('pins the window theme to the first preference the layers beneath the user offer, whatever the user layer stores', async () => {
     const host = transport()
-    const theme = { ns: 'ui-theme', value: { preference: 'system', allowedPreferences: ['dark'] } }
+    const everyPreference = ['light', 'dark', 'system']
+    const theme = { ns: 'ui-theme', value: { preference: 'light', allowedPreferences: everyPreference }, base: { allowedPreferences: ['dark'] } }
     const namespaces: unknown[] = host.namespaces
     namespaces.push(theme)
     const backend = connectDesktopWelcome(url, cookie, host.send)
     expect(await backend.read()).toMatchObject({ themePreference: 'dark' })
-    theme.value = { preference: 'light', allowedPreferences: ['light', 'dark', 'system'] }
+    theme.base = { allowedPreferences: everyPreference }
     expect(await backend.read()).toMatchObject({ themePreference: 'light' })
   })
 
