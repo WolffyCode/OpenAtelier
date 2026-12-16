@@ -6680,7 +6680,16 @@ export interface PaseoInstallation {
    * A journal written under another identifier is never adopted or stopped.
    */
   installationId: string
+  /** Settings the private daemon gives Claude Code. Without them it uses the command's own account and models. */
+  claude?: ClaudeSettings
 }
+
+/**
+ * Paseo's settings for its Claude Code provider (`agents.providers.claude`), passed to the daemon as they are: the
+ * environment of the command (such as an Anthropic-compatible endpoint and its token), the models it offers and the
+ * tools it may not use. The daemon validates them; the provider is always enabled.
+ */
+export type ClaudeSettings = Readonly<Record<string, unknown>>
 ```
 <!-- END GENERATED config-catalog:@openatelier/paseo-runtime -->
 

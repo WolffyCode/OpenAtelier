@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
-import { isLocal, privateConfig } from './policy.ts'
+import { type ClaudeSettings, isLocal, privateConfig } from './policy.ts'
 
 const formatVersion = 1
 const mode = 0o600
@@ -32,6 +32,8 @@ export interface PaseoInstallation {
    * A journal written under another identifier is never adopted or stopped.
    */
   installationId: string
+  /** Settings the private daemon gives Claude Code. Without them it uses the command's own account and models. */
+  claude?: ClaudeSettings
 }
 
 /** A pending record belongs to one supervisor lifetime. */
@@ -111,6 +113,7 @@ export class ChannelFiles {
   private readonly record: string
   private readonly config: string
   private readonly identity: object
+  private readonly claude: ClaudeSettings | undefined
 
   constructor(installation: PaseoInstallation) {
     const { root, channel, installationId } = installation
@@ -125,6 +128,7 @@ export class ChannelFiles {
     this.identity = { formatVersion, installationId, channel, home: 'paseo' }
     this.record = join(contract, 'paseo-instance.json')
     this.config = join(this.home, 'config.json')
+    this.claude = installation.claude
   }
 
   /** @returns Verified journal, including a completed installation's last endpoint. */
@@ -171,12 +175,12 @@ export class ChannelFiles {
 
   /** @param listen Endpoint selected while no daemon owns the lock. */
   configure(listen: string): void {
-    write(this.config, privateConfig(listen))
+    write(this.config, privateConfig(listen, this.claude))
   }
 
   /** @param listen Listener reported by the owned lock. */
   verify(listen: string): void {
-    if (!isDeepStrictEqual(read(this.config), privateConfig(listen))) {
+    if (!isDeepStrictEqual(read(this.config), privateConfig(listen, this.claude))) {
       throw new IdentityConflict('Private daemon policy changed')
     }
   }

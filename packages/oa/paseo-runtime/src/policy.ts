@@ -11,10 +11,18 @@ const disabled = [
   'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'muse',
 ]
 
+/**
+ * Paseo's settings for its Claude Code provider (`agents.providers.claude`), passed to the daemon as they are: the
+ * environment of the command (such as an Anthropic-compatible endpoint and its token), the models it offers and the
+ * tools it may not use. The daemon validates them; the provider is always enabled.
+ */
+export type ClaudeSettings = Readonly<Record<string, unknown>>
+
 /** @param listen Private socket or loopback endpoint.
+ * @param claude Settings for the Claude Code provider.
  * @returns Complete persisted configuration before the daemon boots.
  */
-export function privateConfig(listen: string) {
+export function privateConfig(listen: string, claude: ClaudeSettings = {}) {
   const off = { enabled: false }
   const overrides = Object.fromEntries(disabled.map(id => [id, off]))
   return {
@@ -25,7 +33,7 @@ export function privateConfig(listen: string) {
     features: { webUi: off, dictation: off, voiceMode: off },
     pluginsEnabled: false,
     agents: {
-      providers: { ...overrides, claude: { enabled: true } },
+      providers: { ...overrides, claude: { ...claude, enabled: true } },
       resumeOnStartup: false,
       skills: { selection: { mode: 'custom', skills: [] } },
     },

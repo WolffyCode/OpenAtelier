@@ -21,7 +21,7 @@ The desktop Host shares one managed supervisor and leases the connected client t
 
 ## Use this package
 
-Supply the canonical desktop root, channel, stable installation ID and deployment root. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
+Supply the canonical desktop root, channel, stable installation ID and deployment root. Optional `claude` settings are written into the private daemon's Claude Code provider as given, such as the environment of an Anthropic-compatible endpoint and the models it offers. The provider stays enabled, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
 
 ## Understand the implementation
 

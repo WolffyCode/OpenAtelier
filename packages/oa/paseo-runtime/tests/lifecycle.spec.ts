@@ -203,3 +203,15 @@ test('a discovery start without a finish is reported once and cleared on disconn
   await vi.advanceTimersByTimeAsync(200_000)
   assert.equal(report.mock.calls.filter(([error]) => String(error).includes('again')).length, 0)
 })
+
+test('settings for Claude Code reach the private daemon as given, always enabled, and a reopen with them is the same policy', async (context) => {
+  const { config, configFile } = fixture(context)
+  const claude = { env: { ANTHROPIC_BASE_URL: 'https://relay.invalid' }, models: [{ id: 'm', label: 'M', isDefault: true }], enabled: false }
+  const runtime = new PaseoRuntime({ ...config, claude })
+  const lease = await runtime.acquire(signal)
+  const written = readJson(configFile) as Settings
+  assert.deepEqual(written.agents.providers.claude, { ...claude, enabled: true })
+  lease.release()
+  const reopened = new PaseoRuntime({ ...config, claude })
+  ;(await reopened.acquire(signal)).release()
+})
