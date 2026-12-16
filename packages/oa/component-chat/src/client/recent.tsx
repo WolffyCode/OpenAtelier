@@ -10,13 +10,10 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ComponentCreateInfo } from '@openatelier/canvas/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import type { ChatKind } from '../contract.ts'
 import type { CanvasSessions } from './sessions.ts'
 import { observe } from './targets.ts'
 import { sessionTime } from './session-time.ts'
@@ -173,7 +170,6 @@ function RowIcon({ row }: { readonly row: SessionRow }) {
 
 interface ListProps extends Copy {
   readonly recent: Recent
-  readonly creation?: ComponentCreateInfo<ChatKind>
   readonly close: () => void
   /** Folded groups to keep beyond this list's lifetime; without it the list folds for as long as it is shown. */
   readonly folds?: GroupFolds
@@ -182,10 +178,10 @@ interface ListProps extends Copy {
 /**
  * The session list: the filter field (focused on open), the state tabs and the rows grouped by workspace, each
  * group folding shut from its header. The typed text narrows by title and workspace.
- * @param props - the catalog, the creation the pick completes when shown in a new card, closing, folds and copy.
+ * @param props - the catalog, closing, folds and copy.
  * @returns the list.
  */
-export function RecentSessions({ t, recent, creation, close, folds: keptFolds }: ListProps) {
+export function RecentSessions({ t, recent, close, folds: keptFolds }: ListProps) {
   // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const stored = useSyncExternalStore(recent.rows.subscribe, recent.rows.getSnapshot)
   const defaultWorkspace = t('defaultWorkspace')
@@ -223,7 +219,7 @@ export function RecentSessions({ t, recent, creation, close, folds: keptFolds }:
     }
   }
   const pick = async (id: SessionId) => {
-    if (await recent.open(id, creation)) close()
+    if (await recent.open(id)) close()
   }
   const emptyNote = query ? t('noMatch', { query }) : t('emptyFilter')
 
@@ -266,6 +262,5 @@ export function RecentSessions({ t, recent, creation, close, folds: keptFolds }:
         </div>)}
       </div>)}
     </div>
-    {creation && <Button size="sm" onClick={close}>{t('back')}</Button>}
   </section>
 }

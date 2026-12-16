@@ -6,6 +6,8 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import { ICON_NAMES, type IconName } from '@openatelier/ui-brand/client/icons'
+import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type {
   Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
   SceneKind, Size, UnfinishedWork,
@@ -29,14 +31,16 @@ export interface ErasedComponentType {
   readonly kind: string
   readonly priority: 'extension' | 'builtin'
   readonly label: () => string
-  readonly icon: string
-  readonly color: 'chat' | 'tools' | 'list'
+  readonly glyph: IconName
+  readonly color: PaletteName
+  /** Where a grid lists the kind; the default when the type gives none. */
+  readonly order: number
+  /** Whether a grid offers the kind: it says how to start one, and does not opt out. */
+  readonly isInGrid: boolean
   readonly defaultSize: Size
   readonly minSize: Size | undefined
   readonly host: 'per-host' | 'client'
   readonly multiple: boolean
-  readonly create: { readonly order: number; readonly description: (() => string) | undefined } | undefined
-  readonly hasInitial: boolean
   /** Check a state against the kind's schema. */
   parse(state: unknown): ParsedState
   /** The identity of a checked state; undefined when the kind has none. */
@@ -47,8 +51,8 @@ export interface ErasedComponentType {
   opensScene(scene: SceneKind): boolean
   /** The state for a scene target; undefined when the kind does not accept it. */
   accept<S extends SceneKind>(scene: S, target: CanvasSceneMap[S], host: HostId | undefined): unknown
-  /** The initial state for a create context; undefined when the kind has no `create.initial`. */
-  initial(context: ComponentCreateContext): unknown
+  /** The state a grid tab turns into, or a promise of it; undefined (or resolving to it) leaves the grid. */
+  start(context: ComponentCreateContext): unknown
   /** The live title of a component; undefined when the kind has none or the state does not parse. */
   title(place: ComponentPlace, state: unknown): HostObservable<string> | undefined
   /** The availability of a component; undefined when the kind does not report one or the state does not parse. */
@@ -58,6 +62,14 @@ export interface ErasedComponentType {
 }
 
 const DEFAULT_PRIORITY = 'builtin'
+/** Where a kind sits in a grid when its type says nothing (卡片实现规格 3.1). */
+const DEFAULT_GRID_ORDER = 1000
+/** What a kind naming a drawing outside the icon table shows. */
+const UNKNOWN_GLYPH: IconName = 'status/warning'
+
+function glyphOf(name: string): IconName {
+  return ICON_NAMES.find(known => known === name) ?? UNKNOWN_GLYPH
+}
 
 function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedComponentType {
   const parse = (state: unknown): ReturnType<typeof type.state.safeParse> => type.state.safeParse(state)
@@ -69,20 +81,19 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     const checked = parsed.data as ComponentStateOf<K>
     return { ...place, state: checked }
   }
-  const { create } = type
   return {
     implementation: type.implementation,
     kind: type.kind,
     priority: type.priority ?? DEFAULT_PRIORITY,
     label: type.label,
-    icon: type.icon,
+    glyph: glyphOf(type.glyph),
     color: type.color,
+    order: type.order ?? DEFAULT_GRID_ORDER,
+    isInGrid: type.start !== undefined && type.inGrid !== false,
     defaultSize: type.defaultSize,
     minSize: type.minSize,
     host: type.host,
     multiple: type.multiple,
-    create: create === undefined ? undefined : { order: create.order, description: create.description },
-    hasInitial: create?.initial !== undefined,
     parse: (state) => {
       const parsed = parse(state)
       return parsed.success ? { ok: true, state: parsed.data } : { ok: false }
@@ -99,7 +110,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     // oxlint-disable-next-line typescript/no-confusing-void-expression
     accept: (scene, target, host) => type.accepts?.[scene]?.(target, host),
     // oxlint-disable-next-line typescript/no-confusing-void-expression -- the same `never` state as `accept`
-    initial: context => create?.initial?.(context),
+    start: context => type.start?.(context),
     title: (place, state) => {
       const ref = refOf(place, state)
       return ref === undefined ? undefined : type.title?.(ref)
@@ -164,14 +175,13 @@ export class TypeRegistry {
   }
 
   /**
-   * The types the new-component grid lists, by `create.order`.
-   * @returns the creatable types.
+   * The kinds a grid tab offers, by `order`, equal ones by name (卡片实现规格 3.2).
+   * @returns the types.
    */
-  creatable(): ErasedComponentType[] {
+  gridItems(): ErasedComponentType[] {
     return this.inForce()
-      .flatMap(type => type.create === undefined ? [] : [{ type, order: type.create.order }])
-      .toSorted((left, right) => left.order - right.order)
-      .map(entry => entry.type)
+      .filter(type => type.isInGrid)
+      .toSorted((left, right) => left.order - right.order || left.label().localeCompare(right.label(), 'zh'))
   }
 
   private bump(): void {

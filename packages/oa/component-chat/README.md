@@ -25,11 +25,11 @@ This package owns the browser service `ctx.chatComponent` for conversation targe
 
 A package that adds a conversation target kind merges it into `ConversationTargetMap` and registers it through `ctx.chatComponent.registerTargetType`. A content provider registers through `registerContentProvider` and renders `oa.chat.content` under its id.
 
-Open Recent sessions from the island or a new card. Both lists match Session titles and Workspace names locally. Message search adds other matches after the local results when enabled. Turn on Show archived to see archived Sessions and restore them with Unarchive. Choosing a Session already on the canvas reveals its original card, including a closed card.
+Open Recent sessions from the island. The list matches Session titles and Workspace names locally. Message search adds other matches after the local results when enabled. Turn on Show archived to see archived Sessions and restore them with Unarchive. Choosing a Session already on the canvas reveals its original card, including a closed card.
 
 ## Understand the implementation
 
-Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target; a provider that knows at once answers through `claimNow`, and then the content appears in the same render as its tab. While the Host makes a new Session, its card shows an input at once; what is typed there goes to the claiming provider's `adoptDraft` as soon as the Session exists, so the card's own input shows it. Set `contentResolveTimeoutMs` to change the three-second deadline.
+The chat icon of a grid tab makes a blank Session in the workspace of the conversation the user was in, else the default one, and the tab turns into its conversation. Each open conversation holds its local Session state across tab changes. Creating a Session excludes blanks already on the canvas, including closed cards. Content appears only after all registered providers respond and exactly one claims the target; a provider that knows at once answers through `claimNow`, and then the content appears in the same render as its tab. While the Host makes a new Session, its tab shows an input at once; what is typed there goes to the claiming provider's `adoptDraft` as soon as the Session exists, so the card's own input shows it. Set `contentResolveTimeoutMs` to change the three-second deadline.
 
 ## Model Experience
 

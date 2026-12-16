@@ -190,23 +190,6 @@ export class StageController {
   }
 
   /**
-   * @param cardId - the card receiving a new tab.
-   * @returns The shown kind if it provides a creation view.
-   */
-  creatableKind(cardId: CardId): string | undefined {
-    const card = this.drawnCard(cardId)
-    if (card === undefined) return undefined
-    const shown = card.tabs.find((tab) => {
-      const id = tab.kind === 'component' ? tab.record.id : tab.placeholder.id
-      return id === card.selected
-    })
-    if (shown === undefined) return undefined
-    const kind = shown.kind === 'component' ? shown.record.kind : shown.placeholder.type.kind
-    if (this.registry.effective(kind)?.create === undefined) return undefined
-    return kind
-  }
-
-  /**
    * Open the zoom chip's menu.
    * @param point - where, in viewport pixels.
    */
@@ -224,7 +207,7 @@ export class StageController {
   }
 
   /**
-   * A new empty card where the user right-clicked.
+   * A new card with a grid tab where the user right-clicked (卡片实现规格 9.4).
    * @param at - the world point.
    */
   newCardAt(at: Point): void {
@@ -267,12 +250,28 @@ export class StageController {
   }
 
   /**
-   * Add a component of a kind to a card, from the grid or the header's "+".
+   * Add a grid tab after a card's last tab and show it: the header's 新增页签 and the card menu's (卡片实现规格 10.1).
    * @param cardId - the card.
+   */
+  addTab(cardId: CardId): void {
+    this.model.addGridTab(cardId).catch(reportFailure)
+  }
+
+  /**
+   * Turn a grid tab into a component of the kind whose icon was picked (卡片实现规格 10.3).
+   * @param gridId - the grid tab.
    * @param kind - the kind.
    */
-  addTab(cardId: CardId, kind: string): void {
-    this.model.addCreated(cardId, kind).catch(reportFailure)
+  pickInGrid(gridId: ComponentId, kind: string): void {
+    this.model.convertGrid(gridId, kind).catch(reportFailure)
+  }
+
+  /**
+   * Make again a tab whose content could not be made (「没建成，请重试」).
+   * @param placeholderId - the tab.
+   */
+  retryStart(placeholderId: ComponentId): void {
+    this.model.retryStart(placeholderId)
   }
 
   /**

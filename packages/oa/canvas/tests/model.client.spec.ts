@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { ConversationTarget, SceneRequest } from '../src/contract.ts'
-import { allowEveryPlacement, EMPTY_CARD_SIZE, type PlacementCandidate } from '../src/client/canvas-model.ts'
+import type { ComponentCreateContext, ConversationTarget, OpenResult, SceneRequest } from '../src/contract.ts'
+import { allowEveryPlacement, type PlacementCandidate } from '../src/client/canvas-model.ts'
+import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
 import { MEMORY_NOW, memoryStoredRecords } from './support/memory-canvas.client.ts'
 import { CanvasRecords } from '../src/client/records.ts'
@@ -12,8 +13,6 @@ import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-h
 import { DECLINED_SESSION, TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-
-const NOTE_IMPLEMENTATION = testNoteType().implementation
 
 function sessionTarget(session: string): ConversationTarget {
   return { type: 'session', session: brandString<OaSessionId>(session) }
@@ -51,10 +50,32 @@ function sameNoteCard(id: string, note: string, fields: Partial<CardRecord> = {}
   return { card, component, target: { cardId: card.id, componentId: component.id } }
 }
 
+const NOTE_IMPLEMENTATION = testNoteType().implementation
+
 function noteHarness(options: Parameters<typeof canvasHarness>[0] = {}) {
   const harness = canvasHarness(options)
   harness.model.registerType(testNoteType())
   return harness
+}
+
+/** A test note whose `init` waits until the test answers it, as a Session being made does. */
+function waitingNote() {
+  const made = Promise.withResolvers<{ note: string } | undefined>()
+  const component = { kind: TEST_NOTE_KIND, mode: 'init', init: () => made.promise } as const
+  return { component, answer: made.resolve }
+}
+
+/** An opened result's place; throws for any other result. */
+function placeOf(result: OpenResult): { readonly cardId: CardId; readonly componentId: ComponentId } {
+  if (result.status !== 'opened' && result.status !== 'revealed') throw new Error(`not opened: ${result.status}`)
+  return { cardId: result.cardId, componentId: result.componentId }
+}
+
+/** The one tab being made on the canvas. */
+function placeholderTab(harness: ReturnType<typeof canvasHarness>) {
+  const tab = harness.model.drawn.getSnapshot().flatMap(card => card.tabs).find(item => item.kind === 'placeholder')
+  if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
+  return tab
 }
 
 function cardOf(harness: ReturnType<typeof canvasHarness>, cardId: string): CardRecord | undefined {
@@ -330,23 +351,21 @@ describe('open a scene', () => {
 })
 
 describe('new cards and components', () => {
-  it.each([{ x: 400, y: 300 }, { x: 313, y: 12 }])('writes an empty card where the user clicked: %j', async (at) => {
+  it.each([{ x: 400, y: 300 }, { x: 313, y: 12 }])('opens a new card with one grid tab where the user clicked: %j', async (at) => {
     const harness = noteHarness()
-    const result = await harness.model.createCard({ at, userInitiated: true })
-    expect(result.status).toBe('empty-card')
-    expect(cardOf(harness, result.status === 'empty-card' ? result.cardId : '')).toMatchObject({
-      ...at, ...EMPTY_CARD_SIZE, status: 'open',
-    })
+    const result = placeOf(await harness.model.createCard({ at, userInitiated: true }))
+    expect(cardOf(harness, result.cardId)).toMatchObject({ ...at, ...GRID_CARD_SIZE, status: 'open', selected: result.componentId })
+    expect(harness.model.component(result.componentId)).toMatchObject({ kind: GRID_KIND, state: null })
     expect(harness.sent).toHaveLength(1)
+    // Its first icon takes the keyboard (卡片实现规格 10.1).
+    expect(harness.model.focusRequestOf(result.componentId).getSnapshot().seq).toBe(1)
   })
 
   it('places a new card beside the card it is created near', async () => {
     const harness = noteHarness()
-    const first = await harness.model.createCard({ userInitiated: false })
-    if (first.status !== 'empty-card') throw new Error('no card')
-    const next = await harness.model.createCard({ near: first.cardId, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false })
-    if (next.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + EMPTY_CARD_SIZE.w + 12, y: 60 })
+    const first = placeOf(await harness.model.createCard({ userInitiated: false }))
+    const next = placeOf(await harness.model.createCard({ near: first.cardId, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false }))
+    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + GRID_CARD_SIZE.w + 12, y: 60 })
   })
 
   it('holds a pending card while init runs, lets other cards through, then commits', async () => {
@@ -370,14 +389,28 @@ describe('new cards and components', () => {
     expect(model.drawn.getSnapshot().every(card => card.tabs.every(tab => tab.kind === 'component'))).toBe(true)
   })
 
-  it('withdraws the placeholder and its new card when init gives up or fails', async () => {
+  it('withdraws the placeholder and its new card when init gives up', async () => {
     const harness = noteHarness()
     const { model } = harness
     expect(await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: async () => undefined }, userInitiated: true }))
       .toEqual({ status: 'cancelled' })
+    await settle()
+    expect(harness.records.getSnapshot().cards.size).toBe(0)
+    expect(model.drawn.getSnapshot()).toEqual([])
+    expect(model.focused.getSnapshot()).toBeUndefined()
+  })
+
+  it('keeps the tab and its new card when init fails, until the user closes it (没建成，请重试)', async () => {
+    const harness = noteHarness()
+    const { model } = harness
     const failure = new Error('no session')
     await expect(model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: async () => { throw failure } }, userInitiated: true }))
       .rejects.toBe(failure)
+    const tab = placeholderTab(harness)
+    expect(tab.failed).toBe(true)
+    expect(model.focused.getSnapshot()?.componentId).toBe(tab.placeholder.id)
+    expect([...harness.records.getSnapshot().cards.values()].map(card => card.status)).toEqual(['pending'])
+    await model.close(tab.placeholder.id)
     await settle()
     expect(harness.records.getSnapshot().cards.size).toBe(0)
     expect(model.drawn.getSnapshot()).toEqual([])
@@ -471,88 +504,145 @@ describe('new cards and components', () => {
     expect(harness.records.getSnapshot().components.size).toBe(1)
   })
 
-  it('waits for the create view, which can resolve or cancel without leaving anything', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const { model } = harness
-    const empty = await model.createCard({ userInitiated: false })
-    if (empty.status !== 'empty-card') throw new Error('no card')
-    const adding = model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: true })
-    await settle()
-    const placeholder = model.drawn.getSnapshot()[0]?.tabs[0]
-    if (placeholder?.kind !== 'placeholder') throw new Error('no placeholder')
-    expect(model.createContextOf(placeholder.placeholder)).toMatchObject({ canvasId: CANVAS_ID, cardId: empty.cardId, host: LOCAL_HOST })
-    placeholder.placeholder.settle(undefined)
-    expect(await adding).toEqual({ status: 'cancelled' })
-    expect(cardOf(harness, empty.cardId)?.status).toBe('open')
-    const again = model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: true })
-    await settle()
-    const next = model.drawn.getSnapshot()[0]?.tabs[0]
-    if (next?.kind !== 'placeholder') throw new Error('no placeholder')
-    expect(model.placeholder(next.placeholder.id)).toBe(next.placeholder)
-    next.placeholder.settle({ note: 'chosen' })
-    const result = await again
-    expect(result).toMatchObject({ status: 'opened', cardId: empty.cardId })
-    expect(cardOf(harness, empty.cardId)).toMatchObject({ w: 300, h: 200 })
-    expect(model.placeholder(next.placeholder.id)).toBeUndefined()
-  })
-
-  it.each(['success', 'failure', 'other tab'])('settles the source grid after a picker reveal: %s', async (scenario) => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const { model } = harness
-    const existing = await model.open(openRequest('picked'), { userInitiated: true })
-    if (existing.status !== 'opened') throw new Error('no target')
-    const empty = await model.createCard({ userInitiated: true })
-    if (empty.status !== 'empty-card') throw new Error('no source')
-    if (scenario === 'failure') await model.close(existing.cardId)
-    if (scenario === 'other tab') {
-      await model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'other' } }, { userInitiated: true })
-    }
-    const adding = model.addCreated(empty.cardId, TEST_NOTE_KIND)
-    await settle()
-    const tab = model.drawn.getSnapshot().flatMap(card => card.tabs).find(item => item.kind === 'placeholder')
-    if (tab?.kind !== 'placeholder') throw new Error('no create view')
-    if (scenario === 'failure') harness.failures.push(new Error('reveal refused'))
-    tab.placeholder.settle({ note: 'picked' })
-    if (scenario === 'failure') await expect(adding).rejects.toThrow('reveal refused')
-    else await expect(adding).resolves.toMatchObject({ status: 'revealed', cardId: existing.cardId })
-    expect(cardOf(harness, empty.cardId)?.status).toBe(scenario === 'success' ? 'closed' : 'open')
-  })
-
-  it('reveals content already on the canvas when the create view picks it, and drops the card made for it', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const { model } = harness
-    const existing = await model.open(openRequest('picked'), { userInitiated: false })
-    const creating = model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: true })
-    await settle()
-    const placeholderTab = model.drawn.getSnapshot().flatMap(card => card.tabs).find(tab => tab.kind === 'placeholder')
-    if (placeholderTab?.kind !== 'placeholder') throw new Error('no placeholder')
-    placeholderTab.placeholder.settle({ note: 'picked' })
-    expect(await creating).toEqual({ ...existing, status: 'revealed' })
-    await settle()
-    expect(harness.records.getSnapshot().cards.size).toBe(1)
-  })
-
-  it('withdraws a create view whose answer does not fit the kind', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const creating = harness.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: false })
-    await settle()
-    const tab = harness.model.drawn.getSnapshot()[0]?.tabs[0]
-    if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
-    tab.placeholder.settle({ note: 3 })
-    expect(await creating).toEqual({ status: 'rejected', reason: 'invalid-target' })
-    await settle()
-    expect(harness.records.getSnapshot().cards.size).toBe(0)
-  })
-
-  it('uses create.initial without a create view, and refuses a kind with neither', async () => {
+  it('adds a grid tab after the last tab, shows it and gives it the keyboard', async () => {
     const harness = noteHarness()
-    const result = await harness.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: false })
-    expect(result.status).toBe('opened')
-    expect(harness.model.components.getSnapshot()[0]?.state).toEqual({ note: 'initial' })
-    const bare = canvasHarness()
-    bare.model.registerType(testNoteType({ create: { order: 1 } }))
-    expect(await bare.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: false }))
-      .toEqual({ status: 'rejected', reason: 'unsupported' })
+    const { model } = harness
+    const opened = placeOf(await model.open(openRequest('a'), { userInitiated: false }))
+    const grid = placeOf(await model.addGridTab(opened.cardId))
+    expect(grid.cardId).toBe(opened.cardId)
+    expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind === 'component' ? tab.record.kind : 'placeholder'))
+      .toEqual([TEST_NOTE_KIND, GRID_KIND])
+    expect(cardOf(harness, opened.cardId)?.selected).toBe(grid.componentId)
+    expect(model.focused.getSnapshot()).toEqual(grid)
+    expect(model.focusRequestOf(grid.componentId).getSnapshot().seq).toBe(1)
+    expect(await model.addGridTab(brandString<CardId>('missing'))).toEqual({ status: 'rejected', reason: 'invalid-target' })
+  })
+
+  it('turns a grid tab into the picked kind where it is, in one write, keeping the card as it is', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const opened = placeOf(await model.open(openRequest('a'), { userInitiated: false }))
+    const grid = placeOf(await model.addGridTab(opened.cardId))
+    await model.addComponent(opened.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'last' } }, { userInitiated: false })
+    await model.selectTab(opened.cardId, grid.componentId)
+    const before = cardOf(harness, opened.cardId)
+    const writes = harness.sent.length
+    const turned = placeOf(await model.convertGrid(grid.componentId, TEST_NOTE_KIND))
+    // The test note's start gives { note: 'initial' } (support/test-note.client.ts).
+    expect(model.component(turned.componentId)).toMatchObject({ kind: TEST_NOTE_KIND, state: { note: 'initial' } })
+    expect(model.component(grid.componentId)).toBeUndefined()
+    expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind === 'component' ? tab.record.id : 'placeholder'))
+      .toEqual([opened.componentId, turned.componentId, expect.any(String)])
+    expect(harness.sent.slice(writes).map(write => write.map(sentLabel))).toEqual([['component:', 'close-tab:', 'card-patch:']])
+    expect(cardOf(harness, opened.cardId))
+      .toMatchObject({ x: before?.x, y: before?.y, w: before?.w, h: before?.h, selected: turned.componentId })
+    expect(model.focused.getSnapshot()).toEqual(turned)
+  })
+
+  it('shows the tab being made in the grid tab\'s place, with the grid tab hidden, and gives the grid back when start gives nothing', async () => {
+    const harness = canvasHarness()
+    const made = Promise.withResolvers<{ note: string } | undefined>()
+    let context: ComponentCreateContext | undefined
+    harness.model.registerType(testNoteType({ start: (given) => { context = given; return made.promise } }))
+    const { model } = harness
+    const grid = placeOf(await model.createCard({ userInitiated: true }))
+    const turning = model.convertGrid(grid.componentId, TEST_NOTE_KIND)
+    await settle()
+    const [tab] = model.drawn.getSnapshot()[0]?.tabs ?? []
+    if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
+    expect(model.drawn.getSnapshot()[0]?.tabs).toHaveLength(1)
+    expect(model.drawn.getSnapshot()[0]?.selected).toBe(tab.placeholder.id)
+    expect(context).toMatchObject({ canvasId: CANVAS_ID, cardId: grid.cardId, host: LOCAL_HOST, near: grid.componentId })
+    expect(context?.signal).toBe(tab.placeholder.controller.signal)
+    // A second pick before the first is made finds the grid tab taken.
+    expect(await model.convertGrid(grid.componentId, TEST_NOTE_KIND)).toEqual({ status: 'rejected', reason: 'invalid-target' })
+    made.resolve(undefined)
+    expect(await turning).toEqual({ status: 'cancelled' })
+    expect(model.drawn.getSnapshot()[0]?.tabs).toEqual([{ kind: 'component', record: model.component(grid.componentId) }])
+    expect(model.drawn.getSnapshot()[0]?.selected).toBe(grid.componentId)
+  })
+
+  it('keeps a tab whose start failed, says so, and makes it on a retry', async () => {
+    const harness = canvasHarness()
+    const attempts = [Promise.withResolvers<{ note: string }>(), Promise.withResolvers<{ note: string }>()]
+    let attempt = 0
+    harness.model.registerType(testNoteType({ start: () => attempts[attempt++]?.promise ?? Promise.reject(new Error('no more')) }))
+    const { model } = harness
+    const grid = placeOf(await model.createCard({ userInitiated: true }))
+    const turning = model.convertGrid(grid.componentId, TEST_NOTE_KIND)
+    await settle()
+    attempts[0]?.reject(new Error('Host down'))
+    await expect(turning).rejects.toThrow('Host down')
+    const [failed] = model.drawn.getSnapshot()[0]?.tabs ?? []
+    if (failed?.kind !== 'placeholder') throw new Error('no placeholder')
+    expect(failed.failed).toBe(true)
+    expect(model.hasFailedStart(failed.placeholder.id)).toBe(true)
+    expect(model.focused.getSnapshot()?.componentId).toBe(failed.placeholder.id)
+    model.retryStart(failed.placeholder.id)
+    expect(model.hasFailedStart(failed.placeholder.id)).toBe(false)
+    expect(model.drawn.getSnapshot()[0]?.tabs[0]).toMatchObject({ kind: 'placeholder', failed: false })
+    attempts[1]?.resolve({ note: 'made' })
+    await settle()
+    const [made] = model.drawn.getSnapshot()[0]?.tabs ?? []
+    expect(made).toMatchObject({ kind: 'component', record: { kind: TEST_NOTE_KIND, state: { note: 'made' } } })
+    expect(model.component(grid.componentId)).toBeUndefined()
+    // A retry of a tab that did not fail, or is gone, does nothing.
+    model.retryStart(failed.placeholder.id)
+    expect(attempt).toBe(2)
+  })
+
+  it('closes the grid tab with the tab being made in its place', async () => {
+    const harness = canvasHarness()
+    const made = Promise.withResolvers<{ note: string }>()
+    harness.model.registerType(testNoteType({ start: () => made.promise }))
+    const { model } = harness
+    const opened = placeOf(await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false }))
+    const grid = placeOf(await model.addGridTab(opened.cardId))
+    const turning = model.convertGrid(grid.componentId, TEST_NOTE_KIND)
+    await settle()
+    const tab = model.drawn.getSnapshot()[0]?.tabs[1]
+    if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
+    expect(await model.close(tab.placeholder.id)).toBe(true)
+    await settle()
+    expect(model.component(grid.componentId)).toBeUndefined()
+    expect(model.drawn.getSnapshot()[0]?.tabs).toHaveLength(1)
+    made.resolve({ note: 'late' })
+    expect(await turning).toEqual({ status: 'cancelled' })
+    expect(model.drawn.getSnapshot()[0]?.tabs).toHaveLength(1)
+  })
+
+  it('offers only the kinds a grid lists, by order then name, and turns only a grid tab into them', async () => {
+    const harness = noteHarness()
+    const { model, registry } = harness
+    registry.register(testNoteType({ kind: 'openatelier.test-early' as never, implementation: 'early', label: () => 'B', order: 5 }))
+    registry.register(testNoteType({ kind: 'openatelier.test-same' as never, implementation: 'same', label: () => 'A', order: 20 }))
+    registry.register(testNoteType({ kind: 'openatelier.test-hidden' as never, implementation: 'hidden', inGrid: false }))
+    const { start: _start, ...withoutStart } = testNoteType({ kind: 'openatelier.test-bare' as never, implementation: 'bare' })
+    registry.register(withoutStart)
+    expect(registry.gridItems().map(type => type.kind)).toEqual(['openatelier.test-early', 'openatelier.test-same', TEST_NOTE_KIND])
+    const opened = placeOf(await model.open(openRequest('a'), { userInitiated: false }))
+    expect(await model.convertGrid(opened.componentId, TEST_NOTE_KIND)).toEqual({ status: 'rejected', reason: 'unsupported' })
+    const grid = placeOf(await model.addGridTab(opened.cardId))
+    expect(await model.convertGrid(grid.componentId, 'openatelier.test-hidden')).toEqual({ status: 'rejected', reason: 'unsupported' })
+    expect(await model.convertGrid(grid.componentId, GRID_KIND)).toEqual({ status: 'rejected', reason: 'unsupported' })
+  })
+
+  it('reveals content already on the canvas when the start picks it, and gives the grid tab back', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType({ start: () => ({ note: 'picked' }) }))
+    const { model } = harness
+    const existing = placeOf(await model.open(openRequest('picked'), { userInitiated: false }))
+    const grid = placeOf(await model.createCard({ userInitiated: true }))
+    expect(await model.convertGrid(grid.componentId, TEST_NOTE_KIND)).toEqual({ ...existing, status: 'revealed' })
+    expect(model.component(grid.componentId)).toMatchObject({ kind: GRID_KIND })
+  })
+
+  it('gives the grid tab back when the start\'s answer does not fit the kind', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType({ start: () => ({ note: 3 }) as never }))
+    const grid = placeOf(await harness.model.createCard({ userInitiated: false }))
+    expect(await harness.model.convertGrid(grid.componentId, TEST_NOTE_KIND)).toEqual({ status: 'rejected', reason: 'invalid-target' })
+    expect(harness.model.drawn.getSnapshot()[0]?.tabs).toMatchObject([{ kind: 'component', record: { kind: GRID_KIND } }])
   })
 
   it('refuses unknown kinds, bad states and closed or missing cards', async () => {
@@ -568,8 +658,6 @@ describe('new cards and components', () => {
     expect(await model.addComponent(missing, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, { userInitiated: false }))
       .toEqual({ status: 'rejected', reason: 'invalid-target' })
     expect(await model.addComponent(missing, { kind: TEST_NOTE_KIND, mode: 'init', init: async () => ({ note: 'a' }) }, { userInitiated: false }))
-      .toEqual({ status: 'rejected', reason: 'invalid-target' })
-    expect(await model.addComponent(missing, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false }))
       .toEqual({ status: 'rejected', reason: 'invalid-target' })
     expect(await model.open(openRequest('s'), { userInitiated: false, card: missing })).toMatchObject({ status: 'opened' })
   })
@@ -619,17 +707,20 @@ describe('reveal and close', () => {
     await model.close(cardId)
     await model.createCard({ at: { x: 12, y: 12 }, userInitiated: false })
     await model.reveal(cardId, { userInitiated: false, focus: false })
-    expect(cardOf(harness, cardId)?.x).toBe(12 + EMPTY_CARD_SIZE.w + 12)
+    expect(cardOf(harness, cardId)?.x).toBe(12 + GRID_CARD_SIZE.w + 12)
   })
 
-  it('reveals an empty card and refuses what is not there', async () => {
+  it('reveals a grid card through its grid tab, and refuses an old card with no tab and what is not there', async () => {
     const harness = noteHarness()
-    const empty = await harness.model.createCard({ userInitiated: false })
-    if (empty.status !== 'empty-card') throw new Error('no card')
-    expect(await harness.model.reveal(empty.cardId, { userInitiated: true, focus: true })).toEqual(empty)
-    await harness.model.close(empty.cardId)
-    expect(await harness.model.reveal(empty.cardId, { userInitiated: false, focus: false })).toEqual(empty)
-    expect(cardOf(harness, empty.cardId)?.status).toBe('open')
+    const grid = placeOf(await harness.model.createCard({ userInitiated: false }))
+    expect(await harness.model.reveal(grid.cardId, { userInitiated: true, focus: true })).toEqual({ ...grid, status: 'revealed' })
+    await harness.model.close(grid.cardId)
+    expect(await harness.model.reveal(grid.cardId, { userInitiated: false, focus: false })).toEqual({ ...grid, status: 'revealed' })
+    expect(cardOf(harness, grid.cardId)?.status).toBe('open')
+    // Cards are made with a grid tab; an old card without a tab is not repaired (负责人 12-17).
+    const bare: CardRecord = { id: brandString<CardId>('bare'), canvasId: CANVAS_ID, x: 900, y: 0, w: 300, h: 200, z: 9, status: 'open' }
+    harness.external({ type: 'card', value: bare })
+    expect(await harness.model.reveal(bare.id, { userInitiated: true, focus: true })).toEqual({ status: 'rejected', reason: 'invalid-target' })
     expect(await harness.model.reveal(brandString<CardId>('missing'), { userInitiated: true, focus: true }))
       .toEqual({ status: 'rejected', reason: 'invalid-target' })
   })
@@ -727,11 +818,11 @@ describe('focus, tabs and edits', () => {
   })
 
   it('selects committed and placeholder tabs, ignoring tabs of other cards', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
+    const harness = noteHarness()
     const { model } = harness
     const opened = await model.open(openRequest('a'), { userInitiated: false })
     if (opened.status !== 'opened') throw new Error('not opened')
-    void model.addComponent(opened.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
+    void model.addComponent(opened.cardId, waitingNote().component, { userInitiated: false })
     await settle()
     const card = model.drawn.getSnapshot()[0]
     const placeholderTab = card?.tabs[1]
@@ -801,46 +892,47 @@ describe('edge cases of the open queue', () => {
     harness.model.registerType(testNoteType({ state: z.custom<{ note: string }>(() => true) }))
     await expect(harness.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x', when: new Date(0) } as never }, userInitiated: false }))
       .rejects.toThrow()
-    expect((await harness.model.createCard({ userInitiated: false })).status).toBe('empty-card')
+    expect((await harness.model.createCard({ userInitiated: false })).status).toBe('opened')
   })
 
   it('cancels a placeholder whose card disappeared under it, and reveals nothing for an orphan', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const empty = await harness.model.createCard({ userInitiated: false })
-    if (empty.status !== 'empty-card') throw new Error('no card')
-    const adding = harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
+    const harness = noteHarness()
+    const empty = placeOf(await harness.model.createCard({ userInitiated: false }))
+    const note = waitingNote()
+    const adding = harness.model.addComponent(empty.cardId, note.component, { userInitiated: false })
     await settle()
-    const tab = harness.model.drawn.getSnapshot()[0]?.tabs[0]
+    const tab = harness.model.drawn.getSnapshot()[0]?.tabs[1]
     if (tab?.kind !== 'placeholder') throw new Error('no placeholder')
     harness.external({ type: 'delete', table: 'cards', id: empty.cardId })
-    tab.placeholder.settle({ note: 'x' })
+    note.answer({ note: 'x' })
     expect(await adding).toEqual({ status: 'cancelled' })
     const orphan = newComponentRecord({ id: brandString<ComponentId>('orphan'), cardId: empty.cardId, order: 0, kind: TEST_NOTE_KIND, state: { note: 'o' } })
     harness.external({ type: 'component', value: orphan })
     expect(await harness.model.reveal(orphan.id, { userInitiated: true, focus: true })).toEqual({ status: 'rejected', reason: 'invalid-target' })
   })
 
-  it('withdraws the placeholders of a closed card and picks the remaining placeholder when the shown one goes', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const empty = await harness.model.createCard({ userInitiated: false })
-    if (empty.status !== 'empty-card') throw new Error('no card')
-    const first = harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
-    const second = harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
+  it('withdraws the placeholders of a closed card and shows the card\'s stored tab when the shown placeholder goes', async () => {
+    const harness = noteHarness()
+    const empty = placeOf(await harness.model.createCard({ userInitiated: false }))
+    const notes = [waitingNote(), waitingNote()]
+    const first = harness.model.addComponent(empty.cardId, notes[0]!.component, { userInitiated: false })
+    const second = harness.model.addComponent(empty.cardId, notes[1]!.component, { userInitiated: false })
     await settle()
-    const [one, two] = harness.model.drawn.getSnapshot()[0]?.tabs ?? []
+    const [, one, two] = harness.model.drawn.getSnapshot()[0]?.tabs ?? []
     if (one?.kind !== 'placeholder' || two?.kind !== 'placeholder') throw new Error('no placeholders')
     expect(harness.model.drawn.getSnapshot()[0]?.selected).toBe(two.placeholder.id)
     await harness.model.selectTab(empty.cardId, one.placeholder.id)
     await harness.model.close(two.placeholder.id)
     expect(harness.model.drawn.getSnapshot()[0]?.selected).toBe(one.placeholder.id)
     await harness.model.selectTab(empty.cardId, one.placeholder.id)
-    void harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
+    void harness.model.addComponent(empty.cardId, waitingNote().component, { userInitiated: false })
     await settle()
-    const third = harness.model.drawn.getSnapshot()[0]?.tabs[1]
+    const third = harness.model.drawn.getSnapshot()[0]?.tabs[2]
     if (third?.kind !== 'placeholder') throw new Error('no placeholder')
     await harness.model.close(third.placeholder.id)
-    expect(harness.model.drawn.getSnapshot()[0]?.selected).toBe(one.placeholder.id)
+    expect(harness.model.drawn.getSnapshot()[0]?.selected).toBe(empty.componentId)
     expect(await harness.model.close(empty.cardId)).toBe(true)
+    for (const note of notes) note.answer(undefined)
     expect(await first).toEqual({ status: 'cancelled' })
     expect(await second).toEqual({ status: 'cancelled' })
     expect(harness.model.drawn.getSnapshot()).toEqual([])
@@ -867,18 +959,6 @@ describe('edge cases of the open queue', () => {
     expect(single.model.components.getSnapshot()[0]?.hostId).toBeUndefined()
   })
 
-  it('adds create.initial into an existing card and refuses an initial state that does not fit', async () => {
-    const harness = noteHarness()
-    const empty = await harness.model.createCard({ userInitiated: false })
-    if (empty.status !== 'empty-card') throw new Error('no card')
-    expect(await harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false }))
-      .toMatchObject({ status: 'opened', cardId: empty.cardId })
-    const bad = canvasHarness()
-    bad.model.registerType(testNoteType({ create: { order: 1, initial: () => ({ note: 5 }) as never } }))
-    expect(await bad.model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: false }))
-      .toEqual({ status: 'rejected', reason: 'invalid-target' })
-  })
-
   it('hides cards another window is still creating, and reports closed components', async () => {
     const pending = { id: brandString<CardId>('pending'), canvasId: CANVAS_ID, x: 0, y: 0, w: 10, h: 10, z: 0, status: 'pending' as const }
     const closed = { id: brandString<CardId>('closed'), canvasId: CANVAS_ID, x: 0, y: 0, w: 10, h: 10, z: 1, status: 'closed' as const }
@@ -893,26 +973,28 @@ describe('edge cases of the open queue', () => {
 
 describe('drawn cards and failures', () => {
   it('redraws as placeholders come and go, and writes another committed tab as selected', async () => {
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
+    const harness = noteHarness()
     const { model } = harness
     const first = await model.open(openRequest('a'), { userInitiated: false })
     const second = await model.open(openRequest('b'), { userInitiated: false })
     if (first.status !== 'opened' || second.status !== 'opened') throw new Error('not opened')
     const draws: unknown[] = []
     const unsubscribe = model.drawn.subscribe(() => { draws.push(model.drawn.getSnapshot()) })
-    const adding = model.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
-    const other = model.addComponent(second.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
+    const closed = waitingNote()
+    const adding = model.addComponent(first.cardId, closed.component, { userInitiated: false })
+    const note = waitingNote()
+    const other = model.addComponent(second.cardId, note.component, { userInitiated: false })
     await settle()
     const count = draws.length
     model.focus(undefined, false)
     expect(draws).toHaveLength(count)
     await model.selectTab(first.cardId, first.componentId)
     await model.close(first.cardId)
+    // A running init is waited for, so its caller hears back once it finished and can release what it made.
+    closed.answer({ note: 'late' })
     expect(await adding).toEqual({ status: 'cancelled' })
     expect(model.drawn.getSnapshot().flatMap(card => card.tabs).some(tab => tab.kind === 'placeholder')).toBe(true)
-    const placeholder = model.drawn.getSnapshot()[0]?.tabs[1]
-    if (placeholder?.kind !== 'placeholder') throw new Error('no placeholder')
-    placeholder.placeholder.settle({ note: 'c' })
+    note.answer({ note: 'c' })
     const added = await other
     if (added.status !== 'opened') throw new Error('not opened')
     await model.selectTab(second.cardId, second.componentId)
@@ -998,22 +1080,27 @@ describe('another window and failed writes', () => {
     expect(records.getSnapshot().components.has(first.componentId)).toBe(true)
   })
 
-  it('cleans up after an init that throws before returning', async () => {
-    const { model, records } = noteHarness()
+  it('treats an init that throws before returning as one that rejects, and cleans up once its tab is closed', async () => {
+    const harness = noteHarness()
+    const { model, records } = harness
     let signal: AbortSignal | undefined
     const failure = new Error('no session')
     const creating = model.createCard({
       first: { kind: TEST_NOTE_KIND, mode: 'init', init: (given) => { signal = given; throw failure } }, userInitiated: true,
     })
     await expect(creating).rejects.toBe(failure)
+    expect(signal?.aborted).toBe(false)
+    await model.close(placeholderTab(harness).placeholder.id)
+    await settle()
     expect(signal?.aborted).toBe(true)
     expect(model.drawn.getSnapshot()).toEqual([])
     expect(records.getSnapshot().cards.size).toBe(0)
     expect(model.focused.getSnapshot()).toBeUndefined()
   })
 
-  it('cleans up after an init that rejects, once its holds are released', async () => {
-    const { model, records } = noteHarness()
+  it('cleans up after an init that rejects, once its holds are released and its tab is closed', async () => {
+    const harness = noteHarness()
+    const { model, records } = harness
     const holds = sessionHolds()
     let signal: AbortSignal | undefined
     const failure = new Error('no session')
@@ -1022,6 +1109,8 @@ describe('another window and failed writes', () => {
       userInitiated: true,
     }).catch((error: unknown) => { holds.release(); throw error })
     await expect(creating).rejects.toBe(failure)
+    await model.close(placeholderTab(harness).placeholder.id)
+    await settle()
     expect(signal?.aborted).toBe(true)
     expect(model.drawn.getSnapshot()).toEqual([])
     expect(records.getSnapshot().cards.size).toBe(0)
@@ -1043,15 +1132,17 @@ describe('another window and failed writes', () => {
     expect(records.getSnapshot().cards.size).toBe(0)
   })
 
-  it('cancels a create view that is waiting when its card is closed', async () => {
-    const { model, records } = noteHarness({ createViews: [NOTE_IMPLEMENTATION] })
-    const creating = model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'create' }, userInitiated: true })
+  it('cancels a tab being made when its card is closed', async () => {
+    const { model, records } = noteHarness()
+    const note = waitingNote()
+    const creating = model.createCard({ first: note.component, userInitiated: true })
     await settle()
     const [drawn] = model.drawn.getSnapshot()
     const [tab] = drawn?.tabs ?? []
     if (drawn === undefined || tab?.kind !== 'placeholder') throw new Error('no placeholder')
     expect(await model.close(drawn.record.id)).toBe(true)
     expect(tab.placeholder.controller.signal.aborted).toBe(true)
+    note.answer({ note: 'late' })
     expect(await creating).toEqual({ status: 'cancelled' })
     expect(model.drawn.getSnapshot()).toEqual([])
     expect(records.getSnapshot().cards.size).toBe(0)
@@ -1147,20 +1238,18 @@ function cardFixture(fields: Partial<CardRecord>): CardRecord {
 describe('step 7, the placement decision', () => {
   it('is asked once for every way a component or card is placed, before anything changes', async () => {
     const asked: PlacementCandidate[] = []
-    const harness = noteHarness({ createViews: [NOTE_IMPLEMENTATION], decidePlacement: (candidate) => {
+    const harness = noteHarness({ decidePlacement: (candidate) => {
       asked.push(candidate)
       return allowEveryPlacement()
     } })
     const { model } = harness
-    const empty = await model.createCard({ userInitiated: true })
-    const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
-    if (empty.status !== 'empty-card' || first.status !== 'opened') throw new Error('not opened')
+    const empty = placeOf(await model.createCard({ userInitiated: true }))
+    const first = placeOf(await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true }))
     await model.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false })
-    const creating = model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'create' }, { userInitiated: false })
+    const note = waitingNote()
+    const creating = model.addComponent(empty.cardId, note.component, { userInitiated: false })
     await settle()
-    const placeholder = model.drawn.getSnapshot().flatMap(card => card.tabs).find(tab => tab.kind === 'placeholder')
-    if (placeholder?.kind !== 'placeholder') throw new Error('no placeholder')
-    placeholder.placeholder.settle(undefined)
+    note.answer(undefined)
     await creating
     await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: async () => ({ note: 'c' }) }, userInitiated: false })
     await model.open(openRequest('a'), { userInitiated: false })

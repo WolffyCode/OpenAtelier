@@ -14,13 +14,13 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 const note: CanvasComponentType<'openatelier.test-note'> = {
-  implementation: '@openatelier/test-note#note', kind: 'openatelier.test-note', label: () => 'Note', icon: 'note',
-  color: 'tools', defaultSize: { w: 300, h: 200 }, host: 'client', multiple: true,
-  state: z.object({ text: z.string() }), create: { order: 90, initial: () => ({ text: '' }) },
+  implementation: '@openatelier/test-note#note', kind: 'openatelier.test-note', label: () => 'Note', glyph: 'g-note',
+  color: 'paper', order: 90, defaultSize: { w: 300, h: 200 }, host: 'client', multiple: true,
+  state: z.object({ text: z.string() }), start: () => ({ text: '' }),
 }
 const sketch: CanvasComponentType<'openatelier.test-sketch'> = {
-  implementation: '@openatelier/test-note#sketch', kind: 'openatelier.test-sketch', label: () => 'Sketch', icon: 'sketch',
-  color: 'tools', defaultSize: { w: 300, h: 200 }, host: 'client', multiple: false,
+  implementation: '@openatelier/test-note#sketch', kind: 'openatelier.test-sketch', label: () => 'Sketch', glyph: 'g-board',
+  color: 'apricot', inGrid: false, defaultSize: { w: 300, h: 200 }, host: 'client', multiple: false,
   state: z.object({ strokes: z.number() }),
 }
 

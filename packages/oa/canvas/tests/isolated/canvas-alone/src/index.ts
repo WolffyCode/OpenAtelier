@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
-  CanvasComponentInfo, CanvasComponentType, CanvasService, CardOpenResult, ComponentKind, ComponentStateOf,
+  CanvasComponentInfo, CanvasComponentType, CanvasService, ComponentKind, ComponentStateOf,
   CreateCardOptions, NewComponent, OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo,
 } from '@openatelier/canvas/client/contract'
 import type { CardId, ComponentId } from '@openatelier/canvas/types'
@@ -33,7 +33,6 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedTyp
 type ErasedNewComponent = { readonly kind: string } & (
   | { readonly mode: 'state'; readonly state: unknown }
   | { readonly mode: 'init'; readonly init: (signal: AbortSignal) => Promise<unknown> }
-  | { readonly mode: 'create' }
 )
 
 function eraseNew(component: NewComponent): ErasedNewComponent {
@@ -48,16 +47,16 @@ export class SampleCanvas implements Pick<CanvasService, 'registerType' | 'creat
     return () => { this.types.delete(type.kind) }
   }
 
-  async createCard(options: CreateCardOptions): Promise<CardOpenResult> {
+  async createCard(options: CreateCardOptions): Promise<OpenResult> {
     const first = options.first === undefined ? undefined : eraseNew(options.first)
-    if (first === undefined) return { status: 'empty-card', cardId: 'c1' as CardId }
+    // Without a first tab the card opens with a grid tab.
+    if (first === undefined) return { status: 'opened', cardId: 'c1' as CardId, componentId: 'grid' as ComponentId }
     switch (first.mode) {
       case 'state': return this.commit(first.kind, first.state)
       case 'init': {
         const state = await first.init(new AbortController().signal)
         return state === undefined ? { status: 'cancelled' } : this.commit(first.kind, state)
       }
-      case 'create': return { status: 'cancelled' }
     }
   }
 
@@ -66,7 +65,7 @@ export class SampleCanvas implements Pick<CanvasService, 'registerType' | 'creat
     return erased.mode === 'state' ? this.commit(erased.kind, erased.state) : { status: 'cancelled' }
   }
 
-  async reveal(_target: CardId | ComponentId, _options: RevealOptions): Promise<CardOpenResult> {
+  async reveal(_target: CardId | ComponentId, _options: RevealOptions): Promise<OpenResult> {
     return { status: 'rejected', reason: 'invalid-target' }
   }
 

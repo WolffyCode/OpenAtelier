@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasService, CardOpenResult, OpenResult } from '../src/contract.ts'
+import type { CanvasService, OpenResult } from '../src/contract.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CanvasId, CanvasRecord, CardId } from '../src/types.ts'
 import { mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
@@ -26,27 +26,18 @@ function NoteBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
   </div>
 }
 
-function NoteCreate({ useComponentCreate }: PropsRuntime<'canvas.component.create'>) {
-  const create = useComponentCreate<typeof TEST_NOTE_KIND>()
-  return <div>
-    <button type='button' onClick={() => { create.resolve({ note: 'picked' }) }}>pick</button>
-    <button type='button' onClick={() => { create.cancel() }}>cancel</button>
-  </div>
-}
-
 async function mountWithNotes(options: Parameters<typeof mountCanvasUi>[0] = {}) {
   const mounted = await mountCanvasUi(options)
   const { runtime, canvas } = mounted
   act(() => {
     canvas.registerType(testNoteType())
     runtime.slots.register({ name: 'canvas.component.body', key: NOTE }, NoteBody)
-    runtime.slots.register({ name: 'canvas.component.create', key: NOTE }, NoteCreate)
   })
   return mounted
 }
 
-async function opened(result: Promise<OpenResult | CardOpenResult>) {
-  let value: OpenResult | CardOpenResult | undefined
+async function opened(result: Promise<OpenResult>) {
+  let value: OpenResult | undefined
   await act(async () => { value = await result })
   if (value?.status !== 'opened' && value?.status !== 'revealed') throw new Error(`not opened: ${JSON.stringify(value)}`)
   return value
@@ -78,7 +69,7 @@ describe('canvas plugin', () => {
     expect(stage.container.textContent).toContain('100%')
   })
 
-  it('opens a new empty card from the empty-canvas menu, offers the grid, and walks the create view to a body', async () => {
+  it('opens a grid card from the empty-canvas menu, its first icon taking the keyboard, and turns it into the picked kind', async () => {
     const { stage, menus, runtime, store } = await mountWithNotes()
     const root = stage.container.querySelector('[data-oa-canvas]')
     if (!(root instanceof HTMLElement)) throw new Error('no stage')
@@ -87,16 +78,18 @@ describe('canvas plugin', () => {
     expect(menu?.target).toMatchObject({ kind: 'canvas', value: { at: { x: 300, y: 200 } } })
     if (menu === undefined) return
     const items = await menus.actions(menu.target)
-    expect(items.map(item => item.id)).toEqual(['new-card', 'fit-all', 'actual-size'])
+    // The empty canvas offers 新增卡片 alone (卡片实现规格 9.4).
+    expect(items.map(item => item.id)).toEqual(['new-card'])
     await act(async () => { await items[0]?.run?.() })
     await act(async () => { await runtime.flush() })
-    const grid = stage.view.getByRole('button', { name: /Note/u })
-    fireEvent.click(grid)
+    const tile = stage.view.getByRole('button', { name: /^Note$/u })
+    expect(document.activeElement).toBe(tile)
+    expect(stage.container.querySelector('[data-oa-grid] [data-keyboard]')).toBeNull()
+    fireEvent.click(tile)
     await act(async () => { await runtime.flush() })
-    fireEvent.click(stage.view.getByRole('button', { name: 'pick' }))
-    await act(async () => { await runtime.flush() })
-    expect(stage.view.getByTestId('note-body').textContent).toContain('note:picked')
-    expect(store.snapshot.cards[0]).toMatchObject({ x: 300, y: 200 })
+    expect(stage.view.getByTestId('note-body').textContent).toContain('note:initial')
+    expect(store.snapshot.cards[0]).toMatchObject({ x: 300, y: 200, w: 480, h: 360 })
+    expect(store.snapshot.components.map(component => component.kind)).toEqual([TEST_NOTE_KIND])
   })
 
   it('gives the header click the keyboard and a click in the body only the focus', async () => {
@@ -230,8 +223,13 @@ describe('tabs', () => {
     expect(bodySignals.at(-1)?.aborted).toBe(false)
     fireEvent.click(stage.view.getAllByRole('button', { name: 'Add another tab' })[0] ?? card)
     await act(async () => { await runtime.flush() })
-    fireEvent.click(stage.view.getByRole('button', { name: 'cancel' }))
+    const grown = card.querySelectorAll('[role="tab"]')
+    expect([...grown].map(tab => tab.textContent)).toEqual(['Note', 'Note', 'New tab'])
+    expect(grown[2]?.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(stage.view.getByRole('button', { name: /^Note$/u }))
+    fireEvent.click(stage.view.getAllByRole('button', { name: 'Close tab' })[2] ?? card)
     await act(async () => { await runtime.flush() })
+    expect(card.querySelectorAll('[role="tab"]')).toHaveLength(2)
     fireEvent.click(stage.view.getAllByRole('button', { name: 'Close tab' })[0] ?? card)
     await act(async () => { await runtime.flush() })
     expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)

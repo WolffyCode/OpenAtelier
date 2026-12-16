@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Plugin } from '@deepseek-ai/cordis'
 import { CameraController } from '../src/client/camera-controller.ts'
 import { CanvasModel } from '../src/client/canvas-model.ts'
+import { gridType } from '../src/client/grid-kind.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
 import { CanvasRecords } from '../src/client/records.ts'
@@ -129,6 +130,8 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   }
   await deliver()
   let next = 0
+  const registry = new TypeRegistry()
+  registry.register(gridType(() => 'New tab'))
   const camera = new CameraController({
     camera: new ValueSource<Camera>(HOME_CAMERA),
     area: new ValueSource<AreaSize>({ width: 1000, height: 800 }),
@@ -139,10 +142,9 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   const model = new CanvasModel({
     records,
     canvas: new ValueSource(canvasId),
-    registry: new TypeRegistry(),
+    registry,
     localHost: LOCAL_HOST,
     camera,
-    hasCreateView: () => false,
     hasStartingView: () => false,
     notifyUnsupported: () => {},
     newId: () => `${name}-${String(++next)}`,
@@ -314,7 +316,7 @@ describe('two windows on one real Host', () => {
     expect(a.model.cards.getSnapshot()).toEqual([])
     // Nothing left takes the spot: a card made there now lands where the failed one stood.
     const again = await a.model.createCard({ at: spot, userInitiated: false })
-    if (again.status !== 'empty-card') throw new Error('no empty card')
+    if (again.status !== 'opened') throw new Error('no grid card')
     expect((await storedOf(store)).cards).toMatchObject([{ id: again.cardId, x: pending?.x, y: pending?.y, status: 'open' }])
     const restarted = await startHost(root)
     expect((await storedOf(restarted)).cards).toMatchObject([{ id: again.cardId }])

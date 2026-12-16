@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId, CardId, ComponentId } from './types.ts'
 
 export type { CanvasId, CardId, ComponentId } from './types.ts'
@@ -59,7 +60,7 @@ export interface ComponentRef<K extends string = string> {
   readonly state: ComponentStateOf<K>
 }
 
-/** Where a new component is being created. */
+/** Where a new component is being made: a grid tab turning into one, or a tab whose `init` runs. */
 export interface ComponentCreateContext {
   readonly canvasId: CanvasId
   readonly cardId: CardId
@@ -84,9 +85,16 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly kind: K
   /** Defaults to `'builtin'`. A second registration of one kind at the same priority throws. */
   readonly priority?: 'extension' | 'builtin'
+  /** The kind's name: under its grid icon, a new tab's name, menu headings, the 「打不开」 line (卡片实现规格 3.1). */
   readonly label: () => string
-  readonly icon: string
-  readonly color: 'chat' | 'tools' | 'list'
+  /**
+   * The kind's drawing, by its name in the icon table of `@openatelier/ui-brand/client/icons` (24 in a grid, 16 on a
+   * tab), drawn in its color; a name outside the table draws as `status/warning`. A plain string, as `color`'s check
+   * is, because a plugin built apart from this program may name any drawing.
+   */
+  readonly glyph: string
+  /** The kind's color, by palette name; a name outside the palette draws in graphite. */
+  readonly color: PaletteName
   readonly defaultSize: Size
   readonly minSize?: Size
   readonly host: 'per-host' | 'client'
@@ -94,11 +102,15 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly state: z.ZodType<CanvasComponentStateMap[K]>
   readonly identity?: (state: CanvasComponentStateMap[K]) => string
   readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
-  readonly create?: {
-    readonly order: number
-    readonly description?: () => string
-    readonly initial?: (context: ComponentCreateContext) => CanvasComponentStateMap[K]
-  }
+  /** Where the kind sits in a grid, smallest first (default 1000; equal ones by name). */
+  readonly order?: number
+  /** Whether a grid offers the kind (default true): a kind only other tabs open, as an image preview, says false. */
+  readonly inGrid?: boolean
+  /**
+   * How a grid tab turns into a new one of this kind (its icon picked): the state, or a promise of it; undefined leaves
+   * the grid. A kind without it is not offered in a grid. While it is pending the tab shows the kind's starting view.
+   */
+  readonly start?: (context: ComponentCreateContext) => CanvasComponentStateMap[K] | Promise<CanvasComponentStateMap[K] | undefined>
   readonly accepts?: {
     readonly [S in SceneKind]?: (target: CanvasSceneMap[S], host: HostId | undefined) => CanvasComponentStateMap[K] | undefined
   }
@@ -173,22 +185,15 @@ export type OpenResult =
   | { readonly status: 'cancelled' }
   | { readonly status: 'rejected'; readonly reason: 'no-acceptor' | 'unsupported' | 'invalid-target' }
 
-/** The outcome of `createCard` and `reveal`: `empty-card` when the card holds no component. */
-export type CardOpenResult = OpenResult | { readonly status: 'empty-card'; readonly cardId: CardId }
-
-/**
- * A component to add. `mode` picks one of three: a given state; a placeholder first, then `init`; or the creation
- * view (or `create.initial`).
- */
+/** A component to add. `mode` picks one of two: a given state, or a placeholder first, then `init`. */
 export type NewComponent = {
   [K in ComponentKind]: { readonly kind: K; readonly host?: HostId } & (
     | { readonly mode: 'state'; readonly state: CanvasComponentStateMap[K] }
     | { readonly mode: 'init'; readonly init: (signal: AbortSignal) => Promise<CanvasComponentStateMap[K] | undefined> }
-    | { readonly mode: 'create' }
   )
 }[ComponentKind]
 
-/** Options of {@link CanvasService.createCard}. */
+/** Options of {@link CanvasService.createCard}; without `first` the card opens with a grid tab (卡片实现规格 10.1). */
 export interface CreateCardOptions {
   readonly at?: WorldPoint
   readonly near?: CardId
@@ -235,9 +240,9 @@ export interface CanvasService {
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void
   open(request: SceneRequest, options: OpenOptions): Promise<OpenResult>
   canOpen(request: SceneRequest): HostObservable<boolean>
-  createCard(options: CreateCardOptions): Promise<CardOpenResult>
+  createCard(options: CreateCardOptions): Promise<OpenResult>
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult>
-  reveal(target: CardId | ComponentId, options: RevealOptions): Promise<CardOpenResult>
+  reveal(target: CardId | ComponentId, options: RevealOptions): Promise<OpenResult>
   /** 1a: closing a card marks it closed and keeps its record; closing a tab deletes the component. */
   close(target: CardId | ComponentId): Promise<boolean>
   readonly cards: HostObservable<readonly CardSummary[]>
@@ -286,16 +291,6 @@ export interface CanvasComponentInfo<K extends string = string> {
 /** The `useComponentInfo` hook a component body receives. */
 export type UseCanvasComponentInfo = <K extends string = string>() => CanvasComponentInfo<K>
 
-/** What a creation view receives. */
-export interface ComponentCreateInfo<K extends string = string> {
-  readonly context: ComponentCreateContext
-  /** Hand over the initial state; the canvas then compares identities and reveals an existing one instead. */
-  resolve(state: ComponentStateOf<K>): void
-  cancel(): void
-}
-/** The `useComponentCreate` hook a creation view receives. */
-export type UseComponentCreate = <K extends string = string>() => ComponentCreateInfo<K>
-
 /**
  * What a starting view gets while its kind's `init` runs: the tab's create context (its `signal` is the one `init`
  * receives, so the two can find each other) and the tab's keyboard requests (K12: ⌥⌘N shows the new Session's input
@@ -319,10 +314,6 @@ export interface CanvasCardMenuTarget { readonly canvasId: CanvasId; readonly ca
 export const CANVAS_SERVICE = 'canvas'
 /** Keyed slot of component bodies; keys are implementations. */
 export const COMPONENT_BODY_SLOT = 'canvas.component.body'
-/** Keyed slot of component icons; keys are implementations. */
-export const COMPONENT_ICON_SLOT = 'canvas.component.icon'
-/** Keyed slot of creation views; keys are implementations. */
-export const COMPONENT_CREATE_SLOT = 'canvas.component.create'
 /** Keyed slot of starting views, shown while a kind's `init` runs; keys are implementations. */
 export const COMPONENT_STARTING_SLOT = 'canvas.component.starting'
 /** Context menu target of the canvas background. */
@@ -350,16 +341,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       inject: { hooks: { componentInfo: SlotHookFactory<'canvas.component.body', UseCanvasComponentInfo> } }
     }
     /**
-     * The creation view of one component kind. Register under the kind's `implementation`; the component receives
-     * `useComponentCreate` and resolves or cancels it. Without a registration the canvas uses `create.initial`.
-     */
-    'canvas.component.create': {
-      kind: 'keyed'
-      scope: 'root'
-      hookContext: HostObservable<ComponentCreateInfo>
-      inject: { hooks: { componentCreate: SlotHookFactory<'canvas.component.create', UseComponentCreate> } }
-    }
-    /**
      * What one component kind shows in its tab while its `init` runs. Register under the kind's `implementation`; the
      * component receives `useComponentStarting`. Without a registration the tab says it is being made.
      */
@@ -368,15 +349,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       scope: 'root'
       hookContext: HostObservable<ComponentStartingInfo>
       inject: { hooks: { componentStarting: SlotHookFactory<'canvas.component.starting', UseComponentStarting> } }
-    }
-    /**
-     * The icon of one component kind. Register under the kind's `implementation`; the component receives the pixel
-     * `size` to draw. Without a registration the canvas draws the kind's `icon` name.
-     */
-    'canvas.component.icon': {
-      kind: 'keyed'
-      scope: 'root'
-      owner: { readonly size: number }
     }
   }
 }

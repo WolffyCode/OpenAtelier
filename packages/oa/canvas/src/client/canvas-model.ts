@@ -18,7 +18,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
-  CanvasComponentType, CanvasService, CardOpenResult, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
+  CanvasComponentType, CanvasService, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions,
   SceneKind, SceneRequest, UnfinishedTab,
 } from '../contract.ts'
@@ -29,10 +29,9 @@ import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
+import { GRID_KIND } from './grid-kind.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 
-/** Size of a card created without a component; it shows the new-component grid. */
-export const EMPTY_CARD_SIZE: Extent = { w: 420, h: 300 }
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
@@ -42,7 +41,6 @@ const ALL_IN_ONE_LINK_GROUP = 'all'
 // Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
 const DEFAULT_CARD_TOP_PX = 60
 
-/** What the model needs from its plugin. */
 /**
  * Step 7 of opening (plan §3.4): where an open would land, worked out before anything changes. Every placement of the
  * canvas goes through one decision — a new card, a tab added to a card, a card revealed or reopened.
@@ -72,8 +70,6 @@ export interface CanvasModelOptions {
   readonly localHost: HostId
   /** The window's camera: where new cards go in sight, and what brings a card into view. */
   readonly camera: CameraController
-  /** Whether an implementation registered a create view in `canvas.component.create`. */
-  readonly hasCreateView: (implementation: string) => boolean
   /** Whether an implementation registered a starting view in `canvas.component.starting`. */
   readonly hasStartingView: (implementation: string) => boolean
   /** Say on the canvas that this kind of content cannot be shown yet. */
@@ -95,28 +91,29 @@ interface HeldOnCanvas {
   readonly maximized?: CardId | undefined
 }
 
-/** A tab still waiting for its state: a create view or a running `init`. Memory only. */
+/** A tab still waiting for its state while its `init` runs, or after it failed. Memory only. */
 export interface Placeholder {
   readonly id: ComponentId
   readonly cardId: CardId
   readonly type: ErasedComponentType
   readonly hostId: HostId | undefined
-  readonly mode: 'init' | 'create'
-  /** An `init` placeholder whose kind shows its starting view meanwhile (K12), rather than saying it is being made. */
+  /** Makes the tab's state; run again by a retry after it failed. */
+  readonly init: (context: ComponentCreateContext) => Promise<unknown>
+  /** A placeholder whose kind shows its starting view meanwhile (K12), rather than saying it is being made. */
   readonly hasStartingView: boolean
+  /** The grid tab this one turns, shown in its place meanwhile and closed in the write that commits this one. */
+  readonly replaces: ComponentId | undefined
   /** The card was written for this placeholder and goes with it when it is withdrawn empty. */
   readonly isNewCard: boolean
   readonly near: ComponentId | undefined
   readonly userInitiated: boolean
   readonly controller: AbortController
-  /** Hands the create view's choice over; undefined is a cancel. */
-  readonly settle: (state: unknown) => void
 }
 
 /** One tab of a drawn card. */
 export type DrawnTab =
   | { readonly kind: 'component'; readonly record: ComponentRecord }
-  | { readonly kind: 'placeholder'; readonly placeholder: Placeholder }
+  | { readonly kind: 'placeholder'; readonly placeholder: Placeholder; readonly failed: boolean }
 
 /** A card the canvas draws: its record, its tabs in strip order, and the tab showing. */
 export interface DrawnCard {
@@ -186,6 +183,8 @@ interface CommitExtras {
   readonly openedFrom?: ComponentId
   /** Changes written after the tab in the same write (the link naming a new card). */
   readonly after?: readonly CanvasChange[]
+  /** The grid tab this one turns: the new tab takes its place in the strip and it closes in the same write. */
+  readonly replacesTab?: ComponentId | undefined
 }
 
 const NOTHING_WRITTEN: Promise<void> = Promise.resolve()
@@ -219,6 +218,8 @@ export class CanvasModel implements CanvasService {
   private readonly placeholders = new Map<string, Placeholder>()
   /** A placeholder tab the user is looking at, per card; committed tabs are selected in the card record. */
   private readonly placeholderSelection = new Map<CardId, ComponentId>()
+  /** The tabs being made whose `init` failed; they wait for a retry. */
+  private readonly failedStarts = new Set<ComponentId>()
   private readonly focusRequests = new Map<ComponentId, ValueSource<FocusRequest>>()
   /** The focus and maximized card of each canvas this window is not showing now. */
   private readonly heldOnCanvas = new Map<CanvasId, HeldOnCanvas>()
@@ -312,11 +313,11 @@ export class CanvasModel implements CanvasService {
     return derived([this.options.registry.revision], () => this.acceptorOf(request).ok)
   }
 
-  createCard(options: CreateCardOptions): Promise<CardOpenResult> {
+  createCard(options: CreateCardOptions): Promise<OpenResult> {
     const first = eraseFirst(options.first)
     const placement: Placement = { at: options.at, nearCard: options.near }
     if (first === undefined) {
-      return this.settle(this.enqueue(() => this.emptyCardStep(placement, options.userInitiated)))
+      return this.settle(this.enqueue(() => this.placeAnew(this.gridType(), null, undefined, { placement }, options.userInitiated)))
     }
     return this.addNew({ placement }, first, options.userInitiated)
   }
@@ -326,17 +327,55 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * Add a component of a kind through its create view (or its `create.initial`): the grid of an empty card and the
-   * header's "+" do this for the user.
-   * @param cardId - the card.
-   * @param kind - the kind, as the canvas knows it.
-   * @returns the open result.
+   * Add a grid tab after a card's last tab and show it (新增页签, 卡片实现规格 10.1): its first icon takes the keyboard.
+   * @param cardId - an open card.
+   * @returns the write's result.
    */
-  addCreated(cardId: CardId, kind: string): Promise<OpenResult> {
-    return this.addNew({ cardId }, { kind, mode: 'create' }, true)
+  addGridTab(cardId: CardId): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => {
+      const card = this.openCard(cardId)
+      if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+      return this.placeAnew(this.gridType(), null, undefined, { card }, true)
+    }))
   }
 
-  reveal(target: CardId | ComponentId, options: RevealOptions): Promise<CardOpenResult> {
+  /**
+   * Turn a grid tab into a new component of a kind where it is (卡片实现规格 10.3): the kind's `start` gives the state;
+   * while it is pending the tab shows the kind's starting view, and the write that commits it closes the grid tab.
+   * @param gridId - the grid tab.
+   * @param kind - the kind picked.
+   * @returns the result.
+   */
+  convertGrid(gridId: ComponentId, kind: string): Promise<OpenResult> {
+    const grid = this.component(gridId)
+    const type = this.options.registry.effective(kind)
+    if (grid?.kind !== GRID_KIND || type?.isInGrid !== true) return Promise.resolve({ status: 'rejected', reason: 'unsupported' })
+    const start: ErasedNewComponent = { kind, mode: 'init', init: context => Promise.resolve(type.start(context)) }
+    return this.addNew({ cardId: grid.cardId }, start, true, gridId)
+  }
+
+  /**
+   * Run again a tab's `init` that failed: the tab is still there, with what its starting view holds (K12).
+   * @param placeholderId - the failed tab.
+   */
+  retryStart(placeholderId: ComponentId): void {
+    const placeholder = this.placeholders.get(placeholderId)
+    if (placeholder === undefined || !this.failedStarts.has(placeholderId)) return
+    this.failedStarts.delete(placeholderId)
+    this.bumpLocal()
+    void this.settle(this.runInit(placeholder))
+  }
+
+  /**
+   * Whether a tab's `init` failed and waits for a retry (「没建成，请重试」).
+   * @param placeholderId - a tab being made.
+   * @returns true while it waits.
+   */
+  hasFailedStart(placeholderId: ComponentId): boolean {
+    return this.failedStarts.has(placeholderId)
+  }
+
+  reveal(target: CardId | ComponentId, options: RevealOptions): Promise<OpenResult> {
     return this.settle(this.enqueue(() => this.revealStep(target, options)))
   }
 
@@ -345,7 +384,7 @@ export class CanvasModel implements CanvasService {
    * @param componentId - one of the candidates.
    * @returns the reveal's result; rejected when it is not a candidate of the waiting open.
    */
-  pickOpenChoice(componentId: ComponentId): Promise<CardOpenResult> {
+  pickOpenChoice(componentId: ComponentId): Promise<OpenResult> {
     const isCandidate = this.openChoice.getSnapshot()?.candidates.some(candidate => candidate.componentId === componentId) ?? false
     if (!isCandidate) return Promise.resolve({ status: 'rejected', reason: 'invalid-target' })
     this.openChoice.set(undefined)
@@ -753,12 +792,11 @@ export class CanvasModel implements CanvasService {
     return { result: { status: 'choosing', candidates }, written: NOTHING_WRITTEN }
   }
 
-  private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean): Promise<OpenResult> {
+  private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean, replaces?: ComponentId): Promise<OpenResult> {
     if (erased.mode === 'state') {
       return this.settle(this.enqueue(() => this.stateStep(erased.kind, erased.state, erased.host, target, userInitiated)))
     }
-    const outcome = Promise.withResolvers<StateOutcome>()
-    const held = this.enqueue(() => this.holdStep(erased, target, userInitiated, outcome))
+    const held = this.enqueue(() => this.holdStep(erased, target, userInitiated, replaces))
     return this.settle(held.then(async ({ result, written }) => {
       if (result.status !== 'held') return { result: result.result, written }
       const placeholder = result.placeholder
@@ -769,16 +807,18 @@ export class CanvasModel implements CanvasService {
         if (placeholder.isNewCard) this.releaseNewCard(placeholder.cardId).catch(reportWriteFailure)
         throw error
       })
-      if (erased.mode === 'init') {
-        // An init that throws before returning its promise fails like one that rejects.
-        new Promise<unknown>((resolve) => { resolve(erased.init(placeholder.controller.signal)) }).then(
-          (state) => { outcome.resolve({ ok: true, state }) },
-          (error: unknown) => { outcome.resolve({ ok: false, error }) },
-        )
-      }
-      const settled = await outcome.promise
-      return this.enqueue(() => this.commitStep(placeholder, settled))
+      return this.runInit(placeholder)
     }))
+  }
+
+  /** Step ② of a held placeholder: run its `init`, then commit what it gave. */
+  private async runInit(placeholder: Placeholder): Promise<StepOutcome<OpenResult>> {
+    // An init that throws before returning its promise fails like one that rejects.
+    const outcome = await new Promise<unknown>((resolve) => { resolve(placeholder.init(this.createContextOf(placeholder))) }).then(
+      (state): StateOutcome => ({ ok: true, state }),
+      (error: unknown): StateOutcome => ({ ok: false, error }),
+    )
+    return this.enqueue(() => this.commitStep(placeholder, outcome))
   }
 
   private stateStep(
@@ -794,24 +834,24 @@ export class CanvasModel implements CanvasService {
     return this.placeState(type, parsed.state, this.hostFor(type, host), cardTarget, userInitiated)
   }
 
-  /** Step ① of an `init` or create-view component: decide, and hold the place with a placeholder. */
+  /** Step ① of an `init` component: decide, and hold the place with a placeholder (in a grid tab's place when it turns one). */
   private holdStep(
-    component: ErasedNewComponent & { readonly mode: 'init' | 'create' },
+    component: ErasedNewComponent & { readonly mode: 'init' },
     target: Destination,
     userInitiated: boolean,
-    outcome: PromiseWithResolvers<StateOutcome>,
+    replaces: ComponentId | undefined,
   ): StepOutcome<{ readonly status: 'held'; readonly placeholder: Placeholder } | { readonly status: 'done'; readonly result: OpenResult }> {
     const done = (result: OpenResult): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> =>
       ({ result: { status: 'done', result }, written: NOTHING_WRITTEN })
     const type = this.options.registry.effective(component.kind)
     if (type === undefined) return done({ status: 'rejected', reason: 'unsupported' })
     const hostId = this.hostFor(type, component.host)
-    if (component.mode === 'create' && !this.options.hasCreateView(type.implementation)) {
-      if (!type.hasInitial) return done({ status: 'rejected', reason: 'unsupported' })
-      return this.initialStep(type, hostId, target, userInitiated)
-    }
     const cardTarget = this.resolveCardTarget(target)
     if (cardTarget === undefined) return done({ status: 'rejected', reason: 'invalid-target' })
+    // A grid tab turns once: a second pick of an icon before the first is held finds it taken.
+    const isGridLost = replaces !== undefined
+      && ('placement' in cardTarget || this.component(replaces)?.cardId !== cardTarget.card.id || this.isReplaced(replaces))
+    if (isGridLost) return done({ status: 'rejected', reason: 'invalid-target' })
     const changes: CanvasChange[] = []
     const isNewCard = 'placement' in cardTarget
     this.decidePlacement(isNewCard ? { kind: 'new-card', userInitiated } : { kind: 'into-card', cardId: cardTarget.card.id, userInitiated })
@@ -823,18 +863,13 @@ export class CanvasModel implements CanvasService {
       cardId: card.id,
       type,
       hostId,
-      mode: component.mode,
-      hasStartingView: component.mode === 'init' && this.options.hasStartingView(type.implementation),
+      init: component.init,
+      hasStartingView: this.options.hasStartingView(type.implementation),
+      replaces,
       isNewCard,
       near: focusedHere?.componentId,
       userInitiated,
       controller: new AbortController(),
-      settle: (state) => { outcome.resolve({ ok: true, state }) },
-    }
-    // A withdrawn create view will never answer; a running init is waited for, so its caller hears back only after it
-    // finished and can release what it made.
-    if (component.mode === 'create') {
-      placeholder.controller.signal.addEventListener('abort', () => { outcome.resolve({ ok: true, state: undefined }) }, { once: true })
     }
     this.placeholders.set(placeholder.id, placeholder)
     this.placeholderSelection.set(card.id, placeholder.id)
@@ -849,33 +884,17 @@ export class CanvasModel implements CanvasService {
     return { result: { status: 'held', placeholder }, written }
   }
 
-  /** A create-view component whose kind has no create view: its `create.initial` is the state. */
-  private initialStep(
-    type: ErasedComponentType, hostId: HostId | undefined,
-    target: Destination, userInitiated: boolean,
-  ): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> {
-    const cardTarget = this.resolveCardTarget(target)
-    const done = (outcome: StepOutcome<OpenResult>): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> =>
-      ({ result: { status: 'done', result: outcome.result }, written: outcome.written })
-    if (cardTarget === undefined) return done({ result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN })
-    const cardId = 'card' in cardTarget ? cardTarget.card.id : this.newComponentCardId()
-    const signal = new AbortController().signal
-    const near = this.focused.getSnapshot()?.componentId
-    const state = type.initial({ canvasId: this.currentCanvasId(), cardId, host: hostId, near, signal })
-    const parsed = type.parse(state)
-    if (!parsed.ok) return done({ result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN })
-    const placed = 'card' in cardTarget ? cardTarget : { placement: cardTarget.placement, newCardId: cardId }
-    return done(this.placeState(type, parsed.state, hostId, placed, userInitiated))
-  }
-
-  /** Step ② of a held placeholder: commit its state, reveal the same content already there, or withdraw. */
+  /** Step ③ of a held placeholder: commit its state, reveal the same content already there, or withdraw. */
   private commitStep(placeholder: Placeholder, outcome: StateOutcome): StepOutcome<OpenResult> {
     // A late result, success or failure, of a placeholder the user already closed changes nothing.
     const isGone = this.placeholders.get(placeholder.id) !== placeholder
     if (isGone) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
     if (!outcome.ok) {
-      const written = this.withdraw(placeholder)
-      return { result: { status: 'cancelled' }, written: written.then(() => { throw outcome.error }) }
+      // The tab stays, with what was typed into it, and says it could not be made; a retry runs its init again
+      // (负责人 12-17: 没建成，请重试). Closing it withdraws it as before.
+      this.failedStarts.add(placeholder.id)
+      this.bumpLocal()
+      return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN.then(() => { throw outcome.error }) }
     }
     if (outcome.state === undefined) return { result: { status: 'cancelled' }, written: this.withdraw(placeholder) }
     const parsed = placeholder.type.parse(outcome.state)
@@ -892,19 +911,11 @@ export class CanvasModel implements CanvasService {
     if (existing !== undefined) {
       const withdrawn = this.withdraw(placeholder)
       const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated)
-      const written = Promise.all([withdrawn, revealed.written]).then(() => {
-        if (revealed.result.status !== 'revealed' || placeholder.isNewCard || placeholder.mode !== 'create') return
-        // A successful pick elsewhere consumes an empty grid. Another tab may have arrived during the reveal.
-        const source = this.storedCard(placeholder.cardId)
-        if (source?.status === 'open' && !this.hasPlaceholders(source.id) && this.componentsOf(source.id).length === 0) {
-          return this.closeCard(source)
-        }
-      })
-      return { result: revealed.result, written }
+      return { result: revealed.result, written: Promise.all([withdrawn, revealed.written]).then(() => undefined) }
     }
     this.dropPlaceholder(placeholder)
     const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, {
-      replacing: placeholder.id,
+      replacing: placeholder.id, replacesTab: this.replacedTabIn(card.id, placeholder.replaces),
     })
     if (!placeholder.isNewCard) return committed
     // The pending card was written for this tab alone: when its write fails the card is taken back (review R5). The
@@ -1003,19 +1014,21 @@ export class CanvasModel implements CanvasService {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, after = [] } = extras
+    const { replacing, isNewCard = false, openedFrom, after = [], replacesTab } = extras
     const siblings = this.componentsOf(card.id)
-    const order = Math.max(-1, ...siblings.map(sibling => sibling.order)) + 1
+    const replaced = siblings.find(sibling => sibling.id === replacesTab)
+    const order = replaced?.order ?? Math.max(-1, ...siblings.map(sibling => sibling.order)) + 1
     const component = newComponentRecord({
       id: this.newComponentId(), cardId: card.id, order, kind: type.kind, state: jsonOf(state),
       ...hostId === undefined ? {} : { hostId },
       ...openedFrom === undefined ? {} : { openedFrom },
     })
-    const isEmptyCard = siblings.length === 0 && !this.hasPlaceholders(card.id)
-    const sized = isEmptyCard && !isNewCard && card.status === 'open' ? { ...card, ...type.defaultSize } : card
-    const opened: CardRecord = { ...sized, status: 'open', selected: component.id }
+    const opened: CardRecord = { ...card, status: 'open', selected: component.id }
     const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
-    changes.push({ type: 'component', value: component }, { type: 'card', value: opened }, ...after)
+    changes.push({ type: 'component', value: component })
+    // The card keeps its size and place; the new tab fills it where the grid was (卡片实现规格 10.3).
+    if (replaced !== undefined) changes.push({ type: 'close-tab', id: replaced.id, keepsCard: true })
+    changes.push({ type: 'card', value: opened }, ...after)
     this.dropPlaceholderSelection(card.id)
     const written = this.write(changes)
     const committed: FocusTarget = { cardId: card.id, componentId: component.id }
@@ -1035,20 +1048,9 @@ export class CanvasModel implements CanvasService {
     return { result, written }
   }
 
-  // ---- empty cards, reveal, close ----------------------------------------------------------------------------------
+  // ---- reveal, close -----------------------------------------------------------------------------------------------
 
-  private emptyCardStep(placement: Placement, userInitiated: boolean): StepOutcome<CardOpenResult> {
-    this.decidePlacement({ kind: 'new-card', userInitiated })
-    const card = this.newCardRecord(EMPTY_CARD_SIZE, placement, 'open')
-    const written = this.write([{ type: 'card', value: card }])
-    if (userInitiated) {
-      this.focused.set(undefined)
-      this.bringIntoView(card, false)
-    }
-    return { result: { status: 'empty-card', cardId: card.id }, written }
-  }
-
-  private revealStep(target: CardId | ComponentId, options: RevealOptions): StepOutcome<CardOpenResult> {
+  private revealStep(target: CardId | ComponentId, options: RevealOptions): StepOutcome<OpenResult> {
     const component = this.options.records.getSnapshot().components.get(target)
     if (component !== undefined) return this.revealComponent(component, options.userInitiated, options.focus)
     const card = this.cardRecord(target)
@@ -1057,12 +1059,9 @@ export class CanvasModel implements CanvasService {
     }
     const selected = this.selectedOf(card)
     const shown = selected === undefined ? undefined : this.options.records.getSnapshot().components.get(selected)
-    if (shown !== undefined) return this.revealComponent(shown, options.userInitiated, options.focus)
-    this.decidePlacement({ kind: card.status === 'closed' ? 'reopen' : 'reveal', cardId: card.id, userInitiated: options.userInitiated })
-    const reopened = this.reopened(card)
-    const written = reopened === card ? NOTHING_WRITTEN : this.write([{ type: 'card', value: reopened }])
-    if (options.userInitiated) this.bringIntoView(reopened, true)
-    return { result: { status: 'empty-card', cardId: card.id }, written }
+    // A card without a stored tab is an old one: cards are made with a grid tab now, and old data is not repaired.
+    if (shown === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
+    return this.revealComponent(shown, options.userInitiated, options.focus)
   }
 
   /** Reveal a committed component: reopen its card when closed, select it, and bring it to the user if asked. */
@@ -1085,7 +1084,7 @@ export class CanvasModel implements CanvasService {
 
   private closeStep(target: CardId | ComponentId): StepOutcome<boolean> {
     const placeholder = this.placeholders.get(target)
-    if (placeholder !== undefined) return { result: true, written: this.withdraw(placeholder) }
+    if (placeholder !== undefined) return { result: true, written: this.closePlaceholder(placeholder) }
     const component = this.options.records.getSnapshot().components.get(target)
     // A closed card keeps its components for identity matching (0310 §6.2); only an open card's tab closes.
     if (component !== undefined && this.openCard(component.cardId) === undefined) return { result: false, written: NOTHING_WRITTEN }
@@ -1093,6 +1092,15 @@ export class CanvasModel implements CanvasService {
     const card = this.cardRecord(target)
     if (card === undefined || card.status === 'closed') return { result: false, written: NOTHING_WRITTEN }
     return { result: true, written: this.closeCard(card) }
+  }
+
+  /** Close a tab being made: the grid tab it turns goes with it, since the user closed the one tab they saw there. */
+  private closePlaceholder(placeholder: Placeholder): Promise<void> {
+    const withdrawn = this.withdraw(placeholder)
+    const gridId = this.replacedTabIn(placeholder.cardId, placeholder.replaces)
+    const grid = gridId === undefined ? undefined : this.component(gridId)
+    if (grid === undefined) return withdrawn
+    return Promise.all([withdrawn, this.closeComponent(grid).written]).then(() => undefined)
   }
 
   /** Close a tab; the Host settles it against the card as stored then (0310 §3.1), this window shows its own guess. */
@@ -1262,6 +1270,7 @@ export class CanvasModel implements CanvasService {
 
   private dropPlaceholder(placeholder: Placeholder): void {
     this.placeholders.delete(placeholder.id)
+    this.failedStarts.delete(placeholder.id)
     if (this.placeholderSelection.get(placeholder.cardId) === placeholder.id) this.placeholderSelection.delete(placeholder.cardId)
     placeholder.controller.abort()
     this.bumpLocal()
@@ -1316,13 +1325,30 @@ export class CanvasModel implements CanvasService {
     return this.canvasCards().filter(card => !isPinned(card))
   }
 
+  /** Whether a placeholder of this window turns this grid tab, which it hides meanwhile. */
+  private isReplaced(componentId: ComponentId): boolean {
+    return [...this.placeholders.values()].some(placeholder => placeholder.replaces === componentId)
+  }
+
+  /** The grid tab a placeholder turns, while it is still a tab of the placeholder's card. */
+  private replacedTabIn(cardId: CardId, replaces: ComponentId | undefined): ComponentId | undefined {
+    return replaces !== undefined && this.component(replaces)?.cardId === cardId ? replaces : undefined
+  }
+
+  /** The canvas's own grid kind; the plugin registers it before anything opens. */
+  private gridType(): ErasedComponentType {
+    const type = this.options.registry.effective(GRID_KIND)
+    if (type === undefined) throw new Error('canvas: the grid kind is not registered')
+    return type
+  }
+
   private hasPlaceholders(cardId: CardId): boolean {
     return [...this.placeholders.values()].some(placeholder => placeholder.cardId === cardId)
   }
 
-  /** The committed tab a card shows: its `selected` when that is one of its components, else the first. */
+  /** The committed tab a card shows: its `selected` when that is one of its tabs drawn, else the first. */
   private selectedOf(card: CardRecord): ComponentId | undefined {
-    const components = this.componentsOf(card.id)
+    const components = this.componentsOf(card.id).filter(component => !this.isReplaced(component.id))
     return components.find(component => component.id === card.selected)?.id ?? components[0]?.id
   }
 
@@ -1525,10 +1551,17 @@ export class CanvasModel implements CanvasService {
     const drawn: DrawnCard[] = []
     for (const card of this.canvasCards().toSorted((left, right) => left.z - right.z)) {
       if (!this.isDrawn(card)) continue
-      const tabs: DrawnTab[] = [
-        ...this.componentsOf(card.id).map(record => ({ kind: 'component' as const, record })),
-        ...this.placeholdersOf(card.id).map(placeholder => ({ kind: 'placeholder' as const, placeholder })),
-      ]
+      const placeholders = this.placeholdersOf(card.id)
+      const drawnPlaceholder = (placeholder: Placeholder): DrawnTab =>
+        ({ kind: 'placeholder', placeholder, failed: this.failedStarts.has(placeholder.id) })
+      // A placeholder turning a grid tab is drawn where the grid tab was; the others come after the stored tabs.
+      const stored = this.componentsOf(card.id)
+      const tabs: DrawnTab[] = stored.map((record) => {
+        const turning = placeholders.find(placeholder => placeholder.replaces === record.id)
+        return turning === undefined ? { kind: 'component', record } : drawnPlaceholder(turning)
+      })
+      const isDrawnInPlace = (placeholder: Placeholder): boolean => stored.some(record => record.id === placeholder.replaces)
+      tabs.push(...placeholders.filter(placeholder => !isDrawnInPlace(placeholder)).map(drawnPlaceholder))
       drawn.push({ record: card, tabs, selected: this.shownTabOf(card) })
     }
     return drawn
@@ -1571,23 +1604,35 @@ export class CanvasModel implements CanvasService {
   }
 }
 
-/** A new component after type erasure, as the model reads it (0310 §2.1). */
-type ErasedNewComponent = { readonly kind: string; readonly host?: HostId | undefined } & (
+/** A new component after type erasure, as a caller gives it (0310 §2.1). */
+type GivenNewComponent = { readonly kind: string; readonly host?: HostId | undefined } & (
   | { readonly mode: 'state'; readonly state: unknown }
   | { readonly mode: 'init'; readonly init: (signal: AbortSignal) => Promise<unknown> }
-  | { readonly mode: 'create' }
 )
 
+/** A new component as the model runs it: an `init` gets the tab's whole create context, as a kind's `start` does. */
+type ErasedNewComponent = { readonly kind: string; readonly host?: HostId | undefined } & (
+  | { readonly mode: 'state'; readonly state: unknown }
+  | { readonly mode: 'init'; readonly init: (context: ComponentCreateContext) => Promise<unknown> }
+)
+
+function erase(component: GivenNewComponent): ErasedNewComponent {
+  if (component.mode === 'state') return component
+  const { init } = component
+  return { kind: component.kind, host: component.host, mode: 'init', init: context => init(context.signal) }
+}
+
 function eraseNew(component: NewComponent): ErasedNewComponent {
-  return component
+  return erase(component)
 }
 
 /**
  * The first component of a new card as the model reads it. Without merged kinds `NewComponent` is `never`, so the
- * model's own program types `first` as always absent; the erased type keeps both cases.
+ * model's own program types `first` as always absent; the given type keeps both cases.
  */
 function eraseFirst(first: CreateCardOptions['first']): ErasedNewComponent | undefined {
-  return first
+  const given: GivenNewComponent | undefined = first
+  return given === undefined ? undefined : erase(given)
 }
 
 const jsonSchema = z.json()
@@ -1606,7 +1651,7 @@ function sameItemsBy<T>(equals: (left: T, right: T) => boolean): (left: readonly
 
 function sameTab(left: DrawnTab, right: DrawnTab): boolean {
   if (left.kind === 'component') return right.kind === 'component' && left.record === right.record
-  return right.kind === 'placeholder' && left.placeholder === right.placeholder
+  return right.kind === 'placeholder' && left.placeholder === right.placeholder && left.failed === right.failed
 }
 
 function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {

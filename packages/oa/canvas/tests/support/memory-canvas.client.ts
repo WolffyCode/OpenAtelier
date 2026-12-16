@@ -8,6 +8,7 @@ import { CameraController, type CameraMotion } from '../../src/client/camera-con
 import { CanvasModel, type CanvasModelOptions } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
+import { gridType } from '../../src/client/grid-kind.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
 import { HOME_CAMERA, type AreaSize, type Camera } from '../../src/layout/world.ts'
 import { committedChanges, isPinned, type StoredRecords } from '../../src/records.ts'
@@ -37,7 +38,6 @@ export const INSTANT_MOTION: CameraMotion = {
 
 export interface MemoryCanvasOptions {
   readonly snapshot?: CanvasSnapshot
-  readonly createViews?: readonly string[]
   /** Implementations that show a starting view while their `init` runs. */
   readonly startingViews?: readonly string[]
   readonly area?: AreaSize
@@ -93,6 +93,8 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   }, () => MEMORY_NOW)
   records.replace(options.snapshot ?? { canvases: [], cards: [], components: [] }, { epoch: MEMORY_EPOCH, seq })
   const registry = new TypeRegistry()
+  // The canvas plugin registers its grid kind before anything opens; so does this canvas.
+  registry.register(gridType(() => 'New tab'))
   const camera = new ValueSource<Camera>(HOME_CAMERA)
   const area = new ValueSource<AreaSize>(options.area ?? { width: 1000, height: 800 })
   // The camera reads the model only when it moves, after both are made.
@@ -104,7 +106,6 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     motion: options.motion ?? INSTANT_MOTION,
   })
   const shownCanvas = new ValueSource<CanvasId>(CANVAS_ID)
-  const createViews = new Set(options.createViews ?? [])
   const startingViews = new Set(options.startingViews ?? [])
   let next = 0
   const model: CanvasModel = new CanvasModel({
@@ -113,7 +114,6 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     registry,
     localHost: LOCAL_HOST,
     camera: cameraControl,
-    hasCreateView: implementation => createViews.has(implementation),
     hasStartingView: implementation => startingViews.has(implementation),
     notifyUnsupported: options.notifyUnsupported,
     newId: () => `id-${String(++next)}`,

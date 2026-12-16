@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { SceneRequest } from '../src/contract.ts'
-import { cancelLeavesNothing, componentContractProblems, describeComponentContract } from './support/component-contract.client.ts'
+import { abandonedStartLeavesNothing, componentContractProblems, describeComponentContract } from './support/component-contract.client.ts'
 import { DECLINED_SESSION, testNoteType } from './support/test-note.client.ts'
 
 function conversation(session: string): SceneRequest {
@@ -52,9 +52,9 @@ describe('the contract checker', () => {
     ])
   })
 
-  it('passes a kind with no create view, and cancels a create view both in an empty card and in a card of its own', async () => {
-    const { create: _create, ...withoutCreate } = testNoteType()
-    expect(await cancelLeavesNothing(withoutCreate)).toBe(true)
-    expect(await cancelLeavesNothing(testNoteType())).toBe(true)
+  it('passes a kind a grid never makes, and drops what a start gives after its tab was closed', async () => {
+    const { start: _start, ...withoutStart } = testNoteType()
+    expect(await abandonedStartLeavesNothing(withoutStart)).toBe(true)
+    expect(await abandonedStartLeavesNothing(testNoteType())).toBe(true)
   })
 })

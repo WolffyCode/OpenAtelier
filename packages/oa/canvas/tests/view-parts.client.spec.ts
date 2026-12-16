@@ -112,7 +112,7 @@ describe('stage controller', () => {
     expect(harness.camera.getSnapshot().zoom).toBeCloseTo(Math.exp(0.04), 9)
   })
 
-  it('leaves the camera alone when there is nothing to fit, and uses the default minimum for an empty card', async () => {
+  it('leaves the camera alone when there is nothing to fit, and uses the default minimum for a grid card', async () => {
     const harness = canvasHarness()
     const { minSize: _minSize, ...withoutMinimum } = testNoteType()
     harness.model.registerType(withoutMinimum)
@@ -121,7 +121,7 @@ describe('stage controller', () => {
     expect(harness.camera.getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
     const empty = await harness.model.createCard({ userInitiated: false })
     const [card] = harness.model.drawn.getSnapshot()
-    if (card === undefined || empty.status !== 'empty-card') throw new Error('no card')
+    if (card === undefined || empty.status !== 'opened') throw new Error('no card')
     expect(stage.minSizeOf(card)).toEqual(DEFAULT_MIN_SIZE)
     await harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, { userInitiated: false })
     const [withNote] = harness.model.drawn.getSnapshot()
@@ -129,16 +129,16 @@ describe('stage controller', () => {
     expect(stage.minSizeOf(withNote)).toEqual(DEFAULT_MIN_SIZE)
   })
 
-  it('focuses an empty card by raising it, opens menus and reports failed card changes', async () => {
+  it('focuses a card on its shown tab and raises it, opens menus and reports failed card changes', async () => {
     const harness = canvasHarness()
     harness.model.registerType(testNoteType())
     const { stage, opened } = stageOf(harness)
     const first = await harness.model.createCard({ userInitiated: false })
     await harness.model.createCard({ userInitiated: false })
-    if (first.status !== 'empty-card') throw new Error('no card')
+    if (first.status !== 'opened') throw new Error('no card')
     stage.focusCard(first.cardId, true)
     await settle()
-    expect(harness.model.focused.getSnapshot()).toBeUndefined()
+    expect(harness.model.focused.getSnapshot()).toEqual({ cardId: first.cardId, componentId: first.componentId })
     expect(harness.records.getSnapshot().cards.get(first.cardId)?.z).toBe(3)
     stage.openCanvasMenu({ x: 10, y: 20 }, { x: 15, y: 25 })
     stage.openZoomMenu({ x: 1, y: 1 })
@@ -151,7 +151,7 @@ describe('stage controller', () => {
     stage.placeCard(first.cardId, { x: 1, y: 1, w: 300, h: 300 })
     stage.closeCard(first.cardId)
     stage.newCardAt({ x: 1, y: 1 })
-    stage.addTab(first.cardId, TEST_NOTE_KIND)
+    stage.addTab(first.cardId)
     stage.clickTab(first.cardId, brandString<ComponentId>('missing'))
     await settle()
     expect(error).toHaveBeenCalledWith('canvas: a card change failed', expect.any(Error))

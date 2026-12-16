@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { CardOpenResult, SceneRequest } from '../src/contract.ts'
+import type { OpenResult, SceneRequest } from '../src/contract.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
@@ -15,7 +15,7 @@ function conversation(session: string): SceneRequest {
   return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
 }
 
-function opened(result: CardOpenResult): { readonly cardId: CardId; readonly componentId: ComponentId } {
+function opened(result: OpenResult): { readonly cardId: CardId; readonly componentId: ComponentId } {
   if (result.status !== 'opened' && result.status !== 'revealed') throw new Error(`not opened: ${result.status}`)
   return result
 }

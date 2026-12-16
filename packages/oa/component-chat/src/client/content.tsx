@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ComponentCreateInfo, ConversationTarget } from '@openatelier/canvas/client/contract'
+import type { ConversationTarget } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import {
   CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
 } from '../contract.ts'
 
-import { RecentSessions, type recentSessions } from './recent.tsx'
 
 type Copy = PropsLocale<'oaChat'>
 
@@ -122,39 +121,5 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }
   if (verdict?.kind === 'unsupported') return <div>{t('unsupported')}</div>
   return <div role="status">{t('loading')}
     {verdict?.kind === 'retry' && <Button variant="outline" onClick={restart}>{t('retry')}</Button>}
-  </div>
-}
-
-interface CreationProps extends Copy {
-  recent: ReturnType<typeof recentSessions>
-  choose: (info: ComponentCreateInfo<ChatKind>) => Promise<void>
-}
-
-export function CreateChat({ useComponentCreate, choose, recent, t }: PropsRuntime<'canvas.component.create'> & CreationProps) {
-  const info = useComponentCreate<ChatKind>()
-  const [browsing, setBrowsing] = useState(false)
-  const browse = useCallback(() => { setBrowsing(true) }, [])
-  const back = useCallback(() => { setBrowsing(false) }, [])
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<string>()
-  const create = useCallback(async () => {
-    setBusy(true)
-    setFailure(undefined)
-    try {
-      await choose(info)
-    } catch (error) {
-      if (info.context.signal.aborted) return
-      setFailure(error instanceof Error ? error.message : String(error))
-      setBusy(false)
-    }
-  }, [choose, info])
-  const start = useCallback(() => { void create() }, [create])
-  const cancel = useCallback(() => { info.cancel() }, [info])
-  if (browsing) return <RecentSessions recent={recent} creation={info} close={back} t={t} />
-  return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, height: '100%' }}>
-    <Button variant="primary" disabled={busy} onClick={start}>{t('newSession')}</Button>
-    <Button variant="outline" disabled={busy} onClick={browse}>{t('recent')}</Button>
-    <Button onClick={cancel}>{t('cancel')}</Button>
-    {failure && <div role="alert">{failure}</div>}
   </div>
 }

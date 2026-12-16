@@ -18,10 +18,6 @@ function request(session: string): SceneRequest {
   return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
 }
 
-function NoteIcon({ size }: PropsRuntime<'canvas.component.icon'>) {
-  return <i data-testid='note-icon' data-size={size} />
-}
-
 async function settled(run: () => Promise<unknown>): Promise<void> {
   await act(async () => { await run() })
 }
@@ -138,21 +134,22 @@ describe('cards on screen', () => {
     act(() => {
       mounted.canvas.registerType(testNoteType({
         title: ref => ({ getSnapshot: () => `Note ${ref.state.note}`, subscribe: () => () => {} }),
-        create: { order: 1, description: () => 'A small note', initial: () => ({ note: 'fresh' }) },
       }))
-      mounted.runtime.slots.register({ name: 'canvas.component.icon', key: NOTE }, NoteIcon)
     })
     return mounted
   }
 
-  it('shows the live title and icon, the grid with descriptions, and a waiting tab while init runs', async () => {
+  it('shows the live title and the kind\'s glyph, a grid tab with its kinds, and a waiting tab while init runs', async () => {
     const { canvas, stage } = await withNotes()
     await settled(() => canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false }))
     expect(stage.container.textContent).toContain('Note x')
-    expect(stage.view.getAllByTestId('note-icon')[0]?.dataset.size).toBe('16')
+    const glyph = stage.container.querySelector('[data-oa-card] [data-oa-icon="g-note"]')
+    expect(glyph?.getAttribute('width')).toBe('16')
     await settled(() => canvas.createCard({ userInitiated: false }))
-    expect(stage.container.textContent).toContain('A small note')
-    expect(stage.container.textContent).toContain('Add a component')
+    expect(stage.container.textContent).toContain('New tab')
+    const tile = stage.container.querySelector(`[data-oa-grid] [data-kind="${TEST_NOTE_KIND}"]`)
+    expect(tile?.textContent).toBe('Note')
+    expect(tile?.querySelector('[data-oa-icon="g-note"]')?.getAttribute('width')).toBe('24')
     const init = Promise.withResolvers<{ note: string }>()
     let pending: Promise<unknown> = Promise.resolve()
     await settled(async () => {
@@ -179,7 +176,10 @@ describe('cards on screen', () => {
     })
     const store2Card = store.snapshot.cards[0]
     expect(store2Card?.id).toBe('card')
-    expect(stage.container.textContent).toContain('This component needs a plugin that is not installed')
+    expect(stage.container.textContent).toContain('Can’t open')
+    expect(stage.container.textContent).toContain('Plugin other.kind isn’t installed')
+    // The tab stays where it was and shows the warning in its kind's place (卡片实现规格 3.4).
+    expect(stage.container.querySelector('[role="tab"] [data-oa-icon="status/warning"]')).not.toBeNull()
     const tabs = stage.container.querySelectorAll('[role="tab"]')
     fireEvent.click(tabs[1] ?? stage.container)
     await settled(() => runtime.flush())
@@ -261,18 +261,19 @@ describe('cards on screen', () => {
 
   it('follows keyboard focus into a card and ignores the zoom chip for focus', async () => {
     const { canvas, stage } = await withNotes()
-    let cardId: CardId | undefined
+    let grid: { readonly cardId: CardId; readonly componentId: ComponentId } | undefined
     await settled(async () => {
       const result = await canvas.createCard({ userInitiated: false })
-      if (result.status === 'empty-card') cardId = result.cardId
+      if (result.status === 'opened') grid = { cardId: result.cardId, componentId: result.componentId }
     })
+    const cardId = grid?.cardId
     await settled(() => canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: true }))
     const focusedBefore = canvas.focused.getSnapshot()
     fireEvent.pointerDown(stage.view.getByRole('button', { name: /100%/u }))
     expect(canvas.focused.getSnapshot()).toEqual(focusedBefore)
-    const gridButton = stage.view.getByRole('button', { name: /Note/u })
+    const gridButton = stage.view.getByRole('button', { name: /^Note$/u })
     fireEvent.focus(gridButton)
-    expect(canvas.focused.getSnapshot()).toBeUndefined()
+    expect(canvas.focused.getSnapshot()).toEqual(grid)
     const card = stage.container.querySelector(`[data-oa-card="${String(cardId)}"]`)
     expect(card?.getAttribute('style')).toContain('z-index: 3')
     fireEvent.focus(stageRoot(stage.container))
@@ -292,7 +293,7 @@ describe('the plugin entry', () => {
     const service = runtime.ctx.get('canvas') as CanvasService
     await settled(async () => {
       const created = await service.createCard({ userInitiated: false })
-      if (created.status === 'empty-card') await service.close(created.cardId)
+      if (created.status === 'opened') await service.close(created.cardId)
     })
     expect(store.snapshot.cards[0]?.status).toBe('closed')
     expect(typeof store.snapshot.cards[0]?.closedAt).toBe('number')
@@ -480,7 +481,7 @@ describe('min size with a waiting tab', () => {
     let cardId: CardId | undefined
     await settled(async () => {
       const result = await canvas.createCard({ userInitiated: false })
-      if (result.status === 'empty-card') cardId = result.cardId
+      if (result.status === 'opened') cardId = result.cardId
     })
     const init = Promise.withResolvers<{ note: string }>()
     await settled(async () => {

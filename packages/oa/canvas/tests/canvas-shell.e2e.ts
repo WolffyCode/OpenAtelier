@@ -771,7 +771,6 @@ it('opens a session from the Sessions panel beside the focused card, or brings i
   await home.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Add another tab' }).click()
   await page.getByText('Chat', { exact: true }).click()
-  await home.getByRole('button', { name: 'New session' }).click()
   await say(page, 'leaves the canvas')
   await home.locator('p').filter({ hasText: reply }).filter({ visible: true }).waitFor()
   // Closing the tab drops the component, so the session is no longer on this canvas; its card stays focused.
@@ -825,7 +824,6 @@ it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×,
   await second.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Add another tab' }).click()
   await page.getByText('Chat', { exact: true }).click()
-  await second.getByRole('button', { name: 'New session' }).click()
   await second.locator(focus).waitFor()
   await expect.poll(() => second.getByRole('tab').count()).toBe(2)
   const focusedCards = () => page.locator('[data-oa-card][data-focused]').evaluateAll(elements =>

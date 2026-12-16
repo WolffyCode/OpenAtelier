@@ -4,10 +4,10 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { WorkspaceCreateRequest, WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ComponentId, ComponentCreateInfo, OpenResult, WorldPoint } from '@openatelier/canvas/client/contract'
+import type { ComponentCreateContext, ComponentId, OpenResult } from '@openatelier/canvas/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { StartingDrafts } from './starting.tsx'
-import { CHAT_KIND, type ChatKind, type ChatState, type ConversationTargetOf } from '../contract.ts'
+import { CHAT_KIND, type ChatState, type ConversationTargetOf } from '../contract.ts'
 import { observe, type Targets } from './targets.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -104,25 +104,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     void this.openOnCanvas(address(target)).catch((error: unknown) => { console.error('Cannot open conversation', error) })
   }
 
-  async openRecent(id: SessionId, creation?: ComponentCreateInfo<ChatKind>): Promise<boolean> {
-    if (creation?.context.signal.aborted || this.lifetime.signal.aborted) return false
-    const target = address(this.ctx.sessions.subagentAddress(id) ?? id)
-    if (!creation) {
-      const result = await this.openOnCanvas(target)
-      return result.status === 'opened' || result.status === 'revealed' || result.status === 'choosing'
-    }
-    if (this.locations.getSnapshot().has(toOaSessionId(id))) {
-      creation.resolve({ target })
-      return true
-    }
-    const release = this.reserve(id, creation.context.signal)
-    try {
-      creation.resolve({ target })
-      return true
-    } catch (error) {
-      release()
-      throw error
-    }
+  async openRecent(id: SessionId): Promise<boolean> {
+    if (this.lifetime.signal.aborted) return false
+    const result = await this.openOnCanvas(address(this.ctx.sessions.subagentAddress(id) ?? id))
+    return result.status === 'opened' || result.status === 'revealed' || result.status === 'choosing'
   }
 
   /**
@@ -187,7 +172,22 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     }
   }
 
-  create(request: WorkspaceCreateRequest, at?: WorldPoint): Promise<SessionId | undefined> {
+  /**
+   * Make a Session for a tab being made, and hand it what was typed into the tab's input meanwhile (K12).
+   * @param request - how the Session is made.
+   * @param signal - the tab's; it aborts when the tab goes.
+   * @param origin - `picker` when the tab, not the caller, decides whether the Session lands.
+   * @returns the tab's state; undefined once the tab is gone.
+   */
+  private async startSession(
+    request: WorkspaceCreateRequest, signal: AbortSignal, origin: 'init' | 'picker',
+  ): Promise<ChatState | undefined> {
+    const state = await this.initialize(request, signal, origin)
+    if (state !== undefined) await this.starting.settle(signal, state.target, this.ctx.hosts.local)
+    return state
+  }
+
+  create(request: WorkspaceCreateRequest): Promise<SessionId | undefined> {
     const near = this.ctx.canvas.focused.getSnapshot()?.cardId
     return this.serialized(request.workspaceId, async () => {
       if (this.lifetime.signal.aborted) return undefined
@@ -195,14 +195,11 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       let accepted = false
       try {
         const result = await this.ctx.canvas.createCard({
-          ...at === undefined ? {} : { at },
-          ...near !== undefined && at === undefined ? { near } : {},
+          ...near === undefined ? {} : { near },
           userInitiated: true,
           first: { kind: CHAT_KIND, mode: 'init', init: async (signal) => {
-            const state = await this.initialize(request, signal, 'init')
+            const state = await this.startSession(request, signal, 'init')
             if (state?.target.type === 'session') created = toDshSessionId(state.target.session)
-            // The card showed an input while the Session was made; what was typed there becomes its draft (K12).
-            if (state !== undefined) await this.starting.settle(signal, state.target, this.ctx.hosts.local)
             return state
           } },
         })
@@ -218,21 +215,18 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return { cause: 'new', workspaceId, create: exclude => this.ctx.uiWorkspace.connectWorkspace(workspaceId, { exclude }) }
   }
 
-  async newAt(at: WorldPoint): Promise<void> {
-    const workspace = this.ctx.uiWorkspace.defaultWorkspace()
-    if (!workspace) throw new Error(this.ctx.locale.bind('oaChat')('noWorkspace'))
-    await this.create(this.blank(workspace), at)
-  }
-
-  async choose(info: ComponentCreateInfo<ChatKind>): Promise<void> {
-    const nearby = [...this.entries()].find(({ item }) => item.id === info.context.near)
+  /**
+   * The chat kind's `start`: a grid's 对话 icon makes a blank Session in the workspace of the conversation the user was
+   * in, else the default one (卡片实现规格 10.3). The tab decides whether it lands, so the reservation follows the tab.
+   * @param context - the tab being made.
+   * @returns the tab's state; undefined once the tab is gone.
+   */
+  async start(context: ComponentCreateContext): Promise<ChatState | undefined> {
+    const nearby = [...this.entries()].find(({ item }) => item.id === context.near)
     const workspace = nearby && this.ctx.workspaces.list.getSnapshot().items
       .find(item => item.sessionIds.includes(toDshSessionId(nearby.target.session)))
     const id = workspace?.workspaceId ?? this.ctx.uiWorkspace.defaultWorkspace()
     if (!id) throw new Error(this.ctx.locale.bind('oaChat')('noWorkspace'))
-    await this.serialized(id, async () => {
-      const state = await this.initialize(this.blank(id), info.context.signal, 'picker')
-      if (state && !info.context.signal.aborted) info.resolve(state)
-    })
+    return this.serialized(id, () => this.startSession(this.blank(id), context.signal, 'picker'))
   }
 }

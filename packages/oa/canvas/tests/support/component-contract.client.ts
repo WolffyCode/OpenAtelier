@@ -1,8 +1,8 @@
 /**
  * The component contract test (0310 §2.6, scheme §3.9): every component plugin runs it against its type. 1a checks what
  * 1a has: a state survives the JSON round trip of storage unchanged, `identity` is stable across it, `accepts` gives a
- * valid state for the targets it takes and `undefined` for the ones it does not, cancelling the create view leaves no
- * component and no card behind, and states as storage really wrote them hold no DSH resource address and no
+ * valid state for the targets it takes and `undefined` for the ones it does not, closing a grid tab while the kind's
+ * `start` runs leaves no component and no card behind, and states as storage really wrote them hold no DSH resource address and no
  * temporary handle.
  *
  * It is a test helper, not a package entry: other packages' tests import this file by its path.
@@ -13,8 +13,6 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentStateMap, CanvasComponentType, CanvasSceneMap, ComponentKind, SceneKind, SceneRequest,
 } from '../../src/contract.ts'
-import type { CanvasModel } from '../../src/client/canvas-model.ts'
-import { createOccurrence } from '../../src/client/occurrences.ts'
 import { canvasHarness, settle } from './canvas-harness.client.ts'
 
 /** The samples a kind is checked with. */
@@ -60,7 +58,7 @@ function acceptedState<K extends ComponentKind>(type: CanvasComponentType<K>, re
 
 /**
  * The contract rules a type breaks, without the test framework, so the checker itself can be tested against broken
- * types. Cancelling the create view needs a canvas and is checked by {@link cancelLeavesNothing}.
+ * types. Closing a tab while it is made needs a canvas and is checked by {@link abandonedStartLeavesNothing}.
  * @param type - the component type.
  * @param fixtures - its samples.
  * @returns one line per broken rule; empty when the type keeps them all.
@@ -94,37 +92,35 @@ export function componentContractProblems<K extends ComponentKind>(
   return problems
 }
 
-/** Cancel the create view of the one placeholder on the canvas, the way the view itself does it. */
-async function cancelCreateView(model: CanvasModel): Promise<void> {
-  await settle()
-  const placeholder = model.drawn.getSnapshot().flatMap(card => card.tabs).find(tab => tab.kind === 'placeholder')
-  if (placeholder?.kind !== 'placeholder') throw new Error('component contract: the create view never opened')
-  createOccurrence(placeholder.placeholder, model).getSnapshot().cancel()
-}
-
 /**
- * Whether cancelling the kind's create view leaves nothing behind: in an existing empty card the card stays and stays
- * empty; a card opened for the new component goes with it.
- * @param type - the component type; a kind without `create` has no create view and passes.
+ * Whether closing a grid tab while the kind's `start` makes its content leaves nothing behind: the tab and its card go,
+ * and what `start` gives after its tab was closed is dropped.
+ * @param type - the component type; a kind without `start` is never made from a grid and passes.
  * @returns true when nothing is left.
  */
-export async function cancelLeavesNothing<K extends ComponentKind>(type: CanvasComponentType<K>): Promise<boolean> {
-  if (type.create === undefined) return true
-  const harness = canvasHarness({ createViews: [type.implementation] })
-  harness.model.registerType(type)
-  const empty = await harness.model.createCard({ userInitiated: true })
-  if (empty.status !== 'empty-card') throw new Error('component contract: could not create an empty card')
-  const intoEmpty = harness.model.addCreated(empty.cardId, type.kind)
-  await cancelCreateView(harness.model)
-  const intoNew = harness.model.createCard({ first: { kind: type.kind, mode: 'create' }, userInitiated: true })
-  await cancelCreateView(harness.model)
-  const results = [await intoEmpty, await intoNew]
+export async function abandonedStartLeavesNothing<K extends ComponentKind>(type: CanvasComponentType<K>): Promise<boolean> {
+  const { start } = type
+  if (start === undefined) return true
+  const gate = Promise.withResolvers<undefined>()
+  const harness = canvasHarness()
+  harness.model.registerType({ ...type, start: async (context) => {
+    await gate.promise
+    return start(context)
+  } })
+  const grid = await harness.model.createCard({ userInitiated: true })
+  if (grid.status !== 'opened') throw new Error('component contract: could not open a grid card')
+  const turning = harness.model.convertGrid(grid.componentId, type.kind)
+  await settle()
+  const tab = harness.model.drawn.getSnapshot().flatMap(card => card.tabs).find(item => item.kind === 'placeholder')
+  if (tab?.kind !== 'placeholder') throw new Error('component contract: the grid tab was never turned')
+  await harness.model.close(tab.placeholder.id)
+  gate.resolve(undefined)
+  const result = await turning
   await settle()
   const records = harness.records.getSnapshot()
-  return results.every(result => result.status === 'cancelled')
+  return result.status === 'cancelled'
     && records.components.size === 0
-    && records.cards.size === 1 && records.cards.get(empty.cardId)?.status === 'open'
-    && harness.model.drawn.getSnapshot().every(card => card.tabs.length === 0)
+    && [...records.cards.values()].every(card => card.status === 'closed')
 }
 
 /**
@@ -139,8 +135,8 @@ export function describeComponentContract<K extends ComponentKind>(
     it('keeps its state and identity through storage, accepts what it should, and stores no resource address', () => {
       expect(componentContractProblems(type, fixtures)).toEqual([])
     })
-    it('leaves nothing behind when its create view is cancelled', async () => {
-      expect(await cancelLeavesNothing(type)).toBe(true)
+    it('leaves nothing behind when its tab is closed while it is made', async () => {
+      expect(await abandonedStartLeavesNothing(type)).toBe(true)
     })
   })
 }

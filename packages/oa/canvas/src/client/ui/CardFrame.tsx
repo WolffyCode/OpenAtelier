@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
@@ -17,7 +18,8 @@ import type { CardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
 import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET, type ContentPlace } from '../../contract.ts'
-import { ComponentContent, NewComponentGrid, PlaceholderContent, type CardContext } from './CardContent.tsx'
+import { GRID_KIND } from '../grid-kind.ts'
+import { ComponentContent, GridContent, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
@@ -119,8 +121,21 @@ function SyncBadge({ componentId, context }: { readonly componentId: ComponentId
   </span>
 }
 
+/**
+ * What a tab's label says: its own title (a Session's name), else its kind's name; while it is made, that it is.
+ * @param tab - the tab.
+ * @param name - its title or its kind's name.
+ * @param t - the canvas's copy.
+ * @returns the text.
+ */
+function tabTextOf(tab: DrawnTab, name: string, t: CardContext['t']): string {
+  if (tab.kind === 'component') return name
+  return tab.failed ? t('tab.failed') : t('tab.creating')
+}
+
 export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
-  const { stage, renderSlot, t } = context
+  const { stage, t } = context
+  useObserved(stage.registry.revision)
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
   const type = stage.registry.effective(kind)
   const record = tab.kind === 'component' ? tab.record : undefined
@@ -129,11 +144,13 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
     return type?.title({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state) ?? NO_TITLE
   }, [type, record])
   const title = useObserved(titleSource)
-  const isCreating = tab.kind === 'placeholder' && tab.placeholder.mode === 'init'
-  const label = title ?? type?.label() ?? kind
+  const hasFailed = tab.kind === 'placeholder' && tab.failed
+  // A kind whose plugin is gone, or a tab that could not be made, shows the warning in its kind's place (卡片实现规格 3.4).
+  const isWarning = type === undefined || hasFailed
   return <>
-    {type !== undefined && <span className={css.icon}>{renderSlot('canvas.component.icon', { size: 16 }, { entryKey: type.implementation })}</span>}
-    <span className={css.title}>{isCreating ? t('tab.creating') : label}</span>
+    {isWarning && <span className={css.icon}><Icon name='status/warning' size={16} /></span>}
+    {!isWarning && <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={16} /></span>}
+    <span className={css.title}>{tabTextOf(tab, title ?? type?.label() ?? kind, t)}</span>
     {record !== undefined && <SyncBadge componentId={record.id} context={context} />}
   </>
 }
@@ -194,7 +211,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const cardId: CardId = record.id
   const rect: WorldRect = { x: record.x, y: record.y, w: record.w, h: record.h }
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
-  const addKind = tabs.length > 1 ? stage.creatableKind(cardId) : undefined
+  // The strip's 新增页签 shows once there is a strip; a title row adds tabs from the card menu (K3 moves it to the header).
+  const hasTabStrip = tabs.length > 1
   const isMaximized = maximized !== undefined
   const pinned = isMaximized ? undefined : record.pinned
   // Every property a pinned card's drawing writes (below) is set here too, so a card that stops being pinned, or is
@@ -589,21 +607,18 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         : shown !== undefined && <TabLabel tab={shown} context={context} />}
       {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
-      {addKind !== undefined && <button
+      {hasTabStrip && <button
         type='button'
         className={css.headButton}
         data-control=''
+        data-oa-add-tab=''
         aria-label={t('card.add')}
         title={t('card.add')}
         onClick={(event) => {
           event.stopPropagation()
-          stage.addTab(cardId, addKind)
+          stage.addTab(cardId)
         }}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-          <path d="M7.5 1.5v12m-6-6h12" stroke="currentColor" strokeLinecap="round" />
-        </svg>
-      </button>}
+      ><Icon name='general/add' size={16} /></button>}
       <span className={css.grow} />
       {!isMaximized && <button
         type='button'
@@ -660,9 +675,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         }}
       ><CloseIcon size={16} /></button>
     </div>
-    {shown === undefined && <NewComponentGrid cardId={cardId} context={context} />}
-    {shown?.kind === 'component' && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}
-    {shown?.kind === 'placeholder' && <PlaceholderContent key={shown.placeholder.id} placeholder={shown.placeholder} context={context} />}
+    {shown?.kind === 'component' && shown.record.kind === GRID_KIND && <GridContent key={shown.record.id} record={shown.record} context={context} />}
+    {shown?.kind === 'component' && shown.record.kind !== GRID_KIND && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}
+    {shown?.kind === 'placeholder' && <PlaceholderContent
+      key={shown.placeholder.id}
+      placeholder={shown.placeholder}
+      failed={shown.failed}
+      context={context}
+    />}
     {resizedSize !== undefined && <div className={css.sizeBadge} data-oa-size-badge=''>
       {`${String(Math.round(resizedSize.w))} × ${String(Math.round(resizedSize.h))}`}
     </div>}

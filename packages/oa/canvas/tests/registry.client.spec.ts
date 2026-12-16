@@ -30,20 +30,31 @@ describe('type registry', () => {
     expect(bare.effective(TEST_NOTE_KIND)?.availability(place, { note: 'x' })).toBeUndefined()
   })
 
-  it('lists kinds in force with extensions first, and creatable ones by order', () => {
+  it('lists kinds in force with extensions first, and the grid\'s kinds by order, then by name in Chinese order', () => {
     const registry = new TypeRegistry()
-    registry.register(testNoteType({ kind: 'b' as never, implementation: 'b#b', create: { order: 5 } }))
-    registry.register(testNoteType({ kind: 'a' as never, implementation: 'a#a', create: { order: 1 } }))
-    registry.register(testNoteType({ kind: 'c' as never, implementation: 'c#c', priority: 'extension' }))
-    const { create: _create, ...plain } = testNoteType({ kind: 'd' as never, implementation: 'd#d' })
+    registry.register(testNoteType({ kind: 'b' as never, implementation: 'b#b', order: 5 }))
+    registry.register(testNoteType({ kind: 'a' as never, implementation: 'a#a', order: 1 }))
+    registry.register(testNoteType({ kind: 'c' as never, implementation: 'c#c', priority: 'extension', label: () => '对话' }))
+    registry.register(testNoteType({ kind: 'e' as never, implementation: 'e#e', label: () => '编辑器' }))
+    const { start: _start, ...plain } = testNoteType({ kind: 'd' as never, implementation: 'd#d' })
     registry.register(plain)
-    expect(registry.inForce().map(type => type.kind)).toEqual(['c', 'b', 'a', 'd'])
-    expect(registry.creatable().map(type => type.kind)).toEqual(['a', 'b', 'c'])
-    expect(registry.effective('d')?.create).toBeUndefined()
-    expect(registry.effective('a')?.create?.description).toBeUndefined()
-    expect(registry.effective('a')?.hasInitial).toBe(false)
+    registry.register(testNoteType({ kind: 'f' as never, implementation: 'f#f', inGrid: false }))
+    const { order: _order, ...unordered } = testNoteType({ kind: 'g' as never, implementation: 'g#g' })
+    registry.register(unordered)
+    expect(registry.inForce().map(type => type.kind)).toEqual(['c', 'b', 'a', 'e', 'd', 'f', 'g'])
+    // 编辑器 (biān) sorts before 对话 (duì); a kind without an order goes after them at 1000.
+    expect(registry.gridItems().map(type => type.kind)).toEqual(['a', 'b', 'e', 'c', 'g'])
+    expect(registry.effective('d')?.isInGrid).toBe(false)
+    expect(registry.effective('g')?.order).toBe(1000)
     expect(registry.effective('a')?.identityOf({ note: 1 })).toBeUndefined()
   })
+
+  it('draws a kind naming a drawing outside the icon table with the warning', () => {
+    const registry = new TypeRegistry()
+    registry.register(testNoteType({ glyph: 'not-in-the-table' }))
+    expect(registry.effective(TEST_NOTE_KIND)?.glyph).toBe('status/warning')
+  })
+
 })
 
 describe('observables', () => {

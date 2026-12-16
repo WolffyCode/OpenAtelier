@@ -14,7 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
-  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_CREATE_SLOT, COMPONENT_ICON_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
+  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
@@ -34,7 +34,8 @@ import { registerCanvasMenus } from './menus.ts'
 import { registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
-import { componentCreateFactory, componentInfoFactory, componentStartingFactory } from './occurrences.ts'
+import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
+import { gridType } from './grid-kind.ts'
 import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
 import { CanvasName } from './ui/CanvasName.tsx'
@@ -165,7 +166,6 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry,
     localHost: ctx.hosts.local,
     camera,
-    hasCreateView: implementation => ctx.slots.entriesOfSlot(COMPONENT_CREATE_SLOT).some(entry => entry.options.key === implementation),
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     newId: environment.newId,
@@ -189,10 +189,12 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     noRefresh: () => t('command.noRefresh'),
   }
   const releases = [
+    // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
+    registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, camera, t),
+    registerCanvasMenus(ctx.contextMenus, stage, t),
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
@@ -219,9 +221,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       locale: CANVAS_LOCALE,
       children: {
         [COMPONENT_BODY_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentInfo: componentInfoFactory } } },
-        [COMPONENT_CREATE_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentCreate: componentCreateFactory } } },
         [COMPONENT_STARTING_SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { componentStarting: componentStartingFactory } } },
-        [COMPONENT_ICON_SLOT]: { kind: 'keyed', scope: 'root' },
       },
       inject: () => ({
         hooks: {

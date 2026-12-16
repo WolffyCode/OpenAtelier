@@ -24,14 +24,14 @@ kind: "package-reference"
 
 本包负责浏览器服务 `ctx.canvas`，提供卡片放置、组件登记和焦点请求。公开类型由 `./client/contract` 声明。
 
-组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名；可选的创建界面登记在 `canvas.component.create`，`init` 还在跑时页签里显示的界面登记在 `canvas.component.starting`（它接页签的键盘请求，这段时间打的字不丢），图标登记在 `canvas.component.icon`。同一个内容可以开在几张卡里：`open` 带 `inNewCard` 时，画布上已经有它也再开一张卡；`placesOf` 说出这个内容开在哪些地方，跨画布，不算删掉的画布。契约用 `import type` 引，服务注入 `canvas`。页签里可能有没收尾的东西（没写盘的改动、在跑的进程）的种类经 `unfinished` 报出来，删画布前的确认会列出它们。
+组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名。类型的 `glyph` 取 `@openatelier/ui-brand/client/icons` 图标表里的名字，`color` 取 `@openatelier/ui-brand/client/palette` 色板里的名字，画布在页签和宫格里都照它画。每张新卡、卡里每个新加的页签都是宫格页签（`openatelier.canvas/grid`，画布自己的种类），列出所有带 `start` 的种类，按 `order` 排（不写是 1000），一样大按名字的中文顺序；`inGrid: false` 的种类只被别的页签打开，不进宫格。点一个种类，宫格页签就地变成它，卡的大小和位置不动，状态是 `start` 给的。`start` 或 `init` 还在跑时页签里显示种类登记在 `canvas.component.starting` 的界面（它接页签的键盘请求，这段时间打的字不丢）；没建成时页签原样留着，写明没建成，可以重试。同一个内容可以开在几张卡里：`open` 带 `inNewCard` 时，画布上已经有它也再开一张卡；`placesOf` 说出这个内容开在哪些地方，跨画布，不算删掉的画布。契约用 `import type` 引，服务注入 `canvas`。页签里可能有没收尾的东西（没写盘的改动、在跑的进程）的种类经 `unfinished` 报出来，删画布前的确认会列出它们。
 
 本包还负责画布列表 `ctx.canvases`，类型在 `./client/canvases-contract`：按顺序的打开的画布、这个窗口在看的那张、最近删除的画布，以及切换、新建、改名改色、排顺序、删除、找回这些命令。第一次打开时建的默认画布不能删；删掉的画布连同上面的卡留在最近删除的画布里，直到找回到原来的位置。⇧⌘E 直接新建一张；⇧⌘J 打开切换、⇧⌘⌫（网页版 ⌥⇧⌘⌫，Linux 没有默认键）删除前先问，二者只是 `switcher`、`removal` 里的状态，由画布下拉画出来。
 
 <a id="run-the-component-contract-test"></a>
 ### 跑组件契约测试
 
-每个组件插件都要在自己包里的 `*.client.spec.ts` 中，对自己的种类跑 [`tests/support/component-contract.client.ts`](tests/support/component-contract.client.ts) 里的 `describeComponentContract(type, fixtures)`。它检查状态存取一次以后不变、`identity` 存取前后一致、`accepts` 该接的接、该拒的拒、取消创建界面以后不留组件也不留卡、持久化样本里没有 `dsh-resource://` 地址和 `blob:` 地址。从 `packages/oa/<包>/tests/` 里的测试按这个相对路径引：
+每个组件插件都要在自己包里的 `*.client.spec.ts` 中，对自己的种类跑 [`tests/support/component-contract.client.ts`](tests/support/component-contract.client.ts) 里的 `describeComponentContract(type, fixtures)`。它检查状态存取一次以后不变、`identity` 存取前后一致、`accepts` 该接的接、该拒的拒、种类的 `start` 还在跑时关掉宫格页签，不留组件也不留卡、持久化样本里没有 `dsh-resource://` 地址和 `blob:` 地址。从 `packages/oa/<包>/tests/` 里的测试按这个相对路径引：
 
 ```ts ignore-check
 import { describeComponentContract } from '../../canvas/tests/support/component-contract.client.ts'
@@ -53,12 +53,12 @@ describeComponentContract(chatType, {
 - `declined`：这个种类必须拒的请求，比如它不打开的目标种类；`accepts` 有筛选时至少给一个。
 - `persisted`：从真实存储读回来的组件 `state` 字段（真跑一遍以后 `openatelier_canvas` 的 `components` 表），不要手写；要包括引用过文件或附件的状态。
 
-工具把类型登记到一张新的测试画布上，没有插件上下文，所以类型的回调要建在假服务上。类型带 `create` 时，工具按实现名打开它的创建界面，经 `ComponentCreateInfo.cancel()` 取消；组件自己在取消时要放掉的东西（比如会话持有）归组件自己的测试。
+工具把类型登记到一张新的测试画布上，没有插件上下文，所以类型的回调要建在假服务上。类型带 `start` 时，工具把一个宫格页签变成这个种类，在 `start` 回话之前关掉它；组件这时要放掉的东西（比如会话持有）归组件自己的测试。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-Host 那一半把画布、卡片和组件存在 `openatelier_canvas` 领域里，经 `canvasStore` 远程服务（`ctx.canvasStore`）提供，只有本插件的浏览器那一半调它：`follow` 推 `CanvasFollowFrame`，`write` 收按顺序的 `CanvasChange` 并回 `CanvasRevision`，`ensureCanvas` 回 `CanvasId`，都从 `./types` 导出。每一帧都带它提交时的版本，窗口按先后而不是按内容把自己的写入和全量、别的窗口的提交合在一起；窗口只发自己改了什么、要做什么（已经显示的卡只发改了的字段，拖动只发位置，缩放只发拖到的边；新的状态；关页签或关卡），Host 轮到这次写入时按当时存储的记录结算，用的是窗口先行显示时的同一套规则：拒绝挪动、抬高或改选已关的卡，拒绝关不在打开的卡里的页签，拒绝给已经删掉的页签写状态；关掉卡里最后一个页签，卡也关掉。页签可以挪进另一张卡，放在最后一个页签后面或某个页签前面；被挪空的卡直接删掉。所以把一张卡并进另一张（拖到它的卡头上松手），是在一次写入里把它的每个页签都挪过去，要么全落定，要么都不生效。为没落定的页签新建的卡用「收回」撤掉：Host 只在它仍是没有页签的 pending 卡时才删，回执丢了也不会把已经打开的卡关掉。读的时候修补记录，一个组件坏了不会连带它的卡和别的组件。画布的改动也只发要做什么：新建的画布放最后，挪动的放到另一张打开的画布前面，删除时记下它的位置留给找回，默认画布拒绝删除。浏览器那一半镜像整个存储，`CanvasModel` 让每张画布的打开、添加和关闭走同一条队列，创建界面或 `init` 还在等时先挂占位。类型在 `opens` 里列出它的页签经联动打开哪些场景：`from` 指向这种页签的打开，开进来源卡联动到的那张卡，第一次是在来源卡右边新开一张，同一次写入把联动记上；只在那张卡里找同样的内容；联动的卡关了或没了就当不要了，在来源卡右边新开一张接过联动（`onLinkRetargeted` 报这次改联动），联动不出这张画布。每个这样打开的页签都记着是从哪个页签打开的（`openedFrom`）。每个窗口各动各的镜头；画布记录留着它离开时的镜头和焦点卡，在窗口切走、藏起或镜头停下 1 秒时写入，所以别的窗口、重启和找回都回到那里。用户要的镜头移动逐帧飞过去：对准一张卡（⇧⌘2、会话面板）把它放到正中，近的在屏幕上走直线，远的先拉远（最低 50%）再推近；刚打开的卡用最少的挪动露出来；键盘和菜单缩放绕区域中心飞。滚轮、平移或按键会让镜头停在当前位置；系统开了减少动态效果时镜头直接到位、画布淡入。agent 开的卡从不挪镜头。只有这个客户端上次在看哪张画布留在本机的 `localStorage` 里。
+Host 那一半把画布、卡片和组件存在 `openatelier_canvas` 领域里，经 `canvasStore` 远程服务（`ctx.canvasStore`）提供，只有本插件的浏览器那一半调它：`follow` 推 `CanvasFollowFrame`，`write` 收按顺序的 `CanvasChange` 并回 `CanvasRevision`，`ensureCanvas` 回 `CanvasId`，都从 `./types` 导出。每一帧都带它提交时的版本，窗口按先后而不是按内容把自己的写入和全量、别的窗口的提交合在一起；窗口只发自己改了什么、要做什么（已经显示的卡只发改了的字段，拖动只发位置，缩放只发拖到的边；新的状态；关页签或关卡），Host 轮到这次写入时按当时存储的记录结算，用的是窗口先行显示时的同一套规则：拒绝挪动、抬高或改选已关的卡，拒绝关不在打开的卡里的页签，拒绝给已经删掉的页签写状态；关掉卡里最后一个页签，卡也关掉。页签可以挪进另一张卡，放在最后一个页签后面或某个页签前面；被挪空的卡直接删掉。所以把一张卡并进另一张（拖到它的卡头上松手），是在一次写入里把它的每个页签都挪过去，要么全落定，要么都不生效。为没落定的页签新建的卡用「收回」撤掉：Host 只在它仍是没有页签的 pending 卡时才删，回执丢了也不会把已经打开的卡关掉。读的时候修补记录，一个组件坏了不会连带它的卡和别的组件。画布的改动也只发要做什么：新建的画布放最后，挪动的放到另一张打开的画布前面，删除时记下它的位置留给找回，默认画布拒绝删除。浏览器那一半镜像整个存储，`CanvasModel` 让每张画布的打开、添加和关闭走同一条队列，`start` 或 `init` 还在等时先挂占位。类型在 `opens` 里列出它的页签经联动打开哪些场景：`from` 指向这种页签的打开，开进来源卡联动到的那张卡，第一次是在来源卡右边新开一张，同一次写入把联动记上；只在那张卡里找同样的内容；联动的卡关了或没了就当不要了，在来源卡右边新开一张接过联动（`onLinkRetargeted` 报这次改联动），联动不出这张画布。每个这样打开的页签都记着是从哪个页签打开的（`openedFrom`）。每个窗口各动各的镜头；画布记录留着它离开时的镜头和焦点卡，在窗口切走、藏起或镜头停下 1 秒时写入，所以别的窗口、重启和找回都回到那里。用户要的镜头移动逐帧飞过去：对准一张卡（⇧⌘2、会话面板）把它放到正中，近的在屏幕上走直线，远的先拉远（最低 50%）再推近；刚打开的卡用最少的挪动露出来；键盘和菜单缩放绕区域中心飞。滚轮、平移或按键会让镜头停在当前位置；系统开了减少动态效果时镜头直接到位、画布淡入。agent 开的卡从不挪镜头。只有这个客户端上次在看哪张画布留在本机的 `localStorage` 里。
 
 插件持有会话焦点：命令对象跟着焦点组件走。右栏的 ⌘W、⌘R 也先问它：⌘W 关焦点页签，从不落到关窗口。⇧⌘↩、双击卡头或卡头上的按钮会把一张卡放大铺满画布；放大的是哪张卡只是这扇窗口的视图，从不存下来。去别的卡之前先还原；键盘只用 ⇧⌘↩ 还原，Esc 不还原。卡可以固定到屏幕上：镜头平移缩放时它停在原处，拖它、改大小都按屏幕算；看全部、新卡落点和对齐吸附都不算它。取消固定时它落在眼下看到的地方，那里会盖住别的卡时就挪到最近的空处。`tests/isolated/` 里有四个单独编译的程序：契约单独编、一个包两个种类、从外面加一种对话目标、两个互不认识的组件放在一起。
 

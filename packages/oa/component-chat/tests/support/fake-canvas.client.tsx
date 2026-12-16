@@ -3,12 +3,19 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardOpenResult, CardSummary, ContentPlace,
-  ComponentCreateInfo, ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
+  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardSummary, ContentPlace,
+  ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
   OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
 } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { CHAT_KIND, type ChatKind, type ChatState } from '../../src/contract.ts'
+
+/** A grid's chat icon: the kind's `start` makes the tab's state, as the canvas's grid tab does (卡片实现规格 10.3). */
+interface GridStart {
+  readonly kind: ChatKind
+  readonly mode: 'start'
+  readonly host?: HostId
+}
 
 // A scene and its target taken apart from a request stay paired only through one type parameter (as in the registry).
 function acceptedFor<S extends SceneKind>(
@@ -56,10 +63,6 @@ export class FakeCanvas implements CanvasService {
           return useSyncExternalStore(source.subscribe, source.getSnapshot)
         } as UseCanvasComponentInfo,
       } } },
-      'canvas.component.create': { kind: 'keyed', scope: 'root', inject: { hooks: {
-        componentCreate: (_standard, source) => (() => source.getSnapshot()),
-      } } },
-      'canvas.component.icon': { kind: 'keyed', scope: 'root' },
       'oa.shell.island.item': { kind: 'list', scope: 'root' },
       'shell.overlay': { kind: 'list', scope: 'root' },
     })
@@ -79,27 +82,39 @@ export class FakeCanvas implements CanvasService {
     this.opens.push(options)
     const state = acceptedFor(this.type, request.scene, request.target, request.host)
     if (!state) return { status: 'rejected', reason: 'no-acceptor' }
-    const result = await this.createCard({ first: { kind: CHAT_KIND, mode: 'state', state }, userInitiated: options.userInitiated })
-    if (result.status === 'empty-card') throw new Error('No chat in result')
-    return result
+    return this.createCard({ first: { kind: CHAT_KIND, mode: 'state', state }, userInitiated: options.userInitiated })
   }
 
-  async createCard(options: CreateCardOptions): Promise<CardOpenResult> {
+  async createCard(options: CreateCardOptions): Promise<OpenResult> {
     this.requests.push(options)
+    const { first } = options
+    // A card without a first tab opens with the canvas's own grid tab, which this chat-only fake does not draw.
+    if (!first) throw new Error('fake canvas: grid cards are the canvas\'s own')
+    return this.inNewCard(cardId => this.addComponent(cardId, first, options))
+  }
+
+  /**
+   * The user picks the chat icon in a new card's grid tab: the tab is made with the kind's `start`.
+   * @returns the result the canvas gives.
+   */
+  startInGrid(): Promise<OpenResult> {
+    return this.inNewCard(cardId => this.addComponent(cardId, { kind: CHAT_KIND, mode: 'start' }, { userInitiated: true }))
+  }
+
+  private async inNewCard(add: (cardId: CardId) => Promise<OpenResult>): Promise<OpenResult> {
     const id = brandString<CardId>('card-' + String(++this.sequence))
     this.cards.set([...this.cards.getSnapshot(), {
       id, canvasId: this.currentCanvas.getSnapshot(), status: 'open', placed: true,
       rect: { x: 0, y: 0, ...this.type.defaultSize }, componentIds: [], selected: undefined, links: {},
     }])
-    if (!options.first) return { status: 'empty-card', cardId: id }
     try {
-      return await this.addComponent(id, options.first, options)
+      return await add(id)
     } finally {
       this.cards.set(this.cards.getSnapshot().filter(card => card.id !== id || card.componentIds.length))
     }
   }
 
-  async addComponent(cardId: CardId, first: NewComponent, options: { userInitiated: boolean }): Promise<OpenResult> {
+  async addComponent(cardId: CardId, first: NewComponent | GridStart, options: { userInitiated: boolean }): Promise<OpenResult> {
     // Other kinds merged into the same program (0310 §2.6 `both`) never reach this chat-only fake.
     if (first.kind !== CHAT_KIND) throw new Error('fake canvas: only the chat kind')
     const controller = new AbortController()
@@ -109,24 +124,17 @@ export class FakeCanvas implements CanvasService {
       let state: ChatState | undefined
       if (first.mode === 'state') state = first.state
       if (first.mode === 'init') state = await first.init(signal)
-      if (first.mode === 'create') {
-        const choice = Promise.withResolvers<ChatState | undefined>()
-        const info: ComponentCreateInfo<ChatKind> = {
-          context: {
-            signal, canvasId: this.currentCanvas.getSnapshot(), cardId, host: first.host,
-            near: this.focused.getSnapshot()?.componentId,
-          },
-          resolve: choice.resolve, cancel: () => { controller.abort() },
-        }
-        signal.addEventListener('abort', () => { choice.resolve(undefined) }, { once: true })
-        this.runtime.renderSlot('canvas.component.create', {}, {
-          entryKey: this.type.implementation, hookContext: createSnapshotStore(info),
+      if (first.mode === 'start') {
+        const start = this.type.start
+        if (start === undefined) throw new Error('fake canvas: the chat kind has no start')
+        state = await start({
+          signal, canvasId: this.currentCanvas.getSnapshot(), cardId, host: first.host,
+          near: this.focused.getSnapshot()?.componentId,
         })
-        state = await choice.promise
       }
       if (!state || signal.aborted) return { status: 'cancelled' }
-      // CanvasModel drops the picker placeholder before publishing the component in the same commit step.
-      if (first.mode === 'create') {
+      // CanvasModel drops the placeholder of a grid tab before publishing the component in the same commit step.
+      if (first.mode === 'start') {
         controller.abort()
         if (this.withdrawSelection) return { status: 'cancelled' }
       }

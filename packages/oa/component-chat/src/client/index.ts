@@ -11,8 +11,7 @@ import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
-import { ChatBody, CreateChat, contentHook } from './content.tsx'
-import { ChatIcon } from './icons.tsx'
+import { ChatBody, contentHook } from './content.tsx'
 import { IslandSearch, IslandSessions, NewSession, type IslandKeys } from './island.tsx'
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
@@ -34,7 +33,7 @@ const en = {
   pin: 'Pin to canvas', later: 'Later',
   back: 'Back', close: 'Close',
   sessionsUnread: 'Sessions · {count} unread', search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
-  chat: 'Chat', newSession: 'New session', newChat: 'New chat', cancel: 'Cancel',
+  chat: 'Chat', newSession: 'New session',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
   'starting.placeholder': 'Describe what you want to build',
@@ -50,7 +49,7 @@ const zh = {
   pin: '钉到画布', later: '以后',
   back: '返回', close: '关闭',
   sessionsUnread: '会话 · {count} 个未读', search: '搜索', searchHint: '找会话、卡片、画布和命令',
-  chat: '对话', newSession: '新会话', newChat: '新建对话', cancel: '取消',
+  chat: '对话', newSession: '新会话',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
   'starting.placeholder': '描述你想要构建的内容',
@@ -109,9 +108,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {
-    kind: CHAT_KIND, implementation, label: () => t('chat'), icon: 'chat', color: 'chat',
+    kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: 'g-chat', color: 'sky', order: 10,
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
-    host: 'per-host', multiple: true, create: { order: 10 },
+    host: 'per-host', multiple: true,
+    start: context => sessions.start(context),
     state: targets.state,
     identity: state => targets.identity(state),
     accepts: {
@@ -151,17 +151,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
     inject: () => ({ providers, timeout }),
   }, ChatBody)), 'component-chat: content')
-  ctx.effect(() => ctx.slots.inject('canvas.component.create', () => ctx.slots.register({
-    name: 'canvas.component.create', key: implementation, locale,
-    inject: () => ({ choose: sessions.choose.bind(sessions), recent }),
-  }, CreateChat)), 'component-chat: creation')
   ctx.effect(() => ctx.slots.inject('canvas.component.starting', () => ctx.slots.register({
     name: 'canvas.component.starting', key: implementation, locale,
     inject: () => ({ drafts: starting }),
   }, StartingChat)), 'component-chat: starting')
-  ctx.effect(() => ctx.slots.inject('canvas.component.icon', () => ctx.slots.register({
-    name: 'canvas.component.icon', key: implementation,
-  }, ChatIcon)), 'component-chat: icon')
   const panel = sessionsPanelStore()
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.sessions', order: ISLAND_ORDER.sessions, locale,
@@ -182,10 +175,6 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     name: ISLAND_ITEM_SLOT, id: 'component-chat.search', order: ISLAND_ORDER.search, locale,
     inject: () => ({ hooks: { searchKeys: commandKeys(ctx, SEARCH_COMMAND) } }),
   }, IslandSearch)), 'component-chat: search')
-  ctx.effect(() => ctx.contextMenus.register({
-    id: 'component-chat.new', target: 'canvas', order: 20,
-    resolve: ({ at }) => [{ id: 'new-chat', label: t('newChat'), run: () => sessions.newAt(at) }],
-  }), 'component-chat: canvas menu')
   ctx.effect(() => registerCardMenu(ctx, targets, t), 'component-chat: card menu')
   ctx.effect(() => ctx.uiWorkspace.registerNavigationOwner(sessions), 'component-chat: navigation')
 }

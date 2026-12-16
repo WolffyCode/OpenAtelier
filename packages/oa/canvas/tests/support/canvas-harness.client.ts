@@ -9,7 +9,6 @@ export { CANVAS_ID, LOCAL_HOST } from './memory-canvas.client.ts'
 /** Options of one harness. */
 export interface HarnessOptions {
   readonly snapshot?: CanvasSnapshot
-  readonly createViews?: readonly string[]
   readonly startingViews?: readonly string[]
   readonly area?: AreaSize
   readonly decidePlacement?: MemoryCanvasOptions['decidePlacement']
@@ -17,7 +16,7 @@ export interface HarnessOptions {
 
 /**
  * A model whose writes land in a fake Host and come back as echoes.
- * @param options - starting records and create views.
+ * @param options - starting records and starting views.
  * @returns the model and the pieces tests inspect.
  */
 export function canvasHarness(options: HarnessOptions = {}) {

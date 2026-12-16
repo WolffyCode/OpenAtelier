@@ -1,13 +1,12 @@
 /**
- * What a mounted body and a mounted create view receive (0310 §2.2): an observable occurrence context per mount,
- * turned into `useComponentInfo` and `useComponentCreate` by the slot hook factories. The keyboard focus request
+ * What a mounted body and a mounted starting view receive (0310 §2.2): an observable occurrence context per mount,
+ * turned into `useComponentInfo` and `useComponentStarting` by the slot hook factories. The keyboard focus request
  * lives in the canvas, so a body mounted after the request was made still receives it.
  * @module
  */
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
-  CanvasComponentInfo, ComponentCreateInfo, ComponentStartingInfo, FocusRequest, UseCanvasComponentInfo,
-  UseComponentCreate, UseComponentStarting,
+  CanvasComponentInfo, ComponentStartingInfo, FocusRequest, UseCanvasComponentInfo, UseComponentStarting,
 } from '../contract.ts'
 import type { ComponentId, ComponentRecord } from '../types.ts'
 import type { CanvasModel, Placeholder } from './canvas-model.ts'
@@ -81,20 +80,6 @@ export function bodyOccurrence(record: ComponentRecord, model: CanvasModel, sign
 }
 
 /**
- * The context of a create view: its create context and the two ways to answer.
- * @param placeholder - the tab the view stands in.
- * @param model - the canvas.
- * @returns a constant observable; answering twice keeps the first answer.
- */
-export function createOccurrence(placeholder: Placeholder, model: CanvasModel): HostObservable<ComponentCreateInfo> {
-  return new ValueSource<ComponentCreateInfo>({
-    context: model.createContextOf(placeholder),
-    resolve: (state) => { placeholder.settle(state) },
-    cancel: () => { placeholder.settle(undefined) },
-  })
-}
-
-/**
  * The context of a starting view: the tab's create context and its keyboard requests.
  * @param placeholder - the tab being made.
  * @param model - the canvas.
@@ -121,10 +106,4 @@ export const componentInfoFactory: SlotHookFactory<'canvas.component.body', UseC
     // The canvas dispatches each body by the kind recorded with it, so a body only ever sees the kind it registered;
     // this is the one narrowing from the canvas's `string` kind to the body's own kind (0310 §2.2).
     return info as CanvasComponentInfo<K>
-  }
-
-/** Hook factory of `canvas.component.create`: the create context becomes `useComponentCreate`. */
-export const componentCreateFactory: SlotHookFactory<'canvas.component.create', UseComponentCreate> = (_standard, source) =>
-  function useComponentCreate<K extends string = string>(): ComponentCreateInfo<K> {
-    return useObserved<ComponentCreateInfo<K>>(source)
   }

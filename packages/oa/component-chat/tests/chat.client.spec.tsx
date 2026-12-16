@@ -12,15 +12,13 @@ import type { WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-worksp
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { CardId } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { apply, inject } from '../src/client/index.ts'
 import { CHAT_KIND } from '../src/contract.ts'
 import { FakeCanvas } from './support/fake-canvas.client.tsx'
 import { canvasHarness, LOCAL_HOST, settle } from '../../canvas/tests/support/canvas-harness.client.ts'
-import { createOccurrence } from '../../canvas/src/client/occurrences.ts'
-import { componentContractProblems, cancelLeavesNothing } from '../../canvas/tests/support/component-contract.client.ts'
+import { abandonedStartLeavesNothing, componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
 
 const sid = (id: string) => brandString<SessionId>(id)
 const workspaceId = brandString<WorkspaceId>('中文 目录')
@@ -108,7 +106,7 @@ describe('conversation card', () => {
     expect([count('a'), count('b')]).toEqual([0, 0])
   })
 
-  it.each(['cancelled', 'rejected', 'empty-card', 'throw'])('releases a prepared reference on %s', async (outcome) => {
+  it.each(['cancelled', 'rejected', 'choosing', 'throw'])('releases a prepared reference on %s', async (outcome) => {
     const { canvas, owner, count } = await bench()
     const error = new Error('placement failed')
     vi.spyOn(canvas, 'createCard').mockImplementationOnce(async ({ first }) => {
@@ -117,7 +115,7 @@ describe('conversation card', () => {
       expect(count('a')).toBe(1)
       if (outcome === 'throw') throw error
       if (outcome === 'rejected') return { status: 'rejected', reason: 'invalid-target' }
-      if (outcome === 'empty-card') return { status: 'empty-card', cardId: brandString<CardId>('empty') }
+      if (outcome === 'choosing') return { status: 'choosing', candidates: [] }
       return { status: 'cancelled' }
     })
     const opening = owner.create({ cause: 'fork', create: async () => sid('a') })
@@ -223,14 +221,17 @@ describe('conversation card', () => {
     expect(canvas.type.accepts!['openatelier.core/conversation']!(parsed, undefined)).toBeUndefined()
   })
 
-  it.each(['Cancel', 'New session'])('completes the creation slot with %s', async (button) => {
-    const { canvas, count } = await bench()
-    const opened = canvas.createCard({ first: { kind: CHAT_KIND, mode: 'create' }, userInitiated: true })
-    fireEvent.click(screen.getByRole('button', { name: button }))
-    await expect(opened).resolves.toMatchObject({ status: button === 'Cancel' ? 'cancelled' : 'opened' })
-    expect(canvas.cards.getSnapshot()).toHaveLength(button === 'Cancel' ? 0 : 1)
-    expect(count('a')).toBe(button === 'Cancel' ? 0 : 1)
+  it('makes a blank Session for the grid\'s chat icon, leaving out the Sessions already on the canvas', async () => {
+    const { canvas, count, connect } = await bench()
+    await expect(canvas.startInGrid()).resolves.toMatchObject({ status: 'opened' })
+    expect(connect).toHaveBeenLastCalledWith(workspaceId, { exclude: [] })
+    expect(count('a')).toBe(1)
+    connect.mockResolvedValueOnce(sid('b'))
+    await expect(canvas.startInGrid()).resolves.toMatchObject({ status: 'opened' })
+    expect(connect).toHaveBeenLastCalledWith(workspaceId, { exclude: [sid('a')] })
+    expect(count('b')).toBe(1)
   })
+
 })
 
 function Probe({ useChatContentInfo }: PropsRuntime<'oa.chat.content'>) {
@@ -356,40 +357,32 @@ describe('recent conversations', () => {
       }))
       draft.archivedSessionIds = [sid('child')]
     })
+    // The recent Sessions are listed in the Sessions panel the island opens (a card no longer lists them, K2).
     const choose = () => {
-      const result = canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
-      return result
+      runtime.renderSlot('oa.shell.island.item', {})
+      runtime.renderSlot('shell.overlay', {})
+      fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
     }
-    return { ...b, choose }
+    return { ...b, canvas, choose }
   }
 
-  it.each(['new', 'recent'] as const)('hands a %s picker reservation to CanvasModel without rebuilding the binding', async (path) => {
-    const real = canvasHarness({ createViews: ['@openatelier/component-chat#chat'] })
+  it('hands the Session a grid tab makes to CanvasModel without rebuilding the binding', async () => {
+    const real = canvasHarness()
     const { runtime, count } = await recentBench(real)
-    const id = path === 'new' ? 'a' : 'b'
     const counts: number[] = []
-    onTestFinished(runtime.sessions.retainInfo(sid(id)).subscribe(() => counts.push(count(id))))
-    const opening = real.model.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
+    onTestFinished(runtime.sessions.retainInfo(sid('a')).subscribe(() => counts.push(count('a'))))
+    const grid = await real.model.createCard({ userInitiated: true })
+    if (grid.status !== 'opened') throw new Error('Missing grid card')
+    const turning = real.model.convertGrid(grid.componentId, CHAT_KIND)
     await settle()
     const tab = real.model.drawn.getSnapshot().flatMap(card => card.tabs).find(item => item.kind === 'placeholder')
-    if (tab?.kind !== 'placeholder') throw new Error('Missing create view')
-    const info = createOccurrence(tab.placeholder, real.model)
-    const atAbort = vi.fn(() => runtime.sessions.binding(id))
-    info.getSnapshot().context.signal.addEventListener('abort', atAbort, { once: true })
-    runtime.renderSlot('canvas.component.create', {}, {
-      entryKey: '@openatelier/component-chat#chat', hookContext: info,
-    })
-    if (path === 'recent') {
-      fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
-      fireEvent.click(sessionRowIn('南区 工作室'))
-    } else {
-      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    }
-    const result = await opening
+    if (tab?.kind !== 'placeholder') throw new Error('Missing tab being made')
+    const atAbort = vi.fn(() => runtime.sessions.binding('a'))
+    tab.placeholder.controller.signal.addEventListener('abort', atAbort, { once: true })
+    const result = await turning
     if (result.status !== 'opened') throw new Error('Missing component')
     expect(atAbort).toHaveBeenCalledOnce()
-    expect(atAbort.mock.results[0]?.value).toBe(runtime.sessions.binding(id))
+    expect(atAbort.mock.results[0]?.value).toBe(runtime.sessions.binding('a'))
     expect(counts).toEqual([1])
     await real.model.close(result.cardId)
     expect(counts).toEqual([1, 0])
@@ -416,56 +409,40 @@ describe('recent conversations', () => {
       accepted: [{ scene: 'openatelier.core/conversation', target: child }],
       declined: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'not-installed' } } } as never],
     })).toEqual([])
-    await expect(cancelLeavesNothing(type)).resolves.toBe(true)
+    await expect(abandonedStartLeavesNothing(type)).resolves.toBe(true)
   })
 
-  it.each(['new', 'recent'] as const)('holds a %s selection continuously when the placeholder ends before publication', async (path) => {
+  it('holds a Session a grid tab makes continuously when the tab ends before publication', async () => {
     const { canvas, runtime, count } = await recentBench()
-    const id = path === 'new' ? 'a' : 'b'
     const counts: number[] = []
-    const stop = runtime.sessions.retainInfo(sid(id)).subscribe(() => counts.push(count(id)))
+    const stop = runtime.sessions.retainInfo(sid('a')).subscribe(() => counts.push(count('a')))
     onTestFinished(stop)
-    const creation = canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
+    const creation = canvas.startInGrid()
     const placeholder = [...canvas.pending.values()][0]!
-    const atAbort = vi.fn(() => runtime.sessions.binding(id))
+    const atAbort = vi.fn(() => runtime.sessions.binding('a'))
     placeholder.signal.addEventListener('abort', atAbort, { once: true })
-    if (path === 'recent') {
-      fireEvent.click(screen.getByRole('button', { name: 'Recent sessions' }))
-      fireEvent.click(sessionRowIn('南区 工作室'))
-    } else {
-      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    }
     await expect(creation).resolves.toMatchObject({ status: 'opened' })
     expect(counts).toEqual([1])
-    expect(atAbort.mock.results[0]?.value).toBe(runtime.sessions.binding(id))
-    expect(count(id)).toBe(1)
+    expect(atAbort.mock.results[0]?.value).toBe(runtime.sessions.binding('a'))
+    expect(count('a')).toBe(1)
   })
 
-  it.each(['new', 'recent'] as const)('releases a %s selection when the placeholder is withdrawn without publication', async (path) => {
-    const { canvas, choose, runtime, count } = await recentBench()
+  it('releases a Session a grid tab made when the tab is withdrawn without publication', async () => {
+    const { canvas, runtime, count } = await recentBench()
     canvas.withdrawSelection = true
-    const id = path === 'new' ? 'a' : 'b'
     const counts: number[] = []
-    onTestFinished(runtime.sessions.retainInfo(sid(id)).subscribe(() => counts.push(count(id))))
-    const creation = path === 'recent'
-      ? choose()
-      : canvas.createCard({ userInitiated: true, first: { kind: CHAT_KIND, mode: 'create' } })
-    if (path === 'recent') {
-      fireEvent.click(sessionRowIn('南区 工作室'))
-    } else {
-      fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    }
-    await expect(creation).resolves.toEqual({ status: 'cancelled' })
+    onTestFinished(runtime.sessions.retainInfo(sid('a')).subscribe(() => counts.push(count('a'))))
+    await expect(canvas.startInGrid()).resolves.toEqual({ status: 'cancelled' })
     expect(counts).toEqual([1, 0])
     expect(canvas.components.getSnapshot()).toHaveLength(0)
-    expect(runtime.sessions.binding(id)).toBeUndefined()
+    expect(runtime.sessions.binding('a')).toBeUndefined()
   })
 
   it('orders non-blank conversations by activity and omits unused blanks', async () => {
     const { runtime, choose } = await recentBench()
     await runtime.sessions.add({ id: 'unused', summary: { blank: true, displayTitle: 'Unused blank', updatedAt: 100 } })
     await runtime.sessions.updateSummary('b', { updatedAt: 53 })
-    void choose()
+    choose()
     const titles = listedWorkspaces
     expect(titles()).toEqual(['南区 工作室', '北区 工作室'])
     expect(screen.queryByText('Unused blank')).toBeNull()
@@ -476,7 +453,7 @@ describe('recent conversations', () => {
   it('filters by title and workspace only, never asks the Host to search contents, and leaves archived out of All', async () => {
     const { choose, runtime } = await recentBench()
     const search = vi.spyOn(runtime.sessions, 'search')
-    void choose()
+    choose()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '北区' } })
     expect(listedWorkspaces()).toEqual(['北区 工作室'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Chat child' } })
@@ -484,30 +461,14 @@ describe('recent conversations', () => {
     expect(search).not.toHaveBeenCalled()
   })
 
-  it('prevents another picker from taking a session whose card is still being published', async () => {
-    const { choose, canvas, owner, count } = await recentBench()
-    canvas.publishAfterReturn = true
-    await owner.create({ cause: 'new', workspaceId, create: async () => sid('a') })
-    const result = choose()
-    fireEvent.click(sessionRowIn('北区 工作室'))
-    expect((await screen.findByRole('alert')).textContent).toBe('This session is opening.')
-    expect(count('a')).toBe(1)
-    await act(async () => { canvas.publish() })
-    fireEvent.click(sessionRowIn('北区 工作室'))
-    const existing = canvas.components.getSnapshot()[0]!
-    await expect(result).resolves.toEqual({ status: 'revealed', cardId: existing.cardId, componentId: existing.id })
-    expect(count('a')).toBe(1)
-    expect(canvas.cards.getSnapshot()).toHaveLength(1)
-  })
-
-  it('filters identical titles by workspace and retains the chosen id instead of opening a blank', async () => {
-    const { choose, count, connect } = await recentBench()
-    const result = choose()
+  it('filters identical titles by workspace and opens the chosen id instead of a blank', async () => {
+    const { choose, count, connect, canvas } = await recentBench()
+    choose()
     expect(screen.getAllByText('同名会话')).toHaveLength(2)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '南区' } })
     expect(screen.queryByText('北区 工作室')).toBeNull()
     fireEvent.click(sessionRowIn('南区 工作室'))
-    await expect(result).resolves.toMatchObject({ status: 'opened' })
+    await waitFor(() => { expect(canvas.components.getSnapshot()).toHaveLength(1) })
     expect(count('b')).toBe(1)
     expect(count('a')).toBe(0)
     expect(connect).not.toHaveBeenCalled()
@@ -515,7 +476,7 @@ describe('recent conversations', () => {
 
   it('folds a workspace group from its header and keeps the fold while the list stays open', async () => {
     const { choose } = await recentBench()
-    void choose()
+    choose()
     const header = within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { expanded: true })
     fireEvent.click(header)
     expect(header.getAttribute('aria-expanded')).toBe('false')
@@ -525,15 +486,16 @@ describe('recent conversations', () => {
     expect(within(screen.getByRole('group', { name: '北区 工作室' })).getByRole('button', { name: /同名会话/ })).toBeDefined()
   })
 
-  it('reveals a closed card, transfers focus and removes the new placeholder', async () => {
+  it('reveals a closed card and transfers focus', async () => {
     const { first, canvas, choose } = await recentBench()
     const original = await first()
     await canvas.close(original.cardId)
     const reveal = vi.spyOn(canvas, 'reveal')
-    const result = choose()
+    choose()
     expect(screen.getByLabelText('On this canvas')).toBeDefined()
     fireEvent.click(sessionRowIn('北区 工作室'))
-    await expect(result).resolves.toEqual({ status: 'revealed', cardId: original.cardId, componentId: original.componentId })
+    await waitFor(() => { expect(reveal).toHaveBeenCalled() })
+    expect(canvas.focused.getSnapshot()).toEqual({ cardId: original.cardId, componentId: original.componentId })
     expect(reveal).toHaveBeenCalledExactlyOnceWith(original.componentId, { userInitiated: true, focus: true })
     expect(canvas.cards.getSnapshot()).toHaveLength(1)
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('open')
