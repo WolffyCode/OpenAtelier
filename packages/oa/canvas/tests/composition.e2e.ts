@@ -1303,6 +1303,65 @@ function storedRecord(home: string, id: string): StoredRecord | undefined {
   return documents.find(document => document.record?.id === id)?.record
 }
 
+it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×, buttons, body, edge, empty canvas (owner 2026-12-17)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  await second.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  await second.getByRole('button', { name: 'New session' }).click()
+  await second.locator(focus).waitFor()
+  await expect.poll(() => second.getByRole('tab').count()).toBe(2)
+  const focusedCards = () => page.locator('[data-oa-card][data-focused]').evaluateAll(elements =>
+    elements.map(element => element.getAttribute('data-oa-card')))
+  const metaDragFrom = async (start: Locator) => {
+    const box = await start.boundingBox()
+    if (!box) throw new Error('No place to start the pan')
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(from.x + 90, from.y + 40, { steps: 10 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    // Back again from the empty canvas below the cards, so the next start is where it was.
+    await page.mouse.move(800, 900)
+    await page.keyboard.down('Meta')
+    await page.mouse.down()
+    await page.mouse.move(710, 860, { steps: 10 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+  }
+  const starts: [string, Locator][] = [
+    ['header blank', second.locator('[data-oa-card-head] > [class*="grow"]')],
+    ['tab', second.getByRole('tab').first()],
+    ['tab ×', second.getByRole('button', { name: 'Close tab' }).first()],
+    ['pin', second.getByRole('button', { name: 'Pin to screen' })],
+    ['close', second.getByRole('button', { name: 'Close this card' })],
+    ['body', second.locator('[data-composer-input]')],
+    ['edge', second.locator('[data-edge="e"]')],
+    ['empty canvas', page.locator('[data-oa-canvas]')],
+  ]
+  await first.locator(editor).click()
+  const focusedId = await first.getAttribute('data-oa-card')
+  await expect.poll(focusedCards).toEqual([focusedId])
+  for (const [name, start] of starts.filter(([name]) => name !== 'empty canvas')) {
+    await metaDragFrom(start)
+    expect(await focusedCards(), name).toEqual([focusedId])
+    expect(await page.locator(cards).count(), name).toBe(2)
+    expect(await second.getByRole('tab').count(), name).toBe(2)
+    expect(await second.getAttribute('data-pinned'), name).toBeNull()
+  }
+  // With no card focused, a ⌘ pan from a card brings no focus with it.
+  await page.mouse.click(800, 900)
+  expect(await focusedCards()).toEqual([])
+  for (const [name, start] of starts) {
+    await metaDragFrom(start)
+    expect(await focusedCards(), name).toEqual([])
+  }
+})
+
 it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {
   const { page } = await openCanvas()
   await newChat(page)

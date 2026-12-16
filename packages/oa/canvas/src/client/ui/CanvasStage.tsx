@@ -323,17 +323,30 @@ export function CanvasStage({
   }, [stage, hints])
 
 
-  // ⌘ + left drag pans wherever it starts and whatever it crosses; releasing the button or ⌘ stops it. A ⌘ press that
-  // never moves stays the card's own ⌘ click (a link), so nothing is prevented and the card is focused only then.
+  // ⌘ + left drag pans wherever it starts and whatever it crosses; releasing the button or ⌘ stops it. The press is the
+  // pan's from the start, so the focused card stays what it was (owner 2026-12-17): the browser neither moves the
+  // keyboard focus to the tab, button or editor under it nor starts a selection there, and once the pan has moved, the
+  // click of the press reaches nothing (the card moves with the pointer, so the release is often on the same tab or
+  // ×). A ⌘ press that never moves stays a ⌘ click (a link still opens) and focuses its card.
   const startPan = (event: ReactPointerEvent<HTMLDivElement>, cardId: string | undefined): void => {
     const element = event.currentTarget
     const view = element.ownerDocument.defaultView
     /* v8 ignore next -- an element that receives pointer events is in a document with a window */
     if (view === null) return
     let last = { dx: 0, dy: 0 }
+    const claimPress = (press: MouseEvent): void => { press.preventDefault() }
+    const swallowClick = (click: MouseEvent): void => {
+      click.preventDefault()
+      click.stopPropagation()
+    }
+    // The click comes right after the button's release, in the same task; it is gone by the next one.
+    const releaseClickSoon = (): void => {
+      view.setTimeout(() => { view.removeEventListener('click', swallowClick, { capture: true }) }, 0)
+    }
     const onKeyUp = (key: KeyboardEvent): void => {
       if (key.key === 'Meta') stop()
     }
+    view.addEventListener('mousedown', claimPress, { capture: true, once: true })
     const stop = followDrag(event, {
       move: (dx, dy, next) => {
         if (!next.metaKey) {
@@ -341,15 +354,18 @@ export function CanvasStage({
           return
         }
         if (element.dataset.panning === undefined) {
-          // The press may have begun a text selection in the card it started on; a pan selects nothing.
-          element.ownerDocument.getSelection()?.removeAllRanges()
           element.dataset.panning = ''
+          // Letting ⌘ go stops the pan before the button is released, so the click is waited for until then.
+          view.addEventListener('click', swallowClick, { capture: true })
+          view.addEventListener('pointerup', releaseClickSoon, { capture: true, once: true })
+          view.addEventListener('pointercancel', releaseClickSoon, { capture: true, once: true })
         }
         stage.panBy({ x: dx - last.dx, y: dy - last.dy })
         last = { dx, dy }
       },
       end: (hasMoved) => {
         view.removeEventListener('keyup', onKeyUp)
+        view.removeEventListener('mousedown', claimPress, { capture: true })
         delete element.dataset.panning
         if (!hasMoved && cardId !== undefined) stage.focusCard(stage.cardIdOf(cardId), false)
       },
