@@ -6573,6 +6573,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-inspector InspectorLauncher',
       'session-auto-resume RecoveryCard id \'session-auto-resume.card\'',
       '@openatelier/component-chat SessionsPanel id \'component-chat.sessions-panel\'',
+      '@openatelier/search SearchPanel id \'search.panel\'',
       '@openatelier/settings SettingsOverlay',
       'session-log-export SessionMarkdownCopyToast id \'session-log-download.copy-toast\'',
       'session-log-export SessionLogDownloadDialog id \'session-log-download\'',
