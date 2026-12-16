@@ -499,6 +499,7 @@
 | 0313-D16 | `scripts/gen-cordis-catalog.ts` | 主机连接状态 `ctx.hostStatus` 是浏览器服务，登记由主机包 README 承担文档 |
 | 0313-D18 | `scripts/gen-cordis-catalog.ts` | 画布列表 `ctx.canvases` 是浏览器服务，登记由画布包 README 承担文档 |
 | 0313-D41 | `scripts/gen-cordis-catalog.ts` | 底部正中的提示条 `ctx.toasts`、确认框 `ctx.confirm` 是浏览器服务，登记由外壳包 README 承担文档 |
+| 0313-D43 | `tsconfig.base.json` | 品牌包的图标表按导出子路径 `@openatelier/ui-brand/client/icons` 加编译路径 |
 | 0313-D40 | `docs/subsystems/storage.md` | 生成画布存储 `ensureCanvas` 的新说明：找默认画布，没有就建一张放最前 |
 | 0313-D40 | `docs/subsystems/storage.zh.md` | 同步画布存储 `ensureCanvas` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
