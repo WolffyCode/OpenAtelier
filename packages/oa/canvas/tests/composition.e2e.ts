@@ -283,9 +283,10 @@ it('paints the spec dark palette and shows the camera-bound dot grid only while 
   const card = page.locator(cards).first()
   const head = await card.locator('[data-oa-card-head]').boundingBox()
   if (!head) throw new Error('No card head')
-  await page.mouse.move(head.x + head.width - 110, head.y + 18)
+  // The middle of the header is clear of the title and of the buttons on the right (the pin sits at width - 120).
+  await page.mouse.move(head.x + head.width / 2, head.y + 18)
   await page.mouse.down()
-  await page.mouse.move(head.x + head.width - 70, head.y + 38, { steps: 6 })
+  await page.mouse.move(head.x + head.width / 2 + 40, head.y + 38, { steps: 6 })
   expect(await dots()).toBe('radial-gradient(circle, rgba(255, 255, 255, 0.13) 1px, rgba(0, 0, 0, 0) 1.2px)')
   await page.mouse.up()
   expect(await dots()).toBe('none')
@@ -1112,7 +1113,8 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   const head = await card.locator('[data-oa-card-head]').boundingBox()
   if (!head) throw new Error('No card head')
   const before = await rect()
-  await drag(head.x + head.width - 110, head.y + 18, 60, 25)
+  // The middle of the header is clear of the title and of the buttons on the right (the pin sits at width - 120).
+  await drag(head.x + head.width / 2, head.y + 18, 60, 25)
   await expect.poll(rect).not.toEqual(before)
   const moved = await card.boundingBox()
   if (!moved) throw new Error('No moved card')
