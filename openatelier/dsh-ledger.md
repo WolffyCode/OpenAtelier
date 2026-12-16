@@ -600,6 +600,8 @@
 | 0313-D11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了浮岛元素属性 ISLAND_ATTRIBUTE，浮岛插槽的出处行号跟着移；对话插件的浮岛项和会话面板换了文件 |
 | 0313-D15 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了打开会话的 near、choosing 和 FocusTarget，画布插槽的出处行号跟着下移 |
 | 0313-D17 | `pnpm-lock.yaml` | 主机包加连接服务 dsh-client-connection 开发依赖（G8 跟着连接状态判断启动、重连、失败） |
+| 0313-D19 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了没收尾的东西 `unfinished`，画布插槽的出处行号跟着下移 |
+| 0313-D19 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 `ensureCanvas` 改成找默认画布、没有就建在最前，说明跟着改 |
 
 ## 迁走
 
