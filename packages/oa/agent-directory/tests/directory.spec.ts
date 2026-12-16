@@ -469,6 +469,46 @@ it('releases only the unbound reservation after creation preflight is busy', asy
   expect(fake.adapter.create).toHaveBeenCalledTimes(3)
 })
 
+it('withdraws only the busy send and admits its queued successor without losing another Session receipt', async () => {
+  const first = await chat.create(fake.input, live)
+  const second = await chat.create({ ...fake.input, operationId: brandString<OperationId>('second') }, live)
+  fake.channel.send.mockRejectedValueOnce({ code: 'timeout' })
+  const unknown = await chat.send(first, prompt, live)
+  const gate = Promise.withResolvers<never>()
+  fake.channel.send.mockReturnValueOnce(gate.promise)
+  const refused = expect(chat.send(second, prompt, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
+  await vi.waitFor(() => { expect(fake.channel.send).toHaveBeenCalledTimes(2) })
+  const next = { ...prompt, operationId: brandString<OperationId>('next') }
+  const queued = chat.send(second, next, live)
+  await new Promise(resolve => setImmediate(resolve))
+  expect(fake.channel.send).toHaveBeenCalledTimes(2)
+  gate.reject({ code: 'busy' })
+  await refused
+  const accepted = await queued
+  expect(accepted).toMatchObject({ status: 'accepted', operationId: next.operationId })
+  expect(store.state.sends).toMatchObject([{ id: first.id, ...unknown }, { id: second.id, ...accepted }])
+})
+
+it('keeps a creation claimed by the Session feed before a late busy reply', async () => {
+  const reply = Promise.withResolvers<never>()
+  fake.adapter.create.mockReturnValueOnce(reply.promise)
+  const reader = index.follow(query, live)[Symbol.asyncIterator]()
+  try {
+    await reader.next()
+    await index.list(query, live)
+    const creating = chat.create(fake.input, live)
+    await vi.waitFor(() => { expect(fake.adapter.create).toHaveBeenCalledOnce() })
+    const id = fake.adapter.create.mock.calls[0]![0].proposedId
+    fake.sessions.push({ kind: 'upsert', entry: fake.session(id) })
+    await vi.waitFor(() => { expect(store.state.creates[0]?.phase).toBe('bound') })
+    reply.reject({ code: 'busy' })
+    expect(await creating).toEqual({ hostId, id })
+    expect(store.state.creates).toMatchObject([{ phase: 'bound', proposedId: id }])
+    expect(await chat.create(fake.input, live)).toEqual({ hostId, id })
+    expect(fake.adapter.create).toHaveBeenCalledOnce()
+  } finally { await reader.return?.() }
+})
+
 it.each(['busy', 'invalid'])('keeps a user message confirmed before a late %s reply', async (code) => {
   const ref = await chat.create(fake.input, live)
   const gate = Promise.withResolvers<never>()

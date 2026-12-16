@@ -43,6 +43,11 @@ export interface Reservation {
 /** Optional public conversation transport for one provider. */
 export interface SessionChannel {
   follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
+  /**
+   * Report busy only before dispatch, when this attempt has had no effect.
+   * After dispatch, return an unknown receipt if acceptance cannot be confirmed.
+   * A busy retry cannot rule out delivery of a previous attempt with the same id.
+   */
   send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
   respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
@@ -63,6 +68,11 @@ export interface AgentProvider {
   catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<OA.CatalogFrame>
   refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>
   sessions(signal: AbortSignal): AsyncIterable<NativeFrame>
+  /**
+   * Report busy only if preflight refused creation without any side effect.
+   * The directory may withdraw the reservation. If creation might have taken
+   * effect, report unknown-result so the original identity can be reconciled.
+   */
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
