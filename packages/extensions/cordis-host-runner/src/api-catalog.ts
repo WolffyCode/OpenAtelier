@@ -7997,11 +7997,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CardPatchFields',
-    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: ScreenRect | null;\n}',
+    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: PinnedPlace | null;\n}',
   },
   {
     name: 'CardRecord',
-    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: ScreenRect;\n}',
+    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: PinnedPlace;\n}',
   },
   {
     name: 'ChangeRequestActivity',
@@ -11122,6 +11122,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PiAiThinkingTokenBudgetField',
     declaration: 'export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat[\'thinkingTokenBudgetField\']>;',
+  },
+  {
+    name: 'PinnedPlace',
+    declaration: 'export interface PinnedPlace extends ScreenRect {\n    readonly scale: number;\n}',
   },
   {
     name: 'PlatformSession',
