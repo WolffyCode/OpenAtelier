@@ -8,6 +8,7 @@ import type { BarVisibility } from './bar-visibility.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
 import type { HostReach } from './bar-offline.ts'
 import { BarChooser } from './BarChooser.tsx'
+import { BootLookKeeper, type BootLookSource } from './boot-look.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
 import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
 import css from './ShellFrame.module.css'
@@ -36,7 +37,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       isCanvasButtonDrawn: HostObservable<boolean>
     }
   }>
-  & { readonly overlays: OverlaysProps; readonly bars: BarControl }
+  & { readonly overlays: OverlaysProps; readonly bars: BarControl; readonly bootLook: Omit<BootLookSource, 'layout'> }
 
 /** What the frame's bars and 「栏里放什么…」 change, held by the shell. */
 export interface BarControl extends BarActions {
@@ -85,7 +86,7 @@ function insetVariables(insets: BarInsets): CSSProperties {
  *   and the confirmation.
  */
 export function ShellFrame({
-  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
+  renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
   useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, ...title
 }: FrameProps) {
   const menus = useContextMenu()
@@ -110,6 +111,7 @@ export function ShellFrame({
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
     <ToastBar toasts={overlays.toasts} t={overlays.t} />
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
+    <BootLookKeeper layout={wanted} {...bootLook} />
     {isChoosing && <BarChooser
       layout={wanted} registered={registered} descriptions={descriptions} placeOn={bars.placeOn} close={bars.closeChooser}
       t={overlays.t}

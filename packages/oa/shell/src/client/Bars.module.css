@@ -253,8 +253,9 @@
   width: 20px;
   height: 20px;
   border-radius: 5px;
-  color: var(--dsw-alias-label-on-color);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-hue-graphite) 85%, var(--dsw-alias-label-on-color)), var(--oa-hue-graphite));
+  /* Tokens OpenAtelier sets itself: the boot screen draws this before DSH's theme arrives. */
+  color: var(--dsw-alias-label-primary);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-hue-graphite) 85%, var(--dsw-alias-label-primary)), var(--oa-hue-graphite));
 }
 
 .canvasPlaceholderBar {

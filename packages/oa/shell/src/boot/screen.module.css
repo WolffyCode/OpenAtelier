@@ -1,0 +1,234 @@
+/*
+ * The boot screen (S16 二): the empty shell on a graphite canvas, the waiting page in the middle of the canvas. It
+ * draws before the theme arrives; the root carries the OpenAtelier tokens itself, so only token names appear here.
+ * The bars use the shell's own bar classes (Bars.module.css); this sheet adds what the bars' plugins draw.
+ */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  font-family: var(--dsh-font-family-text-default);
+  font-size: var(--oa-shell-font-size);
+  color: var(--dsw-alias-label-primary);
+  transition: opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The canvas before any canvas is read: its glow in graphite, as the canvas draws it in a canvas's color (S16 二). */
+.stage {
+  --oa-canvas-color: var(--oa-hue-graphite);
+
+  position: absolute;
+  inset: 0;
+  background-color: var(--dsw-alias-bg-base);
+  background-image: linear-gradient(
+    var(--oa-canvas-glow-angle),
+    color-mix(in srgb, var(--oa-canvas-color) var(--oa-canvas-glow-strength), transparent) 0%,
+    transparent var(--oa-canvas-glow-reach)
+  );
+}
+
+/* A bar button as its plugin draws it, 28 × 28, greyed: nothing can be pressed before the plugins run. */
+.button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--oa-fg-icon);
+  opacity: 0.4;
+}
+
+/* A button drawn wider than an icon (the search pill): its icon at the start, where the shell draws it. */
+.button[data-wide] {
+  box-sizing: border-box;
+  justify-items: start;
+  padding-left: 6px;
+}
+
+/* A bar button whose icon was never kept (the first start), or that draws none (the zoom chip): a grey block. */
+.block {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+}
+
+/* The waiting page: card material, 340 wide, in the middle of the canvas below the top row. */
+.page {
+  position: absolute;
+  top: calc(40px + (100% - 40px) / 2);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 340px;
+  padding: 30px 24px 24px;
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--oa-card-rim), var(--oa-shadow-float);
+  text-align: center;
+  transform: translate(-50%, -50%);
+  transition: opacity 160ms cubic-bezier(0.2, 0, 0, 1), transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.title {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.sub {
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.more {
+  font-size: 12px;
+  color: var(--dsw-alias-label-caption);
+}
+
+/* A plugin's failure report: the reasons as they came, in the code font. */
+.report {
+  max-width: 100%;
+  margin-top: 8px;
+  font-family: var(--dsh-font-family-code-default);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The aurora ring: an arc from the primary tone to the secondary cyan turning once in 1.4s, a breathing dot inside. */
+.ring {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+
+.ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 22%,
+    color-mix(in srgb, var(--oa-tone-primary) 45%, transparent) 50%,
+    var(--oa-tone-primary) 76%,
+    var(--oa-tone-secondary) 100%
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--oa-tone-primary) calc(100% - 2.5px));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--oa-tone-primary) 55%, transparent));
+  transform: rotate(90deg);
+  animation: ringSpin 1.4s linear infinite;
+}
+
+.ring::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-tone-secondary);
+  box-shadow: 0 0 10px var(--oa-tone-secondary);
+  animation: dotBreathe 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes ringSpin {
+  from { transform: rotate(90deg); }
+  to { transform: rotate(450deg); }
+}
+
+@keyframes dotBreathe {
+  from { opacity: 0.35; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* The failed page's sign: a 48 circle, the attention tone at 14% with a 40% ring, its warning icon in the middle. */
+.sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--oa-attention) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-attention) 40%, transparent);
+  color: var(--oa-attention);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.sign > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.action[data-primary] {
+  background: var(--dsw-alias-brand-primary);
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .action:hover { background: var(--dsw-alias-interactive-bg-hover); }
+  .action[data-primary]:hover { background: var(--dsw-alias-button-primary-hover); }
+}
+
+/* Handing off: the page fades out and shrinks to 98% in 160ms while the graphite gives way to the canvas in 220ms. */
+.screen[data-leaving] {
+  opacity: 0;
+}
+
+.screen[data-leaving] .page {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen,
+  .page {
+    transition: none;
+  }
+
+  .ring::before,
+  .ring::after {
+    animation: none;
+  }
+}

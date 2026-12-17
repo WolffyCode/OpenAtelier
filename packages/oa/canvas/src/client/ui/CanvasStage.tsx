@@ -47,6 +47,8 @@ type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected
 const BLANK_DRAG_HINT_PX = 8
 /** Switching canvases fades the new one's cards in; the camera does not fly (S13 三). */
 const CANVAS_SWITCH_FADE_MS = 160
+/** The first drawing's fade starts when the boot screen's 160ms fade-out is half way (S16 图 07). */
+const FIRST_DRAWING_FADE_DELAY_MS = 80
 /** With reduced motion the canvas fades in from this after a jump (镜头过渡 演示页 startFlight). */
 const REDUCED_MOTION_FROM_OPACITY = 0.4
 
@@ -103,13 +105,17 @@ export function CanvasStage({
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
   const tier = useObserved(stage.camera.tier)
-  const shownCanvas = useRef(canvasId)
+  const shownCanvas = useRef<typeof canvasId | undefined>(undefined)
   useEffect(() => {
-    // Not on the first drawing: only a switch fades; with reduced motion the canvas just changes (S13 三).
+    // A switch fades the new canvas's cards in (S13 三); so does the first drawing, once the boot screen is half gone
+    // (S16 图 07). With reduced motion the canvas just shows.
     if (shownCanvas.current === canvasId) return
+    const isFirstDrawing = shownCanvas.current === undefined
     shownCanvas.current = canvasId
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!isReduced) world.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CANVAS_SWITCH_FADE_MS, easing: 'ease-out' })
+    if (isReduced) return
+    const delay = isFirstDrawing ? FIRST_DRAWING_FADE_DELAY_MS : 0
+    world.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CANVAS_SWITCH_FADE_MS, easing: 'ease-out', delay, fill: 'backwards' })
   }, [canvasId])
   useEffect(() => {
     const element = root.current

@@ -12,11 +12,12 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas, type BarEdge } from '../contract.ts'
 import {
-  BAR_EDGES, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type BarRow, type BarSegment, type BarSpot,
+  BAR_EDGES, BOTTOM_BAR_PX, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons,
+  type BarLayout, type BarRow, type BarSegment, type BarSpot,
 } from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
 import { isOverBar, peekEdgeAt, shownLayout, type BarVisibility } from './bar-visibility.ts'
-import { PLAIN_BUTTON_PX, foldedButtons } from './bar-overflow.ts'
+import { foldedButtons } from './bar-overflow.ts'
 import { offlineReasonOf, type HostReach } from './bar-offline.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './Bars.module.css'
@@ -32,7 +33,7 @@ const PEEK_DELAY_MS = 300
 const UNPEEK_DELAY_MS = 1000
 
 /** Attribute on the element wrapping one bar button, valued with its registration id. */
-const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
+export const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
 /** Attribute on the divider after the canvas button. */
 const DIVIDER_ATTRIBUTE = 'data-oa-bar-divider'
 /** The empty stretch the top row always keeps for dragging the window, however narrow it gets (S11 1.9, S15). */

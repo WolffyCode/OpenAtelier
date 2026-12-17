@@ -8,6 +8,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { apply, inject } from '../src/client/index.ts'
 import { hostReachOf, offlineReasonOf } from '../src/client/bar-offline.ts'
+import { readBootSnapshot } from '../src/boot/snapshot.ts'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT } from '../src/contract.ts'
 
 const t = (key: string) => key
@@ -48,7 +49,7 @@ async function mountShell(link: HostLinkStatus) {
   ctx.provide('hostStatus', { local: { status, reconnect: () => {} }, of: () => undefined } as never)
   runtime.slots.provideRoot({ props: { useContextMenu: contextMenuHook(() => {}) } })
   await runtime.mount({ inject, apply })
-  const button = (name: string) => () => <button onClick={() => { pressed.push(name) }}>{name}</button>
+  const button = (name: string) => () => <button onClick={() => { pressed.push(name) }}><svg viewBox='0 0 16 16'><path d={`M0 0h${String(name.length)}`} /></svg>{name}</button>
   const pressed: string[] = []
   for (const id of [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings]) {
     runtime.slots.register({ name: BAR_BUTTON_SLOT, id }, button(id))
@@ -84,5 +85,22 @@ describe('the bars without the backend', () => {
     expect(view.container.querySelector('[data-oa-canvas-placeholder]')).toBeNull()
     act(() => { status.set({ state: 'failed', since: 2, atStart: false }) })
     expect(grey()).toEqual([BAR_BUTTON_IDS.newSession])
+  })
+})
+
+describe('the snapshot for the boot screen', () => {
+  it('keeps each drawn bar button\'s width and icon as SVG, the two glyphs and the language, and writes only when it changed', async () => {
+    const { runtime } = await mountShell({ state: 'connected', since: 0 })
+    const snapshot = readBootSnapshot(window.localStorage)
+    expect(Object.keys(snapshot?.buttons ?? {})).toEqual([
+      BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings,
+    ])
+    expect(snapshot?.buttons[BAR_BUTTON_IDS.search]?.icon).toContain('xmlns="http://www.w3.org/2000/svg"')
+    expect(typeof snapshot?.buttons[BAR_BUTTON_IDS.search]?.width).toBe('number')
+    expect(Object.keys(snapshot?.glyphs ?? {}).toSorted()).toEqual(['canvas', 'warning'])
+    expect(snapshot?.language).toBe(runtime.ctx.locale.getSnapshot().active)
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    await act(async () => { runtime.slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>) })
+    expect(write).not.toHaveBeenCalledWith('openatelier.shell.boot-snapshot', expect.anything())
   })
 })

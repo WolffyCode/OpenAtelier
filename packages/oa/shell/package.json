@@ -20,6 +20,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/boot": {
+      "types": "./lib/types/boot/index.d.ts",
+      "default": "./lib/types/boot/index.js"
+    },
     "./client/command-keys": {
       "types": "./lib/types/command-keys.d.ts",
       "default": "./lib/types/command-keys.js"

@@ -15,9 +15,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
-import { BarLayoutStore, registeredBarButtons } from './bar-layout.ts'
+import { BarLayoutStore } from './bar-layout.ts'
 import { BAR_OVERFLOW_MENU_TARGET, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
-import { BarButtonDescriptionStore } from './bar-buttons.ts'
+import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
 import { followBarInsets } from './bar-insets.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
 import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from './bar-visibility.ts'
@@ -135,6 +135,7 @@ export function apply(ctx: Context): void {
         },
         overlays: { toasts, confirm, t },
         bars,
+        bootLook: { storage: window.localStorage, languageOf: () => ctx.locale.getSnapshot().active },
       }),
     }, ShellFrame)
     return async () => {
