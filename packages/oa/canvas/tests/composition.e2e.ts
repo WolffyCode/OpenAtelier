@@ -363,8 +363,7 @@ it('renames, copies, splits a tab and closes the others from its own menu (K11)'
   const firstId = await page.locator('[data-oa-card]').filter({ hasText: 'Planning' }).getAttribute('data-oa-card') ?? ''
   const firstHead = page.locator(`[data-oa-card="${firstId}"] [data-oa-card-head]`)
   await firstHead.getByRole('tab').first().click({ button: 'right' })
-  // One tab left: it is just 「重命名…」 (卡片实现规格 4.2).
-  await page.getByRole('menuitem', { name: 'Rename…' }).click()
+  await page.getByRole('menuitem', { name: 'Rename tab…' }).click()
   const menuField = firstHead.locator('[data-oa-tab-name-field]')
   await menuField.waitFor()
   await expect.poll(() => menuField.evaluate(element => element === document.activeElement)).toBe(true)
