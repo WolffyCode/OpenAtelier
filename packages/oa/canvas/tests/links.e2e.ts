@@ -330,7 +330,7 @@ it('draws no line unless asked: on the target\'s head, with ⌥ held, and while 
   await expect.poll(() => line.count()).toBe(0)
 })
 
-it('runs a line from the source\'s right edge 56 below its top to the target\'s left edge, in screen pixels at any zoom', async () => {
+it('runs a line from the source\'s right edge 56 below its top to the target\'s left edge, the 56 shrinking with the zoom and the width not', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   await page.keyboard.down('Alt')
@@ -343,11 +343,19 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   expect(startX).toBeCloseTo(from.x + from.width - stage.x, 0)
   expect(startY).toBeCloseTo(from.y + 56 - stage.y, 0)
   expect(d.endsWith(`${String(to.x - stage.x)},${String(to.y + 56 - stage.y)}`)).toBe(true)
-  // Zoomed far out, to the summary tier (⌘ + wheel), the line is still drawn 1.5 wide.
+  // Zoomed far out, to the summary tier (⌘ + wheel): the line still leaves 56 world units below the card's top, inside
+  // its head, and is still drawn 1.5 wide.
   await page.keyboard.up('Alt')
   await zoomOutToSummary(page)
   await page.keyboard.down('Alt')
   await line.waitFor()
+  const small = await card.boundingBox()
+  if (small === null) throw new Error('no card')
+  const zoom = small.height / from.height
+  const smallD = await line.locator('path').first().getAttribute('d') ?? ''
+  const smallStartY = Number((/^M-?[\d.]+,(-?[\d.]+)/u.exec(smallD) ?? [])[1])
+  expect(smallStartY).toBeCloseTo(small.y + 56 * zoom - stage.y, 0)
+  expect(smallStartY - (small.y - stage.y)).toBeLessThan(small.height / 2)
   expect(await line.locator('path').first().evaluate(path => getComputedStyle(path).strokeWidth)).toBe('1.5px')
   await page.keyboard.up('Alt')
 })

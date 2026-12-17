@@ -589,7 +589,7 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   const links = stage.model.links
   const picking = useObserved(links.picking)
   const cards = useObserved(stage.model.drawn)
-  useObserved(stage.camera.camera)
+  const camera = useObserved(stage.camera.camera)
   const [hovered, setHovered] = useState<string | undefined>(undefined)
   useEffect(() => {
     if (picking === undefined) return undefined
@@ -633,13 +633,16 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   }, [picking, links, stage])
   if (picking === undefined) return null
   const sourceCard = stage.model.component(picking.componentId)?.cardId
+  // A pinned card is at its own size; any other at the camera's zoom (link-lines: the 56 is the card's own).
   const boxes = cards.flatMap((card) => {
     const element = globalThis.document.querySelector(`[data-oa-card="${CSS.escape(card.record.id)}"]`)
-    return element === null ? [] : [{ id: card.record.id, box: element.getBoundingClientRect() }]
+    const zoom = card.record.pinned === undefined ? camera.zoom : 1
+    return element === null ? [] : [{ id: card.record.id, box: element.getBoundingClientRect(), zoom }]
   })
   const screenOf = (id: string | undefined) => {
-    const box = boxes.find(candidate => candidate.id === id)?.box
-    return box === undefined ? undefined : { x: box.left, y: box.top, w: box.width, h: box.height }
+    const seen = boxes.find(candidate => candidate.id === id)
+    if (seen === undefined) return undefined
+    return { x: seen.box.left, y: seen.box.top, w: seen.box.width, h: seen.box.height, zoom: seen.zoom }
   }
   const from = screenOf(sourceCard)
   const to = hovered === sourceCard ? undefined : screenOf(hovered)
