@@ -124,7 +124,7 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
     label: tab.name,
     icon: { key: KIND_MENU_ICON, value: tab.kind },
     checked: tab.isShown,
-    ...index === 0 ? { headingBefore: heading } : {},
+    ...index === 0 ? { headingBefore: { label: heading } } : {},
     run: afterMenuGivesBackKeyboard(() => { stage.pickTab(cardId, tab.tabId) }),
   }))
 }

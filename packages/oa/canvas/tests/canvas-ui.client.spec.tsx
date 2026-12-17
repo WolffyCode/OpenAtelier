@@ -392,7 +392,7 @@ describe('tab actions (K11)', () => {
     const items = await menus.actions(target as never)
     const icon = { key: 'openatelier.canvas.kind', value: TEST_NOTE_KIND }
     expect(items.map(item => [item.id, item.label, item.icon, item.checked, item.headingBefore])).toEqual(ids.map((id, index) => [
-      id, 'Note', icon, shown[index], index === 0 ? 'This card’s 3 tabs' : undefined,
+      id, 'Note', icon, shown[index], index === 0 ? { label: 'This card’s 3 tabs' } : undefined,
     ]))
     const first = items[0]
     if (first?.run === undefined || shown[0] === true) throw new Error('the first tab should be one not shown')
