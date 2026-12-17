@@ -45,7 +45,6 @@ describe('⇧⌘D new card command (S10 第四节)', () => {
     const before = new Set(harness.records.getSnapshot().cards.keys())
     const screen = { x: 240, y: 18 }
     stage.trackPointer(screen)
-    // Read before the card opens: the camera may move to bring the focused card into sight.
     const world = stage.camera.worldAt(screen)
     const run = newCardCommand(stage, () => 'New card').resolve({} as never)
     if (run.status !== 'handled') throw new Error('expected handled')
@@ -54,6 +53,23 @@ describe('⇧⌘D new card command (S10 第四节)', () => {
     const card = newCardOf(harness, before)
     expect(card).toMatchObject({ x: world.x - GRID_CARD_SIZE.w / 2, y: world.y - 18, ...GRID_CARD_SIZE })
     expect(card?.z).toBeGreaterThan(harness.records.getSnapshot().cards.get(below.cardId)?.z ?? 0)
+    expect(harness.model.focused.getSnapshot()?.cardId).toBe(card?.id)
+  })
+
+  it('keeps the camera where it is for a card put down near the bottom edge, which shows only its header there', async () => {
+    const harness = canvasHarness()
+    const stage = stageOf(harness)
+    const area = harness.cameraControl.viewport()
+    const camera = stage.camera.camera.getSnapshot()
+    const before = new Set(harness.records.getSnapshot().cards.keys())
+    const screen = { x: 200, y: (area.h * camera.zoom) - 10 }
+    const world = stage.camera.worldAt(screen)
+    stage.trackPointer(screen)
+    stage.newCardFromKeys()
+    await settle()
+    const card = newCardOf(harness, before)
+    expect(card).toMatchObject({ x: world.x - GRID_CARD_SIZE.w / 2, y: world.y - 18 })
+    expect(stage.camera.camera.getSnapshot()).toEqual(camera)
     expect(harness.model.focused.getSnapshot()?.cardId).toBe(card?.id)
   })
 

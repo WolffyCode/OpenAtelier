@@ -114,6 +114,8 @@ export interface Placeholder {
   readonly rightOf: ComponentId | undefined
   /** The card was written for this placeholder and goes with it when it is withdrawn empty. */
   readonly isNewCard: boolean
+  /** Its new card was put down where the user pointed, so the camera stays where it is (S10 第四节). */
+  readonly keepsCamera: boolean
   readonly near: ComponentId | undefined
   readonly userInitiated: boolean
   readonly controller: AbortController
@@ -167,6 +169,8 @@ interface CommitExtras {
   readonly replacesTab?: ComponentId | undefined
   /** The tab the new tab goes right of; after the last when undefined. */
   readonly rightOf?: ComponentId | undefined
+  /** The new card was put down where the user pointed, so the camera stays where it is (S10 第四节). */
+  readonly keepsCamera?: boolean
 }
 
 /** Where in its card's strip a new tab being made goes. */
@@ -1043,6 +1047,7 @@ export class CanvasModel implements CanvasService {
     const isNewCard = 'placement' in cardTarget
     this.decidePlacement(isNewCard ? { kind: 'new-card', userInitiated } : { kind: 'into-card', cardId: cardTarget.card.id, userInitiated })
     const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
+    const keepsCamera = isNewCard && cardTarget.placement.pointer !== undefined
     if (isNewCard) changes.push({ type: 'card', value: card })
     const focusedHere = this.focused.getSnapshot()
     const placeholder: Placeholder = {
@@ -1055,6 +1060,7 @@ export class CanvasModel implements CanvasService {
       replaces,
       rightOf: isNewCard ? undefined : this.tabIn(cardTarget.card.id, place.rightOf),
       isNewCard,
+      keepsCamera,
       // A copy is made near the tab it copies, as a pick in a grid is near the grid tab the focus is on.
       near: place.rightOf ?? focusedHere?.componentId,
       userInitiated,
@@ -1068,7 +1074,7 @@ export class CanvasModel implements CanvasService {
       this.focused.set({ cardId: card.id, componentId: placeholder.id })
       // A starting view takes the keyboard while its tab is made, so what the user types right away is kept (K12).
       if (placeholder.hasStartingView) this.requestKeyboard(placeholder.id)
-      this.bringIntoView(card, false)
+      if (!keepsCamera) this.bringIntoView(card, false)
     }
     return { result: { status: 'held', placeholder }, written }
   }
@@ -1105,6 +1111,7 @@ export class CanvasModel implements CanvasService {
     this.dropPlaceholder(placeholder)
     const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, {
       replacing: placeholder.id, replacesTab: this.tabIn(card.id, placeholder.replaces), rightOf: this.tabIn(card.id, placeholder.rightOf),
+      keepsCamera: placeholder.keepsCamera,
     })
     if (!placeholder.isNewCard) return committed
     // The pending card was written for this tab alone: when its write fails the card is taken back (review R5). The
@@ -1137,7 +1144,8 @@ export class CanvasModel implements CanvasService {
     }
     this.decidePlacement({ kind: 'new-card', userInitiated })
     const card = this.newCardRecord(type.defaultSize, target.placement, 'pending', target.newCardId)
-    return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true })
+    const keepsCamera = target.placement.pointer !== undefined
+    return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true, keepsCamera })
   }
 
   /**
@@ -1166,7 +1174,7 @@ export class CanvasModel implements CanvasService {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf } = extras
+    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf, keepsCamera = false } = extras
     const siblings = this.componentsOf(card.id)
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
     const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
@@ -1197,7 +1205,7 @@ export class CanvasModel implements CanvasService {
     if (userInitiated || wasFocused) this.focused.set(committed)
     if (userInitiated) {
       this.requestKeyboard(component.id)
-      this.bringIntoView(opened, false)
+      if (!keepsCamera) this.bringIntoView(opened, false)
     }
     return { result, written }
   }

@@ -9,6 +9,7 @@ import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
 } from './support/composition-window.ts'
+import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 
 async function dropNote(page: Page, target: Locator) {
   const transfer = await page.evaluateHandle(() => {
@@ -169,6 +170,31 @@ it('opens a blank card with ⇧⌘D under the pointer, over the card there and o
   await page.keyboard.press('Meta+Shift+KeyD')
   await expect.poll(() => page.locator(cards).count()).toBe(3)
   expect(await page.locator(`${cards}[data-maximized]`).count()).toBe(0)
+})
+
+it('keeps the camera still for a card put down near the bottom edge, by ⇧⌘D and by 新增卡片 (S10 第四节)', async () => {
+  const { page } = await openCanvas()
+  const world = page.locator('[data-oa-world]')
+  const cameraBefore = await world.evaluate(element => (element as HTMLElement).style.transform)
+  const headCentreOf = async (index: number) => {
+    const box = await page.locator(cards).nth(index).locator('[data-oa-card-head]').boundingBox()
+    if (!box) throw new Error('No card header')
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+  }
+  const nearBottom = { x: 700, y: 800 }
+  await page.mouse.move(nearBottom.x, nearBottom.y)
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  await expect.poll(() => headCentreOf(0)).toEqual(nearBottom)
+  await expect.poll(() => page.locator(cards).first().getAttribute('data-focused')).toBe('')
+  // A flight would have started and ended within the longest one.
+  await page.waitForTimeout(CAMERA_FAR_MS[1])
+  expect(await world.evaluate(element => (element as HTMLElement).style.transform)).toBe(cameraBefore)
+  await page.mouse.click(300, 820, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'New card' }).click()
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  await page.waitForTimeout(CAMERA_FAR_MS[1])
+  expect(await world.evaluate(element => (element as HTMLElement).style.transform)).toBe(cameraBefore)
 })
 
 it('keeps a grid card through restart and opens new chats beside it', async () => {
