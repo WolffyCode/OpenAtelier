@@ -19739,6 +19739,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@openatelier/hosts':
+        specifier: workspace:~
+        version: link:../hosts
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand

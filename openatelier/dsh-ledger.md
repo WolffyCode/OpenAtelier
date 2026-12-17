@@ -974,6 +974,7 @@
 | 0313-D91 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：按名字画菜单图标的 `NamedMenuIcon` 改由外壳登记，`contextMenu.icon` 的登记方从画布换成外壳（E1 第四合） |
 | 0313-D141 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了卡和页签的状态（`status`、`TabStatus`、`statusOf`、`tabStatusOf`），插槽的出处行号跟着移（K9） |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
+| 0313-D151 | `pnpm-lock.yaml` | 外壳加 @openatelier/hosts 开发依赖（G8 栏按钮读后台连接状态，D150），锁文件跟着重记 |
 
 ## 迁走
 
