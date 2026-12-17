@@ -661,6 +661,9 @@
 | 0313-D57 | `packages/experimental/timeline/src/client/TaskDock.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D60 | `tsconfig.base.json` | 画布的联动类表和地址认类 `@openatelier/canvas/client/link-classes` 按导出子路径加编译路径，打开桥认地址时复用它 |
+| 0313-D59 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 新会话 `session.new` 的默认键改成 ⇧⌘N（网页 ⌥⇧⌘N，Chrome 不让网页拿 ⇧⌘N），照画布交互规格 6.1 的全局快捷键表 |
+| 0313-D59 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 新会话的用例按 ⇧⌘N / ⌥⇧⌘N 按键、断言 aria 键名 |
+| 0313-D59 | `apps/web/tests/shortcuts-workspace.e2e.ts` | 非 macOS 分支按新会话的新默认键 ⌥⇧⌘N |
 
 ## 删除
 
