@@ -690,6 +690,7 @@
 | 0313-D63 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把 `pointFile` 交给 Markdown 导航 |
 | 0313-D63 | `packages/client/ui-chat/src/client/apply.ts` | `openFile` 把 `preferNewPane` 照传给 `openResource`；`pointFile` 照点击会开的同一个地址调 `pointResource` |
 | 0313-D63 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 假右栏加 `pointResource`；文件打开那条用例后面加 `preferNewPane` 和指着链接的断言，原断言保留 |
+| 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
 
