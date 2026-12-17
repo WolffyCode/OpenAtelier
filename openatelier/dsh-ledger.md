@@ -823,6 +823,12 @@
 | 0313-D71 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `choices(origin, signal, file)` 和各项能带的东西 |
 | 0313-D71 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
 | 0313-D71 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
+| 0313-D75 | `packages/client/ui-reference/src/client/chat-targets.ts` | 选对话的人多可选 `icon`：它在时「添加到对话…」这一行用它的图标（画布用对话的种类图标，照 S9 七） |
+| 0313-D75 | `packages/client/ui-reference/src/client/context-menu.ts` | 有选对话的人时这一行取它的 icon，没给就照旧用加号 |
+| 0313-D75 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 选对话那条加：这一行用了选对话的人的图标，撤销后回到加号 |
+| 0313-D75 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `icon` |
+| 0313-D75 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
+| 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
@@ -953,6 +959,7 @@
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
 | 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
 | 0313-D74 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 KIND_MENU_ICON、对话插件删了自己的两个菜单图标渲染器，插槽的出处行号跟着移（C1 这一批） |
+| 0313-D78 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 CanvasView 和 `view`，插槽的出处行号跟着移（C11） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
 | 0313-D103 | `pnpm-lock.yaml` | 画布、对话、卡内正文、搜索加 dsh-error 依赖（预料中的失败改用 HarnessError，静态检查清零） |

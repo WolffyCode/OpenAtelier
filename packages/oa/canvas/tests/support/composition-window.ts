@@ -45,6 +45,8 @@ function overlay(home: string, scripted: boolean) {
             glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{'openatelier.core/code':target=>({note:target.address})}})},
+          view:()=>({visible:[...ctx.canvas.view.visible.getSnapshot()],seen:[...ctx.canvas.view.seen.getSnapshot()]}),
+          createCards:points=>points.reduce((done,at)=>done.then(()=>ctx.canvas.createCard({at,userInitiated:false})),Promise.resolve()),
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
           openBeside:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address,{preferNewPane:true}),
           pointAt:(origin,address)=>ctx.sidebarRight.pointResource(address,{origin}),

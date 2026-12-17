@@ -43,6 +43,8 @@ export interface ReferenceChatFile {
 
 /** The surface that decides where a reference goes. */
 export interface ReferenceChatChooser {
+  /** The icon of 「Add to chat…」 while this chooser decides, such as the surface's own conversation icon. */
+  readonly icon?: ContextMenuIcon | undefined
   /**
    * The conversations a file of this Session can go into.
    * @param origin - the Session the file belongs to.

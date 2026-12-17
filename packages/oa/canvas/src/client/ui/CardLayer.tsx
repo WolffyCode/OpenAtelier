@@ -4,7 +4,7 @@
  * camera; this layer only draws the cards.
  * @module
  */
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { BoundsHit } from '../../layout/placement.ts'
@@ -22,6 +22,12 @@ import type { StageInjected } from './CanvasStage.tsx'
 import { maximizedStyle, placementStyle, screenPlacement } from './screen-placement.ts'
 import css from './Canvas.module.css'
 import { useObserved } from './use-observed.ts'
+
+/**
+ * A card redraws only when what it is given changes: a card coming into or leaving the drawn ring (C11) redraws the layer,
+ * not every card in it.
+ */
+const MemoCardFrame = memo(CardFrame)
 
 /** What the stage hands its card layer. */
 export type CardLayerProps = Pick<
@@ -141,7 +147,12 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
   const { stage } = context
   // Cards stack by their z-index; the DOM keeps one stable order, because moving a card's node when it is raised on
   // pointerdown or focus makes the browser drop that press's click (a first click on a lower card's × or + was lost).
-  const cards = useDrawn(drawn => drawn).toSorted((left, right) => left.record.id.localeCompare(right.record.id))
+  // Only the cards near the viewport, and the ones the window works with, are drawn (C11): what a card shows comes from
+  // the models, so one far out of sight is destroyed and comes back as it was.
+  const mounted = useObserved(stage.mounted)
+  const cards = useDrawn(drawn => drawn)
+    .filter(card => mounted.has(card.record.id))
+    .toSorted((left, right) => left.record.id.localeCompare(right.record.id))
   const focusedCard = useFocused(focus => focus?.cardId)
   const maximizedId = useMaximized(cardId => cardId)
   // The camera stays put while a card is maximized, so only then does the layer follow it in React.
@@ -189,7 +200,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
     : screenPlacement(maximizedView, { x: 0, y: 0, w: area.width, h: area.height }, SHADE_Z)
   return <>
     {shade !== undefined && <div className={css.shade} data-oa-shade='' style={placementStyle(shade)} />}
-    {cards.map(card => <CardFrame
+    {cards.map(card => <MemoCardFrame
       key={card.record.id}
       card={card}
       isFocused={card.record.id === focusedCard}

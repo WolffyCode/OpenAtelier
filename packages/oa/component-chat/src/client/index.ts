@@ -219,6 +219,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   // A file's 「添加到对话…」 lists the conversations on this canvas, the canvas being where they are all seen (S9 七).
   ctx.inject(['referenceChatTargets'], (chooserCtx) => {
     const chooser: ReferenceChatChooser = {
+      icon: CONVERSATION_MENU_ICON,
       choices: async (origin, signal, file) => {
         const words = choiceWords(file.label)
         const choices = await addTo.choices(signal)

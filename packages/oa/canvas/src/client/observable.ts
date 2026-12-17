@@ -97,3 +97,13 @@ export function derived<T>(
 export function sameItems<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every((item, index) => Object.is(item, right[index]))
 }
+
+/**
+ * Equality of two sets by what they hold.
+ * @param left - one set.
+ * @param right - the other.
+ * @returns true when both hold the same members.
+ */
+export function sameSet<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
+  return left.size === right.size && [...left].every(member => right.has(member))
+}
