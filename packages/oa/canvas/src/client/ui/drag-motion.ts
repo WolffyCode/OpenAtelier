@@ -209,10 +209,14 @@ export function openTab(tab: HTMLElement, delay: number): void {
 export function closeTab(tab: HTMLElement): Animation | undefined {
   if (isMotionReduced(tab.ownerDocument.defaultView)) return undefined
   const width = tab.offsetWidth
-  return tab.animate([
+  // What the tab holds stays inside it while it closes, so the strip does not grow and scroll with it.
+  tab.style.overflow = 'hidden'
+  const closing = tab.animate([
     { maxWidth: `${String(width)}px`, minWidth: `${String(width)}px`, opacity: 1 },
     { maxWidth: '0px', minWidth: '0px', paddingLeft: '0px', paddingRight: '0px', opacity: 0 },
   ], { duration: DRAG_MS.collapse, easing: DRAG_EASE, fill: 'forwards' })
+  closing.oncancel = () => { tab.style.overflow = '' }
+  return closing
 }
 
 /** How long the tab left alone in a strip takes to lose its tab look (卡片实现规格 4.2: 200ms 褪掉). */

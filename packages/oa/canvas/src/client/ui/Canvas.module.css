@@ -519,7 +519,7 @@
 }
 
 .card[data-merge-target] {
-  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow-focus);
+  box-shadow: 0 0 0 1.5px var(--oa-merge), 0 0 0 4px color-mix(in srgb, var(--oa-merge) 16%, transparent), var(--oa-card-shadow);
 }
 
 /* The tint lies over the header's light as an inset shadow, which can fade where a gradient cannot (卡片设计稿 .merge-target). */
