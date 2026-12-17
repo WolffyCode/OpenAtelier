@@ -18,8 +18,9 @@ export interface SearchStorage {
   setItem(key: string, value: string): void
 }
 
-const TAB_KEY = 'openatelier.search.tab'
-const TEXT_KEY_PREFIX = 'openatelier.search.text.'
+const TAB_STORAGE_KEY = 'openatelier.search.tab'
+/** Each tab keeps what was typed in it under this prefix and its id. */
+const QUERY_STORAGE_PREFIX = 'openatelier.search.text.'
 /** Tabs without an order of their own come before the commands tab (S12 三). */
 export const PLUGIN_TAB_ORDER = 500
 
@@ -162,7 +163,7 @@ export class SearchModel {
 
   /** @param options - the canvas shown and where to remember. */
   constructor(private readonly options: SearchModelOptions) {
-    this.tabId = this.read(TAB_KEY) ?? undefined
+    this.tabId = this.read(TAB_STORAGE_KEY) ?? undefined
   }
 
   /**
@@ -220,7 +221,7 @@ export class SearchModel {
     this.selected = 0
     this.choice = undefined
     const tab = this.currentTab()
-    if (tab !== undefined && this.steps.length === 0) this.write(TEXT_KEY_PREFIX + tab.id, text)
+    if (tab !== undefined && this.steps.length === 0) this.write(QUERY_STORAGE_PREFIX + tab.id, text)
     this.publish()
   }
 
@@ -245,8 +246,8 @@ export class SearchModel {
     this.steps = []
     this.selected = 0
     this.choice = undefined
-    this.write(TAB_KEY, tabId)
-    this.write(TEXT_KEY_PREFIX + tabId, this.text)
+    this.write(TAB_STORAGE_KEY, tabId)
+    this.write(QUERY_STORAGE_PREFIX + tabId, this.text)
     this.refresh()
   }
 
@@ -496,7 +497,7 @@ export class SearchModel {
   }
 
   private textOf(tabId: string | undefined): string {
-    return tabId === undefined ? '' : this.read(TEXT_KEY_PREFIX + tabId) ?? ''
+    return tabId === undefined ? '' : this.read(QUERY_STORAGE_PREFIX + tabId) ?? ''
   }
 
   private read(key: string): string | null {
