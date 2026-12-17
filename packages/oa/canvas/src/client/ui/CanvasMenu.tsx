@@ -5,7 +5,10 @@
  * whether a click or ⇧⌘J opened it. Both only read the canvas list's model and send it commands.
  * @module
  */
-import { useCallback, useEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
+import {
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent,
+  type PointerEvent as ReactPointerEvent, type ReactElement,
+} from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -13,6 +16,7 @@ import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary } from '../../canvases-contract.ts'
 import type { CanvasId } from '../../types.ts'
 import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
+import type { CanvasMenuDrag } from '../canvases-model.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
 import css from './CanvasMenu.module.css'
 
@@ -38,6 +42,21 @@ const ROW_MENU_GAP_PX = 4
  * `anchor(bottom) + 4px`); the point is raised by it so the row menu's top meets the row's.
  */
 const MENU_ANCHOR_GAP_PX = 4
+/** A press on a row becomes a drag past this far (S13 九). */
+const DRAG_START_PX = 4
+/** The other rows make room for the dropped one over this long (S13 九). */
+const REFLOW_MS = 160
+/** The open canvases' rows, without the deleted ones of the second page. */
+const LIST_ROWS = `[${ROW_ATTRIBUTE}]:not([data-deleted])`
+
+/** A press on a row, until it is let go: where it started, and where on the row it holds it. */
+interface RowPress {
+  readonly canvasId: CanvasId
+  readonly startY: number
+  /** How far below the row's top the pointer took it, which the lifted row keeps. */
+  readonly holdY: number
+  hasDragged: boolean
+}
 
 /** The color square: the canvas color as a diagonal gradient, the default canvas icon in white on it. */
 function ColorSquare({ color, size }: { readonly color: string; readonly size: 'button' | 'row' }) {
@@ -106,9 +125,16 @@ export type CanvasMenuInjected = {
     readonly openCreating: () => void
     readonly showTrash: () => void
     readonly showList: () => void
+    /** ⌥↑ / ⌥↓: move the picked canvas one place up or down. */
+    readonly movePicked: (step: -1 | 1) => void
+    readonly startDragging: (id: CanvasId) => void
+    readonly dragTo: (gap: number) => void
+    readonly dropDragged: () => void
+    readonly cancelDragging: () => void
   }
   readonly hooks: {
     readonly canvasMenu: HostObservable<CanvasMenuState | undefined>
+    readonly canvasMenuDrag: HostObservable<CanvasMenuDrag | undefined>
     readonly canvasList: HostObservable<readonly CanvasSummary[]>
     readonly canvasShown: HostObservable<CanvasId>
     readonly canvasTrash: HostObservable<readonly DeletedCanvasSummary[]>
@@ -134,7 +160,8 @@ export function CanvasMenu(props: MenuProps) {
 }
 
 function OpenMenu({
-  menu, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useSwitchKeys, useCreateKeys, useRemoveKeys, t,
+  menu, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useCanvasMenuDrag, useSwitchKeys, useCreateKeys,
+  useRemoveKeys, t,
 }: MenuProps & {
   readonly menu: CanvasMenuState
 }) {
@@ -145,6 +172,13 @@ function OpenMenu({
   const createKeys = useCreateKeys(keys => keys)
   const removeKeys = useRemoveKeys(keys => keys)
   const trash = useCanvasTrash(list => list)
+  const drag = useCanvasMenuDrag(value => value)
+  const press = useRef<RowPress | undefined>(undefined)
+  // The click that ends a drag must not switch canvases.
+  const isClickSwallowed = useRef(false)
+  const [liftTop, setLiftTop] = useState(0)
+  const rowTops = useRef(new Map<string, number>())
+  const order = canvases.map(canvas => canvas.id).join(' ')
 
   useEffect(() => {
     // The menu takes the keyboard while it is open and gives it back where it was when it shuts.
@@ -165,7 +199,91 @@ function OpenMenu({
     return () => { window.removeEventListener('pointerdown', shutOutside, true) }
   }, [actions])
 
+  useEffect(() => {
+    const follow = (event: PointerEvent) => {
+      const current = press.current
+      if (current === undefined) return
+      if (!current.hasDragged) {
+        if (Math.abs(event.clientY - current.startY) <= DRAG_START_PX) return
+        current.hasDragged = true
+        actions.startDragging(current.canvasId)
+      }
+      const menuTop = box.current?.getBoundingClientRect().top ?? 0
+      setLiftTop(event.clientY - current.holdY - menuTop)
+      // The gap is under as many rows as have their middle above the pointer, the dragged one's own counted.
+      const rows = [...box.current?.querySelectorAll<HTMLElement>(LIST_ROWS) ?? []]
+      actions.dragTo(rows.filter((row) => {
+        const rowBox = row.getBoundingClientRect()
+        return rowBox.top + rowBox.height / 2 < event.clientY
+      }).length)
+    }
+    const release = () => {
+      const current = press.current
+      press.current = undefined
+      if (current?.hasDragged !== true) return
+      isClickSwallowed.current = true
+      actions.dropDragged()
+    }
+    const abandon = () => {
+      press.current = undefined
+      actions.cancelDragging()
+    }
+    window.addEventListener('pointermove', follow)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', abandon)
+    return () => {
+      window.removeEventListener('pointermove', follow)
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', abandon)
+    }
+  }, [actions])
+
+  useLayoutEffect(() => {
+    // The rows slide from where they stood to their new places (S13 九: 160ms), however the order changed.
+    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    for (const row of box.current?.querySelectorAll<HTMLElement>(LIST_ROWS) ?? []) {
+      const id = row.getAttribute(ROW_ATTRIBUTE) ?? ''
+      const top = row.getBoundingClientRect().top
+      const before = rowTops.current.get(id)
+      rowTops.current.set(id, top)
+      const hasMoved = before !== undefined && before !== top
+      if (hasMoved && !isReduced) {
+        row.animate([{ transform: `translateY(${String(before - top)}px)` }, { transform: 'none' }], { duration: REFLOW_MS, easing: 'ease-out' })
+      }
+    }
+  }, [order, menu.page])
+
+  const startPress = useCallback((canvasId: CanvasId, event: ReactPointerEvent<HTMLDivElement>) => {
+    isClickSwallowed.current = false
+    const isOnButton = event.target instanceof Element && event.target.closest('button') !== null
+    if (event.button !== 0 || isOnButton) return
+    // A press on a row may become a drag: it starts no text selection across the menu (the click still comes).
+    event.preventDefault()
+    const rowTop = event.currentTarget.getBoundingClientRect().top
+    press.current = { canvasId, startY: event.clientY, holdY: event.clientY - rowTop, hasDragged: false }
+  }, [])
+  const choose = useCallback((canvasId: CanvasId) => {
+    if (isClickSwallowed.current) {
+      isClickSwallowed.current = false
+      return
+    }
+    actions.pick(canvasId)
+    actions.confirmPick()
+  }, [actions])
+
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    // A row's menu open over it takes the keys first and marks them handled: Esc there closes only the row menu (S13 二).
+    if (event.defaultPrevented) return
+    // Esc while dragging puts the row back and keeps the menu (S13 九).
+    const isDragCancel = drag !== undefined && event.key === 'Escape'
+    const isMoveKey = event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+    if (isDragCancel || (isMoveKey && menu.page === 'list')) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (isDragCancel) actions.cancelDragging()
+      else actions.movePicked(event.key === 'ArrowUp' ? -1 : 1)
+      return
+    }
     const handlers: Partial<Record<string, () => void>> = {
       ArrowDown: actions.pickNext,
       ArrowUp: actions.pickPrevious,
@@ -174,13 +292,11 @@ function OpenMenu({
       Escape: menu.page === 'trash' ? actions.showList : actions.closeMenu,
     }
     const handle = handlers[event.key]
-    // A row's menu open over it takes the keys first and marks them handled: Esc there closes only the row menu (S13 二).
-    const isTaken = event.defaultPrevented
-    if (handle === undefined || isTaken || event.altKey || event.metaKey || event.ctrlKey) return
+    if (handle === undefined || event.altKey || event.metaKey || event.ctrlKey) return
     event.preventDefault()
     event.stopPropagation()
     handle()
-  }, [actions, menu.page])
+  }, [actions, menu.page, drag])
 
   const openRowMenu = useCallback((id: CanvasId, row: HTMLElement) => {
     const menuBox = box.current?.getBoundingClientRect()
@@ -202,6 +318,7 @@ function OpenMenu({
     <Keys keys={removeKeys} />{t('canvasMenu.footRemove')}
   </>
   const foot = menu.via === 'keys' ? keysFoot : pointerFoot
+  const dragged = canvases.find(canvas => canvas.id === drag?.canvasId)
 
   return <MenuSurface
     ref={box}
@@ -213,6 +330,7 @@ function OpenMenu({
     aria-activedescendant={menu.selected === undefined ? undefined : `oa-canvas-row-${menu.selected}`}
     tabIndex={-1}
     data-via={menu.via}
+    data-row-lifted={dragged === undefined ? undefined : ''}
     onKeyDown={onKeyDown}
   >
     {menu.page === 'list' ? <>
@@ -220,15 +338,23 @@ function OpenMenu({
         <span>{t('canvasMenu.title')}</span>
         <span className={css.headKeys}>{t('canvas.openSwitcher')} {switchKeys.join('')}</span>
       </div>
-      {canvases.map(canvas => <CanvasRow
+      {withDropLine(canvases.map(canvas => <CanvasRow
         key={canvas.id}
         canvas={canvas}
         isShown={canvas.id === shown}
-        isPicked={canvas.id === menu.selected}
+        isPicked={drag === undefined && canvas.id === menu.selected}
+        isDragged={canvas.id === drag?.canvasId}
         actions={actions}
         openRowMenu={openRowMenu}
+        startPress={startPress}
+        choose={choose}
         t={t}
-      />)}
+      />), drag)}
+      {dragged !== undefined && <div className={css.lift} style={{ top: liftTop }} aria-hidden='true'>
+        <Icon name='drag-grip' size={14} className={css.grip} />
+        <RowBody canvas={dragged} t={t} />
+        <span className={css.rowEnd}>{dragged.id === shown && <Icon name='actions/checked' size={14} className={css.check} />}</span>
+      </div>}
       <div className={css.separator} role='separator' />
       <div className={css.action} role='option' aria-selected={false} onClick={actions.openCreating}>
         <Icon name='general/add' size={16} className={css.actionIcon} />
@@ -318,17 +444,43 @@ function Keys({ keys }: { readonly keys: readonly string[] }) {
   return <span className={css.keys}>{keys.join('')}</span>
 }
 
-/** One canvas: its square, name and card count; the shown one checked; on the pointer, a 「⋯」 for its menu. */
-function CanvasRow({ canvas, isShown, isPicked, actions, openRowMenu, t }: {
+/** The drop line, between the rows where the dragged one would land (S13 九, 图 05). */
+function withDropLine(rows: readonly ReactElement[], drag: CanvasMenuDrag | undefined): readonly ReactElement[] {
+  if (drag === undefined) return rows
+  const line = <div key='drop-line' className={css.dropLine} data-oa-canvas-drop-line='' aria-hidden='true' />
+  return [...rows.slice(0, drag.gap), line, ...rows.slice(drag.gap)]
+}
+
+/** A canvas row's square, name, default tag and card count; the list's rows and the lifted one draw it the same. */
+function RowBody({ canvas, t }: { readonly canvas: CanvasSummary; readonly t: Copy['t'] }) {
+  return <>
+    <ColorSquare color={canvas.color} size='row' />
+    <span className={css.rowText}>
+      <span className={css.rowName}>
+        <span className={css.rowTitle}>{canvas.name}</span>
+        {canvas.isDefault && <span className={css.defaultTag}>{t('canvasMenu.default')}</span>}
+      </span>
+      <small>{cardsOf(canvas.cardCount, t)}</small>
+    </span>
+  </>
+}
+
+/**
+ * One canvas: its square, name and card count; the shown one checked; on the pointer, a grip to drag it by and a
+ * 「⋯」 for its menu; while it is dragged, a faint shade of it stays in its place (S13 二、九).
+ */
+function CanvasRow({ canvas, isShown, isPicked, isDragged, actions, openRowMenu, startPress, choose, t }: {
   readonly canvas: CanvasSummary
   readonly isShown: boolean
   readonly isPicked: boolean
+  readonly isDragged: boolean
   readonly actions: CanvasMenuInjected['actions']
   readonly openRowMenu: (id: CanvasId, row: HTMLElement) => void
+  readonly startPress: (id: CanvasId, event: ReactPointerEvent<HTMLDivElement>) => void
+  readonly choose: (id: CanvasId) => void
   readonly t: Copy['t']
 }) {
   const row = useRef<HTMLDivElement>(null)
-  const cards = cardsOf(canvas.cardCount, t)
   const showRowMenu = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
@@ -342,21 +494,14 @@ function CanvasRow({ canvas, isShown, isPicked, actions, openRowMenu, t }: {
     role='option'
     aria-selected={isPicked}
     data-shown={isShown || undefined}
+    data-dragged={isDragged || undefined}
     onPointerEnter={() => { actions.pick(canvas.id) }}
-    onClick={() => {
-      actions.pick(canvas.id)
-      actions.confirmPick()
-    }}
+    onPointerDown={(event) => { startPress(canvas.id, event) }}
+    onClick={() => { choose(canvas.id) }}
     onContextMenu={showRowMenu}
   >
-    <ColorSquare color={canvas.color} size='row' />
-    <span className={css.rowText}>
-      <span className={css.rowName}>
-        <span className={css.rowTitle}>{canvas.name}</span>
-        {canvas.isDefault && <span className={css.defaultTag}>{t('canvasMenu.default')}</span>}
-      </span>
-      <small>{cards}</small>
-    </span>
+    <Icon name='drag-grip' size={14} className={css.grip} />
+    <RowBody canvas={canvas} t={t} />
     <span className={css.rowEnd}>
       {isShown && <Icon name='actions/checked' size={14} className={css.check} />}
       <button

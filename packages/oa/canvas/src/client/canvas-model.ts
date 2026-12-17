@@ -14,6 +14,7 @@
  */
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -24,9 +25,14 @@ import type {
 } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
-import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, slideRightToClear } from '../layout/placement.ts'
+import {
+  findSpotFrom, isClearSpot, isInsideBounds, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, planFitInto,
+  type FitMove,
+} from '../layout/placement.ts'
+import type { CanvasBounds, CanvasExtent } from '../extent.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
+import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardView } from './card-view.ts'
@@ -72,6 +78,8 @@ export interface CanvasModelOptions {
   readonly localHost: HostId
   /** The window's camera: where new cards go in sight, and what brings a card into view. */
   readonly camera: CameraController
+  /** The shown canvas's range (S14): cards are placed only inside it. The canvas modes own it (乙7). */
+  readonly extent: HostObservable<CanvasExtent>
   /** Whether an implementation registered a starting view in `canvas.component.starting`. */
   readonly hasStartingView: (implementation: string) => boolean
   /** Say on the canvas that this kind of content cannot be shown yet. */
@@ -115,6 +123,8 @@ export interface Placeholder {
   readonly rightOf: ComponentId | undefined
   /** The card was written for this placeholder and goes with it when it is withdrawn empty. */
   readonly isNewCard: boolean
+  /** Its new card was put down where the user pointed, so the camera stays where it is (S10 第四节). */
+  readonly keepsCamera: boolean
   readonly near: ComponentId | undefined
   readonly userInitiated: boolean
   readonly controller: AbortController
@@ -168,6 +178,8 @@ interface CommitExtras {
   readonly replacesTab?: ComponentId | undefined
   /** The tab the new tab goes right of; after the last when undefined. */
   readonly rightOf?: ComponentId | undefined
+  /** The new card was put down where the user pointed, so the camera stays where it is (S10 第四节). */
+  readonly keepsCamera?: boolean
 }
 
 /** Where in its card's strip a new tab being made goes. */
@@ -636,6 +648,35 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
+   * Where the shown canvas's cards outside a range would go if the canvas changed to it (S14 三): the canvas modes ask
+   * this before changing, and ask the user first when anything moves.
+   * @param bounds - the new range.
+   * @returns the moves, none when every card is inside.
+   */
+  planFitInto(bounds: CanvasBounds): FitMove<CardId>[] {
+    const cards = this.worldCards().filter(card => card.status === 'open').map(card => ({ id: card.id, rect: rectOf(card) }))
+    return planFitInto(cards, bounds)
+  }
+
+  /**
+   * Move cards in one write, as a change of mode moves them in (S14 三); one that lies over cards comes on top.
+   * @param moves - from {@link planFitInto}.
+   * @returns the write.
+   */
+  moveCards(moves: readonly FitMove<CardId>[]): Promise<void> {
+    let topZ = this.topZ()
+    const changes: CanvasChange[] = []
+    for (const move of moves) {
+      const card = this.cardRecord(move.id)
+      if (card === undefined) continue
+      if (move.isOnTop) topZ += 1
+      const z = move.isOnTop ? topZ : card.z
+      changes.push({ type: 'card', value: { ...card, x: move.rect.x, y: move.rect.y, z } })
+    }
+    return changes.length === 0 ? NOTHING_WRITTEN : this.write(changes)
+  }
+
+  /**
    * Whether one card can be merged into another as tabs (spec 4-09): both open in the world, neither pinned nor
    * maximized nor still holding a tab that is being created, and the dragged one has a tab to give.
    * @param sourceId - the card dragged.
@@ -749,7 +790,7 @@ export class CanvasModel implements CanvasService {
     const source = tab === undefined ? undefined : this.openCard(tab.cardId)
     if (source === undefined) return NOTHING_WRITTEN
     const others = this.worldCards().filter(card => card.status !== 'closed').map(rectOf)
-    return this.detachTab(tabId, placeBeside({ w: source.w, h: source.h }, rectOf(source), others))
+    return this.detachTab(tabId, placeBeside({ w: source.w, h: source.h }, rectOf(source), others, this.bounds()))
   }
 
   /**
@@ -862,7 +903,7 @@ export class CanvasModel implements CanvasService {
     const card = this.cardRecord(cardId)
     if (card === undefined) return NOTHING_WRITTEN
     const others = this.worldCards().filter(other => other.id !== cardId && other.status === 'open').map(rectOf)
-    const spot = placeNear({ w: seen.w, h: seen.h }, seen, others)
+    const spot = placeNear({ w: seen.w, h: seen.h }, seen, others, this.bounds())
     const { pinned: _pinned, ...rest } = card
     return this.write([{ type: 'card', value: { ...rest, ...spot } }])
   }
@@ -872,13 +913,13 @@ export class CanvasModel implements CanvasService {
    * @param componentId - the component.
    * @param state - the new state.
    * @returns the write.
-   * @throws when the state does not fit the kind.
+   * @throws {HarnessError} `OA_CANVAS_INVALID_STATE` when the state does not fit the kind.
    */
   setState(componentId: ComponentId, state: unknown): Promise<void> {
     const component = this.options.records.getSnapshot().components.get(componentId)
     if (component === undefined) return NOTHING_WRITTEN
     const parsed = this.options.registry.effective(component.kind)?.parse(state)
-    if (parsed?.ok !== true) throw new Error(`canvas: state does not fit kind "${component.kind}"`)
+    if (parsed?.ok !== true) throw new HarnessError(`canvas: state does not fit kind "${component.kind}"`, OA_CANVAS_INVALID_STATE)
     return this.write([{ type: 'component-state', id: componentId, state: jsonOf(parsed.state) }])
   }
 
@@ -1050,6 +1091,7 @@ export class CanvasModel implements CanvasService {
     const isNewCard = 'placement' in cardTarget
     this.decidePlacement(isNewCard ? { kind: 'new-card', userInitiated } : { kind: 'into-card', cardId: cardTarget.card.id, userInitiated })
     const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
+    const keepsCamera = isNewCard && cardTarget.placement.pointer !== undefined
     if (isNewCard) changes.push({ type: 'card', value: card })
     const focusedHere = this.focused.getSnapshot()
     const placeholder: Placeholder = {
@@ -1062,6 +1104,7 @@ export class CanvasModel implements CanvasService {
       replaces,
       rightOf: isNewCard ? undefined : this.tabIn(cardTarget.card.id, place.rightOf),
       isNewCard,
+      keepsCamera,
       // A copy is made near the tab it copies, as a pick in a grid is near the grid tab the focus is on.
       near: place.rightOf ?? focusedHere?.componentId,
       userInitiated,
@@ -1075,7 +1118,7 @@ export class CanvasModel implements CanvasService {
       this.focused.set({ cardId: card.id, componentId: placeholder.id })
       // A starting view takes the keyboard while its tab is made, so what the user types right away is kept (K12).
       if (placeholder.hasStartingView) this.requestKeyboard(placeholder.id)
-      this.bringIntoView(card, false)
+      if (!keepsCamera) this.bringIntoView(card, false)
     }
     return { result: { status: 'held', placeholder }, written }
   }
@@ -1112,6 +1155,7 @@ export class CanvasModel implements CanvasService {
     this.dropPlaceholder(placeholder)
     const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, {
       replacing: placeholder.id, replacesTab: this.tabIn(card.id, placeholder.replaces), rightOf: this.tabIn(card.id, placeholder.rightOf),
+      keepsCamera: placeholder.keepsCamera,
     })
     if (!placeholder.isNewCard) return committed
     // The pending card was written for this tab alone: when its write fails the card is taken back (review R5). The
@@ -1144,7 +1188,8 @@ export class CanvasModel implements CanvasService {
     }
     this.decidePlacement({ kind: 'new-card', userInitiated })
     const card = this.newCardRecord(type.defaultSize, target.placement, 'pending', target.newCardId)
-    return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true })
+    const keepsCamera = target.placement.pointer !== undefined
+    return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true, keepsCamera })
   }
 
   /**
@@ -1173,7 +1218,7 @@ export class CanvasModel implements CanvasService {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf } = extras
+    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf, keepsCamera = false } = extras
     const siblings = this.componentsOf(card.id)
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
     const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
@@ -1204,7 +1249,7 @@ export class CanvasModel implements CanvasService {
     if (userInitiated || wasFocused) this.focused.set(committed)
     if (userInitiated) {
       this.requestKeyboard(component.id)
-      this.bringIntoView(opened, false)
+      if (!keepsCamera) this.bringIntoView(opened, false)
     }
     return { result, written }
   }
@@ -1499,7 +1544,11 @@ export class CanvasModel implements CanvasService {
   /** The canvas's own grid kind; the plugin registers it before anything opens. */
   private gridType(): ErasedComponentType {
     const type = this.options.registry.effective(GRID_KIND)
-    if (type === undefined) throw new Error('canvas: the grid kind is not registered')
+    if (type === undefined) {
+      throw /* plain-error: The plugin registers the grid kind before it serves the canvas and drops it only with the plugin. */ new Error(
+        'canvas: the grid kind is not registered',
+      )
+    }
     return type
   }
 
@@ -1616,25 +1665,35 @@ export class CanvasModel implements CanvasService {
   }
 
   private placeRect(size: Extent, placement: Placement, near: CardRecord | undefined, others: readonly WorldRect[]): WorldRect {
-    if (placement.pointer !== undefined) return placeHeadAt(size, placement.pointer)
-    if (placement.at !== undefined) return placeNear(size, placement.at, others)
-    if (near !== undefined) return placeBeside(size, rectOf(near), others)
+    const bounds = this.bounds()
+    if (placement.pointer !== undefined) return placeHeadAt(size, placement.pointer, bounds)
+    if (placement.at !== undefined) return placeNear(size, placement.at, others, bounds)
+    if (near !== undefined) return placeBeside(size, rectOf(near), others, bounds)
     const { camera } = this.options
     const view = camera.camera.getSnapshot()
     const viewport = camera.viewport()
-    if (placement.isInViewCentre === true) return placeInViewCentre(size, viewport)
+    if (placement.isInViewCentre === true) return placeInViewCentre(size, viewport, bounds)
     // placeInView already adds one world-space gap around its search area.
     const inset = Math.max(0, DEFAULT_CARD_TOP_PX / view.zoom - CARD_GAP)
-    return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others)
+    return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others, bounds)
   }
 
   /** A closed card opened again: back at its spot, or further right when that is taken. */
   private reopened(card: CardRecord): CardRecord {
     if (card.status !== 'closed') return card
     const others = this.worldCards().filter(other => other.id !== card.id && other.status === 'open').map(rectOf)
-    const spot = isClearSpot(rectOf(card), others) ? rectOf(card) : slideRightToClear(rectOf(card), others)
+    const isSpotKept = isClearSpot(rectOf(card), others) && isInsideBounds(rectOf(card), this.bounds())
+    const spot = isSpotKept ? rectOf(card) : findSpotFrom(rectOf(card), others, this.bounds())
     const { closedAt: _closedAt, ...rest } = card
     return { ...rest, ...spot, status: 'open', z: this.topZ() + 1 }
+  }
+
+  /**
+   * The shown canvas's range (S14): where cards are placed, moved and resized.
+   * @returns its bounds; none on the unlimited canvas.
+   */
+  bounds(): CanvasBounds {
+    return this.options.extent.getSnapshot().bounds
   }
 
   private topZ(): number {

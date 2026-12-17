@@ -17,6 +17,7 @@ import { FileDrops } from './file-drop.ts'
 import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
+import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit } from '../layout/placement.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
@@ -613,6 +614,8 @@ export class StageController {
 
   /** The guides of the card being moved, in world coordinates; empty when no card snaps. */
   readonly guides = new ValueSource<readonly SnapGuide[]>([])
+  /** The range's sides a moved or resized card is stopped at now: each lights along the card (S14 五, 图 11). */
+  readonly boundsHits = new ValueSource<readonly BoundsHit[]>([])
 
   /** The tab whose name is being typed in, in this window. */
   readonly renaming = new ValueSource<ComponentId | undefined>(undefined)
@@ -684,11 +687,11 @@ export class StageController {
   movedPlace(cardId: CardId, moved: WorldRect, isSnapping: boolean): WorldRect {
     if (!isSnapping) {
       this.guides.set([])
-      return moved
+      return this.keptInBounds(moved, clampIntoBounds(moved, this.model.bounds()))
     }
     const snapped = snapMove(moved, this.othersInSight(cardId), this.camera.camera.getSnapshot().zoom)
     this.guides.set(snapped.guides)
-    return snapped.rect
+    return this.keptInBounds(snapped.rect, clampIntoBounds(snapped.rect, this.model.bounds()))
   }
 
   /**
@@ -704,12 +707,18 @@ export class StageController {
   resizedPlace(cardId: CardId, resized: WorldRect, edge: ResizeEdge, least: Extent, isSnapping: boolean): WorldRect {
     if (!isSnapping) {
       this.guides.set([])
-      return resized
+      return this.keptInBounds(resized, clampResizeIntoBounds(resized, this.model.bounds()))
     }
     const sides = { across: sideOf(edge, 'w', 'e'), down: sideOf(edge, 'n', 's') }
     const snapped = snapResize(resized, sides, least, this.othersInSight(cardId), this.camera.camera.getSnapshot().zoom)
     this.guides.set(snapped.guides)
-    return snapped.rect
+    return this.keptInBounds(snapped.rect, clampResizeIntoBounds(snapped.rect, this.model.bounds()))
+  }
+
+  /** Light the sides the range stopped a card at, and give the place it was kept at (S14 五). */
+  private keptInBounds(wanted: WorldRect, kept: WorldRect): WorldRect {
+    this.boundsHits.set(boundsHitsOf(wanted, kept, this.model.bounds()))
+    return kept
   }
 
   /** The other open cards in the world that are in sight: what a moved or resized card snaps to (演示页 viewportShare). */
@@ -726,6 +735,7 @@ export class StageController {
     this.stopEdgePan()
     this.clearMerge()
     this.guides.set([])
+    this.boundsHits.set([])
     this.detachedTab.set(undefined)
   }
 

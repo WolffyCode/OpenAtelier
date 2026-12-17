@@ -39,6 +39,7 @@ import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './lin
 import { registerCanvasMenus } from './menus.ts'
 import { registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
+import { FREE_EXTENT, type CanvasExtent } from '../extent.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
 import { gridType } from './grid-kind.ts'
@@ -210,6 +211,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry,
     localHost: ctx.hosts.local,
     camera,
+    // The unlimited canvas until the canvas modes give each canvas its own (S14, 乙7).
+    extent: new ValueSource<CanvasExtent>(FREE_EXTENT),
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     cardNameCopy: {
@@ -341,10 +344,20 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           openCreating: () => { canvases.openCreating() },
           showTrash: () => { canvases.showTrash() },
           showList: () => { canvases.showList() },
+          movePicked: (step: -1 | 1) => {
+            canvases.movePicked(step).catch((error: unknown) => { console.error('canvas: moving the canvas failed', error) })
+          },
+          startDragging: (id: CanvasId) => { canvases.startDragging(id) },
+          dragTo: (gap: number) => { canvases.dragTo(gap) },
+          dropDragged: () => {
+            canvases.dropDragged().catch((error: unknown) => { console.error('canvas: moving the canvas failed', error) })
+          },
+          cancelDragging: () => { canvases.cancelDragging() },
         },
         now: environment.now,
         hooks: {
           canvasMenu: canvases.menu,
+          canvasMenuDrag: canvases.menuDrag,
           canvasList: canvases.list,
           canvasShown: canvases.current,
           canvasTrash: canvases.trash,

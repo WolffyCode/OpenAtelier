@@ -1,3 +1,4 @@
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { useLayoutEffect, useState } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { Context } from '@deepseek-ai/cordis'
@@ -7,6 +8,7 @@ import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deep
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
+import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -61,7 +63,7 @@ export class EmbeddedSessions {
   acquire(info: ChatContentInfo): SessionReference {
     const { target, component } = info
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-    if (target.type !== 'session') throw new Error('Expected a Session target')
+    if (target.type !== 'session') throw new HarnessError('Expected a Session target', OA_EMBEDDED_UNSUPPORTED_TARGET)
     const id = toDshSessionId(target.session)
     const pending = this.transfers.get(component.signal)
     if (pending) {

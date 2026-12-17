@@ -2,21 +2,23 @@
 import { describe, expect, it } from 'vitest'
 import { ShortcutRegistry } from '../../../client/shortcuts/src/client/registry.ts'
 import { initialShortcutConfig } from '../../../client/shortcuts/src/persistence.ts'
-import { closeCardCommand, CLOSE_CARD_COMMAND } from '../src/client/close-card-command.ts'
-import type { StageController } from '../src/client/stage.ts'
-import type { CardId } from '../src/types.ts'
+import { closeCardCommand, CLOSE_CARD_COMMAND, type CloseCardStage } from '../src/client/close-card-command.ts'
+import { ValueSource } from '../src/client/observable.ts'
+import type { FocusTarget } from '../src/contract.ts'
+import type { CardId, ComponentId } from '../src/types.ts'
 
 /** The part of the stage the command reads, with the card in sight set by each test. */
 function stageWith(maximized: string | undefined, focused: string | undefined) {
   const closed: string[] = []
-  const stage = {
+  const focusedTarget = focused === undefined ? undefined : { cardId: focused as CardId, componentId: 'tab' as ComponentId }
+  const stage: CloseCardStage = {
     model: {
-      maximized: { getSnapshot: () => maximized },
-      focused: { getSnapshot: () => focused === undefined ? undefined : { cardId: focused, componentId: 'tab' } },
+      maximized: new ValueSource<CardId | undefined>(maximized as CardId | undefined),
+      focused: new ValueSource<FocusTarget | undefined>(focusedTarget),
     },
     closeCard: (cardId: CardId) => { closed.push(cardId) },
   }
-  return { stage: stage as unknown as StageController, closed }
+  return { stage, closed }
 }
 
 describe('⇧⌘W close card command', () => {

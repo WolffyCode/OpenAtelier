@@ -1,3 +1,4 @@
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -5,6 +6,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ConversationTarget, ConversationTargetKind } from '@openatelier/canvas/client/contract'
 import type { ChatState, ConversationTargetDefinition } from '../contract.ts'
+import { OA_CHAT_ALREADY_EXISTS } from './error-codes.ts'
 
 const id = z.string().min(1).transform(value => brandString<OaSessionId>(value))
 const envelope = z.object({ target: z.looseObject({ type: z.string().min(1) }) })
@@ -57,7 +59,7 @@ export class Targets {
 
   register<T extends ConversationTargetKind>(definition: ConversationTargetDefinition<T>): () => void {
     const { type, schema, identity } = definition
-    if (this.types.has(type)) throw new Error('Duplicate conversation target: ' + type)
+    if (this.types.has(type)) throw new HarnessError('Duplicate conversation target: ' + type, OA_CHAT_ALREADY_EXISTS)
     const record = { schema, identity: (target: ConversationTarget) => identity(schema.parse(target)) }
     this.types.set(type, record)
     this.revision.set(this.revision.getSnapshot() + 1)

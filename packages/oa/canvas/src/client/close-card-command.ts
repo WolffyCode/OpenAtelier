@@ -5,10 +5,17 @@
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
-import type { StageController } from './stage.ts'
+import type { CardId } from '../types.ts'
+import type { CanvasModel } from './canvas-model.ts'
 
 /** The command id; the close button's tip and the card menu show its live binding. */
 export const CLOSE_CARD_COMMAND = 'canvas.closeCard' as ShortcutCommandId
+
+/** What the command reads and does: which card is in sight, and closing it. The stage controller is one. */
+export interface CloseCardStage {
+  readonly model: Pick<CanvasModel, 'maximized' | 'focused'>
+  closeCard(cardId: CardId): void
+}
 
 /**
  * The close-card command.
@@ -17,7 +24,7 @@ export const CLOSE_CARD_COMMAND = 'canvas.closeCard' as ShortcutCommandId
  * @param noFocus - why nothing happens without a focused card.
  * @returns the command to register with the shortcut service.
  */
-export function closeCardCommand(stage: StageController, label: () => string, noFocus: () => string): ShortcutCommand {
+export function closeCardCommand(stage: CloseCardStage, label: () => string, noFocus: () => string): ShortcutCommand {
   return {
     id: CLOSE_CARD_COMMAND,
     label,

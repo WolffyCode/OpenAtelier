@@ -7,6 +7,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { OA_HOST_ROOT_INVALID } from './error-codes.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -62,7 +63,7 @@ export default class LocalHostIdentity extends TypertRemoteService {
   constructor(ctx: Context) {
     const root = process.env.OA_DATA_ROOT
     if (!root || !isAbsolute(root)) {
-      throw new HarnessError('OA_DATA_ROOT must be an absolute application data directory', 'OA_HOST_ROOT_INVALID')
+      throw new HarnessError('OA_DATA_ROOT must be an absolute application data directory', OA_HOST_ROOT_INVALID)
     }
     super(ctx, 'localHostIdentity')
     const folder = join(root, 'oa')

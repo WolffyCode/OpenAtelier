@@ -10,7 +10,7 @@ const duplicateConfig = '.jscpd.json'
 const migrationMethods = new Set(['整包替换', '局部迁出', '重写接手'])
 const changeId = /^\d{4}-[\w-]+$/
 const sections = new Set(['口子', '定制', '删除', '生成物', moved])
-type Row = { id: string, path: string, section: string, line: string, copies?: string[] }
+type Row = { id: string, path: string, section: string, line: string, lineNumber: number, copies?: string[] }
 type Edit = { path: string, status: string }
 
 /** Run a read-only Git query in the current repository.
@@ -39,7 +39,8 @@ function readLedger(tree: string) {
   if (!base) throw new Error('Missing upstream commit in ledger')
   let section = ''
   const rows: Row[] = []
-  for (const line of text.split('\n')) {
+  for (const [index, line] of text.split('\n').entries()) {
+    const lineNumber = index + 1
     if (line.startsWith('## ')) section = line.slice(3)
     if (!sections.has(section) || !line.startsWith('| ') || line.startsWith('| 变更号 ')) continue
     const fields = line.split('|').map(field => field.trim().replace(/^`|`$/g, ''))
@@ -52,14 +53,14 @@ function readLedger(tree: string) {
         || !copies || copies.some(file => !file || product.test(file)) || !id || !changeId.test(id)) {
         throw new Error(`Invalid migration row ${line}`)
       }
-      rows.push({ id, path, section, line, copies })
+      rows.push({ id, path, section, line, lineNumber, copies })
       continue
     }
     const [, id, path, note] = fields
     if (!id || !changeId.test(id) || !path || !note || fields.length !== 5 || product.test(path)) {
       throw new Error(`Invalid ledger row ${line}`)
     }
-    rows.push({ id, path, section, line })
+    rows.push({ id, path, section, line, lineNumber })
   }
   return { base, rows }
 }
@@ -87,6 +88,20 @@ function checkCopies(tree: string, base: string, rows: Row[]) {
     }
   }
   if (additions.size) throw new Error(`Unrecorded ignore: ${[...additions].join(', ')}`)
+}
+
+/**
+ * Each row is written once. A union merge that meets the same row at two places of the two sides keeps both copies,
+ * which the history checks cannot tell from one row, so the tree's ledger is read for exact repeats.
+ * @param rows - the ledger rows of one tree, in file order.
+ */
+function checkUniqueRows(rows: Row[]) {
+  const firstLineOf = new Map<string, number>()
+  for (const row of rows) {
+    const first = firstLineOf.get(row.line)
+    if (first !== undefined) throw new Error(`Duplicate ledger row at line ${String(row.lineNumber)} (first at line ${String(first)}): ${row.line}`)
+    firstLineOf.set(row.line, row.lineNumber)
+  }
 }
 
 function matches(row: Row, edit: Edit) {
@@ -196,6 +211,7 @@ export function checkLedger(ref = 'HEAD', cached = false): void {
   }
   const { base, rows } = readLedger(tree)
   if (base !== upstream) throw new Error(`Expected upstream parent ${upstream}`)
+  checkUniqueRows(rows)
   if (git('ls-tree', '--name-only', tree, '--', '.github', '.gitlab-ci.yml')) throw new Error('Upstream CI remains in the tree')
   checkCopies(tree, base, rows)
   const changes = edits(base, tree).filter(edit => !product.test(edit.path))

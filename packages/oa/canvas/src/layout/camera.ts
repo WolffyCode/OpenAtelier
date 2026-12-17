@@ -21,6 +21,15 @@ export const BLOCK_ZOOM = 0.15
 const TIER_HYSTERESIS = 0.03
 
 /**
+ * The CSS transform of the world layer under a camera: world point (x, y) lands on the screen at the area's top left.
+ * @param camera - where the camera looks and how far it zooms.
+ * @returns the transform for the layer's style.
+ */
+export function worldLayerTransform(camera: Camera): string {
+  return `translate(${String(-camera.x * camera.zoom)}px, ${String(-camera.y * camera.zoom)}px) scale(${String(camera.zoom)})`
+}
+
+/**
  * How cards draw at a zoom (画布交互规格 2, S6 6): as usual; view only (C5); as a summary face; as a block of color.
  */
 export type ZoomTier = 'normal' | 'view' | 'summary' | 'block'

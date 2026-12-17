@@ -1,0 +1,18 @@
+/**
+ * The codes of the canvas's expected failures, each thrown as a `HarnessError` with one of these (dsh-error-handling).
+ * Every code the canvas throws is defined here, once.
+ * @module
+ */
+
+/** The Host refused a write: a record it names is missing, closed or already there, or the change breaks a record rule. */
+export const OA_CANVAS_WRITE_REFUSED = 'OA_CANVAS_WRITE_REFUSED'
+/** A component state does not fit its kind's schema. */
+export const OA_CANVAS_INVALID_STATE = 'OA_CANVAS_INVALID_STATE'
+/** The canvas asked for is not open, or is gone. */
+export const OA_CANVAS_NOT_FOUND = 'OA_CANVAS_NOT_FOUND'
+/** A kind already has a type of the same priority registered. */
+export const OA_CANVAS_TYPE_ALREADY_EXISTS = 'OA_CANVAS_TYPE_ALREADY_EXISTS'
+/** A call to the Host's canvas store failed, or its follow stream ended before the opening snapshot. */
+export const OA_CANVAS_STORE_FAILED = 'OA_CANVAS_STORE_FAILED'
+/** The Host's canvas store is not open yet, or no longer. */
+export const OA_CANVAS_STORE_UNAVAILABLE = 'OA_CANVAS_STORE_UNAVAILABLE'

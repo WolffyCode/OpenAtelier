@@ -194,9 +194,83 @@
   cursor: pointer;
 }
 
+/* The grip on the row under the pointer: six dots in white 45%, in the row's left padding (S13 二). */
+.grip {
+  position: absolute;
+  top: 13px;
+  left: -3px;
+  display: none;
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 45%, transparent);
+}
+
 @media (hover: hover) {
   .row:hover .more { display: grid; }
   .row:hover .check { display: none; }
+  .row:hover .grip { display: block; }
+}
+
+/* While a row is dragged: a 30% shade stays in its place, the rows give no hover (S13 九). */
+.row[data-dragged] { opacity: 0.3; }
+.menu[data-row-lifted] .row { pointer-events: none; }
+
+/* The lifted row follows the pointer: popup fill, 1px primary frame, a 5px primary glow at 18%, the lifted card's
+   shadow, tilted 1.2° and moved right a little so the squares of the rows under it show (S13 九, 图 05). */
+.lift {
+  position: absolute;
+  left: 24px;
+  right: -20px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--oa-tone-primary) 12%, transparent), color-mix(in srgb, var(--oa-tone-primary) 12%, transparent)),
+    var(--dsw-menu-surface-fill);
+  box-shadow:
+    0 0 0 1px var(--oa-tone-primary),
+    0 0 0 5px color-mix(in srgb, var(--oa-tone-primary) 18%, transparent),
+    var(--oa-card-shadow-drag);
+  transform: rotate(-1.2deg);
+  pointer-events: none;
+}
+
+.lift .grip { display: block; left: 5px; }
+
+/* The drop line between two rows: 2px of the guide color with its glow, an 8px hollow dot at its left end, the same
+   color as the canvas's alignment guides (S13 九); the line starts past the dot, which stays hollow. It takes no room,
+   so the rows stay put until the drop. */
+.dropLine {
+  position: relative;
+  height: 0;
+  margin: 0 6px;
+}
+
+.dropLine::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--oa-guide);
+  box-shadow: var(--oa-guide-glow);
+}
+
+.dropLine::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: inset 0 0 0 2px var(--oa-guide);
 }
 
 .separator {

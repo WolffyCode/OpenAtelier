@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenus, ContextMenuTargetMap, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { BAR_BUTTON_IDS, type BarButtonInfo } from '../src/contract.ts'
@@ -77,12 +77,19 @@ describe('what the buttons tell the shell', () => {
   })
 })
 
+/** Whether a registered menu is the 「⋯」's, so the test holds it with its own target type. */
+function isOverflowMenu(
+  registered: MenuContribution<keyof ContextMenuTargetMap>,
+): registered is MenuContribution<typeof BAR_OVERFLOW_MENU_TARGET> {
+  return registered.target === BAR_OVERFLOW_MENU_TARGET
+}
+
 describe('the 「⋯」 menu', () => {
   it('lists the folded buttons under its heading in folding order with their icons and keys, says a wider window brings them back, and presses them from the 「⋯」', () => {
     let contribution: MenuContribution<typeof BAR_OVERFLOW_MENU_TARGET> | undefined
     const menus: Pick<ContextMenus, 'register'> = {
       register: (registered) => {
-        contribution = registered as unknown as MenuContribution<typeof BAR_OVERFLOW_MENU_TARGET>
+        if (isOverflowMenu(registered)) contribution = registered
         return () => {}
       },
     }

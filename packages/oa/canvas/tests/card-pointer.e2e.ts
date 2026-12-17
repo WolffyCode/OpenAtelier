@@ -44,6 +44,8 @@ export interface CanvasFixture {
   readonly releaseEchoes: () => void
   /** The Host refuses the next write this window sends. */
   readonly refuseNextWrite: () => void
+  /** Give the canvas a range, as a change of mode does (S14). */
+  readonly setExtent: (extent: { readonly mode: string; readonly bounds: Record<string, number> }) => void
 }
 
 /** Measured places and heights are fractions of a pixel at a zoom other than 100%. */
@@ -223,6 +225,30 @@ describe('drags capture the pointer only while they drag', () => {
     expect(await head(a).evaluate(element => element.hasPointerCapture(1))).toBe(false)
     await expect.poll(async () => (await cardOf(a))?.x).toBe((before?.x ?? 0) + 120)
     expect((await cardOf(a))?.y).toBe((before?.y ?? 0) + 60)
+  })
+
+  it('stops a card dragged past the range at its edge, lights that edge along the card, and keeps it there on release (S14 五)', async () => {
+    const { b } = await ids()
+    // The range ends inside the window, so the drag never reaches the window's edge, which would scroll the canvas.
+    await fixture((canvas) => { canvas.setExtent({ mode: 'fixed', bounds: { left: 0, top: 0, right: 1000, bottom: 800 } }) })
+    const right = 1000
+    const before = await cardOf(b)
+    const spot = await headSpot(b)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 400, spot.y, { steps: 12 })
+    const edge = page.locator('[data-oa-bounds-edge="right"]')
+    await edge.waitFor()
+    const drawn = await drawnRectOf(b)
+    expect(drawn.x + drawn.w).toBe(right)
+    const camera = await fixture(canvas => canvas.camera())
+    const lit = await edge.boundingBox()
+    expect(lit === null ? undefined : [lit.x + lit.width / 2, lit.y, lit.height])
+      .toEqual([(right - camera.x) * camera.zoom, ((before?.y ?? 0) - camera.y) * camera.zoom, (before?.h ?? 0) * camera.zoom])
+    await page.screenshot({ path: '/tmp/oa-0313/C8/01-drag-stopped-at-right-edge.png' })
+    await page.mouse.up()
+    await expect.poll(async () => (await cardOf(b))?.x).toBe(right - (before?.w ?? 0))
+    expect(await edge.count()).toBe(0)
   })
 
   it('shows the dot grid only while a card is moved or resized', async () => {

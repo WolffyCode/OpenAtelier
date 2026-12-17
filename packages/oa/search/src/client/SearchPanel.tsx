@@ -123,7 +123,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
           onChange={(event) => { model.setText(event.currentTarget.value) }}
           onKeyDown={onKeyDown}
         />
-        {!isInStep && <span className={css.fieldHint}><Key>Tab</Key><Key>⇧Tab</Key>{t('input.turnTabs')}</span>}
+        {!isInStep && <span className={css.fieldHint}><Key>{t('key.tab')}</Key><Key>{t('key.shiftTab')}</Key>{t('input.turnTabs')}</span>}
       </div>
       {!isInStep && <div className={css.tabs} role='tablist'>
         {view.tabs.map(tab => <button
@@ -160,7 +160,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
         <span className={css.footerKeys}>
           <Key>↑↓</Key>{t('footer.select')}
           <Key>↩</Key>{isInStep ? t('footer.choose') : t('footer.open')}
-          {isInStep ? <><Key>⌫</Key>{t('footer.back')}</> : <><Key>Tab</Key>{t('footer.turnTabs')}</>}
+          {isInStep ? <><Key>⌫</Key>{t('footer.back')}</> : <><Key>{t('key.tab')}</Key>{t('footer.turnTabs')}</>}
         </span>
         {selection !== undefined && <span className={css.footerAction}>{selection.describe}</span>}
       </div>
@@ -214,7 +214,7 @@ function Chooser({ model, choice, canvasLabel, t }: {
     <div className={css.chooserFooter}>
       <span><Key>{`1～${String(newCard + 1)}`}</Key>{t('choice.pick')}</span>
       <span><Key>↩</Key>{t('choice.go')}</span>
-      <span><Key>Esc</Key>{t('choice.back')}</span>
+      <span><Key>{t('key.esc')}</Key>{t('choice.back')}</span>
     </div>
   </div>
 }

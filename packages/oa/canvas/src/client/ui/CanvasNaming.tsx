@@ -122,7 +122,7 @@ function OpenCard({ naming, actions, useCanvasList, t }: NamingProps & { readonl
       <div className={css.colorName}>{naming.preview === undefined ? '' : t('naming.preview', { color: t(`color.${naming.preview}`) })}</div>
     </div>
     <div className={css.foot}>
-      <button type='button' className={css.button} onClick={actions.cancel}>{t('naming.cancel')}<kbd>Esc</kbd></button>
+      <button type='button' className={css.button} onClick={actions.cancel}>{t('naming.cancel')}<kbd>{t('key.esc')}</kbd></button>
       <button type='button' className={`${css.button} ${css.primary}`} disabled={isBlank} onClick={actions.confirm}>
         {t(isCreating ? 'naming.create' : 'naming.save')}<kbd>↩</kbd>
       </button>

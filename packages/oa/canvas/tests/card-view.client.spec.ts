@@ -7,18 +7,17 @@ import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AreaSize, Camera } from '../src/layout/world.ts'
 import type { CameraFlightView } from '../src/client/camera-controller.ts'
-import type { DrawnCard } from '../src/client/canvas-model.ts'
-import { CardView, SEEN_AFTER_MS, type SeenClock } from '../src/client/card-view.ts'
+import { CardView, SEEN_AFTER_MS, type SeenClock, type ViewedCard } from '../src/client/card-view.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import type { CardId } from '../src/types.ts'
 
 const AREA: AreaSize = { width: 1000, height: 800 }
 const AT_ORIGIN: Camera = { x: 0, y: 0, zoom: 1 }
 
-function card(id: string, x: number, y: number, options: { readonly pinned?: boolean } = {}): DrawnCard {
-  const pinned = options.pinned === true ? { x: 10, y: 10, w: 300, h: 200, scale: 1 } : undefined
-  const record = { id: brandString<CardId>(id), x, y, w: 400, h: 300, z: 1, pinned }
-  return { record, tabs: [], selected: undefined } as unknown as DrawnCard
+function card(id: string, x: number, y: number, options: { readonly pinned?: boolean } = {}): ViewedCard {
+  const pinned = { x: 10, y: 10, w: 300, h: 200, scale: 1 }
+  const record = { id: brandString<CardId>(id), x, y, w: 400, h: 300, ...options.pinned === true ? { pinned } : {} }
+  return { record }
 }
 
 /** A clock the test moves by hand. */
@@ -43,9 +42,9 @@ function manualClock() {
   return { clock, advance }
 }
 
-function viewWith(cards: readonly DrawnCard[]) {
+function viewWith(cards: readonly ViewedCard[]) {
   const sources = {
-    drawn: new ValueSource<readonly DrawnCard[]>(cards),
+    drawn: new ValueSource<readonly ViewedCard[]>(cards),
     camera: new ValueSource<Camera>(AT_ORIGIN),
     area: new ValueSource<AreaSize>(AREA),
     flight: new ValueSource<CameraFlightView | undefined>(undefined),

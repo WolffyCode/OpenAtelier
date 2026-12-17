@@ -20,10 +20,12 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "lib"
+    "lib",
+    "locale/*.json"
   ],
   "dsh": {
     "client": {
@@ -59,6 +61,7 @@
     "@openatelier/ui-brand": "workspace:~",
     "@testing-library/react": "^16.3.3",
     "pinyin-pro": "3.29.5",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "@deepseek-ai/dsh-error": "workspace:*"
   }
 }

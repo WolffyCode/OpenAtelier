@@ -3,10 +3,10 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { implementationArgs, resolveCompiler } from '../../../../scripts/typescript-compiler.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../../../..')
-const compiler = resolve(repoRoot, 'node_modules/typescript7/bin/tsc')
 const run = promisify(execFile)
 // A cold build compiles every referenced project of the sample first.
 const COMPILE_TIMEOUT_MS = 300_000
@@ -26,7 +26,7 @@ const SAMPLES = [
 describe('isolated contract samples', () => {
   it.each(SAMPLES)('compiles %s on its own', async (sample) => {
     const project = resolve(here, 'isolated', sample, 'tsconfig.json')
-    const result = await run(process.execPath, [compiler, '-b', project], { cwd: repoRoot })
+    const result = await run(process.execPath, implementationArgs(resolveCompiler(), ['-b', project]), { cwd: repoRoot })
     expect(result.stdout).toBe('')
   }, COMPILE_TIMEOUT_MS)
 })

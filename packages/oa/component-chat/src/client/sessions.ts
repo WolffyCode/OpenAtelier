@@ -1,3 +1,4 @@
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -9,6 +10,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { StartingDrafts } from './starting.tsx'
 import { CHAT_KIND, type ChatState, type ConversationTargetOf } from '../contract.ts'
+import { OA_CHAT_CONFLICT, OA_CHAT_WORKSPACE_UNAVAILABLE } from './error-codes.ts'
 import { observe, type Targets } from './targets.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -190,7 +192,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   }
 
   private reserve(id: SessionId, signal?: AbortSignal): () => void {
-    if (this.pending.has(id)) throw new Error(this.ctx.locale.bind('oaChat')('opening'))
+    if (this.pending.has(id)) throw new HarnessError(this.ctx.locale.bind('oaChat')('opening'), OA_CHAT_CONFLICT)
     const reference = this.retain(this.ctx.sessions.subagentAddress(id) ?? id)
     const cancel = () => {
       if (this.pending.get(id)?.reference !== reference) return
@@ -288,7 +290,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     const workspace = session === undefined ? undefined : this.ctx.workspaces.list.getSnapshot().items
       .find(item => item.sessionIds.includes(session))
     const id = workspace?.workspaceId ?? this.ctx.uiWorkspace.defaultWorkspace()
-    if (!id) throw new Error(this.ctx.locale.bind('oaChat')('noWorkspace'))
+    if (!id) throw new HarnessError(this.ctx.locale.bind('oaChat')('noWorkspace'), OA_CHAT_WORKSPACE_UNAVAILABLE)
     return id
   }
 }

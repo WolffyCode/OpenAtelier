@@ -4,6 +4,7 @@
  * wins over `builtin`; a second registration on the same kind and priority throws.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
@@ -12,6 +13,7 @@ import type {
   Availability, CanvasComponentType, CanvasSceneMap, CanvasTabMenuItem, ComponentCreateContext, ComponentKind, ComponentRef,
   ComponentStateOf, LinkOpening, SceneKind, Size, UnfinishedWork,
 } from '../contract.ts'
+import { OA_CANVAS_TYPE_ALREADY_EXISTS } from '../error-codes.ts'
 import type { CardId, ComponentId } from '../types.ts'
 import { ValueSource } from './observable.ts'
 
@@ -148,13 +150,15 @@ export class TypeRegistry {
    * Register a type.
    * @param type - the component type.
    * @returns the disposer.
-   * @throws when the same kind already has a registration of the same priority.
+   * @throws {HarnessError} `OA_CANVAS_TYPE_ALREADY_EXISTS` when the same kind already has a registration of the same priority.
    */
   register<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
     const erased = erase(type)
     const clash = this.registrations.find(other => other.kind === erased.kind && other.priority === erased.priority)
     if (clash !== undefined) {
-      throw new Error(`canvas: kind "${erased.kind}" already has a ${erased.priority} type (${clash.implementation})`)
+      throw new HarnessError(
+        `canvas: kind "${erased.kind}" already has a ${erased.priority} type (${clash.implementation})`, OA_CANVAS_TYPE_ALREADY_EXISTS,
+      )
     }
     this.registrations.push(erased)
     this.bump()
