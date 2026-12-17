@@ -9,7 +9,8 @@ import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { activityOf, SessionStatusModel } from '../src/client/session-status.ts'
 
 const IDLE: SessionStatus = { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }
-const PENDING = { key: 'p', kind: 'permission', sessionId: brandString<SessionId>('s') }
+// Only whether a request is there counts; the request types are classes of their domain plugins, not built here.
+const PENDING = { key: 'p', kind: 'approval', sessionId: brandString<SessionId>('s') } as unknown as NonNullable<SessionStatus['pendingInteraction']>
 
 function table(rows: Record<string, Partial<SessionStatus>>): SessionStatusSnapshot {
   return new Map(Object.entries(rows).map(([id, row]) => [brandString<SessionId>(id), { ...IDLE, ...row }]))
