@@ -973,6 +973,23 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   expect(await input.inputValue()).toBe('switch canvas')
 })
 
+it('lists no command the canvas has no use for in the commands tab, and 在本地打开 there without a key (画布交互规格 6.5, C3)', async () => {
+  const { page } = await openCanvas()
+  const panel = page.locator('[data-oa-search]')
+  const rows = panel.locator('[data-oa-search-row]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await panel.getByRole('tab', { name: 'Commands', exact: true }).click()
+  await expect.poll(() => rows.count()).toBeGreaterThan(10)
+  const listed = await rows.evaluateAll(items => items.map(item => item.getAttribute('data-oa-search-row')))
+  // Gone with the DSH sidebar, panes and directory picker the canvas has none of: not listed, not even greyed out.
+  for (const gone of ['session.search', 'workspace.add', 'sidebar.right.toggle', 'pane.split', 'pane.fullscreen.toggle']) {
+    expect(listed).not.toContain(gone)
+  }
+  expect(listed).toContain('workspace.openLocal')
+  expect(await panel.locator('[data-oa-search-row="workspace.openLocal"] kbd').count()).toBe(0)
+})
+
 it('opens the Sessions panel off the top row against the left edge, in a card\'s material, with the cursor in the filter, and closes it on Esc, × or outside (E2)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
