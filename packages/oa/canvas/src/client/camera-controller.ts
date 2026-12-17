@@ -87,7 +87,15 @@ export interface CameraFlightView {
   readonly dimsOthers: boolean
   /** The target's focus frame may show: from 60% of a near flight, 75% of a far one. */
   readonly isFocusShown: boolean
+  /**
+   * Where the camera passes, start and end included, sampled evenly in time: the cards seen from any of them are drawn
+   * before the camera gets there (C11, S3 「路上要经过的卡提前挂好」).
+   */
+  readonly path: readonly Camera[]
 }
+
+/** How many even steps a flight's path is sampled in. */
+const FLIGHT_PATH_STEPS = 8
 
 /**
  * What a card shows of a flight (S3 2.2, 3): the target holds its focus frame back until its moment, then fades it in;
@@ -109,6 +117,7 @@ export function cardFlightRole(flight: CameraFlightView | undefined, cardId: Car
 
 interface Playing {
   readonly flight: CameraFlight
+  readonly path: readonly Camera[]
   readonly startedAt: number
   readonly targetCardId: CardId | undefined
   readonly to: Camera
@@ -268,8 +277,9 @@ export class CameraController {
       return
     }
     const flight = planFlight({ from, to, anchor, area: this.area.getSnapshot(), toCard: targetCardId !== undefined })
+    const path = Array.from({ length: FLIGHT_PATH_STEPS + 1 }, (_, step) => flight.at(step / FLIGHT_PATH_STEPS))
     const playing: Playing = {
-      flight, startedAt: this.options.motion.now(), targetCardId, to, cancelFrame: () => {}, hasChangedTier: false,
+      flight, path, startedAt: this.options.motion.now(), targetCardId, to, cancelFrame: () => {}, hasChangedTier: false,
     }
     this.playing = playing
     this.step(playing, playing.startedAt)
@@ -297,7 +307,7 @@ export class CameraController {
     const shown = this.flight.getSnapshot()
     const dimsOthers = flight.dimsOthers && !isFocusShown
     if (shown?.isFocusShown !== isFocusShown || shown.dimsOthers !== dimsOthers || shown.targetCardId !== playing.targetCardId) {
-      this.flight.set({ targetCardId: playing.targetCardId, dimsOthers, isFocusShown })
+      this.flight.set({ targetCardId: playing.targetCardId, dimsOthers, isFocusShown, path: playing.path })
     }
     playing.cancelFrame = this.options.motion.frame((next) => { this.step(playing, next) })
   }

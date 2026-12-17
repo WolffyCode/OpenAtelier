@@ -19,7 +19,7 @@ import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
 import { rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
-import { ValueSource } from './observable.ts'
+import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
 import type { CanvasModel, DrawnCard } from './canvas-model.ts'
@@ -199,6 +199,18 @@ export class StageController {
     readonly foreground: HostObservable<boolean>,
     private readonly menus: StageMenus,
   ) {
+    const held = derived([model.focused, this.renamingCard, this.renaming, this.detachedTab, model.links.panel], () => {
+      const renamedTab = this.renaming.getSnapshot()
+      const cards = [
+        model.focused.getSnapshot()?.cardId,
+        this.renamingCard.getSnapshot(),
+        renamedTab === undefined ? undefined : model.component(renamedTab)?.cardId,
+        this.detachedTab.getSnapshot()?.cardId,
+        model.links.panel.getSnapshot()?.cardId,
+      ]
+      return new Set(cards.filter(cardId => cardId !== undefined))
+    }, sameSet)
+    this.mounted = model.view.mountedAround(held)
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
       // Files let go on the empty canvas: the menu asks where they go (S9 L6).
@@ -210,6 +222,13 @@ export class StageController {
 
   /** Files dragged in from the system: the card that would take them now. */
   readonly fileDrops: FileDrops
+
+  /**
+   * The cards drawn now (C11): the ones near the viewport, and the ones the window works with wherever they are — the
+   * focused card (its keyboard and what is half typed), a card or tab being renamed, the linkage panel's card, the card
+   * a tab is dragged out of.
+   */
+  readonly mounted: HostObservable<ReadonlySet<CardId>>
 
   /**
    * Open the shared menu for a target.

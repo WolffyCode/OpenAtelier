@@ -69,7 +69,8 @@ export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => st
       if (chooser === undefined) return intoOwnSession()
       return chooser.choices(target.sessionId, signal, { label: workspaceTitleOf(path) }).then((choices) => {
         if (choices === undefined) return intoOwnSession()
-        return [{ ...item, label: t('menu.addToChatChoose'), disabled: reference === undefined, children: choices.map(intoChoice) }]
+        const icon = chooser.icon ?? item.icon
+        return [{ ...item, icon, label: t('menu.addToChatChoose'), disabled: reference === undefined, children: choices.map(intoChoice) }]
       })
     },
   }), 'ui-reference: file context menu')

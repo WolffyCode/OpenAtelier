@@ -94,6 +94,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
+    view: { visible: model.view.visible, seen: model.view.seen },
   }
 }
 
@@ -217,6 +218,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     },
     newId: environment.newId,
     dropIntoCard: (cardId, files) => dropIntoCardOf(environment.window, cardId, files),
+    foreground: foreground.source,
   })
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
@@ -259,6 +261,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkOpenHint(model.links, hints),
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
+    model.view.follow(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),

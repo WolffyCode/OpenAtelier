@@ -73,6 +73,12 @@ export class FakeCanvas implements CanvasService {
 
   pointLink(_pointing: unknown) {}
 
+  /** No card is in sight or looked at in these tests. */
+  readonly view = {
+    visible: createSnapshotStore<ReadonlySet<CardId>>(new Set()),
+    seen: createSnapshotStore<ReadonlySet<CardId>>(new Set()),
+  }
+
   /** Files handed to tabs as if dropped on them, in order. */
   readonly droppedFiles: { readonly componentId: ComponentId; readonly files: readonly File[] }[] = []
 
