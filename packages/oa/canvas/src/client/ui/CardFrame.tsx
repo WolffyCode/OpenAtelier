@@ -37,9 +37,6 @@ const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'
  * (第 18 节), so the list's point is 2 below its button.
  */
 const TABS_MENU_POINT_DROP = 2
-/** A header button's tip: below it by this much, after the pointer rests this long (卡片实现规格 5.3, 需求「提示气泡」). */
-const TIP_GAP = 6
-const TIP_DELAY_MS = 500
 /** A tab leaves its place once it is pulled this far (卡片设计稿 动画二: 挪 > 6px 脱出). */
 const TAB_DRAG_THRESHOLD_PX = 6
 /** The style property each side of a card's world rectangle is drawn with. */
@@ -234,7 +231,7 @@ function HeadButton({
   readonly onPress: (button: HTMLButtonElement) => void
   readonly children: ReactNode
 }) {
-  return <Tooltip label={label} shortcutKeys={keys} side='bottom' gap={TIP_GAP} delayMs={TIP_DELAY_MS} portal>
+  return <Tooltip label={label} shortcutKeys={keys} portal>
     <button
       type='button'
       className={css.headButton}

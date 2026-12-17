@@ -42,7 +42,7 @@ export function SettingsRow({ useCardSettings, setEnabled, t }:
       <div className={css.title}>{t('settings.title')}</div>
       <div className={css.description}>
         <span>{t('settings.description')}</span>
-        <Tooltip label={t('settings.details')} side="bottom" delayMs={300} maxWidth={300} portal openOnClick>
+        <Tooltip label={t('settings.details')} side="bottom" maxWidth={300} portal openOnClick>
           <Button variant="ghost" size="sm" className={css.infoButton} aria-label={t('settings.detailsLabel')}>
             <IconInfoOutlineRegular size={11} aria-hidden="true" />
           </Button>

@@ -40,8 +40,11 @@ export interface ToastRequest {
   readonly text: string
   /** The second half of a hint, in the secondary text color. */
   readonly detail?: string
-  /** The hint's icon: a lock for what does nothing here (default), a warning for what goes wrong. */
-  readonly icon?: 'lock' | 'warning'
+  /**
+   * The hint's icon: a lock for what does nothing here (default), a warning for what goes wrong, a link chain for
+   * what a link is waiting on (picking the card to link to, L1).
+   */
+  readonly icon?: 'lock' | 'warning' | 'link'
   /**
    * How long it stays; the countdown stops while the pointer is on it. Left out, it stays until `dismiss()`, as a
    * hint that holds while the user picks something (L1).

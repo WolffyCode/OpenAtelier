@@ -1281,9 +1281,13 @@ describe('TrajectoryTable', () => {
     expect(toolTag?.getAttribute('title')).toBeNull()
     expect(toolIcon).toBeTruthy()
 
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
     fireEvent.pointerEnter(toolTag as HTMLElement)
+    act(() => { vi.advanceTimersByTime(500) })
     expect(screen.queryByRole('tooltip')).toBeNull()
     fireEvent.pointerEnter(toolIcon as HTMLElement)
+    act(() => { vi.advanceTimersByTime(500) })
     const tooltip = screen.getByRole('tooltip')
     expect(tooltip.textContent).toBe('TOOL')
     expect(tooltip.getAttribute('data-side')).toBe('right')

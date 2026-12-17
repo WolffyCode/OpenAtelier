@@ -10,11 +10,21 @@ const COLORED = new Set([
   'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment',
 ])
 
+/**
+ * @param name - an icon of the table.
+ * @returns the grid it is drawn on: 24 for the g- glyphs, 12 for the two small chips, 16 for the rest.
+ */
+function gridOf(name: string): number {
+  if (name.startsWith('g-')) return 24
+  if (name === 'sync-cards' || name === 'zoom-locked') return 12
+  return 16
+}
+
 describe('icon table', () => {
   it.each(ICON_NAMES)('draws %s on its own grid, hidden from assistive technology', (name) => {
     const view = render(<Icon name={name} />)
     const svg = view.container.querySelector('svg')
-    const grid = name.startsWith('g-') ? 24 : name === 'sync-cards' || name === 'zoom-locked' ? 12 : 16
+    const grid = gridOf(name)
     expect(svg?.getAttribute('viewBox')).toBe(`0 0 ${String(grid)} ${String(grid)}`)
     expect(svg?.getAttribute('width')).toBe(String(grid))
     expect(svg?.getAttribute('aria-hidden')).toBe('true')

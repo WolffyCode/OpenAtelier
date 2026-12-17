@@ -327,7 +327,7 @@ export function FloatHeader({ paneId, tab, labels, intents, renderTabTitle, canC
         <TabTitle>{renderTabTitle?.(tab) ?? tab.title}</TabTitle>
       </div>
       <div className={css.stripFill} />
-      <Tooltip label={labels.dockFloat} side="bottom" delayMs={500}>
+      <Tooltip label={labels.dockFloat} side="bottom">
         <button type="button" className={css.iconButton} aria-label={labels.dockFloat}
           data-dockkit-float-dock={paneId} onPointerDown={(event) => { event.stopPropagation() }}
           onClick={() => { intents.unfloatPane(paneId) }}>
@@ -335,7 +335,7 @@ export function FloatHeader({ paneId, tab, labels, intents, renderTabTitle, canC
         </button>
       </Tooltip>
       {(canCloseTab?.(tab.id) ?? true) && (
-        <Tooltip label={labels.closeTab} shortcutKeys={labels.closeTabKeys} side="bottom" delayMs={500}>
+        <Tooltip label={labels.closeTab} shortcutKeys={labels.closeTabKeys} side="bottom">
           <button type="button" className={css.iconButton} aria-label={labels.closeTab}
             data-dockkit-float-close={paneId} onPointerDown={(event) => { event.stopPropagation() }}
             onClick={() => { intents.closeTab(tab.id) }}>

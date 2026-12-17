@@ -93,7 +93,7 @@ export function TaskDock({
         data-status={overall?.status ?? 'pending'}
         onClick={() => { toggle(tree) }}
       >
-        <Tooltip label={tree.title} side="top" portal delayMs={500}>
+        <Tooltip label={tree.title} side="top" portal>
           <span className="timeline-dock-title">{tree.title}</span>
         </Tooltip>
         <Progress
@@ -110,7 +110,6 @@ export function TaskDock({
           side="top"
           align="end"
           portal
-          delayMs={500}
         >
           <Button size="sm" className="timeline-dock-action timeline-dock-toggle">
             <span className="timeline-dock-label timeline-dock-open">{t('openTaskTree')}</span>

@@ -157,7 +157,7 @@ export function ChangesRow({ entry, snapshot, name, actions, locale, lines = tru
   const threads = snapshot.unresolvedThreads > 0 || snapshot.threadsTruncated ? threadCount(snapshot, locale) : undefined
   const threadsText = threads === undefined ? undefined : t('change.threads', { count: threads })
   const trailing = threadsText === undefined ? undefined : (
-    <Tooltip label={threadsText} side="top" delayMs={500}>
+    <Tooltip label={threadsText} side="top">
       <span className={css.threads} data-forge-threads={threads} aria-hidden="true"><ThreadGlyph size={14} />{threads}</span>
     </Tooltip>
   )

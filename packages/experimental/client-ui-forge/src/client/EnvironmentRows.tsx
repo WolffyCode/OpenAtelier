@@ -117,7 +117,7 @@ export function CheckoutRow({
           {label.missing ? <IconWarningTriangleOutlineRegular size={16} /> : <IconBranchOutlineRegular size={16} />}
         </span>
         <span data-row-part="content">
-          <Tooltip label={label.tooltip} side="left" delayMs={500}>
+          <Tooltip label={label.tooltip} side="left">
             <MarqueeText ref={nameRef} className={css.envName} tabIndex={0}>{name}</MarqueeText>
           </Tooltip>
         </span>

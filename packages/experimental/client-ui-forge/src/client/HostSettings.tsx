@@ -120,7 +120,7 @@ function HostRow({ host, forge, signIn, removable, automatic, disabled, onRemove
               {t(STATES[signIn.state].key)}
             </span>
           )}
-        <Tooltip label={removable ? t('hosts.remove', { host }) : kept} side="bottom" delayMs={500} openOnClick={!removable}>
+        <Tooltip label={removable ? t('hosts.remove', { host }) : kept} side="bottom" openOnClick={!removable}>
           <button type="button" className={css.iconButton} aria-label={t('hosts.remove', { host })} aria-disabled={removable ? undefined : true}
             disabled={disabled} onClick={() => { if (removable) onRemove(host) }}>
             <IconTrashOutlineRegular size={14} />
@@ -188,7 +188,7 @@ export function HostSettings(props: HostSettingsProps): ReactNode {
       <div className={css.field}>
         <div className={css.head}>
           <span className={css.label} id={labelId}>{t('hosts.title')}</span>
-          <Tooltip label={t('hosts.recheck')} side="bottom" delayMs={500}>
+          <Tooltip label={t('hosts.recheck')} side="bottom">
             <button type="button" className={css.iconButton} aria-label={t('hosts.recheck')} onClick={() => { props.checkSignIn(listed, true) }}>
               <IconRefreshOutlineRegular size={14} />
             </button>

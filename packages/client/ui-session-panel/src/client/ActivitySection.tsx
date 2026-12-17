@@ -429,7 +429,7 @@ function ActivityItemRow({
     >
       {bodyElement}
       {stop !== undefined && (
-        <Tooltip label={stopTitle} side="bottom" align="end" delayMs={500} portal>
+        <Tooltip label={stopTitle} side="bottom" align="end" portal>
           <button
             ref={stopButtonRef}
             type="button"

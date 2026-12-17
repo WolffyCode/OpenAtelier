@@ -31,6 +31,8 @@ kind: "package-reference"
 
 本包自己登记两个页签。卡片页签列当前画布上开着的卡，最后成为焦点的在前，有几个页签的卡下面缩进列它的页签；↩ 对准那张卡或切到那个页签，种类名、图形和色来自 `ctx.canvas.kindOf`。命令页签列 `ctx.shortcuts.catalog` 里除面板自己以外的全部命令和它们的键，用 `ctx.shortcuts.run` 像菜单项那样执行；执行不了时面板不关，用提示条说原因；从面板执行过的命令下次排在前面（`openatelier.search.recent.commands`）。「切换画布」不打开画布列表自己的切换框，而是在面板里接着选画布。对话页签由 `@openatelier/component-chat` 登记。
 
+在没开过的一行按 ↩，直接在焦点卡右边新建卡片打开。在已经开着的一行按 ↩，先在面板右边弹「已经开着」选择器：列当前画布上开着它的地方，每个写种类图形、卡和页签、卡相对视野在哪（`ctx.canvas.sightOf`）、正在看 / 在屏幕外 / 没保存（`ctx.canvas.unfinishedOf`），最后一行「新建卡片打开」。默认选上次去过的那个；1～n 直接去，↑↓ 换，↩ 去，Esc 回到搜索。页签可以用 `chooserCopy` 给选择器的头部文字。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -43,7 +45,6 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 「已经开着」选择器下一合做；做好之前，已经开着的东西直接去它开着的第一个地方。
 - 卡片页签现在只标「当前」；在跑、回了话、等你批准等卡的状态有了再标。
 - 搜文件内容的页签以后会加自己的查询；现在提供方只给候选。
 

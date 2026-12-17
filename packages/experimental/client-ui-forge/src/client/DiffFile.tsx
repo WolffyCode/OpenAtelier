@@ -541,7 +541,7 @@ function Lines({ file, text, open, handlers, split, wrap, review, visible, comme
           choose(side, line, event.shiftKey)
         }}>{line}</button>
       {plus !== null && (
-        <Tooltip label={t('review.addComment')} portal delayMs={500}>
+        <Tooltip label={t('review.addComment')} portal>
           <button type="button" className={reviewCss.add} aria-label={t('review.addComment')}
             onPointerDown={(event) => { event.preventDefault() }} onClick={() => { compose(plus) }}>
             <IconPlusOutlineRegular size={14} />
@@ -883,7 +883,7 @@ function WriteTool({ kind, name, file, disabled, handlers, t }: {
   readonly t: Translate
 }): ReactNode {
   return (
-    <Tooltip label={t(WRITE_COPY[kind].tip)} side="bottom" portal delayMs={500}>
+    <Tooltip label={t(WRITE_COPY[kind].tip)} side="bottom" portal>
       <button type="button" className={css.tool} aria-label={t(WRITE_COPY[kind].name, { name })} disabled={disabled} data-forge-write={kind}
         onClick={() => { handlers.write(file, kind) }}>
         {kind === 'stage' ? <IconPlusOutlineRegular /> : <FileMarkGlyph mark={kind} />}
@@ -941,7 +941,7 @@ function DiffFileSection(props: DiffFileProps): ReactNode {
             <Tag tone="warning" className={css.changedTag}><span className={css.changedText}>{t('viewed.changed')}</span></Tag>
           )}
           {threads !== undefined && threads.unresolved > 0 && (
-            <Tooltip label={t('thread.next')} side="bottom" delayMs={500}>
+            <Tooltip label={t('thread.next')} side="bottom">
               <button type="button" className={css.threadCount} aria-label={t('thread.unresolvedAria', { name, count: threads.unresolved })}
                 onClick={() => { handlers.nextThread(file.path) }}>
                 <span className={css.threadCountText}>{t('thread.unresolvedCount', { count: threads.unresolved })}</span>
@@ -952,7 +952,7 @@ function DiffFileSection(props: DiffFileProps): ReactNode {
           <span className={css.fileSpacer} data-forge-path-spacer="" />
           {badge !== '' && (
             // The tooltip repeats the badge's words where they are cut: past half the title, or to their letter in a narrow view.
-            <Tooltip label={badge} side="bottom" portal delayMs={500} openOnClick onlyWhenClipped>
+            <Tooltip label={badge} side="bottom" portal openOnClick onlyWhenClipped>
               <span className={css.badge} data-forge-file-badge="">
                 <span className={css.badgeText}>{badge}</span>
                 <span className={css.badgeLetter} aria-hidden="true">{badgeLetter}</span>
@@ -969,7 +969,7 @@ function DiffFileSection(props: DiffFileProps): ReactNode {
             <WriteTool kind={writes === 'unstaged' ? 'stage' : 'unstage'} name={name} file={file} disabled={writing} handlers={handlers} t={t} />
           </span>
         )}
-        <Tooltip label={viewedNote} side="bottom" align="end" portal delayMs={500}>
+        <Tooltip label={viewedNote} side="bottom" align="end" portal>
           <label className={css.viewed} data-checked={viewed === 'viewed' ? '' : undefined} data-disabled={viewedDisabled ? '' : undefined}>
             <input type="checkbox" checked={viewed === 'viewed'} aria-label={t('viewed.aria', { name })} disabled={viewedDisabled}
               onChange={(event) => { handlers.view(file, event.target.checked) }} />

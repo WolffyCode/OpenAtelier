@@ -207,7 +207,7 @@ export function CardMenu({ label, items, select, disabled = false }: {
   }, [select])
   return <Menu open={open && !disabled} portal dense align="end" autoFocus onClose={close} items={items}
     onSelect={choose}
-    anchor={<span className={css.menuAnchor}><Tooltip label={label} side="bottom" delayMs={500}>
+    anchor={<span className={css.menuAnchor}><Tooltip label={label} side="bottom">
       <button type="button" className={css.icon} disabled={disabled} aria-label={label} aria-haspopup="menu" aria-expanded={open && !disabled}
         onClick={() => { setOpen(value => !value) }}><IconEllipsisOutlineRegular size={14} /></button>
     </Tooltip></span>} />
@@ -286,7 +286,7 @@ function Comment({ comment, last, actions, labels, now, drafting, t }: {
     <div className={css.commentMain}>
       <div className={css.commentHeader}>
         <span className={css.login}>{login ?? t('thread.deletedAuthor')}</span>
-        <Tooltip label={comment.createdAt} side="bottom" portal delayMs={500}>
+        <Tooltip label={comment.createdAt} side="bottom" portal>
           <span className={css.time}>{formatAgo(comment.createdAt, now, t) ?? comment.createdAt}</span>
         </Tooltip>
         {login !== null && login === actions.author && <Tag tone="outline">{t('thread.author')}</Tag>}

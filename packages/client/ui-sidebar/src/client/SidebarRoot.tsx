@@ -70,7 +70,7 @@ function PanelRow({
   const trailing = useId()
   return (
     <div className={clsx(css.panelEntry, wide && css.panelEntryWide, active && css.panelEntryActive)}>
-      <Tooltip label={label} delayMs={500} disabled={wide}>
+      <Tooltip label={label} disabled={wide}>
         <button
           type="button"
           className={css.panelRow}
@@ -94,7 +94,7 @@ function PanelRow({
           <span id={trailing} className={css.panelTrailing}>{renderFactorySlot('sidebar.panel.trailing', { id, wide, active })}</span>
         </button>
       </Tooltip>
-      {wide && canUnpin && <Tooltip label={unpinTooltip} side="bottom" align="end" delayMs={500} portal>
+      {wide && canUnpin && <Tooltip label={unpinTooltip} side="bottom" align="end" portal>
         <button type="button" className={css.panelUnpin} aria-label={unpinLabel} onClick={(event) => {
           // Unpin is rendered only while this navigation also renders More.
           const navigation = event.currentTarget.closest('nav') as HTMLElement
@@ -123,7 +123,7 @@ function PanelMoreMenu({ wide, label, entries, onOpen, onPinnedChange, trackEntr
   return (
     <Menu open={open} onClose={onDismiss} portal autoFocus className={css.moreAnchor} listClassName={css.moreMenu}
       anchor={(
-        <Tooltip label={label} delayMs={500} disabled={wide}>
+        <Tooltip label={label} disabled={wide}>
           <button type="button" className={css.panelRow} aria-label={label} aria-haspopup="menu" aria-expanded={open}
             onClick={() => {
               trackEntryClick({ menu_name: 'more', position: 'sidebar' })
@@ -261,7 +261,7 @@ export function SidebarRoot({
   // (the expand affordance, figma sidebar-hover flow). Expanded it is a plain
   // panel icon.
   const toggle = (
-    <Tooltip label={toggleLabel} shortcutKeys={shortcut?.keys} delayMs={500} side={captionTooltipSide} portal={drawer}>
+    <Tooltip label={toggleLabel} shortcutKeys={shortcut?.keys} side={captionTooltipSide} portal={drawer}>
       <button
         data-sidebar-toggle
         data-modal-autofocus={drawer || undefined}
@@ -361,7 +361,7 @@ export function SidebarRoot({
         <div className={css.newSessionRow}>
           {renderSlot('sidebar.session.action', { wide }, {
             children: (
-              <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} disabled={wide}>
+              <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} side={captionTooltipSide} disabled={wide}>
                 <button
                   type="button"
                   className={css.newSession}

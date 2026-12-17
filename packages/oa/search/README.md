@@ -29,6 +29,8 @@ Inject `search` and call `ctx.search.register(provider)` with a `SearchProvider`
 
 The package registers two tabs itself. The cards tab lists the open cards on the canvas shown, the card focused last first, with the tabs of a card that has several indented under it; ↩ goes to the card or to the tab, and the kind's name, glyph and color come from `ctx.canvas.kindOf`. The commands tab lists every command `ctx.shortcuts.catalog` holds but the panel's own, with its keys, and runs one through `ctx.shortcuts.run` as its menu item would; a command that cannot run keeps the panel open and says why in a toast, and the commands run from the panel come first next time (`openatelier.search.recent.commands`). 「Switch canvas」 asks which canvas as a second step in the panel instead of opening the canvas list's own switcher. The conversations tab comes from `@openatelier/component-chat`.
 
+↩ on a row open nowhere opens it in a new card beside the focused one. On a row open already, the「already open」chooser asks first, to the right of the panel: the places on the canvas shown, each with its glyph, its card and tab, where the card is from the view (`ctx.canvas.sightOf`) and whether it is in sight, off screen or not saved (`ctx.canvas.unfinishedOf`), then「Open in a new card」. The place gone to last is selected; 1–n go at once, ↑↓ move, ↩ goes, Esc returns to the search. A tab may give the chooser's head through `chooserCopy`.
+
 ## Model Experience
 
 None, as the package only changes the browser presentation.
@@ -39,7 +41,6 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The「already open」choice arrives in the next merge; until then, an item open somewhere goes to the first place it is open.
 - The cards tab marks only the current card; running, replied and waiting marks come with the card states.
 - A tab searching file contents will add its own query later; providers now hand over candidates only.
 

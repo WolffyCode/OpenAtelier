@@ -264,7 +264,7 @@ export function QueueDock({
                   {editing?.id === row.id
                     ? (
                       <>
-                        <Tooltip portal label={t('queue.save')} side="bottom" delayMs={500}>
+                        <Tooltip portal label={t('queue.save')} side="bottom">
                           <button
                             type="button"
                             className={css.action}
@@ -275,7 +275,7 @@ export function QueueDock({
                             <IconCheckOutlineRegular size={14} />
                           </button>
                         </Tooltip>
-                        <Tooltip portal label={t('queue.cancelEdit')} side="bottom" delayMs={500}>
+                        <Tooltip portal label={t('queue.cancelEdit')} side="bottom">
                           <button
                             type="button"
                             className={css.action}
@@ -290,7 +290,7 @@ export function QueueDock({
                     )
                     : (
                       <>
-                        <Tooltip portal label={t('queue.edit')} side="bottom" delayMs={500} disabled={text === null}>
+                        <Tooltip portal label={t('queue.edit')} side="bottom" disabled={text === null}>
                           <button
                             type="button"
                             className={css.action}
@@ -304,7 +304,7 @@ export function QueueDock({
                             <IconEditOutlineRegular size={14} />
                           </button>
                         </Tooltip>
-                        <Tooltip portal label={t('queue.remove')} side="bottom" delayMs={500}>
+                        <Tooltip portal label={t('queue.remove')} side="bottom">
                           <button
                             type="button"
                             className={css.action}
@@ -321,7 +321,7 @@ export function QueueDock({
                             <IconTrashOutlineRegular size={14} />
                           </button>
                         </Tooltip>
-                        <Tooltip portal label={t('queue.steer')} side="bottom" delayMs={500} disabled={!running}>
+                        <Tooltip portal label={t('queue.steer')} side="bottom" disabled={!running}>
                           <button
                             type="button"
                             className={css.action}

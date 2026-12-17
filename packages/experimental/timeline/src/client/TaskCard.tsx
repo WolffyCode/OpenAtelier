@@ -159,7 +159,6 @@ export function TaskCard({
                   label={`${task.title}\n${t(task.status)}${task.note ? ` · ${task.note}` : ''}`}
                   side="top"
                   portal
-                  delayMs={500}
                 >
                   <button
                     type="button"

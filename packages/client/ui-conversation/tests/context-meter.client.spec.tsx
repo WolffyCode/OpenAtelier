@@ -79,7 +79,7 @@ describe('ContextMeter', () => {
     try {
       const view = meter({ contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 } })
       fireEvent.pointerEnter(view.getByRole('button', { name: '上下文已用 25%' }))
-      act(() => { vi.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(500) })
       const tooltip = view.getByRole('tooltip')
       expect(view.container.contains(tooltip)).toBe(false)
       expect(document.body.contains(tooltip)).toBe(true)

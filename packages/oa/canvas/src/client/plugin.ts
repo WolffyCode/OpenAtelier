@@ -82,6 +82,8 @@ function serviceOf(model: CanvasModel): CanvasService {
     kindOf: kind => model.kindOf(kind),
     titleOf: componentId => model.titleOf(componentId),
     cardNameOf: cardId => model.cardNameOf(cardId),
+    sightOf: cardId => model.sightOf(cardId),
+    unfinishedOf: componentId => model.unfinishedOf(componentId),
   }
 }
 

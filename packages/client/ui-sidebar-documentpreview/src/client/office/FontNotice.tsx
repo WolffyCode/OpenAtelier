@@ -37,7 +37,7 @@ export function FontNotice({ fonts, t, Portal }: FontNoticeProps): ReactNode {
   if (fonts.length === 0) return null
   const label = t('viewMissingFonts', { count: fonts.length })
   return <>
-    <Tooltip label={label} side="bottom" delayMs={500} disabled={open}>
+    <Tooltip label={label} side="bottom" disabled={open}>
       <span ref={anchor} style={{ anchorName }} className={css.anchor} data-office-font-warning>
         <button type="button" className={clsx(common.tool, css.warning)} aria-label={label}
           aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"

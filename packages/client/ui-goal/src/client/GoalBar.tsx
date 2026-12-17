@@ -102,7 +102,7 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
           />
           {actionError !== null && <span className={css.error} role="alert">{actionError}</span>}
           <div className={css.actions}>
-            <Tooltip portal label={t('action.save')} side="bottom" delayMs={500}>
+            <Tooltip portal label={t('action.save')} side="bottom">
               <button
                 type="button"
                 className={css.iconBtn}
@@ -113,7 +113,7 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
                 <IconCheckOutlineRegular size={14} />
               </button>
             </Tooltip>
-            <Tooltip portal label={t('action.cancel')} side="bottom" delayMs={500}>
+            <Tooltip portal label={t('action.cancel')} side="bottom">
               <button
                 type="button"
                 className={css.iconBtn}
@@ -142,7 +142,7 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
         <span className={css.objective}>{goal.objective}</span>
         {actionError !== null && <span className={css.error} role="alert">{actionError}</span>}
         <div className={css.actions}>
-          <Tooltip portal label={t('action.edit')} side="bottom" delayMs={500}>
+          <Tooltip portal label={t('action.edit')} side="bottom">
             <button
               type="button"
               className={css.iconBtn}
@@ -153,13 +153,13 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
               <IconEditOutlineRegular size={14} />
             </button>
           </Tooltip>
-          <Tooltip portal label={t('action.clear')} side="bottom" delayMs={500}>
+          <Tooltip portal label={t('action.clear')} side="bottom">
             <button type="button" className={css.iconBtn} disabled={pending} onClick={() => { void handleClear(goal.id) }} aria-label={t('action.clear')}>
               <IconTrashOutlineRegular size={14} />
             </button>
           </Tooltip>
           {/* Until activation arrives, an active goal keeps a disabled pause so edit and clear stay in place. */}
-          <Tooltip portal label={toggleLabel} side="bottom" delayMs={500}>
+          <Tooltip portal label={toggleLabel} side="bottom">
             <button
               type="button"
               className={css.iconBtn}

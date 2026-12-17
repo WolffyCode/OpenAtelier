@@ -87,7 +87,8 @@ describe('CodeBody', () => {
     const copy = view.getByRole('button', { name: 'Copy' })
     expect(copy.textContent).toBe('')
     expect(view.getAllByRole('button')).toHaveLength(1)
-    fireEvent.pointerEnter(copy)
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    fireEvent.focus(copy)
     expect(view.getByRole('tooltip').textContent).toBe('Copy')
   })
 
