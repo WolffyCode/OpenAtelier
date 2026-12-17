@@ -200,6 +200,7 @@ function OpenMenu({
     <Keys keys={createKeys} />{t('canvasMenu.footNew')}
     <Keys keys={removeKeys} />{t('canvasMenu.footRemove')}
   </>
+  const foot = menu.via === 'keys' ? keysFoot : pointerFoot
 
   return <MenuSurface
     ref={box}
@@ -238,7 +239,7 @@ function OpenMenu({
         <span>{t('canvasMenu.trash')}</span>
         <span className={css.note}>{trash.length}<Icon name='general/chevronRight' size={12} /></span>
       </div>}
-      <div className={css.foot}>{menu.via === 'keys' ? keysFoot : pointerFoot}</div>
+      <div className={css.foot}>{foot}</div>
     </> : <TrashPage trash={trash} menu={menu} actions={actions} now={now} t={t} />}
   </MenuSurface>
 }
