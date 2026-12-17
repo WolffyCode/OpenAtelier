@@ -18,6 +18,7 @@
     "src/layout/camera.ts",
     "src/layout/camera-flight.ts",
     "src/layout/placement.ts",
+    "src/layout/fit-scale.ts",
     "src/layout/snap.ts"
   ],
   "references": [
