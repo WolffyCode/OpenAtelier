@@ -99,6 +99,22 @@ it('writes why a greyed action cannot run on its right instead of its keys, and 
   expect(view.getByRole('menuitem', { name: /Links/u }).textContent).toBe('Links…2 linked')
 })
 
+it('draws a note as a small tag when the action asks for it, unlike a plain note', () => {
+  const store = createMenuStore().create()
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)
+  store.actions.items([
+    { id: 'last', label: 'Fix login', note: 'Last used', noteStyle: 'tag' },
+    { id: 'links', label: 'Links…', note: '2 linked' },
+  ])
+  const view = render(<MenuOverlay t={key => key} useCatalog={pick => pick([])} useStore={bindSnapshotSelector(store)}
+    actions={store.actions} close={() => { store.actions.close() }} select={vi.fn()} renderSlot={() => null} />)
+  const tag = view.getByText('Last used')
+  const plain = view.getByText('2 linked')
+  expect(view.getByRole('menuitem', { name: /Fix login/u }).textContent).toBe('Fix loginLast used')
+  expect(tag.className).not.toBe(plain.className)
+  expect(tag.className).toMatch(/noteTag/u)
+})
+
 it('draws a hint after a line as faint words that are no row: out of the keyboard walk, picking it does nothing', () => {
   const store = createMenuStore().create(), select = vi.fn()
   store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)

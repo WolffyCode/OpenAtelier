@@ -395,6 +395,19 @@
 | 0313-D30 | `packages/client/ui-context-menu/README.md` | 说明小标题的图标和说明、disabledReason、note、minWidth |
 | 0313-D30 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D30 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D71 | `packages/client/ui-primitives/src/client/Menu.tsx` | 菜单项和组件行多可选 `noteStyle: 'tag'`：右边的短词画成小圆角标签（S9 七「上次用的」「正在看」） |
+| 0313-D71 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 行收 `noteStyle`，标签样子换成 noteTag |
+| 0313-D71 | `packages/client/ui-primitives/src/client/SubmenuPanel.tsx` | 子菜单的行照传 `noteStyle` |
+| 0313-D71 | `packages/client/ui-primitives/src/client/Menu.module.css` | 加 `.noteTag`：高 16、圆角 8、左右 6、11 号字、弹层底的浅一档；悬停和键盘停着的行上跟着字变亮 |
+| 0313-D71 | `packages/client/ui-primitives/README.md` | note 一句后补 `noteStyle: 'tag'` |
+| 0313-D71 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D71 | `packages/client/ui-primitives/README.i18n.yaml` | 重记中英配对 |
+| 0313-D71 | `packages/client/ui-context-menu/src/client/types.ts` | 动作多可选 `noteStyle: 'tag'` |
+| 0313-D71 | `packages/client/ui-context-menu/src/client/View.tsx` | `noteStyle` 照传给菜单 |
+| 0313-D71 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 加一条：带 `noteStyle: 'tag'` 的短词画成标签，跟普通短词不一样 |
+| 0313-D71 | `packages/client/ui-context-menu/README.md` | note 一句后补 `noteStyle: 'tag'` |
+| 0313-D71 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D71 | `packages/client/ui-context-menu/README.i18n.yaml` | 重记中英配对 |
 | 0313-D30 | `packages/client/ui-theme/src/styles/design-platform.css` | 两套配色都加菜单行字色、悬停底色、分隔线色三个别名，默认等于原来用的令牌 |
 | 0313-D30 | `packages/client/ui-theme/README.md` | 说明菜单的三个别名和两个主题口子（菜单外框投影、分隔线粗细） |
 | 0313-D30 | `packages/client/ui-theme/README.zh.md` | 同上，中文 |
@@ -751,6 +764,13 @@
 | 0313-D66 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D66 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-reference/client` 加编译路径，宿主 import 选对话那一套的类型 |
 | 0313-D66 | `scripts/gen-cordis-catalog.ts` | SERVICE_WALK_EXEMPTIONS 加 `referenceChatTargets`，API 归 ui-reference 的 README |
+| 0313-D71 | `packages/client/ui-reference/src/client/chat-targets.ts` | 选对话的人给的每一项多可选 `headingBefore`、`disabledReason`、`note`、`noteStyle`；`choices` 多传第三个参数 `file`（被右键的文件叫什么，好写「把 X 添加到哪个对话」）；导出 `ReferenceChatFile` |
+| 0313-D71 | `packages/client/ui-reference/src/client/context-menu.ts` | 子菜单各项照传这几样；问选对话的人时带上文件名 |
+| 0313-D71 | `packages/client/ui-reference/src/client/index.ts` | 导出 `ReferenceChatFile` 类型 |
+| 0313-D71 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 选对话那条加：文件名传到了、标题和标签和原因照传到菜单 |
+| 0313-D71 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `choices(origin, signal, file)` 和各项能带的东西 |
+| 0313-D71 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
+| 0313-D71 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
@@ -880,6 +900,7 @@
 | 0313-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡记录加了可选的 tabStripCollapsed、name，卡的补丁字段跟着加 |
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
 | 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
+| 0313-D74 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 KIND_MENU_ICON、对话插件删了自己的两个菜单图标渲染器，插槽的出处行号跟着移（C1 这一批） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 
 ## 迁走

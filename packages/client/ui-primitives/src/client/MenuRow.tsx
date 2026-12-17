@@ -25,7 +25,7 @@ type OptionalProps<T, K extends keyof T> = { [P in K]?: T[P] | undefined }
 /** Package-internal row props: the `MenuItemButton` row fields plus data- and child-row presentation. */
 type MenuRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
   & Pick<MenuItemButtonProps, 'children'>
-  & OptionalProps<MenuItemButtonProps, 'icon' | 'shortcut' | 'current' | 'disabledReason' | 'note' | 'danger' | 'separatorBefore'>
+  & OptionalProps<MenuItemButtonProps, 'icon' | 'shortcut' | 'current' | 'disabledReason' | 'note' | 'noteStyle' | 'danger' | 'separatorBefore'>
   & {
     /** Whether this data row is the menu's current selection. */
     selected?: boolean
@@ -45,7 +45,7 @@ type MenuRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
  * @param props - row content, native button events, and optional pointer wrapper events.
  * @returns one menu item; explained disabled rows remain focusable but never activate.
  */
-export function MenuRow({ children, icon, shortcut, current, disabled = false, disabledReason, note, danger,
+export function MenuRow({ children, icon, shortcut, current, disabled = false, disabledReason, note, noteStyle, danger,
   separatorBefore, selected = false, checked, selection = 'check', reserveIcon, decorativeIcon = true, wrapperProps, ...button }: MenuRowProps) {
   const reasonId = useId()
   const explained = disabled && disabledReason !== undefined
@@ -64,7 +64,7 @@ export function MenuRow({ children, icon, shortcut, current, disabled = false, d
       <span className={css.itemLabel}>{children}</span>
       {/* Kept out of the row's name; the row reads it as its description. */}
       {explained && <span id={reasonId} aria-hidden="true" className={css.note}>{disabledReason}</span>}
-      {hasNote && <span className={css.note}>{note}</span>}
+      {hasNote && <span className={noteStyle === 'tag' ? css.noteTag : css.note}>{note}</span>}
       {hasKeys && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={shortcut.keys} className={css.shortcutKeys} /></span>}
       {isMarked && selection === 'check' && <IconCheckOutlineRegular className={css.check} />}
       {button['aria-haspopup'] === 'menu' && <IconChevronRightOutlineRegular aria-hidden="true" className={css.check} />}

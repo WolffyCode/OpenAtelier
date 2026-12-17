@@ -466,6 +466,11 @@ export const CANVAS_TAB_MENU_TARGET = 'canvas-tab'
 export const CANVAS_CARD_TABS_MENU_TARGET = 'canvas-card-tabs'
 /** Context menu target of a narrow card's 「⋯」: the header buttons folded into it (卡片实现规格 5.1). */
 export const CANVAS_CARD_MORE_MENU_TARGET = 'canvas-card-more'
+/**
+ * Menu icon key of a component kind's glyph in its kind's color, drawn by the canvas; the icon's `value` names the kind
+ * (a tab, or a conversation in 「添加到对话…」).
+ */
+export const KIND_MENU_ICON = 'openatelier.canvas.kind'
 /** Context menu target of files let go on the empty canvas. */
 export const CANVAS_FILES_MENU_TARGET = 'canvas-files'
 

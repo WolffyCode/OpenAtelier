@@ -90,6 +90,8 @@ export interface MenuActionView {
   readonly disabledReason?: string
   /** Localized short word on the action's right, such as how many it already has; it takes the place of the keys. */
   readonly note?: string
+  /** How the note is drawn: plain words, or a small rounded tag (a mark such as 「last used」 on one choice among several). */
+  readonly noteStyle?: 'tag'
   readonly icon?: ContextMenuIcon
   readonly danger?: boolean
   readonly separatorBefore?: boolean

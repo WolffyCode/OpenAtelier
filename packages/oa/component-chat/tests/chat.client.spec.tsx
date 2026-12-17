@@ -557,7 +557,7 @@ describe('「添加到对话…」 lists the conversations on the canvas and put
     })
     const chooser = b.chatTargets.current
     if (chooser === undefined) throw new Error('the chat component registered no chooser')
-    const choices = async () => (await chooser.choices(sid('a'), new AbortController().signal)) ?? []
+    const choices = async () => (await chooser.choices(sid('a'), new AbortController().signal, { label: 'a.md' })) ?? []
     return { ...b, attach, choices }
   }
 
@@ -570,9 +570,18 @@ describe('「添加到对话…」 lists the conversations on the canvas and put
     // b's card is focused; child's card is on top of a's.
     const ids = [b?.id, child?.id, a?.id, fresh?.id]
     expect(ids).toEqual([other.status === 'opened' ? other.componentId : '', canvas.components.getSnapshot()[2]?.id, opened.componentId, 'new'])
-    expect(b).toMatchObject({ label: 'New session', disabled: true })
-    expect(a).toMatchObject({ disabled: false, icon: { key: 'component-chat.conversation' } })
-    expect(fresh).toMatchObject({ label: 'New conversation', separatorBefore: true, icon: { key: 'component-chat.new-conversation' } })
+    // The first says which file goes where; the one the focused card shows is tagged, one that cannot take it says why.
+    expect(b).toMatchObject({
+      label: 'New session', disabled: true, disabledReason: 'Can’t take files now', headingBefore: { label: 'Add a.md to which chat' },
+      note: 'Viewing', noteStyle: 'tag',
+    })
+    expect(child?.headingBefore).toBeUndefined()
+    expect(child?.note).toBeUndefined()
+    expect(a).toMatchObject({ icon: { key: 'openatelier.canvas.kind', value: CHAT_KIND } })
+    expect(a?.disabled).toBeUndefined()
+    expect(fresh).toMatchObject({
+      label: 'New conversation', separatorBefore: true, icon: { key: 'openatelier.brand.icon', value: 'general/add' },
+    })
   })
 
   it('puts the file into the picked draft, brings its tab to the user and lists it first next time', async () => {
@@ -584,7 +593,8 @@ describe('「添加到对话…」 lists the conversations on the canvas and put
     expect(attach).toHaveBeenCalledWith(state('a').target, undefined, [file])
     expect(canvas.focused.getSnapshot()?.componentId).toBe(opened.componentId)
     canvas.focused.set(undefined)
-    expect((await choices())[0]?.id).toBe(opened.componentId)
+    const [lastUsed] = await choices()
+    expect(lastUsed).toMatchObject({ id: opened.componentId, note: 'Last used', noteStyle: 'tag' })
     attach.mockReturnValueOnce(false)
     await expect(a?.add([file])).rejects.toThrow('would not take the file')
   })

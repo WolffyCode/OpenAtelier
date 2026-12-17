@@ -48,7 +48,7 @@ import { registerReferenceMenu } from './context-menu.ts'
 import { registerSessionDrop } from './session-drop.ts'
 
 export { ReferenceChatTargets } from './chat-targets.ts'
-export type { ReferenceChatChoice, ReferenceChatChooser } from './chat-targets.ts'
+export type { ReferenceChatChoice, ReferenceChatChooser, ReferenceChatFile } from './chat-targets.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
