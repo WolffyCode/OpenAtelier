@@ -2,6 +2,7 @@
 import { act, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
@@ -247,6 +248,8 @@ describe('cards on screen', () => {
     const items = await menus.actions(zoom.target)
     expect(items.map(item => [item.id, item.icon?.value, item.afterContent])).toEqual([
       ['fit-all', 'image/fitContent', true], ['reveal-focused', 'general/locate', true], ['actual-size', 'general/refresh', true],
+      ['mode-free', 'canvas-infinite', true], ['mode-right', 'canvas-grow-right', true],
+      ['mode-down', 'canvas-grow-down', true], ['mode-fixed', 'canvas-fixed', true],
     ])
     const world = stage.container.querySelector('[data-oa-world]')
     if (!(world instanceof HTMLElement)) throw new Error('no world')
@@ -254,6 +257,34 @@ describe('cards on screen', () => {
     expect(world.style.transform).not.toBe('translate(0px, 0px) scale(1)')
     act(() => { void items[2]?.run?.() })
     expect(world.style.transform).toContain('scale(1)')
+  })
+
+  it('lists the canvas modes in the zoom menu, the current one checked, and greys what a bounded canvas cannot do (S14 三、四)', async () => {
+    const { zoomChip, menus } = await withNotes()
+    fireEvent.click(zoomChip.view.getByRole('button', { name: /100%/u }))
+    const [zoom] = menus.opened
+    if (zoom === undefined) throw new Error('no zoom menu')
+    const modeRows = (items: readonly MenuAction[]) => items.filter(item => item.id.startsWith('mode-'))
+      .map(item => [item.label, item.note, item.checked === true])
+    const unlimited = await menus.actions(zoom.target)
+    expect(unlimited.find(item => item.id === 'mode-free')?.headingBefore).toEqual({ label: 'Canvas mode' })
+    expect(modeRows(unlimited)).toEqual([
+      ['Infinite canvas', undefined, true], ['Grow right', 'As tall as the window', false],
+      ['Grow down', 'As wide as the window', false], ['One screen', 'This one screen', false],
+    ])
+    expect(unlimited.filter(item => item.disabled === true).map(item => item.id)).toEqual(['reveal-focused'])
+    await settled(async () => { await unlimited.find(item => item.id === 'mode-fixed')?.run?.() })
+    const fixed = await menus.actions(zoom.target)
+    expect(modeRows(fixed).map(([, note, isChecked]) => [note, isChecked])).toEqual([
+      [undefined, false], ['As tall as the window', false], ['As wide as the window', false], [undefined, true],
+    ])
+    expect(fixed.filter(item => item.disabled === true).map(item => [item.id, item.disabledReason])).toEqual([
+      ['fit-all', 'Only the infinite canvas zooms'], ['reveal-focused', 'Every card is on this screen'],
+      ['actual-size', 'Only the infinite canvas zooms'],
+    ])
+    await settled(async () => { await fixed.find(item => item.id === 'mode-right')?.run?.() })
+    const growing = await menus.actions(zoom.target)
+    expect(growing.find(item => item.id === 'reveal-focused')?.disabledReason).toBe('Select a tab first')
   })
 
   it('follows keyboard focus into a card', async () => {

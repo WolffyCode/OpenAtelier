@@ -7,6 +7,7 @@
  */
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmAnchor, ConfirmService } from '@openatelier/shell/client/contract'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { baseFor, cameraInExtent, extentOf, type CanvasExtent, type CanvasMode } from '../extent.ts'
 import { cardAreaOf } from '../layout/card-area.ts'
 import { zoomAroundCenter } from '../layout/camera.ts'
@@ -24,10 +25,20 @@ const CONFIRM_WIDTH_PX = 420
 const ZOOM_CHIP_SELECTOR = '[data-oa-zoom-chip]'
 /** Before the chip is drawn, the top row's right end. */
 const ZOOM_CHIP_FALLBACK: ConfirmAnchor = { x: 0, y: 6, width: 0, height: 28 }
+/** The four modes in the order the zoom menu lists them (S14 三, 图 01). */
+export const CANVAS_MODES = ['free', 'right', 'down', 'fixed'] as const satisfies readonly CanvasMode[]
 /** The words of each mode. */
-const MODE_NAMES = {
+export const MODE_NAMES = {
   free: 'mode.free', right: 'mode.right', down: 'mode.down', fixed: 'mode.fixed',
 } as const satisfies Record<CanvasMode, CanvasLocaleKey>
+/** Each mode's icon (S14: drawn by the card designer). */
+export const MODE_ICONS = {
+  free: 'canvas-infinite', right: 'canvas-grow-right', down: 'canvas-grow-down', fixed: 'canvas-fixed',
+} as const satisfies Record<CanvasMode, IconName>
+/** How far a bounded canvas reaches, the faint words after its name in the zoom menu (S14 三). */
+export const MODE_REACHES = {
+  right: 'mode.reachRight', down: 'mode.reachDown', fixed: 'mode.reachFixed',
+} as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
 /** What switching to a bounded mode does, in a sentence (S14 三). */
 const MODE_SUMMARIES = {
   right: 'mode.askRight', down: 'mode.askDown', fixed: 'mode.askFixed',
@@ -89,8 +100,14 @@ export interface CanvasModesOptions {
 
 /** Switching the canvas shown between the four modes (S14 三). */
 export class CanvasModes {
+  /** The mode of the canvas shown. */
+  readonly mode: HostObservable<CanvasMode>
+
   /** @param options - the range, the records, the camera, the cards and the question. */
-  constructor(private readonly options: CanvasModesOptions) {}
+  constructor(private readonly options: CanvasModesOptions) {
+    const { extent } = options.range
+    this.mode = derived([extent], () => extent.getSnapshot().mode)
+  }
 
   /**
    * Switch the canvas shown to a mode. To a bounded one the camera goes back to 100% around the middle and the range

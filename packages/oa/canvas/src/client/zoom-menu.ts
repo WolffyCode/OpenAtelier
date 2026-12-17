@@ -1,14 +1,15 @@
 /**
- * The zoom chip's menu (S11 1.6): the zoom bar, then fit all, aim at the focused card and 100%, each with its live
- * key. Framing all cards and 100% are on the empty canvas's menu too, so their items are made here once.
+ * The zoom chip's menu (S11 1.6, S14 三): the zoom bar, then fit all, aim at the focused card and 100%, each with its
+ * live key, then the canvas modes.
  * @module
  */
 import type { MenuAction, ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
+import type { CanvasMode } from '../extent.ts'
 import type { CanvasId } from '../types.ts'
 import { CAMERA_COMMANDS } from './camera-commands.ts'
-import type { CameraController } from './camera-controller.ts'
+import { CANVAS_MODES, MODE_ICONS, MODE_NAMES, MODE_REACHES, type CanvasModes } from './canvas-modes.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import type { StageController } from './stage.ts'
 
@@ -28,58 +29,90 @@ export const ZOOM_MENU_WIDTH_PX = 248
 /** The zoom chip's opener id: while its menu is up the chip shows open, and a press on it shuts the menu. */
 export const ZOOM_CHIP_OPENER = 'openatelier.canvas.zoom-chip'
 
-/**
- * The item that frames every card.
- * @param camera - the window's camera.
- * @param t - the canvas's copy.
- * @returns the item.
- */
-export function fitAllItem(camera: CameraController, t: Translate<CanvasLocaleKey>): MenuAction {
-  return { id: 'fit-all', label: t('menu.fitAll'), commandId: CAMERA_COMMANDS.fitAll, run: () => { camera.fitAll() } }
-}
-
-/**
- * The item that goes back to 100%.
- * @param camera - the window's camera.
- * @param t - the canvas's copy.
- * @returns the item.
- */
-export function actualSizeItem(camera: CameraController, t: Translate<CanvasLocaleKey>): MenuAction {
-  return { id: 'actual-size', label: t('menu.actualSize'), commandId: CAMERA_COMMANDS.actualSize, run: () => { camera.actualSize() } }
-}
+/** What the zoom menu reads of the canvas modes, and switches. */
+export type ZoomMenuModes = Pick<CanvasModes, 'mode' | 'setMode'>
 
 /**
  * Register the zoom menu (S11 1.6, S14 图 07): under the zoom bar its content row draws, framing all cards, aiming at
- * the focused card and back to 100%, each with its icon and live key.
+ * the focused card and back to 100%, each with its icon and live key, then the canvas modes with the current one
+ * checked. Only the unlimited canvas zooms: on the others framing all and 100% are greyed with why, and on one screen
+ * aiming is too, every card being in sight.
  * @param menus - the context menu service.
  * @param stage - the window's stage: its camera and the focused card.
+ * @param modes - the canvas shown's mode, and switching it.
  * @param t - the canvas's copy.
  * @returns the disposer.
  */
-export function registerZoomMenu(menus: ContextMenus, stage: StageController, t: Translate<CanvasLocaleKey>): () => void {
+export function registerZoomMenu(
+  menus: ContextMenus, stage: StageController, modes: ZoomMenuModes, t: Translate<CanvasLocaleKey>,
+): () => void {
   return menus.register({
     id: 'openatelier.canvas.zoom',
     target: CANVAS_ZOOM_MENU_TARGET,
     order: ZOOM_MENU_ORDER,
     minWidth: ZOOM_MENU_WIDTH_PX,
-    observe: () => [stage.model.focused],
+    observe: () => [stage.model.focused, modes.mode],
     resolve: () => {
-      const focused = stage.model.focused.getSnapshot()
-      const revealFocused: MenuAction = {
-        id: 'reveal-focused',
-        label: t('menu.revealFocused'),
-        commandId: CAMERA_COMMANDS.revealFocused,
-        icon: namedMenuIcon('general/locate'),
-        afterContent: true,
-        ...focused === undefined
-          ? { disabled: true, disabledReason: t('command.noFocus') }
-          : { run: () => { stage.revealCard(focused.cardId) } },
-      }
+      const mode = modes.mode.getSnapshot()
+      const noZoom = mode === 'free' ? {} : { disabled: true, disabledReason: t('mode.onlyFreeZooms') }
       return [
-        { ...fitAllItem(stage.camera, t), icon: namedMenuIcon('image/fitContent'), afterContent: true },
-        revealFocused,
-        { ...actualSizeItem(stage.camera, t), icon: namedMenuIcon('general/refresh'), afterContent: true },
+        {
+          id: 'fit-all',
+          label: t('menu.fitAll'),
+          commandId: CAMERA_COMMANDS.fitAll,
+          icon: namedMenuIcon('image/fitContent'),
+          afterContent: true,
+          run: () => { stage.camera.fitAll() },
+          ...noZoom,
+        },
+        revealFocusedItem(stage, mode, t),
+        {
+          id: 'actual-size',
+          label: t('menu.actualSize'),
+          commandId: CAMERA_COMMANDS.actualSize,
+          icon: namedMenuIcon('general/refresh'),
+          afterContent: true,
+          run: () => { stage.camera.actualSize() },
+          ...noZoom,
+        },
+        ...CANVAS_MODES.map(each => modeItem(each, mode, modes, t)),
       ]
     },
   })
+}
+
+function revealFocusedItem(stage: StageController, mode: CanvasMode, t: Translate<CanvasLocaleKey>): MenuAction {
+  const focused = stage.model.focused.getSnapshot()
+  const item = {
+    id: 'reveal-focused',
+    label: t('menu.revealFocused'),
+    commandId: CAMERA_COMMANDS.revealFocused,
+    icon: namedMenuIcon('general/locate'),
+    afterContent: true,
+  } as const
+  if (mode === 'fixed') return { ...item, disabled: true, disabledReason: t('mode.allInSight') }
+  if (focused === undefined) return { ...item, disabled: true, disabledReason: t('command.noFocus') }
+  return { ...item, run: () => { stage.revealCard(focused.cardId) } }
+}
+
+/** A mode in the menu's 「画布模式」 group: the current one checked, the bounded ones saying how far they reach. */
+function modeItem(mode: CanvasMode, current: CanvasMode, modes: ZoomMenuModes, t: Translate<CanvasLocaleKey>): MenuAction {
+  const isFirst = mode === CANVAS_MODES[0]
+  const isCurrent = mode === current
+  const reach = mode === 'free' || isCurrent ? {} : { note: t(MODE_REACHES[mode]) }
+  return {
+    id: `mode-${mode}`,
+    label: t(MODE_NAMES[mode]),
+    icon: namedMenuIcon(MODE_ICONS[mode]),
+    checked: isCurrent,
+    afterContent: true,
+    ...reach,
+    ...isFirst ? { separatorBefore: true, headingBefore: { label: t('mode.heading') } } : {},
+    failureLabel: t('mode.failed'),
+    // The menu says it failed; the console keeps why.
+    run: () => modes.setMode(mode).catch((error: unknown) => {
+      console.error('canvas: switching the canvas mode failed', error)
+      throw error
+    }),
+  }
 }

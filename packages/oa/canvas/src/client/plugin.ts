@@ -291,7 +291,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
-    registerZoomMenu(ctx.contextMenus, stage, t),
+    registerZoomMenu(ctx.contextMenus, stage, modes, t),
     camera.followZoomTier(),
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
     range.extent.subscribe(() => { camera.keepInExtent() }),
@@ -351,14 +351,17 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       name: BAR_BUTTON_SLOT,
       id: BAR_BUTTON_IDS.zoom,
       locale: CANVAS_LOCALE,
-      inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, isZoomMenuOpen } }),
+      inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, mode: modes.mode, isZoomMenuOpen } }),
     }, ZoomChip)),
     ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: 'oi/general/zoomIn', press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,
       locale: CANVAS_LOCALE,
-      inject: () => ({ zoomStep: (direction: 1 | -1) => { camera.zoomStep(direction) }, hooks: { camera: camera.camera } }),
+      inject: () => ({
+        zoomStep: (direction: 1 | -1) => { camera.zoomStep(direction) },
+        hooks: { camera: camera.camera, mode: modes.mode },
+      }),
     }, ZoomBar)),
     ctx.slots.inject(BAR_CANVAS_SLOT, () => ctx.slots.register({
       name: BAR_CANVAS_SLOT,
