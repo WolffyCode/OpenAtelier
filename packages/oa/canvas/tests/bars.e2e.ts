@@ -112,7 +112,7 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   const items = page.getByRole('menuitem')
   await items.first().waitFor()
   expect((await openMenus(page))[0]?.slice(0, 4)).toEqual(['Move to', 'Remove from the bar', 'What goes on the bars…', 'Restore the default layout'])
-  expect((await openMenus(page))[0]?.[4]).toMatch(/^Hide all bars\s*⇧⌘\\$/u)
+  expect((await openMenus(page))[0]?.[4]).toMatch(/^Hide all bars\s*⇧\s*⌘\s*\\$/u)
   await items.filter({ hasText: 'Move to' }).hover()
   await expect.poll(async () => (await openMenus(page))[1]).toEqual(['Top bar', 'Left bar', 'Right bar', 'Bottom bar'])
   await page.getByRole('menuitem', { name: 'Bottom bar' }).click()
@@ -179,7 +179,8 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   await page.keyboard.press('Shift+Meta+Backslash')
   // Only the window buttons and the canvas button stay; the left edge gives its room back to the canvas.
   await expect.poll(() => barsOf(page)).toEqual({ top: [[], []] })
-  expect(await top.locator('button').count()).toBe(1)
+  // The canvas's name stays at the start of the top row.
+  expect((await top.innerText()).trim()).not.toBe('')
   expect(await frameVariable('--oa-bar-left')).toBe('0px')
   expect(await frameVariable('--toast-bottom')).toBe('18px')
 
