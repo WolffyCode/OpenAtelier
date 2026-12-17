@@ -363,6 +363,8 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   // A 480 card: the other tabs narrow to 112, the strip scrolls, the last tab added shows, the blank keeps 40.
   const widths = await head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
   expect(widths.slice(0, 5)).toEqual([112, 112, 112, 112, 112])
+  // The selected tab does not narrow either, and is never under 112 while the strip has the room (卡片实现规格 4.2).
+  expect(widths[5]).toBeGreaterThanOrEqual(112)
   expect(await strip.getAttribute('data-fade')).toBe('left')
   expect(Number(await more.getAttribute('data-oa-tabs-more'))).toBe(await unseenOnScreen())
   expect((await head.locator('[data-oa-head-blank]').boundingBox())?.width).toBe(40)
@@ -382,8 +384,9 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   await page.getByText('This card’s 6 tabs', { exact: true }).waitFor()
   const [moreBox, listBox] = await Promise.all([more.boundingBox(), page.getByRole('menu').boundingBox()])
   expect(Math.round((listBox?.y ?? 0) - ((moreBox?.y ?? 0) + (moreBox?.height ?? 0)))).toBe(6)
-  expect(await page.getByRole('menuitem').count()).toBe(6)
-  await page.getByRole('menuitem').last().click()
+  expect(await page.getByRole('menuitemradio').count()).toBe(6)
+  expect(await page.getByRole('menuitemradio', { checked: true }).count()).toBe(1)
+  await page.getByRole('menuitemradio').last().click()
   await expect.poll(() => head.getByRole('tab').last().getAttribute('aria-selected')).toBe('true')
   const [stripBox, lastBox] = await Promise.all([strip.boundingBox(), head.getByRole('tab').last().boundingBox()])
   expect((lastBox?.x ?? 0) + (lastBox?.width ?? 0)).toBeLessThanOrEqual((stripBox?.x ?? 0) + (stripBox?.width ?? 0))
@@ -403,6 +406,17 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   await expect.poll(() => strip.isVisible()).toBe(false)
   expect(await more.getAttribute('data-oa-tabs-more')).toBe('6')
   expect(await more.locator('svg').count()).toBe(2)
+  // Tabs closed until the rest fit: 「⌄ n」 goes, and nothing fades or stays scrolled.
+  await resizeCardTo(page, card, 480)
+  for (let closed = 0; closed < 4; closed += 1) {
+    const count = await head.getByRole('tab').count()
+    await head.getByRole('tab').last().getByRole('button', { name: 'Close tab' }).dispatchEvent('click')
+    await expect.poll(() => head.getByRole('tab').count()).toBe(count - 1)
+  }
+  await expect.poll(() => head.getByRole('tab').count()).toBe(2)
+  await expect.poll(() => more.count()).toBe(0)
+  expect(await strip.getAttribute('data-fade')).toBeNull()
+  expect(await strip.evaluate(element => element.scrollLeft)).toBe(0)
 })
 
 it('measures the header as the spec says: its box, buttons, icons, tip, tabs and the title line (K3)', async () => {

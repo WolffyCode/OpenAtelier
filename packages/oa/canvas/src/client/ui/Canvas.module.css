@@ -291,7 +291,7 @@
 
 .tab[aria-selected='true'] {
   flex-shrink: 0;
-  min-width: 0;
+  min-width: min(112px, 100%);
   max-width: min(220px, 100%);
 }
 
