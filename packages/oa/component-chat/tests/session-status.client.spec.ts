@@ -6,11 +6,11 @@ import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-clie
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { activityOf, SessionStatusModel } from '../src/client/session-status.ts'
+import { activityOf, SessionStatusModel, type SessionActivityFacts } from '../src/client/session-status.ts'
 
 const IDLE: SessionStatus = { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }
-// Only whether a request is there counts; the request types are classes of their domain plugins, not built here.
-const PENDING = { key: 'p', kind: 'approval', sessionId: brandString<SessionId>('s') } as unknown as NonNullable<SessionStatus['pendingInteraction']>
+/** A request waiting on the user: only that there is one counts. */
+const PENDING = { key: 'p', kind: 'approval', sessionId: brandString<SessionId>('s') }
 
 function table(rows: Record<string, Partial<SessionStatus>>): SessionStatusSnapshot {
   return new Map(Object.entries(rows).map(([id, row]) => [brandString<SessionId>(id), { ...IDLE, ...row }]))
@@ -22,7 +22,9 @@ function oa(id: string): OaSessionId {
 
 describe('activityOf', () => {
   it('goes error > waiting on the user > replied > running', () => {
-    const all: Partial<SessionStatus> = { running: true, pendingInteraction: PENDING, completionUnread: true, completionFailed: true }
+    const all: Partial<SessionActivityFacts> = {
+      running: true, pendingInteraction: PENDING, completionUnread: true, completionFailed: true,
+    }
     expect(activityOf({ ...IDLE, ...all }, 1)).toEqual({ kind: 'error' })
     expect(activityOf({ ...IDLE, ...all, completionFailed: false }, 1)).toEqual({ kind: 'approval' })
     expect(activityOf({ ...IDLE, running: true, completionUnread: true }, 1)).toEqual({ kind: 'replied' })

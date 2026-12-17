@@ -291,9 +291,12 @@ export class CardStatusModel {
   private placeholderTabs(): Map<CardId, TabOfCard[]> {
     const byCard = new Map<CardId, TabOfCard[]>()
     for (const card of this.sources.drawn.getSnapshot()) {
-      const making: TabOfCard[] = card.tabs.flatMap(tab => tab.kind === 'placeholder'
-        ? [{ componentId: tab.placeholder.id, status: { kind: tab.failed ? 'failed' : 'creating' } satisfies TabStatus }]
-        : [])
+      const making: TabOfCard[] = []
+      for (const tab of card.tabs) {
+        if (tab.kind !== 'placeholder') continue
+        const status: TabStatus = { kind: tab.failed ? 'failed' : 'creating' }
+        making.push({ componentId: tab.placeholder.id, status })
+      }
       if (making.length > 0) byCard.set(card.record.id, making)
     }
     return byCard

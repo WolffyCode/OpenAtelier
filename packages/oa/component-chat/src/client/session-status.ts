@@ -10,6 +10,15 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
+/** What a Session's activity is worked out from: its row of DSH's Session status table. */
+export interface SessionActivityFacts {
+  readonly running: SessionStatus['running']
+  /** Only whether a request waits on the user counts, not which. */
+  readonly pendingInteraction: object | undefined
+  readonly completionUnread: boolean
+  readonly completionFailed: boolean
+}
+
 /**
  * A Session's activity by S7's order: an error first, then waiting on the user (a permission or a question with choices,
  * both 「等你批准」 this phase), then a reply not yet seen, then running.
@@ -17,7 +26,7 @@ import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
  * @param runningSince - when this window first saw it running.
  * @returns the activity; undefined while it is idle.
  */
-export function activityOf(status: SessionStatus | undefined, runningSince: number | undefined): TabActivity | undefined {
+export function activityOf(status: SessionActivityFacts | undefined, runningSince: number | undefined): TabActivity | undefined {
   if (status === undefined) return undefined
   if (status.completionFailed) return { kind: 'error' }
   if (status.pendingInteraction !== undefined) return { kind: 'approval' }
