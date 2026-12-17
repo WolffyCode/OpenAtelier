@@ -486,6 +486,32 @@ export class StageController {
     this.model.createCard({ pointer, userInitiated: true }).catch(reportFailure)
   }
 
+  /** Where the pointer is over the canvas area, in its pixels; undefined while it is elsewhere (on a bar, out of the window). */
+  private pointerInArea: Point | undefined = undefined
+
+  /**
+   * Follow the pointer over the canvas area, for ⇧⌘D.
+   * @param screen - where it is in the area's pixels; undefined once it leaves.
+   */
+  trackPointer(screen: Point | undefined): void {
+    this.pointerInArea = screen
+  }
+
+  /**
+   * ⇧⌘D (S10 第四节): a blank card with its header's centre under the pointer, or in the middle of the view when the
+   * pointer is not on the canvas; a maximized card is restored first (卡片实现规格 7).
+   */
+  newCardFromKeys(): void {
+    const maximized = this.model.maximized.getSnapshot()
+    if (maximized !== undefined) this.toggleMaximize(maximized)
+    const screen = this.pointerInArea
+    if (screen === undefined) {
+      this.model.createBlankCardInView().catch(reportFailure)
+      return
+    }
+    this.newCardAt(this.camera.worldAt(screen))
+  }
+
   /**
    * Aim at a card (spec 2-06 ⇧⌘2, S3): the camera flies it to the middle, back to 100% first when zoomed below
    * readable; a maximized other card is restored first.

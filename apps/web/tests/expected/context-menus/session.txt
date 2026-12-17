@@ -1,5 +1,5 @@
 Pin session
-Rename
+Rename session…
 Mark as unread
 Fork session
 Copy Session ID
