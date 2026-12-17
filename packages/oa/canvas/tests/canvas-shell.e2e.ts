@@ -1432,7 +1432,7 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
   const bar = menu.locator('[data-oa-zoom-bar]')
   expect(await bar.innerText()).toBe('100%')
   expect(await menu.getByRole('menuitem').evaluateAll((items: HTMLElement[]) => items.map(item => item.innerText.split('\n')[0]?.trim())))
-    .toEqual(['Fit all cards', 'Reveal focused card', 'Zoom to 100%'])
+    .toEqual(['Fit all', 'Reveal focused card', 'Back to 100%'])
   // A press on the bar's zoom in steps 10% and keeps the menu open.
   await bar.getByRole('button', { name: 'Zoom in' }).click()
   await expect.poll(() => chip.innerText()).toBe('110%')
