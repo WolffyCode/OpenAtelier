@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ComponentCreateContext, ConversationTarget, OpenResult, SceneRequest } from '../src/contract.ts'
-import { allowEveryPlacement, type PlacementCandidate } from '../src/client/canvas-model.ts'
 import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
 import { MEMORY_NOW, memoryStoredRecords } from './support/memory-canvas.client.ts'
@@ -1387,37 +1386,3 @@ describe('two windows on one Host', () => {
 function cardFixture(fields: Partial<CardRecord>): CardRecord {
   return { id: brandString<CardId>('shared-card'), canvasId: CANVAS_ID, x: 10, y: 10, w: 300, h: 200, z: 1, status: 'open', ...fields }
 }
-
-describe('step 7, the placement decision', () => {
-  it('is asked once for every way a component or card is placed, before anything changes', async () => {
-    const asked: PlacementCandidate[] = []
-    const harness = noteHarness({ decidePlacement: (candidate) => {
-      asked.push(candidate)
-      return allowEveryPlacement()
-    } })
-    const { model } = harness
-    const empty = placeOf(await model.createCard({ userInitiated: true }))
-    const first = placeOf(await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true }))
-    await model.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false })
-    const note = waitingNote()
-    const creating = model.addComponent(empty.cardId, note.component, { userInitiated: false })
-    await settle()
-    note.answer(undefined)
-    await creating
-    await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: async () => ({ note: 'c' }) }, userInitiated: false })
-    await model.open(openRequest('a'), { userInitiated: false })
-    await model.reveal(empty.cardId, { userInitiated: false, focus: false })
-    await model.close(first.cardId)
-    await model.reveal(first.componentId, { userInitiated: false, focus: false })
-    expect(asked).toEqual([
-      { kind: 'new-card', userInitiated: true },
-      { kind: 'new-card', userInitiated: true },
-      { kind: 'into-card', cardId: first.cardId, userInitiated: false },
-      { kind: 'into-card', cardId: empty.cardId, userInitiated: false },
-      { kind: 'new-card', userInitiated: false },
-      { kind: 'reveal', cardId: first.cardId, userInitiated: false },
-      { kind: 'reveal', cardId: empty.cardId, userInitiated: false },
-      { kind: 'reopen', cardId: first.cardId, userInitiated: false },
-    ])
-  })
-})
