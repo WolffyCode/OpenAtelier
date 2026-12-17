@@ -452,6 +452,9 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   const [buttonBox, tipBox] = await Promise.all([maximize.boundingBox(), tip.boundingBox()])
   expect(Math.round((tipBox?.y ?? 0) - ((buttonBox?.y ?? 0) + (buttonBox?.height ?? 0)))).toBe(6)
   expect(await tip.innerText()).toMatch(/Maximize/u)
+  // The pin's tip says on a second line what pinning does (卡片实现规格 5.2).
+  await head.getByRole('button', { name: 'Pin to screen', exact: true }).hover()
+  await expect.poll(() => tip.innerText()).toMatch(/Pin to screen[\s\S]*Stays on the screen, not panned or zoomed with the canvas/u)
   await page.mouse.move(10, 10)
   // A strip: the line under the header, tabs 26 high, 8 and 4 inside, rounded 6, at 13.
   await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
@@ -480,6 +483,8 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   expect(await styleOf(pin.locator('svg'), 'opacity')).toEqual(['0.35'])
   await pin.hover()
   expect(await styleOf(pin, 'background-color')).toEqual(['rgba(0, 0, 0, 0)'])
+  // Greyed, its tip still shows and says why (卡片实现规格 5.3, 6).
+  await expect.poll(() => page.getByRole('tooltip').innerText()).toMatch(/Cannot pin while maximized; restore first/u)
   expect(await head.getByRole('button', { name: 'Restore', exact: true }).locator('svg').getAttribute('data-oa-icon')).toBe('restore-arrows')
   await head.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
