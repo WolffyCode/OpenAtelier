@@ -359,6 +359,12 @@
 | 0313-D21 | `packages/client/ui-conversation/README.i18n.yaml` | 同步上面说明的翻译记录 |
 | 0313-D23 | `packages/typert/generator/src/analyzer.ts` | 包导出 `lib/types/x.d.ts` 找源码时，`src/x.ts` 不在而 `src/x.tsx` 在就用 `.tsx`（OA 品牌包的图标表是 JSX 写的，画布契约引它的 IconName 时 inspect 目录生成器崩） |
 | 0313-D23 | `packages/typert/generator/tests/type-model.spec.ts` | 加一条：同面包导出的源码是 `.tsx`（keyof typeof 一张表）时，引用连到它的声明 |
+| 0313-D26 | `packages/client/ui-context-menu/src/client/types.ts` | 菜单项多两样：headingBefore（一组上面的小标题）、checked（当前那项行尾打勾）；图标多一个 value 给登记的画法（画布「⌄ n」按种类画图形和颜色，K4 页签菜单两段小标题接着用） |
+| 0313-D26 | `packages/client/ui-context-menu/src/client/View.tsx` | headingBefore 画成菜单的小标题行（在分隔线后面），checked 的项交给菜单的 selectedIds 打勾 |
+| 0313-D26 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 加一条：小标题画在开启一组的那项上面、勾只打在 checked 那项 |
+| 0313-D26 | `packages/client/ui-context-menu/README.md` | 说明 headingBefore、checked 和图标的 value |
+| 0313-D26 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D26 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 

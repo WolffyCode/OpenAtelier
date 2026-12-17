@@ -29,8 +29,23 @@ export function menuEntries(
       }),
       ...(action.children === undefined ? {} : { submenu: menuEntries(action.children, catalog, renderSlot) }),
     }
-    return action.separatorBefore ? [{ type: 'separator', id: `${action.id}:separator` }, item] : [item]
+    const separator: MenuEntry[] = action.separatorBefore ? [{ type: 'separator', id: `${action.id}:separator` }] : []
+    const heading: MenuEntry[] = action.headingBefore === undefined
+      ? []
+      : [{ type: 'label', id: `${action.id}:heading`, text: action.headingBefore }]
+    return [...separator, ...heading, item]
   })
+}
+
+/**
+ * @param actions - plain presentation.
+ * @returns ids of the checked actions, nested ones included.
+ */
+export function checkedIds(actions: readonly MenuActionView[]): string[] {
+  return actions.flatMap(action => [
+    ...action.checked === true ? [action.id] : [],
+    ...checkedIds(action.children ?? []),
+  ])
 }
 
 /** Shared overlay callbacks. */
@@ -53,6 +68,7 @@ export function MenuOverlay({ useStore, actions, renderSlot, close, select, retu
       submenuBackLabel={t('back')} isExternalTrigger={isContextMenuTrigger}
       exiting={closing ? replacing ? 'replace' : 'dismiss' : undefined}
       anchorPoint={point}
+      selectedIds={checkedIds(items)}
       items={menuEntries(items.filter(item => !item.afterContent), catalog, renderSlot)}
       footer={menuEntries(items.filter(item => item.afterContent), catalog, renderSlot)} onClose={close} onSelect={select}>
       {target !== null && renderSlot('contextMenu.content', { target, dismiss: close }, { entryKey: target.kind })}
