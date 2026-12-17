@@ -423,6 +423,16 @@
 | 0313-D32 | `packages/client/ui-primitives/README.md` | 说明图标栏按整块对齐 |
 | 0313-D32 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
 | 0313-D32 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D101 | `.gitattributes` | 账本 openatelier/dsh-ledger.md 按 union 合并：两边加的行都留，合并不再撞账本 |
+| 0313-D90 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 缩略图的嵌套三元拆成有名字的函数 `thumbnail()`（D57 碰过这个文件，嵌套检查按新增算） |
+| 0313-D90 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮是否被拒提成有名字的变量 `isPrimaryDenied`，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/client/ui-subagent/src/client/SubagentCatalog.tsx` | 列表的三种情况改成三个并列的 `&&` 分支，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 失败与否和提示文字提成有名字的变量，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/experimental/timeline/src/client/TaskCard.tsx` | 原文 className 提成 `rawClassName`，有无回执改成两个并列分支，进度那处改 `&&`，去掉嵌套三元（同上） |
+| 0313-D90 | `scripts/no-nested-ternary.baseline.json` | 移除上面五个文件里已消除的嵌套条件例外 |
+| 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
+| 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
+| 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
 | 0313-D33 | `packages/client/ui-workspace/src/client/locales.ts` | 会话菜单的文案照卡片实现规格 9.3 和 v1 规矩：「复制 Session ID」改「拷贝 Session ID」（拷贝到剪贴板叫拷贝），加「重命名会话…」（要再输入的带「…」）；对话框按钮的「重命名」不动 |
 | 0313-D33 | `packages/client/ui-workspace/src/client/session-actions/context-menus.tsx` | 会话菜单的重命名项用「重命名会话…」 |
 | 0313-D33 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | 会话菜单的重命名项叫 Rename session… |
@@ -445,16 +455,6 @@
 | 0313-D100 | `scripts/product-package-policy.ts` | 声明 @openatelier/agent-contracts 是只给类型的契约包（declarations），没有运行时挂载（verify-product-use，静态检查清零） |
 | 0313-D100 | `scripts/verify-product-use.ts` | declarations 类认 packages/oa/agent-contracts 这条路径 |
 | 0313-D100 | `tsconfig.base.json` | 补 @openatelier/canvas/client/canvases-contract 的源码路径（search 引它，verify-product-use 要求有映射） |
-| 0313-D101 | `.gitattributes` | 账本 openatelier/dsh-ledger.md 按 union 合并：两边加的行都留，合并不再撞账本 |
-| 0313-D90 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 缩略图的嵌套三元拆成有名字的函数 `thumbnail()`（D57 碰过这个文件，嵌套检查按新增算） |
-| 0313-D90 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮是否被拒提成有名字的变量 `isPrimaryDenied`，去掉嵌套三元（同上） |
-| 0313-D90 | `packages/client/ui-subagent/src/client/SubagentCatalog.tsx` | 列表的三种情况改成三个并列的 `&&` 分支，去掉嵌套三元（同上） |
-| 0313-D90 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 失败与否和提示文字提成有名字的变量，去掉嵌套三元（同上） |
-| 0313-D90 | `packages/experimental/timeline/src/client/TaskCard.tsx` | 原文 className 提成 `rawClassName`，有无回执改成两个并列分支，进度那处改 `&&`，去掉嵌套三元（同上） |
-| 0313-D90 | `scripts/no-nested-ternary.baseline.json` | 移除上面五个文件里已消除的嵌套条件例外 |
-| 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
-| 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
-| 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
 | 0313-D102 | `packages/client/ui-theme/src/index.ts` | 插件入口不再导出 ALLOWED_PREFERENCES_FIELD、allowedPreference、offeredPreferences（verify-plugin-entry-exports：入口只露加载器要的；D1、D2 加的） |
 | 0313-D102 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | offeredPreferences 改从 ui-theme 的 theme-settings.ts 引 |
 | 0313-D104 | `packages/client/ui-reference/src/client/error-codes.ts` | 新文件：文件引用预料中的失败码 REFERENCE_CHAT_CHOOSER_ALREADY_EXISTS、REFERENCE_INSERTION_UNAVAILABLE，本包只在这里定（verify-typed-errors，静态检查清零） |
