@@ -467,7 +467,11 @@ export class SearchModel {
     const tabs = this.orderedTabs().map(tab => ({ id: tab.id, label: tab.tab(), fromPlugin: tab.fromPlugin === true }))
     const scope = this.scope()
     const isBlank = this.text.trim() === ''
-    const rows = provider === undefined ? [] : rowsOf(provider, isBlank ? provider.recent(scope) : candidates, this.text)
+    let rows: readonly SearchViewRow[] = []
+    if (provider !== undefined) {
+      const items = isBlank ? provider.recent(scope) : candidates
+      rows = rowsOf(provider, items, this.text)
+    }
     this.selected = Math.min(this.selected, Math.max(0, rows.length - 1))
     this.view.set({
       choice: this.choiceView(provider),
