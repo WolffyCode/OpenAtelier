@@ -857,6 +857,15 @@
 | 0313-D127 | `packages/client/ui-open-in-app/README.md` | 写清没有默认键、从命令列表执行 |
 | 0313-D127 | `packages/client/ui-open-in-app/README.zh.md` | 同上，中文 |
 | 0313-D127 | `packages/client/ui-open-in-app/README.i18n.yaml` | 重记中英配对 |
+| 0313-D127 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键速查的排序表去掉拿掉的五条命令 |
+| 0313-D127 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 排序那条的期望跟着去掉这五条 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/shell/ExpandButton.tsx` | 展开按钮不再找右侧栏开关命令的键帽（命令不在了），也不再要快捷键目录 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/index.ts` | 展开按钮的注册不再注入快捷键目录 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/shell/SidebarRight.tsx` | 面板全屏、收起按钮不再找这两条命令的键帽；分栏按钮的提示不再带分栏命令的键 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/labels.ts` | dockLabels 去掉分栏键帽那个参数 |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/apply.client.spec.ts` | 断言展开按钮不再注入东西 |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/expand-button.client.spec.tsx` | 删「显示展开键帽」那条，夹具不再给快捷键目录 |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
 
 ## 删除
 
