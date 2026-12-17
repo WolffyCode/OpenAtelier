@@ -26,6 +26,7 @@ import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
+import { newCardCommand } from './new-card-command.ts'
 import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
@@ -217,6 +218,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
+    ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, {
       zoomIn: () => t('menu.zoomIn'),
       zoomOut: () => t('menu.zoomOut'),

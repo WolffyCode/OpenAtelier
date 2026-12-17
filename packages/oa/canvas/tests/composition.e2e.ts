@@ -133,6 +133,44 @@ it('creates a tab from the real menu and switches back to its draft', async () =
   await expect.poll(() => page.locator(focus).textContent()).toBe('第一段草稿')
 })
 
+it('opens a blank card with ⇧⌘D under the pointer, over the card there and on top, restoring a maximized one first (K13)', async () => {
+  const { page } = await openCanvas()
+  // The empty canvas's menu shows the key next to 新增卡片.
+  await page.mouse.click(350, 200, { button: 'right' })
+  const newCard = page.getByRole('menuitem', { name: 'New card' })
+  expect(await newCard.innerText()).toMatch(/^New card\s*⇧\s*⌘\s*D$/u)
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  const pointer = { x: 700, y: 400 }
+  await page.mouse.move(pointer.x, pointer.y)
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  const headCentre = async (card: Locator) => {
+    const box = await card.locator('[data-oa-card-head]').boundingBox()
+    if (!box) throw new Error('No card header')
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+  }
+  const first = page.locator(cards).first()
+  await expect.poll(() => headCentre(first)).toEqual(pointer)
+  const firstId = await first.getAttribute('data-oa-card')
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  // The cards are drawn in their own order, so the new one is the id that was not there before.
+  const ids = await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard))
+  const secondId = String(ids.find(id => id !== firstId))
+  const second = page.locator(`[data-oa-card="${secondId}"]`)
+  await expect.poll(() => headCentre(second)).toEqual(pointer)
+  await expect.poll(() => second.getAttribute('data-focused')).toBe('')
+  const onTop = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y + 60)?.closest('[data-oa-card]')?.getAttribute('data-oa-card'), pointer)
+  expect(onTop).toBe(secondId)
+  // The new card has the focus, so ⇧⌘Space maximizes it; ⇧⌘D restores it before opening the next one.
+  await page.keyboard.press('Meta+Shift+Space')
+  await expect.poll(() => second.getAttribute('data-maximized')).toBe('')
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  expect(await page.locator(`${cards}[data-maximized]`).count()).toBe(0)
+})
+
 it('keeps a grid card through restart and opens new chats beside it', async () => {
   const { page, restart, sandbox } = await openCanvas()
   await page.mouse.click(250, 150, { button: 'right' })

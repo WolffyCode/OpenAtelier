@@ -282,6 +282,12 @@ export function CanvasStage({
     const bounds = element.getBoundingClientRect()
     stage.openCanvasMenu({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }, { x: event.clientX, y: event.clientY })
   }
+  // ⇧⌘D opens a card under the pointer while it is over the canvas area (S10 第四节).
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    stage.trackPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+  }
+  const onPointerLeave = (): void => { stage.trackPointer(undefined) }
   const context = { stage, t, renderSlot, headKeys }
   const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
 
@@ -294,6 +300,8 @@ export function CanvasStage({
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
     onContextMenu={onContextMenu}
+    onPointerMove={onPointerMove}
+    onPointerLeave={onPointerLeave}
   >
     <div ref={world} className={css.world} data-oa-world=''>
       <CardLayer {...layer} />

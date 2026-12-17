@@ -18,6 +18,7 @@ import { CAMERA_COMMANDS } from './camera-commands.ts'
 import { CLOSE_CARD_COMMAND } from './close-card-command.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { MAXIMIZE_COMMAND } from './maximize-command.ts'
+import { NEW_CARD_COMMAND } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
 import { KIND_HEADING_ICON, KIND_MENU_ICON } from './ui/KindGlyph.tsx'
 
@@ -292,7 +293,10 @@ export function registerCanvasMenus(
       id: 'openatelier.canvas.new-card',
       target: CANVAS_MENU_TARGET,
       order: NEW_CARD_ORDER,
-      resolve: target => [{ id: 'new-card', label: t('menu.newCard'), run: () => { stage.newCardAt(target.at) } }],
+      resolve: target => [{
+        id: 'new-card', label: t('menu.newCard'), icon: iconOf('general/add'), commandId: NEW_CARD_COMMAND,
+        run: () => { stage.newCardAt(target.at) },
+      }],
     }),
     menus.register({
       id: 'openatelier.canvas.tab',
