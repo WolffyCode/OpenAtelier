@@ -454,6 +454,8 @@
 | 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
 | 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
 | 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
+| 0313-D102 | `packages/client/ui-theme/src/index.ts` | 插件入口不再导出 ALLOWED_PREFERENCES_FIELD、allowedPreference、offeredPreferences（verify-plugin-entry-exports：入口只露加载器要的；D1、D2 加的） |
+| 0313-D102 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | offeredPreferences 改从 ui-theme 的 theme-settings.ts 引 |
 
 ## 定制
 
