@@ -19590,6 +19590,24 @@ importers:
 
   packages/oa/identity: {}
 
+  packages/oa/notices:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@openatelier/canvas':
+        specifier: workspace:~
+        version: link:../canvas
+      '@openatelier/hosts':
+        specifier: workspace:~
+        version: link:../hosts
+      '@openatelier/ui-brand':
+        specifier: workspace:~
+        version: link:../ui-brand
+
   packages/oa/search:
     devDependencies:
       '@deepseek-ai/cordis':
