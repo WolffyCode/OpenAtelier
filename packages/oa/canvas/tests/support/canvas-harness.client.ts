@@ -3,7 +3,7 @@ import { vi, type Mock } from 'vitest'
 import type { AreaInsets, AreaSize } from '../../src/layout/world.ts'
 import type { CanvasExtent } from '../../src/extent.ts'
 import type { CanvasSnapshot } from '../../src/types.ts'
-import { memoryCanvas } from './memory-canvas.client.ts'
+import { memoryCanvas, type MemoryCanvasOptions } from './memory-canvas.client.ts'
 
 export { CANVAS_ID, LOCAL_HOST } from './memory-canvas.client.ts'
 
