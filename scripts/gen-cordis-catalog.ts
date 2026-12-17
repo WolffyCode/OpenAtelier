@@ -240,6 +240,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   search: 'client-side search panel and its tabs — packages/oa/search/README.md owns the API',
   toasts: 'client-side bar at the bottom centre of the window — packages/oa/shell/README.md owns the API',
   confirm: 'client-side confirmation grown from what asked — packages/oa/shell/README.md owns the API',
+  barButtons: 'client-side descriptions of the bar buttons for the 「⋯」 menu — packages/oa/shell/README.md owns the API',
   uiSession: 'client-side Session source adapter — packages/client/ui-session/README.md owns the API',
   // The panel exists only in a browser with settings access and has no Host class to project.
   settingsPanel: 'client-side settings navigation — packages/oa/settings/README.md owns the API',
