@@ -442,6 +442,9 @@
 | 0313-D36 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | D33 漏改的用例：中文的「拷贝 Session ID」「重命名会话…」 |
 | 0313-D37 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | D35 加的取键名小函数，参数改名不遮住 bench（tsc 报自己引用自己） |
 | 0313-D39 | `packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx` | 静态检查清零：断言 onScreen 的匹配器存成 unknown 变量，去掉两处 as unknown（verify-no-unknown-casts） |
+| 0313-D100 | `scripts/product-package-policy.ts` | 声明 @openatelier/agent-contracts 是只给类型的契约包（declarations），没有运行时挂载（verify-product-use，静态检查清零） |
+| 0313-D100 | `scripts/verify-product-use.ts` | declarations 类认 packages/oa/agent-contracts 这条路径 |
+| 0313-D100 | `tsconfig.base.json` | 补 @openatelier/canvas/client/canvases-contract 的源码路径（search 引它，verify-product-use 要求有映射） |
 
 ## 定制
 
