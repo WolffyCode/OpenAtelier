@@ -533,6 +533,16 @@
 | 0313-D48 | `packages/client/ui-workspace/README.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
 | 0313-D48 | `packages/client/ui-workspace/README.zh.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
 | 0313-D48 | `packages/client/ui-workspace/README.i18n.yaml` | 同步分叉会话网页键说明的翻译记录 |
+| 0313-D51 | `packages/client/shortcuts/src/client/types.ts` | 服务加 `run(id, context)` 和结果类型 `ShortcutRunResult`：按 id 像原生菜单那样执行命令，搜索面板的命令页签用 |
+| 0313-D51 | `packages/client/shortcuts/src/client/index.ts` | 服务的 `run` 转给登记表；导出 `ShortcutRunResult` |
+| 0313-D51 | `packages/client/shortcuts/src/client/registry.ts` | 原生菜单用的 `invoke` 改名 `run` 并返回执行结果（ran / 拒绝原因 / 没人接），菜单和命令列表走同一个方法 |
+| 0313-D51 | `packages/client/shortcuts/src/client/native.ts` | 原生菜单改调 `registry.run` |
+| 0313-D51 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 菜单执行用例改断言 `run` 的结果；新增按 id 执行、未知 id、弹层外放行 |
+| 0313-D51 | `packages/client/shortcuts/README.md` | 说明 `run(id, context)` |
+| 0313-D51 | `packages/client/shortcuts/README.zh.md` | 说明 `run(id, context)` |
+| 0313-D51 | `packages/client/shortcuts/README.i18n.yaml` | 同步 `run` 说明的翻译记录 |
+| 0313-D51 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 菜单执行改调 `registry.run` |
+| 0313-D52 | `tsconfig.base.json` | 画布的可观察值小工具 `derived`、`ValueSource` 按导出子路径 `@openatelier/canvas/client/observable` 加编译路径，搜索面板的页签复用它 |
 | 0313-D40 | `docs/subsystems/storage.md` | 生成画布存储 `ensureCanvas` 的新说明：找默认画布，没有就建一张放最前 |
 | 0313-D40 | `docs/subsystems/storage.zh.md` | 同步画布存储 `ensureCanvas` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
@@ -652,6 +662,8 @@
 | 0313-D49 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
 | 0313-D49 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加搜索插件 |
 | 0313-D50 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳浮层插槽多了搜索面板 `search.panel` |
+| 0313-D53 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 kindOf、titleOf 和 ComponentKindLook，画布插槽的出处行号跟着下移 |
+| 0313-D54 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 cardNameOf 和 CardName，画布插槽的出处行号跟着下移 |
 | 0313-D22 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「建会话中」的插槽 `canvas.component.starting`、打开的 inNewCard 和 placesOf，画布插槽的出处行号跟着移 |
 | 0313-D9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约删了创建界面和图标两个插槽（宫格页签替掉了），组件登记换成 glyph、color、order、inGrid、start，画布插槽的出处行号跟着移 |
 | 0313-D24 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约的 glyph 回到 IconName、新卡加了 pointer 落点，画布插槽的出处行号跟着移 |

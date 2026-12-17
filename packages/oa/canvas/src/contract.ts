@@ -241,6 +241,19 @@ export interface ComponentSummary {
   readonly openedFrom: ComponentId | undefined
 }
 
+/** How a component kind shows outside its cards, as the search panel's card tab lists it (S12 三). */
+export interface ComponentKindLook {
+  readonly label: () => string
+  readonly glyph: IconName
+  readonly color: PaletteName
+}
+
+/** A card's name and the tab it comes from: its first tab that is not a grid, none for a card of grids only. */
+export interface CardName {
+  readonly name: string
+  readonly namedBy: ComponentId | undefined
+}
+
 /** `ctx.canvas`. */
 export interface CanvasService {
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void
@@ -260,6 +273,25 @@ export interface CanvasService {
    * one notice for a Session open in several cards, the 「画布 › 卡」 pick, the sync badge). Empty when no kind takes it.
    */
   placesOf(request: SceneRequest): HostObservable<readonly ContentPlace[]>
+  /**
+   * The name, glyph and kind color a kind is registered with now, extensions before built-ins.
+   * @param kind - a component's kind.
+   * @returns how it looks; undefined while no plugin registers it.
+   */
+  kindOf(kind: string): ComponentKindLook | undefined
+  /**
+   * The name a tab shows, as its kind says it now, such as a conversation's title.
+   * @param componentId - the tab.
+   * @returns the title; undefined while the tab is gone or its kind gives none, when the tab shows its kind's name.
+   */
+  titleOf(componentId: ComponentId): HostObservable<string> | undefined
+  /**
+   * A card's name (卡片实现规格 8.1): its first tab that is not a grid,「名字 等 N 个」with more tabs,「空白卡 N」with
+   * only grids.
+   * @param cardId - a card on the canvas shown.
+   * @returns the name and the tab it comes from; undefined while it is not a card here.
+   */
+  cardNameOf(cardId: CardId): CardName | undefined
 }
 
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */

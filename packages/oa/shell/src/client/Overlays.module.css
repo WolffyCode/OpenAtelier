@@ -24,6 +24,48 @@
   padding: 0 14px 0 12px;
 }
 
+/* A nudge shakes the bar once (L1: a press on the blank canvas while it asks to pick a card); the two names take turns
+   so each nudge plays again. With reduced motion the border flashes instead. */
+.hint[data-oa-nudge='odd'],
+.undo[data-oa-nudge='odd'] {
+  animation: toast-nudge-odd 320ms ease-in-out;
+}
+
+.hint[data-oa-nudge='even'],
+.undo[data-oa-nudge='even'] {
+  animation: toast-nudge-even 320ms ease-in-out;
+}
+
+@keyframes toast-nudge-odd {
+  20%, 60% { transform: translateX(calc(-50% - 6px)); }
+  40%, 80% { transform: translateX(calc(-50% + 6px)); }
+}
+
+@keyframes toast-nudge-even {
+  20%, 60% { transform: translateX(calc(-50% - 6px)); }
+  40%, 80% { transform: translateX(calc(-50% + 6px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint[data-oa-nudge='odd'],
+  .undo[data-oa-nudge='odd'] {
+    animation-name: toast-flash-odd;
+  }
+
+  .hint[data-oa-nudge='even'],
+  .undo[data-oa-nudge='even'] {
+    animation-name: toast-flash-even;
+  }
+
+  @keyframes toast-flash-odd {
+    30%, 70% { box-shadow: inset 0 0 0 1px var(--oa-focus-ring), var(--oa-shadow-popup); }
+  }
+
+  @keyframes toast-flash-even {
+    30%, 70% { box-shadow: inset 0 0 0 1px var(--oa-focus-ring), var(--oa-shadow-popup); }
+  }
+}
+
 .undo {
   padding: 0 6px 0 10px;
 }

@@ -48,4 +48,7 @@ it('paints a substring, else pinyin first letters, else the letters in order', (
   expect(matchedRanges('Deploy notes', 'NOT')).toEqual([{ start: 7, end: 10 }])
   expect(matchedRanges('修登录被踢出', 'dl')).toEqual([{ start: 1, end: 3 }])
   expect(matchedRanges('compact', 'cpt')).toEqual([{ start: 0, end: 1 }, { start: 3, end: 4 }, { start: 6, end: 7 }])
+  // A subtitle matches only as a substring or by pinyin, so scattered letters are not painted there.
+  expect(matchedRanges('Chat', 'ctr', 'substring')).toEqual([])
+  expect(matchedRanges('acme-api', 'API', 'substring')).toEqual([{ start: 5, end: 8 }])
 })

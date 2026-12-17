@@ -121,7 +121,7 @@ async function start(): Promise<void> {
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
-    hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {} }) }, (key: string) => key),
+    hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, (key: string) => key),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')

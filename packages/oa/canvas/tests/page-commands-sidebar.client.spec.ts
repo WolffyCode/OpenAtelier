@@ -96,7 +96,7 @@ describe('⌘W and ⌘R on the canvas', () => {
   it('runs a native menu Close once', async () => {
     const { harness, registry, closeWindow, own, first } = await desktopWithCanvas(true)
     releases.push(own())
-    registry.invoke('page.close' as never, PAGE)
+    registry.run('page.close' as never, PAGE)
     await settle()
     expect(harness.model.cards.getSnapshot()[0]).toMatchObject({ status: 'open', componentIds: [first] })
     expect(closeWindow).not.toHaveBeenCalled()

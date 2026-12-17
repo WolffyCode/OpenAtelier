@@ -5,6 +5,7 @@
  * @module @openatelier/canvas/client/canvases-contract
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { CanvasId } from './types.ts'
 
 /** One project color a canvas can take. */
@@ -149,6 +150,13 @@ export interface CanvasesService {
    */
   move(id: CanvasId, index: number): Promise<void>
 }
+
+/** Ids of the canvas list commands; the search panel's commands tab asks which canvas for the switcher in the panel. */
+export const CANVAS_LIST_COMMANDS = {
+  openSwitcher: 'canvas.openSwitcher' as ShortcutCommandId,
+  createDefault: 'canvas.createDefault' as ShortcutCommandId,
+  askRemove: 'canvas.askRemove' as ShortcutCommandId,
+} as const
 
 /** Service name of {@link CanvasesService}. */
 export const CANVASES_SERVICE = 'canvases'

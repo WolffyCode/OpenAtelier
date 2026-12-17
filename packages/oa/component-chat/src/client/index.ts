@@ -17,6 +17,7 @@ import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { registerCardMenu } from './card-menu.ts'
+import { conversationsTab } from './search-provider.ts'
 import { CanvasSessions } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
@@ -38,6 +39,10 @@ const en = {
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
   'starting.placeholder': 'Describe what you want to build',
+  'search.placeholder': 'Search sessions', 'search.replied': 'Replied', 'search.onCanvas': '{count} on this canvas',
+  'search.openNew': '↩ Not open — opens in a new card', 'search.openChoose': '↩ Already open — choose where',
+  'search.openChooseMany': '↩ {count} on this canvas — choose where',
+  'search.empty': 'No conversation tree card and no open session on this canvas yet',
   'unfinished.running': 'Still running',
 }
 const zh = {
@@ -55,6 +60,10 @@ const zh = {
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
   'starting.placeholder': '描述你想要构建的内容',
+  'search.placeholder': '搜会话', 'search.replied': '回了话', 'search.onCanvas': '这张画布上 {count} 张',
+  'search.openNew': '↩ 没开着，新建卡片打开', 'search.openChoose': '↩ 已经开着，先选去哪',
+  'search.openChooseMany': '↩ 这张画布上 {count} 张，先选去哪',
+  'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
   'unfinished.running': '还在跑',
 }
 
@@ -153,6 +162,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat: kind')
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
+  ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')
   const timeout = () => {
     const limit = config.contentResolveTimeoutMs.get()
     if (limit === undefined) throw new Error('Missing contentResolveTimeoutMs')

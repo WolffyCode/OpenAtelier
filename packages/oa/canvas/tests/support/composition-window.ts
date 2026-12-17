@@ -41,7 +41,7 @@ function overlay(home: string, scripted: boolean) {
           ask:(request)=>{window.__OA_ANSWER__=null;void ctx.confirm.ask(request).then(answer=>{window.__OA_ANSWER__=answer})},
           searchTab:(id,titles)=>{const items=titles.map((title,at)=>({id:id+at,keys:{title}}));const list={getSnapshot:()=>items,subscribe:()=>()=>{}};
             window.__OA_OPENED__=window.__OA_OPENED__??[];ctx.search.register({id,tab:()=>id,placeholder:()=>'search '+id,candidates:()=>list,recent:()=>items,
-            row:()=>({icon:null}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>'open '+id,emptyHint:()=>undefined})},
+            row:()=>({icon:'g-note'}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>'open '+id,emptyHint:()=>undefined})},
           addresses:origin=>{
             const nav=ctx.sidebarRight
             nav.openResource('dsh-resource://file/one',{origin})
