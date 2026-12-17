@@ -82,8 +82,7 @@ function clipped(anchor: HTMLElement): boolean {
  * bubble would overlap); default 'center'. Horizontal placements ignore it.
  * @param props.portal - render the bubble under document.body, so an ancestor's clipping or its
  * stacking context (which confines the bubble's z-index to that context) cannot hide it.
- * @param props.gap - anchor-to-bubble distance in pixels for 'bottom'/'top' bubbles (default 6);
- * horizontal placements use 10px, including after a flip.
+ * @param props.gap - anchor-to-bubble distance in pixels on whichever side the bubble ends up (default 6).
  * @param props.disabled - suppress the bubble while true; the anchor renders identically so
  * toggling never remounts it (which would cut its CSS transitions).
  * @param props.maxWidth - bubble width cap in pixels, for labels long enough that the default

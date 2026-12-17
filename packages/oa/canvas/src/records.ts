@@ -63,6 +63,7 @@ export const componentRecordSchema: z.ZodType<ComponentRecord> = z.object({
   order: z.number(),
   kind: z.string().min(1),
   hostId: hostId.exactOptional(),
+  projectDir: z.string().min(1).exactOptional(),
   state: z.json(),
   alias: z.string().exactOptional(),
   release: z.enum(['none', 'releasing', 'released']),

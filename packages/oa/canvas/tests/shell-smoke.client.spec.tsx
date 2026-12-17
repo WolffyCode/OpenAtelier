@@ -16,7 +16,7 @@ function NoteBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
   return <p data-testid='smoke-note'>{info.component.state.note}</p>
 }
 
-it('draws the canvas in the shell stage and its name in the island, and opens a card from the empty-canvas menu', async () => {
+it('draws the canvas in the shell stage and its name on the canvas button, and opens a card from the empty-canvas menu', async () => {
   const { runtime, store, storage, menus } = await prepareCanvasRuntime({ standInShell: false })
   runtime.releasePanelInfoSource()
   runtime.ctx.provide('theme', { getTheme: () => themeSnapshot(), overrideTokens: () => () => {} } as never)

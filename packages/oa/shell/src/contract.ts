@@ -1,6 +1,6 @@
 /**
- * Browser contract of the shell: the slots it declares after it occupies `root`, the island item order, and the two
- * global overlays every plugin shows through it (G3): the bar at the bottom centre and the confirmation.
+ * Browser contract of the shell: the slots it declares after it occupies `root`, the four bars' buttons (S11 一), and
+ * the two global overlays every plugin shows through it (G3): the bar at the bottom centre and the confirmation.
  * @module @openatelier/shell/client/contract
  */
 import type { ReactNode } from 'react'
@@ -8,26 +8,51 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The stage the shell declares; the canvas registers its single occupant. */
 export const SHELL_STAGE_SLOT = 'oa.shell.stage'
-/** Attribute on the island's root element, so an item can place what it opens against the island. */
-export const ISLAND_ATTRIBUTE = 'data-oa-island'
-/** The island's leading segment, right after the grip: the shown canvas. The shell draws a divider after it. */
-export const ISLAND_CANVAS_SLOT = 'oa.shell.island.canvas'
-/** The island item list slot after the divider, ordered by `order`. */
-export const ISLAND_ITEM_SLOT = 'oa.shell.island.item'
-/** The `order` of the island items after the divider: Sessions, new Session, search, settings. */
-export const ISLAND_ORDER = { sessions: 20, newSession: 30, search: 40, settings: 90 } as const
+/** The canvas button, fixed at the start of the top row (S11 1.1); the canvas registers the single occupant. */
+export const BAR_CANVAS_SLOT = 'oa.shell.bar.canvas'
+/** The bar buttons (S11 1.1): the shell puts each registration where the layout says, by its registration `id`. */
+export const BAR_BUTTON_SLOT = 'oa.shell.bar.button'
+/**
+ * The registration ids of the built-in bar buttons; the shell's default layout places them. A button registered
+ * under any other id is a plugin's, off the bars until the user puts it on one (S11 1.4 第 7 条).
+ */
+export const BAR_BUTTON_IDS = {
+  sessions: 'sessions', newSession: 'new-session', search: 'search', notifications: 'notifications', settings: 'settings',
+  zoom: 'zoom',
+} as const
+/** Attribute on each bar, valued with its edge, so what a button opens can place itself against the bar. */
+export const BAR_ATTRIBUTE = 'data-oa-bar'
+
+/** A window edge a bar runs along. */
+export type BarEdge = 'top' | 'left' | 'right' | 'bottom'
+/** What the shell hands each bar button: the edge of the bar it is on. */
+export interface BarButtonProps {
+  readonly edge: BarEdge
+}
+
+/** The side of a button its tooltip and menus open toward: into the canvas (S11 1.3). */
+const TOWARD_CANVAS = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const satisfies Record<BarEdge, BarEdge>
+
+/**
+ * The side a bar button's tooltip and what it opens go to, so they open over the canvas rather than off the window.
+ * @param edge - the edge of the button's bar.
+ * @returns the side toward the canvas: below a top-bar button, above a bottom-bar one, inward from a side bar.
+ */
+export function towardCanvas(edge: BarEdge): BarEdge {
+  return TOWARD_CANVAS[edge]
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
-    /** The window content under the island. The canvas registers the single occupant; without one the window is empty. */
+    /** The window content under the bars. The canvas registers the single occupant; without one the window is empty. */
     'oa.shell.stage': { kind: 'single'; scope: 'root' }
-    /** The canvas segment at the start of the island. The canvas registers the single occupant. */
-    'oa.shell.island.canvas': { kind: 'single'; scope: 'root' }
+    /** The canvas button at the start of the top row. The canvas registers the single occupant. */
+    'oa.shell.bar.canvas': { kind: 'single'; scope: 'root' }
     /**
-     * One island item, ordered by `order` from `ISLAND_ORDER`. Each plugin registers its own items with an `id`;
-     * without registrations the island is empty.
+     * One bar button, under one of the ids of `BAR_BUTTON_IDS` or a plugin's own; the shell renders it on the bar the
+     * layout puts it on, with that bar's edge. A bar with no button placed on it is not drawn.
      */
-    'oa.shell.island.item': { kind: 'list'; scope: 'root' }
+    'oa.shell.bar.button': { kind: 'list'; scope: 'root'; owner: BarButtonProps }
   }
 }
 

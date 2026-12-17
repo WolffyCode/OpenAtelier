@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin provides `ctx.search`: ⇧⌘F and the island's search button open one panel at the top centre of the window, with one tab per provider. The host matches, orders and paints what was typed; a provider only hands over what its tab holds on the canvas shown.
+This private browser plugin provides `ctx.search`: ⇧⌘F and the search button on the bars open one panel at the top centre of the window, with one tab per provider. The host matches, orders and paints what was typed; a provider only hands over what its tab holds on the canvas shown.
 
 ## Table of Contents
 

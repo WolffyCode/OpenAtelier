@@ -112,6 +112,11 @@ export interface ComponentRecord {
   readonly order: number
   readonly kind: string
   readonly hostId?: HostId
+  /**
+   * The project directory on that host the tab works in. Kept for when tabs come from several hosts and projects
+   * (S11 四, E5); nothing writes or shows it yet.
+   */
+  readonly projectDir?: string
   readonly state: JsonValue
   /** The tab's name as the user renamed it, over the one its kind gives. */
   readonly alias?: string

@@ -141,7 +141,7 @@ it('lays the panel out as S9 draws it: header, tab heads, choices, the together 
   const { page } = await openCanvas()
   const { card } = await conversationWithViewer(page)
   // A second conversation on the canvas: its scenes are 「别的卡」 for the first one's together list.
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   await openCardPanel(page, card)
   // 卡片实现规格 20: a 36 header with the chain, the bold title, the source, a 22 「?」 telling the keys, and ×.

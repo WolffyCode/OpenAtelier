@@ -49,6 +49,23 @@
   background-position: var(--oa-dot-x, 0) var(--oa-dot-y, 0), 0 0;
 }
 
+/*
+ * Cards fade out under the shell's bars (S11 1.3): the canvas itself again, the same background and glow, shown only
+ * along the edges with a bar. The shell writes how much of each edge its bars take and how far past it the fade runs;
+ * an edge without a bar has both 0. Above the cards, below what is pinned, maximized or dragged over them.
+ */
+.barFade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: inherit;
+  mask-image:
+    linear-gradient(to bottom, #000 var(--oa-bar-top, 0px), transparent calc(var(--oa-bar-top, 0px) + var(--oa-bar-top-fade, 0px))),
+    linear-gradient(to top, #000 var(--oa-bar-bottom, 0px), transparent calc(var(--oa-bar-bottom, 0px) + var(--oa-bar-bottom-fade, 0px))),
+    linear-gradient(to right, #000 var(--oa-bar-left, 0px), transparent calc(var(--oa-bar-left, 0px) + var(--oa-bar-left-fade, 0px))),
+    linear-gradient(to left, #000 var(--oa-bar-right, 0px), transparent calc(var(--oa-bar-right, 0px) + var(--oa-bar-right-fade, 0px)));
+}
+
 /* ⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
 .stage[data-meta-held],
 .stage[data-meta-held] * {
@@ -1000,10 +1017,11 @@
   }
 }
 
+/* 12 from the corner, inside a right or bottom bar the user put buttons on (the shell writes how wide each is). */
 .zoomChip {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: calc(12px + var(--oa-bar-right, 0px));
+  bottom: calc(12px + var(--oa-bar-bottom, 0px));
   height: 32px;
   display: flex;
   align-items: center;
@@ -1037,7 +1055,7 @@
   }
 }
 
-/* The island draws the pill; the canvas name is one item in it (spec .isle .canvas-btn, .pbadge.l). */
+/* The canvas button at the start of the top row: badge from x = 88, then the name (S11 1.2, 演示页 .cvs, .pbadge). */
 .canvasName {
   height: 28px;
   display: inline-flex;
