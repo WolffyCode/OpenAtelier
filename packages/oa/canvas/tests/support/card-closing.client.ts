@@ -37,6 +37,8 @@ export function recordingClosing(answer = true): RecordedClosing {
       unsaved: () => 'not saved',
       running: () => 'running',
       close: () => 'close',
+      otherTabsQuestion: () => 'close the other tabs?',
+      closeOthers: () => 'close others',
       closed: name => `closed ${name}`,
       undoTip: () => 'undo for 6 seconds',
     },

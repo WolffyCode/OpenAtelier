@@ -246,6 +246,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       unsaved: () => t('close.unsaved'),
       running: () => t('close.running'),
       close: () => t('close.confirm'),
+      otherTabsQuestion: () => t('confirm.closeOthers'),
+      closeOthers: () => t('confirm.closeOthersConfirm'),
       closed: name => t('close.closed', { name }),
       undoTip: () => t('close.undoTip', { keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
     },
@@ -281,7 +283,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, pageTarget, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, ctx.confirm, t),
+    registerCanvasMenus(ctx.contextMenus, stage, t),
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
@@ -414,10 +416,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       unfinishedOn: canvasId => model.unfinishedOn(canvasId),
       tabNameOf: tabId => stage.tabNameOf(tabId),
       cardNameOf: cardId => model.cardNameOf(cardId)?.name,
-      typeOf: (tabId) => {
-        const tab = model.component(tabId)
-        return tab === undefined ? undefined : registry.effective(tab.kind)
-      },
+      typeOf: tabId => stage.tabTypeOf(tabId),
       goTo: (canvasId, tabId) => {
         canvases.switchTo(canvasId)
         void model.reveal(tabId, { userInitiated: true, focus: true })

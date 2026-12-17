@@ -21,7 +21,7 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         window.__OA_PROBE__={
@@ -57,6 +57,7 @@ function overlay(home: string, scripted: boolean) {
             const plain=note=>({kind:'fixture.plain',mode:'state',state:{note}})
             return ctx.canvas.createCard({first:plain('one'),userInitiated:true})
               .then(opened=>ctx.canvas.addComponent(opened.cardId,plain('two'),{userInitiated:true}).then(()=>opened.cardId))},
+          keysOf:id=>ctx.shortcuts.catalog.getSnapshot().find(entry=>entry.id===id)?.keys??[],
           view:()=>({visible:[...ctx.canvas.view.visible.getSnapshot()],seen:[...ctx.canvas.view.seen.getSnapshot()]}),
           createCards:points=>points.reduce((done,at)=>done.then(()=>ctx.canvas.createCard({at,userInitiated:false})),Promise.resolve()),
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
@@ -113,6 +114,10 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   searchTab(id: string, titles: readonly string[]): void
   findInFocused(): void
   codeViewer(): void
+  /** Open blank cards at world points, one after another, as the canvas would place them. */
+  createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
+  /** The keys the shortcut registry gives a command now, as its tips and menus show them. */
+  keysOf(command: string): string[]
   /** Open a card whose only tab has not saved: closing it asks first (K8). */
   draftCard(): Promise<string>
   /** Open a card with two tabs of a plain kind; resolves with the card's id. */

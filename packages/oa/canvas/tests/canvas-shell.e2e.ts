@@ -323,6 +323,8 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.keyboard.press('Meta+Alt+KeyA')
   await page.getByText('Unarchive', { exact: true }).waitFor()
   await page.keyboard.press('Meta+Alt+KeyW')
+  // The only tab closes its card, which fades out for 140ms first (卡片实现规格 8.1 第 4 条).
+  await page.locator('[data-oa-card]').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Sessions', exact: true }).click()
   await page.getByRole('button', { name: /^Archived/u }).click()
   await page.locator('[data-archived=true]').filter({ hasText: '山 谷' }).waitFor()

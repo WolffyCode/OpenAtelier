@@ -147,7 +147,6 @@
    more presses meanwhile. With reduced motion it closes at once and never gets here. */
 .card[data-oa-closing] {
   animation: cardClose 140ms cubic-bezier(0.2, 0, 0, 1) forwards;
-  pointer-events: none;
 }
 
 @keyframes cardClose {

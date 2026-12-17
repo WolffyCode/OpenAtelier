@@ -6,8 +6,10 @@
  * - dragging a header moves the card, dragging an edge or a corner resizes it, never below its kinds' minimum size.
  * @module
  */
+import { createElement } from 'react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ConfirmAnchor } from '@openatelier/shell/client/contract'
 import type { ContextMenus, ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
@@ -26,7 +28,8 @@ import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
 import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
-import type { TypeRegistry } from './registry.ts'
+import type { ErasedComponentType, TypeRegistry } from './registry.ts'
+import { KindGlyph } from './ui/KindGlyph.tsx'
 import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CardClosingServices, type CloseOrigin } from './card-closing.ts'
 import type { PageCommandTarget } from './page-commands.ts'
 
@@ -453,21 +456,26 @@ export class StageController {
   }
 
   /**
-   * What the other tabs of a tab's card have not finished, as their kinds report it now.
-   * @param tabId - the tab kept.
-   * @returns the unfinished other tabs.
-   */
-  unfinishedBesides(tabId: ComponentId): readonly UnfinishedTab[] {
-    const cardId = this.model.component(tabId)?.cardId
-    return this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId && tab.componentId !== tabId)
-  }
-
-  /**
-   * 关闭其他页签: every other tab of its card closes.
+   * 关闭其他页签 (卡片实现规格 8.3): every other tab of its card closes; when one of them has not finished something,
+   * after asking once, from where the tab's menu opened.
    * @param tabId - the tab kept.
    */
   closeOtherTabs(tabId: ComponentId): void {
-    this.model.closeOtherTabs(tabId).catch(reportFailure)
+    this.closeOtherTabsAsking(tabId).catch(reportFailure)
+  }
+
+  private async closeOtherTabsAsking(tabId: ComponentId): Promise<void> {
+    const cardId = this.model.component(tabId)?.cardId
+    const unfinished = this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId && tab.componentId !== tabId)
+    if (unfinished.length > 0) {
+      const { copy } = this.closing
+      const point = this.tabMenuPoint
+      const anchor = { x: point.x, y: point.y, width: MENU_POINT_SIZE, height: MENU_POINT_SIZE }
+      const question: CloseQuestion = { title: copy.otherTabsQuestion(), confirmLabel: copy.closeOthers(), unfinished, anchor, align: 'start' }
+      const isSure = await this.askToClose(question)
+      if (!isSure) return
+    }
+    await this.model.closeOtherTabs(tabId)
   }
 
   /**
@@ -644,8 +652,8 @@ export class StageController {
     }
     const work = this.model.unfinishedOf(tabId)
     if (work !== undefined && cardId !== undefined) {
-      const question = this.closing.copy.tabQuestion(this.tabNameOf(tabId))
-      const isSure = await this.askToClose(question, [{ cardId, componentId: tabId, work }], { cardId, tabId })
+      const title = this.closing.copy.tabQuestion(this.tabNameOf(tabId))
+      const isSure = await this.askToClose(this.closeButtonQuestion(title, [{ cardId, componentId: tabId, work }], { cardId, tabId }))
       if (!isSure) return
     }
     await this.model.close(tabId)
@@ -655,7 +663,7 @@ export class StageController {
     const name = this.cardNameOf(cardId)
     const unfinished = this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId)
     if (unfinished.length > 0) {
-      const isSure = await this.askToClose(this.closing.copy.cardQuestion(name), unfinished, { cardId })
+      const isSure = await this.askToClose(this.closeButtonQuestion(this.closing.copy.cardQuestion(name), unfinished, { cardId }))
       if (!isSure) return
     }
     await this.fadeOut(cardId)
@@ -667,26 +675,35 @@ export class StageController {
     })
   }
 
-  /** Ask before closing what has not finished something, from its close button (8.1 第 3 条). */
-  private askToClose(title: string, unfinished: readonly UnfinishedTab[], origin: CloseOrigin): Promise<boolean> {
+  /**
+   * Ask before closing tabs that have not finished something (8.1 第 3 条, 8.3): one list for every close, each tab with
+   * its glyph, its name and 「没保存」 or 「进程在跑」, under 「下面这些会一起关掉：」.
+   */
+  private askToClose(question: CloseQuestion): Promise<boolean> {
     const { copy } = this.closing
-    const area = this.camera.area.getSnapshot()
-    // A card off the screen has no button to grow from: the question opens at the top right of the canvas.
-    const anchor = this.closing.closeAnchorOf(origin) ?? { x: area.width, y: 0, width: 0, height: 0 }
     return this.closing.confirm.ask({
-      title,
+      title: question.title,
       warning: true,
       itemsTitle: copy.goingWith(),
-      items: unfinished.map(tab => ({
+      items: question.unfinished.map(tab => ({
+        icon: createElement(KindGlyph, { type: this.tabTypeOf(tab.componentId) }),
         label: this.tabNameOf(tab.componentId),
         state: tab.work.kind === 'unsaved' ? copy.unsaved() : copy.running(),
         tone: tab.work.kind === 'unsaved' ? 'attention' : 'muted',
       })),
-      confirmLabel: copy.close(),
+      confirmLabel: question.confirmLabel,
       danger: true,
-      anchor,
-      align: 'end',
+      anchor: question.anchor,
+      align: question.align,
     })
+  }
+
+  /** The close button a question grows from, its end edge on the button's (第 18 节). */
+  private closeButtonQuestion(title: string, unfinished: readonly UnfinishedTab[], origin: CloseOrigin): CloseQuestion {
+    const area = this.camera.area.getSnapshot()
+    // A card off the screen has no button to grow from: the question opens at the top right of the canvas.
+    const anchor = this.closing.closeAnchorOf(origin) ?? { x: area.width, y: 0, width: 0, height: 0 }
+    return { title, confirmLabel: this.closing.copy.close(), unfinished, anchor, align: 'end' }
   }
 
   /** Let a card fade out before it closes; with reduced motion it goes at once. */
@@ -695,6 +712,16 @@ export class StageController {
     this.closingCards.set(new Set([...this.closingCards.getSnapshot(), cardId]))
     await new Promise<void>((resolve) => { setTimeout(resolve, CARD_CLOSE_MS) })
     this.closingCards.set(new Set([...this.closingCards.getSnapshot()].filter(closing => closing !== cardId)))
+  }
+
+  /**
+   * The kind of a tab, for its glyph where a question lists it (卡片实现规格 8.1 第 3 条).
+   * @param tabId - the tab.
+   * @returns its kind; undefined when it is gone or its kind is not installed.
+   */
+  tabTypeOf(tabId: ComponentId): ErasedComponentType | undefined {
+    const tab = this.model.component(tabId)
+    return tab === undefined ? undefined : this.registry.effective(tab.kind)
   }
 
   /** The card a tab being made is shown in: a placeholder has no stored record yet. */
@@ -1148,6 +1175,18 @@ export class StageController {
     return this.model.drawn.getSnapshot().find(card => card.record.id === cardId)
   }
 }
+
+/** A question before closing tabs that have not finished something: what it says and where it grows from. */
+interface CloseQuestion {
+  readonly title: string
+  readonly confirmLabel: string
+  readonly unfinished: readonly UnfinishedTab[]
+  readonly anchor: ConfirmAnchor
+  readonly align: 'start' | 'end'
+}
+
+/** A question asked from a menu grows from the point the menu opened at. */
+const MENU_POINT_SIZE = 1
 
 function reportFailure(error: unknown): void {
   console.error('canvas: a card change failed', error)

@@ -896,6 +896,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-oa-card={cardId}
     data-focused={isFocused ? '' : undefined}
     data-oa-closing={isClosing ? '' : undefined}
+    // A card on its way out takes no keyboard, pointer or reader any more (卡片实现规格 8.1 第 4 条).
+    inert={isClosing}
     data-oa-paired={isPaired ? '' : undefined}
     data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}

@@ -26,6 +26,10 @@ export interface CardClosingCopy {
   readonly running: () => string
   /** 「关掉」 */
   readonly close: () => string
+  /** 「关掉其他页签？」 */
+  readonly otherTabsQuestion: () => string
+  /** 「关掉其他」 */
+  readonly closeOthers: () => string
   /** 「已关闭『卡名』」 */
   readonly closed: (name: string) => string
   /** The undo button's tip: 「6 秒内有效；之后用 ⇧⌘T 重开」, with the live keys. */
