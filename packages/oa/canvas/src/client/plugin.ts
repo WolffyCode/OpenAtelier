@@ -14,7 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { BAR_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
-  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService, type CardId,
+  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService, type CardId,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
@@ -45,7 +45,7 @@ import { StageController } from './stage.ts'
 import { CanvasName } from './ui/CanvasName.tsx'
 import { CanvasStage } from './ui/CanvasStage.tsx'
 import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
-import { KIND_HEADING_ICON, KIND_MENU_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
+import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 
 /** The canvas's copy namespace. */

@@ -11,7 +11,7 @@ import type { ConfirmService } from '@openatelier/shell/client/contract'
 import { NAMED_MENU_ICON, type IconName } from '@openatelier/ui-brand/client/icons'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
-  type CanvasTabMenuItem, type CanvasTabMenuTarget,
+  KIND_MENU_ICON, type CanvasTabMenuItem, type CanvasTabMenuTarget,
 } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
 import { CAMERA_COMMANDS } from './camera-commands.ts'
@@ -20,7 +20,7 @@ import type { CanvasLocaleKey } from './locales.ts'
 import { MAXIMIZE_COMMAND } from './maximize-command.ts'
 import { NEW_CARD_COMMAND } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
-import { KIND_HEADING_ICON, KIND_MENU_ICON } from './ui/KindGlyph.tsx'
+import { KIND_HEADING_ICON } from './ui/KindGlyph.tsx'
 
 const NEW_CARD_ORDER = 10
 const TAB_ORDER = 10

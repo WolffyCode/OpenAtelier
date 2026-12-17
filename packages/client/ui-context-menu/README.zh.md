@@ -49,7 +49,7 @@ Web 应用 bundle 挂载此客户端插件。外部客户端插件在 `dsh.clien
 
 操作携带 `icon?: { key: string; src?: string; value?: string }`；`value` 是贡献方给自己画法的值，比如画哪个图形、着什么色。通过 `ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: 'my-plugin.action' }, Icon))` 注册匹配的图标组件。覆盖层对普通项、子菜单和底部操作都按该 key 调用 `renderSlot`；组件接收已捕获的 `icon` 元数据，包括可选图片 URL。注册随贡献插件和菜单 Slot 声明的生命周期清理。操作视图不包含 JSX 节点。
 
-可选的 keyed Slot `contextMenu.content` 承载组件贡献。现有会话和标签菜单 Slot 名称仍由各自功能适配器维护。键盘菜单键和 Shift+F10 使用焦点触发元素的下边缘定位。`afterContent` 将数据操作放在这些行之后；普通操作排在之前。`separatorBefore` 把这一组跟上面的行隔开，所以菜单和子菜单的最上面从不画线；第一个 `afterContent` 操作前的线照样画。`headingBefore` 在开启一组的操作上方、分隔线之后画一行小标题：粗体的本地化名字，名字前可带一个 keyed 小图形（跟操作图标用同一个 `contextMenu.icon` 渲染器），可选的 `detail` 在小标题的悬停提示里说明这一组，不写在行上。`checked` 让这一项成为几个选项之一，读屏读得出选没选，当前那一项行尾打勾。带 `disabledReason` 的 `disabled` 操作把原因写在右边、不写键，读屏把它当这一行的说明；`note` 在同一处写一个短词（比如数目），也不写键。带 `hint: true` 的项不是操作，是一行说明：只画它的字，淡色，不进键盘顺序，点了也没反应。贡献的 `minWidth` 让它的目标打开时菜单至少这么宽：取这个目标所有贡献里最大的那个，`MenuResolution.minWidth` 报这个值。
+可选的 keyed Slot `contextMenu.content` 承载组件贡献。现有会话和标签菜单 Slot 名称仍由各自功能适配器维护。键盘菜单键和 Shift+F10 使用焦点触发元素的下边缘定位。`afterContent` 将数据操作放在这些行之后；普通操作排在之前。`separatorBefore` 把这一组跟上面的行隔开，所以菜单和子菜单的最上面从不画线；第一个 `afterContent` 操作前的线照样画。`headingBefore` 在开启一组的操作上方、分隔线之后画一行小标题：粗体的本地化名字，名字前可带一个 keyed 小图形（跟操作图标用同一个 `contextMenu.icon` 渲染器），可选的 `detail` 在小标题的悬停提示里说明这一组，不写在行上。`checked` 让这一项成为几个选项之一，读屏读得出选没选，当前那一项行尾打勾。带 `disabledReason` 的 `disabled` 操作把原因写在右边、不写键，读屏把它当这一行的说明；`note` 在同一处写一个短词（比如数目），也不写键；`noteStyle: 'tag'` 把它画成小圆角标签，标出几项里的某一项。带 `hint: true` 的项不是操作，是一行说明：只画它的字，淡色，不进键盘顺序，点了也没反应。贡献的 `minWidth` 让它的目标打开时菜单至少这么宽：取这个目标所有贡献里最大的那个，`MenuResolution.minWidth` 报这个值。
 
 -----
 

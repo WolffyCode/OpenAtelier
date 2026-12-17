@@ -1,0 +1,86 @@
+/*
+ * The summary face and the color block (S6 6 .sf, .tb; 主题状态.html 452–464). Both lie over the whole card and undo the
+ * world's zoom: as wide and high as the card on the screen, scaled back by 1 / zoom, so every size below is in screen
+ * pixels as the design writes them.
+ */
+.face,
+.block {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 4;
+  box-sizing: border-box;
+  width: calc(100% * var(--oa-face-zoom, 1));
+  height: calc(100% * var(--oa-face-zoom, 1));
+  transform: scale(calc(1 / var(--oa-face-zoom, 1)));
+  transform-origin: 0 0;
+  cursor: default;
+  user-select: none;
+  --oa-face-kind-or-neutral: var(--oa-face-kind, var(--dsw-alias-label-caption));
+}
+.face {
+  overflow: hidden;
+  isolation: isolate;
+  padding: 12px 10px 8px;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+}
+/* The kind's color on top. */
+.face::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--oa-face-kind-or-neutral);
+}
+.face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--oa-card-rim);
+  pointer-events: none;
+}
+.face[data-focused] {
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus);
+}
+.face[data-focused]::after {
+  box-shadow: var(--oa-card-rim-focus);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+}
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.block {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--oa-face-kind-or-neutral) 30%, var(--dsw-alias-bg-layer-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-face-kind-or-neutral) 55%, transparent);
+}
+.block[data-focused] {
+  box-shadow: 0 0 0 1.5px var(--oa-tone-primary), 0 0 12px -2px color-mix(in srgb, var(--oa-tone-primary) 50%, transparent);
+}

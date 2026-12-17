@@ -531,16 +531,39 @@
 
 /* Files dragged in from the system (S9 L6): the card they would go into lights in the merge tone, with the halo and glow
    of 联动 S9 .droptarget, and says at its foot what letting go does (.droplbl). */
+/* Seen from far away (画布交互规格 2, S6 6): a summary face or a block of color stands for the card, drawn in screen
+   pixels by SummaryFace.module.css; the card's own surface, ring and light give way to it. */
+.card[data-oa-face='summary'],
+.card[data-oa-face='block'] {
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.card[data-oa-face='summary']::after,
+.card[data-oa-face='block']::after,
+.card[data-oa-face='summary']::before,
+.card[data-oa-face='block']::before,
+.card[data-oa-face='summary'] .head,
+.card[data-oa-face='block'] .head {
+  display: none;
+}
+/* The content of the shown tab, made inert as a whole while the card is view only. */
+.contentSlot {
+  display: contents;
+}
+/* View only (C5, 30%～50%): the body takes no pointer; a press anywhere on it moves the card, its head works as usual. */
+.viewCover {
+  position: absolute;
+  inset: 36px 0 0;
+  z-index: 2;
+  cursor: default;
+}
 .card[data-file-drop-target] {
   box-shadow:
     0 0 0 1.5px var(--oa-merge),
     0 0 0 5px color-mix(in srgb, var(--oa-merge) 18%, transparent),
     0 0 36px -6px color-mix(in srgb, var(--oa-merge) 50%, transparent),
-    var(--oa-card-shadow-focus);
-}
-
-.card[data-file-drop-target] .head {
-  background: var(--oa-merge-bg);
+    var(--oa-card-shadow);
 }
 
 .fileDropLabel {
@@ -556,7 +579,7 @@
   border-radius: 12px;
   background: var(--oa-merge);
   box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
-  color: var(--dsw-alias-label-primary-inverted);
+  color: var(--oa-guide-fg);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;

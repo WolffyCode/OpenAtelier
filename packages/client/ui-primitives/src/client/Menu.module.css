@@ -350,6 +350,33 @@
   white-space: nowrap;
 }
 
+/* A note drawn as a small rounded tag: a mark on one choice among several (S9 .tag2). On the row the pointer or the
+   keyboard is on, it lightens with the row's text. */
+.noteTag {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0 6px;
+  height: 16px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .item:hover:not(:disabled):not([aria-disabled='true']) .noteTag {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.item:focus-visible:not(:disabled) .noteTag {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
 @media (pointer: coarse) {
   :global(html:not([data-input-modality='keyboard'])) .shortcut {
     display: none;
