@@ -664,6 +664,13 @@
 | 0313-D59 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 新会话 `session.new` 的默认键改成 ⇧⌘N（网页 ⌥⇧⌘N，Chrome 不让网页拿 ⇧⌘N），照画布交互规格 6.1 的全局快捷键表 |
 | 0313-D59 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 新会话的用例按 ⇧⌘N / ⌥⇧⌘N 按键、断言 aria 键名 |
 | 0313-D59 | `apps/web/tests/shortcuts-workspace.e2e.ts` | 非 macOS 分支按新会话的新默认键 ⌥⇧⌘N |
+| 0313-D81 | `packages/client/ui-primitives/src/client/tooltip-placement.ts` | 左右放置也用 `gap`（原来写死 10）：OA 竖栏按钮的提示朝画布那边，跟上下一样隔 6（S6） |
+| 0313-D81 | `packages/client/ui-primitives/src/client/Tooltip.tsx` | `gap` 的说明改成四个方向都用它 |
+| 0313-D81 | `packages/client/ui-primitives/README.md` | 说明四个方向都隔 `gap` |
+| 0313-D81 | `packages/client/ui-primitives/README.zh.md` | 同英文：四个方向都隔 `gap` |
+| 0313-D81 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D81 | `packages/client/ui-primitives/tests/tooltip-placement.spec.ts` | 左右放置的坐标按隔 8（用例的 `gap`）改期望 |
+| 0313-D81 | `packages/client/ui-primitives/tests/tooltip.client.spec.tsx` | 左右放置的坐标按默认隔 6 改期望 |
 
 ## 删除
 
