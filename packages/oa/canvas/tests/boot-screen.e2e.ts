@@ -64,7 +64,12 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   // The bars as kept: the icons the shell drew last time, all grey; the canvas button's placeholder first.
   const keptButtons = screen.locator('[data-oa-boot-button]')
   expect(await keptButtons.count()).toBeGreaterThan(0)
-  expect(await keptButtons.locator('svg').count()).toBe(await keptButtons.count())
+  // Each button with the icon it drew; the zoom chip, which draws text, as a grey block as wide as it was.
+  const kept = await keptButtons.evaluateAll(buttons => buttons.map(button => [
+    (button as HTMLElement).dataset.oaBootButton, button.querySelector('svg') !== null,
+  ]))
+  expect(kept.filter(([id]) => id !== 'zoom').every(([, hasIcon]) => hasIcon)).toBe(true)
+  expect(kept.find(([id]) => id === 'zoom')).toEqual(['zoom', false])
   expect(await keptButtons.first().evaluate(button => getComputedStyle(button).opacity)).toBe('0.4')
   expect(await screen.locator('[data-oa-bar="top"] [data-oa-canvas-placeholder]').count()).toBe(1)
   // The waiting page sits in the middle of the canvas below the top row (S16 二): 340 wide.
@@ -107,6 +112,7 @@ it('greys only 新会话 while the backend is down in use, says why when pointed
   if (box === null) throw new Error('新会话 is not drawn')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.getByText('The backend is offline; new sessions open once it is back', { exact: true }).waitFor()
+  await shot(page, '08-down-new-session')
   const before = await page.locator(cards).count()
   await page.mouse.down()
   await page.mouse.up()
