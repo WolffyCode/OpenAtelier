@@ -51,6 +51,7 @@
       "@openatelier/canvas/types": ["./packages/oa/canvas/src/types.ts"],
       "@openatelier/canvas/client/contract": ["./packages/oa/canvas/src/contract.ts"],
       "@openatelier/canvas/client/command-keys": ["./packages/oa/canvas/src/client/command-keys.ts"],
+      "@openatelier/canvas/client/link-classes": ["./packages/oa/canvas/src/client/link-classes.ts"],
       "@openatelier/shell": ["./packages/oa/shell/src/index.ts"],
       "@openatelier/shell/client": ["./packages/oa/shell/src/client/index.ts"],
       "@openatelier/shell/client/contract": ["./packages/oa/shell/src/contract.ts"],
