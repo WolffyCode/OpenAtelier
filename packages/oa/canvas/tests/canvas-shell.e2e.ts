@@ -44,9 +44,9 @@ function canvasCommand(page: Page, name: 'switchTo' | 'restore', id?: string) {
 
 // The zoom chip reads the camera's zoom; the world layer's transform is where the camera is.
 async function cameraOf(page: Page) {
-  const zoom = await page.locator('[data-oa-canvas-control] button[aria-haspopup="menu"]').innerText()
+  const zoom = await page.locator('[data-oa-zoom-chip]').innerText()
   const transform = await page.locator('[data-oa-world]').evaluate(element => (element as HTMLElement).style.transform)
-  return { zoom: zoom.replace(/\s*⌄$/u, ''), transform }
+  return { zoom, transform }
 }
 
 it('boots the complete graph, sends on the focused card and restores it after restart', async () => {
@@ -258,7 +258,7 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   await page.keyboard.down('Meta')
   for (let notch = 0; notch < 5; notch += 1) await page.mouse.wheel(0, 100)
   await page.keyboard.up('Meta')
-  const zoomLabel = page.locator('[data-oa-canvas-control]').getByRole('button').first()
+  const zoomLabel = page.locator('[data-oa-zoom-chip]')
   await expect.poll(() => zoomLabel.innerText()).not.toBe('100%')
   const percent = Number.parseInt(await zoomLabel.innerText(), 10)
   expect(Number.parseFloat(await dotSpacing())).toBeCloseTo(20 * percent / 100, 0)
@@ -342,7 +342,7 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.locator(focus).waitFor()
 })
 
-it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, New session, Search, and the gear on the right (S11 1.2)', async () => {
+it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, New session, Search, then the gear and the zoom chip on the right (S11 1.2)', async () => {
   const { page } = await openCanvas()
   const top = page.locator('[data-oa-bar="top"]')
   await top.locator('[data-oa-canvas-name]').waitFor()
@@ -368,13 +368,15 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
   const names = layout.parts.map(part => part.decoration ? '|' : part.name)
-  expect(names).toEqual(['Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
-  const [, divider, sessions, newSession, search, gear] = layout.parts
+  expect(names).toEqual(['Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings', 'Zoom 100%'])
+  const [, divider, sessions, newSession, search, gear, zoom] = layout.parts
   expect([divider?.width, divider?.height]).toEqual([1, 16])
   for (const button of [sessions, newSession, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
   expect(search?.height).toBe(28)
-  // The gear ends the row's right end, 8 short of the window edge.
-  expect(gear?.right).toBe((page.viewportSize()?.width ?? 0) - 8)
+  // The zoom chip ends the row's right end, 8 short of the window edge: 24 high, at least 40 wide (S11 1.2).
+  expect(zoom?.right).toBe((page.viewportSize()?.width ?? 0) - 8)
+  expect(zoom?.height).toBe(24)
+  expect(zoom?.width).toBeGreaterThanOrEqual(40)
   // Every part sits on the row's centre line, y = 20.
   for (const part of layout.parts) expect(Math.abs(part.middle - 20)).toBeLessThanOrEqual(0.5)
   // No other bar is drawn with nothing on it, and the island is gone.
@@ -421,25 +423,25 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
   await expect.poll(() => tip.count()).toBe(0)
 })
 
-it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
+it('zooms the canvas with ⇧⌘+ ⇧⌘− ⇧⌘0, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const canvas = page.locator('[data-oa-canvas]')
   expect((await cameraOf(page)).zoom).toBe('100%')
-  await page.keyboard.press('Meta+Alt+Equal')
+  await page.keyboard.press('Meta+Shift+Equal')
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('110%')
   for (const expected of ['100%', '90%', '80%', '70%', '60%', '50%']) {
-    await page.keyboard.press('Meta+Alt+Minus')
+    await page.keyboard.press('Meta+Shift+Minus')
     await expect.poll(async () => (await cameraOf(page)).zoom).toBe(expected)
   }
   expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
-  await page.keyboard.press('Meta+Alt+Minus')
+  await page.keyboard.press('Meta+Shift+Minus')
   await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('view')
   // Below 50% what was half typed stops taking keys.
   expect(await page.locator(focus).count()).toBe(0)
-  for (let step = 0; step < 2; step += 1) await page.keyboard.press('Meta+Alt+Minus')
+  for (let step = 0; step < 2; step += 1) await page.keyboard.press('Meta+Shift+Minus')
   await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('summary')
-  await page.keyboard.press('Meta+Alt+Digit0')
+  await page.keyboard.press('Meta+Shift+Digit0')
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
   expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
   // Pan the card out of sight, then ⇧⌘2 brings the focused card back whole.
@@ -488,12 +490,23 @@ function sampleWorldZoom(page: Page, ms: number) {
   }, ms)
 }
 
-/** How far the card's middle is from the canvas's middle, in screen pixels. */
+/**
+ * How far the card's middle is from the middle of the canvas the bars leave free, where the camera puts a card it aims
+ * at, in screen pixels; the bars' insets are the frame's `--oa-bar-*`.
+ */
 async function offMiddle(page: Page, card: Locator) {
   const box = await card.boundingBox()
-  const area = await page.locator('[data-oa-canvas]').boundingBox()
-  if (box === null || area === null) throw new Error('No card or canvas')
-  return Math.hypot(box.x + box.width / 2 - (area.x + area.width / 2), box.y + box.height / 2 - (area.y + area.height / 2))
+  if (box === null) throw new Error('No card')
+  const middle = await page.locator('[data-oa-canvas]').evaluate((stage) => {
+    const area = stage.getBoundingClientRect()
+    const style = getComputedStyle(stage)
+    const inset = (edge: string) => Number.parseFloat(style.getPropertyValue(`--oa-bar-${edge}`)) || 0
+    return {
+      x: area.left + inset('left') + (area.width - inset('left') - inset('right')) / 2,
+      y: area.top + inset('top') + (area.height - inset('top') - inset('bottom')) / 2,
+    }
+  })
+  return Math.hypot(box.x + box.width / 2 - middle.x, box.y + box.height / 2 - middle.y)
 }
 
 it('flies ⇧⌘2 to a far card by zooming out to no less than 50% and lands it in the middle (C9)', async () => {
@@ -567,7 +580,7 @@ it('draws a ⌘ + drag pan at once while a key zoom is still gliding, without sl
   const world = page.locator('[data-oa-world]')
   await page.mouse.move(900, 600)
   // The pan starts inside the 220 ms glide of the key zoom.
-  await page.keyboard.press('Meta+Alt+Minus')
+  await page.keyboard.press('Meta+Shift+Minus')
   await page.keyboard.down('Meta')
   await page.mouse.down()
   await page.mouse.move(600, 500, { steps: 3 })
@@ -587,7 +600,7 @@ it('keeps the canvas still when focus lands in a card out of sight, by Tab or by
   const { page } = await openCanvas()
   await newChat(page)
   const { second } = await addSecondCard(page)
-  const chip = page.locator('[data-oa-canvas-control]')
+  const chip = page.locator('[data-oa-zoom-chip]')
   const chipBefore = await chip.boundingBox()
   // Off to the right: the browser scrolls a box only to positive offsets.
   await page.keyboard.down('Meta')
@@ -1194,7 +1207,7 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
     text: (row as HTMLElement).innerText.split('\n').map(line => line.trim()).filter(Boolean),
     shown: row.hasAttribute('data-shown'),
     picked: row.getAttribute('aria-selected'),
-    height: row.getBoundingClientRect().height,
+    height: Math.round(row.getBoundingClientRect().height),
   })))
   expect(await rowsOf()).toEqual([
     { text: ['Canvas 1', 'Default', '0 cards'], shown: false, picked: 'false', height: 40 },

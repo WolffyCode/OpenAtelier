@@ -12,7 +12,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
-  BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, type ConfirmRequest, type ToastHandle, type ToastRequest,
+  BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, type ConfirmRequest, type ToastHandle, type ToastRequest,
 } from '@openatelier/shell/client/contract'
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
@@ -286,7 +286,11 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
     ctx.provide('barInsets', { getSnapshot: () => NO_INSETS, subscribe: () => () => {} })
-    await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' } })
+    ctx.provide('barButtons', { describe: () => () => {} })
+    await runtime.declare({
+      [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' },
+      [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },
+    })
   }
   return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm }
 }
@@ -310,8 +314,10 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   const canvas = ctx.get('canvas') as CanvasService
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
   const canvasButton = runtime.renderSlot(BAR_CANVAS_SLOT, {})
+  // The canvas's one bar button: the zoom chip, as the shell draws it on the top row.
+  const zoomChip = runtime.renderSlot(BAR_BUTTON_SLOT, { edge: 'top' })
   const dispose = async (): Promise<void> => {
     await act(async () => { await release?.() })
   }
-  return { ...prepared, canvas, stage, canvasButton, dispose }
+  return { ...prepared, canvas, stage, canvasButton, zoomChip, dispose }
 }
