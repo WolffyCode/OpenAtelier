@@ -5,6 +5,7 @@ import type { ConfirmRequest } from '@openatelier/shell/client/contract'
 import { CanvasModes, CanvasRange } from '../src/client/canvas-modes.ts'
 import type { CanvasLocaleKey } from '../src/client/locales.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import type { ModeSketchesProps } from '../src/client/ui/ModeSketch.tsx'
 import { NO_INSETS, type AreaInsets } from '../src/layout/world.ts'
 import { isPinned } from '../src/records.ts'
 import type { CanvasRecord, CardId } from '../src/types.ts'
@@ -77,13 +78,19 @@ describe('switching the canvas mode (S14 三)', () => {
       title: 'mode.askTitle {"mode":"mode.right"}',
       body: 'mode.askRight',
       note: 'mode.askNote {"name":"发版准备"}',
-      itemsTitle: 'mode.askItems {"count":1}',
-      items: [{ label: '空白卡 2', state: 'mode.outside', tone: 'muted', after: 'mode.movedInRight' }],
+      itemsTitle: 'mode.askItemsRight {"count":1}',
+      items: [{ label: '空白卡 2', state: 'mode.outside', tone: 'muted' }],
       confirmLabel: 'mode.confirm {"mode":"mode.right"}',
       danger: false,
       align: 'end',
       width: 420,
     })
+    // The sketch of now and after: the card that stays, and the one outside going in from where it is.
+    const sketch = (asked[0]?.figure as { props: ModeSketchesProps } | undefined)?.props
+    expect(sketch?.staying).toHaveLength(1)
+    // Growing right, the card above the range at 5000 comes down into it and keeps its place along.
+    expect(sketch?.moves.map(move => [move.from.y, move.to.x, move.to.y >= 46])).toEqual([[0, 5000, true]])
+    expect(sketch?.range).toEqual({ left: 0, top: 46, bottom: 788 })
     expect(harness.records.getSnapshot()).toBe(before)
   })
 

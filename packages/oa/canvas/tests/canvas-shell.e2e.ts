@@ -1486,7 +1486,7 @@ it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ d
   const dialog = page.getByRole('alertdialog')
   await dialog.waitFor()
   expect(await dialog.innerText()).toContain('Switch to Grow right?')
-  expect(await dialog.innerText()).toContain('Outside the range, to be moved in (1):')
+  expect(await dialog.innerText()).toContain('Outside the range (1), moved to the nearest edge')
   // It grows from under the zoom chip, its right edge on the chip's.
   const [chipBox, dialogBox] = [await chip.boundingBox(), await dialog.boundingBox()]
   expect(dialogBox && chipBox && Math.round(dialogBox.x + dialogBox.width)).toBe(chipBox && Math.round(chipBox.x + chipBox.width))
