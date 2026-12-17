@@ -58,7 +58,7 @@ export function ZoomChip(
       aria-label={label}
       onClick={press}
     >
-      {isLocked && <Icon name='general/locked' size={12} className={css.lock} />}
+      {isLocked && <Icon name='zoom-locked' size={12} className={css.lock} />}
       {percent}%
     </button>
   </Tooltip>

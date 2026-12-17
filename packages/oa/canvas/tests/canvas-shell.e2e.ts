@@ -1549,7 +1549,7 @@ it('switches the canvas mode from the zoom menu: a lock on the chip, the zoom ba
   await menu.getByRole('menuitemradio', { name: /One screen/u }).click()
   await menu.waitFor({ state: 'detached' })
   await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom fixed at 100%')
-  expect(await chip.locator('[data-oa-icon="general/locked"]').count()).toBe(1)
+  expect(await chip.locator('[data-oa-icon="zoom-locked"]').count()).toBe(1)
   // The canvas menu says each canvas's mode on its row's second line (S13, S14 图 10).
   await page.locator('[data-oa-canvas-button]').click()
   const canvasMenu = page.locator('[data-oa-canvas-menu]')
@@ -1566,5 +1566,5 @@ it('switches the canvas mode from the zoom menu: a lock on the chip, the zoom ba
   expect(await menu.getByRole('menuitemradio', { name: /One screen/u }).getAttribute('aria-checked')).toBe('true')
   await menu.getByRole('menuitemradio', { name: /Infinite canvas/u }).click()
   await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom 100%')
-  expect(await chip.locator('[data-oa-icon="general/locked"]').count()).toBe(0)
+  expect(await chip.locator('[data-oa-icon="zoom-locked"]').count()).toBe(0)
 })

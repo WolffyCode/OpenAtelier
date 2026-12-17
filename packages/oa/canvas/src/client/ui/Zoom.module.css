@@ -22,7 +22,7 @@
   box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
 }
 
-/* Where only the unlimited canvas zooms, a lock before the zoom (S14 四; general/locked until S8 乙 draws its own),
+/* Where only the unlimited canvas zooms, a lock before the zoom (S14 四, S8 zoom-locked),
    above it on a side bar (画布模式.html .zpill.locked). */
 .chip[data-locked] {
   display: inline-flex;
@@ -39,7 +39,7 @@
   padding: 4px 2px;
 }
 
-.lock { color: var(--dsw-alias-label-secondary); }
+.lock { color: var(--dsw-alias-label-tertiary); }
 
 /* Open, the chip stays pressed under the pointer too: the hover fill is only for a shut chip. */
 @media (hover: hover) {
