@@ -3,18 +3,15 @@ import { useEffect, useMemo, type CSSProperties } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge } from '../contract.ts'
-import { hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
+import {
+  BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons,
+} from './bar-layout.ts'
+import { shownLayout, type BarVisibility } from './bar-visibility.ts'
 import { BarChooser } from './BarChooser.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
 import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
 import css from './ShellFrame.module.css'
 
-/** The top row's height: it is always there (S11 1.2). */
-const TOP_ROW_PX = 40
-/** A side bar's width, drawn only with a button on it. */
-const SIDE_BAR_PX = 44
-/** The bottom bar's height, drawn only with a button on it. */
-const BOTTOM_BAR_PX = 36
 /** The bar at the bottom centre sits this far above the window's bottom, or above the bottom bar (S11 1.8). */
 const TOAST_GAP_PX = 18
 /** How far past the top row cards fade in under it (S11 1.3: opaque to 40, gone by 76). */
@@ -32,6 +29,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       barButtons: HostObservable<RegisteredBarButtons>
       barLayout: HostObservable<BarLayout>
       barChooser: HostObservable<boolean>
+      barVisibility: HostObservable<BarVisibility>
     }
   }>
   & { readonly overlays: OverlaysProps; readonly bars: BarControl }
@@ -84,17 +82,21 @@ function barInsets(layout: BarLayout): CSSProperties {
  *   and the confirmation.
  */
 export function ShellFrame({
-  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useContextMenu, ...title
+  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useContextMenu, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
   const wanted = useBarLayout(value => value)
   const isChoosing = useBarChooser(value => value)
+  const visibility = useBarVisibility(value => value)
   const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
-  return <div className={css.frame} style={barInsets(layout)}>
+  // A peeking bar shows over the cards: the canvas keeps the room it had with the bars hidden.
+  const insets = useMemo(() => barInsets(shownLayout(layout, { isHidden: visibility.isHidden, peeking: undefined })),
+    [layout, visibility.isHidden])
+  return <div className={css.frame} style={insets}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
-    <Bars layout={layout} actions={bars} menus={menus} t={overlays.t} renderSlot={renderSlot} />
+    <Bars placed={layout} visibility={visibility} actions={bars} menus={menus} t={overlays.t} renderSlot={renderSlot} />
     <div data-shell-bottom className={css.bottom}>{renderSlot('shell.bottom', {})}</div>
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
     <ToastBar toasts={overlays.toasts} t={overlays.t} />

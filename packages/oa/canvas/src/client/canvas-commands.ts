@@ -6,7 +6,7 @@
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
-import { shiftPrimaryKey, type CommandDefaults } from './command-keys.ts'
+import { shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
 
 /**
  * ⇧⌘⌫. DSH keeps ⌫ with fewer than three modifiers from the web and from Linux, so the web takes ⌥⇧⌘⌫ and Linux has

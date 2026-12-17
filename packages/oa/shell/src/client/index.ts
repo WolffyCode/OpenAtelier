@@ -8,9 +8,12 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { CONFIRM_SERVICE, TOASTS_SERVICE, type ConfirmService, type ToastService } from '../contract.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { BarLayoutStore, registeredBarButtons } from './bar-layout.ts'
 import { registerBarMenus } from './bar-menus.ts'
+import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from './bar-visibility.ts'
+import { shiftPrimaryKey } from '../command-keys.ts'
 import { ShellLayout } from './layout.ts'
 import { dictionaries, type ShellLocaleKey } from './locales.ts'
 import { ConfirmModel, ToastModel } from './overlay-models.ts'
@@ -38,8 +41,11 @@ export function apply(ctx: Context): void {
   // One layout for the whole client, kept on the device (S11 1.4 第 6 条); the menus and the frame share it.
   const barLayout = new BarLayoutStore(window.localStorage)
   const barChooser = createSnapshotStore(false)
+  const barVisibility = new BarVisibilityStore(window.localStorage)
   const bars: BarControl = {
     place: (id, spot) => { barLayout.place(id, spot) },
+    peek: (edge) => { barVisibility.peek(edge) },
+    unpeek: (edge) => { barVisibility.unpeek(edge) },
     placeOn: (id, edge) => {
       if (edge === undefined) barLayout.place(id, undefined)
       else barLayout.moveToEdge(id, edge)
@@ -49,8 +55,23 @@ export function apply(ctx: Context): void {
   ctx.inject(['contextMenus'], (scope) => {
     scope.effect(() => {
       const chooseButtons = () => { barChooser.set(true) }
-      return registerBarMenus(scope.contextMenus, barLayout, { chooseButtons }, scope.locale.bind(SHELL_LOCALE))
+      return registerBarMenus(scope.contextMenus, barLayout, barVisibility, { chooseButtons }, scope.locale.bind(SHELL_LOCALE))
     }, 'shell: bar menus')
+  })
+  ctx.inject(['shortcuts'], (scope) => {
+    scope.effect(() => {
+      const t = scope.locale.bind(SHELL_LOCALE)
+      return scope.shortcuts.register({
+        id: TOGGLE_BARS_COMMAND,
+        label: () => t(barVisibility.getSnapshot().isHidden ? 'bar.showAll' : 'bar.hideAll'),
+        aliases: ['hide bars', 'show bars', 'toggle bars'],
+        defaults: shiftPrimaryKey('Backslash'),
+        // A global key (画布交互 §6): it works from a card's input too.
+        regions: ['page', 'editable', 'terminal'],
+        modals: [],
+        resolve: () => ({ status: 'handled', run: () => { barVisibility.toggleHidden() } }),
+      })
+    }, 'shell: hide all bars')
   })
   ctx.effect(() => {
     const releaseLocale = ctx.locale.register(SHELL_LOCALE, dictionaries)
@@ -76,7 +97,7 @@ export function apply(ctx: Context): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
       },
       inject: () => ({
-        hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout, barChooser },
+        hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout, barChooser, barVisibility },
         overlays: { toasts, confirm, t },
         bars,
       }),

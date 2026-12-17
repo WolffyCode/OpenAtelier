@@ -1,7 +1,7 @@
 /**
  * Moving the bar buttons in the whole window (开发员乙, E1 第二合): dragging a button to another bar, the right-click
  * menus on a button and on a bar, the 「栏里放什么…」 dialog, the layout kept on the device across a restart, and
- * going back to the default.
+ * going back to the default. Hiding all the bars and peeking one out (E1 第三合).
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -111,7 +111,8 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   await gear.click({ button: 'right' })
   const items = page.getByRole('menuitem')
   await items.first().waitFor()
-  expect((await openMenus(page))[0]).toEqual(['Move to', 'Remove from the bar', 'What goes on the bars…', 'Restore the default layout'])
+  expect((await openMenus(page))[0]?.slice(0, 4)).toEqual(['Move to', 'Remove from the bar', 'What goes on the bars…', 'Restore the default layout'])
+  expect((await openMenus(page))[0]?.[4]).toMatch(/^Hide all bars\s*⇧⌘\\$/u)
   await items.filter({ hasText: 'Move to' }).hover()
   await expect.poll(async () => (await openMenus(page))[1]).toEqual(['Top bar', 'Left bar', 'Right bar', 'Bottom bar'])
   await page.getByRole('menuitem', { name: 'Bottom bar' }).click()
@@ -127,12 +128,13 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   await page.getByRole('menuitem', { name: 'Remove from the bar' }).click()
   expect((await barsOf(page)).top).toEqual([['new-session', 'search'], []])
 
-  // A bar's empty space has only the last two.
+  // A bar's empty space has only the last three.
   const topBox = await top.boundingBox()
   if (topBox === null) throw new Error('The top row is not drawn')
   await page.mouse.click(topBox.x + topBox.width / 2, 20, { button: 'right' })
   await page.getByRole('menuitem').first().waitFor()
-  expect(await openMenus(page)).toEqual([['What goes on the bars…', 'Restore the default layout']])
+  expect((await openMenus(page))[0]?.slice(0, 2)).toEqual(['What goes on the bars…', 'Restore the default layout'])
+  expect((await openMenus(page))[0]?.[2]).toMatch(/^Hide all bars/u)
   await page.getByRole('menuitem', { name: 'Restore the default layout' }).click()
   expect(await barsOf(page)).toEqual(DEFAULT_BARS)
 })
@@ -159,4 +161,73 @@ it('chooses where each button goes in 「栏里放什么…」, with the canvas 
   // ⇧⌘F still reaches what is off the bars.
   await page.keyboard.press('Shift+Meta+KeyF')
   await page.getByRole('dialog').waitFor()
+})
+
+it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps it hidden after a restart and shows them again (S11 1.4 第 8 条)', async () => {
+  const { page, restart } = await openCanvas()
+  const top = page.locator('[data-oa-bar="top"]')
+  const search = top.getByRole('button', { name: /^Search/u })
+  await search.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move to' }).hover()
+  await page.getByRole('menuitem', { name: 'Left bar' }).click()
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
+  const frameVariable = (name: string) => page.locator('[data-oa-bar="top"]').evaluate(
+    (bar, variable) => (bar.parentElement as HTMLElement).style.getPropertyValue(variable), name)
+  expect(await frameVariable('--oa-bar-left')).toBe('44px')
+
+  await page.mouse.move(800, 500)
+  await page.keyboard.press('Shift+Meta+Backslash')
+  // Only the window buttons and the canvas button stay; the left edge gives its room back to the canvas.
+  await expect.poll(() => barsOf(page)).toEqual({ top: [[], []] })
+  expect(await top.locator('button').count()).toBe(1)
+  expect(await frameVariable('--oa-bar-left')).toBe('0px')
+  expect(await frameVariable('--toast-bottom')).toBe('18px')
+
+  // Resting at the left edge brings the left bar out over the cards, on the card body, with a shadow.
+  await page.mouse.move(40, 500, { steps: 4 })
+  await page.mouse.move(3, 500, { steps: 4 })
+  const left = page.locator('[data-oa-bar="left"]')
+  await left.waitFor()
+  expect(await left.getAttribute('data-oa-peek')).toBe('true')
+  await expect.poll(async () => {
+    const box = await left.boundingBox()
+    return box && { x: box.x, y: box.y, width: box.width }
+  }).toEqual({ x: 0, y: 40, width: 44 })
+  expect(await left.evaluate(bar => [getComputedStyle(bar).backgroundColor, getComputedStyle(bar).boxShadow.includes('18px 0px 40px -12px')]))
+    .toEqual(['rgb(25, 26, 28)', true])
+  expect(await frameVariable('--oa-bar-left')).toBe('0px')
+  // On the bar it stays; 1 second after the pointer leaves it goes away.
+  await page.mouse.move(22, 300, { steps: 4 })
+  await page.waitForTimeout(1300)
+  expect(await left.count()).toBe(1)
+  await page.mouse.move(400, 300, { steps: 4 })
+  const leftAt = Date.now()
+  await expect.poll(() => left.count(), { timeout: 3000 }).toBe(0)
+  expect(Date.now() - leftAt).toBeGreaterThanOrEqual(900)
+
+  // The top row's buttons come back after a rest in it.
+  await page.mouse.move(800, 20, { steps: 4 })
+  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']] })
+  await page.mouse.move(800, 500, { steps: 4 })
+  await expect.poll(() => barsOf(page), { timeout: 3000 }).toEqual({ top: [[], []] })
+
+  await restart()
+  await page.locator('[data-oa-bar="top"]').waitFor()
+  await page.waitForTimeout(500)
+  expect(await barsOf(page)).toEqual({ top: [[], []] })
+
+  // From a peeking bar's menu the same item now shows them all again.
+  await page.mouse.move(40, 600, { steps: 4 })
+  await page.mouse.move(2, 600, { steps: 4 })
+  await page.locator('[data-oa-bar="left"]').waitFor()
+  await page.mouse.click(22, 600, { button: 'right' })
+  await page.getByRole('menuitem').first().waitFor()
+  expect((await openMenus(page))[0]?.at(-1)).toMatch(/^Show all bars/u)
+  await page.getByRole('menuitem', { name: /^Show all bars/u }).click()
+  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
+  expect(await page.locator('[data-oa-peek]').count()).toBe(0)
+  await page.keyboard.press('Shift+Meta+Backslash')
+  await expect.poll(() => barsOf(page)).toEqual({ top: [[], []] })
+  await page.keyboard.press('Shift+Meta+Backslash')
+  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
 })

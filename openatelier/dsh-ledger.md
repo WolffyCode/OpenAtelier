@@ -811,6 +811,7 @@
 | 0313-D80 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布页签记录加了可选的 `projectDir`（E5） |
 | 0313-D82 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-ui-context-menu 开发依赖（栏的右键菜单，E1 第二合） |
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
+| 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 
 ## 迁走
 
