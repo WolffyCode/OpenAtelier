@@ -420,6 +420,11 @@
 | 0313-D34 | `packages/client/ui-context-menu/README.md` | 说明菜单和子菜单最上面不画线 |
 | 0313-D34 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D34 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D35 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 归档、标为已读改成 ⌥⌘A、⌥⌘U（OpenAtelier 画布交互规格 6.3：⇧⌘ 留给画布，跟改名、分叉同是 ⌥⌘）；Linux 桌面的归档保留 ⇧Ctrl+A（那里 Ctrl+A 不带 ⇧ 留给全选） |
+| 0313-D35 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 网页、桌面的归档和已读键，Linux 归档键 |
+| 0313-D35 | `packages/client/ui-workspace/README.md` | 已读键改成 Command+Option+U / Control+Alt+U |
+| 0313-D35 | `packages/client/ui-workspace/README.zh.md` | 同上，中文 |
+| 0313-D35 | `packages/client/ui-workspace/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 

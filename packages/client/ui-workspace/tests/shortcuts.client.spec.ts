@@ -115,8 +115,13 @@ describe('workspace shortcut ownership', () => {
     const web = await bench('web')
     expect(web.registry.catalog.getSnapshot().map(row => row.aria)).toEqual([
       'Alt+Shift+Meta+N', 'Alt+Meta+K', 'Alt+Meta+O', 'Alt+Meta+G', 'Alt+Shift+Meta+F', 'Alt+Meta+A',
-      'Shift+Meta+U',
+      'Alt+Meta+U',
     ])
+    // Archive and reading are ⌥⌘ on the desktop too (OpenAtelier 画布交互规格 6.3); Linux keeps ⇧Ctrl+A for archive.
+    const ariaOf = (bench: Awaited<ReturnType<typeof bench>>, id: string) =>
+      bench.registry.catalog.getSnapshot().find(row => row.id === id)?.aria
+    expect([ariaOf(b, 'session.archive'), ariaOf(b, 'session.toggleRead')]).toEqual(['Alt+Meta+A', 'Alt+Meta+U'])
+    expect(ariaOf(await bench('desktop', 'linux'), 'session.archive')).toBe('Control+Shift+A')
     await b.fiber.dispose()
     expect(b.registry.catalog.getSnapshot()).toEqual([])
   })
@@ -265,7 +270,7 @@ it.each([
   ['desktop', 'macos'], ['web', 'macos'], ['desktop', 'windows'], ['web', 'windows'],
 ] as const)('toggles the main Session reading state with the %s/%s binding', async (runtime, platform) => {
   const b = await bench(runtime, platform)
-  const gesture = key('KeyU', { shift: true, meta: platform === 'macos', control: platform === 'windows' })
+  const gesture = key('KeyU', { alt: true, meta: platform === 'macos', control: platform === 'windows' })
   expect(b.registry.dispatch(gesture, context, vi.fn()).status).toBe('handled')
   expect(b.markSession).toHaveBeenLastCalledWith(sid('a'), true)
   b.status.setUnread(sid('a'), true)
@@ -281,7 +286,7 @@ it.each([
 it.each(['desktop', 'web'] as const)('leaves Linux %s reading bindings available for customization without a default', async (runtime) => {
   const b = await bench(runtime, 'linux')
   expect(b.registry.catalog.getSnapshot().find(command => command.id === 'session.toggleRead')?.binding).toBeNull()
-  expect(b.registry.dispatch(key('KeyU', { shift: true, meta: false, control: true }), context, vi.fn())).toEqual({ status: 'pass' })
+  expect(b.registry.dispatch(key('KeyU', { alt: true, meta: false, control: true }), context, vi.fn())).toEqual({ status: 'pass' })
   expect(b.markSession).not.toHaveBeenCalled()
 })
 
