@@ -6831,6 +6831,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |
+| `@openatelier/notices` | — | [`packages/oa/notices/src/index.ts`](../packages/oa/notices/src/index.ts) |
 | `@openatelier/search` | — | [`packages/oa/search/src/index.ts`](../packages/oa/search/src/index.ts) |
 | `@openatelier/settings` | — | [`packages/oa/settings/src/index.ts`](../packages/oa/settings/src/index.ts) |
 | `@openatelier/shell` | — | [`packages/oa/shell/src/index.ts`](../packages/oa/shell/src/index.ts) |

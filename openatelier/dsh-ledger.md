@@ -1035,6 +1035,8 @@
 | 0313-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊前面的插槽 `oa.canvas.zoom.leading`，「叠着 N」放在那里（C6） |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 | 0313-D164 | `pnpm-lock.yaml` | 新包 @openatelier/notices（E6，D162）进锁文件 |
+| 0313-D168 | `docs/config-catalog.md` | 新包 @openatelier/notices 的源入口（E6） |
+| 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
 
 ## 迁走
 
