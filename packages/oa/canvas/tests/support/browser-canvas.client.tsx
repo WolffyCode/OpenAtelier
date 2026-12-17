@@ -77,15 +77,22 @@ async function start(): Promise<void> {
   const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
   // P's init never ends, so its card stays waiting with a placeholder tab; nothing awaits it.
   void model.createCard({ at: { x: 40, y: 400 }, first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => new Promise(() => {}) }, userInitiated: false })
-  const c = await model.createCard({ at: { x: 800, y: 40 }, first: note('c1 '.padEnd(400, 'long conversation title ')), userInitiated: false })
+  const c = await model.createCard({ at: { x: 900, y: 40 }, first: note('c1 '.padEnd(400, 'long conversation title ')), userInitiated: false })
   const a = await model.createCard({ at: { x: 40, y: 40 }, first: note('a'), userInitiated: false })
-  const b = await model.createCard({ at: { x: 420, y: 40 }, first: note('b'), userInitiated: true })
+  const b = await model.createCard({ at: { x: 480, y: 40 }, first: note('b'), userInitiated: true })
   const pending = model.drawn.getSnapshot().find(card => card.record.status === 'pending')
   if (pending === undefined || c.status !== 'opened' || a.status !== 'opened' || b.status !== 'opened') throw new Error('fixture: cards not opened')
   await model.addComponent(c.cardId, note('c2'), { userInitiated: false })
+  // C carries two tabs: wide enough for its strip beside the header's buttons, which a narrower card puts all into
+  // 「⌄ n」 (卡片实现规格 4.4). A and B are as wide as a card that keeps all its header buttons out (5.1).
+  await model.moveCard(c.cardId, { w: 440 })
+  await model.moveCard(a.cardId, { w: 360 })
+  await model.moveCard(b.cardId, { w: 360 })
   const menus: string[] = []
-  const stage = new StageController(model, registry, cameraControl, new ValueSource(true), (target: ContextMenuTarget) => {
-    menus.push(target.kind)
+  const stage = new StageController(model, registry, cameraControl, new ValueSource(true), {
+    open: (target: ContextMenuTarget) => { menus.push(target.kind) },
+    close: () => {},
+    opener: new ValueSource<string | null>(null),
   })
   window.oaCanvasFixture = {
     ids: { a: a.cardId, b: b.cardId, c: c.cardId, p: pending.record.id },
@@ -122,6 +129,8 @@ async function start(): Promise<void> {
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, (key: string) => key),
+    // No shortcut service here: the header tips show no keys.
+    headKeys: new ValueSource({ maximize: [], close: [] }),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')

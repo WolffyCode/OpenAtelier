@@ -19,7 +19,7 @@ function stageWith(maximized: string | undefined, focused: string | undefined) {
   return { stage: stage as unknown as StageController, toggled }
 }
 
-describe('⇧⌘↩ maximize command', () => {
+describe('⇧⌘Space maximize command', () => {
   it.each(['macos', 'windows', 'linux'] as const)('passes DSH registration checks on %s', (platform) => {
     for (const runtime of ['desktop', 'web'] as const) {
       const registry = new ShortcutRegistry(runtime, platform, initialShortcutConfig())

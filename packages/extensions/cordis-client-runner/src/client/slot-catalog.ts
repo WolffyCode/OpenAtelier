@@ -125,7 +125,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.body\', () => ctx.slots.register(\n      { name: \'canvas.component.body\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:433',
+    source: 'packages/oa/canvas/src/contract.ts:437',
   },
   {
     key: 'canvas.component.starting',
@@ -169,7 +169,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.starting\', () => ctx.slots.register(\n      { name: \'canvas.component.starting\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:443',
+    source: 'packages/oa/canvas/src/contract.ts:447',
   },
   {
     key: 'connectors.actions',
@@ -337,7 +337,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       },
     ],
     ownerProps: [
-      '/** Keyed icon renderer and optional image URL captured with the action. */\nexport interface ContextMenuIcon {\n  readonly key: string\n  readonly src?: string\n}',
+      '/** Keyed icon renderer, optional image URL and owner value captured with the action. */\nexport interface ContextMenuIcon {\n  readonly key: string\n  readonly src?: string\n  /** Owner-defined value for the keyed renderer, such as which of its glyphs to draw and in what color. */\n  readonly value?: string\n}',
     ],
     ownerPropsReferences: [],
     standardProps: [
@@ -368,6 +368,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-reference IconPlusOutlineRegular key \'reference.addToChat\'',
       'client-ui-sidebar-right IconCloseOutlineRegular key \'sidebar.close\'',
       'client-ui-workspace Icon',
+      '@openatelier/canvas KindMenuIcon',
       'session-log-export Icon',
     ],
     replaceRisk: 'shadows-shipped-ui',

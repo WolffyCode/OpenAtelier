@@ -359,6 +359,22 @@
 | 0313-D21 | `packages/client/ui-conversation/README.i18n.yaml` | 同步上面说明的翻译记录 |
 | 0313-D23 | `packages/typert/generator/src/analyzer.ts` | 包导出 `lib/types/x.d.ts` 找源码时，`src/x.ts` 不在而 `src/x.tsx` 在就用 `.tsx`（OA 品牌包的图标表是 JSX 写的，画布契约引它的 IconName 时 inspect 目录生成器崩） |
 | 0313-D23 | `packages/typert/generator/tests/type-model.spec.ts` | 加一条：同面包导出的源码是 `.tsx`（keyof typeof 一张表）时，引用连到它的声明 |
+| 0313-D26 | `packages/client/ui-context-menu/src/client/types.ts` | 菜单项多两样：headingBefore（一组上面的小标题）、checked（当前那项行尾打勾）；图标多一个 value 给登记的画法（画布「⌄ n」按种类画图形和颜色，K4 页签菜单两段小标题接着用） |
+| 0313-D26 | `packages/client/ui-context-menu/src/client/View.tsx` | headingBefore 画成菜单的小标题行（在分隔线后面），checked 的项交给菜单的 selectedIds 打勾 |
+| 0313-D26 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 加一条：小标题画在开启一组的那项上面、勾只打在 checked 那项 |
+| 0313-D26 | `packages/client/ui-context-menu/README.md` | 说明 headingBefore、checked 和图标的 value |
+| 0313-D26 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D26 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D29 | `packages/client/ui-primitives/src/client/Menu.tsx` | 菜单项多一个可选 checked：几个选项之一，交给行画成单选项、读屏读得出选没选；行的键盘、Tab、点完收回焦点都认单选项行（画布「⌄ n」当前页签打勾，K6 测试员要 aria-checked） |
+| 0313-D29 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 带 checked 的行用 role=menuitemradio + aria-checked，选中的画勾；导出菜单行的选择器和判断，菜单和子菜单共用一份 |
+| 0313-D29 | `packages/client/ui-primitives/src/client/useMenuSubmenu.ts` | 子菜单第一项、点完收起都认单选项行 |
+| 0313-D29 | `packages/client/ui-primitives/src/client/Menu.module.css` | 空右键菜单不占位、分组分隔线这两条规则把单选项行也算成行 |
+| 0313-D29 | `packages/client/ui-context-menu/src/client/View.tsx` | checked 改成逐项交给菜单行（原来经 selectedIds 只画勾、读屏读不出） |
+| 0313-D29 | `packages/client/ui-context-menu/src/client/types.ts` | checked 的说明：几个选项之一，读得出选没选 |
+| 0313-D29 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | checked 的项是单选项、aria-checked 对，不带 checked 的项还是普通项 |
+| 0313-D29 | `packages/client/ui-context-menu/README.md` | checked 说明读屏读得出 |
+| 0313-D29 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D29 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 
@@ -802,6 +818,8 @@
 | 0313-D24 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约的 glyph 回到 IconName、新卡加了 pointer 落点，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了页签菜单目标 canvas-tab，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 CanvasChange 加了 component-alias（页签名），说明跟着改 |
+| 0313-D27 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：菜单图标多了 value、画布登记了按种类画的菜单图标，画布契约加了「⌄ n」菜单目标 canvas-card-tabs，画布插槽的出处行号跟着移 |
+| 0313-D28 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「⋯」菜单目标 canvas-card-more，画布插槽的出处行号跟着移 |
 | 0313-D58 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 inNewCard 的说明多了一行，画布插槽的出处行号跟着下移 |
 | 0313-D56 | `pnpm-lock.yaml` | 外壳、画布插件加 dsh-client-ui-primitives 开发依赖（撤销按钮、缩放胶囊的提示换成 DSH Tooltip） |
 | 0313-D61 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动场景、opens 的形状，插槽的出处行号跟着移（L1） |

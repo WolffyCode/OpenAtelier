@@ -48,6 +48,27 @@ it('renders legacy Session actions before data contributions and restores More f
   expect(view.queryByRole('menu')).toBeNull()
 })
 
+it('draws a heading above the action that starts a group and a check on the checked one', () => {
+  const store = createMenuStore().create()
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 })
+  store.actions.items([
+    { id: 'first', label: 'First', headingBefore: 'Three tabs', checked: true },
+    { id: 'second', label: 'Second', checked: false },
+    { id: 'third', label: 'Third', separatorBefore: true, headingBefore: 'More' },
+  ])
+  const view = render(<MenuOverlay t={key => key} useCatalog={select => select([])} useStore={bindSnapshotSelector(store)}
+    actions={store.actions} close={() => { store.actions.close() }} select={vi.fn()} renderSlot={() => null} />)
+  const menu = view.getByRole('menu')
+  expect(menu.textContent).toMatch(/^Three tabsFirst.*SecondMoreThird$/u)
+  expect(view.getAllByRole('separator')).toHaveLength(1)
+  expect(view.getByRole('menuitemradio', { name: 'First' }).getAttribute('aria-checked')).toBe('true')
+  expect(view.getByRole('menuitemradio', { name: 'First' }).querySelector('svg')).not.toBeNull()
+  expect(view.getByRole('menuitemradio', { name: 'Second' }).getAttribute('aria-checked')).toBe('false')
+  expect(view.getByRole('menuitemradio', { name: 'Second' }).querySelector('svg')).toBeNull()
+  // An action that is no choice stays a plain item.
+  expect(view.getByRole('menuitem', { name: 'Third' }).hasAttribute('aria-checked')).toBe(false)
+})
+
 it('renders disabled, grouped and nested data actions and keeps feedback after menu dismissal', () => {
   vi.useFakeTimers()
   const store = createMenuStore().create(), select = vi.fn()

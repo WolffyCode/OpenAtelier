@@ -8,6 +8,17 @@ import { ShortcutKeys } from './ShortcutKeys.tsx'
 import { Tooltip } from './Tooltip.tsx'
 import css from './Menu.module.css'
 
+/** Every row a menu walks and selects: a plain item, or one choice among its neighbours. */
+export const MENU_ROW_SELECTOR = 'button[role="menuitem"], button[role="menuitemradio"]'
+
+/**
+ * @param element - an element in a menu.
+ * @returns whether it is one of the menu's rows.
+ */
+export function isMenuRow(element: Element): boolean {
+  return element.matches(MENU_ROW_SELECTOR)
+}
+
 /** Optional props that also accept `undefined`, so data rows can forward absent `MenuItem` fields. */
 type OptionalProps<T, K extends keyof T> = { [P in K]?: T[P] | undefined }
 
@@ -18,6 +29,8 @@ type MenuRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
   & {
     /** Whether this data row is the menu's current selection. */
     selected?: boolean
+    /** One choice among the rows around it: a radio item, checked or not; checked draws the trailing check. */
+    checked?: boolean | undefined
     /** Selection marker: a trailing check, or the row fill. */
     selection?: 'check' | 'fill'
     /** Keep an empty icon column so grouped rows stay aligned. */
@@ -33,22 +46,23 @@ type MenuRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
  * @returns one menu item; explained disabled rows remain focusable but never activate.
  */
 export function MenuRow({ children, icon, shortcut, current, disabled = false, disabledReason, danger,
-  separatorBefore, selected, selection = 'check', reserveIcon, decorativeIcon = true, wrapperProps, ...button }: MenuRowProps) {
+  separatorBefore, selected = false, checked, selection = 'check', reserveIcon, decorativeIcon = true, wrapperProps, ...button }: MenuRowProps) {
   const reasonId = useId()
   const explained = disabled && disabledReason !== undefined
+  const isMarked = selected || checked === true
   // Tooltip remains mounted when the explanation changes, preserving button focus.
   return <div {...wrapperProps} className={css.itemWrap}>
     {separatorBefore && <div className={css.separator} role="separator" />}
     <Tooltip label={disabledReason ?? ''} disabled={!explained} side="bottom" maxWidth={300} portal>
-      <button {...button} type="button" role="menuitem"
-        className={clsx(css.item, selected && (selection === 'fill' ? css.selectedFill : css.selected), danger && css.danger)}
+      <button {...button} type="button" role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked}
+        className={clsx(css.item, isMarked && (selection === 'fill' ? css.selectedFill : css.selected), danger && css.danger)}
         disabled={disabled && !explained} aria-disabled={explained || undefined}
         aria-describedby={explained ? reasonId : undefined} aria-keyshortcuts={shortcut?.aria}
         aria-current={current === true ? 'page' : undefined} onClick={explained ? undefined : button.onClick}>
         {(icon !== undefined || reserveIcon) && <span aria-hidden={decorativeIcon || undefined} className={css.itemIcon}>{icon}</span>}
         <span className={css.itemLabel}>{children}</span>
         {shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={shortcut.keys} className={css.shortcutKeys} /></span>}
-        {selected && selection === 'check' && <IconCheckOutlineRegular className={css.check} />}
+        {isMarked && selection === 'check' && <IconCheckOutlineRegular className={css.check} />}
         {button['aria-haspopup'] === 'menu' && <IconChevronRightOutlineRegular aria-hidden="true" className={css.check} />}
       </button>
     </Tooltip>

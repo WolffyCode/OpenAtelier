@@ -80,8 +80,10 @@ function manualFrames() {
 
 function stageOf(harness: ReturnType<typeof canvasHarness>) {
   const opened: unknown[] = []
-  const stage = new StageController(harness.model, harness.registry, harness.cameraControl, new ValueSource(true), (target) => {
-    opened.push(target)
+  const stage = new StageController(harness.model, harness.registry, harness.cameraControl, new ValueSource(true), {
+    open: (target) => { opened.push(target) },
+    close: () => {},
+    opener: new ValueSource<string | null>(null),
   })
   return { stage, area: harness.area, opened }
 }

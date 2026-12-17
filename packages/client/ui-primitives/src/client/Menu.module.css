@@ -36,7 +36,7 @@
 }
 
 /* Legacy slots can render no rows; keep empty context popups out of layout. */
-.list[data-context-menu]:not([data-menu-popup]):not(:has([role='menuitem'])) {
+.list[data-context-menu]:not([data-menu-popup]):not(:has([role='menuitem'], [role='menuitemradio'])) {
   display: none;
 }
 
@@ -399,8 +399,8 @@
 }
 
 .viewport [data-slot-item]:nth-child(n + 2 of [data-slot-item]:has(
-  > :is(.itemWrap, [role='menuitem']):not([hidden]),
-  > :not([hidden], [role='menu']) > :is(.itemWrap, [role='menuitem']):not([hidden])
+  > :is(.itemWrap, [role='menuitem'], [role='menuitemradio']):not([hidden]),
+  > :not([hidden], [role='menu']) > :is(.itemWrap, [role='menuitem'], [role='menuitemradio']):not([hidden])
 )) {
   --menu-item-leading-separator: block;
 }
