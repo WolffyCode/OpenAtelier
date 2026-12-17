@@ -893,6 +893,7 @@
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
 | 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
+| 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 
 ## 删除
 

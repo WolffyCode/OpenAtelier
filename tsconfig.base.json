@@ -58,6 +58,7 @@
       "@openatelier/shell/client": ["./packages/oa/shell/src/client/index.ts"],
       "@openatelier/shell/client/contract": ["./packages/oa/shell/src/contract.ts"],
       "@openatelier/shell/client/command-keys": ["./packages/oa/shell/src/command-keys.ts"],
+      "@openatelier/shell/client/relative-time": ["./packages/oa/shell/src/relative-time.ts"],
       "@openatelier/settings": ["./packages/oa/settings/src/index.ts"],
       "@openatelier/settings/client": ["./packages/oa/settings/src/client/index.ts"],
       "@openatelier/component-chat": ["./packages/oa/component-chat/src/index.ts"],
