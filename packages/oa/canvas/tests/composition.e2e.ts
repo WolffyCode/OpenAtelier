@@ -924,7 +924,8 @@ it('folds a card\'s strip and names the card from the header\'s blank, opens it 
   const field = head.locator('[data-oa-card-name-field] input')
   await field.waitFor()
   await expect.poll(() => field.evaluate(element => element === document.activeElement)).toBe(true)
-  expect(await head.locator('[data-oa-card-name-default]').innerText()).toContain('and 3 tabs')
+  // The two tabs added are grids, which the name does not count (卡片实现规格 8.1).
+  expect(await head.locator('[data-oa-card-name-default]').innerText()).toBe('New session')
   await page.keyboard.type('Plan')
   await page.keyboard.press('Enter')
   await expect.poll(() => head.getByRole('tab').count()).toBe(3)
