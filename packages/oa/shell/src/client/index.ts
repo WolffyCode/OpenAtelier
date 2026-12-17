@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { CONFIRM_SERVICE, TOASTS_SERVICE, type ConfirmService, type ToastService } from '../contract.ts'
+import { registeredBarButtons } from './bar-layout.ts'
 import { ShellLayout } from './layout.ts'
 import { dictionaries, type ShellLocaleKey } from './locales.ts'
 import { ConfirmModel, ToastModel } from './overlay-models.ts'
@@ -41,6 +42,7 @@ export function apply(ctx: Context): void {
     const releaseToasts = ctx.reflect.provide(TOASTS_SERVICE, toastService)
     const releaseConfirm = ctx.reflect.provide(CONFIRM_SERVICE, confirmService)
     const layout = new ShellLayout()
+    const barButtons = registeredBarButtons(ctx)
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const releaseLayout = ctx.reflect.provide('layout', layout)
     const releaseRoot = ctx.slots.register({
@@ -48,12 +50,15 @@ export function apply(ctx: Context): void {
       locale: 'common',
       children: {
         'oa.shell.stage': { kind: 'single', scope: 'root' },
-        'oa.shell.island.canvas': { kind: 'single', scope: 'root' },
-        'oa.shell.island.item': { kind: 'list', scope: 'root' },
+        'oa.shell.bar.canvas': { kind: 'single', scope: 'root' },
+        'oa.shell.bar.button': { kind: 'list', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
       },
-      inject: () => ({ hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget }, overlays: { toasts, confirm, t } }),
+      inject: () => ({
+        hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons },
+        overlays: { toasts, confirm, t },
+      }),
     }, ShellFrame)
     return async () => {
       releaseRoot()

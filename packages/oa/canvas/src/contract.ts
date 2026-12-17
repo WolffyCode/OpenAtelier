@@ -374,7 +374,7 @@ export type UseCanvasComponentInfo = <K extends string = string>() => CanvasComp
 
 /**
  * What a starting view gets while its kind's `init` runs: the tab's create context (its `signal` is the one `init`
- * receives, so the two can find each other) and the tab's keyboard requests (K12: ⌥⌘N shows the new Session's input
+ * receives, so the two can find each other) and the tab's keyboard requests (K12: ⇧⌘N shows the new Session's input
  * at once, before the Host has made it).
  */
 export interface ComponentStartingInfo {

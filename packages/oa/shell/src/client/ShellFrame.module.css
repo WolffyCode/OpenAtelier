@@ -26,8 +26,6 @@
 }
 
 .frame {
-  /* How far the bar at the bottom centre sits from the window's bottom (S11 1.8); a bottom bar will raise it. */
-  --toast-bottom: 18px;
   --dsh-frame-top-clearance: 0px;
   --dsh-frame-chrome-top: 0px;
   --dsh-frame-leading-clearance: 0px;
@@ -49,41 +47,75 @@
   overflow: hidden;
 }
 
-.island {
-  font-size: var(--oa-shell-font-size);
+/*
+ * The four bars (S11 1.2, 1.3): no fill and no line, the buttons sit on the canvas, which fades cards under the bars.
+ * The top row is always 40 high; the canvas button starts at 84, after the window buttons.
+ */
+.topRow,
+.bar {
   position: absolute;
-  top: 8px;
-  left: 76px;
-  display: flex;
-  height: 36px;
-  gap: 2px;
-  align-items: center;
-  padding: 0 4px 0 2px;
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
   z-index: 1;
+  display: flex;
+  font-size: var(--oa-shell-font-size);
 }
 
-/* 2 × 3 dots in a 12 × 28 handle (演示页 .grip); the padding is the future drag target (3-02). */
-.grip {
-  box-sizing: content-box;
-  width: 6px;
-  height: 10px;
-  flex: none;
-  padding: 9px 3px;
-  background-image: radial-gradient(circle, var(--dsw-alias-label-caption) 0.9px, transparent 1.2px);
-  background-size: 3px 3.34px;
-  background-origin: content-box;
-  background-clip: content-box;
+.topRow {
+  top: 0;
+  left: 84px;
+  right: 8px;
+  height: 40px;
+  align-items: center;
 }
 
+.bar[data-oa-bar='bottom'] {
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 36px;
+  align-items: center;
+}
+
+.bar[data-oa-bar='left'],
+.bar[data-oa-bar='right'] {
+  top: 40px;
+  bottom: var(--oa-bar-bottom);
+  width: 44px;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 8px;
+}
+
+.bar[data-oa-bar='left'] { left: 0; }
+.bar[data-oa-bar='right'] { right: 0; }
+
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.end { margin-left: auto; }
+
+.bar[data-oa-bar='left'] .segment,
+.bar[data-oa-bar='right'] .segment {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar[data-oa-bar='left'] .end,
+.bar[data-oa-bar='right'] .end {
+  margin-left: 0;
+  margin-top: auto;
+}
+
+/* After the canvas button, before the buttons of the top row's start. */
 .divider {
   width: 1px;
   height: 16px;
   flex: none;
-  margin: 0 4px;
-  background: var(--oa-border);
+  margin: 0 6px;
+  background: var(--oa-separator);
 }
 
 .bottom {

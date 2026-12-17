@@ -368,9 +368,9 @@ describe('recent conversations', () => {
       }))
       draft.archivedSessionIds = [sid('child')]
     })
-    // The recent Sessions are listed in the Sessions panel the island opens (a card no longer lists them, K2).
+    // The recent Sessions are listed in the Sessions panel the Sessions button opens (a card no longer lists them, K2).
     const choose = () => {
-      runtime.renderSlot('oa.shell.island.item', {})
+      runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
       runtime.renderSlot('shell.overlay', {})
       fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
     }
@@ -512,9 +512,9 @@ describe('recent conversations', () => {
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('open')
   })
 
-  it('restores an archived session from the island and keeps the list usable after a refusal', async () => {
+  it('restores an archived session from the Sessions panel and keeps the list usable after a refusal', async () => {
     const { runtime, unarchive, canvas } = await recentBench()
-    runtime.renderSlot('oa.shell.island.item', {})
+    runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
     runtime.renderSlot('shell.overlay', {})
     fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
     expect(document.activeElement).toBe(screen.getByRole('searchbox'))

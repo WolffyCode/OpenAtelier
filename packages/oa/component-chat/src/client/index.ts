@@ -8,11 +8,11 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Availability, CanvasComponentType, UnfinishedWork } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
+import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, contentHook } from './content.tsx'
-import { IslandSearch, IslandSessions, NewSession, type IslandKeys } from './island.tsx'
+import { NewSessionButton, SearchButton, SessionsButton, type CommandKeys } from './bar-buttons.tsx'
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
@@ -34,7 +34,7 @@ const en = {
   'time.weekday.5': 'Fri', 'time.weekday.6': 'Sat',
   pin: 'Pin to canvas', later: 'Later',
   back: 'Back', close: 'Close',
-  sessionsUnread: 'Sessions · {count} unread', search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
+  search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
   chat: 'Chat', newSession: 'New session',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
@@ -56,7 +56,7 @@ const zh = {
   'time.weekday.5': '周五', 'time.weekday.6': '周六',
   pin: '钉到画布', later: '以后',
   back: '返回', close: '关闭',
-  sessionsUnread: '会话 · {count} 个未读', search: '搜索', searchHint: '找会话、卡片、画布和命令',
+  search: '搜索', searchHint: '找会话、卡片、画布和命令',
   chat: '对话', newSession: '新会话',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
@@ -75,16 +75,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
-// Commands registered by ui-workspace (packages/client/ui-workspace/src/client/shortcuts.ts); the island shows their keys.
+// Commands registered by ui-workspace (packages/client/ui-workspace/src/client/shortcuts.ts); the bar buttons show their keys.
 const NEW_SESSION_COMMAND = 'session.new'
 
 /**
- * Follow a command's effective keycaps in the shortcut catalog, so a user rebinding shows on the island.
+ * Follow a command's effective keycaps in the shortcut catalog, so a user rebinding shows on the bar buttons.
  * @param ctx - plugin scope with the shortcuts service.
  * @param id - the command.
  * @returns the keycaps, empty while the command is absent or unbound.
  */
-function commandKeys(ctx: Context, id: string): IslandKeys {
+function commandKeys(ctx: Context, id: string): CommandKeys {
   const catalog = ctx.shortcuts.catalog
   return observe([catalog], () => catalog.getSnapshot().find(entry => entry.id === id)?.keys ?? [])
 }
@@ -186,10 +186,10 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     inject: () => ({ drafts: starting }),
   }, StartingChat)), 'component-chat: starting')
   const panel = sessionsPanelStore()
-  ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
-    name: ISLAND_ITEM_SLOT, id: 'component-chat.sessions', order: ISLAND_ORDER.sessions, locale,
-    inject: () => ({ togglePanel: panel.toggle, hooks: { unreadCount: recent.unreadCount, sessionsPanel: panel.store } }),
-  }, IslandSessions)), 'component-chat: island sessions')
+  ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
+    name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.sessions, locale,
+    inject: () => ({ togglePanel: panel.toggle, hooks: { anyRunning: recent.anyRunning, sessionsPanel: panel.store } }),
+  }, SessionsButton)), 'component-chat: sessions button')
   ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'component-chat.sessions-panel', locale,
     inject: () => ({
@@ -197,17 +197,17 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       hooks: { sessionsPanel: panel.store },
     }),
   }, SessionsPanel)), 'component-chat: sessions panel')
-  ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
-    name: ISLAND_ITEM_SLOT, id: 'component-chat.new', order: ISLAND_ORDER.newSession, locale,
+  ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
+    name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.newSession, locale,
     inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),
-  }, NewSession)), 'component-chat: new session')
-  ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
-    name: ISLAND_ITEM_SLOT, id: 'component-chat.search', order: ISLAND_ORDER.search, locale,
+  }, NewSessionButton)), 'component-chat: new session')
+  ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
+    name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search, locale,
     inject: () => ({
       toggle: () => { ctx.search.toggle() },
       hooks: { searchKeys: commandKeys(ctx, SEARCH_TOGGLE_COMMAND), searchOpen: ctx.search.isOpen },
     }),
-  }, IslandSearch)), 'component-chat: search')
+  }, SearchButton)), 'component-chat: search')
   ctx.effect(() => registerCardMenu(ctx, targets, t), 'component-chat: card menu')
   ctx.effect(() => ctx.uiWorkspace.registerNavigationOwner(sessions), 'component-chat: navigation')
 }

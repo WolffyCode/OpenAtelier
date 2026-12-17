@@ -296,6 +296,7 @@ export function CanvasStage({
     <div ref={world} className={css.world} data-oa-world=''>
       <CardLayer {...layer} />
     </div>
+    <div className={css.barFade} aria-hidden='true' />
     <CardOverlays {...layer} />
     <div className={css.zoomChip} data-oa-canvas-control=''>
       <Tooltip label={t('zoom.label', { percent })}>

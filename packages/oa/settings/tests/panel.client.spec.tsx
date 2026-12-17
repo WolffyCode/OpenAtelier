@@ -23,7 +23,7 @@ async function mountPanel(allowed = true) {
   const grant = vi.spyOn(ctx.remoteAccess, 'whenAccess')
   if (!allowed) grant.mockImplementation(() => () => {})
   await runtime.declare({
-    'oa.shell.island.item': { kind: 'list', scope: 'root' },
+    'oa.shell.bar.button': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   })
   slots.registerFactory({
@@ -35,7 +35,7 @@ async function mountPanel(allowed = true) {
   slots.register({ name: 'settings.section', id: 'general', label: 'General', order: 0 },
     () => <p>Preferences</p>)
   const plugin = await runtime.mount({ apply, inject })
-  runtime.renderSlot('oa.shell.island.item', {})
+  runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
   runtime.renderSlot('shell.overlay', {})
   return { ctx, runtime, plugin, register, unregister, grant, catalog }
 }

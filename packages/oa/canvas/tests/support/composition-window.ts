@@ -204,7 +204,7 @@ export async function addSecondCard(page: Page) {
   if (!id) throw new Error('No source card')
   const first = page.locator('[data-oa-card="' + id + '"]')
   const second = page.locator('[data-oa-card]:not([data-oa-card="' + id + '"])')
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await second.locator(focus).waitFor()
   await settledInput(page)
   return { first, second }

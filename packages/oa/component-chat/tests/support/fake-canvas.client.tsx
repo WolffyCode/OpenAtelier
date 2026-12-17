@@ -99,7 +99,7 @@ export class FakeCanvas implements CanvasService {
           return useSyncExternalStore(source.subscribe, source.getSnapshot)
         } as UseCanvasComponentInfo,
       } } },
-      'oa.shell.island.item': { kind: 'list', scope: 'root' },
+      'oa.shell.bar.button': { kind: 'list', scope: 'root' },
       'shell.overlay': { kind: 'list', scope: 'root' },
     })
   }

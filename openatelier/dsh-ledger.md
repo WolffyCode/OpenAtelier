@@ -779,6 +779,8 @@
 | 0313-D56 | `pnpm-lock.yaml` | 外壳、画布插件加 dsh-client-ui-primitives 开发依赖（撤销按钮、缩放胶囊的提示换成 DSH Tooltip） |
 | 0313-D61 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动场景、opens 的形状，插槽的出处行号跟着移（L1） |
 | 0313-D61 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储删了卡级 links、加了页签的 linkRules、去处卡的 linkGroups 和 component-links 改动（L1） |
+| 0313-D80 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳的浮岛插槽换成四边栏的 `oa.shell.bar.canvas`、`oa.shell.bar.button`（E1），插槽出处行号跟着移 |
+| 0313-D80 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布页签记录加了可选的 `projectDir`（E5） |
 
 ## 迁走
 

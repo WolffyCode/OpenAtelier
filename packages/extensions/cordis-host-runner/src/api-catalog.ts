@@ -8269,7 +8269,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComponentRecord',
-    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n    readonly openedFrom?: ComponentId;\n    readonly linkRules?: LinkRules;\n}',
+    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly projectDir?: string;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n    readonly openedFrom?: ComponentId;\n    readonly linkRules?: LinkRules;\n}',
   },
   {
     name: 'CompositionRowEnablement',

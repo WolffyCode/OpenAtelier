@@ -25,7 +25,7 @@ This package owns the browser service `ctx.chatComponent` for conversation targe
 
 A package that adds a conversation target kind merges it into `ConversationTargetMap` and registers it through `ctx.chatComponent.registerTargetType`. A content provider registers through `registerContentProvider` and renders `oa.chat.content` under its id.
 
-Open Recent sessions from the island. The list matches Session titles and Workspace names locally. Message search adds other matches after the local results when enabled. Turn on Show archived to see archived Sessions and restore them with Unarchive. Choosing a Session already on the canvas reveals its original card, including a closed card. The plugin also gives the search panel its conversations tab: the Sessions open in cards on the canvas shown, running and replied ones first, each with how many cards show it there; ↩ asks「Which card?」among the cards it is open in, or opens it in a new card beside the focused one.
+Open Recent sessions from the Sessions button on the bars; the panel hangs off the button's bar, against the window edge on its side, and the button turns an arc while a Session runs. The list matches Session titles and Workspace names locally. Message search adds other matches after the local results when enabled. Turn on Show archived to see archived Sessions and restore them with Unarchive. Choosing a Session already on the canvas reveals its original card, including a closed card. The plugin also gives the search panel its conversations tab: the Sessions open in cards on the canvas shown, running and replied ones first, each with how many cards show it there; ↩ asks「Which card?」among the cards it is open in, or opens it in a new card beside the focused one.
 
 ## Understand the implementation
 
