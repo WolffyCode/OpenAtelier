@@ -886,8 +886,7 @@ it('opens a session from the Sessions panel beside the focused card, or brings i
   // The stage orders cards by UUID, so the first card is held by its id.
   const homeId = await page.locator(cards).getAttribute('data-oa-card') ?? ''
   const home = page.locator('[data-oa-card="' + homeId + '"]')
-  await home.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await home.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
   await page.getByText('Chat', { exact: true }).click()
   await say(page, 'leaves the canvas')
   await home.locator('p').filter({ hasText: reply }).filter({ visible: true }).waitFor()
@@ -939,8 +938,7 @@ it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×,
   const { page } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
-  await second.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await second.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
   await page.getByText('Chat', { exact: true }).click()
   await second.locator(focus).waitFor()
   await expect.poll(() => second.getByRole('tab').count()).toBe(2)
@@ -969,7 +967,7 @@ it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×,
     ['tab', second.getByRole('tab').first()],
     ['tab ×', second.getByRole('button', { name: 'Close tab' }).first()],
     ['pin', second.getByRole('button', { name: 'Pin to screen' })],
-    ['close', second.getByRole('button', { name: 'Close this card' })],
+    ['close', second.getByRole('button', { name: 'Close card' })],
     ['body', second.locator('[data-composer-input]')],
     ['edge', second.locator('[data-edge="e"]')],
     ['empty canvas', page.locator('[data-oa-canvas]')],

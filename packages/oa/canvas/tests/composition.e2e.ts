@@ -27,6 +27,20 @@ async function worldView(page: Page) {
   return page.locator('[data-oa-world]').evaluate((element: HTMLElement) => getComputedStyle(element).transform)
 }
 
+/** Drag a card's right edge until the card is this wide, with ⌘ held so it does not snap. */
+async function resizeCardTo(page: Page, card: Locator, width: number) {
+  const box = await card.boundingBox()
+  const edge = await card.locator('[data-edge="e"]').boundingBox()
+  if (!box || !edge) throw new Error('No card edge')
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+  await page.mouse.down()
+  await page.keyboard.down('Meta')
+  await page.mouse.move(edge.x + edge.width / 2 + width - box.width, edge.y + edge.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  await expect.poll(async () => Math.round((await card.boundingBox())?.width ?? 0)).toBe(width)
+}
+
 /** Press one card's header, rest the pointer at a point until the merge chip shows, and release. */
 async function mergeAt(page: Page, card: Locator, onto: { x: number; y: number }) {
   const from = await headerPoint(card)
@@ -74,30 +88,34 @@ it('fades only the scrollable edges of a long chat and hides its idle thumb', as
   await expect.poll(edges).toEqual(['18px', '0px'])
 })
 
-it('keeps header actions aligned and moves tab creation to the strip after the first tab', async () => {
+it('keeps the header buttons in one fixed order, 24 square and 2 apart, with one tab or several (K3)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const head = page.locator('[data-oa-card-head]')
-  const more = head.getByRole('button', { name: 'More', exact: true })
-  const add = head.getByRole('button', { name: 'Add another tab' })
-  expect(await add.count()).toBe(0)
-  await more.click()
-  const action = page.getByRole('menuitem', { name: 'Add another tab' })
-  await action.waitFor()
-  await page.keyboard.press('Escape')
-  await action.waitFor({ state: 'hidden' })
-  await head.click({ button: 'right' })
-  await action.click()
-  await add.waitFor()
-  const [strip, plus, menu] = await Promise.all([head.getByRole('tablist').boundingBox(), add.boundingBox(), more.boundingBox()])
-  if (!strip || !plus || !menu) throw new Error('Missing header actions')
-  expect(strip.x + strip.width).toBeLessThanOrEqual(plus.x)
-  expect(plus.x + plus.width).toBeLessThanOrEqual(menu.x)
-  expect(plus.y + plus.height / 2).toBe(strip.y + strip.height / 2)
-  expect(menu).toMatchObject({ width: 24, height: 24 })
+  const names = ['Pin to screen', 'Add another tab', 'Maximize', 'Close card']
+  const buttonsInOrder = async () => {
+    const boxes = await Promise.all(names.map(name => head.getByRole('button', { name, exact: true }).boundingBox()))
+    for (const box of boxes) expect(box).toMatchObject({ width: 24, height: 24 })
+    for (let index = 1; index < boxes.length; index += 1) {
+      const left = boxes[index - 1]
+      const right = boxes[index]
+      expect((right?.x ?? 0) - ((left?.x ?? 0) + (left?.width ?? 0))).toBe(2)
+    }
+    return boxes
+  }
+  // A title line has the same buttons; 「⋯」 is only for a narrow card, and the old ⋮ is gone.
+  await buttonsInOrder()
+  expect(await head.getByRole('button', { name: 'More', exact: true }).count()).toBe(0)
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await head.getByRole('tablist').waitFor()
+  const [pin] = await buttonsInOrder()
+  const strip = await head.getByRole('tablist').boundingBox()
+  if (!strip || !pin) throw new Error('Missing header parts')
+  expect(strip.x + strip.width + 40).toBeLessThanOrEqual(pin.x)
+  expect(pin.y + pin.height / 2).toBe(strip.y + strip.height / 2)
   await head.getByRole('tab').last().getByRole('button', { name: 'Close tab' }).click()
   await head.getByRole('tablist').waitFor({ state: 'hidden' })
-  expect(await add.count()).toBe(0)
+  await buttonsInOrder()
 })
 
 it('creates a tab from the real menu and switches back to its draft', async () => {
@@ -107,8 +125,7 @@ it('creates a tab from the real menu and switches back to its draft', async () =
   await page.getByText('Chat', { exact: true }).click()
   await page.locator(focus).waitFor()
   await page.keyboard.insertText('第一段草稿')
-  await page.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await page.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
   await page.getByText('Chat', { exact: true }).click()
   await page.locator(focus).waitFor()
   await page.keyboard.insertText('第二段草稿')
@@ -233,8 +250,7 @@ it('turns a grid tab into a chat where it is: the card keeps its place and size 
   await say(page, 'already here')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   expect(await card.boundingBox()).toEqual(grid)
-  await page.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await page.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
   await expect.poll(() => page.getByRole('tab').count()).toBe(2)
   expect(await page.getByRole('tab').last().getAttribute('aria-selected')).toBe('true')
   await chat.click()
@@ -280,8 +296,7 @@ it('renames, copies, splits a tab and closes the others from its own menu (K11)'
   await field.waitFor({ state: 'detached' })
   await expect.poll(() => head.innerText()).toContain('Planning')
   // A grid tab beside it; a grid tab has nothing to copy.
-  await head.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
   await expect.poll(() => head.getByRole('tab').count()).toBe(2)
   await head.getByRole('tab').last().click({ button: 'right' })
   expect(await page.getByRole('menuitem', { name: 'Duplicate tab' }).isDisabled()).toBe(true)
@@ -342,8 +357,7 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
       return parts.some(part => part.left < from || part.right > to)
     }).length
   })
-  await head.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
   for (let added = 0; added < 4; added += 1) await head.locator('[data-oa-add-tab]').click()
   await expect.poll(() => head.getByRole('tab').count()).toBe(6)
   // A 480 card: the other tabs narrow to 112, the strip scrolls, the last tab added shows, the blank keeps 40.
@@ -366,39 +380,167 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   // 「⌄ n」 lists all six under its title, the shown one checked; picking the last shows it and scrolls it into sight.
   await more.click()
   await page.getByText('This card’s 6 tabs', { exact: true }).waitFor()
+  const [moreBox, listBox] = await Promise.all([more.boundingBox(), page.getByRole('menu').boundingBox()])
+  expect(Math.round((listBox?.y ?? 0) - ((moreBox?.y ?? 0) + (moreBox?.height ?? 0)))).toBe(6)
   expect(await page.getByRole('menuitem').count()).toBe(6)
   await page.getByRole('menuitem').last().click()
   await expect.poll(() => head.getByRole('tab').last().getAttribute('aria-selected')).toBe('true')
   const [stripBox, lastBox] = await Promise.all([strip.boundingBox(), head.getByRole('tab').last().boundingBox()])
   expect((lastBox?.x ?? 0) + (lastBox?.width ?? 0)).toBeLessThanOrEqual((stripBox?.x ?? 0) + (stripBox?.width ?? 0))
   // Wide enough for all: no 「⌄ n」, no fade.
-  const widenTo = async (width: number) => {
-    const box = await card.boundingBox()
-    const edge = await card.locator('[data-edge="e"]').boundingBox()
-    if (!box || !edge) throw new Error('No card edge')
-    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
-    await page.mouse.down()
-    await page.keyboard.down('Meta')
-    await page.mouse.move(edge.x + edge.width / 2 + width - box.width, edge.y + edge.height / 2, { steps: 8 })
-    await page.mouse.up()
-    await page.keyboard.up('Meta')
-    await expect.poll(async () => Math.round((await card.boundingBox())?.width ?? 0)).toBe(width)
-  }
-  await widenTo(1000)
+  await resizeCardTo(page, card, 1000)
   await expect.poll(() => more.count()).toBe(0)
   expect(await strip.getAttribute('data-fade')).toBeNull()
   // A narrow card: the other tabs show their icons alone, the selected one stays in sight with nothing faded over it.
-  await widenTo(340)
+  await resizeCardTo(page, card, 340)
   const narrow = await head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
   expect(narrow.slice(0, 5)).toEqual([30, 30, 30, 30, 30])
   const [narrowStrip, selectedBox] = await Promise.all([strip.boundingBox(), head.getByRole('tab').last().boundingBox()])
   expect(selectedBox?.x).toBeGreaterThanOrEqual(narrowStrip?.x ?? 0)
   expect((selectedBox?.x ?? 0) + (selectedBox?.width ?? 0)).toBeLessThanOrEqual((narrowStrip?.x ?? 0) + (narrowStrip?.width ?? 0) + 0.5)
   // The narrowest: every tab in 「⌄ n」, the selected tab's icon before its count.
-  await widenTo(260)
+  await resizeCardTo(page, card, 260)
   await expect.poll(() => strip.isVisible()).toBe(false)
   expect(await more.getAttribute('data-oa-tabs-more')).toBe('6')
   expect(await more.locator('svg').count()).toBe(2)
+})
+
+it('measures the header as the spec says: its box, buttons, icons, tip, tabs and the title line (K3)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  const styleOf = (locator: Locator, ...properties: string[]) => locator.evaluate((element, names) => {
+    const style = getComputedStyle(element)
+    return names.map(name => style.getPropertyValue(name))
+  }, properties)
+  // The header: 36 high, 6 on each side, 4 between its parts; no line under a title line until the content scrolls.
+  expect(await styleOf(head, 'height', 'padding-left', 'padding-right', 'column-gap', 'border-bottom-color'))
+    .toEqual(['36px', '6px', '6px', '4px', 'rgba(0, 0, 0, 0)'])
+  expect((await head.locator('[data-oa-head-blank]').boundingBox())?.width).toBeGreaterThanOrEqual(40)
+  // The title line: its name bold, no ×.
+  const title = head.locator('[data-oa-title-tab]')
+  expect(await styleOf(title.locator('span').last(), 'font-weight')).toEqual(['600'])
+  expect(await title.getByRole('button', { name: 'Close tab' }).count()).toBe(0)
+  // The buttons: 24 square, rounded 6, their icons 16 in the icon color, the right drawings.
+  const buttons = head.locator('button[data-control]:visible')
+  expect(await buttons.evaluateAll(all => all.map(button => button.querySelector('svg')?.dataset.oaIcon)))
+    .toEqual(['general/pin', 'general/add', 'max-arrows', 'general/close'])
+  for (const button of await buttons.all()) {
+    expect(await styleOf(button, 'width', 'height', 'border-radius', 'color')).toEqual(['24px', '24px', '6px', 'rgb(206, 208, 214)'])
+    expect(await button.locator('svg').getAttribute('width')).toBe('16')
+  }
+  // A tip below the maximize button, 6 under it, after the pointer rests there, with its keys.
+  const maximize = head.getByRole('button', { name: 'Maximize', exact: true })
+  await maximize.hover()
+  const tip = page.getByRole('tooltip')
+  await tip.waitFor()
+  const [buttonBox, tipBox] = await Promise.all([maximize.boundingBox(), tip.boundingBox()])
+  expect(Math.round((tipBox?.y ?? 0) - ((buttonBox?.y ?? 0) + (buttonBox?.height ?? 0)))).toBe(6)
+  expect(await tip.innerText()).toMatch(/Maximize/u)
+  await page.mouse.move(10, 10)
+  // A strip: the line under the header, tabs 26 high, 8 and 4 inside, rounded 6, at 13.
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await head.getByRole('tablist').waitFor()
+  expect(await styleOf(head, 'border-bottom-width', 'border-bottom-color')).not.toEqual(['1px', 'rgba(0, 0, 0, 0)'])
+  const tab = head.getByRole('tab').first()
+  expect(await styleOf(tab, 'height', 'padding-left', 'padding-right', 'border-radius', 'font-size'))
+    .toEqual(['26px', '8px', '4px', '6px', '13px'])
+  // The × of a tab not shown is clear until the tab is pointed at.
+  const close = tab.getByRole('button', { name: 'Close tab' })
+  expect(await styleOf(close, 'opacity', 'width')).toEqual(['0', '16px'])
+  await tab.hover()
+  await expect.poll(async () => (await styleOf(close, 'opacity'))[0]).toBe('1')
+  // Pinned: the solid pin in the link color.
+  await head.getByRole('button', { name: 'Pin to screen', exact: true }).click()
+  const unpin = head.getByRole('button', { name: 'Unpin', exact: true })
+  expect(await unpin.locator('svg').getAttribute('data-oa-icon')).toBe('pin-filled')
+  expect(await styleOf(unpin, 'color')).toEqual(['rgb(113, 161, 254)'])
+  await unpin.click()
+  // Maximized: the pin is greyed with aria-disabled, its icon at 35%, no ground under the pointer.
+  await maximize.click()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  const pin = head.getByRole('button', { name: 'Pin to screen', exact: true })
+  expect(await pin.getAttribute('aria-disabled')).toBe('true')
+  expect(await pin.evaluate(button => (button as HTMLButtonElement).disabled)).toBe(false)
+  expect(await styleOf(pin.locator('svg'), 'opacity')).toEqual(['0.35'])
+  await pin.hover()
+  expect(await styleOf(pin, 'background-color')).toEqual(['rgba(0, 0, 0, 0)'])
+  expect(await head.getByRole('button', { name: 'Restore', exact: true }).locator('svg').getAttribute('data-oa-icon')).toBe('restore-arrows')
+  await head.getByRole('button', { name: 'Restore', exact: true }).click()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
+  // A double click on the blank maximizes, another restores.
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
+})
+
+it('opens 「⋯」 from the keyboard: Enter opens it with its first item picked, the arrows move, Escape closes (K3)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  await resizeCardTo(page, card, 330)
+  const more = head.getByRole('button', { name: 'More', exact: true })
+  expect(await more.locator('svg').getAttribute('data-oa-icon')).toBe('general/moreHorizontal')
+  await more.focus()
+  await page.keyboard.press('Enter')
+  const menu = page.getByRole('menu')
+  await menu.waitFor()
+  const [moreBox, menuBox] = await Promise.all([more.boundingBox(), menu.boundingBox()])
+  expect(Math.round(menuBox?.x ?? 0)).toBe(Math.round(moreBox?.x ?? 0))
+  expect(Math.round((menuBox?.y ?? 0) - ((moreBox?.y ?? 0) + (moreBox?.height ?? 0)))).toBe(4)
+  const focusedItem = () => page.evaluate(() => document.activeElement?.textContent ?? '')
+  await expect.poll(focusedItem).toContain('Pin to screen')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(focusedItem).toContain('Add another tab')
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  await page.keyboard.press('Space')
+  await menu.waitFor()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => head.getByRole('tab').count()).toBe(2)
+})
+
+it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out beside it, and greys the pin while maximized (K3)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  const visibleButtons = () => head.locator('button[data-control]:visible').evaluateAll(buttons => buttons
+    .filter(button => button.closest('[role="tab"]') === null).map(button => button.getAttribute('aria-label')))
+  expect(await visibleButtons()).toEqual(['Pin to screen', 'Add another tab', 'Maximize', 'Close card'])
+  await resizeCardTo(page, card, 330)
+  expect(await visibleButtons()).toEqual(['More', 'Maximize', 'Close card'])
+  const more = head.getByRole('button', { name: 'More', exact: true })
+  const menuItems = async () => {
+    await more.click()
+    await page.getByRole('menu').waitFor()
+    expect(await more.getAttribute('aria-expanded')).toBe('true')
+    return page.getByRole('menuitem').allInnerTexts()
+  }
+  expect(await menuItems()).toEqual(['Pin to screen', 'Add another tab'])
+  await page.getByRole('menuitem', { name: 'Pin to screen' }).click()
+  await expect.poll(() => card.getAttribute('data-pinned')).toBe('')
+  expect(await visibleButtons()).toEqual(['Unpin', 'More', 'Maximize', 'Close card'])
+  expect(await menuItems()).toEqual(['Add another tab'])
+  await page.keyboard.press('Escape')
+  await head.getByRole('button', { name: 'Unpin', exact: true }).click()
+  await expect.poll(() => card.getAttribute('data-pinned')).toBeNull()
+  // Maximized, the pin stays in sight but greyed; a press does nothing.
+  await resizeCardTo(page, card, 480)
+  await page.locator(editor).click()
+  await page.keyboard.press('Meta+Shift+Space')
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  const pin = head.getByRole('button', { name: 'Pin to screen', exact: true })
+  expect(await pin.getAttribute('aria-disabled')).toBe('true')
+  // Greyed with aria-disabled, so the click is forced: the button still takes it, and does nothing.
+  await pin.click({ force: true })
+  expect(await card.getAttribute('data-pinned')).toBeNull()
+  await page.keyboard.press('Meta+Shift+Space')
+  await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
 })
 
 it('asks before closing other tabs while a conversation there is still running, and closes nothing on Cancel (K11)', async () => {
@@ -407,8 +549,7 @@ it('asks before closing other tabs while a conversation there is still running, 
   await say(page, 'scenario-hold')
   await page.locator('p').filter({ hasText: 'waiting on the card' }).waitFor()
   const head = page.locator(cards).locator('[data-oa-card-head]')
-  await head.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
   await page.getByText('Chat', { exact: true }).click()
   await page.locator(focus).waitFor()
   await expect.poll(() => head.getByRole('tab').count()).toBe(2)
@@ -583,7 +724,7 @@ it('interrupts only the focused run on double Escape', async () => {
   await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
 })
 
-it('opens one header menu from ⋮ and a right click, below the header, with the conversation actions above closing', async () => {
+it('opens the header menu on a right click, below the header, with the conversation actions above closing', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await say(page, 'menu')
@@ -601,21 +742,18 @@ it('opens one header menu from ⋮ and a right click, below the header, with the
     await menu.waitFor({ state: 'detached' })
     return { box, items: items.map(item => item.split('\n')[0]?.trim()) }
   }
-  await page.mouse.click(header.x + 60, header.y + header.height / 2, { button: 'right' })
+  const blankX = header.x + header.width - 160
+  await page.mouse.click(blankX, header.y + header.height / 2, { button: 'right' })
   const fromRightClick = await readMenu()
-  await card.getByRole('button', { name: 'More' }).click()
-  const fromMore = await readMenu()
   const headerBottom = header.y + header.height
   expect(fromRightClick.items).toEqual([
     'default-workspace · This computer', 'Maximize', 'Pin to screen', 'Add another tab',
     'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
     'Close this card',
   ])
-  expect(fromMore.items).toEqual(fromRightClick.items)
-  expect(fromRightClick.box?.x).toBe(header.x + 60)
-  expect(fromMore.box?.x).toBe(header.x + header.width)
-  for (const { box } of [fromRightClick, fromMore]) expect(box?.y).toBeGreaterThanOrEqual(headerBottom)
-  await card.getByRole('button', { name: 'More' }).click()
+  expect(fromRightClick.box?.x).toBe(blankX)
+  expect(fromRightClick.box?.y).toBeGreaterThanOrEqual(headerBottom)
+  await page.mouse.click(blankX, header.y + header.height / 2, { button: 'right' })
   await menu.getByRole('menuitem', { name: 'Rename' }).click()
   const name = page.getByRole('dialog').locator('input')
   await name.fill('菜单 改名')
@@ -654,18 +792,18 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   await page.keyboard.up('Meta')
   expect(await worldView(page)).toBe(view)
   expect(await box()).toEqual(filled)
-  // Only ⇧⌘↩ restores from the keyboard; Escape never does (owner 2026-12-16).
+  // Only ⇧⌘Space restores from the keyboard; Escape never does (owner 2026-12-16).
   await page.locator(editor).click()
   await page.keyboard.press('Escape')
   await page.waitForTimeout(150)
   expect(await isMaximized()).toBe(true)
-  await page.keyboard.press('Meta+Shift+Enter')
+  await page.keyboard.press('Meta+Shift+Space')
   await expect.poll(isMaximized).toBe(false)
   expect(await card.boundingBox()).toEqual(placed)
   await page.locator(editor).click()
-  await page.keyboard.press('Meta+Shift+Enter')
+  await page.keyboard.press('Meta+Shift+Space')
   await expect.poll(isMaximized).toBe(true)
-  await page.keyboard.press('Meta+Shift+Enter')
+  await page.keyboard.press('Meta+Shift+Space')
   await expect.poll(isMaximized).toBe(false)
   const head = await card.locator('[data-oa-card-head]').boundingBox()
   if (!head) throw new Error('No card header')
@@ -682,7 +820,7 @@ it('restores a maximized card before a new card opens', async () => {
   await newChat(page)
   const first = page.locator(cards).first()
   const maximized = page.locator('[data-maximized]')
-  await page.keyboard.press('Meta+Shift+Enter')
+  await page.keyboard.press('Meta+Shift+Space')
   await maximized.waitFor()
   await page.keyboard.press('Meta+Alt+KeyN')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
@@ -701,7 +839,7 @@ it('keeps a card pinned to the screen through a restart, and closes it while pin
   await page.locator('[data-pinned]').waitFor()
   expect(await page.locator('[data-pinned]').boundingBox()).toEqual(pinned)
   expect(await page.locator('[data-pinned]').getByRole('button', { name: 'Unpin' }).getAttribute('aria-pressed')).toBe('true')
-  await page.locator('[data-pinned]').getByRole('button', { name: 'Close this card' }).click()
+  await page.locator('[data-pinned]').getByRole('button', { name: 'Close card' }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(0)
 })
 
@@ -1036,7 +1174,7 @@ it('opens two blank sessions in succession and does not reuse a closed blank', a
   await page.keyboard.press('Meta+Alt+KeyN')
   await page.keyboard.press('Meta+Alt+KeyN')
   await expect.poll(async () => (await sessions()).length).toBe(2)
-  await page.locator(cards).first().getByRole('button', { name: 'Close this card' }).click()
+  await page.locator(cards).first().getByRole('button', { name: 'Close card' }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(1)
   await page.keyboard.press('Meta+Alt+KeyN')
   await expect.poll(async () => new Set((await sessions()).map(([, id]) => id)).size).toBe(3)

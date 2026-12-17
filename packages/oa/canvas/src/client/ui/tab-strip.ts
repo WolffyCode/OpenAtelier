@@ -11,10 +11,10 @@ export const FADE_WIDTH = { left: 20, right: 28 } as const
 /** A part of a tab nearer than this to an edge or a fade still counts as seen: measures are fractional. */
 const SEEN_TOLERANCE = 0.5
 /**
- * The least a selected tab shows: its icon, one character and an ellipsis, and its ×. Below that the strip leaves the
- * header and every tab goes into 「⌄ n」 (卡片实现规格 4.4; 《卡的状态》 卡变宽变窄 draws the selected tab 76 wide).
+ * The least a selected tab shows: its icon, two characters and an ellipsis, and its ×. Below that the strip leaves the
+ * header and every tab goes into 「⌄ n」, as it does on the narrowest card, 260 wide (卡片实现规格 4.4).
  */
-export const SELECTED_TAB_LEAST_WIDTH = 76
+export const SELECTED_TAB_LEAST_WIDTH = 90
 
 /** A strip's scroll position and width, and one tab's place in it. */
 export interface StripView {

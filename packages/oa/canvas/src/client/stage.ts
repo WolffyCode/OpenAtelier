@@ -8,9 +8,10 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenus, ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
-  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type UnfinishedTab,
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
+  type UnfinishedTab,
 } from '../contract.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
@@ -142,6 +143,9 @@ export function resizedFields(rect: WorldRect, edge: ResizeEdge): Partial<WorldR
   }
 }
 
+/** What the stage needs of the shared menu: opening one, closing it, and which control opened it. */
+export type StageMenus = Pick<ContextMenus, 'open' | 'close' | 'opener'>
+
 /** One tab in its card's 「⌄ n」 list. */
 export interface TabListEntry {
   readonly tabId: ComponentId
@@ -170,8 +174,22 @@ export class StageController {
     readonly registry: TypeRegistry,
     readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
-    private readonly openMenu: (target: ContextMenuTarget, point: Point) => void,
+    private readonly menus: StageMenus,
   ) {}
+
+  /**
+   * Open the shared menu for a target.
+   * @param target - what the menu is about.
+   * @param point - where it opens, in viewport pixels.
+   */
+  private openMenu(target: ContextMenuTarget, point: Point): void {
+    this.menus.open(target, point)
+  }
+
+  /** The control whose menu is open now, as its opener id; null without one. */
+  get menuOpener(): HostObservable<string | null> {
+    return this.menus.opener
+  }
 
   /** The canvas shown now; a card's header reads it when its menu opens. */
   get canvasId(): CanvasId {
@@ -229,6 +247,22 @@ export class StageController {
    */
   openCardTabsMenu(cardId: CardId, anchor: Point): void {
     this.openMenu({ kind: CANVAS_CARD_TABS_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, anchor)
+  }
+
+  /**
+   * Open or close the header's 「⋯」 on a narrow card: the buttons folded into it (卡片实现规格 5.1), 4 below it and from
+   * its left edge across; a second press closes it, as the menu's own buttons do.
+   * @param cardId - the card.
+   * @param anchor - the button's bottom-left corner in viewport pixels.
+   * @param opener - the button's id, which the menu publishes while it is open.
+   */
+  openCardMoreMenu(cardId: CardId, anchor: Point, opener: string): void {
+    if (this.menus.opener.getSnapshot() === opener) {
+      this.menus.close()
+      return
+    }
+    this.focusCard(cardId, false)
+    this.menus.open({ kind: CANVAS_CARD_MORE_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, anchor, { opener })
   }
 
   /**
@@ -426,7 +460,7 @@ export class StageController {
 
   /**
    * Maximize a card, or restore the maximized one (spec 4-11): the header's buttons, a double click on the header,
-   * ⇧⌘↩ and the card menu.
+   * ⇧⌘Space and the card menu.
    * @param cardId - the card asking.
    */
   toggleMaximize(cardId: CardId): void {

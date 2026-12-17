@@ -54,6 +54,8 @@ export type CardSlots = PropsRenderSlots<'canvas.component.body' | 'canvas.compo
 export interface CardContext extends CardSlots {
   readonly stage: StageController
   readonly t: Translate<CanvasLocaleKey>
+  /** The keys of 放大 / 还原 as the user has them bound, for the header's tips. */
+  readonly maximizeKeys: HostObservable<readonly string[]>
 }
 
 const OK: Availability = { kind: 'ok' }

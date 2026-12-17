@@ -25,7 +25,7 @@ import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
-import { maximizeCommand } from './maximize-command.ts'
+import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
@@ -181,9 +181,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
-  const stage = new StageController(model, registry, camera, foreground.source, (target, point) => {
-    ctx.contextMenus.open(target, point)
-  })
+  const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
   const canvasLabel = derived([canvases.list, canvases.current], () => {
     const shownId = canvases.current.getSnapshot()
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
@@ -191,6 +189,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
   const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
+  const maximizeKeys = derived([ctx.shortcuts.catalog], () => ctx.shortcuts.catalog.getSnapshot()
+    .find(entry => entry.id === MAXIMIZE_COMMAND)?.keys ?? [])
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -239,6 +239,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         },
         stage,
         hints,
+        maximizeKeys,
       }),
     }, CanvasStage)),
     ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({

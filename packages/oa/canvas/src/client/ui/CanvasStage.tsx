@@ -36,6 +36,8 @@ export type StageInjected = {
   }
   readonly stage: StageController
   readonly hints: GestureHints
+  /** The keys of 放大 / 还原 as the user has them bound, for the header's tips. */
+  readonly maximizeKeys: HostObservable<readonly string[]>
 }
 
 type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
@@ -90,7 +92,7 @@ function isPanSurface(target: Element): boolean {
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useCanvasColor,
+  renderSlot, t, stage, hints, maximizeKeys, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useCanvasColor,
   useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
@@ -279,7 +281,7 @@ export function CanvasStage({
     const bounds = element.getBoundingClientRect()
     stage.openCanvasMenu({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }, { x: event.clientX, y: event.clientY })
   }
-  const context = { stage, t, renderSlot }
+  const context = { stage, t, renderSlot, maximizeKeys }
   const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
 
   return <div

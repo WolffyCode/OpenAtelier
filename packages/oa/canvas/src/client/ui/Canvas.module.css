@@ -69,6 +69,8 @@
   transform-origin: 0 0;
 }
 
+/* A card is an island lit from above (S2 卡片立体感 方案二 · 边缘光 · 强一档): its ring and shadow outside, a rim of
+   light drawn over its edge inside, brighter on the focused card. */
 .card {
   position: absolute;
   display: flex;
@@ -76,18 +78,52 @@
   border-radius: 10px;
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
-  overflow: hidden;
+  /* The card keeps what is inside it in, yet leaves room around it for the paired ring; its header and body round
+     their own corners. */
+  overflow: clip;
+  overflow-clip-margin: 8px;
+  isolation: isolate;
   user-select: text;
+}
+
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: var(--oa-card-rim);
+  pointer-events: none;
 }
 
 .card[data-focused] {
   box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus);
 }
 
-/* Another card shows what the focused card shows (S12 6.1): a dashed ring of the secondary tone, 4 outside. */
-.card[data-oa-paired] {
-  outline: 1.5px dashed color-mix(in srgb, var(--oa-tone-secondary) 70%, transparent);
-  outline-offset: 4px;
+.card[data-focused]::after,
+.card[data-dragging]::after {
+  box-shadow: var(--oa-card-rim-focus);
+}
+
+/* Lifted while its header drags it (S2). */
+.card[data-dragging] {
+  box-shadow: var(--oa-card-shadow-drag);
+}
+
+.card[data-maximized] {
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-maximized);
+}
+
+/* Another card shows what the focused card shows (S12 6.1): a dashed ring of the secondary tone, 4 outside, drawn as
+   a border so its 1.5 is kept on a dense screen (an outline is rounded down to whole pixels). */
+.card[data-oa-paired]::before {
+  content: '';
+  position: absolute;
+  inset: -5.5px;
+  z-index: 3;
+  border: 1.5px dashed color-mix(in srgb, var(--oa-tone-secondary) 70%, transparent);
+  border-radius: 15.5px;
+  pointer-events: none;
 }
 
 /* A camera flight (C9, S3 2.2, 3): the card flown to holds its focus frame back until its moment, then fades it in over
@@ -108,16 +144,29 @@
   font-size: var(--oa-shell-font-size);
   position: relative;
   flex: none;
+  box-sizing: border-box;
   height: 36px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 6px 0 12px;
+  gap: 4px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--oa-border);
+  border-radius: 10px 10px 0 0;
+  overflow: hidden;
+  background: var(--oa-card-head-bg);
+  /* The light falls over the whole header, its bottom line too: a transparent line would show the gradient's top again. */
+  background-origin: border-box;
   cursor: default;
   user-select: none;
   touch-action: none;
-  /* Below 360 at the 13px type, wider as the type grows (卡片实现规格 4.4), the strip shows its other tabs as icons. */
+  /* A card narrower than 360 at the 13px type, wider as the type grows (卡片实现规格 4.4, 5.1), is a narrow card: its
+     header's content box is the card less the 6 on each side, hence the 12 off in the queries below. */
   container: card-head / inline-size;
+}
+
+/* A one-tab card's header is its title line (卡片实现规格 4.1, 4.2 单页签): no line under it until its content scrolls. */
+.head[data-title-line]:not([data-scrolled]) {
+  border-bottom-color: transparent;
 }
 
 .title {
@@ -127,6 +176,37 @@
   text-overflow: ellipsis;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
+}
+
+/* The title line's one tab: no ground or outline, its name bold, no ×; quieter on a card that is not focused. */
+.titleTab {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 26px;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.titleTab .title {
+  font-weight: 600;
+  color: inherit;
+}
+
+.card[data-focused] .titleTab,
+.card[data-maximized] .titleTab {
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .titleTab:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 /* How many cards show this tab's content (S12 6.1): the sync icon and the count, in the secondary tone. */
@@ -143,10 +223,6 @@
   line-height: 1;
   color: var(--oa-tone-secondary);
   background: color-mix(in srgb, var(--oa-tone-secondary) 14%, transparent);
-}
-
-.card[data-focused] .head > .title {
-  color: var(--dsw-alias-label-primary);
 }
 
 .icon {
@@ -220,7 +296,7 @@
 }
 
 /* A narrow card shows its other tabs as their icons alone, and its selected one at most 150 wide (卡片实现规格 4.4). */
-@container card-head (width < 27.6923em) {
+@container card-head (width < calc(27.6923em - 12px)) {
   .tab[aria-selected='false'] {
     flex: none;
     min-width: 0;
@@ -262,20 +338,28 @@
   }
 }
 
+/* A tab lights up under the pointer and darkens while pressed (卡片实现规格 4.2). */
 @media (hover: hover) {
   .tab:hover {
     background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
   }
 }
 
-/* The selected tab is grey on other cards and blue on the focused one (令牌.css --bg-tab-inactive, --bg-tab-selected). */
+.tab:active {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* The selected tab is grey on other cards and blue on the focused or maximized one (令牌.css --bg-tab-inactive,
+   --bg-tab-selected). */
 .tab[aria-selected='true'] {
   color: var(--dsw-alias-label-primary);
   background: var(--oa-tab-inactive-fill);
   box-shadow: inset 0 0 0 1px var(--oa-tab-inactive-stroke);
 }
 
-.card[data-focused] .tab[aria-selected='true'] {
+.card[data-focused] .tab[aria-selected='true'],
+.card[data-maximized] .tab[aria-selected='true'] {
   background: var(--oa-tab-selected-fill);
   box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);
 }
@@ -321,39 +405,34 @@
   .tab:hover .tabClose {
     opacity: 1;
   }
+
+  .tabClose:hover {
+    background: var(--dsw-alias-interactive-bg-active);
+  }
 }
 
 /* The header's blank stays at least 40 wide whatever the card's width, to drag the card by and double-click
    (卡片实现规格 4.1): the strip narrows first. The strip's measures read this least width from here. */
 .grow {
   flex: 1;
+  align-self: stretch;
   min-width: 40px;
 }
 
 /* The maximize button shows on the card under the pointer and on the focused card (整窗画布.html .hover-only). */
-.headButton[data-hover-only] {
-  opacity: 0;
-}
-
-.card[data-focused] .headButton[data-hover-only],
-.headButton[data-hover-only]:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: hover) {
-  .card:hover .headButton[data-hover-only] {
-    opacity: 1;
-  }
-}
-
-/* A card pinned to the screen: a blue outline, and its pin lit on a blue ground (owner 2026-12-16). */
+/* A card pinned to the screen (卡片实现规格 6): a ring of the link line instead of the card's own, 3 more of it faint
+   around the focused one; its pin solid in the link color. */
 .card[data-pinned] {
-  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), var(--oa-card-shadow-focus);
+  box-shadow: var(--oa-card-shadow-pinned);
+}
+
+.card[data-pinned][data-focused] {
+  box-shadow: 0 0 0 1px var(--oa-link-line), 0 0 0 4px color-mix(in srgb, var(--oa-link-line) 16%, transparent),
+    var(--oa-card-shadow-pinned);
 }
 
 .headButton[aria-pressed='true'] {
-  background: var(--dsw-alias-appearance-selected-fill);
-  color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-link);
 }
 
 /* Merging a moved card into another as tabs (演示页 30-卡片.css .merge-src, .merge-target, .merge-chip, spec 4-09):
@@ -546,7 +625,16 @@
   background: var(--oa-scrim);
 }
 
+/* The header's buttons on its right, in a fixed order, 2 apart; they never shrink (卡片实现规格 4.1, 5.1). */
+.headActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .headButton {
+  position: relative;
   width: 24px;
   height: 24px;
   display: grid;
@@ -555,7 +643,7 @@
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--oa-fg-icon);
   padding: 0;
   cursor: pointer;
 }
@@ -563,7 +651,51 @@
 @media (hover: hover) {
   .headButton:hover {
     background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.headButton:active,
+.headButton[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.headButton:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), 0 0 0 4px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
+}
+
+/* Greyed, yet its tip still says why (卡片实现规格 5.3): the pin while the card is maximized. */
+.headButton[aria-disabled='true'] {
+  cursor: default;
+}
+
+.headButton[aria-disabled='true'] > svg {
+  opacity: 0.35;
+}
+
+@media (hover: hover) {
+  .headButton[aria-disabled='true']:hover {
+    background: none;
+  }
+}
+
+.headButton[aria-disabled='true']:active {
+  background: none;
+}
+
+/* A narrow card keeps only 「⋯ · 放大/还原 · 关闭」: pin, link and new tab go into 「⋯」, but a lit pin stays out beside
+   it so the card still shows it is pinned (卡片实现规格 5.1). */
+.headButton[data-oa-head-more] {
+  display: none;
+}
+
+@container card-head (width < calc(27.6923em - 12px)) {
+  .headButton[data-oa-head-more] {
+    display: grid;
+  }
+
+  .headButton[data-oa-folds]:not([aria-pressed='true']) {
+    display: none;
   }
 }
 
@@ -574,6 +706,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  border-radius: 0 0 10px 10px;
   overflow: hidden;
   --dsh-scrollbar-width: 10px;
   --dsh-scrollbar-thumb-border: 3px;

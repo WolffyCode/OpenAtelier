@@ -1,14 +1,16 @@
 /**
  * The canvas's own menu items (0310 §6.2): on the empty canvas only 新增卡片 (卡片实现规格 9.4); on a card header
  * maximizing, 新增页签 and closing; on a tab its own actions (卡片实现规格 9.2 页签特有 通用、关闭; K4 lays the tab menu out
- * in its two parts); in a card's 「⌄ n」 its tabs (卡片实现规格 4.3). The zoom chip's menu is in `zoom-menu.ts`.
+ * in its two parts); in a card's 「⌄ n」 its tabs (卡片实现规格 4.3); in a narrow card's 「⋯」 the header buttons folded
+ * into it (5.1). The zoom chip's menu is in `zoom-menu.ts`.
  * @module
  */
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmService } from '@openatelier/shell/client/contract'
 import {
-  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type CanvasTabMenuTarget,
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
+  type CanvasTabMenuTarget,
 } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
 import type { CanvasLocaleKey } from './locales.ts'
@@ -124,6 +126,20 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
 }
 
 /**
+ * The header buttons a narrow card folds into 「⋯」 (卡片实现规格 5.1): pin or unpin, and a new tab. A pinned card keeps
+ * its lit pin out beside 「⋯」, so only the new tab is in it then.
+ * @param stage - the canvas view.
+ * @param cardId - the card.
+ * @param t - the canvas's copy.
+ * @returns the items.
+ */
+function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>) {
+  const addTab = { id: 'add-tab', label: t('card.add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) }
+  if (stage.isPinned(cardId)) return [addTab]
+  return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, addTab]
+}
+
+/**
  * Register the canvas's menu items.
  * @param menus - the context menu service.
  * @param stage - the canvas view controller.
@@ -171,6 +187,12 @@ export function registerCanvasMenus(
       target: CANVAS_CARD_TABS_MENU_TARGET,
       order: TAB_ORDER,
       resolve: ({ cardId }) => cardTabs(stage, cardId, t),
+    }),
+    menus.register({
+      id: 'openatelier.canvas.card-more',
+      target: CANVAS_CARD_MORE_MENU_TARGET,
+      order: TAB_ORDER,
+      resolve: ({ cardId }) => foldedHeadButtons(stage, cardId, t),
     }),
     menus.register({
       id: 'openatelier.canvas.close-card',

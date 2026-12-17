@@ -248,6 +248,8 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-fg-on-attention': { light: '#1d1405', dark: '#1d1405' },
   '--oa-attention-fg': { light: '#f0c477', dark: '#f0c477' },
   '--oa-fg-on-selected-muted': { light: '#c8bdff', dark: '#c8bdff' },
+  // The icons of a card header's buttons and of other toolbars (令牌.css --fg-icon).
+  '--oa-fg-icon': { light: '#3c3e44', dark: '#ced0d6' },
   '--oa-switch-knob-off': { light: '#9a9da4', dark: '#9a9da4' },
   '--oa-border-tooltip': { light: '#33353b', dark: '#33353b' },
   '--oa-shadow-dialog': {

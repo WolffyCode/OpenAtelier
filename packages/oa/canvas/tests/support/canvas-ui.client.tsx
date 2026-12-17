@@ -173,6 +173,8 @@ export class RecordingSidebar {
 /** Stands in for the shortcut service: keeps the commands the canvas registers so tests can resolve them. */
 export class RecordingShortcuts {
   readonly commands = new Map<ShortcutCommandId, ShortcutCommand>()
+  /** No bindings: the tips show no keys. */
+  readonly catalog = { getSnapshot: () => [], subscribe: () => () => {} }
 
   register(command: ShortcutCommand): () => void {
     if (this.commands.has(command.id)) throw new Error(`shortcuts: ${command.id} already registered`)
