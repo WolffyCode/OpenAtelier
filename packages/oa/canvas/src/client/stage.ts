@@ -40,6 +40,8 @@ import type { PageCommandTarget } from './page-commands.ts'
 export const DRAG_THRESHOLD_PX = 4
 /** How long a card a change of mode moves into the range slides there (S14 三「换的时候」). */
 export const FIT_SLIDE_MS = 240
+/** A tab's glyph on a row of the close question: the shell's confirm draws row icons at 14 (卡片实现规格 8.1 第 3 条). */
+const CONFIRM_ROW_GLYPH_SIZE = 14
 
 /** Why a card slides to a new place, which says how long it takes. */
 export type CardSlide = 'unstack' | 'fit'
@@ -702,7 +704,7 @@ export class StageController {
       warning: true,
       itemsTitle: copy.goingWith(),
       items: question.unfinished.map(tab => ({
-        icon: createElement(KindGlyph, { type: this.tabTypeOf(tab.componentId) }),
+        icon: createElement(KindGlyph, { type: this.tabTypeOf(tab.componentId), size: CONFIRM_ROW_GLYPH_SIZE }),
         label: this.tabNameOf(tab.componentId),
         state: tab.work.kind === 'unsaved' ? copy.unsaved() : copy.running(),
         tone: tab.work.kind === 'unsaved' ? 'attention' : 'muted',

@@ -1554,6 +1554,9 @@ it('asks from the × before closing a card with an unsaved tab, then undoes the 
   expect(box === null || button === null ? undefined : Math.round(box.x + box.width - (button.x + button.width))).toBe(0)
   expect(box === null || button === null ? undefined : Math.round(box.y - (button.y + button.height))).toBe(6)
   expect(await dialog.innerText()).toContain('Draft')
+  // Each row leads with its tab's glyph at 14 (8.1 第 3 条); the title's warning sign is the h4's own.
+  const rowGlyph = await dialog.locator('span > svg').first().boundingBox()
+  expect([rowGlyph?.width, rowGlyph?.height]).toEqual([14, 14])
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await card.count()).toBe(1)
