@@ -557,6 +557,34 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   expect(await strip.evaluate(element => element.scrollLeft)).toBe(0)
 })
 
+it('shows every tab again once a closed tab leaves room for the rest: 「⌄ n」 does not keep itself by taking the room (K6)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  const strip = head.getByRole('tablist')
+  const more = head.locator('[data-oa-tabs-more]')
+  // A 420 card (a Draft card's default) holds two tabs side by side, but not three (测试员 12-18, k8-close 06).
+  await resizeCardTo(page, card, 420)
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await head.locator('[data-oa-add-tab]').click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  await expect.poll(() => more.count()).toBe(1)
+  // Close the middle tab while it is shown: the one right of it is shown and the two left fit the strip.
+  await head.getByRole('tab').nth(1).click()
+  await head.getByRole('tab').nth(1).getByRole('button', { name: 'Close tab' }).dispatchEvent('click')
+  await expect.poll(() => head.getByRole('tab').count()).toBe(2)
+  await expect.poll(() => more.count()).toBe(0)
+  expect(await strip.getAttribute('data-fade')).toBeNull()
+  expect(await strip.evaluate(element => element.scrollLeft)).toBe(0)
+  const [stripBox, firstBox, lastBox] = await Promise.all([
+    strip.boundingBox(), head.getByRole('tab').first().boundingBox(), head.getByRole('tab').last().boundingBox(),
+  ])
+  if (stripBox === null || firstBox === null || lastBox === null) throw new Error('the strip is not drawn')
+  expect(firstBox.x).toBeGreaterThanOrEqual(stripBox.x)
+  expect(lastBox.x + lastBox.width).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5)
+})
+
 it('measures the header as the spec says: its box, buttons, icons, tip, tabs and the title line (K3)', async () => {
   const { page } = await openCanvas()
   await newChat(page)

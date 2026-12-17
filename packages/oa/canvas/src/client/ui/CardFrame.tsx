@@ -391,6 +391,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const suppressClick = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
   const grow = useRef<HTMLSpanElement>(null)
+  const tabsMore = useRef<HTMLButtonElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
@@ -513,7 +514,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     return () => { element.removeEventListener('scroll', onScroll, { capture: true }) }
   }, [])
   const picked = useObserved(stage.tabToReveal)
-  const fit = useTabStrip(strip, grow, {
+  const fit = useTabStrip({ strip, grow, tabsMore }, {
     tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
   })
   // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
@@ -979,6 +980,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         <TabLabel tab={shown} context={context} />
       </span>}
       {hasTabStrip && !isRenamingCard && unseen > 0 && <button
+        ref={tabsMore}
         type='button'
         className={css.tabsMore}
         data-control=''
