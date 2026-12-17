@@ -45,6 +45,11 @@ function Highlighted({ text, ranges }: { readonly text: string; readonly ranges:
   return <>{parts}</>
 }
 
+/** A row's icon (搜索.html .prow .ic). */
+const ROW_ICON_PX = 16
+/** The icon of a mark at a row's right and of what ↩ does in the footer (.prow .m .ic, .pfoot .hint .ic). */
+const MARK_ICON_PX = 13
+
 /** One key cap of the hints. */
 function Key({ children }: { readonly children: string }) {
   return <kbd className={css.key}>{children}</kbd>
@@ -164,7 +169,10 @@ function OpenPanel({ model, view, canvasLabel, t }: {
           <Key>↩</Key>{isInStep ? t('footer.choose') : t('footer.open')}
           {isInStep ? <><Key>⌫</Key>{t('footer.back')}</> : <><Key>{t('key.tab')}</Key>{t('footer.turnTabs')}</>}
         </span>
-        {selection !== undefined && <span className={css.footerAction}>{selection.describe}</span>}
+        {selection?.describe !== undefined && <span className={css.footerAction}>
+          <Icon name={iconNamed(selection.describe.icon)} size={MARK_ICON_PX} className={css.actionIcon} />
+          {selection.describe.text}
+        </span>}
       </div>
     </div>
     {view.choice !== undefined && <Chooser model={model} choice={view.choice} canvasLabel={canvasLabel} t={t} />}
@@ -269,7 +277,7 @@ class RowBoundary extends Component<{ readonly title: string; readonly children:
   override render(): ReactNode {
     if (!this.state.hasFailed) return this.props.children
     return <div className={css.row} data-oa-search-row-failed=''>
-      <span className={css.rowIcon}><Icon name='status/warning' size={14} /></span>
+      <span className={css.rowIcon}><Icon name='status/warning' size={ROW_ICON_PX} /></span>
       <span className={css.rowTitle}>{this.props.title}</span>
     </div>
   }
@@ -306,7 +314,7 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
       data-accent={parts.isIconAccent === true ? '' : undefined}
       data-spinning={parts.icon === 'spinner' ? '' : undefined}
     >
-      <Icon name={iconNamed(parts.icon)} size={14} />
+      <Icon name={iconNamed(parts.icon)} size={ROW_ICON_PX} />
     </span>}
     <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
     {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
@@ -314,7 +322,7 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
     </span>}
     <span className={css.rowRight}>
       {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
-        {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={11} />}{badge.label}
+        {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={MARK_ICON_PX} />}{badge.label}
       </span>)}
       {parts?.keys !== undefined && parts.keys.length > 0 && <span className={css.rowKeys}>
         {parts.keys.map(key => <Key key={key}>{key}</Key>)}

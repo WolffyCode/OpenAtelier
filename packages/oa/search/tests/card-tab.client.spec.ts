@@ -71,7 +71,7 @@ describe('the cards tab', () => {
     expect(reveal).toHaveBeenLastCalledWith('a', { userInitiated: true, focus: true })
     tab.open(tab.row(second!).children![0]!, { into: 'newCard' })
     expect(reveal).toHaveBeenLastCalledWith('b1', { userInitiated: true, focus: true })
-    expect(tab.describeOpen(first!, [])).toBe('describe.reveal {"name":"canvas test reply"}')
+    expect(tab.describeOpen(first!, [])).toEqual({ icon: 'general/locate', text: 'describe.reveal {"name":"canvas test reply"}' })
   })
 
   it('says the canvas has no cards only while none is open', () => {

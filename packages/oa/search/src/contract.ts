@@ -56,6 +56,12 @@ export interface SearchRow<Item extends SearchItem = SearchItem> {
   readonly children?: readonly Item[]
 }
 
+/** What ↩ does for a row, at the right of the footer: the action's icon, then its words (S12: a plus before 「↩ 没开着，新建卡片打开」). */
+export interface SearchOpenHint {
+  readonly icon: IconName
+  readonly text: string
+}
+
 /** Where an item opens: into a tab it is already open in, or into a new card (S12 五). */
 export type SearchOpenHow = { readonly into: 'existing'; readonly target: FocusTarget } | { readonly into: 'newCard' }
 
@@ -66,17 +72,29 @@ export interface SearchStep {
   readonly provider: SearchProvider
   /** A faint line over the rows saying where the choice starts from (S12 图 07: 「现在是无限画布 · …」). */
   readonly heading?: string
+  /** The item selected when the step opens, as the mode after the current one (S12 图 07); the first row otherwise. */
+  readonly startsAt?: string
+}
+
+/** What a second step shows besides its rows. */
+export interface SearchStepOptions {
+  readonly heading?: string
+  readonly startsAt?: string
 }
 
 /**
  * A second step over a provider of its own items.
  * @param title - the crumb.
  * @param provider - what the step lists and how its rows open.
- * @param heading - the faint line over the rows, if any.
+ * @param options - the faint line over the rows and the item selected first, if any.
  * @returns the step.
  */
-export function searchStep<Item extends SearchItem>(title: string, provider: SearchProvider<Item>, heading?: string): SearchStep {
-  return heading === undefined ? { title, provider } : { title, provider, heading }
+export function searchStep<Item extends SearchItem>(
+  title: string,
+  provider: SearchProvider<Item>,
+  options: SearchStepOptions = {},
+): SearchStep {
+  return { title, provider, ...options }
 }
 
 /**
@@ -110,8 +128,8 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
    * undefined when the item is done and the panel closes.
    */
   open(this: void, item: Item, how: SearchOpenHow): SearchStep | 'stay' | undefined
-  /** What ↩ does for the item, written at the right of the footer, as「↩ 没开着，新建卡片打开」. */
-  describeOpen(this: void, item: Item, targets: readonly FocusTarget[]): string
+  /** What ↩ does for the item, written at the right of the footer after the action's icon, as「↩ 没开着，新建卡片打开」. */
+  describeOpen(this: void, item: Item, targets: readonly FocusTarget[]): SearchOpenHint
   /**
    * The head of the「已经开着」chooser for the item, as a conversation's「去哪一张？」; the host's own when left out.
    * @param item - what opens.

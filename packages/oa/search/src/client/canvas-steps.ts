@@ -63,7 +63,7 @@ export function canvasSwitchStep(ctx: Context, t: TranslateNS<'oaSearch'>, title
       ctx.canvases.switchTo(item.id)
       return undefined
     },
-    describeOpen: item => t('describe.switchTo', { name: item.keys.title }),
+    describeOpen: item => ({ icon: 'canvas-default', text: t('describe.switchTo', { name: item.keys.title }) }),
     emptyHint: () => undefined,
   }
   return searchStep(title, provider)
@@ -86,7 +86,11 @@ export function canvasModeStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: 
     keys: { title: choice.name, subtitle: choice.description },
   })))
   const now: RowBadge = { label: t('badge.now'), tone: 'muted', icon: 'actions/checked' }
-  const currentName = ctx.canvases.modeChoices.getSnapshot().find(choice => choice.isCurrent)?.name ?? ''
+  const choices = ctx.canvases.modeChoices.getSnapshot()
+  const currentIndex = choices.findIndex(choice => choice.isCurrent)
+  const currentName = choices[currentIndex]?.name ?? ''
+  // S12 图 07 opens on the mode after the current one, the current being where the user already is.
+  const next = choices[(currentIndex + 1) % choices.length]
   const provider: SearchProvider<ModeItem> = {
     id: 'canvas-modes',
     tab: () => title,
@@ -103,8 +107,9 @@ export function canvasModeStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: 
       })
       return undefined
     },
-    describeOpen: item => t('describe.setMode', { name: item.keys.title }),
+    describeOpen: item => ({ icon: item.icon, text: t('describe.setMode', { name: item.keys.title }) }),
     emptyHint: () => undefined,
   }
-  return searchStep(title, provider, t('step.modesHeading', { mode: currentName }))
+  const heading = t('step.modesHeading', { mode: currentName })
+  return searchStep(title, provider, next === undefined ? { heading } : { heading, startsAt: next.mode })
 }

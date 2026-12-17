@@ -10,7 +10,7 @@ import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
-import type { SearchItem, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
+import type { SearchItem, SearchOpenHint, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
 import { matchItems, type MatchedItem } from './matching.ts'
 import { OA_SEARCH_TAB_ALREADY_EXISTS } from './error-codes.ts'
 
@@ -291,7 +291,11 @@ export class SearchModel {
   }
 
   /** @returns the row selected and where it is open already, for ↩ and the footer. */
-  selection(): { readonly item: SearchItem; readonly targets: readonly FocusTarget[]; readonly describe: string } | undefined {
+  selection(): {
+    readonly item: SearchItem
+    readonly targets: readonly FocusTarget[]
+    readonly describe: SearchOpenHint | undefined
+  } | undefined {
     const provider = this.activeProvider()
     const item = this.view.getSnapshot().rows[this.selected]?.item
     if (provider === undefined || item === undefined) return undefined
@@ -301,7 +305,7 @@ export class SearchModel {
     } catch (error) {
       // The footer stays empty and ↩ opens a new card; the rest of the panel does not depend on this row.
       console.error('search: a tab could not say where a row is open', provider.id, error)
-      return { item, targets: [], describe: '' }
+      return { item, targets: [], describe: undefined }
     }
   }
 
@@ -391,6 +395,16 @@ export class SearchModel {
     this.text = ''
     this.selected = 0
     this.refresh()
+    this.selectStart(step)
+  }
+
+  /** Put the selection where a step asks to start, once its rows are drawn. */
+  private selectStart(step: SearchStep): void {
+    if (step.startsAt === undefined) return
+    const index = this.view.getSnapshot().rows.findIndex(row => row.item.id === step.startsAt)
+    if (index < 0) return
+    this.selected = index
+    this.publish()
   }
 
   /**

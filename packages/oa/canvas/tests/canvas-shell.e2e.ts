@@ -880,6 +880,8 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await panel.waitFor()
   await expect.poll(() => panel.locator('[data-oa-search-row]').count()).toBe(1)
   expect(await panel.locator('[class*="footerAction"]').innerText()).toBe('↩ Already open — choose where')
+  // What ↩ does starts with the action's icon (S12: two cards for 已经开着).
+  expect(await panel.locator('[class*="footerAction"] [data-oa-icon]').getAttribute('data-oa-icon')).toBe('sync-cards')
   await page.keyboard.press('Enter')
   await chooser.waitFor()
   for (const element of [panel, chooser]) {

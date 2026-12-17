@@ -122,7 +122,7 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
       })
       return undefined
     },
-    describeOpen: item => t('describe.reveal', { name: item.keys.title }),
+    describeOpen: item => ({ icon: 'general/locate', text: t('describe.reveal', { name: item.keys.title }) }),
     emptyHint: () => ctx.canvas.cards.getSnapshot().some(card => card.status === 'open') ? undefined : t('cards.empty'),
   }
 }

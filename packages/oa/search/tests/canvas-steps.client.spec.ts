@@ -52,6 +52,8 @@ describe('the canvas steps', () => {
     document.body.append(panel)
     const step = canvasModeStep(ctx, t, 'Change canvas mode')
     expect(step.heading).toBe('step.modesHeading {"mode":"Grow right"}')
+    // It opens on the mode after the current one (S12 图 07).
+    expect(step.startsAt).toBe('fixed')
     const modes = step.provider.candidates(scope).getSnapshot()
     expect(modes.map(item => [item.id, item.keys.title, item.keys.subtitle])).toEqual([
       ['free', 'Infinite canvas', 'Grows any way and zooms'], ['right', 'Grow right', 'Grows right only'], ['fixed', 'One screen', 'This one screen'],
@@ -61,7 +63,7 @@ describe('the canvas steps', () => {
       { icon: 'canvas-grow-right', right: [{ label: 'badge.now', tone: 'muted', icon: 'actions/checked' }] },
       { icon: 'canvas-fixed', right: [] },
     ])
-    expect(step.provider.describeOpen(modes[2]!, [])).toBe('describe.setMode {"name":"One screen"}')
+    expect(step.provider.describeOpen(modes[2]!, [])).toEqual({ icon: 'canvas-fixed', text: 'describe.setMode {"name":"One screen"}' })
     expect(step.provider.open(modes[2]!, { into: 'newCard' })).toBeUndefined()
     expect(setMode).toHaveBeenCalledWith('fixed', { anchor: { x: 400, y: 80, width: 640, height: 0 }, align: 'start' })
     panel.remove()

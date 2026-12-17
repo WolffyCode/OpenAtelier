@@ -9,6 +9,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/shell/client/contract'
 import { derived } from '@openatelier/canvas/client/observable'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { SEARCH_TOGGLE_COMMAND, type CommandStep, type SearchItem, type SearchProvider } from '../contract.ts'
 import type { SearchStorage } from './search-model.ts'
 
@@ -24,6 +25,9 @@ const ASKS_MORE_MARK = '…'
 function crumbOf(name: string): string {
   return name.endsWith(ASKS_MORE_MARK) ? name.slice(0, -ASKS_MORE_MARK.length) : name
 }
+
+/** A command's icon on its row and before what ↩ does: commands have no icons of their own yet. */
+const COMMAND_ICON: IconName = 'general/command'
 
 /** The commands tab comes last (S12 三); plugin tabs sort before it. */
 export const COMMANDS_TAB_ORDER = 900
@@ -101,7 +105,7 @@ export function commandsTab(
       const used = recent.read().map(id => byId.get(id)).filter(item => item !== undefined)
       return used.length > 0 ? used : all
     },
-    row: item => ({ icon: 'general/command', keys: item.shortcut }),
+    row: item => ({ icon: COMMAND_ICON, keys: item.shortcut }),
     openTargets: () => [],
     open: (item) => {
       const step = stepOf(item.id)
@@ -116,7 +120,7 @@ export function commandsTab(
       recent.remember(item.id)
       return undefined
     },
-    describeOpen: item => t('describe.run', { name: item.keys.title }),
+    describeOpen: item => ({ icon: COMMAND_ICON, text: t('describe.run', { name: item.keys.title }) }),
     emptyHint: () => undefined,
   }
 }
