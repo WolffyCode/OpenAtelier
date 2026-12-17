@@ -12,7 +12,7 @@ const tierOf = (page: Page) => page.locator('[data-oa-canvas]').getAttribute('da
 const zoomOf = (page: Page) => page.locator('[data-oa-world]').evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)
 
 async function zoomOutBy(page: Page, steps: number) {
-  for (let step = 0; step < steps; step += 1) await page.keyboard.press('Meta+Alt+Minus')
+  for (let step = 0; step < steps; step += 1) await page.keyboard.press('Meta+Shift+Minus')
 }
 
 async function centerOf(target: Locator) {
@@ -58,7 +58,12 @@ it('draws a card view only from 50% down to 30%: no input, moved from anywhere, 
   await cover.dblclick()
   await expect.poll(() => zoomOf(page)).toBeCloseTo(1, 3)
   expect(await tierOf(page)).toBe('normal')
-  const stage = await centerOf(page.locator('[data-oa-canvas]'))
+  // The middle of the canvas the bars leave free: the top row's 40 are not part of it (C2, ctx.barInsets).
+  const stage = await page.locator('[data-oa-canvas]').evaluate((element) => {
+    const area = element.getBoundingClientRect()
+    const top = Number.parseFloat(getComputedStyle(element).getPropertyValue('--oa-bar-top')) || 0
+    return { x: area.left + area.width / 2, y: area.top + top + (area.height - top) / 2 }
+  })
   const landed = await centerOf(first)
   expect(Math.abs(landed.x - stage.x)).toBeLessThan(2)
   expect(Math.abs(landed.y - stage.y)).toBeLessThan(2)

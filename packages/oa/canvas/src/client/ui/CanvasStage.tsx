@@ -1,11 +1,10 @@
 /**
  * The canvas in the shell's stage: the pointer routing, the wheel, the camera's transform of the world, offering the
- * gesture hints and the zoom chip. The camera moves the world through its `transform` without re-rendering React; the cards in
+ * gesture hints. The camera moves the world through its `transform` without re-rendering React; the cards in
  * it are `CardLayer.tsx`'s.
  * @module
  */
 import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import type { AreaSize, Camera } from '../../layout/world.ts'
@@ -15,7 +14,6 @@ import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
 import type { GestureHints } from '../gesture-hints.ts'
 import type { CardSlots, HeadKeys } from './CardContent.tsx'
-import { Icon } from '@openatelier/ui-brand/client/icons'
 import { worldLayerTransform } from '../../layout/camera.ts'
 import { REDUCED_MOTION_FADE_MS } from '../../layout/camera-flight.ts'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
@@ -45,7 +43,6 @@ export type StageInjected = {
 
 type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
 
-const PERCENT = 100
 /** A plain press on the empty canvas that moves this far is a drag, and earns the drag hint (演示页 startBlankPress). */
 const BLANK_DRAG_HINT_PX = 8
 /** Switching canvases fades the new one's cards in; the camera does not fly (S13 三). */
@@ -103,7 +100,6 @@ export function CanvasStage({
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   const menus = useContextMenu()
-  const percent = useCamera(camera => Math.round(camera.zoom * PERCENT))
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
   const tier = useObserved(stage.camera.tier)
@@ -322,22 +318,6 @@ export function CanvasStage({
     </div>
     <div className={css.barFade} aria-hidden='true' />
     <CardOverlays {...layer} />
-    <div className={css.zoomChip} data-oa-canvas-control='' data-oa-zoom-chip=''>
-      <Tooltip label={t('zoom.label', { percent })}>
-        <button
-          type='button'
-          className={css.zoomButton}
-          aria-haspopup='menu'
-          onClick={(event) => {
-            const bounds = event.currentTarget.getBoundingClientRect()
-            stage.openZoomMenu({ x: bounds.right, y: bounds.top })
-          }}
-        >
-          <span>{percent}%</span>
-          <Icon name='general/chevronDown' size={12} />
-        </button>
-      </Tooltip>
-    </div>
     <Minimap stage={stage} />
   </div>
 }

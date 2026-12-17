@@ -11,7 +11,7 @@ import { FREE_EXTENT, type CanvasExtent } from '../../src/extent.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
 import { gridType } from '../../src/client/grid-kind.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
-import { HOME_CAMERA, type AreaSize, type Camera } from '../../src/layout/world.ts'
+import { HOME_CAMERA, NO_INSETS, type AreaInsets, type AreaSize, type Camera } from '../../src/layout/world.ts'
 import { committedChanges, isPinned, type StoredRecords } from '../../src/records.ts'
 import type {
   CanvasChange, CanvasId, CanvasRecord, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange,
@@ -48,6 +48,8 @@ export interface MemoryCanvasOptions {
   /** Implementations that show a starting view while their `init` runs. */
   readonly startingViews?: readonly string[]
   readonly area?: AreaSize
+  /** What the shell's bars take of each edge; none by default. */
+  readonly insets?: AreaInsets
   /** The camera's clock; flights land at once by default. */
   readonly motion?: CameraMotion
   readonly notifyUnsupported: () => void
@@ -109,6 +111,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   const cameraControl: CameraController = new CameraController({
     camera,
     area,
+    insets: () => options.insets ?? NO_INSETS,
     isLocked: () => model.maximized.getSnapshot() !== undefined,
     worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
     motion: options.motion ?? INSTANT_MOTION,

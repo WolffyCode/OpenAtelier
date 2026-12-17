@@ -14,8 +14,7 @@ function declaration(selector: string, property: string): string {
   return value.trim()
 }
 
-it('gives cards and the zoom chip the frozen card shadow tokens and the focused card the selected ring', () => {
+it('gives cards the frozen card shadow tokens and the focused card the selected ring', () => {
   expect(declaration('.card', 'box-shadow')).toBe('0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow)')
   expect(declaration('.card[data-focused]', 'box-shadow')).toBe('0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus)')
-  expect(declaration('.zoomChip', 'box-shadow')).toBe('0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow)')
 })

@@ -17,7 +17,7 @@ import { resolvePageCommand } from '../src/client/page-commands.ts'
 import { WriteNumbering } from '../src/client/connection.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
-import { HOME_CAMERA, type AreaSize, type Camera } from '../src/layout/world.ts'
+import { HOME_CAMERA, NO_INSETS, type AreaSize, type Camera } from '../src/layout/world.ts'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId, WriteTicket } from '../src/types.ts'
 import { INSTANT_MOTION, LOCAL_HOST, TEST_CARD_NAME_COPY } from './support/memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -144,6 +144,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   const camera = new CameraController({
     camera: new ValueSource<Camera>(HOME_CAMERA),
     area: new ValueSource<AreaSize>({ width: 1000, height: 800 }),
+    insets: () => NO_INSETS,
     isLocked: () => false,
     worldCards: () => [],
     motion: INSTANT_MOTION,

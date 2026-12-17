@@ -8,7 +8,6 @@
 import { createElement, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { DeviceStorage } from '../../src/client/device-storage.ts'
 import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { ValueSource } from '../../src/client/observable.ts'
@@ -90,9 +89,9 @@ async function start(): Promise<void> {
   await model.moveCard(c.cardId, { w: 440 })
   await model.moveCard(a.cardId, { w: 360 })
   await model.moveCard(b.cardId, { w: 360 })
-  const menus: string[] = []
   const stage = new StageController(model, registry, cameraControl, new ValueSource(true), {
-    open: (target: ContextMenuTarget) => { menus.push(target.kind) },
+    // The pointer tests open no menu; the stage's menus are the canvas suite's.
+    open: () => {},
     close: () => {},
     opener: new ValueSource<string | null>(null),
   }, recordingClosing().services)
@@ -115,7 +114,6 @@ async function start(): Promise<void> {
     setExtent: (next: CanvasExtent) => { extent.set(next) },
     camera: () => camera.getSnapshot(),
     linkClicks: () => linkClicks,
-    menus,
   }
   const props = {
     renderSlot,

@@ -1,9 +1,8 @@
 /*
- * Canvas, cards and the zoom chip. Colors come from DSH's alias tokens, which the shell retints to the frozen spec's
- * openIdea dark palette (shell palette.ts); shapes follow the frozen spec (画布UI设计/README.md「令牌」,
- * 整窗画布.html .canvas / .card / .card-head / .tab / .zoomchip): the 20 px dot grid that moves with the camera and shows
- * while a card is moved or resized, card radius 10, header 36 high, tabs 26 high, zoom chip 32 high 12 pixels from the
- * bottom-right corner, and the card shadows of cards and the zoom chip.
+ * Canvas and cards. Colors come from DSH's alias tokens, which the shell retints to the frozen spec's openIdea dark
+ * palette (shell palette.ts); shapes follow the frozen spec (画布UI设计/README.md「令牌」, 整窗画布.html .canvas /
+ * .card / .card-head / .tab): the 20 px dot grid that moves with the camera and shows while a card is moved or
+ * resized, card radius 10, header 36 high, tabs 26 high, and the card shadows. The zoom chip is on the bars (Zoom.tsx).
  */
 
 /* A typed color, so a switch to another canvas fades the glow to its color instead of jumping (S13 §3: 220ms). */
@@ -1207,43 +1206,5 @@
 @media (hover: hover) {
   .card:hover .resize[data-edge='se']::after {
     opacity: 1;
-  }
-}
-
-/* 12 from the corner, inside a right or bottom bar the user put buttons on (the shell writes how wide each is). */
-.zoomChip {
-  position: absolute;
-  right: calc(12px + var(--oa-bar-right, 0px));
-  bottom: calc(12px + var(--oa-bar-bottom, 0px));
-  height: 32px;
-  display: flex;
-  align-items: center;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
-  z-index: 2;
-}
-
-.zoomButton {
-  height: 24px;
-  min-width: 48px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px 0 6px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: var(--oa-shell-font-size);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (hover: hover) {
-  .zoomButton:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
   }
 }

@@ -634,6 +634,7 @@
 | 0313-D18 | `scripts/gen-cordis-catalog.ts` | 画布列表 `ctx.canvases` 是浏览器服务，登记由画布包 README 承担文档 |
 | 0313-D41 | `scripts/gen-cordis-catalog.ts` | 底部正中的提示条 `ctx.toasts`、确认框 `ctx.confirm` 是浏览器服务，登记由外壳包 README 承担文档 |
 | 0313-D85 | `scripts/gen-cordis-catalog.ts` | 栏按钮的描述 `ctx.barButtons`（栏放不下时「⋯」菜单用它的图标、键、按了干什么）是浏览器服务，登记由外壳包 README 承担文档 |
+| 0313-D93 | `scripts/gen-cordis-catalog.ts` | 栏占掉的各边像素 `ctx.barInsets`（画布镜头框住东西时让开栏）是浏览器服务，登记由外壳包 README 承担文档 |
 | 0313-D43 | `tsconfig.base.json` | 品牌包的图标表按导出子路径 `@openatelier/ui-brand/client/icons` 加编译路径 |
 | 0313-D46 | `tsconfig.base.json` | 品牌包的色板按导出子路径 `@openatelier/ui-brand/client/palette` 加编译路径 |
 | 0313-D47 | `tsconfig.base.json` | 搜索插件 `@openatelier/search` 和它的 `/client`、`/client/contract` 子路径，画布的 `/client/command-keys` 子路径加编译路径 |
@@ -974,6 +975,7 @@
 | 0313-D89 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布列表契约加了起名挑色小卡的 `naming` 和命令，插槽出处行号跟着移（C7 第三合） |
 | 0313-D91 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：按名字画菜单图标的 `NamedMenuIcon` 改由外壳登记，`contextMenu.icon` 的登记方从画布换成外壳（E1 第四合） |
 | 0313-D39 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 多一个参数 `WriteTicket`（窗口写入的编号，Host 按号落盘） |
+| 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 
 ## 迁走
 
