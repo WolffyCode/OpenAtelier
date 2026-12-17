@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { Availability, CanvasComponentType } from '@openatelier/canvas/client/contract'
+import type { Availability, CanvasComponentType, UnfinishedWork } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
@@ -38,6 +38,7 @@ const en = {
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
   loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
   'starting.placeholder': 'Describe what you want to build',
+  'unfinished.running': 'Still running',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -54,6 +55,7 @@ const zh = {
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
   loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
   'starting.placeholder': '描述你想要构建的内容',
+  'unfinished.running': '还在跑',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -123,6 +125,16 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
       return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.title?.trim() || t('newSession')
+    }),
+    // A conversation whose agent is still on its turn is not finished: closing its tab asks first (卡片实现规格 8.3). A
+    // draft is not unfinished work, it stays with the Session.
+    unfinished: ({ state: { target } }) => observe<UnfinishedWork | undefined>([ctx.sessions.list, ctx.uiSession.sessionStatus], () => {
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+      if (target.type !== 'session') return undefined
+      const id = toDshSessionId(target.session)
+      const status = ctx.uiSession.sessionStatus.getSnapshot().get(id)
+      const isRunning = status?.running ?? ctx.sessions.list.getSnapshot().byId[id]?.running ?? false
+      return isRunning ? { kind: 'running', detail: t('unfinished.running') } : undefined
     }),
     availability: ({ state: { target } }) => observe<Availability>(
       [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {

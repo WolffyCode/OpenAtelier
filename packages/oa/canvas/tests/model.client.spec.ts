@@ -29,6 +29,7 @@ function sentLabel(change: CanvasChange): string {
     case 'card': return `card:${change.value.status}`
     case 'component':
     case 'component-state':
+    case 'component-alias':
     case 'close-tab':
     case 'close-card':
     case 'release-card':
@@ -1157,6 +1158,112 @@ describe('another window and failed writes', () => {
     expect(model.drawn.getSnapshot()).toEqual([])
     expect(records.getSnapshot().cards.size).toBe(0)
     expect(model.focused.getSnapshot()).toBeUndefined()
+  })
+})
+
+describe('tab actions (K11)', () => {
+  async function threeTabs() {
+    const harness = noteHarness()
+    const { model } = harness
+    const a = placeOf(await model.open(openRequest('a'), { userInitiated: true }))
+    const b = placeOf(await model.open(openRequest('b'), { userInitiated: true, card: a.cardId }))
+    const c = placeOf(await model.open(openRequest('c'), { userInitiated: true, card: a.cardId }))
+    return { harness, model, cardId: a.cardId, a: a.componentId, b: b.componentId, c: c.componentId }
+  }
+
+  it('splits a tab into a card as large as its card, right of it with the gap, top edges level, with the focus', async () => {
+    const { harness, model, cardId, b } = await threeTabs()
+    await model.moveCard(cardId, { w: 420, h: 300 })
+    const source = cardOf(harness, cardId)
+    await model.splitTab(b)
+    const moved = model.component(b)
+    expect(moved?.cardId).not.toBe(cardId)
+    expect(cardOf(harness, moved?.cardId ?? '')).toMatchObject({
+      x: (source?.x ?? 0) + 420 + 12, y: source?.y, w: 420, h: 300, status: 'open',
+    })
+    expect(model.focused.getSnapshot()).toEqual({ cardId: moved?.cardId, componentId: b })
+    expect(model.drawn.getSnapshot().find(card => card.record.id === cardId)?.tabs).toHaveLength(2)
+  })
+
+  it('goes on rightwards past a card in the way, and leaves the only tab of a card where it is', async () => {
+    const { harness, model, cardId, c } = await threeTabs()
+    const source = cardOf(harness, cardId)
+    const besideSource = { x: (source?.x ?? 0) + (source?.w ?? 0) + 12, y: source?.y ?? 0 }
+    const inTheWay = placeOf(await model.createCard({ at: besideSource, userInitiated: false }))
+    await model.splitTab(c)
+    const split = cardOf(harness, model.component(c)?.cardId ?? '')
+    const blocker = cardOf(harness, inTheWay.cardId)
+    expect(split?.x).toBeGreaterThanOrEqual((blocker?.x ?? 0) + (blocker?.w ?? 0) + 12)
+    const writes = harness.sent.length
+    await model.splitTab(inTheWay.componentId)
+    expect(harness.sent).toHaveLength(writes)
+  })
+
+  it('names a tab as typed, cut to 60, and gives it back its kind\'s name when cleared or typed the same', async () => {
+    const { harness, model, b } = await threeTabs()
+    await model.renameTab(b, '  我的笔记  ', 'Note')
+    expect(model.component(b)?.alias).toBe('我的笔记')
+    expect(model.components.getSnapshot().find(summary => summary.id === b)?.title).toBe('我的笔记')
+    await model.renameTab(b, '长'.repeat(70), 'Note')
+    expect(model.component(b)?.alias).toBe('长'.repeat(60))
+    await model.renameTab(b, 'Note', 'Note')
+    expect(model.component(b)?.alias).toBeUndefined()
+    await model.renameTab(b, 'x', 'Note')
+    await model.renameTab(b, '', 'Note')
+    expect(model.component(b)?.alias).toBeUndefined()
+    const writes = harness.sent.length
+    await model.renameTab(b, '   ', 'Note')
+    expect(harness.sent).toHaveLength(writes)
+  })
+
+  it('copies a tab as a new one of its kind right of it, made near it, and refuses a kind with no start', async () => {
+    const harness = canvasHarness()
+    let near: ComponentId | undefined
+    harness.model.registerType(testNoteType({ start: (context) => { near = context.near; return { note: 'fresh' } } }))
+    const { model } = harness
+    const a = placeOf(await model.open(openRequest('a'), { userInitiated: true }))
+    const b = placeOf(await model.open(openRequest('b'), { userInitiated: true, card: a.cardId }))
+    const copy = placeOf(await model.duplicateTab(a.componentId))
+    expect(near).toBe(a.componentId)
+    expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind === 'component' ? tab.record.id : 'placeholder'))
+      .toEqual([a.componentId, copy.componentId, b.componentId])
+    expect(model.component(copy.componentId)?.state).toEqual({ note: 'fresh' })
+    expect(model.focused.getSnapshot()).toEqual(copy)
+    const bare = canvasHarness()
+    const { start: _start, ...withoutStart } = testNoteType()
+    bare.model.registerType(withoutStart)
+    const only = placeOf(await bare.model.open(openRequest('a'), { userInitiated: true }))
+    expect(await bare.model.duplicateTab(only.componentId)).toEqual({ status: 'rejected', reason: 'unsupported' })
+  })
+
+  it('draws a copy being made right of the tab it copies', async () => {
+    const harness = canvasHarness()
+    const made = Promise.withResolvers<{ note: string }>()
+    harness.model.registerType(testNoteType({ start: () => made.promise }))
+    const { model } = harness
+    const a = placeOf(await model.open(openRequest('a'), { userInitiated: true }))
+    const b = placeOf(await model.open(openRequest('b'), { userInitiated: true, card: a.cardId }))
+    const copying = model.duplicateTab(a.componentId)
+    await settle()
+    expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind === 'component' ? tab.record.id : 'placeholder'))
+      .toEqual([a.componentId, 'placeholder', b.componentId])
+    made.resolve({ note: 'made' })
+    await copying
+  })
+
+  it('closes the other tabs of a card in one write and shows the kept one with the focus', async () => {
+    const { harness, model, cardId, a, b, c } = await threeTabs()
+    const note = waitingNote()
+    void model.addComponent(cardId, note.component, { userInitiated: false })
+    await settle()
+    const writes = harness.sent.length
+    await model.closeOtherTabs(b)
+    expect(harness.sent.slice(writes).map(write => write.map(sentLabel))).toEqual([['close-tab:', 'close-tab:', 'card-patch:']])
+    expect([a, c].map(id => model.component(id))).toEqual([undefined, undefined])
+    expect(model.drawn.getSnapshot()[0]?.tabs).toEqual([{ kind: 'component', record: model.component(b) }])
+    expect(cardOf(harness, cardId)?.selected).toBe(b)
+    expect(model.focused.getSnapshot()).toEqual({ cardId, componentId: b })
+    note.answer({ note: 'late' })
   })
 })
 

@@ -100,6 +100,17 @@ describe('settling one write', () => {
     expect(() => settle([{ type: 'component-state', id: x.id, state: 'new' }], stored([card]))).toThrow('is gone')
   })
 
+  it('names a tab, gives it back its kind\'s name, and refuses an empty or too long name and a tab that is gone', () => {
+    expect(settle([{ type: 'component-alias', id: x.id, alias: '笔记' }], stored([card], [x])))
+      .toEqual([{ type: 'component', value: { ...x, alias: '笔记' } }])
+    expect(settle([{ type: 'component-alias', id: x.id, alias: null }], stored([card], [{ ...x, alias: '笔记' }])))
+      .toEqual([{ type: 'component', value: x }])
+    expect(() => settle([{ type: 'component-alias', id: x.id, alias: '  ' }], stored([card], [x]))).toThrow('empty or too long')
+    expect(() => settle([{ type: 'component-alias', id: x.id, alias: '字'.repeat(61) }], stored([card], [x]))).toThrow('empty or too long')
+    expect(settle([{ type: 'component-alias', id: x.id, alias: '字'.repeat(60) }], stored([card], [x]))).toHaveLength(1)
+    expect(() => settle([{ type: 'component-alias', id: x.id, alias: 'a' }], stored([card]))).toThrow('is gone')
+  })
+
   it('patches only the fields that differ, and removes a cleared optional field', () => {
     expect(cardPatchOf({ ...card, status: 'closed', closedAt: 5 }, card)).toEqual({ status: 'open', closedAt: null })
   })
