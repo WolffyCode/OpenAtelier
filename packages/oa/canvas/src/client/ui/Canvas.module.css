@@ -313,10 +313,14 @@
   background: var(--oa-merge-bg);
 }
 
-/* Files dragged in from the system (S9 L6): the card they would go into lights as a merge target does, and says at its
-   foot what letting go does (联动 S9 .droplbl). */
+/* Files dragged in from the system (S9 L6): the card they would go into lights in the merge tone, with the halo and glow
+   of 联动 S9 .droptarget, and says at its foot what letting go does (.droplbl). */
 .card[data-file-drop-target] {
-  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow-focus);
+  box-shadow:
+    0 0 0 1.5px var(--oa-merge),
+    0 0 0 5px color-mix(in srgb, var(--oa-merge) 18%, transparent),
+    0 0 36px -6px color-mix(in srgb, var(--oa-merge) 50%, transparent),
+    var(--oa-card-shadow-focus);
 }
 
 .card[data-file-drop-target] .head {
