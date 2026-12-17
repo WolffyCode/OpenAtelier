@@ -32,7 +32,8 @@ const ROW_MENU_WIDTH_PX = 236
  * @returns the disposer.
  */
 export function registerCanvasRowMenu(
-  menus: Pick<ContextMenus, 'register'>, canvases: CanvasesModel, t: Translate<CanvasLocaleKey>,
+  menus: Pick<ContextMenus, 'register'>, canvases: Pick<CanvasesModel, 'list' | 'askRemove' | 'closeMenu' | 'openRenaming'>,
+  t: Translate<CanvasLocaleKey>,
 ): () => void {
   return menus.register({
     id: 'openatelier.canvas.canvas-row',

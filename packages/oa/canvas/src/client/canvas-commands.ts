@@ -28,8 +28,8 @@ export interface CanvasListCommandCopy {
   readonly openCreating: () => string
 }
 
-/** What the commands use of the canvas list: the canvas shown, and the three things the keys do. */
-export type CanvasListCommandTarget = Pick<CanvasesService, 'current' | 'openSwitcher' | 'createDefault' | 'askRemove'>
+/** What the commands use of the canvas list: the canvas shown, and the things the commands do. */
+export type CanvasListCommandTarget = Pick<CanvasesService, 'current' | 'openSwitcher' | 'createDefault' | 'askRemove' | 'openCreating'>
 
 /**
  * The canvas list commands.

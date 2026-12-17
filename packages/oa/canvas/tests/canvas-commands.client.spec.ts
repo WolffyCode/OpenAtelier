@@ -62,7 +62,7 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
     run(CANVAS_LIST_COMMANDS.openCreating)
     expect(canvases.openCreating).toHaveBeenCalledOnce()
     // 「新建画布…」 has no key of its own; it is in the command list.
-    const commands = canvasListCommands(canvases as unknown as CanvasesService, copy)
+    const commands = canvasListCommands(canvases, copy)
     expect(commands.find(command => command.id === CANVAS_LIST_COMMANDS.openCreating)?.defaults).toEqual({})
     expect(canvases.openSwitcher).toHaveBeenCalledOnce()
     expect(canvases.createDefault).toHaveBeenCalledOnce()

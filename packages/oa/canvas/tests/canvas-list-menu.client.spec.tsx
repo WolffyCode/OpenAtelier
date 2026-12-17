@@ -2,12 +2,11 @@
 /** The canvas list's questions and row menu (C7, S13 二、六、八): what is asked, what is said, what each answer does. */
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenus, ContextMenuTargetMap, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmRequest } from '@openatelier/shell/client/contract'
 import type { CanvasRemoval, CanvasSummary } from '../src/canvases-contract.ts'
 import type { CardId, ComponentId, UnfinishedTab } from '../src/contract.ts'
-import type { CanvasesModel } from '../src/client/canvases-model.ts'
 import { presentCanvasRemoval, type CanvasRemovalSource } from '../src/client/canvas-removal.ts'
 import { CANVAS_ROW_MENU_TARGET, registerCanvasRowMenu } from '../src/client/canvas-row-menu.ts'
 import { ValueSource } from '../src/client/observable.ts'
@@ -41,7 +40,7 @@ function fakeCanvases() {
 
 function source(canvases: ReturnType<typeof fakeCanvases>, unfinished: readonly UnfinishedTab[] = []): CanvasRemovalSource {
   return {
-    canvases: canvases as unknown as CanvasesModel,
+    canvases,
     unfinishedOn: () => unfinished,
     tabNameOf: tabId => `tab ${tabId}`,
     cardNameOf: cardId => `card ${cardId}`,
@@ -112,17 +111,24 @@ describe('asking before a canvas is deleted', () => {
   })
 })
 
+/** Whether a registered menu is the canvas row's, so the test holds it with its own target type. */
+function isRowMenu(
+  registered: MenuContribution<keyof ContextMenuTargetMap>,
+): registered is MenuContribution<typeof CANVAS_ROW_MENU_TARGET> {
+  return registered.target === CANVAS_ROW_MENU_TARGET
+}
+
 describe('a row\'s menu', () => {
   function resolved() {
     let contribution: MenuContribution<typeof CANVAS_ROW_MENU_TARGET> | undefined
     const menus: Pick<ContextMenus, 'register'> = {
       register: (registered) => {
-        contribution = registered as unknown as MenuContribution<typeof CANVAS_ROW_MENU_TARGET>
+        if (isRowMenu(registered)) contribution = registered
         return () => {}
       },
     }
     const canvases = fakeCanvases()
-    registerCanvasRowMenu(menus, canvases as unknown as CanvasesModel, t)
+    registerCanvasRowMenu(menus, canvases, t)
     const resolve = (canvasId: CanvasId) => contribution?.resolve({ canvasId }, new AbortController().signal) as readonly MenuAction[]
     return { canvases, resolve }
   }
