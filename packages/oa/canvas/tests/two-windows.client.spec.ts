@@ -15,10 +15,11 @@ import { ValueSource } from '../src/client/observable.ts'
 import { FREE_EXTENT } from '../src/extent.ts'
 import { cardAreaOf } from '../src/layout/card-area.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
+import { WriteNumbering } from '../src/client/connection.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
 import { HOME_CAMERA, NO_INSETS, type AreaSize, type Camera } from '../src/layout/world.ts'
-import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId } from '../src/types.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId, WriteTicket } from '../src/types.ts'
 import { INSTANT_MOTION, LOCAL_HOST, TEST_CARD_NAME_COPY } from './support/memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
@@ -34,7 +35,7 @@ const reasons = { noFocus: () => 'no focus', closing: () => 'closing', noRefresh
 
 /** The Host's `canvasStore` as this test drives it, called directly rather than over the Remote. */
 interface HostCanvasStore {
-  write(changes: readonly CanvasChange[]): Promise<CanvasRevision>
+  write(changes: readonly CanvasChange[], ticket: WriteTicket): Promise<CanvasRevision>
   follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>
   ensureCanvas(name: string, color: string): Promise<CanvasId>
 }
@@ -105,14 +106,21 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
   const inbox: CanvasFollowFrame[] = []
   const refusals: Error[] = []
   const lostReplies: CanvasWindow['lostReplies'][number][] = []
+  // Numbered the way the browser end numbers them (connection.ts), so the Host takes each window's writes in order.
+  const numbering = new WriteNumbering(name)
   const records = new CanvasRecords(async (changes) => {
-    const refusal = refusals.shift()
-    if (refusal !== undefined) throw refusal
-    const revision = await store.write(changes)
-    const loss = lostReplies.shift()
-    if (loss === undefined) return revision
-    if (loss.followFirst) await deliver()
-    throw loss.error
+    const ticket = numbering.next()
+    try {
+      const refusal = refusals.shift()
+      if (refusal !== undefined) throw refusal
+      const revision = await store.write(changes, ticket)
+      const loss = lostReplies.shift()
+      if (loss === undefined) return revision
+      if (loss.followFirst) await deliver()
+      throw loss.error
+    } finally {
+      numbering.answered(ticket.seq)
+    }
   }, () => Date.now())
   const follow = new AbortController()
   follows.push(follow)

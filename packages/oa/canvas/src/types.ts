@@ -224,6 +224,19 @@ export interface CanvasRevision {
   readonly seq: number
 }
 
+/**
+ * Where one write stands among the writes of the window sending it. Each call is its own request and two requests may
+ * reach the Host in either order, so the Host applies a window's writes by `seq`, not by arrival.
+ */
+export interface WriteTicket {
+  /** The window sending: one id for each window's records. */
+  readonly writer: string
+  /** The write's place among the window's writes, counting from 1. */
+  readonly seq: number
+  /** Every write of the window up to this one has had its answer, so none of them is still on its way. */
+  readonly answeredThrough: number
+}
+
 /** Frames of the follow stream: the whole snapshot first, then each committed change, each with its revision. */
 export type CanvasFollowFrame =
   | { readonly type: 'baseline'; readonly value: CanvasSnapshot; readonly revision: CanvasRevision }

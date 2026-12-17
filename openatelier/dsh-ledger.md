@@ -640,6 +640,8 @@
 | 0313-D47 | `tsconfig.base.json` | 搜索插件 `@openatelier/search` 和它的 `/client`、`/client/contract` 子路径，画布的 `/client/command-keys` 子路径加编译路径 |
 | 0313-D47 | `tsconfig.client.json` | 搜索插件的 Client 项目进根 Client 项目 |
 | 0313-D47 | `scripts/gen-cordis-catalog.ts` | 搜索面板服务 `ctx.search` 是浏览器服务，登记由搜索包 README 承担文档 |
+| 0313-D38 | `scripts/gen-cordis-catalog.ts` | 画布存储写入带的 `WriteTicket`（窗口写入的编号，Host 按号落盘）由画布包 README 承担文档 |
+| 0313-D38 | `scripts/gen-cordis-catalog-partition.spec.ts` | 核对 `WriteTicket` 的归属写在画布包 README 里 |
 | 0313-D47 | `scripts/verify-package-readme-model-experience.ts` | 登记搜索包说明的模型体验 |
 | 0313-D47 | `apps/desktop-host/package.json` | 桌面宿主依赖搜索插件 |
 | 0313-D47 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加搜索插件 |
@@ -662,6 +664,10 @@
 | 0313-D52 | `tsconfig.base.json` | 画布的可观察值小工具 `derived`、`ValueSource` 按导出子路径 `@openatelier/canvas/client/observable` 加编译路径，搜索面板的页签复用它 |
 | 0313-D40 | `docs/subsystems/storage.md` | 生成画布存储 `ensureCanvas` 的新说明：找默认画布，没有就建一张放最前 |
 | 0313-D40 | `docs/subsystems/storage.zh.md` | 同步画布存储 `ensureCanvas` 新说明的中文页目录 |
+| 0313-D39 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：带上 `WriteTicket`，按号落盘 |
+| 0313-D39 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
+| 0313-D108 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：被跳过以后才到的写入被拒 |
+| 0313-D108 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |
@@ -1008,6 +1014,8 @@
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
 | 0313-D89 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布列表契约加了起名挑色小卡的 `naming` 和命令，插槽出处行号跟着移（C7 第三合） |
 | 0313-D91 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：按名字画菜单图标的 `NamedMenuIcon` 改由外壳登记，`contextMenu.icon` 的登记方从画布换成外壳（E1 第四合） |
+| 0313-D39 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 多一个参数 `WriteTicket`（窗口写入的编号，Host 按号落盘） |
+| 0313-D108 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 的说明带上迟到的写入被拒 |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 
 ## 迁走
@@ -1026,3 +1034,4 @@
 | 0307-D4 | `apps/desktop/src/command-management.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
 | 0307-D4 | `apps/desktop/src/command-manager-entry.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
+| 0313-D107 | `packages/client/connection/src/client/rpc.ts` | 每笔远程调用是一个没带 keepalive 的 fetch POST，关窗口那一刻正在发的写入可能被浏览器掐掉；接远程主机时一起做，给 fetch 加 keepalive |

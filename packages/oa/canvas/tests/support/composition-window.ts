@@ -21,7 +21,7 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         window.__OA_PROBE__={
@@ -33,6 +33,7 @@ function overlay(home: string, scripted: boolean) {
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
             menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
+          cardName:id=>ctx.canvas.cardNameOf(id)?.name,
           switchTo:id=>ctx.canvases.switchTo(id),
           restore:id=>ctx.canvases.restore(id),
           setMode:mode=>ctx.canvases.setMode(mode),
@@ -46,6 +47,19 @@ function overlay(home: string, scripted: boolean) {
             glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{'openatelier.core/code':target=>({note:target.address})}})},
+          draftCard:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#draft',kind:'fixture.draft',label:()=>'Draft',
+            glyph:'g-note',color:'apricot',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+            state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
+            accepts:{},unfinished:()=>({getSnapshot:()=>({kind:'unsaved',detail:'1 change'}),subscribe:()=>()=>{}})})
+            return ctx.canvas.createCard({first:{kind:'fixture.draft',mode:'state',state:{note:'draft'}},userInitiated:true}).then(result=>result.status)},
+          plainTabs:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#plain',kind:'fixture.plain',label:()=>'Plain',
+            glyph:'g-note',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+            state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
+            accepts:{}})
+            const plain=note=>({kind:'fixture.plain',mode:'state',state:{note}})
+            return ctx.canvas.createCard({first:plain('one'),userInitiated:true})
+              .then(opened=>ctx.canvas.addComponent(opened.cardId,plain('two'),{userInitiated:true}).then(()=>opened.cardId))},
+          keysOf:id=>ctx.shortcuts.catalog.getSnapshot().find(entry=>entry.id===id)?.keys??[],
           view:()=>({visible:[...ctx.canvas.view.visible.getSnapshot()],seen:[...ctx.canvas.view.seen.getSnapshot()]}),
           createCards:points=>points.reduce((done,at)=>done.then(()=>ctx.canvas.createCard({at,userInitiated:false})),Promise.resolve()),
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
@@ -97,6 +111,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   openAgain(session: string): Promise<string>
   hostLink(): string
   canvases(): CanvasListProbe
+  /** A card's name as the card head, the menus and the link panel write it (卡片实现规格 8.1). */
+  cardName(cardId: string): string | undefined
   /** Switch the canvas shown's mode the way the zoom menu will (S14 三); resolves once switched or answered no. */
   setMode(mode: 'free' | 'right' | 'down' | 'fixed'): Promise<void>
   showUndo(text: string, ms: number): void
@@ -104,6 +120,14 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   searchTab(id: string, titles: readonly string[]): void
   findInFocused(): void
   codeViewer(): void
+  /** Open blank cards at world points, one after another, as the canvas would place them. */
+  createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
+  /** The keys the shortcut registry gives a command now, as its tips and menus show them. */
+  keysOf(command: string): string[]
+  /** Open a card whose only tab has not saved: closing it asks first (K8). */
+  draftCard(): Promise<string>
+  /** Open a card with two tabs of a plain kind; resolves with the card's id. */
+  plainTabs(): Promise<string>
   openIn(origin: string, address: string): void
   openBeside(origin: string, address: string): void
   pointAt(origin: string, address: string | undefined): void
@@ -290,6 +314,8 @@ export async function headerPoint(card: Locator) {
 /** The fields of a stored card or component these tests read. */
 interface StoredRecord {
   readonly id?: string
+  readonly status?: string
+  readonly x?: number
   readonly view?: { readonly camera: unknown; readonly focusCardId?: string }
   readonly extent?: { readonly mode: string }
   readonly selected?: string

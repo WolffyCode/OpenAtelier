@@ -327,6 +327,8 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.keyboard.press('Meta+Alt+KeyA')
   await page.getByText('Unarchive', { exact: true }).waitFor()
   await page.keyboard.press('Meta+Alt+KeyW')
+  // The only tab closes its card, which fades out for 140ms first (卡片实现规格 8.1 第 4 条).
+  await page.locator('[data-oa-card]').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Sessions', exact: true }).click()
   await page.getByRole('button', { name: /^Archived/u }).click()
   await page.locator('[data-archived=true]').filter({ hasText: '山 谷' }).waitFor()
@@ -909,9 +911,11 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await page.locator('[data-oa-search-choice="0"]').click()
   await panel.waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstCard)
-  // With no card focused, the new card opens in the middle of the view (S12 一).
+  // With no card focused, the new card opens in the middle of the view outside the bars (S12 一, K13 ①).
   const stage = await page.locator('[data-oa-canvas]').boundingBox()
-  if (stage === null) throw new Error('no canvas')
+  const topBar = await page.locator('[data-oa-bar="top"]').boundingBox()
+  if (stage === null || topBar === null) throw new Error('no canvas')
+  const usableTop = topBar.y + topBar.height
   await page.mouse.click(stage.x + 40, stage.y + stage.height - 60)
   await expect.poll(() => page.locator(cards + '[data-focused]').count()).toBe(0)
   const shown = new Set(await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard)))
@@ -929,7 +933,7 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
     // How far the card's middle is from the view's, in whole pixels either way.
     return box === null ? undefined : [
       Math.abs(Math.round(box.x + box.width / 2 - stage.x - stage.width / 2)),
-      Math.abs(Math.round(box.y + box.height / 2 - stage.y - stage.height / 2)),
+      Math.abs(Math.round(box.y + box.height / 2 - (usableTop + stage.y + stage.height) / 2)),
     ]
   }).toEqual([0, 0])
 })

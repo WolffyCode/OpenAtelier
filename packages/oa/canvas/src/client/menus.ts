@@ -7,13 +7,12 @@
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ConfirmService } from '@openatelier/shell/client/contract'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
   KIND_MENU_ICON, type CanvasTabMenuItem, type CanvasTabMenuTarget,
 } from '../contract.ts'
-import type { CardId, ComponentId } from '../types.ts'
+import type { CardId } from '../types.ts'
 import { CAMERA_COMMANDS } from './camera-commands.ts'
 import { CLOSE_CARD_COMMAND } from './close-card-command.ts'
 import type { CanvasLocaleKey } from './locales.ts'
@@ -28,8 +27,6 @@ const TAB_ORDER = 10
 const CARD_COMMON_ORDER = 50
 /** A tab's menu is at least this wide (卡片实现规格 9.1). */
 const TAB_MENU_MIN_WIDTH = 264
-/** How a question asked from a menu grows: from the point the menu opened at. */
-const POINT_SIZE = 1
 
 /**
  * An item that hands the keyboard to something new (the name field, a copy, a split card) runs once the menu has
@@ -45,36 +42,6 @@ function afterMenuGivesBackKeyboard(action: () => void): () => Promise<void> {
       resolve()
     }, 0)
   })
-}
-
-/**
- * 关闭其他页签: when another tab has something unfinished, ask once, listing them (卡片实现规格 8.3).
- * @param stage - the canvas view.
- * @param confirm - the shell's question.
- * @param tabId - the tab kept.
- * @param t - the canvas's copy.
- */
-async function closeOtherTabs(
-  stage: StageController, confirm: ConfirmService, tabId: ComponentId, t: Translate<CanvasLocaleKey>,
-): Promise<void> {
-  const unfinished = stage.unfinishedBesides(tabId)
-  if (unfinished.length > 0) {
-    const point = stage.tabMenuPoint
-    const isSure = await confirm.ask({
-      title: t('confirm.closeOthers'),
-      warning: true,
-      itemsTitle: t('confirm.unfinished'),
-      items: unfinished.map(tab => ({
-        label: stage.tabNameOf(tab.componentId), state: tab.work.detail, tone: tab.work.kind === 'unsaved' ? 'attention' : 'muted',
-      })),
-      confirmLabel: t('confirm.closeOthersConfirm'),
-      danger: true,
-      anchor: { x: point.x, y: point.y, width: POINT_SIZE, height: POINT_SIZE },
-      align: 'start',
-    })
-    if (!isSure) return
-  }
-  stage.closeOtherTabs(tabId)
 }
 
 /**
@@ -111,13 +78,10 @@ function kindRows(items: readonly CanvasTabMenuItem[]): MenuAction[] {
  * after a line. A grid tab and a tab whose kind is gone have no first block.
  * @param target - the tab right-clicked.
  * @param stage - the canvas view.
- * @param confirm - the shell's question.
  * @param t - the canvas's copy.
  * @returns the rows.
  */
-async function tabPart(
-  target: CanvasTabMenuTarget, stage: StageController, confirm: ConfirmService, t: Translate<CanvasLocaleKey>,
-): Promise<MenuAction[]> {
+async function tabPart(target: CanvasTabMenuTarget, stage: StageController, t: Translate<CanvasLocaleKey>): Promise<MenuAction[]> {
   const { cardId, tabId } = target
   const isOnlyTab = stage.tabsOf(cardId).length < 2
   const onlyTabReason = isOnlyTab ? t('menu.onlyTab') : undefined
@@ -151,7 +115,7 @@ async function tabPart(
     { id: 'close-tab', label: t('tab.close'), icon: namedMenuIcon('general/close'), separatorBefore: true, run: () => { stage.closeTab(tabId) } },
     {
       id: 'close-other-tabs', label: t('menu.closeOtherTabs'), ...greyedFor(onlyTabReason),
-      run: () => closeOtherTabs(stage, confirm, tabId, t),
+      run: () => { stage.closeOtherTabs(tabId) },
     },
   ]
   const [first, ...rest] = [...own, ...common]
@@ -273,13 +237,10 @@ function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<
  * Register the canvas's menu items.
  * @param menus - the context menu service.
  * @param stage - the canvas view controller.
- * @param confirm - the shell's question, for closing tabs with something unfinished.
  * @param t - the canvas's copy.
  * @returns the disposer.
  */
-export function registerCanvasMenus(
-  menus: ContextMenus, stage: StageController, confirm: ConfirmService, t: Translate<CanvasLocaleKey>,
-): () => void {
+export function registerCanvasMenus(menus: ContextMenus, stage: StageController, t: Translate<CanvasLocaleKey>): () => void {
   const releases = [
     menus.register({
       id: 'openatelier.canvas.new-card',
@@ -295,7 +256,7 @@ export function registerCanvasMenus(
       target: CANVAS_TAB_MENU_TARGET,
       order: TAB_ORDER,
       minWidth: TAB_MENU_MIN_WIDTH,
-      resolve: target => tabPart(target, stage, confirm, t),
+      resolve: target => tabPart(target, stage, t),
     }),
     menus.register({
       id: 'openatelier.canvas.tab-card',

@@ -223,7 +223,7 @@ export interface ConfirmRequest {
   /** What it grows from, and whether it lines up with its start (left) or its end (right) edge. */
   readonly anchor: ConfirmAnchor
   readonly align: 'start' | 'end'
-  /** Wider or narrower than the default 420. */
+  /** A fixed width; without it the box is as wide as its content, from 300 to 420. */
   readonly width?: number
 }
 
