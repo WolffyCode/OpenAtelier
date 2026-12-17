@@ -235,6 +235,18 @@ export function fadeToTitleLine(tab: HTMLElement): Animation | undefined {
 }
 
 /**
+ * The tab a title line was grows its fill and outline as the line becomes a strip (卡片实现规格 4.2: 200ms 长出来).
+ * @param tab - the tab, just drawn in the strip.
+ * @param delay - how long it waits first.
+ */
+export function growTabLook(tab: HTMLElement, delay: number): void {
+  if (isMotionReduced(tab.ownerDocument.defaultView)) return
+  tab.animate([{ background: 'transparent', boxShadow: 'inset 0 0 0 1px transparent' }, {}], {
+    duration: TITLE_LINE_MS, delay, easing: DRAG_EASE, fill: 'backwards',
+  })
+}
+
+/**
  * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」).
  * @param card - the card, just drawn at its full size.
  * @param chip - the chip's size, in the card's own (world) pixels.

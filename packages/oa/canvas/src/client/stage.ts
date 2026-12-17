@@ -746,6 +746,13 @@ export class StageController {
     clearTimeout(this.landingTimer)
     this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
     this.expectArrivals(landing.tabIds, DRAG_MS.tabInDelay)
+    // A title line becomes a strip: the tab it was grows its tab look as the others open (卡片实现规格 11.2 并入).
+    const target = this.drawnCard(landing.targetId)
+    const [only] = target?.tabs ?? []
+    if (target?.tabs.length === 1 && only !== undefined) {
+      const tabId = only.kind === 'component' ? only.record.id : only.placeholder.id
+      this.arrivals.set(tabId, { at: performance.now() + DRAG_MS.tabInDelay, opens: false })
+    }
   }
 
   /**
@@ -759,15 +766,16 @@ export class StageController {
   }
 
   /**
-   * How long a tab waits before it opens in its strip, when it just arrived there by a release (K5).
+   * How a tab shows up in its strip when a release changed it (K5): one that arrived opens to its width, the one a title
+   * line was grows its tab look; each after a wait.
    * @param tabId - the tab, as it is drawn for the first time.
-   * @returns the wait, the first time only; undefined for any other tab.
+   * @returns the wait and whether it opens, the first time only; undefined for any other tab.
    */
-  arrivalDelayOf(tabId: ComponentId): number | undefined {
+  arrivalOf(tabId: ComponentId): { readonly delay: number; readonly opens: boolean } | undefined {
     const arrival = this.arrivals.get(tabId)
     if (arrival === undefined) return undefined
     this.arrivals.delete(tabId)
-    return Math.max(0, arrival.at - performance.now())
+    return { delay: Math.max(0, arrival.at - performance.now()), opens: arrival.opens }
   }
 
   /**
@@ -777,10 +785,10 @@ export class StageController {
    */
   expectArrivals(tabIds: readonly ComponentId[], after: number): void {
     const now = performance.now()
-    for (const [index, tabId] of tabIds.entries()) this.arrivals.set(tabId, { at: now + after + index * DRAG_MS.tabStagger })
+    for (const [index, tabId] of tabIds.entries()) this.arrivals.set(tabId, { at: now + after + index * DRAG_MS.tabStagger, opens: true })
   }
 
-  private readonly arrivals = new Map<ComponentId, { readonly at: number }>()
+  private readonly arrivals = new Map<ComponentId, { readonly at: number; readonly opens: boolean }>()
 
   /** The merge a release makes now; undefined while the pointer has not rested on a header that takes the card. */
   readonly mergePreview = new ValueSource<MergePreview | undefined>(undefined)
