@@ -1,7 +1,8 @@
 /**
  * The canvas list's keys (spec 画布交互 §6.1, S13): ⇧⌘J opens the canvas menu to switch, and walks it on each press;
  * ⇧⌘E makes a new canvas named "Canvas n" in the next unused color and shows it, without asking anything; ⇧⌘⌫ asks
- * before deleting the canvas shown. The keys only change the canvas list's state; the menu and the question draw it.
+ * before deleting the canvas shown; 「新建画布…」, without a key, opens the naming card. The keys only change the canvas
+ * list's state; the menu and the question draw it.
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -24,6 +25,7 @@ export interface CanvasListCommandCopy {
   readonly openSwitcher: () => string
   readonly createDefault: () => string
   readonly askRemove: () => string
+  readonly openCreating: () => string
 }
 
 /**
@@ -51,6 +53,10 @@ export function canvasListCommands(canvases: CanvasesService, copy: CanvasListCo
     }),
     command(CANVAS_LIST_COMMANDS.askRemove, copy.askRemove, ['delete canvas', 'remove canvas'], ASK_REMOVE_KEYS, () => {
       canvases.askRemove(canvases.current.getSnapshot())
+    }),
+    // Named and colored first, from the search panel's commands (S13 四.2); ⇧⌘E is the key that asks nothing.
+    command(CANVAS_LIST_COMMANDS.openCreating, copy.openCreating, ['new canvas', 'name canvas'], {}, () => {
+      canvases.openCreating()
     }),
   ]
 }

@@ -8,10 +8,15 @@ import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-c
 import { towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
 import type { SessionsPanelState } from './sessions-panel.tsx'
 import { SEARCH_OPENER_ATTRIBUTE } from '@openatelier/search/client/contract'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import css from './BarButtons.module.css'
 
 type Copy = PropsLocale<'oaChat'>
+
+/** The icons of the three buttons, on the bars and where the shell lists them (its 「⋯」 menu, 「栏里放什么…」). */
+export const BAR_BUTTON_ICONS = {
+  sessions: 'oi/toolwindows/agents', newSession: 'session-new', search: 'general/search',
+} as const satisfies Record<string, IconName>
 
 /** Effective keycaps of a shortcut command; empty when the command is not bound. */
 export type CommandKeys = HostObservable<readonly string[]>
@@ -37,7 +42,7 @@ export function SessionsButton(
     <button type="button" className={css.iconButton} aria-label={t('sessions')} aria-pressed={isOpen}
       data-oa-running={isRunning || undefined} data-oa-sessions-button=''
       onClick={(event) => { togglePanel(event.currentTarget) }}>
-      <Icon name='oi/toolwindows/agents' />
+      <Icon name={BAR_BUTTON_ICONS.sessions} />
     </button>
   </Tooltip>
 }
@@ -53,7 +58,7 @@ export type NewSessionInjected = { readonly start: () => void; readonly hooks: {
 export function NewSessionButton({ edge, t, start, useNewSessionKeys }: BarButtonProps & Copy & InjectFace<NewSessionInjected>) {
   const keys = useNewSessionKeys(value => value)
   return <Tooltip label={t('newSession')} shortcutKeys={keys} side={towardCanvas(edge)}>
-    <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
+    <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><Icon name={BAR_BUTTON_ICONS.newSession} /></button>
   </Tooltip>
 }
 
@@ -78,7 +83,7 @@ export function SearchButton({ edge, t, toggle, useSearchKeys, useSearchOpen }: 
     return <Tooltip label={t('searchHint')} shortcutKeys={keys} side={towardCanvas(edge)}>
       <button type="button" className={css.iconButton} aria-label={t('search')} aria-pressed={isOpen}
         {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }} onClick={toggle}>
-        <Icon name='general/search' />
+        <Icon name={BAR_BUTTON_ICONS.search} />
       </button>
     </Tooltip>
   }
@@ -90,7 +95,7 @@ export function SearchButton({ edge, t, toggle, useSearchKeys, useSearchOpen }: 
       {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }}
       onClick={toggle}
     >
-      <Icon name='general/search' size={14} />
+      <Icon name={BAR_BUTTON_ICONS.search} size={14} />
       <span>{t('search')}</span>
       {keys.length > 0 && <ShortcutKeys keys={keys} className={css.keys} />}
     </button>

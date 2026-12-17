@@ -4,6 +4,7 @@
  * the canvas shown, how a row looks and how a row opens.
  * @module
  */
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
@@ -137,7 +138,7 @@ export interface SearchService {
 }
 
 /** The command id of ⇧⌘F, for whoever shows its key, as the search button does. */
-export const SEARCH_TOGGLE_COMMAND = 'search.toggle'
+export const SEARCH_TOGGLE_COMMAND = 'search.toggle' as ShortcutCommandId
 
 /** Marks what opens the panel, so a press on it toggles the panel rather than closing it first. */
 export const SEARCH_OPENER_ATTRIBUTE = 'data-oa-search-opener'

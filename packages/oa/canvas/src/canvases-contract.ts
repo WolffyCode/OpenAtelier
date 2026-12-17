@@ -6,40 +6,15 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId } from './types.ts'
-
-/** One project color a canvas can take. */
-export interface CanvasColor {
-  /** Names the color in code and tests. */
-  readonly name: string
-  /** The CSS color stored on the canvas. */
-  readonly value: string
-}
-
-/** The color of the first canvas, and of a new one once all nine are used (S13 §4). */
-export const DEFAULT_CANVAS_COLOR: CanvasColor = { name: 'purple', value: '#955ae0' }
-
-/**
- * The nine project colors of openIdea (owner 12-16, S13 §4), in the order a new canvas takes the next unused one:
- * purple, blue, teal, green, orange, rose, gold, lake, olive. The values are `--project-color-*` of the token sheet.
- */
-export const CANVAS_COLORS: readonly CanvasColor[] = [
-  DEFAULT_CANVAS_COLOR,
-  { name: 'blue', value: '#3574f0' },
-  { name: 'teal', value: '#24a394' },
-  { name: 'green', value: '#5fad65' },
-  { name: 'orange', value: '#e08855' },
-  { name: 'rose', value: '#c84d8f' },
-  { name: 'gold', value: '#b08b14' },
-  { name: 'lake', value: '#3b92b8' },
-  { name: 'olive', value: '#a1a359' },
-]
 
 /** An open canvas as the list shows it. */
 export interface CanvasSummary {
   readonly id: CanvasId
   readonly name: string
-  readonly color: string
+  /** Its color's name; the color itself is `projectColorVar(color)` from ui-brand. */
+  readonly color: ProjectColorName
   /** The canvas made on first start: it cannot be deleted. */
   readonly isDefault: boolean
   /** Its open cards. */
@@ -50,16 +25,48 @@ export interface CanvasSummary {
 export interface DeletedCanvasSummary {
   readonly id: CanvasId
   readonly name: string
-  readonly color: string
+  /** Its color's name; the color itself is `projectColorVar(color)` from ui-brand. */
+  readonly color: ProjectColorName
   /** The open cards it took with it. */
   readonly cardCount: number
   /** When it was deleted (`Date.now()` time). */
   readonly deletedAt: number
 }
 
-/** The canvas menu opened to switch canvases (⇧⌘J, S13 §3), and the canvas picked in it. */
-export interface CanvasSwitcher {
-  readonly selected: CanvasId
+/**
+ * The canvas menu under the canvas button (S13 §2, §3, §7), one per window. A click on the button and ⇧⌘J open the same
+ * menu; opened by keys, its bottom line explains them.
+ */
+export interface CanvasMenu {
+  readonly via: 'pointer' | 'keys'
+  /** The canvas list, or its second page with the recently deleted canvases. */
+  readonly page: 'list' | 'trash'
+  /** The row picked by the keys or the pointer: an open canvas on the list, a deleted one on the trash page. */
+  readonly selected: CanvasId | undefined
+}
+
+/**
+ * The little card that names a canvas and picks its color (S13 四.2, 五), from under the canvas button: making a
+ * canvas, or renaming and recoloring one. The color pointed at is previewed until the pointer leaves the colors.
+ */
+export interface CanvasNaming {
+  readonly mode: 'create' | 'rename'
+  /** The canvas renamed; none while making one. */
+  readonly canvasId: CanvasId | undefined
+  readonly name: string
+  /** The color chosen, saved on confirm. */
+  readonly color: ProjectColorName
+  /** The color the pointer rests on, shown instead of the chosen one meanwhile. */
+  readonly preview: ProjectColorName | undefined
+}
+
+/**
+ * The canvas this window just arrived at by a key or by bringing it back (S13 一): the canvas button flashes once to say
+ * where the user is now. `count` tells one arrival from the next at the same canvas.
+ */
+export interface CanvasArrival {
+  readonly canvasId: CanvasId
+  readonly count: number
 }
 
 /**
@@ -85,20 +92,61 @@ export interface CanvasesService {
   readonly current: HostObservable<CanvasId>
   /** The recently deleted canvases, the most recent first. Nothing deletes them for good. */
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
-  /** The canvas menu opened to switch, while it is open. */
-  readonly switcher: HostObservable<CanvasSwitcher | undefined>
+  /** The canvas menu, while it is open. */
+  readonly menu: HostObservable<CanvasMenu | undefined>
   /** A delete waiting for the user's answer. */
   readonly removal: HostObservable<CanvasRemoval | undefined>
+  /** The last canvas made by ⇧⌘E or brought back, which the canvas button flashes for. */
+  readonly arrival: HostObservable<CanvasArrival | undefined>
+  /** The naming card, while it is open. */
+  readonly naming: HostObservable<CanvasNaming | undefined>
   /** ⇧⌘J: open the canvas menu with the canvas shown picked; while it is open, pick the next one. */
   openSwitcher(): void
-  /** Pick the next canvas in the open menu, or the first after the last. */
+  /** A click on the canvas button: open the menu with the canvas shown picked, or close it when open. */
+  toggleMenu(): void
+  /** Pick the next row of the page shown, or the first after the last. */
   pickNext(): void
-  /** Pick the canvas before, or the last before the first. */
+  /** Pick the row before, or the last before the first. */
   pickPrevious(): void
-  /** Show the canvas picked and close the menu. */
-  confirmSwitcher(): void
+  /**
+   * Pick a row, as the pointer does by resting on it.
+   * @param id - an open canvas on the list, a deleted one on the trash page.
+   */
+  pick(id: CanvasId): void
+  /** ↩ or a click on the row picked: show that canvas, or bring a deleted one back; the menu closes. */
+  confirmPick(): Promise<void>
+  /** Turn the menu to the recently deleted canvases. */
+  showTrash(): void
+  /** Turn the menu back to the canvas list. */
+  showList(): void
   /** Close the menu, showing the same canvas. */
-  closeSwitcher(): void
+  closeMenu(): void
+  /** 「新建画布…」: open the naming card with "Canvas n" and the next unused color. */
+  openCreating(): void
+  /**
+   * 「改名字和颜色…」: open the naming card with a canvas's name and color, the default canvas too.
+   * @param id - the canvas.
+   */
+  openRenaming(id: CanvasId): void
+  /**
+   * Type the name in the naming card.
+   * @param name - the name as typed.
+   */
+  setNamingName(name: string): void
+  /**
+   * Choose a color in the naming card; it is saved on confirm.
+   * @param color - the color.
+   */
+  chooseNamingColor(color: ProjectColorName): void
+  /**
+   * Preview a color the pointer rests on, or stop previewing with undefined.
+   * @param color - the color, or none.
+   */
+  previewNamingColor(color: ProjectColorName | undefined): void
+  /** Make or rename the canvas as named; a blank name does nothing. A new canvas is shown. */
+  confirmNaming(): Promise<void>
+  /** Close the naming card, the preview gone, nothing changed. */
+  cancelNaming(): void
   /**
    * Ask before deleting a canvas (⇧⌘⌫ asks about the canvas shown).
    * @param id - the canvas.
@@ -123,14 +171,14 @@ export interface CanvasesService {
    * @param fields - its name, which must not be blank, and color.
    * @returns its id.
    */
-  create(fields: { readonly name: string; readonly color: string }): Promise<CanvasId>
+  create(fields: { readonly name: string; readonly color: ProjectColorName }): Promise<CanvasId>
   /**
    * Rename and recolor a canvas, the default canvas too.
    * @param id - the canvas.
    * @param name - its name, which must not be blank.
    * @param color - its color.
    */
-  rename(id: CanvasId, name: string, color: string): Promise<void>
+  rename(id: CanvasId, name: string, color: ProjectColorName): Promise<void>
   /**
    * Move a canvas into the recently deleted canvases with its cards; the caller asked the user first. A window that
    * showed it shows the canvas above it, or the one below when it was first.
@@ -156,6 +204,8 @@ export const CANVAS_LIST_COMMANDS = {
   openSwitcher: 'canvas.openSwitcher' as ShortcutCommandId,
   createDefault: 'canvas.createDefault' as ShortcutCommandId,
   askRemove: 'canvas.askRemove' as ShortcutCommandId,
+  /** 「新建画布…」 from the search panel's commands (S13 四.2); no key of its own. */
+  openCreating: 'canvas.openCreating' as ShortcutCommandId,
 } as const
 
 /** Service name of {@link CanvasesService}. */
