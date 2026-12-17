@@ -12,13 +12,14 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { OA_CANVAS_STORE_UNAVAILABLE } from './error-codes.ts'
 import { canvasDomain } from './host/domain.ts'
 import { ChangeFollower } from './host/follower.ts'
+import { OrderedWrites } from './host/ordered-writes.ts'
 import { repairChanges } from './host/repair.ts'
 import {
   canvasRecordSchema, cardRecordSchema, committedChanges, componentRecordSchema, openCanvasesInOrder, type StoredRecords,
 } from './records.ts'
 import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord,
-  ComponentRecord, StoredChange,
+  ComponentRecord, StoredChange, WriteTicket,
 } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -56,6 +57,7 @@ export default class CanvasStore extends TypertRemoteService {
   private seq = 0
   // Writes and canvas creation run one at a time, so two windows starting together create one first canvas.
   private serial: Promise<unknown> = Promise.resolve()
+  private readonly orderedWrites = new OrderedWrites()
 
   /** @param ctx - Host plugin context with the domain storage service. */
   constructor(ctx: Context) {
@@ -107,17 +109,22 @@ export default class CanvasStore extends TypertRemoteService {
    * Apply changes durably, in order. Each (a new record, a card's changed fields, a new state, closing a tab or a
    * card) is settled against what is stored when the write's turn comes, and each record is checked against its
    * table's schema; a change that no longer fits refuses the whole write before anything lands.
+   * A window's writes go in by their number, not by the order their requests arrive in (ordered-writes.ts); a second
+   * copy of one already in changes nothing.
    * @param changes - the ordered changes of one step.
+   * @param ticket - the write's place among the writes of the window sending it.
    * @returns the revision of the write's last commit.
    */
   @Remote
-  async write(changes: readonly CanvasChange[]): Promise<CanvasRevision> {
+  async write(changes: readonly CanvasChange[], ticket: WriteTicket): Promise<CanvasRevision> {
     const tables = this.requireTables()
-    return this.exclusive(async () => {
+    const admitted = await this.orderedWrites.admit(ticket, () => this.exclusive(async () => {
       const committed = committedChanges(changes, storedRecordsOf(tables), Date.now()).map(checkedChange)
       await this.applyAll(tables, committed)
       return this.revision()
-    })
+    }))
+    if (admitted.kind === 'ran') return admitted.value
+    return this.exclusive(() => Promise.resolve(this.revision()))
   }
 
   /**

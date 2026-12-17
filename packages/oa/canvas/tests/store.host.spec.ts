@@ -10,7 +10,9 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import CanvasStore from '../src/index.ts'
 import { newComponentRecord } from '../src/records.ts'
 import { canvasDomain } from '../src/host/domain.ts'
-import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CardId, CardRecord, ComponentId } from '../src/types.ts'
+import type {
+  CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CardId, CardRecord, ComponentId, WriteTicket,
+} from '../src/types.ts'
 
 const contexts: Context[] = []
 
@@ -71,6 +73,14 @@ function cardOf(canvasId: CanvasId, fields: Partial<CardRecord> = {}): CardRecor
   return { id: cardId, canvasId, x: 10, y: 20, w: 300, h: 200, z: 1, status: 'open', ...fields }
 }
 
+let lastSeq = 0
+
+/** The ticket of a test's next write: one writer whose earlier writes all had their answers, so none waits. */
+function nextTicket(): WriteTicket {
+  lastSeq += 1
+  return { writer: 'store-spec', seq: lastSeq, answeredThrough: lastSeq - 1 }
+}
+
 describe('canvas store', () => {
   it('creates one first canvas however many windows ask at once', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
@@ -99,7 +109,7 @@ describe('canvas store', () => {
       { type: 'component', value: component },
       { type: 'card-patch', id: cardId, fields: { status: 'open', selected: componentId } },
     ]
-    const written = await store.write(changes)
+    const written = await store.write(changes, nextTicket())
     await reading
     const [first, ...commits] = frames
     if (first?.type !== 'baseline') throw new Error('no baseline')
@@ -113,7 +123,7 @@ describe('canvas store', () => {
     expect(component.release).toBe('none')
     const reopened = await restart(ctx, root)
     const baseline = await baselineOf(reopened)
-    expect((await reopened.write([])).epoch).not.toBe(written.epoch)
+    expect((await reopened.write([], nextTicket())).epoch).not.toBe(written.epoch)
     expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
     expect(baseline.components).toEqual([component])
   })
@@ -122,11 +132,11 @@ describe('canvas store', () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { store } = await startHost(root)
     const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
-    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'pending' }) }])
+    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'pending' }) }], nextTicket())
     const broken = cardOf(canvasId, { id: brandString<CardId>('broken'), w: -1 })
-    await expect(store.write([{ type: 'card', value: broken }])).rejects.toThrow()
+    await expect(store.write([{ type: 'card', value: broken }], nextTicket())).rejects.toThrow()
     expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { status: 'pending' })])
-    await store.write([{ type: 'close-card', id: cardId }])
+    await store.write([{ type: 'close-card', id: cardId }], nextTicket())
     expect((await baselineOf(store)).cards).toEqual([])
   })
 
@@ -134,10 +144,26 @@ describe('canvas store', () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { store } = await startHost(root)
     const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
-    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'closed', closedAt: 4 }) }])
-    await store.write([{ type: 'card-patch', id: cardId, fields: { status: 'open', closedAt: null, z: 3 } }])
-    await store.write([{ type: 'card-patch', id: cardId, fields: { x: 50 } }])
+    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'closed', closedAt: 4 }) }], nextTicket())
+    await store.write([{ type: 'card-patch', id: cardId, fields: { status: 'open', closedAt: null, z: 3 } }], nextTicket())
+    await store.write([{ type: 'card-patch', id: cardId, fields: { x: 50 } }], nextTicket())
     expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { status: 'open', z: 3, x: 50 })])
+  })
+
+  it('applies a window\'s writes by their number when the later one arrives first, so the last move is what stays', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    await store.write([{ type: 'card', value: cardOf(canvasId) }], nextTicket())
+    const writer = 'window-moving'
+    const movedBack = store.write([{ type: 'card-patch', id: cardId, fields: { x: 10 } }], { writer, seq: 2, answeredThrough: 0 })
+    const moved = store.write([{ type: 'card-patch', id: cardId, fields: { x: 300 } }], { writer, seq: 1, answeredThrough: 0 })
+    const [movedAt, movedBackAt] = await Promise.all([moved, movedBack])
+    expect(movedBackAt.seq).toBeGreaterThan(movedAt.seq)
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
+    expect(await store.write([{ type: 'card-patch', id: cardId, fields: { x: 999 } }], { writer, seq: 1, answeredThrough: 0 }))
+      .toEqual(movedBackAt)
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
   })
 
   it('refuses moving, raising or reselecting a closed or missing card, and stores nothing of that write', async () => {
@@ -145,11 +171,11 @@ describe('canvas store', () => {
     const { store } = await startHost(root)
     const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
     const closed = cardOf(canvasId, { status: 'closed', closedAt: 4 })
-    await store.write([{ type: 'card', value: closed }])
+    await store.write([{ type: 'card', value: closed }], nextTicket())
     const other = cardOf(canvasId, { id: brandString<CardId>('other') })
-    await expect(store.write([{ type: 'card', value: other }, { type: 'card-patch', id: cardId, fields: { x: 9, z: 7 } }]))
+    await expect(store.write([{ type: 'card', value: other }, { type: 'card-patch', id: cardId, fields: { x: 9, z: 7 } }], nextTicket()))
       .rejects.toThrow('is closed')
-    await expect(store.write([{ type: 'card-patch', id: brandString<CardId>('gone'), fields: { x: 1 } }])).rejects.toThrow('is gone')
+    await expect(store.write([{ type: 'card-patch', id: brandString<CardId>('gone'), fields: { x: 1 } }], nextTicket())).rejects.toThrow('is gone')
     expect((await baselineOf(store)).cards).toEqual([closed])
   })
 
@@ -165,9 +191,9 @@ describe('canvas store', () => {
       { type: 'card', value: cardOf(canvasId, { id: otherCard, selected: neighbour.id }) },
       { type: 'component', value: only },
       { type: 'component', value: neighbour },
-    ])
+    ], nextTicket())
     const before = Date.now()
-    await store.write([{ type: 'close-tab', id: componentId, keepsCard: false }])
+    await store.write([{ type: 'close-tab', id: componentId, keepsCard: false }], nextTicket())
     const stored = await baselineOf(store)
     const closed = stored.cards.find(card => card.id === cardId)
     expect(closed).toMatchObject({ status: 'closed' })
@@ -190,17 +216,17 @@ describe('canvas store', () => {
       { type: 'card', value: target },
       { type: 'component', value: dragged },
       { type: 'component', value: kept },
-    ])
+    ], nextTicket())
     const before = await baselineOf(store)
     const merge: CanvasChange[] = [
       { type: 'move-tab', id: componentId, cardId: targetId, before: null },
       { type: 'card-patch', id: targetId, fields: { selected: componentId, z: 5 } },
     ]
     // A move another window's close made stale refuses the merge; nothing of it is stored.
-    await expect(store.write([...merge, { type: 'move-tab', id: brandString<ComponentId>('gone'), cardId: targetId, before: null }]))
+    await expect(store.write([...merge, { type: 'move-tab', id: brandString<ComponentId>('gone'), cardId: targetId, before: null }], nextTicket()))
       .rejects.toThrow('is gone')
     expect(await baselineOf(store)).toEqual(before)
-    await store.write(merge)
+    await store.write(merge, nextTicket())
     const reopened = await restart(ctx, root)
     const merged = await baselineOf(reopened)
     expect(merged.cards).toEqual([{ ...target, selected: componentId, z: 5 }])
@@ -214,10 +240,10 @@ describe('canvas store', () => {
     const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
     const component = newComponentRecord({ id: componentId, cardId, order: 0, kind: 'test.note', state: null })
     // Stopped after the component: the card is still pending.
-    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'pending' }) }, { type: 'component', value: component }])
+    await store.write([{ type: 'card', value: cardOf(canvasId, { status: 'pending' }) }, { type: 'component', value: component }], nextTicket())
     // Stopped after the card only.
     const lonely = brandString<CardId>('card-2')
-    await store.write([{ type: 'card', value: cardOf(canvasId, { id: lonely, x: 900, status: 'pending' }) }])
+    await store.write([{ type: 'card', value: cardOf(canvasId, { id: lonely, x: 900, status: 'pending' }) }], nextTicket())
     const reopened = await restart(ctx, root)
     const baseline = await baselineOf(reopened)
     expect(baseline.cards).toEqual([cardOf(canvasId, { selected: componentId })])
@@ -234,7 +260,7 @@ describe('canvas store', () => {
       { type: 'card', value: cardOf(canvasId, { selected: badId }) },
       { type: 'component', value: good },
       { type: 'component', value: newComponentRecord({ id: badId, cardId, order: 1, kind: 'test.note', state: 2 }) },
-    ])
+    ], nextTicket())
     await ctx.fiber.dispose()
     contexts.splice(contexts.indexOf(ctx), 1)
     const file = findRecordFile(root, badId)
@@ -274,15 +300,15 @@ describe('canvas store', () => {
     const home = await store.ensureCanvas('Canvas 1', 'blue')
     const other = brandString<CanvasId>('other')
     const view = { camera: { x: 3, y: 4, zoom: 0.5 }, focusCardId: cardId }
-    await store.write([{ type: 'create-canvas', id: other, name: 'Canvas 2', color: 'teal' }])
-    await store.write([{ type: 'card', value: cardOf(other) }, { type: 'canvas-patch', id: other, fields: { view } }])
-    await store.write([{ type: 'move-canvas', id: other, before: home }])
-    await store.write([{ type: 'delete-canvas', id: other }])
-    await expect(store.write([{ type: 'delete-canvas', id: home }])).rejects.toThrow(/default canvas/)
+    await store.write([{ type: 'create-canvas', id: other, name: 'Canvas 2', color: 'teal' }], nextTicket())
+    await store.write([{ type: 'card', value: cardOf(other) }, { type: 'canvas-patch', id: other, fields: { view } }], nextTicket())
+    await store.write([{ type: 'move-canvas', id: other, before: home }], nextTicket())
+    await store.write([{ type: 'delete-canvas', id: other }], nextTicket())
+    await expect(store.write([{ type: 'delete-canvas', id: home }], nextTicket())).rejects.toThrow(/default canvas/)
     const reopened = await restart(ctx, root)
     const deleted = (await baselineOf(reopened)).canvases.find(canvas => canvas.id === other)
     expect(deleted).toMatchObject({ status: 'deleted', deletedIndex: 0, view })
-    await reopened.write([{ type: 'restore-canvas', id: other }])
+    await reopened.write([{ type: 'restore-canvas', id: other }], nextTicket())
     const baseline = await baselineOf(reopened)
     const restored = baseline.canvases.find(canvas => canvas.id === other)
     const kept = baseline.canvases.find(canvas => canvas.id === home)
@@ -311,7 +337,7 @@ describe('canvas store', () => {
     contexts.push(ctx)
     ctx.provide('typert', { lookups: { configure: () => () => {} }, contexts: { configureHost: () => () => {} }, resources: { register: () => () => {} } } as never)
     const store = new CanvasStore(ctx)
-    await expect(store.write([])).rejects.toThrow('canvas: the store is not open')
+    await expect(store.write([], nextTicket())).rejects.toThrow('canvas: the store is not open')
   })
 })
 

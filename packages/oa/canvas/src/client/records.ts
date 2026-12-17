@@ -103,7 +103,7 @@ class TableMirror<T extends { readonly id: string }> {
   }
 }
 
-/** Sends one ordered write to the Host; resolves with the revision the Host applied it at. */
+/** Sends one write to the Host, after this window's earlier ones; resolves with the revision the Host applied it at. */
 export type SendChanges = (changes: readonly CanvasChange[]) => Promise<CanvasRevision>
 
 export class CanvasRecords {
@@ -119,8 +119,6 @@ export class CanvasRecords {
   /** Host runs a baseline of a later run replaced; their acknowledged writes are durable and read back. */
   private readonly endedRuns = new Set<string>()
   private readonly isEndedRun = (epoch: string): boolean => this.endedRuns.has(epoch)
-  // Writes leave one at a time, so the Host applies them in the order this window made them.
-  private sending: Promise<void> = Promise.resolve()
 
   /**
    * @param send - delivers one ordered write to the Host.
@@ -192,8 +190,9 @@ export class CanvasRecords {
       return Promise.reject(/* plain-error: Wraps a thrown non-Error value, which only a defect throws. */ new Error(String(error)))
     }
     this.publish()
-    const sent = this.sending.then(() => this.send(sending))
-    this.sending = sent.then(() => undefined, () => undefined)
+    // Sent at once, so a page closing just after a write does not take it along; the Host puts this window's writes
+    // back in order (host/ordered-writes.ts).
+    const sent = this.send(sending)
     return sent.then(
       (revision) => {
         this.knownRuns.add(revision.epoch)

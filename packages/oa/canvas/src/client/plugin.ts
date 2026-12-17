@@ -186,7 +186,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
   const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
   const defaultName = (n: number) => t('canvas.defaultName', { n })
-  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now }
+  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now, writerId: environment.newId() }
   const connection = await connectCanvasStore(ctx.remote, store, connectionOptions).catch((error: unknown) => {
     releaseLocale()
     throw error

@@ -50,6 +50,13 @@ function overlay(home: string, scripted: boolean) {
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{},unfinished:()=>({getSnapshot:()=>({kind:'unsaved',detail:'1 change'}),subscribe:()=>()=>{}})})
             return ctx.canvas.createCard({first:{kind:'fixture.draft',mode:'state',state:{note:'draft'}},userInitiated:true}).then(result=>result.status)},
+          plainTabs:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#plain',kind:'fixture.plain',label:()=>'Plain',
+            glyph:'g-note',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+            state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
+            accepts:{}})
+            const plain=note=>({kind:'fixture.plain',mode:'state',state:{note}})
+            return ctx.canvas.createCard({first:plain('one'),userInitiated:true})
+              .then(opened=>ctx.canvas.addComponent(opened.cardId,plain('two'),{userInitiated:true}).then(()=>opened.cardId))},
           view:()=>({visible:[...ctx.canvas.view.visible.getSnapshot()],seen:[...ctx.canvas.view.seen.getSnapshot()]}),
           createCards:points=>points.reduce((done,at)=>done.then(()=>ctx.canvas.createCard({at,userInitiated:false})),Promise.resolve()),
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
@@ -108,6 +115,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   codeViewer(): void
   /** Open a card whose only tab has not saved: closing it asks first (K8). */
   draftCard(): Promise<string>
+  /** Open a card with two tabs of a plain kind; resolves with the card's id. */
+  plainTabs(): Promise<string>
   openIn(origin: string, address: string): void
   openBeside(origin: string, address: string): void
   pointAt(origin: string, address: string | undefined): void

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { WriteNumbering } from '../src/client/connection.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import { newComponentRecord } from '../src/records.ts'
 import type { CanvasChange, CanvasId, CanvasRevision, CardId, CardRecord, ComponentId } from '../src/types.ts'
@@ -31,6 +32,17 @@ function controlled() {
 const xOf = (records: CanvasRecords): number | undefined => records.getSnapshot().cards.get(cardId)?.x
 
 describe('browser canvas records', () => {
+  it('sends a write at once, without waiting for the one before it to be answered', () => {
+    const { records, sends } = controlled()
+    records.replace({ ...EMPTY, cards: [card(0)] }, at(1))
+    void records.write([{ type: 'card', value: card(1) }])
+    void records.write([{ type: 'card', value: card(2) }])
+    expect(sends.map(sent => sent.changes)).toEqual([
+      [{ type: 'card-patch', id: cardId, fields: { x: 1 } }],
+      [{ type: 'card-patch', id: cardId, fields: { x: 2 } }],
+    ])
+  })
+
   it('shows a write at once and lets it go once the commit holding it arrives', async () => {
     const { records, sends } = controlled()
     const listener = vi.fn()
@@ -191,18 +203,15 @@ describe('browser canvas records', () => {
     await written
   })
 
-  it('sends one write at a time in order, reverts a refused one, and still sends the next', async () => {
+  it('reverts a refused write alone, keeping the one sent after it', async () => {
     const { records, sends } = controlled()
     records.replace({ ...EMPTY, cards: [card(0)] }, at(1))
     const first = records.write([{ type: 'card', value: card(1) }])
     const second = records.write([{ type: 'card', value: card(2) }])
-    await Promise.resolve()
-    expect(sends).toHaveLength(1)
+    expect(sends).toHaveLength(2)
     sends[0]?.answer.reject(new Error('closed elsewhere'))
     await expect(first).rejects.toThrow('closed elsewhere')
     expect(xOf(records)).toBe(2)
-    await Promise.resolve()
-    expect(sends).toHaveLength(2)
     sends[1]?.answer.reject(new Error('closed elsewhere'))
     await expect(second).rejects.toThrow('closed elsewhere')
     expect(xOf(records)).toBe(0)
@@ -249,5 +258,19 @@ describe('browser canvas records', () => {
     await Promise.resolve()
     expect(sends).toEqual([])
     expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('numbering a window\'s writes', () => {
+  it('counts them from 1 and tells the Host how far every write has had its answer', () => {
+    const numbering = new WriteNumbering('window-1')
+    const tickets = [numbering.next(), numbering.next(), numbering.next()]
+    expect(tickets).toEqual([1, 2, 3].map(seq => ({ writer: 'window-1', seq, answeredThrough: 0 })))
+    numbering.answered(2)
+    expect(numbering.next().answeredThrough).toBe(0)
+    numbering.answered(1)
+    expect(numbering.next().answeredThrough).toBe(2)
+    numbering.answered(3)
+    expect(numbering.next()).toEqual({ writer: 'window-1', seq: 6, answeredThrough: 3 })
   })
 })

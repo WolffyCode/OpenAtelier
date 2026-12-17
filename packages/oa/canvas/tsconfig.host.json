@@ -14,6 +14,7 @@
     "src/host/domain.ts",
     "src/host/follower.ts",
     "src/host/repair.ts",
+    "src/host/ordered-writes.ts",
     "src/layout/world.ts",
     "src/layout/camera.ts",
     "src/layout/camera-flight.ts",

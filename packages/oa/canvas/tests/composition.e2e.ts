@@ -1433,3 +1433,51 @@ it('asks from the × before closing a card with an unsaved tab, then undoes the 
   await card.waitFor()
   await expect.poll(place).toEqual(before)
 })
+
+/** Drag a card's first tab past its second and let go, as a person reorders tabs. */
+async function moveFirstTabLast(page: Page, cardId: string) {
+  const tabs = page.locator(`[data-oa-card="${cardId}"] [role="tab"]`)
+  const first = await tabs.nth(0).boundingBox()
+  const list = await page.locator(`[data-oa-card="${cardId}"] [role="tablist"]`).boundingBox()
+  if (first === null || list === null) throw new Error('no tabs')
+  const y = first.y + first.height / 2
+  const pressX = Math.max(first.x, list.x) + 6
+  await page.mouse.move(pressX, y)
+  await page.mouse.down()
+  await page.mouse.move(pressX + 12, y, { steps: 2 })
+  await expect.poll(() => tabs.evaluateAll(all => all.every(tab => tab.getAnimations().length === 0))).toBe(true)
+  const second = await tabs.nth(1).boundingBox()
+  if (second === null) throw new Error('no second tab')
+  await page.mouse.move(second.x + second.width - 4, y, { steps: 4 })
+  await page.mouse.up()
+}
+
+it('keeps a tab move made just before a reload, also while the write before it has not been answered', async () => {
+  const { page } = await openCanvas()
+  const cardId = await page.evaluate(() => window.__OA_PROBE__.plainTabs())
+  const tabs = page.locator(`[data-oa-card="${cardId}"] [role="tab"]`)
+  const order = () => tabs.evaluateAll(all => all.map(tab => tab.getAttribute('data-tab')))
+  const reload = async () => {
+    await page.reload()
+    await page.waitForFunction('!!window.__OA_PROBE__ && window.__OA_PROBE__.ready()')
+    await expect.poll(async () => (await order()).length).toBe(2)
+  }
+  await expect.poll(async () => (await order()).length).toBe(2)
+  const [one, two] = await order()
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([two, one])
+  await reload()
+  expect(await order()).toEqual([two, one])
+  // The Host takes every write from here on and applies it, but its answers stay away from the page: a window that
+  // waited for one write's answer before sending the next would still hold the move when the page goes.
+  const writes = (url: URL) => url.pathname.endsWith('/canvasStore/write')
+  await page.route(writes, async (route) => { await route.fetch() })
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([one, two])
+  // Moved back while the first move's answer is still away: only this second write tells the two apart.
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([two, one])
+  await page.unroute(writes)
+  await reload()
+  expect(await order()).toEqual([two, one])
+})
