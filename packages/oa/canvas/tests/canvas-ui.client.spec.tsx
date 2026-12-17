@@ -257,6 +257,98 @@ describe('tabs', () => {
   })
 })
 
+describe('tab actions (K11)', () => {
+  async function threeNotes() {
+    const mounted = await mountWithNotes()
+    const first = await addNote(mounted.canvas, 'a', false)
+    await opened(mounted.canvas.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
+    await opened(mounted.canvas.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'c' } }, { userInitiated: false }))
+    const card = cardElement(mounted.stage.container, first.cardId)
+    const tabs = (): HTMLElement[] => [...card.querySelectorAll<HTMLElement>('[role="tab"]')]
+    return { ...mounted, cardId: first.cardId, card, tabs }
+  }
+
+  it('renames a tab in place: a double click selects its name, Enter keeps what was typed, Esc keeps the old name', async () => {
+    const { store, runtime, tabs } = await threeNotes()
+    const name = tabs()[1]?.querySelector('span[class]:not([class*="icon"])') ?? tabs()[1]
+    if (!(name instanceof HTMLElement)) throw new Error('no tab name')
+    fireEvent.doubleClick(name)
+    const field = tabs()[1]?.querySelector('input')
+    if (field === null || field === undefined) throw new Error('no name field')
+    expect(document.activeElement).toBe(field)
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'Note'.length])
+    expect(field.maxLength).toBe(60)
+    fireEvent.change(field, { target: { value: '草稿' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.components.map(component => component.alias)).toEqual([undefined, '草稿', undefined])
+    expect(tabs()[1]?.textContent).toContain('草稿')
+    fireEvent.doubleClick(tabs()[1] ?? document.body)
+    const again = tabs()[1]?.querySelector('input')
+    if (again === null || again === undefined) throw new Error('no name field')
+    fireEvent.change(again, { target: { value: 'other' } })
+    fireEvent.keyDown(again, { key: 'Escape' })
+    await act(async () => { await runtime.flush() })
+    expect(tabs()[1]?.querySelector('input')).toBeNull()
+    expect(tabs()[1]?.textContent).toContain('草稿')
+  })
+
+  it('opens the tab\'s own menu on a right click, greys what cannot be done, and splits or closes the others', async () => {
+    const { menus, card, tabs, cardId, canvas, runtime, store } = await threeNotes()
+    const canvasId = store.snapshot.canvases[0]?.id
+    fireEvent.contextMenu(tabs()[0] ?? card, { clientX: 40, clientY: 20 })
+    const [menu] = menus.opened.slice(-1)
+    const tabId = tabs()[0]?.dataset.tab
+    expect(menu?.target).toEqual({ kind: 'canvas-tab', value: { canvasId, cardId, tabId } })
+    if (menu === undefined) return
+    const items = await menus.actions(menu.target)
+    expect(items.map(item => [item.id, item.label, item.disabled ?? false])).toEqual([
+      ['rename-tab', 'Rename tab…', false],
+      ['duplicate-tab', 'Duplicate tab', false],
+      ['split-tab', 'Move to new card', false],
+      ['close-tab', 'Close tab', false],
+      ['close-other-tabs', 'Close other tabs', false],
+    ])
+    await act(async () => { await items.find(item => item.id === 'split-tab')?.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.cards.filter(stored => stored.status === 'open')).toHaveLength(2)
+    expect(canvas.focused.getSnapshot()?.componentId).toBe(tabId)
+    fireEvent.contextMenu(tabs()[0] ?? card, { clientX: 40, clientY: 20 })
+    const [second] = menus.opened.slice(-1)
+    if (second === undefined) return
+    const others = await menus.actions(second.target)
+    await act(async () => { await others.find(item => item.id === 'close-other-tabs')?.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)
+    const onlyMenu = { kind: 'canvas-tab', value: { canvasId, cardId, tabId: store.snapshot.components.find(c => c.cardId === cardId)?.id } }
+    const lone = await menus.actions(onlyMenu as never)
+    expect(lone.filter(item => item.disabled === true).map(item => item.id)).toEqual(['split-tab', 'close-other-tabs'])
+    expect(lone[0]?.label).toBe('Rename…')
+  })
+
+  it('asks before closing other tabs that have something unfinished, and closes nothing on no', async () => {
+    const mounted = await mountCanvasUi()
+    const { canvas, runtime, confirm, menus, store } = mounted
+    const busy = { getSnapshot: () => ({ kind: 'running' as const, detail: 'running a build' }), subscribe: () => () => {} }
+    act(() => {
+      canvas.registerType(testNoteType({ unfinished: ref => ref.state.note === 'busy' ? busy : { getSnapshot: () => undefined, subscribe: () => () => {} } }))
+      runtime.slots.register({ name: 'canvas.component.body', key: NOTE }, NoteBody)
+    })
+    const kept = await addNote(canvas, 'kept', false)
+    await opened(canvas.addComponent(kept.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'busy' } }, { userInitiated: false }))
+    confirm.answers.push(false)
+    const target = { kind: 'canvas-tab', value: { canvasId: store.snapshot.canvases[0]?.id, cardId: kept.cardId, tabId: kept.componentId } }
+    const items = await menus.actions(target as never)
+    await act(async () => { await items.find(item => item.id === 'close-other-tabs')?.run?.() })
+    expect(confirm.asked).toHaveLength(1)
+    expect(confirm.asked[0]).toMatchObject({ title: 'Close the other tabs?', items: [{ label: 'Note', state: 'running a build', tone: 'muted' }] })
+    expect(canvas.components.getSnapshot()).toHaveLength(2)
+    await act(async () => { await items.find(item => item.id === 'close-other-tabs')?.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(canvas.components.getSnapshot().filter(component => component.status === 'open').map(component => component.id)).toEqual([kept.componentId])
+  })
+})
+
 describe('tabs that cannot open', () => {
   it('says so for a missing plugin, a broken state, missing content and an archived one', async () => {
     const restore = vi.fn(async () => {})

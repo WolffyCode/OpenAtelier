@@ -35,6 +35,8 @@ export interface ErasedComponentType {
   readonly color: PaletteName
   /** Where a grid lists the kind; the default when the type gives none. */
   readonly order: number
+  /** Whether the kind says how to start a new one (a grid tab turning, 复制页签). */
+  readonly hasStart: boolean
   /** Whether a grid offers the kind: it says how to start one, and does not opt out. */
   readonly isInGrid: boolean
   readonly defaultSize: Size
@@ -83,6 +85,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     glyph: iconNamed(type.glyph),
     color: type.color,
     order: type.order ?? DEFAULT_GRID_ORDER,
+    hasStart: type.start !== undefined,
     isInGrid: type.start !== undefined && type.inGrid !== false,
     defaultSize: type.defaultSize,
     minSize: type.minSize,

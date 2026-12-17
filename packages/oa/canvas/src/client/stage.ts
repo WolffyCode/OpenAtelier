@@ -9,7 +9,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET } from '../contract.ts'
+import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type UnfinishedTab } from '../contract.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
@@ -190,6 +190,88 @@ export class StageController {
   }
 
   /**
+   * Open a tab's menu where it was right-clicked; its card takes the focus, the tab shown stays as it is (卡片实现规格
+   * 9.2 右键时). The point is kept: a question one of its items asks grows from there.
+   * @param cardId - the tab's card.
+   * @param tabId - the tab right-clicked.
+   * @param point - the pointer in viewport pixels.
+   */
+  openTabMenu(cardId: CardId, tabId: ComponentId, point: Point): void {
+    this.tabMenuPoint = point
+    this.focusCard(cardId, false)
+    this.openMenu({ kind: CANVAS_TAB_MENU_TARGET, value: { canvasId: this.canvasId, cardId, tabId } }, point)
+  }
+
+  /** Where the last tab menu opened, in viewport pixels. */
+  tabMenuPoint: Point = { x: 0, y: 0 }
+
+  /**
+   * The stored tabs of a card, in strip order.
+   * @param cardId - the card.
+   * @returns their ids; none for a card not drawn.
+   */
+  tabsOf(cardId: CardId): readonly ComponentId[] {
+    return this.drawnCard(cardId)?.tabs.flatMap(tab => tab.kind === 'component' ? [tab.record.id] : []) ?? []
+  }
+
+  /**
+   * The name a tab shows: the one the user gave it, else its kind's live title, else its kind's name.
+   * @param tabId - a stored tab.
+   * @returns the name; the id for a tab that is gone.
+   */
+  tabNameOf(tabId: ComponentId): string {
+    const tab = this.model.component(tabId)
+    if (tab === undefined) return tabId
+    const type = this.registry.effective(tab.kind)
+    const title = type?.title({ id: tab.id, cardId: tab.cardId, hostId: tab.hostId }, tab.state)?.getSnapshot()
+    return tab.alias ?? title ?? type?.label() ?? tab.kind
+  }
+
+  /**
+   * Whether a tab can be copied: its kind says how to start a new one (卡片实现规格 10.4 内容是新实例).
+   * @param tabId - the tab.
+   * @returns true when it can.
+   */
+  canDuplicate(tabId: ComponentId): boolean {
+    const tab = this.model.component(tabId)
+    return tab !== undefined && this.registry.effective(tab.kind)?.hasStart === true
+  }
+
+  /**
+   * 复制页签: a new tab of the same kind right of this one.
+   * @param tabId - the tab.
+   */
+  duplicateTab(tabId: ComponentId): void {
+    this.model.duplicateTab(tabId).catch(reportFailure)
+  }
+
+  /**
+   * 拆成新卡: the tab into a card of its own beside its card.
+   * @param tabId - the tab.
+   */
+  splitTab(tabId: ComponentId): void {
+    this.model.splitTab(tabId).catch(reportFailure)
+  }
+
+  /**
+   * What the other tabs of a tab's card have not finished, as their kinds report it now.
+   * @param tabId - the tab kept.
+   * @returns the unfinished other tabs.
+   */
+  unfinishedBesides(tabId: ComponentId): readonly UnfinishedTab[] {
+    const cardId = this.model.component(tabId)?.cardId
+    return this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId && tab.componentId !== tabId)
+  }
+
+  /**
+   * 关闭其他页签: every other tab of its card closes.
+   * @param tabId - the tab kept.
+   */
+  closeOtherTabs(tabId: ComponentId): void {
+    this.model.closeOtherTabs(tabId).catch(reportFailure)
+  }
+
+  /**
    * Open the zoom chip's menu.
    * @param point - where, in viewport pixels.
    */
@@ -310,6 +392,28 @@ export class StageController {
 
   /** The guides of the card being moved, in world coordinates; empty when no card snaps. */
   readonly guides = new ValueSource<readonly SnapGuide[]>([])
+
+  /** The tab whose name is being typed in, in this window. */
+  readonly renaming = new ValueSource<ComponentId | undefined>(undefined)
+
+  /**
+   * Turn a tab's name into a field to type its new name in: a double click on it, 重命名页签….
+   * @param tabId - a stored tab.
+   */
+  startRename(tabId: ComponentId): void {
+    if (this.model.component(tabId) !== undefined) this.renaming.set(tabId)
+  }
+
+  /**
+   * Leave the name field: with what was typed (↩, a click elsewhere), or without (Esc).
+   * @param tabId - the tab.
+   * @param typed - the new name, undefined to keep the old one.
+   * @param given - the name its kind gives it now.
+   */
+  finishRename(tabId: ComponentId, typed: string | undefined, given: string): void {
+    if (this.renaming.getSnapshot() === tabId) this.renaming.set(undefined)
+    if (typed !== undefined) this.model.renameTab(tabId, typed, given).catch(reportFailure)
+  }
 
   /**
    * Where a moved card goes: snapped to the cards in sight, unless ⌘ is held (spec 4-06). Shows the guides it snaps to.

@@ -269,6 +269,8 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
       if (component === undefined) throw new Error(`canvas: component ${change.id} is gone`)
       return [{ type: 'component', value: { ...component, state: change.state } }]
     }
+    case 'component-alias':
+      return [{ type: 'component', value: settledAlias(change.id, change.alias, records) }]
     case 'close-tab':
       return settledTabClose(change.id, change.keepsCard, records, now)
     case 'close-card':
@@ -366,6 +368,32 @@ function unclosedCard(id: CardId, records: SettlingRecords): CardRecord {
   return card
 }
 
+/** The longest name a tab takes (卡片实现规格 4.2: 最多 60 字). */
+export const TAB_NAME_MAX_LENGTH = 60
+
+const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+/**
+ * A tab name cut to its first 60 characters, a character as the user sees one (an emoji with its modifiers is one).
+ * @param name - the name typed.
+ * @returns the name, cut.
+ */
+export function tabNameWithin(name: string): string {
+  return [...characters.segment(name)].slice(0, TAB_NAME_MAX_LENGTH).map(part => part.segment).join('')
+}
+
+function settledAlias(id: ComponentId, alias: string | null, records: SettlingRecords): ComponentRecord {
+  const component = records.component(id)
+  if (component === undefined) throw new Error(`canvas: component ${id} is gone`)
+  if (alias === null) {
+    const { alias: _alias, ...named } = component
+    return named
+  }
+  const isNameless = alias.trim() === ''
+  if (isNameless || tabNameWithin(alias) !== alias) throw new Error(`canvas: tab name of ${id} is empty or too long`)
+  return { ...component, alias }
+}
+
 function settledTabClose(id: ComponentId, keepsCard: boolean, records: SettlingRecords, now: number): StoredChange[] {
   const component = records.component(id)
   if (component === undefined) throw new Error(`canvas: component ${id} is gone`)
@@ -405,7 +433,13 @@ function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | n
  * @param index - where it goes.
  * @returns its order.
  */
-function orderBetween(list: readonly { readonly order: number }[], index: number): number {
+/**
+ * An order between the item before `index` and the item at it, so a tab or canvas goes there without moving the others.
+ * @param list - the items in order.
+ * @param index - where the new item goes; the list's length for after the last.
+ * @returns the order.
+ */
+export function orderBetween(list: readonly { readonly order: number }[], index: number): number {
   const previous = list[index - 1]
   const next = list[index]
   if (next === undefined) return previous === undefined ? 0 : previous.order + 1

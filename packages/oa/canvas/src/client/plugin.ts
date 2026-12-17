@@ -201,7 +201,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, t),
+    registerCanvasMenus(ctx.contextMenus, stage, ctx.confirm, t),
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),

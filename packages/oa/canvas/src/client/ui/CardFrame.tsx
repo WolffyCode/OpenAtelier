@@ -13,6 +13,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
+import { TAB_NAME_MAX_LENGTH } from '../../records.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
 import type { CardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
@@ -133,6 +134,50 @@ function tabTextOf(tab: DrawnTab, name: string, t: CardContext['t']): string {
   return tab.failed ? t('tab.failed') : t('tab.creating')
 }
 
+/**
+ * A tab's name as a field (卡片实现规格 4.2 重命名): all of it selected, at most 60 characters; ↩ or a click elsewhere
+ * keeps what was typed, Esc keeps the old name. Pointer presses stay in the field so they never drag the tab.
+ * @param props - the tab, the name it shows, the name its kind gives, and the card context.
+ * @returns the field.
+ */
+function TabNameField({ tabId, shown, given, context }: {
+  readonly tabId: ComponentId
+  readonly shown: string
+  readonly given: string
+  readonly context: CardContext
+}) {
+  const { stage, t } = context
+  const isDone = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
+  // The field takes the keyboard with its whole text selected once, when it opens.
+  useLayoutEffect(() => {
+    field.current?.focus()
+    field.current?.select()
+  }, [])
+  const finish = (typed: string | undefined): void => {
+    if (isDone.current) return
+    isDone.current = true
+    stage.finishRename(tabId, typed, given)
+  }
+  return <input
+    className={css.tabNameField}
+    data-oa-tab-name-field=''
+    aria-label={t('tab.rename')}
+    defaultValue={shown}
+    maxLength={TAB_NAME_MAX_LENGTH}
+    ref={field}
+    onPointerDown={(event) => { event.stopPropagation() }}
+    onClick={(event) => { event.stopPropagation() }}
+    onDoubleClick={(event) => { event.stopPropagation() }}
+    onKeyDown={(event) => {
+      event.stopPropagation()
+      if (event.key === 'Enter') finish(event.currentTarget.value)
+      if (event.key === 'Escape') finish(undefined)
+    }}
+    onBlur={(event) => { finish(event.currentTarget.value) }}
+  />
+}
+
 export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
   const { stage, t } = context
   useObserved(stage.registry.revision)
@@ -144,13 +189,26 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
     return type?.title({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state) ?? NO_TITLE
   }, [type, record])
   const title = useObserved(titleSource)
+  const renaming = useObserved(stage.renaming)
   const hasFailed = tab.kind === 'placeholder' && tab.failed
   // A kind whose plugin is gone, or a tab that could not be made, shows the warning in its kind's place (卡片实现规格 3.4).
   const isWarning = type === undefined || hasFailed
+  const given = title ?? type?.label() ?? kind
+  const shown = record?.alias ?? given
+  const isRenaming = record !== undefined && renaming === record.id
   return <>
     {isWarning && <span className={css.icon}><Icon name='status/warning' size={16} /></span>}
     {!isWarning && <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={16} /></span>}
-    <span className={css.title}>{tabTextOf(tab, title ?? type?.label() ?? kind, t)}</span>
+    {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
+    {!isRenaming && <span
+      className={css.title}
+      onDoubleClick={(event) => {
+        // A double click on the name renames the tab; on the header around it, it maximizes the card.
+        if (record === undefined) return
+        event.stopPropagation()
+        stage.startRename(record.id)
+      }}
+    >{tabTextOf(tab, shown, t)}</span>}
     {record !== undefined && <SyncBadge componentId={record.id} context={context} />}
   </>
 }
@@ -524,6 +582,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       },
     })
   }
+  // A stored tab in the strip right-clicked opens its own menu; a tab being made has none yet. A one-tab card's title
+  // keeps the card menu, with its kind's actions, until K4 puts both into one tab menu (卡片实现规格 9.2).
+  const onTabContextMenu = (tab: DrawnTab) => (event: ReactMouseEvent<HTMLElement>): void => {
+    if (tab.kind !== 'component') return
+    event.preventDefault()
+    event.stopPropagation()
+    stage.openTabMenu(cardId, tab.record.id, { x: event.clientX, y: event.clientY })
+  }
   const onHeadDoubleClick = (event: ReactMouseEvent<HTMLElement>): void => {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control], [role="tab"]') !== null
     if (!isOnControl) stage.toggleMaximize(cardId)
@@ -582,6 +648,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
             data-tab={tabIdOf(tab)}
             data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
             onPointerDown={onTabPointerDown(tabIdOf(tab))}
+            onDoubleClick={() => { if (tab.kind === 'component') stage.startRename(tab.record.id) }}
+            onContextMenu={onTabContextMenu(tab)}
             onClick={(event) => {
               event.stopPropagation()
               if (suppressClick.current) {

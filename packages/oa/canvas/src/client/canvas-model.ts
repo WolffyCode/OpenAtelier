@@ -22,7 +22,7 @@ import type {
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult,
   RevealOptions, SceneKind, SceneRequest, UnfinishedTab,
 } from '../contract.ts'
-import { isPinned, newComponentRecord } from '../records.ts'
+import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
@@ -106,6 +106,8 @@ export interface Placeholder {
   readonly hasStartingView: boolean
   /** The grid tab this one turns, shown in its place meanwhile and closed in the write that commits this one. */
   readonly replaces: ComponentId | undefined
+  /** The tab this one goes right of (复制页签); last when undefined. */
+  readonly rightOf: ComponentId | undefined
   /** The card was written for this placeholder and goes with it when it is withdrawn empty. */
   readonly isNewCard: boolean
   readonly near: ComponentId | undefined
@@ -190,6 +192,16 @@ interface CommitExtras {
   readonly after?: readonly CanvasChange[]
   /** The grid tab this one turns: the new tab takes its place in the strip and it closes in the same write. */
   readonly replacesTab?: ComponentId | undefined
+  /** The tab the new tab goes right of; after the last when undefined. */
+  readonly rightOf?: ComponentId | undefined
+}
+
+/** Where in its card's strip a new tab being made goes. */
+interface NewTabPlace {
+  /** A grid tab it turns. */
+  readonly replaces?: ComponentId
+  /** A tab it goes right of, the tab it was made from (复制页签). */
+  readonly rightOf?: ComponentId
 }
 
 const NOTHING_WRITTEN: Promise<void> = Promise.resolve()
@@ -380,7 +392,23 @@ export class CanvasModel implements CanvasService {
     const type = this.options.registry.effective(kind)
     if (grid?.kind !== GRID_KIND || type?.isInGrid !== true) return Promise.resolve({ status: 'rejected', reason: 'unsupported' })
     const start: ErasedNewComponent = { kind, mode: 'init', init: context => Promise.resolve(type.start(context)) }
-    return this.addNew({ cardId: grid.cardId }, start, true, gridId)
+    return this.addNew({ cardId: grid.cardId }, start, true, { replaces: gridId })
+  }
+
+  /**
+   * 复制页签 (卡片实现规格 10.4): a new tab of the same kind right of this one, shown and given the keyboard. Its content
+   * is a new one, from the kind's `start` near this tab (a conversation's workspace), not a copy of this tab's.
+   * @param tabId - a tab of an open card.
+   * @returns the result; unsupported for a kind with no `start`.
+   */
+  duplicateTab(tabId: ComponentId): Promise<OpenResult> {
+    const tab = this.component(tabId)
+    const type = tab === undefined ? undefined : this.options.registry.effective(tab.kind)
+    if (tab === undefined || type?.hasStart !== true) return Promise.resolve({ status: 'rejected', reason: 'unsupported' })
+    const start: ErasedNewComponent = {
+      kind: tab.kind, host: tab.hostId, mode: 'init', init: context => Promise.resolve(type.start(context)),
+    }
+    return this.addNew({ cardId: tab.cardId }, start, true, { rightOf: tabId })
   }
 
   /**
@@ -647,6 +675,58 @@ export class CanvasModel implements CanvasService {
     })
   }
 
+  /**
+   * Rename a tab (卡片实现规格 4.2 重命名): what the user typed becomes its name, cut to 60 characters; nothing typed, or
+   * the name its kind gives, gives the tab back the kind's name.
+   * @param tabId - a stored tab.
+   * @param typed - what the user typed.
+   * @param given - the name its kind gives it now (a Session's name, else the kind's name).
+   * @returns the write; nothing when the name does not change.
+   */
+  renameTab(tabId: ComponentId, typed: string, given: string): Promise<void> {
+    const tab = this.component(tabId)
+    if (tab === undefined) return NOTHING_WRITTEN
+    const name = tabNameWithin(typed.trim())
+    const alias = name === '' || name === given ? null : name
+    if ((tab.alias ?? null) === alias) return NOTHING_WRITTEN
+    return this.write([{ type: 'component-alias', id: tabId, alias }])
+  }
+
+  /**
+   * 拆成新卡 (卡片实现规格 10.4): the tab goes into a new card as large as its card, right of it, top edges level, in the
+   * first free spot rightwards; the new card comes to the front with the focus. As a drag out, in one write.
+   * @param tabId - a tab of an open card with other tabs.
+   * @returns the write; nothing for the only tab of a card or a tab of a pinned card.
+   */
+  splitTab(tabId: ComponentId): Promise<void> {
+    const tab = this.component(tabId)
+    const source = tab === undefined ? undefined : this.openCard(tab.cardId)
+    if (source === undefined) return NOTHING_WRITTEN
+    const others = this.worldCards().filter(card => card.status !== 'closed').map(rectOf)
+    return this.detachTab(tabId, placeBeside({ w: source.w, h: source.h }, rectOf(source), others))
+  }
+
+  /**
+   * 关闭其他页签 (卡片实现规格 8.3): every other tab of the card closes in one write, the tabs being made there too, and
+   * the kept tab is shown with the focus. Whether to ask first is the caller's: it lists what is unfinished.
+   * @param tabId - the tab to keep.
+   * @returns the write.
+   */
+  closeOtherTabs(tabId: ComponentId): Promise<void> {
+    return this.settle(this.enqueue(() => {
+      const tab = this.component(tabId)
+      const card = tab === undefined ? undefined : this.openCard(tab.cardId)
+      if (card === undefined) return { result: undefined, written: NOTHING_WRITTEN }
+      const withdrawn = this.placeholdersOf(card.id).map(placeholder => this.withdraw(placeholder))
+      const closes: CanvasChange[] = this.componentsOf(card.id)
+        .filter(component => component.id !== tabId)
+        .map(component => ({ type: 'close-tab', id: component.id, keepsCard: false }))
+      const written = this.write([...closes, { type: 'card', value: { ...card, selected: tabId } }])
+      this.focus({ cardId: card.id, componentId: tabId }, true)
+      return { result: undefined, written: Promise.all([written, ...withdrawn]).then(() => undefined) }
+    }))
+  }
+
   /** Whether a card's tabs can go into another card: both open in the world, neither pinned nor maximized nor creating. */
   private canTakeFrom(sourceId: CardId, targetId: CardId): boolean {
     if (sourceId === targetId) return false
@@ -821,11 +901,11 @@ export class CanvasModel implements CanvasService {
     return { result: { status: 'choosing', candidates }, written: NOTHING_WRITTEN }
   }
 
-  private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean, replaces?: ComponentId): Promise<OpenResult> {
+  private addNew(target: Destination, erased: ErasedNewComponent, userInitiated: boolean, place: NewTabPlace = {}): Promise<OpenResult> {
     if (erased.mode === 'state') {
       return this.settle(this.enqueue(() => this.stateStep(erased.kind, erased.state, erased.host, target, userInitiated)))
     }
-    const held = this.enqueue(() => this.holdStep(erased, target, userInitiated, replaces))
+    const held = this.enqueue(() => this.holdStep(erased, target, userInitiated, place))
     return this.settle(held.then(async ({ result, written }) => {
       if (result.status !== 'held') return { result: result.result, written }
       const placeholder = result.placeholder
@@ -868,7 +948,7 @@ export class CanvasModel implements CanvasService {
     component: ErasedNewComponent & { readonly mode: 'init' },
     target: Destination,
     userInitiated: boolean,
-    replaces: ComponentId | undefined,
+    place: NewTabPlace,
   ): StepOutcome<{ readonly status: 'held'; readonly placeholder: Placeholder } | { readonly status: 'done'; readonly result: OpenResult }> {
     const done = (result: OpenResult): StepOutcome<{ readonly status: 'done'; readonly result: OpenResult }> =>
       ({ result: { status: 'done', result }, written: NOTHING_WRITTEN })
@@ -877,6 +957,7 @@ export class CanvasModel implements CanvasService {
     const hostId = this.hostFor(type, component.host)
     const cardTarget = this.resolveCardTarget(target)
     if (cardTarget === undefined) return done({ status: 'rejected', reason: 'invalid-target' })
+    const { replaces } = place
     // A grid tab turns once: a second pick of an icon before the first is held finds it taken.
     const isGridLost = replaces !== undefined
       && ('placement' in cardTarget || this.component(replaces)?.cardId !== cardTarget.card.id || this.isReplaced(replaces))
@@ -895,8 +976,10 @@ export class CanvasModel implements CanvasService {
       init: component.init,
       hasStartingView: this.options.hasStartingView(type.implementation),
       replaces,
+      rightOf: isNewCard ? undefined : this.tabIn(cardTarget.card.id, place.rightOf),
       isNewCard,
-      near: focusedHere?.componentId,
+      // A copy is made near the tab it copies, as a pick in a grid is near the grid tab the focus is on.
+      near: place.rightOf ?? focusedHere?.componentId,
       userInitiated,
       controller: new AbortController(),
     }
@@ -944,7 +1027,7 @@ export class CanvasModel implements CanvasService {
     }
     this.dropPlaceholder(placeholder)
     const committed = this.commitInto(card, placeholder.type, placeholder.hostId, parsed.state, placeholder.userInitiated, {
-      replacing: placeholder.id, replacesTab: this.replacedTabIn(card.id, placeholder.replaces),
+      replacing: placeholder.id, replacesTab: this.tabIn(card.id, placeholder.replaces), rightOf: this.tabIn(card.id, placeholder.rightOf),
     })
     if (!placeholder.isNewCard) return committed
     // The pending card was written for this tab alone: when its write fails the card is taken back (review R5). The
@@ -1043,10 +1126,12 @@ export class CanvasModel implements CanvasService {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, after = [], replacesTab } = extras
+    const { replacing, isNewCard = false, openedFrom, after = [], replacesTab, rightOf } = extras
     const siblings = this.componentsOf(card.id)
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
-    const order = replaced?.order ?? Math.max(-1, ...siblings.map(sibling => sibling.order)) + 1
+    const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
+    const insertAt = rightOfIndex < 0 ? siblings.length : rightOfIndex + 1
+    const order = replaced?.order ?? orderBetween(siblings, insertAt)
     const component = newComponentRecord({
       id: this.newComponentId(), cardId: card.id, order, kind: type.kind, state: jsonOf(state),
       ...hostId === undefined ? {} : { hostId },
@@ -1126,7 +1211,7 @@ export class CanvasModel implements CanvasService {
   /** Close a tab being made: the grid tab it turns goes with it, since the user closed the one tab they saw there. */
   private closePlaceholder(placeholder: Placeholder): Promise<void> {
     const withdrawn = this.withdraw(placeholder)
-    const gridId = this.replacedTabIn(placeholder.cardId, placeholder.replaces)
+    const gridId = this.tabIn(placeholder.cardId, placeholder.replaces)
     const grid = gridId === undefined ? undefined : this.component(gridId)
     if (grid === undefined) return withdrawn
     return Promise.all([withdrawn, this.closeComponent(grid).written]).then(() => undefined)
@@ -1359,9 +1444,9 @@ export class CanvasModel implements CanvasService {
     return [...this.placeholders.values()].some(placeholder => placeholder.replaces === componentId)
   }
 
-  /** The grid tab a placeholder turns, while it is still a tab of the placeholder's card. */
-  private replacedTabIn(cardId: CardId, replaces: ComponentId | undefined): ComponentId | undefined {
-    return replaces !== undefined && this.component(replaces)?.cardId === cardId ? replaces : undefined
+  /** A tab a placeholder is placed by (the grid tab it turns, the tab it goes right of), while it is still in the card. */
+  private tabIn(cardId: CardId, tabId: ComponentId | undefined): ComponentId | undefined {
+    return tabId !== undefined && this.component(tabId)?.cardId === cardId ? tabId : undefined
   }
 
   /** The canvas's own grid kind; the plugin registers it before anything opens. */
@@ -1584,13 +1669,17 @@ export class CanvasModel implements CanvasService {
       const placeholders = this.placeholdersOf(card.id)
       const drawnPlaceholder = (placeholder: Placeholder): DrawnTab =>
         ({ kind: 'placeholder', placeholder, failed: this.failedStarts.has(placeholder.id) })
-      // A placeholder turning a grid tab is drawn where the grid tab was; the others come after the stored tabs.
+      // A placeholder turning a grid tab is drawn where the grid tab was, a copy right of the tab it copies; the others
+      // come after the stored tabs.
       const stored = this.componentsOf(card.id)
-      const tabs: DrawnTab[] = stored.map((record) => {
+      const tabs: DrawnTab[] = stored.flatMap((record) => {
         const turning = placeholders.find(placeholder => placeholder.replaces === record.id)
-        return turning === undefined ? { kind: 'component', record } : drawnPlaceholder(turning)
+        const shown: DrawnTab = turning === undefined ? { kind: 'component', record } : drawnPlaceholder(turning)
+        const copies = placeholders.filter(placeholder => placeholder.rightOf === record.id).map(drawnPlaceholder)
+        return [shown, ...copies]
       })
-      const isDrawnInPlace = (placeholder: Placeholder): boolean => stored.some(record => record.id === placeholder.replaces)
+      const isDrawnInPlace = (placeholder: Placeholder): boolean =>
+        stored.some(record => record.id === placeholder.replaces || record.id === placeholder.rightOf)
       tabs.push(...placeholders.filter(placeholder => !isDrawnInPlace(placeholder)).map(drawnPlaceholder))
       drawn.push({ record: card, tabs, selected: this.shownTabOf(card) })
     }
@@ -1624,7 +1713,7 @@ export class CanvasModel implements CanvasService {
           kind: component.kind,
           hostId: component.hostId,
           state: component.state,
-          title: type?.label() ?? component.kind,
+          title: component.alias ?? type?.label() ?? component.kind,
           status: card.status === 'closed' ? 'closed' : 'open',
           openedFrom: component.openedFrom,
         })

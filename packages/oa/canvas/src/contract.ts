@@ -347,6 +347,8 @@ export type UseComponentStarting = () => ComponentStartingInfo
 export interface CanvasMenuTarget { readonly canvasId: CanvasId; readonly at: WorldPoint }
 /** Context menu target value of a card. */
 export interface CanvasCardMenuTarget { readonly canvasId: CanvasId; readonly cardId: CardId }
+/** Context menu target value of a tab: the card and the tab right-clicked, which need not be the one shown. */
+export interface CanvasTabMenuTarget extends CanvasCardMenuTarget { readonly tabId: ComponentId }
 
 /** Service name of {@link CanvasService}. */
 export const CANVAS_SERVICE = 'canvas'
@@ -358,6 +360,8 @@ export const COMPONENT_STARTING_SLOT = 'canvas.component.starting'
 export const CANVAS_MENU_TARGET = 'canvas'
 /** Context menu target of a card. */
 export const CANVAS_CARD_MENU_TARGET = 'canvas-card'
+/** Context menu target of a tab. */
+export const CANVAS_TAB_MENU_TARGET = 'canvas-tab'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -395,5 +399,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   interface ContextMenuTargetMap {
     canvas: CanvasMenuTarget
     'canvas-card': CanvasCardMenuTarget
+    'canvas-tab': CanvasTabMenuTarget
   }
 }
