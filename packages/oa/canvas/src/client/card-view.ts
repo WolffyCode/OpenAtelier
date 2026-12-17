@@ -35,9 +35,10 @@ const SYSTEM_CLOCK: SeenClock = {
 }
 
 /** What the view is worked out from: the window's cards, camera and state. */
-/** What the view reads of a drawn card: where it is and whether it is pinned. */
+/** What the view reads of a drawn card: where it is drawn and whether it is pinned. */
 export interface ViewedCard {
-  readonly record: Pick<CardRecord, 'id' | 'x' | 'y' | 'w' | 'h' | 'pinned'>
+  readonly record: Pick<CardRecord, 'id' | 'pinned'>
+  readonly rect: WorldRect
 }
 
 export interface CardViewSources {
@@ -53,9 +54,6 @@ export interface CardViewSources {
   readonly clock?: SeenClock
 }
 
-function rectOf(card: ViewedCard): WorldRect {
-  return { x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }
-}
 
 /**
  * The part of the world kept drawn around a camera: its viewport and half the canvas area more on each side.
@@ -80,7 +78,7 @@ function shownShareOf(card: ViewedCard, sources: CardViewSources): number {
   const maximized = sources.maximized.getSnapshot()
   if (maximized !== undefined) return card.record.id === maximized ? 1 : 0
   if (card.record.pinned !== undefined) return 1
-  return visibleShareOf(sources.camera.getSnapshot(), rectOf(card), sources.area.getSnapshot())
+  return visibleShareOf(sources.camera.getSnapshot(), card.rect, sources.area.getSnapshot())
 }
 
 /** The cards a window sees, looks at and keeps drawn. */
@@ -148,7 +146,7 @@ export class CardView {
     return new Set(drawn.getSnapshot()
       .filter((card) => {
         const isHeld = kept.has(card.record.id) || card.record.id === maximizedId || card.record.pinned !== undefined
-        return isHeld || rings.some(ring => rectsOverlap(rectOf(card), ring))
+        return isHeld || rings.some(ring => rectsOverlap(card.rect, ring))
       })
       .map(card => card.record.id))
   }

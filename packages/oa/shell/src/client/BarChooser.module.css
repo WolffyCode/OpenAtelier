@@ -5,6 +5,11 @@
   z-index: 4;
 }
 
+/* The chooser covers the top row too: a press there stays the chooser's, not a window drag (S15 一). */
+:global(html[data-platform='darwin']) .backdrop {
+  -webkit-app-region: no-drag;
+}
+
 .mask {
   position: absolute;
   inset: 0;
