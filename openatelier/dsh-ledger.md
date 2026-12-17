@@ -671,6 +671,7 @@
 | 0313-D25 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了页签菜单目标 canvas-tab，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 CanvasChange 加了 component-alias（页签名），说明跟着改 |
 | 0313-D58 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 inNewCard 的说明多了一行，画布插槽的出处行号跟着下移 |
+| 0313-D56 | `pnpm-lock.yaml` | 外壳、画布插件加 dsh-client-ui-primitives 开发依赖（撤销按钮、缩放胶囊的提示换成 DSH Tooltip） |
 
 ## 迁走
 

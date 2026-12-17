@@ -1,12 +1,18 @@
 /** Panel chrome and onboarding navigation shared by registered settings sections. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { IconCloseOutlineRegular, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconCloseOutlineRegular, Tooltip, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import css from './SettingsOverlay.module.css'
+
+/** The command that opens the panel; the gear's tooltip shows its effective keys. */
+export const SETTINGS_OPEN_COMMAND = 'settings.open' as ShortcutCommandId
+/** What an absent or unbound command shows: no keys. Shared so the selector result stays stable. */
+const NO_KEYS: readonly string[] = []
 
 /** Selected section is retained when the panel closes. */
 export interface PanelState {
@@ -33,13 +39,21 @@ type OverlayProps = PropsRuntime<'shell.overlay'> & PropsRenderFactories & Props
     }
   }>
 
+/** What the gear injects: the open action and the shortcut catalog its tooltip reads the keys from. */
+export type GearInjected = {
+  readonly open: () => void
+  readonly hooks: { readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]> }
+}
+
 /** Render the settings launcher in the island.
- * @param props - Application settings action and localized labels.
- * @returns Settings button.
+ * @param props - Application settings action, the shortcut catalog and localized labels.
+ * @returns Settings button with its name and keys in a tooltip.
  */
-export function Gear({ open, t }: PropsLocale<'settings'> & { open: () => void }) {
-  return <button type="button" className={css.gear} aria-label={t('title')} title={t('shortcut.open')}
-    onClick={() => { open() }}><Icon name='general/settings' /></button>
+export function Gear({ open, useShortcutCatalog, t }: PropsLocale<'settings'> & InjectFace<GearInjected>) {
+  const keys = useShortcutCatalog(entries => entries.find(entry => entry.id === SETTINGS_OPEN_COMMAND)?.keys ?? NO_KEYS)
+  return <Tooltip label={t('title')} shortcutKeys={keys}>
+    <button type="button" className={css.gear} aria-label={t('title')} onClick={() => { open() }}><Icon name='general/settings' /></button>
+  </Tooltip>
 }
 
 type DialogProps = Pick<OverlayProps, 'renderFactorySlot' | 't' | 'open' | 'close' | 'useSections'>

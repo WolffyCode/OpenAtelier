@@ -5,6 +5,7 @@
  * @module
  */
 import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import type { AreaSize, Camera } from '../../layout/world.ts'
@@ -297,19 +298,20 @@ export function CanvasStage({
     </div>
     <CardOverlays {...layer} />
     <div className={css.zoomChip} data-oa-canvas-control=''>
-      <button
-        type='button'
-        className={css.zoomButton}
-        aria-haspopup='menu'
-        title={t('zoom.label', { percent })}
-        onClick={(event) => {
-          const bounds = event.currentTarget.getBoundingClientRect()
-          stage.openZoomMenu({ x: bounds.right, y: bounds.top })
-        }}
-      >
-        <span>{percent}%</span>
-        <Icon name='general/chevronDown' size={12} />
-      </button>
+      <Tooltip label={t('zoom.label', { percent })}>
+        <button
+          type='button'
+          className={css.zoomButton}
+          aria-haspopup='menu'
+          onClick={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect()
+            stage.openZoomMenu({ x: bounds.right, y: bounds.top })
+          }}
+        >
+          <span>{percent}%</span>
+          <Icon name='general/chevronDown' size={12} />
+        </button>
+      </Tooltip>
     </div>
   </div>
 }
