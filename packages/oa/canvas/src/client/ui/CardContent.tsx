@@ -96,7 +96,8 @@ function MountedBody({ record, implementation, context }: {
 
 /**
  * A committed component: its body, or why it cannot open (K7). Its state comes from the canvas model (K9): an offline
- * or archived tab keeps its body, read only under a strip at its foot; content still loading gets a skeleton over it.
+ * or archived tab keeps its body, read only under a strip at its foot; content still loading gets a skeleton over it;
+ * a tab whose host the window has not reached yet gets the skeleton alone, its body mounting once the host is there.
  * The tree stays the same through those, so the body is not mounted again and loses nothing.
  * @param props - the component, whether it is its card's only tab, and the card context.
  * @returns the tab content.
@@ -124,6 +125,10 @@ export function ComponentContent({ record, isOnlyTab, context }: {
       isOnlyTab={isOnlyTab}
       context={context}
     />
+  }
+  // The host not reached yet: nothing is known of the tab, so the body waits (K9 补); a skeleton stands in.
+  if (status?.kind === 'connecting') {
+    return <div className={css.body} data-oa-card-body='' data-oa-connecting=''><StatusSkeleton tone='loading' /></div>
   }
   const readOnly: ReadOnlyStatus | undefined = status?.kind === 'offline' || status?.kind === 'archived' ? status : undefined
   const guards = readOnly === undefined ? {} : readOnlyGuards()
