@@ -1208,8 +1208,8 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
     height: Math.round(row.getBoundingClientRect().height),
   })))
   expect(await rowsOf()).toEqual([
-    { text: ['Canvas 1', 'Default', '0 cards'], shown: false, picked: 'false', height: 40 },
-    { text: ['Canvas 2', '0 cards'], shown: true, picked: 'true', height: 40 },
+    { text: ['Canvas 1', 'Default', '0 cards · Infinite canvas'], shown: false, picked: 'false', height: 40 },
+    { text: ['Canvas 2', '0 cards · Infinite canvas'], shown: true, picked: 'true', height: 40 },
   ])
   expect(await menu.innerText()).toContain('makes one at once')
   // The delete key is written as macOS writes it: ⌥⇧⌘⌫ on the web, not the key's name.
@@ -1527,6 +1527,13 @@ it('switches the canvas mode from the zoom menu: a lock on the chip, the zoom ba
   await menu.waitFor({ state: 'detached' })
   await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom fixed at 100%')
   expect(await chip.locator('[data-oa-icon="general/locked"]').count()).toBe(1)
+  // The canvas menu says each canvas's mode on its row's second line (S13, S14 图 10).
+  await page.locator('[data-oa-canvas-button]').click()
+  const canvasMenu = page.locator('[data-oa-canvas-menu]')
+  await canvasMenu.waitFor()
+  expect(await canvasMenu.locator('[data-oa-canvas-row] small').first().innerText()).toBe('0 cards · One screen')
+  await page.keyboard.press('Escape')
+  await canvasMenu.waitFor({ state: 'detached' })
   await openMenu()
   expect(await menu.locator('[data-oa-zoom-bar]').innerText()).toBe('Fixed 100%')
   expect(await menu.locator('[data-oa-zoom-bar] button:disabled').count()).toBe(2)

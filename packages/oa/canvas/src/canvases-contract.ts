@@ -20,6 +20,8 @@ export interface CanvasSummary {
   readonly isDefault: boolean
   /** Its open cards. */
   readonly cardCount: number
+  /** How far it reaches (S14): the second line of its row in the canvas menu says so. */
+  readonly mode: CanvasMode
 }
 
 /** A canvas in the recently deleted canvases. */
