@@ -1308,3 +1308,87 @@ it('names a new canvas in the card, previews a color while recoloring, and bring
   expect(await menu.count()).toBe(0)
   expect(await button.locator('[data-oa-flash]').count()).toBe(1)
 })
+
+it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line, the rows slide 160ms, Esc puts it back; ⌥↑ / ⌥↓ move the picked one (C7, S13 九)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 3' }).waitFor()
+  const names = async () => (await canvasList(page)).list.map(canvas => canvas.name)
+  expect(await names()).toEqual(['Canvas 1', 'Canvas 2', 'Canvas 3'])
+  // Every slide a row plays, by its length, seen each frame.
+  await page.evaluate(() => {
+    const record = window as unknown as { __slides: number[] }
+    record.__slides = []
+    const watch = () => {
+      for (const animation of document.getAnimations()) {
+        const effect = animation.effect instanceof KeyframeEffect ? animation.effect : undefined
+        if (effect?.target?.hasAttribute('data-oa-canvas-row') === true) record.__slides.push(Number(effect.getTiming().duration))
+      }
+      requestAnimationFrame(watch)
+    }
+    watch()
+  })
+  await button.click()
+  const menu = page.locator('[data-oa-canvas-menu]')
+  const rows = menu.locator('[data-oa-canvas-row]')
+  await rows.nth(2).waitFor()
+  // The menu drops in 3px over 110ms (S6); boxes are measured once it and whatever else it plays have finished.
+  const settled = () => menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  const rowBox = async (index: number) => {
+    const box = await rows.nth(index).boundingBox()
+    if (box === null) throw new Error(`row ${String(index)} is not drawn`)
+    return box
+  }
+  await settled()
+  const [first, third] = [await rowBox(0), await rowBox(2)]
+  const line = menu.locator('[data-oa-canvas-drop-line]')
+
+  // A press moving 4 pixels or less lifts nothing.
+  await page.mouse.move(first.x + 100, first.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(first.x + 100, first.y + 24)
+  expect(await line.count()).toBe(0)
+  // Past it the row lifts, tilted, a 30% shade left in its place; the drop line stands under the last row.
+  await page.mouse.move(first.x + 100, third.y + third.height - 4, { steps: 8 })
+  await line.waitFor({ state: 'attached' })
+  expect(await rows.nth(0).evaluate(row => getComputedStyle(row).opacity)).toBe('0.3')
+  const lift = menu.locator('[class*="lift"]')
+  await settled()
+  expect(await lift.evaluate(element => getComputedStyle(element).transform)).toMatch(/^matrix\(0\.9997/u)
+  expect(await lift.innerText()).toContain('Canvas 1')
+  const lineTop = await line.evaluate(element => element.getBoundingClientRect().top)
+  const lastRow = await rowBox(2)
+  expect(Math.round(lineTop)).toBe(Math.round(lastRow.y + lastRow.height))
+  // Letting go puts it there without switching canvases; the rows slide into their places. No text got selected.
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('')
+  await expect.poll(names).toEqual(['Canvas 2', 'Canvas 3', 'Canvas 1'])
+  expect(await line.count()).toBe(0)
+  expect(await menu.count()).toBe(1)
+  expect(await button.innerText()).toContain('Canvas 3')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __slides: number[] }).__slides)).toContain(160)
+
+  // Esc while dragging puts the row back and keeps the menu.
+  const top = await rowBox(0)
+  await page.mouse.move(top.x + 100, top.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(top.x + 100, third.y + third.height - 4, { steps: 8 })
+  await line.waitFor({ state: 'attached' })
+  await page.keyboard.press('Escape')
+  expect(await line.count()).toBe(0)
+  await page.mouse.up()
+  expect(await names()).toEqual(['Canvas 2', 'Canvas 3', 'Canvas 1'])
+  expect(await menu.count()).toBe(1)
+
+  // ⌥↓ moves the picked canvas down a place, ⌥↑ back up; the menu stays open.
+  await rows.nth(0).hover()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect.poll(names).toEqual(['Canvas 3', 'Canvas 2', 'Canvas 1'])
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect.poll(names).toEqual(['Canvas 2', 'Canvas 3', 'Canvas 1'])
+  expect(await menu.count()).toBe(1)
+})

@@ -218,6 +218,55 @@ describe('the canvas list (C7)', () => {
     expect(model.trash.getSnapshot().map(canvas => canvas.id)).toEqual(['older'])
   })
 
+  it('drags a row of the open list to a gap: past its neighbours it moves, beside itself or after Esc nothing (S13 九)', async () => {
+    const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
+    const { model } = listOf([home, a, b])
+    const ids = () => model.list.getSnapshot().map(canvas => canvas.id)
+    model.startDragging(a.id)
+    // Nothing opens a drag but the open list.
+    expect(model.menuDrag.getSnapshot()).toBeUndefined()
+    model.toggleMenu()
+    model.startDragging(a.id)
+    expect(model.menuDrag.getSnapshot()).toEqual({ canvasId: 'a', gap: 1 })
+    model.dragTo(2)
+    await model.dropDragged()
+    expect(ids()).toEqual(['home', 'a', 'b'])
+    model.startDragging(a.id)
+    model.dragTo(9)
+    expect(model.menuDrag.getSnapshot()?.gap).toBe(3)
+    await model.dropDragged()
+    expect(ids()).toEqual(['home', 'b', 'a'])
+    model.startDragging(a.id)
+    model.dragTo(0)
+    model.cancelDragging()
+    await model.dropDragged()
+    expect(ids()).toEqual(['home', 'b', 'a'])
+    model.startDragging(home.id)
+    model.dragTo(3)
+    await model.dropDragged()
+    expect(ids()).toEqual(['b', 'a', 'home'])
+    // A menu turned to its second page, or shut, takes the drag with it.
+    model.startDragging(b.id)
+    model.closeMenu()
+    expect(model.menuDrag.getSnapshot()).toBeUndefined()
+  })
+
+  it('moves the picked canvas one place with ⌥↑ / ⌥↓, not past either end (S13 九)', async () => {
+    const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
+    const { model } = listOf([home, a, b])
+    const ids = () => model.list.getSnapshot().map(canvas => canvas.id)
+    model.toggleMenu()
+    model.pick(a.id)
+    await model.movePicked(-1)
+    expect(ids()).toEqual(['a', 'home', 'b'])
+    await model.movePicked(-1)
+    expect(ids()).toEqual(['a', 'home', 'b'])
+    await model.movePicked(1)
+    await model.movePicked(1)
+    expect(ids()).toEqual(['home', 'b', 'a'])
+    expect(model.menu.getSnapshot()?.selected).toBe('a')
+  })
+
   it('names a new canvas in a card: "Canvas n" and the next color, a preview while pointed, made on confirm', async () => {
     const { model } = listOf([home])
     model.toggleMenu()

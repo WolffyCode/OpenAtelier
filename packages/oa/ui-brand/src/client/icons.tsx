@@ -89,6 +89,7 @@ const DRAWINGS = {
   'oi/general/remote': { grid: 16, root: { fill: 'none' }, body: <><rect x='2.5' y='2.5' width='11' height='4.5' rx='1' stroke='currentColor' /><rect x='2.5' y='9' width='11' height='4.5' rx='1' stroke='currentColor' /><circle cx='5' cy='4.75' r='0.75' fill='currentColor' /><circle cx='5' cy='11.25' r='0.75' fill='currentColor' /><path d='M8 4.75H11M8 11.25H11' stroke='currentColor' strokeLinecap='round' /></> },
   'general/chevronLeft': { grid: 16, root: { fill: 'none' }, body: <><path d='M9.5 11.5L6 8L9.5 4.5' stroke='currentColor' strokeLinecap='round' /></> },
   'oi/database/disconnect': { grid: 16, root: { fill: 'none' }, body: <><path d='M8.5 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V3.5C2.5 2.95 2.95 2.5 3.5 2.5H12.5C13.05 2.5 13.5 2.95 13.5 3.5V8.5' stroke='#DB5C5C' /><path d='M10.5 10.5H12.5V14.5H10.5C9.95 14.5 9.5 14.05 9.5 13.5V11.5C9.5 10.95 9.95 10.5 10.5 10.5Z' stroke='#CED0D6' /><path d='M12.5 11.5H14.5M12.5 13.5H14.5M9.5 12.5H8' stroke='#CED0D6' strokeLinecap='round' /></> },
+  'drag-grip': { grid: 16, root: { fill: 'currentColor' }, body: <><circle cx='6' cy='4' r='1' /><circle cx='10' cy='4' r='1' /><circle cx='6' cy='8' r='1' /><circle cx='10' cy='8' r='1' /><circle cx='6' cy='12' r='1' /><circle cx='10' cy='12' r='1' /></> },
   'lock': { grid: 16, root: { fill: 'none' }, body: <><rect x='3.5' y='7' width='9' height='6.5' rx='1.5' stroke='currentColor' /><path d='M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7' stroke='currentColor' /></> },
 } satisfies Record<string, IconDrawing>
 /* jscpd:ignore-end */

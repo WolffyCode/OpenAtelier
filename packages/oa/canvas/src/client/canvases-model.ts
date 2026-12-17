@@ -36,6 +36,13 @@ export interface CanvasesModelOptions {
   readonly defaultName: (n: number) => string
 }
 
+/** A row of the canvas menu dragged to a new place (S13 九); the menu's own, so only this window sees it. */
+export interface CanvasMenuDrag {
+  readonly canvasId: CanvasId
+  /** The gap between rows it would land in: 0 above the first row, the row count below the last. */
+  readonly gap: number
+}
+
 const REFUSED_DEFAULT: CanvasRemoveResult = { status: 'refused', reason: 'default' }
 const REMOVED: CanvasRemoveResult = { status: 'removed' }
 
@@ -47,6 +54,7 @@ export class CanvasesModel implements CanvasesService {
   readonly removal = new ValueSource<CanvasRemoval | undefined>(undefined)
   readonly arrival = new ValueSource<CanvasArrival | undefined>(undefined)
   readonly naming = new ValueSource<CanvasNaming | undefined>(undefined)
+  readonly menuDrag = new ValueSource<CanvasMenuDrag | undefined>(undefined)
   private readonly shown: ValueSource<CanvasId>
   /** The open canvases as last seen, so a canvas deleted elsewhere still has neighbours to fall back to. */
   private lastOpen: readonly CanvasRecord[]
@@ -58,6 +66,10 @@ export class CanvasesModel implements CanvasesService {
     this.shown = new ValueSource<CanvasId>(this.firstShown())
     this.list = derived([records], () => this.computeList(), sameSummaries)
     this.trash = derived([records], () => this.computeTrash(), sameDeletedSummaries)
+    // A drag lives only while the list it reorders is open.
+    this.menu.subscribe(() => {
+      if (this.menu.getSnapshot()?.page !== 'list') this.menuDrag.set(undefined)
+    })
     // The records and this model are made together for one connection and dropped together, so this needs no release.
     records.subscribe(() => { this.followRecords() })
     this.shown.subscribe(() => { this.rememberShown() })
@@ -113,6 +125,58 @@ export class CanvasesModel implements CanvasesService {
     this.menu.set(undefined)
     if (menu.page === 'list') this.switchTo(menu.selected)
     else await this.restore(menu.selected)
+  }
+
+  /**
+   * ⌥↑ / ⌥↓ in the open list: move the canvas picked one place up or down (S13 九).
+   * @param step - -1 up, 1 down; nothing past either end.
+   */
+  async movePicked(step: -1 | 1): Promise<void> {
+    const menu = this.menu.getSnapshot()
+    if (menu?.page !== 'list' || menu.selected === undefined) return
+    const order = this.openCanvases().map(canvas => canvas.id)
+    const index = order.indexOf(menu.selected)
+    const target = index + step
+    const isInside = index !== -1 && target >= 0 && target < order.length
+    if (!isInside) return
+    // `move` counts the place among the other canvases, which is the target itself.
+    await this.move(menu.selected, target)
+  }
+
+  /**
+   * A row of the open list starts being dragged (past 4 pixels, S13 九); it lands where it is until it moves.
+   * @param id - the canvas of the row.
+   */
+  startDragging(id: CanvasId): void {
+    const isListOpen = this.menu.getSnapshot()?.page === 'list'
+    const index = this.openCanvases().findIndex(canvas => canvas.id === id)
+    if (!isListOpen || index === -1) return
+    this.menuDrag.set({ canvasId: id, gap: index })
+  }
+
+  /** @param gap - the gap between rows the dragged row is over now: 0 above the first row, the row count below the last. */
+  dragTo(gap: number): void {
+    const drag = this.menuDrag.getSnapshot()
+    if (drag === undefined) return
+    const clamped = Math.min(Math.max(gap, 0), this.openCanvases().length)
+    if (clamped !== drag.gap) this.menuDrag.set({ ...drag, gap: clamped })
+  }
+
+  /** Let go: the dragged canvas takes the gap; the gaps on either side of it are where it already is. */
+  async dropDragged(): Promise<void> {
+    const drag = this.menuDrag.getSnapshot()
+    if (drag === undefined) return
+    this.menuDrag.set(undefined)
+    const from = this.openCanvases().findIndex(canvas => canvas.id === drag.canvasId)
+    if (from === -1) return
+    // Below its own place, the gap counts the row itself, which leaves it.
+    const index = drag.gap > from ? drag.gap - 1 : drag.gap
+    if (index !== from) await this.move(drag.canvasId, index)
+  }
+
+  /** Esc while dragging: the row goes back where it was. */
+  cancelDragging(): void {
+    this.menuDrag.set(undefined)
   }
 
   showTrash(): void {

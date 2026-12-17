@@ -519,14 +519,32 @@
    the moved card gives way to a chip at the pointer, the target's header turns green with a line where the tabs go. */
 .card[data-merge-source] {
   opacity: 0;
+  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .card[data-merge-target] {
-  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow-focus);
+  box-shadow: 0 0 0 1.5px var(--oa-merge), 0 0 0 4px color-mix(in srgb, var(--oa-merge) 16%, transparent), var(--oa-card-shadow);
 }
 
+/* The tint lies over the header's light as an inset shadow, which can fade where a gradient cannot (卡片设计稿 .merge-target). */
 .card[data-merge-target] .head {
-  background: var(--oa-merge-bg);
+  box-shadow: inset 0 0 0 999px var(--oa-merge-bg);
+}
+
+/* Merged into (卡片实现规格 11.2 并入): the outline and the header tint fade 220 ms, starting 110 ms after the release. */
+.card[data-merge-landing],
+.card[data-merge-landing] .head {
+  transition: box-shadow 220ms cubic-bezier(0.2, 0, 0, 1) 110ms;
+}
+
+/* The place a moved card left (卡片实现规格 11.1 虚影). */
+.ghost {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed var(--oa-border-strong);
+  border-radius: 10px;
+  background: var(--oa-bg-ghost);
+  pointer-events: none;
 }
 
 /* Files dragged in from the system (S9 L6): the card they would go into lights in the merge tone, with the halo and glow
@@ -652,24 +670,33 @@
   position: absolute;
   z-index: 2147483647;
   pointer-events: none;
-  display: inline-flex;
+  box-sizing: border-box;
+  display: flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px 0 8px;
-  border-radius: 7px;
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: 0 0 0 1px var(--oa-merge), 0 10px 28px rgba(0, 0, 0, 0.6);
+  padding: 0 34px 0 10px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--oa-card-head-bg), var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--oa-merge), var(--oa-shadow-drag-chip);
   font-size: var(--oa-shell-font-size);
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
 }
 
-.mergeChip > em {
-  margin-left: 6px;
-  font-style: normal;
-  font-weight: 600;
-  color: var(--oa-merge);
+/* How many more tabs come with the first (卡片实现规格 11.1: 高 16，圆角 8，辅色底，10.5px 700 深色字). */
+.mergeChipCount {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--oa-merge);
+  color: var(--oa-guide-fg);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
 }
 
 /* The range's edge a moved or resized card is stopped at (S14 五, 图 11): 4 px of --fg at 70% fading out at both ends,
