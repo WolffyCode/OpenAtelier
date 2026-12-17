@@ -151,7 +151,6 @@ export interface CanvasesService {
   move(id: CanvasId, index: number): Promise<void>
 }
 
-/** Service name of {@link CanvasesService}. */
 /** Ids of the canvas list commands; the search panel's commands tab asks which canvas for the switcher in the panel. */
 export const CANVAS_LIST_COMMANDS = {
   openSwitcher: 'canvas.openSwitcher' as ShortcutCommandId,
@@ -159,6 +158,7 @@ export const CANVAS_LIST_COMMANDS = {
   askRemove: 'canvas.askRemove' as ShortcutCommandId,
 } as const
 
+/** Service name of {@link CanvasesService}. */
 export const CANVASES_SERVICE = 'canvases'
 
 declare module '@deepseek-ai/cordis' {

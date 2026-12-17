@@ -114,10 +114,10 @@ describe('a tab whose content is still being made (K12: ⌥⌘N)', () => {
 
 it('says how a kind looks as registered now, the extension over the built-in, and nothing for a kind nobody registers', () => {
   const harness = canvasHarness()
-  const release = harness.model.registerType(testNoteType({ implementation: 'notes#extension', priority: 'extension', glyph: 'g-chat', color: 'teal' }))
+  const release = harness.model.registerType(testNoteType({ implementation: 'notes#extension', priority: 'extension', glyph: 'g-chat', color: 'sky' }))
   harness.model.registerType(testNoteType())
   const look = harness.model.kindOf(testNoteType().kind)
-  expect([look?.label(), look?.glyph, look?.color]).toEqual(['Note', 'g-chat', 'teal'])
+  expect([look?.label(), look?.glyph, look?.color]).toEqual(['Note', 'g-chat', 'sky'])
   release()
   expect(harness.model.kindOf(testNoteType().kind)?.glyph).toBe('g-note')
   expect(harness.model.kindOf('nobody')).toBeUndefined()
