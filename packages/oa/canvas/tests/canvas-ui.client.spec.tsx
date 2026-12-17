@@ -8,7 +8,7 @@ import type { Availability, CanvasService, OpenResult, TabActivity } from '../sr
 import { ValueSource } from '../src/client/observable.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CanvasId, CanvasRecord, CardId } from '../src/types.ts'
-import { mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
+import { cardFadedOut, mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const NOTE = testNoteType().implementation
@@ -257,6 +257,10 @@ describe('tabs', () => {
     await act(async () => { await runtime.flush() })
     expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)
     fireEvent.click(stage.view.getByRole('button', { name: 'Close card' }))
+    // Fading out, it takes nothing any more: no keyboard, pointer or reader (卡片实现规格 8.1 第 4 条).
+    await act(async () => { await Promise.resolve() })
+    expect(card.hasAttribute('inert')).toBe(true)
+    await cardFadedOut()
     await act(async () => { await runtime.flush() })
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
   })
@@ -520,7 +524,10 @@ describe('tab actions (K11)', () => {
     const items = await menus.actions(target as never)
     await act(async () => { await items.find(item => item.id === 'close-other-tabs')?.run?.() })
     expect(confirm.asked).toHaveLength(1)
-    expect(confirm.asked[0]).toMatchObject({ title: 'Close the other tabs?', items: [{ label: 'Note', state: 'running a build', tone: 'muted' }] })
+    // The same list as before closing a card (卡片实现规格 8.1 第 3 条): the state by kind, not the tab's own detail.
+    expect(confirm.asked[0]).toMatchObject({
+      title: 'Close the other tabs?', itemsTitle: 'These close with it:', items: [{ label: 'Note', state: 'Running', tone: 'muted' }],
+    })
     expect(canvas.components.getSnapshot()).toHaveLength(2)
     await act(async () => { await items.find(item => item.id === 'close-other-tabs')?.run?.() })
     await act(async () => { await runtime.flush() })

@@ -32,3 +32,15 @@ export function shiftPrimaryKey(code: string): CommandDefaults {
     'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding, 'web:macos': binding, 'web:windows': binding,
   }
 }
+
+/**
+ * A key with ⇧⌘ (⇧Ctrl elsewhere) that the browser keeps for itself, so the web adds ⌥ to it: Chrome does not let a page
+ * have ⇧⌘W (close the window) or ⇧⌘T (reopen a tab) (画布交互规格 6.2).
+ * @param code - the physical key.
+ * @returns the defaults.
+ */
+export function browserReservedShiftPrimaryKey(code: string): CommandDefaults {
+  const desktop = { code, modifiers: ['primary', 'shift'] } as const
+  const web = { code, modifiers: ['primary', 'shift', 'alt'] } as const
+  return { 'desktop:macos': desktop, 'desktop:windows': desktop, 'desktop:linux': desktop, 'web:macos': web, 'web:windows': web }
+}

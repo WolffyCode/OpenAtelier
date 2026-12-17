@@ -17,7 +17,7 @@ async function conversationWithViewer(page: Page) {
   const [[componentId, session]] = await page.evaluate<[[string, string]]>('window.__OA_PROBE__.sessions()')
   // The conversation is the only card yet; the cards it opens come later.
   const cardId = await page.locator(cards).getAttribute('data-oa-card') ?? ''
-  return { componentId, session, card: page.locator(`[data-oa-card="${cardId}"]`) }
+  return { componentId, session, cardId, card: page.locator(`[data-oa-card="${cardId}"]`) }
 }
 
 async function openCardPanel(page: Page, card: Locator) {
@@ -223,13 +223,17 @@ it('shrinks to the window less 16 in a narrow window, keeps the list alone scrol
 
 it('opens one tab\'s panel from its menu, without the footer; a grid tab opens nothing and the panel starts closed on it', async () => {
   const { page } = await openCanvas()
-  const { componentId, card } = await conversationWithViewer(page)
+  const { componentId, cardId, card } = await conversationWithViewer(page)
   await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
   await expect.poll(() => card.getByRole('tab').count()).toBe(2)
   // The grid tab is current and opens nothing: every tab head starts closed, the grid's says 不联动 and does not open.
   await openCardPanel(page, card)
-  // The header names the card as its name rule says: its first tab that is not a grid, and how many tabs it has.
-  await expect.poll(() => page.locator('[data-oa-link-header]').textContent()).toContain('New session and 2 tabs')
+  // The header names the card by the card's name (卡片实现规格 8.1), which does not count the grid tab: the conversation's
+  // title alone.
+  const name = await page.evaluate(id => window.__OA_PROBE__.cardName(id) ?? '', cardId)
+  const conversationTitle = await card.locator(`[data-tab="${componentId}"]`).innerText()
+  expect(name).toBe(conversationTitle.trim())
+  await expect.poll(() => page.locator('[data-oa-link-header]').textContent()).toContain(name)
   expect(await page.locator('[data-oa-link-scene]').count()).toBe(0)
   const grid = page.locator('[data-oa-link-tab-head][data-linking="false"]')
   await expect.poll(() => grid.textContent()).toContain('No links')

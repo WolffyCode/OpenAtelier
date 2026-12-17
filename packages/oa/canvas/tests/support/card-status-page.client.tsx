@@ -18,6 +18,7 @@ import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { zh } from '../../src/client/locales.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
+import { recordingClosing } from './card-closing.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { LOCAL_HOST, memoryCanvas } from './memory-canvas.client.ts'
@@ -158,7 +159,7 @@ async function start(): Promise<void> {
   cards.set('multi', multi.cardId)
   const stage = new StageController(model, registry, cameraControl, new ValueSource(true), {
     open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null),
-  })
+  }, recordingClosing().services)
   window.oaStatusFixture = {
     cards: Object.fromEntries(cards),
     setActivity: (text: string, activity: TabActivity | undefined) => { activityOf(text).set(activity) },

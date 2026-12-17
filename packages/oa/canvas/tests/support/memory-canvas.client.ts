@@ -54,7 +54,6 @@ export interface MemoryCanvasOptions {
   /** The camera's clock; flights land at once by default. */
   readonly motion?: CameraMotion
   readonly notifyUnsupported: () => void
-  readonly decidePlacement?: CanvasModelOptions['decidePlacement']
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
   /** The window's link to each host (K9); every host connected when not given. */
@@ -96,14 +95,21 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   const externalWrite = (changes: readonly CanvasChange[]): void => {
     for (const change of committedChanges(changes, stored, MEMORY_NOW)) commit(change)
   }
-  const records: CanvasRecords = new CanvasRecords(async (changes) => {
-    const failure = failures.shift()
-    if (failure !== undefined) throw failure
-    const committed = committedChanges(changes, stored, MEMORY_NOW)
-    sent.push([...changes])
-    await Promise.resolve()
-    for (const change of committed) commit(change)
-    return { epoch: MEMORY_EPOCH, seq }
+  // Writes take their turn one at a time, each settled against what is stored when it comes, as the Host's own write
+  // does (index.ts exclusive): a window sends each write at once, without waiting for the one before.
+  let hostTurn: Promise<unknown> = Promise.resolve()
+  const records: CanvasRecords = new CanvasRecords((changes) => {
+    const turn = hostTurn.then(async () => {
+      const failure = failures.shift()
+      if (failure !== undefined) throw failure
+      const committed = committedChanges(changes, stored, MEMORY_NOW)
+      sent.push([...changes])
+      await Promise.resolve()
+      for (const change of committed) commit(change)
+      return { epoch: MEMORY_EPOCH, seq }
+    })
+    hostTurn = turn.catch(() => undefined)
+    return turn
   }, () => MEMORY_NOW)
   records.replace(options.snapshot ?? { canvases: [], cards: [], components: [] }, { epoch: MEMORY_EPOCH, seq })
   const registry = new TypeRegistry()
@@ -138,7 +144,6 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     notifyUnsupported: options.notifyUnsupported,
     cardNameCopy: TEST_CARD_NAME_COPY,
     newId: () => `id-${String(++next)}`,
-    ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
     ...options.linkOf === undefined ? {} : { linkOf: options.linkOf },
   })
   return {
