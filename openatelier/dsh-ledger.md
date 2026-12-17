@@ -891,6 +891,8 @@
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/apply.client.spec.ts` | 断言展开按钮不再注入东西 |
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/expand-button.client.spec.tsx` | 删「显示展开键帽」那条，夹具不再给快捷键目录 |
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
+| 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
+| 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 
 ## 删除
 
@@ -1040,6 +1042,8 @@
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 | 0313-D164 | `pnpm-lock.yaml` | 新包 @openatelier/notices（E6，D162）进锁文件 |
 | 0313-D161 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 TabStatus 加了 `connecting`（K9 补），插槽的出处行号跟着移 |
+| 0313-D168 | `docs/config-catalog.md` | 新包 @openatelier/notices 的源入口（E6） |
+| 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
 
 ## 迁走
 

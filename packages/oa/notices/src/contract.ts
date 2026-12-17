@@ -17,12 +17,20 @@ import type { IconName } from '@openatelier/ui-brand/client/icons'
  */
 export type NoticeLevel = 'action' | 'info' | 'quiet'
 
+/**
+ * The color of a kind's square in the notice center (S11 2.7), by name: the host picks the token, a plugin cannot set
+ * a color (S11 2.3). `primary` replied, `attention` waiting for approval or a question, `secondary` a card opened,
+ * `success` done, `danger` an error, `muted` the backend, `link` an update.
+ */
+export type NoticeTone = 'primary' | 'attention' | 'secondary' | 'success' | 'danger' | 'muted' | 'link'
+
 /** A notice's kind as its plugin registers it; a notice never posts above its kind's level. */
 export interface NoticeKind {
   /** Unique across plugins, such as `chat.replied`; the settings turn notices off by kind. */
   readonly kind: string
   readonly level: NoticeLevel
   readonly icon: IconName
+  readonly tone: NoticeTone
   /** The short phrase a notice of this kind says when it gives none, such as 「回了话」; localized. */
   readonly defaultEvent: () => string
 }
@@ -139,6 +147,8 @@ export interface NoticeView {
   readonly kind: string
   readonly level: NoticeLevel
   readonly icon: IconName
+  /** Its kind's. */
+  readonly tone: NoticeTone
   readonly title: string
   /** The posted phrase, or the kind's default. */
   readonly event: string
@@ -146,6 +156,8 @@ export interface NoticeView {
   /** When it was posted or last changed (`Date.now()` time). */
   readonly time: number
   readonly source: NoticeSource
+  /** The name of the kind of the tab it comes from, localized (「对话」「浏览器页签」); undefined when not from a tab. */
+  readonly sourceKindName?: string
   readonly target?: NoticeTarget
   readonly actions: readonly NoticeAction[]
   /** An `action` notice its plugin has resolved; it goes once read. */
@@ -234,8 +246,9 @@ export interface NoticeCenterService {
   setDoNotDisturb(isOn: boolean): void
 }
 
-/** Service names of {@link NoticesService} and {@link NoticeCenterService}. */
+/** Service name of {@link NoticesService}. */
 export const NOTICES_SERVICE = 'notices'
+/** Service name of {@link NoticeCenterService}. */
 export const NOTICE_CENTER_SERVICE = 'noticeCenter'
 
 declare module '@deepseek-ai/cordis' {

@@ -237,6 +237,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   chatComponent: 'client-side conversation target and content registry — packages/oa/component-chat/README.md owns the API',
   hosts: 'client-side reachable Host registry — packages/oa/hosts/README.md owns the API',
   hostStatus: 'client-side link state per Host — packages/oa/hosts/README.md owns the API',
+  notices: 'client-side channel each plugin posts its notices through — packages/oa/notices/README.md owns the API',
+  noticeCenter: 'client-side notices as the notice center, the bell and the canvas list draw them — packages/oa/notices/README.md owns the API',
   search: 'client-side search panel and its tabs — packages/oa/search/README.md owns the API',
   toasts: 'client-side bar at the bottom centre of the window — packages/oa/shell/README.md owns the API',
   confirm: 'client-side confirmation grown from what asked — packages/oa/shell/README.md owns the API',

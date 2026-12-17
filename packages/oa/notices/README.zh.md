@@ -21,7 +21,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-插件用 `ctx.notices.channel(pluginId)` 拿到自己的口子，用 `registerKind({ kind, level, icon, defaultEvent })` 登记种类，发、改、撤回、标处理完自己的通知；`onAction` 收自己通知上的按钮。一条通知是 `action`、`info` 或 `quiet`，不能高过它种类登记的档。通知中心、从铃铛滚出来的那一行和画布列表读 `ctx.noticeCenter`：按组合并后的通知和每条读没读过、铃铛的数、滚出来的那一行、勿扰、每张画布最要紧的未读档，以及标读过、清掉、按按钮、打开一条通知的命令。
+插件用 `ctx.notices.channel(pluginId)` 拿到自己的口子，用 `registerKind({ kind, level, icon, tone, defaultEvent })` 登记种类（`tone` 是种类色块的颜色名，颜色由宿主按名字取，插件定不了颜色），发、改、撤回、标处理完自己的通知；`onAction` 收自己通知上的按钮。一条通知是 `action`、`info` 或 `quiet`，不能高过它种类登记的档。通知中心、从铃铛滚出来的那一行和画布列表读 `ctx.noticeCenter`：按组合并后的通知和每条读没读过、铃铛的数、滚出来的那一行、勿扰、每张画布最要紧的未读档，以及标读过、清掉、按按钮、打开一条通知的命令。
 
 <a id="model-experience"></a>
 ## 模型体验

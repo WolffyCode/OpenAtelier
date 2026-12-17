@@ -20,7 +20,7 @@ This private package is the one way a plugin, a card or the host itself tells th
 
 ## Use this package
 
-A plugin takes its channel with `ctx.notices.channel(pluginId)`, registers its kinds with `registerKind({ kind, level, icon, defaultEvent })`, and posts, changes, withdraws and resolves its notices; `onAction` hears its notices' buttons. A notice is `action`, `info` or `quiet`, never above its kind's level. The notice center, the line rolling out of the bell and the canvas list read `ctx.noticeCenter`: the notices merged by group with whether each is read, the bell's count, the rolling line, do not disturb, each canvas's most urgent unread level, and the commands to read, clear, press a button and open a notice.
+A plugin takes its channel with `ctx.notices.channel(pluginId)`, registers its kinds with `registerKind({ kind, level, icon, tone, defaultEvent })` (`tone` names the color of the kind's square, which the host picks; a plugin cannot set a color), and posts, changes, withdraws and resolves its notices; `onAction` hears its notices' buttons. A notice is `action`, `info` or `quiet`, never above its kind's level. The notice center, the line rolling out of the bell and the canvas list read `ctx.noticeCenter`: the notices merged by group with whether each is read, the bell's count, the rolling line, do not disturb, each canvas's most urgent unread level, and the commands to read, clear, press a button and open a notice.
 
 ## Model Experience
 
