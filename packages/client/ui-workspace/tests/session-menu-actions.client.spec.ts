@@ -47,7 +47,7 @@ it('preserves built-in order, groups, icons, command identities, and captured ac
   expect(views.map(({ id, label, icon, commandId, separatorBefore, afterContent }) =>
     [id, label, icon !== undefined, commandId, separatorBefore, afterContent])).toEqual([
     ['session.pin/pin', 'Pin session', true, undefined, undefined, undefined],
-    ['session.rename/rename', 'Rename', true, 'session.rename', undefined, undefined],
+    ['session.rename/rename', 'Rename session…', true, 'session.rename', undefined, undefined],
     ['session.read-state/mark', 'Mark as unread', true, 'session.toggleRead', undefined, undefined],
     ['session.fork/fork', 'Fork session', true, 'session.fork', undefined, undefined],
     ['session.id/copy', 'Copy Session ID', true, undefined, true, undefined],

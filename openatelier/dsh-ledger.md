@@ -410,6 +410,11 @@
 | 0313-D32 | `packages/client/ui-primitives/README.md` | 说明图标栏按整块对齐 |
 | 0313-D32 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
 | 0313-D32 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D33 | `packages/client/ui-workspace/src/client/locales.ts` | 会话菜单的文案照卡片实现规格 9.3 和 v1 规矩：「复制 Session ID」改「拷贝 Session ID」（拷贝到剪贴板叫拷贝），加「重命名会话…」（要再输入的带「…」）；对话框按钮的「重命名」不动 |
+| 0313-D33 | `packages/client/ui-workspace/src/client/session-actions/context-menus.tsx` | 会话菜单的重命名项用「重命名会话…」 |
+| 0313-D33 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | 会话菜单的重命名项叫 Rename session… |
+| 0313-D33 | `apps/web/tests/context-menus.e2e.ts` | 会话菜单的重命名项叫 Rename session… |
+| 0313-D33 | `apps/web/tests/expected/context-menus/session.txt` | 会话菜单快照跟着改 |
 
 ## 定制
 

@@ -50,7 +50,7 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     }]
   })
   register('rename', 200, ['session/rename'], target => allowed(target, 'session/rename') ? [{
-    id: 'rename', label: t('rename'), icon: { key: 'workspace.rename' }, commandId: 'session.rename' as ShortcutCommandId,
+    id: 'rename', label: t('menu.renameSession'), icon: { key: 'workspace.rename' }, commandId: 'session.rename' as ShortcutCommandId,
     run: () => { actions.requestSessionRename(target.sessionId, target.displayTitle) },
   }] : [])
   register('read-state', 250, ['sessionStatus/mark'], (target) => {
