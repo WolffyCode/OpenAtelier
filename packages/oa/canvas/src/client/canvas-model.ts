@@ -19,7 +19,7 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions,
+  ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions,
   SceneKind, SceneRequest, UnfinishedTab,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
@@ -277,6 +277,18 @@ export class CanvasModel implements CanvasService {
 
   open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
     return this.settle(this.enqueue(() => this.openStep(request, options)))
+  }
+
+  titleOf(componentId: ComponentId): HostObservable<string> | undefined {
+    const record = this.component(componentId)
+    if (record === undefined) return undefined
+    const place = { id: record.id, cardId: record.cardId, hostId: record.hostId }
+    return this.options.registry.effective(record.kind)?.title(place, record.state)
+  }
+
+  kindOf(kind: string): ComponentKindLook | undefined {
+    const type = this.options.registry.effective(kind)
+    return type === undefined ? undefined : { label: type.label, glyph: type.glyph, color: type.color }
   }
 
   placesOf(request: SceneRequest): HostObservable<readonly ContentPlace[]> {

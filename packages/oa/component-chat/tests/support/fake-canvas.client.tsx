@@ -51,6 +51,14 @@ export class FakeCanvas implements CanvasService {
     return this.places
   }
 
+  kindOf(_kind: string) {
+    return undefined
+  }
+
+  titleOf(_componentId: ComponentId) {
+    return undefined
+  }
+
   publish() {
     for (const commit of this.publications.splice(0)) commit()
   }

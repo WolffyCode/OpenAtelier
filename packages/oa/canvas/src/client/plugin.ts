@@ -77,6 +77,8 @@ function serviceOf(model: CanvasModel): CanvasService {
     focused: model.focused,
     currentCanvas: model.currentCanvas,
     placesOf: request => model.placesOf(request),
+    kindOf: kind => model.kindOf(kind),
+    titleOf: componentId => model.titleOf(componentId),
   }
 }
 
