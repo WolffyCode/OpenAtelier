@@ -35,6 +35,7 @@ function overlay(home: string, scripted: boolean) {
             menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
           switchTo:id=>ctx.canvases.switchTo(id),
           restore:id=>ctx.canvases.restore(id),
+          setMode:mode=>ctx.canvases.setMode(mode),
           showUndo:(text,ms)=>{window.__OA_UNDONE__=0;ctx.toasts.show({kind:'undo',text,ms,onUndo:()=>{window.__OA_UNDONE__+=1}})},
           ask:(request)=>{window.__OA_ANSWER__=null;void ctx.confirm.ask(request).then(answer=>{window.__OA_ANSWER__=answer})},
           searchTab:(id,titles)=>{const items=titles.map((title,at)=>({id:id+at,keys:{title}}));const list={getSnapshot:()=>items,subscribe:()=>()=>{}};
@@ -96,6 +97,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   openAgain(session: string): Promise<string>
   hostLink(): string
   canvases(): CanvasListProbe
+  /** Switch the canvas shown's mode the way the zoom menu will (S14 三); resolves once switched or answered no. */
+  setMode(mode: 'free' | 'right' | 'down' | 'fixed'): Promise<void>
   showUndo(text: string, ms: number): void
   ask(request: unknown): void
   searchTab(id: string, titles: readonly string[]): void
@@ -288,6 +291,7 @@ export async function headerPoint(card: Locator) {
 interface StoredRecord {
   readonly id?: string
   readonly view?: { readonly camera: unknown; readonly focusCardId?: string }
+  readonly extent?: { readonly mode: string }
   readonly selected?: string
   readonly y?: number
   readonly w?: number

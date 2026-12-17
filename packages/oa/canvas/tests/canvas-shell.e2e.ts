@@ -1473,3 +1473,48 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
   await page.keyboard.press('Meta+Shift+Digit0')
   await expect.poll(() => chip.innerText()).toBe('100%')
 })
+
+it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ drag there with a hint, asks before moving a card in, and back unlimited zooms again (C8, S14 三～五)', async () => {
+  const { page, sandbox } = await openCanvas()
+  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  await chip.waitFor()
+  await page.keyboard.press('Meta+Shift+Equal')
+  await expect.poll(() => chip.innerText()).toBe('110%')
+  const shown = (await canvasList(page)).current
+  const setMode = (mode: 'free' | 'right' | 'fixed') => page.evaluate(next => window.__OA_PROBE__.setMode(next), mode)
+  // Every card in sight: it switches at once, back at 100%.
+  await setMode('fixed')
+  await expect.poll(() => storedRecord(sandbox.home, shown)?.extent?.mode).toBe('fixed')
+  await expect.poll(() => chip.innerText()).toBe('100%')
+  const before = await cameraOf(page)
+  const hint = page.locator('[data-oa-toast="hint"]')
+  await page.keyboard.press('Meta+Shift+Equal')
+  await hint.waitFor()
+  expect(await hint.innerText()).toContain('One screen cannot be panned or zoomed')
+  expect(await cameraOf(page)).toEqual(before)
+  await page.keyboard.down('Meta')
+  await page.mouse.move(900, 700)
+  await page.mouse.down()
+  await page.mouse.move(700, 500, { steps: 4 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  expect(await cameraOf(page)).toEqual(before)
+  // Back to unlimited nothing is asked; a card far off to the right is then outside a range that grows right only
+  // from its own top: the switch asks, naming it, and Esc leaves the canvas as it was.
+  await setMode('free')
+  await expect.poll(() => storedRecord(sandbox.home, shown)?.extent).toBeUndefined()
+  await page.evaluate('window.__OA_PROBE__.createCards([{ x: 200, y: 3000 }])')
+  const switching = setMode('right')
+  const dialog = page.getByRole('alertdialog')
+  await dialog.waitFor()
+  expect(await dialog.innerText()).toContain('Switch to Grow right?')
+  expect(await dialog.innerText()).toContain('Outside the range, to be moved in (1):')
+  // It grows from under the zoom chip, its right edge on the chip's.
+  const [chipBox, dialogBox] = [await chip.boundingBox(), await dialog.boundingBox()]
+  expect(dialogBox && chipBox && Math.round(dialogBox.x + dialogBox.width)).toBe(chipBox && Math.round(chipBox.x + chipBox.width))
+  await page.keyboard.press('Escape')
+  await switching
+  expect(storedRecord(sandbox.home, shown)?.extent).toBeUndefined()
+  await page.keyboard.press('Meta+Shift+Equal')
+  await expect.poll(() => chip.innerText()).toBe('110%')
+})
