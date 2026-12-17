@@ -1037,6 +1037,7 @@
 | 0313-D164 | `pnpm-lock.yaml` | 新包 @openatelier/notices（E6，D162）进锁文件 |
 | 0313-D168 | `docs/config-catalog.md` | 新包 @openatelier/notices 的源入口（E6） |
 | 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
+| 0313-D170 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加通知包（E6） |
 
 ## 迁走
 
