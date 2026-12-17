@@ -20,10 +20,8 @@ import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { chatTabMenu } from './tab-menu.ts'
 import { conversationsTab } from './search-provider.ts'
-import { AddToConversation } from './add-to-conversation.ts'
-import {
-  CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, ConversationMenuIcon, NEW_CONVERSATION_MENU_ICON, NewConversationMenuIcon,
-} from './menu-icons.tsx'
+import { AddToConversation, choiceLook, type ChoiceWords } from './add-to-conversation.ts'
+import { CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
@@ -51,6 +49,8 @@ const en = {
   'search.empty': 'No conversation tree card and no open session on this canvas yet',
   'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
   'addTo.new': 'New conversation', 'addTo.choose': 'Add to chat…', 'drop.into': 'Into the input of “{name}”',
+  'addTo.heading': 'Add {name} to which chat', 'addTo.lastUsed': 'Last used', 'addTo.viewing': 'Viewing',
+  'addTo.cannotTake': 'Can’t take files now', 'addTo.files': '{count} files', 'addTo.blank': 'On the empty canvas',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -73,6 +73,8 @@ const zh = {
   'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
   'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
   'addTo.new': '新开一个对话', 'addTo.choose': '添加到对话…', 'drop.into': '放进「{name}」的输入框',
+  'addTo.heading': '把 {name} 添加到哪个对话', 'addTo.lastUsed': '上次用的', 'addTo.viewing': '正在看',
+  'addTo.cannotTake': '现在收不了文件', 'addTo.files': '{count} 个文件', 'addTo.blank': '放在空白处',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -206,42 +208,53 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.newSession, locale,
     inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),
   }, NewSessionButton)), 'component-chat: new session')
-  ctx.effect(() => ctx.slots.inject('contextMenu.icon', function* () {
-    yield ctx.slots.register({ name: 'contextMenu.icon', key: CONVERSATION_MENU_ICON }, ConversationMenuIcon)
-    yield ctx.slots.register({ name: 'contextMenu.icon', key: NEW_CONVERSATION_MENU_ICON }, NewConversationMenuIcon)
-  }), 'component-chat: menu icons')
+  // What the chooser writes about each conversation (S9 七); the heading names what goes in.
+  const choiceWords = (name: string): ChoiceWords => ({
+    heading: t('addTo.heading', { name }), lastUsed: t('addTo.lastUsed'), viewing: t('addTo.viewing'), cannotTake: t('addTo.cannotTake'),
+  })
   // A file's 「添加到对话…」 lists the conversations on this canvas, the canvas being where they are all seen (S9 七).
   ctx.inject(['referenceChatTargets'], (chooserCtx) => {
     const chooser: ReferenceChatChooser = {
-      choices: async (origin, signal) => [
-        ...(await addTo.choices(signal)).map((choice): ReferenceChatChoice => ({
-          id: choice.componentId, label: choice.title, icon: { key: CONVERSATION_MENU_ICON }, disabled: !choice.canTake,
-          add: references => addTo.add(choice.componentId, references),
-        })),
-        {
-          id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
-          add: references => addTo.inNew(origin, componentId => addTo.add(componentId, references)),
-        },
-      ],
+      choices: async (origin, signal, file) => {
+        const words = choiceWords(file.label)
+        const choices = await addTo.choices(signal)
+        return [
+          ...choices.map((choice, index): ReferenceChatChoice => ({
+            id: choice.componentId, label: choice.title, icon: CONVERSATION_MENU_ICON, ...choiceLook(choice, index === 0, words),
+            add: references => addTo.add(choice.componentId, references),
+          })),
+          {
+            id: 'new', label: t('addTo.new'), icon: NEW_CONVERSATION_MENU_ICON, separatorBefore: true,
+            ...choices.length === 0 ? { headingBefore: { label: words.heading } } : {},
+            add: references => addTo.inNew(origin, componentId => addTo.add(componentId, references)),
+          },
+        ]
+      },
     }
     chooserCtx.effect(() => chooserCtx.referenceChatTargets.register(chooser), 'component-chat: add to conversation')
   })
   // Files let go on the empty canvas: the same choice of conversation, then they go in as if dropped on it (S9 L6).
   ctx.effect(() => ctx.contextMenus.register({
     id: 'component-chat.files', target: CANVAS_FILES_MENU_TARGET, order: 10,
-    resolve: async ({ files }, signal) => [{
-      id: 'addToChat', label: t('addTo.choose'), icon: { key: CONVERSATION_MENU_ICON },
-      children: [
-        ...(await addTo.choices(signal)).map(choice => ({
-          id: `to:${choice.componentId}`, label: choice.title, icon: { key: CONVERSATION_MENU_ICON }, disabled: !choice.canTake,
-          run: () => addTo.addFiles(choice.componentId, files),
-        })),
-        {
-          id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
-          run: () => addTo.inNew(undefined, componentId => addTo.addFiles(componentId, files)),
-        },
-      ],
-    }],
+    resolve: async ({ files }, signal) => {
+      const [onlyFile] = files
+      const words = choiceWords(files.length === 1 && onlyFile !== undefined ? onlyFile.name : t('addTo.files', { count: files.length }))
+      const choices = await addTo.choices(signal)
+      return [{
+        id: 'addToChat', label: t('addTo.choose'), icon: CONVERSATION_MENU_ICON, headingBefore: { label: t('addTo.blank') },
+        children: [
+          ...choices.map((choice, index) => ({
+            id: `to:${choice.componentId}`, label: choice.title, icon: CONVERSATION_MENU_ICON, ...choiceLook(choice, index === 0, words),
+            run: () => addTo.addFiles(choice.componentId, files),
+          })),
+          {
+            id: 'new', label: t('addTo.new'), icon: NEW_CONVERSATION_MENU_ICON, separatorBefore: true,
+            ...choices.length === 0 ? { headingBefore: { label: words.heading } } : {},
+            run: () => addTo.inNew(undefined, componentId => addTo.addFiles(componentId, files)),
+          },
+        ],
+      }]
+    },
   }), 'component-chat: files on the empty canvas')
   ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
     name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search, locale,

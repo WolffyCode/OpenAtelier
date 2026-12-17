@@ -559,11 +559,7 @@
     0 0 0 1.5px var(--oa-merge),
     0 0 0 5px color-mix(in srgb, var(--oa-merge) 18%, transparent),
     0 0 36px -6px color-mix(in srgb, var(--oa-merge) 50%, transparent),
-    var(--oa-card-shadow-focus);
-}
-
-.card[data-file-drop-target] .head {
-  background: var(--oa-merge-bg);
+    var(--oa-card-shadow);
 }
 
 .fileDropLabel {
@@ -579,7 +575,7 @@
   border-radius: 12px;
   background: var(--oa-merge);
   box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
-  color: var(--dsw-alias-label-primary-inverted);
+  color: var(--oa-guide-fg);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
