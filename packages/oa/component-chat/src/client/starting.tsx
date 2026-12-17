@@ -37,8 +37,15 @@ export class StartingDraft {
   }
 }
 
-/** The one provider showing a conversation: asked at once when every provider can say, else asked and waited for. */
-async function claimantOf(
+/**
+ * The one provider showing a conversation: asked at once when every provider can say, else asked and waited for.
+ * @param registered - the providers registered now.
+ * @param target - the conversation.
+ * @param host - its host.
+ * @param signal - aborts the providers' waiting.
+ * @returns the provider, or undefined when none or several claim it.
+ */
+export async function claimantOf(
   registered: readonly ChatContentProvider[], target: ConversationTarget, host: HostId | undefined, signal: AbortSignal,
 ): Promise<ChatContentProvider | undefined> {
   const answers = await Promise.all(registered.map(async provider => provider.claimNow?.(target, host)

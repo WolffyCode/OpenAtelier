@@ -1,19 +1,22 @@
 /** File references contributed to the shared file menu. */
 import type { Context } from '@deepseek-ai/cordis'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import type { ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenuTargetMap, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import { resolveWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import type { ReferenceChatChoice, ReferenceChatTargets } from './chat-targets.ts'
 import type { ReferenceKey } from './locales.ts'
 
 /**
- * Add the captured file to its Session draft without submitting or replacing selected text.
+ * Add the captured file to a Session draft without submitting or replacing selected text: its own Session's, or, when
+ * a chooser decides where references go, the conversation the user picks from its choices.
  * @param ctx - reference plugin's menu and conversation dependencies.
  * @param t - localized labels and failure feedback.
+ * @param chatTargets - the chooser holder; empty, the file goes to its own Session.
  */
-export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => string): void {
+export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => string, chatTargets: ReferenceChatTargets): void {
   ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: 'reference.addToChat',
   }, IconPlusOutlineRegular))
@@ -29,23 +32,41 @@ export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => st
     id: 'reference.file', target: 'file', order: 300,
     // Draft editability is read when the menu opens; run rechecks it before inserting.
     observe: () => [ctx.locale],
-    resolve: (target) => {
-      const current = targetInput(target)
+    resolve: (target, signal) => {
       const path = resolveWorkspacePath(sessionDirectory(ctx.sessions, target.sessionId), target.path)
       const mention = formatFileMention({ path, kind: 'file' }, false)
-      return [{
-        id: 'addToChat', label: t('menu.addToChat'), icon: { key: 'reference.addToChat' }, separatorBefore: true,
-        disabled: mention === undefined || current === undefined || !current.editable(),
-        failureLabel: t('menu.addToChatFailed'),
+      const reference = mention === undefined ? undefined : {
+        source: 'reference', ref: mention, label: workspaceTitleOf(path), appearance: 'file', clipboardText: mention,
+      } as const
+      const item = { id: 'addToChat', icon: { key: 'reference.addToChat' }, separatorBefore: true, failureLabel: t('menu.addToChatFailed') }
+      const intoOwnSession = (): MenuAction[] => {
+        const current = targetInput(target)
+        return [{
+          ...item, label: t('menu.addToChat'),
+          disabled: reference === undefined || current === undefined || !current.editable(),
+          run: () => {
+            if (reference === undefined || current === undefined || !current.editable()
+              || !current.input.addReferences([reference])) throw new Error('File reference insertion unavailable')
+            current.input.focus()
+          },
+        }]
+      }
+      const intoChoice = (choice: ReferenceChatChoice): MenuAction => ({
+        id: `addToChat:${choice.id}`, label: choice.label, failureLabel: item.failureLabel,
+        ...choice.icon === undefined ? {} : { icon: choice.icon },
+        ...choice.separatorBefore === true ? { separatorBefore: true } : {},
+        ...choice.disabled === true ? { disabled: true } : {},
         run: () => {
-          if (mention === undefined || current === undefined || !current.editable()
-            || !current.input.addReferences([{
-              source: 'reference', ref: mention, label: workspaceTitleOf(path),
-              appearance: 'file', clipboardText: mention,
-            }])) throw new Error('File reference insertion unavailable')
-          current.input.focus()
+          if (reference === undefined) throw new Error('File reference insertion unavailable')
+          return choice.add([reference])
         },
-      }]
+      })
+      const chooser = chatTargets.current
+      if (chooser === undefined) return intoOwnSession()
+      return chooser.choices(target.sessionId, signal).then((choices) => {
+        if (choices === undefined) return intoOwnSession()
+        return [{ ...item, label: t('menu.addToChatChoose'), disabled: reference === undefined, children: choices.map(intoChoice) }]
+      })
     },
   }), 'ui-reference: file context menu')
 }

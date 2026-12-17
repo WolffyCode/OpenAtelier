@@ -150,6 +150,12 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    * the card leaves it out (a chat's draft is kept with its session, a running session goes on).
    */
   readonly unfinished?: (ref: ComponentRef<K>) => HostObservable<UnfinishedWork | undefined>
+  /**
+   * What letting files from the system go on a card showing this tab does, as the line at the card's foot says it while
+   * they are over it (S9 拖文件进卡, L6), such as 「放进『X』的输入框」. The tab's content takes the drop (one on the card's
+   * head is handed to the middle of it); a kind without it does not take dropped files, and its cards do not light.
+   */
+  readonly filesDropLabel?: (ref: ComponentRef<K>) => string
 }
 
 /** A request to open a scene; omitting `host` means the local host. */
@@ -250,6 +256,8 @@ export interface CardSummary {
   readonly componentIds: readonly ComponentId[]
   readonly selected: ComponentId | undefined
   readonly placed: boolean
+  /** Its place in the stack: a card with a larger `z` is drawn over one with a smaller (the last one raised is on top). */
+  readonly z: number
 }
 
 /** A component as the canvas publishes it. */
@@ -340,6 +348,14 @@ export interface CanvasService {
    * @param pointing - the tab the link is in and the scene it opens; undefined once the pointer has left it.
    */
   pointLink(pointing: LinkPointing | undefined): void
+  /**
+   * Let files go into a tab as if dropped in the middle of its content, after bringing it to the user (a drop on the
+   * empty canvas, once the user said where, S9 L6).
+   * @param componentId - the tab; its kind must take dropped files.
+   * @param files - the files.
+   * @returns whether the tab took them.
+   */
+  dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean>
 }
 
 /** A link the pointer is on: the tab it is in, and the scene it opens. */
@@ -403,6 +419,8 @@ export interface CanvasMenuTarget { readonly canvasId: CanvasId; readonly at: Wo
 export interface CanvasCardMenuTarget { readonly canvasId: CanvasId; readonly cardId: CardId }
 /** Context menu target value of a tab: the card and the tab right-clicked, which need not be the one shown. */
 export interface CanvasTabMenuTarget extends CanvasCardMenuTarget { readonly tabId: ComponentId }
+/** Context menu target value of files let go on the empty canvas: where they go is asked (S9 L6). */
+export interface CanvasFilesMenuTarget { readonly canvasId: CanvasId; readonly files: readonly File[] }
 
 /** Service name of {@link CanvasService}. */
 export const CANVAS_SERVICE = 'canvas'
@@ -420,6 +438,8 @@ export const CANVAS_TAB_MENU_TARGET = 'canvas-tab'
 export const CANVAS_CARD_TABS_MENU_TARGET = 'canvas-card-tabs'
 /** Context menu target of a narrow card's 「⋯」: the header buttons folded into it (卡片实现规格 5.1). */
 export const CANVAS_CARD_MORE_MENU_TARGET = 'canvas-card-more'
+/** Context menu target of files let go on the empty canvas. */
+export const CANVAS_FILES_MENU_TARGET = 'canvas-files'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -460,5 +480,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
     'canvas-tab': CanvasTabMenuTarget
     'canvas-card-tabs': CanvasCardMenuTarget
     'canvas-card-more': CanvasCardMenuTarget
+    'canvas-files': CanvasFilesMenuTarget
   }
 }

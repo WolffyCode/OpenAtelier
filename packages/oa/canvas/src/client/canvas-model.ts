@@ -80,6 +80,8 @@ export interface CanvasModelOptions {
   readonly newId: () => string
   /** Step 7's decision; the infinite canvas ({@link allowEveryPlacement}) when not given. */
   readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
+  /** Let files go into a card's content in this window (S9 L6); a window without content takes none. */
+  readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
 }
 
 /** An open the user started that several open cards of this canvas show, waiting for them to pick one (L5). */
@@ -273,6 +275,26 @@ export class CanvasModel implements CanvasService {
   sightOf(cardId: CardId): CardSight | undefined {
     const card = this.cards.getSnapshot().find(summary => summary.id === cardId && summary.status === 'open')
     return card === undefined ? undefined : sightOf(card.rect, this.options.camera.viewport())
+  }
+
+  /**
+   * What letting files go on a card does, as the kind of the tab it shows says (S9 L6).
+   * @param cardId - an open card.
+   * @returns the line at its foot; undefined when it does not take files.
+   */
+  filesDropLabelOf(cardId: CardId): string | undefined {
+    const card = this.openCard(cardId)
+    const shownId = card === undefined ? undefined : this.selectedOf(card)
+    const shown = shownId === undefined ? undefined : this.component(shownId)
+    if (shown === undefined) return undefined
+    const place = { id: shown.id, cardId: shown.cardId, hostId: shown.hostId }
+    return this.options.registry.effective(shown.kind)?.filesDropLabel(place, shown.state)
+  }
+
+  async dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean> {
+    const revealed = await this.reveal(componentId, { userInitiated: true, focus: true })
+    if (revealed.status !== 'revealed' && revealed.status !== 'opened') return false
+    return await this.options.dropIntoCard?.(revealed.cardId, files) ?? false
   }
 
   pointLink(pointing: LinkPointing | undefined): void {
@@ -1651,6 +1673,7 @@ export class CanvasModel implements CanvasService {
         componentIds: this.componentsOf(card.id).map(component => component.id),
         selected: this.selectedOf(card),
         placed: true,
+        z: card.z,
       }))
   }
 
@@ -1731,7 +1754,7 @@ function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {
 }
 
 function sameCardSummary(left: CardSummary, right: CardSummary): boolean {
-  return left.id === right.id && left.status === right.status && left.selected === right.selected
+  return left.id === right.id && left.status === right.status && left.selected === right.selected && left.z === right.z
     && left.rect.x === right.rect.x && left.rect.y === right.rect.y && left.rect.w === right.rect.w && left.rect.h === right.rect.h
     && sameItems(left.componentIds, right.componentIds)
 }

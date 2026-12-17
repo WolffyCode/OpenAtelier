@@ -61,6 +61,8 @@ export interface ErasedComponentType {
   availability(place: ComponentPlace, state: unknown): HostObservable<Availability> | undefined
   /** What a component has not finished; undefined when the kind does not report it or the state does not parse. */
   unfinished(place: ComponentPlace, state: unknown): HostObservable<UnfinishedWork | undefined> | undefined
+  /** What letting files go on a component's card does; undefined when the kind does not take files or the state does not parse. */
+  filesDropLabel(place: ComponentPlace, state: unknown): string | undefined
 }
 
 const DEFAULT_PRIORITY = 'builtin'
@@ -120,6 +122,10 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     unfinished: (place, state) => {
       const ref = refOf(place, state)
       return ref === undefined ? undefined : type.unfinished?.(ref)
+    },
+    filesDropLabel: (place, state) => {
+      const ref = refOf(place, state)
+      return ref === undefined ? undefined : type.filesDropLabel?.(ref)
     },
   }
 }

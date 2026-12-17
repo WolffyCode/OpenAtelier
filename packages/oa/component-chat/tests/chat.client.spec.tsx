@@ -16,6 +16,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { apply, inject } from '../src/client/index.ts'
 import { CHAT_KIND } from '../src/contract.ts'
+import { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/src/client/chat-targets.ts'
 import { FakeCanvas } from './support/fake-canvas.client.tsx'
 import { canvasHarness, LOCAL_HOST, settle } from '../../canvas/tests/support/canvas-harness.client.ts'
 import { abandonedStartLeavesNothing, componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
@@ -52,6 +53,8 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
     defaultWorkspace: () => workspaceId, connectWorkspace: connect, unarchiveSession: unarchive,
   } as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
+  const chatTargets = new ReferenceChatTargets()
+  ctx.provide('referenceChatTargets', chatTargets)
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
   ctx.provide('hosts', { local: real ? LOCAL_HOST : brandString<HostId>('local') } as never)
   for (const id of ['a', 'b', 'child']) {
@@ -65,7 +68,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
     return result
   }
   const count = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().referenceCount
-  return { runtime, canvas, first, count, owner, connect, unarchive, plugin, service: ctx.chatComponent }
+  return { runtime, canvas, first, count, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets }
 }
 
 describe('conversation card', () => {
@@ -539,5 +542,61 @@ describe('recent conversations', () => {
     fireEvent.click(screen.getByRole('button', { name: /Chat child/ }))
     await waitFor(() => { expect(canvas.components.getSnapshot()[0]?.state).toEqual(state('child')) })
     await waitFor(() => { expect(screen.queryByRole('searchbox')).toBeNull() })
+  })
+})
+
+describe('「添加到对话…」 lists the conversations on the canvas and puts the file where the user picks (L4)', () => {
+  const file = { source: 'reference', ref: '@"/w/a.ts"', label: 'a.ts', appearance: 'file', clipboardText: '@"/w/a.ts"' } as const
+
+  async function withProvider() {
+    const b = await bench()
+    const attach = vi.fn(() => true)
+    b.service.registerContentProvider({
+      id: 'test-drafts', resolve: async () => 'mine', claimNow: () => 'mine',
+      canAttach: target => target.type === 'session' && target.session !== 'b', attach,
+    })
+    const chooser = b.chatTargets.current
+    if (chooser === undefined) throw new Error('the chat component registered no chooser')
+    const choices = async () => (await chooser.choices(sid('a'), new AbortController().signal)) ?? []
+    return { ...b, attach, choices }
+  }
+
+  it('puts the one the focused card shows first, the rest from the top card down, and 新开一个对话 last', async () => {
+    const { canvas, first, choices } = await withProvider()
+    const opened = await first()
+    const other = await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('b') }, userInitiated: true })
+    await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('child') }, userInitiated: false })
+    const [b, child, a, fresh] = await choices()
+    // b's card is focused; child's card is on top of a's.
+    const ids = [b?.id, child?.id, a?.id, fresh?.id]
+    expect(ids).toEqual([other.status === 'opened' ? other.componentId : '', canvas.components.getSnapshot()[2]?.id, opened.componentId, 'new'])
+    expect(b).toMatchObject({ label: 'New session', disabled: true })
+    expect(a).toMatchObject({ disabled: false, icon: { key: 'component-chat.conversation' } })
+    expect(fresh).toMatchObject({ label: 'New conversation', separatorBefore: true, icon: { key: 'component-chat.new-conversation' } })
+  })
+
+  it('puts the file into the picked draft, brings its tab to the user and lists it first next time', async () => {
+    const { canvas, first, choices, attach } = await withProvider()
+    const opened = await first()
+    await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('b') }, userInitiated: true })
+    const [, a] = await choices()
+    await a?.add([file])
+    expect(attach).toHaveBeenCalledWith(state('a').target, undefined, [file])
+    expect(canvas.focused.getSnapshot()?.componentId).toBe(opened.componentId)
+    canvas.focused.set(undefined)
+    expect((await choices())[0]?.id).toBe(opened.componentId)
+    attach.mockReturnValueOnce(false)
+    await expect(a?.add([file])).rejects.toThrow('would not take the file')
+  })
+
+  it('opens a new conversation beside the focused card for 新开一个对话 and puts the file there', async () => {
+    const { canvas, first, choices, attach, connect } = await withProvider()
+    await first()
+    connect.mockResolvedValueOnce(sid('child'))
+    const fresh = (await choices()).at(-1)
+    await fresh?.add([file])
+    expect(attach).toHaveBeenLastCalledWith(state('child').target, undefined, [file])
+    const child = canvas.components.getSnapshot().find(component => JSON.stringify(component.state).includes('child'))
+    expect(canvas.focused.getSnapshot()?.componentId).toBe(child?.id)
   })
 })
