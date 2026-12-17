@@ -433,6 +433,24 @@
 | 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
 | 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
 | 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
+| 0313-D33 | `packages/client/ui-workspace/src/client/locales.ts` | 会话菜单的文案照卡片实现规格 9.3 和 v1 规矩：「复制 Session ID」改「拷贝 Session ID」（拷贝到剪贴板叫拷贝），加「重命名会话…」（要再输入的带「…」）；对话框按钮的「重命名」不动 |
+| 0313-D33 | `packages/client/ui-workspace/src/client/session-actions/context-menus.tsx` | 会话菜单的重命名项用「重命名会话…」 |
+| 0313-D33 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | 会话菜单的重命名项叫 Rename session… |
+| 0313-D33 | `apps/web/tests/context-menus.e2e.ts` | 会话菜单的重命名项叫 Rename session… |
+| 0313-D33 | `apps/web/tests/expected/context-menus/session.txt` | 会话菜单快照跟着改 |
+| 0313-D34 | `packages/client/ui-context-menu/src/client/View.tsx` | 菜单和子菜单最上面不画分隔线：线只隔开两组，一份贡献开头那组单独出现时（卡头空白处只有「卡片公共」）不画；脚部第一项前的线照留（测试员 12-17 K4 探针） |
+| 0313-D34 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 菜单顶、子菜单顶不画线，脚部前的线留着 |
+| 0313-D34 | `packages/client/ui-context-menu/README.md` | 说明菜单和子菜单最上面不画线 |
+| 0313-D34 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D34 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D35 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 归档、标为已读改成 ⌥⌘A、⌥⌘U（OpenAtelier 画布交互规格 6.3：⇧⌘ 留给画布，跟改名、分叉同是 ⌥⌘）；Linux 桌面的归档保留 ⇧Ctrl+A（那里 Ctrl+A 不带 ⇧ 留给全选） |
+| 0313-D35 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 网页、桌面的归档和已读键，Linux 归档键 |
+| 0313-D35 | `packages/client/ui-workspace/README.md` | 已读键改成 Command+Option+U / Control+Alt+U |
+| 0313-D35 | `packages/client/ui-workspace/README.zh.md` | 同上，中文 |
+| 0313-D35 | `packages/client/ui-workspace/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D36 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | D33 漏改的用例：行菜单里是「重命名会话…」「拷贝 Session ID」 |
+| 0313-D36 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | D33 漏改的用例：中文的「拷贝 Session ID」「重命名会话…」 |
+| 0313-D37 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | D35 加的取键名小函数，参数改名不遮住 bench（tsc 报自己引用自己） |
 
 ## 定制
 

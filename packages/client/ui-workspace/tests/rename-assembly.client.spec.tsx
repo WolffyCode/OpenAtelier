@@ -125,7 +125,7 @@ describe('session rename through the assembled browser', () => {
     fireEvent.click(trigger)
     await view.findByRole('menuitem', { name: '置顶会话' })
     expect(view.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-      '置顶会话', '重命名', '标为未读', '分叉会话', '复制 Session ID', 'Export action', 'Last action', '归档会话',
+      '置顶会话', '重命名会话…', '标为未读', '分叉会话', '拷贝 Session ID', 'Export action', 'Last action', '归档会话',
     ])
     expect(view.getAllByRole('separator')).toHaveLength(3)
     const last = view.getByRole('menuitem', { name: 'Last action' })
@@ -153,7 +153,7 @@ describe('session rename through the assembled browser', () => {
       else Object.defineProperty(navigator, 'clipboard', clipboard)
     })
     fireEvent.click(trigger)
-    fireEvent.click(await view.findByRole('menuitem', { name: '复制 Session ID' }))
+    fireEvent.click(await view.findByRole('menuitem', { name: '拷贝 Session ID' }))
     expect(view.queryByRole('menu')).toBeNull()
     expect(writeText).toHaveBeenCalledExactlyOnceWith(SID)
     await view.findByText('Session ID 已复制')
@@ -179,7 +179,7 @@ describe('session rename through the assembled browser', () => {
     // The current session's group auto-expands; open the row's action menu.
     const row = (await view.findByText('旧标题')).closest('[role="treeitem"]')!
     fireEvent.click(within(row as HTMLElement).getByLabelText('会话“旧标题”的操作'))
-    fireEvent.click(await view.findByRole('menuitem', { name: '重命名' }))
+    fireEvent.click(await view.findByRole('menuitem', { name: '重命名会话…' }))
     // The rename row dismissed the menu; the dialog lives in the overlay list.
     expect(view.queryByRole('menu')).toBeNull()
 
@@ -221,7 +221,7 @@ describe('session rename through the assembled browser', () => {
 
     const row = (await view.findByText('旧标题')).closest('[role="treeitem"]')!
     fireEvent.click(within(row as HTMLElement).getByLabelText('会话“旧标题”的操作'))
-    fireEvent.click(await view.findByRole('menuitem', { name: '重命名' }))
+    fireEvent.click(await view.findByRole('menuitem', { name: '重命名会话…' }))
     const input = await view.findByLabelText('会话名称')
     fireEvent.change(input, { target: { value: '新名' } })
     fireEvent.click(view.getByRole('button', { name: '重命名' }))

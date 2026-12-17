@@ -377,9 +377,22 @@ export class CanvasModel implements CanvasService {
     const first = eraseFirst(options.first)
     const placement: Placement = { pointer: options.pointer, at: options.at, nearCard: options.near }
     if (first === undefined) {
-      return this.settle(this.enqueue(() => this.placeAnew(this.gridType(), null, undefined, { placement }, options.userInitiated)))
+      return this.placeBlank(placement, options.userInitiated)
     }
     return this.addNew({ placement }, first, options.userInitiated)
+  }
+
+  /**
+   * A blank card the user asked for in the middle of the view, over any card there (S10 第四节: ⇧⌘D with the pointer off
+   * the canvas).
+   * @returns the open's result.
+   */
+  createBlankCardInView(): Promise<OpenResult> {
+    return this.placeBlank({ isInViewCentre: true }, true)
+  }
+
+  private placeBlank(placement: Placement, userInitiated: boolean): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => this.placeAnew(this.gridType(), null, undefined, { placement }, userInitiated)))
   }
 
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult> {
