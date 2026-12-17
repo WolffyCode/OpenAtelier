@@ -800,10 +800,11 @@
   }
 }
 
+/* 12 from the corner, inside a right or bottom bar the user put buttons on (the shell writes how wide each is). */
 .zoomChip {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: calc(12px + var(--oa-bar-right, 0px));
+  bottom: calc(12px + var(--oa-bar-bottom, 0px));
   height: 32px;
   display: flex;
   align-items: center;

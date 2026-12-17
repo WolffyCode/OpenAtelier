@@ -7,12 +7,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { CONFIRM_SERVICE, TOASTS_SERVICE, type ConfirmService, type ToastService } from '../contract.ts'
-import { registeredBarButtons } from './bar-layout.ts'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { BarLayoutStore, registeredBarButtons } from './bar-layout.ts'
+import { registerBarMenus } from './bar-menus.ts'
 import { ShellLayout } from './layout.ts'
 import { dictionaries, type ShellLocaleKey } from './locales.ts'
 import { ConfirmModel, ToastModel } from './overlay-models.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from './theme-tokens.ts'
-import { ShellFrame } from './ShellFrame.tsx'
+import { ShellFrame, type BarControl } from './ShellFrame.tsx'
 import { ThemePresenter } from './theme-presenter.ts'
 
 /** The shell's copy namespace. */
@@ -32,6 +35,23 @@ export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
  * @param ctx - Browser context with the Session surface registry.
  */
 export function apply(ctx: Context): void {
+  // One layout for the whole client, kept on the device (S11 1.4 第 6 条); the menus and the frame share it.
+  const barLayout = new BarLayoutStore(window.localStorage)
+  const barChooser = createSnapshotStore(false)
+  const bars: BarControl = {
+    place: (id, spot) => { barLayout.place(id, spot) },
+    placeOn: (id, edge) => {
+      if (edge === undefined) barLayout.place(id, undefined)
+      else barLayout.moveToEdge(id, edge)
+    },
+    closeChooser: () => { barChooser.set(false) },
+  }
+  ctx.inject(['contextMenus'], (scope) => {
+    scope.effect(() => {
+      const chooseButtons = () => { barChooser.set(true) }
+      return registerBarMenus(scope.contextMenus, barLayout, { chooseButtons }, scope.locale.bind(SHELL_LOCALE))
+    }, 'shell: bar menus')
+  })
   ctx.effect(() => {
     const releaseLocale = ctx.locale.register(SHELL_LOCALE, dictionaries)
     const t = ctx.locale.bind(SHELL_LOCALE)
@@ -56,8 +76,9 @@ export function apply(ctx: Context): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
       },
       inject: () => ({
-        hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons },
+        hooks: { commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout, barChooser },
         overlays: { toasts, confirm, t },
+        bars,
       }),
     }, ShellFrame)
     return async () => {

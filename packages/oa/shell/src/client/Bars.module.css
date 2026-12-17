@@ -1,0 +1,162 @@
+/*
+ * The four bars (S11 1.2, 1.3): no fill and no line, the buttons sit on the canvas, which fades cards under the bars.
+ * The top row is always 40 high; the canvas button starts at 84, after the window buttons.
+ */
+.topRow,
+.bar {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  font-size: var(--oa-shell-font-size);
+}
+
+.topRow {
+  top: 0;
+  left: 84px;
+  right: 8px;
+  height: 40px;
+  align-items: center;
+}
+
+.bar[data-oa-bar='bottom'] {
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 36px;
+  align-items: center;
+}
+
+.bar[data-oa-bar='left'],
+.bar[data-oa-bar='right'] {
+  top: 40px;
+  bottom: var(--oa-bar-bottom);
+  width: 44px;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 8px;
+}
+
+.bar[data-oa-bar='left'] { left: 0; }
+.bar[data-oa-bar='right'] { right: 0; }
+
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.end { margin-left: auto; }
+
+.bar[data-oa-bar='left'] .segment,
+.bar[data-oa-bar='right'] .segment {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar[data-oa-bar='left'] .end,
+.bar[data-oa-bar='right'] .end {
+  margin-left: 0;
+  margin-top: auto;
+}
+
+/* After the canvas button, before the buttons of the top row's start. */
+.divider {
+  width: 1px;
+  height: 16px;
+  flex: none;
+  margin: 0 6px;
+  background: var(--oa-separator);
+}
+
+/* One button on a bar: layout-neutral, so the bar lays out the button itself. */
+.unit { display: contents; }
+
+/* Where a dragged button was: a faint copy stays (S11 1.4). */
+.unit[data-oa-lifted] button { opacity: 0.25; }
+
+/* While a button is dragged: above the bars and everything on the canvas, not taking the pointer. */
+.dragLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* The dragged button: lifted on the pointer, ringed in the primary tone, tilted 4° (演示页 .r2drag). */
+.lifted {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--oa-card-head-bg);
+  box-shadow: 0 0 0 1px var(--oa-tone-primary), 0 10px 24px rgba(0, 0, 0, 0.6);
+  color: var(--dsw-alias-menu-icon);
+  transform: translate(-50%, -50%) rotate(-4deg);
+}
+
+/* Where it would go in on a bar with buttons: a 2 × 22 line in the primary tone (横栏竖线，竖栏横线). */
+.insertion {
+  position: absolute;
+  border-radius: 1px;
+  background: var(--oa-tone-primary);
+  box-shadow: 0 0 8px var(--oa-tone-primary);
+}
+
+.insertion[data-edge='cross'] {
+  width: 2px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+}
+
+.insertion[data-edge='side'] {
+  width: 22px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+}
+
+/* An edge without a bar: a dashed frame saying it takes the button; the pointed one in the primary tone. */
+.dropFrame {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1.5px dashed color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 2.5%, transparent);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.dropFrame[data-oa-drop-frame='left'],
+.dropFrame[data-oa-drop-frame='right'] {
+  top: 44px;
+  bottom: 4px;
+  width: 36px;
+}
+
+.dropFrame[data-oa-drop-frame='left'] { left: 4px; }
+.dropFrame[data-oa-drop-frame='right'] { right: 4px; }
+
+.dropFrame[data-oa-drop-frame='left'] > span,
+.dropFrame[data-oa-drop-frame='right'] > span {
+  writing-mode: vertical-rl;
+  letter-spacing: 2px;
+}
+
+.dropFrame[data-oa-drop-frame='bottom'] {
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  height: 28px;
+}
+
+.dropFrame[data-on] {
+  border-color: var(--oa-tone-primary);
+  background: color-mix(in srgb, var(--oa-tone-primary) 10%, transparent);
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--oa-tone-primary) 60%, transparent);
+  color: var(--oa-fg-on-selected-muted);
+}

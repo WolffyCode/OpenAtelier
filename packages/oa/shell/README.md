@@ -21,7 +21,7 @@ This private browser plugin occupies `root`, declares the stage, and draws the f
 
 ## Use this package
 
-Register the canvas in `oa.shell.stage` and its button in `oa.shell.bar.canvas`, fixed at the start of the top row. Register a bar button in `oa.shell.bar.button` under its id: the built-in buttons use `BAR_BUTTON_IDS` and the shell's default layout places them, all on the top row; a button under any other id stays off the bars. Each button receives the `edge` of its bar, and `towardCanvas(edge)` gives the side its tooltip and what it opens go to. A bar carries `data-oa-bar` with its edge, so a panel can place itself against the bar its button is on.
+Register the canvas in `oa.shell.stage` and its button in `oa.shell.bar.canvas`, fixed at the start of the top row. Register a bar button in `oa.shell.bar.button` under its id: the built-in buttons use `BAR_BUTTON_IDS` and the shell's default layout places them, all on the top row; a button under any other id stays off the bars until the user puts it on one. Give it a `label`: the 「栏里放什么…」 dialog lists it under that name. Each button receives the `edge` of its bar, and `towardCanvas(edge)` gives the side its tooltip and what it opens go to. A bar carries `data-oa-bar` with its edge, so a panel can place itself against the bar its button is on.
 
 Inject `toasts` to show the one bar at the bottom centre: `show({ kind: 'undo', text, ms, onUndo })` for an undo bar with a countdown ring, or `show({ kind: 'hint', icon, text, detail, ms })` for a one-line hint. A new bar replaces the shown one; the countdown stands still while the pointer is on the bar; the returned handle takes only its own bar away. Leave `ms` out and the bar stays until `dismiss()`, without a ring, as a hint that holds while the user picks something; `nudge()` shakes it once to catch the eye, or flashes its border with reduced motion.
 
@@ -30,6 +30,8 @@ Inject `confirm` to ask before something that cannot be undone: `ask({ title, co
 ## Understand the implementation
 
 The frame projects the theme and the focused Session title. It provides the layout service, overlay and bottom slots without registering the original sidebars. The top row is always 40 high; a side bar (44 wide) or the bottom bar (36 high) is drawn only with a button on it. The bars have no fill: the frame writes how much of each edge they take and how far past it cards fade (`--oa-bar-top`, `--oa-bar-top-fade` and so on, 0 for an edge without a bar) for the canvas to fade its cards under them, and raises the bar at the bottom centre above a bottom bar. The bar and the confirmation are drawn from two models the frame owns, so every plugin shows them the same way.
+
+The user moves the buttons: dragging one past 4 pixels lifts it, the bars show where it would go in and the empty edges a dashed frame, letting go puts it there and Esc puts it back. A right click on a button moves it to another bar or takes it off; on a button or on a bar's empty space it also opens the 「栏里放什么…」 dialog, which sets every button's place at once, or restores the default layout. The canvas button keeps its own place and its own menu. The layout is kept in this device's local storage, the same on every canvas and window, and a stored value that is not a layout gives the default.
 
 ## Model Experience
 
@@ -42,7 +44,8 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The canvas button and the bar buttons are supplied by separate plugins.
-- Only the default layout exists for now; moving buttons between bars comes later.
+- The button menu's move list does not mark the bar the button is on yet.
+- A bar too short for its buttons does not fold them into an overflow menu yet, and the bars cannot all be hidden at once yet.
 
 ### Dev Note
 

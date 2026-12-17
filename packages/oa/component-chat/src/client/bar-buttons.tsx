@@ -65,13 +65,23 @@ export type SearchButtonInjected = {
 
 /**
  * The search button: magnifier, the word and its keycaps; it opens and closes the search panel (E4, S12 一.1) and
- * looks pressed while the panel is open.
+ * looks pressed while the panel is open. A side bar is 44 wide, too narrow for the word: there it is the magnifier
+ * alone, like the other buttons, and its tip carries the keys.
  * @param props - the bar's edge, the toggle, keys and open hooks and copy.
  * @returns the search button.
  */
 export function SearchButton({ edge, t, toggle, useSearchKeys, useSearchOpen }: BarButtonProps & Copy & InjectFace<SearchButtonInjected>) {
   const keys = useSearchKeys(value => value)
   const isOpen = useSearchOpen(value => value)
+  const isOnSideBar = edge === 'left' || edge === 'right'
+  if (isOnSideBar) {
+    return <Tooltip label={t('searchHint')} shortcutKeys={keys} side={towardCanvas(edge)}>
+      <button type="button" className={css.iconButton} aria-label={t('search')} aria-pressed={isOpen}
+        {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }} onClick={toggle}>
+        <Icon name='general/search' />
+      </button>
+    </Tooltip>
+  }
   return <Tooltip label={t('searchHint')} side={towardCanvas(edge)}>
     <button
       type="button"

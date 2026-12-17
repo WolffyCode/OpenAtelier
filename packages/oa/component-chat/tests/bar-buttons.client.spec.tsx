@@ -2,7 +2,7 @@
 /** The conversation buttons on the bars: Sessions turns an arc while a Session runs and never counts, search toggles its panel. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
@@ -85,4 +85,16 @@ it('opens and closes the search panel from its button, pressed while the panel i
   view.rerender(item())
   expect(isOpen.getSnapshot()).toBe(true)
   expect(button.getAttribute('aria-pressed')).toBe('true')
+})
+
+it.each(['left', 'right'] as const)('draws search as the magnifier alone on the %s bar, still the panel\'s opener', (edge) => {
+  const toggle = vi.fn()
+  const useSearchOpen = <T,>(select: (value: boolean) => T): T => select(false)
+  const useSearchKeys = <T,>(select: (value: readonly never[]) => T): T => select([])
+  render(<SearchButton edge={edge} t={(key: string) => key} toggle={toggle} useSearchOpen={useSearchOpen} useSearchKeys={useSearchKeys} />)
+  const button = screen.getByRole('button', { name: 'search' })
+  expect(button.textContent).toBe('')
+  expect(button.hasAttribute('data-oa-search-opener')).toBe(true)
+  fireEvent.click(button)
+  expect(toggle).toHaveBeenCalledOnce()
 })

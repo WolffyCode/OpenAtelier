@@ -788,6 +788,7 @@
 | 0313-D61 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储删了卡级 links、加了页签的 linkRules、去处卡的 linkGroups 和 component-links 改动（L1） |
 | 0313-D80 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳的浮岛插槽换成四边栏的 `oa.shell.bar.canvas`、`oa.shell.bar.button`（E1），插槽出处行号跟着移 |
 | 0313-D80 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布页签记录加了可选的 `projectDir`（E5） |
+| 0313-D82 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-ui-context-menu 开发依赖（栏的右键菜单，E1 第二合） |
 
 ## 迁走
 

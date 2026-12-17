@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act } from '@testing-library/react'
+import { act, fireEvent } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { SlotTestRuntime, themeSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { SlotTestRuntime, contextMenuHook, themeSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -38,6 +39,8 @@ it.each(['selectPanel', 'openRightbar', 'closeRightbar', 'toggleSidebar'] as con
 })
 
 async function mountShell() {
+  // The bar layout is kept on the device; each test starts from the default.
+  window.localStorage.clear()
   const runtime = await SlotTestRuntime.create()
   const releasePalette = vi.fn()
   const overrideTokens = vi.fn(() => releasePalette)
@@ -48,8 +51,10 @@ async function mountShell() {
   ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   ctx.provide('theme', { getTheme: () => themeSnapshot(), overrideTokens } as never)
+  const openedMenus: ContextMenuTarget[] = []
+  runtime.slots.provideRoot({ props: { useContextMenu: contextMenuHook((target: ContextMenuTarget) => { openedMenus.push(target) }) } })
   const shell = await runtime.mount({ inject, apply })
-  return { runtime, shell, overrideTokens, releasePalette }
+  return { runtime, shell, overrideTokens, releasePalette, openedMenus }
 }
 
 it('lays the OpenAtelier theme tokens over the theme while mounted and removes it on unmount', async () => {
@@ -106,8 +111,28 @@ it('renders the stage, the top row, bottom and overlay without mounting the orig
     .toEqual(['40px', '0px', '0px', '0px', '18px'])
 })
 
+it('opens a button\'s menu on the button, the bar\'s on its empty space, and the canvas button keeps its own', async () => {
+  const { runtime, openedMenus } = await mountShell()
+  const { slots } = runtime
+  slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, () => <button>Search</button>)
+  slots.register({ name: BAR_CANVAS_SLOT }, () => <button onContextMenu={(event) => { event.preventDefault() }}>Canvas</button>)
+  const view = runtime.renderRoot()
+  const top = view.container.querySelector('[data-oa-bar="top"]') as HTMLElement
+  fireEvent.contextMenu(view.getByText('Search'), { clientX: 120, clientY: 20 })
+  fireEvent.contextMenu(top, { clientX: 700, clientY: 20 })
+  fireEvent.contextMenu(view.getByText('Canvas'), { clientX: 90, clientY: 20 })
+  expect(openedMenus).toEqual([
+    { kind: 'oa-bar-button', value: { id: BAR_BUTTON_IDS.search } },
+    { kind: 'oa-bar', value: { edge: 'top' } },
+  ])
+  // The button stays the focus stop; its wrapper does not add one.
+  const unit = view.container.querySelector(`[data-oa-bar-unit="${BAR_BUTTON_IDS.search}"]`)
+  expect(unit?.contains(view.getByText('Search'))).toBe(true)
+  expect(unit?.hasAttribute('tabindex')).toBe(false)
+})
+
 it('draws only the registered buttons of the layout, and a bar only with a button on it', () => {
-  const registered = new Set([BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.settings, 'plugin.timer'])
+  const registered = new Map([BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.settings, 'plugin.timer'].map(id => [id, undefined]))
   expect(placedLayout(DEFAULT_BAR_LAYOUT, registered)).toEqual({
     top: { start: [BAR_BUTTON_IDS.sessions], end: [BAR_BUTTON_IDS.settings] },
     left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },

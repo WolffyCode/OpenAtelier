@@ -1,9 +1,11 @@
 /** The stage fills the window. The four bars (S11 一) and the overlay owners stay above it. */
-import { Fragment, useEffect, useMemo, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, type CSSProperties } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { BAR_ATTRIBUTE, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, type BarEdge } from '../contract.ts'
-import { DEFAULT_BAR_LAYOUT, hasButtons, placedLayout, type BarLayout, type BarRow } from './bar-layout.ts'
+import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge } from '../contract.ts'
+import { hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
+import { BarChooser } from './BarChooser.tsx'
+import { Bars, type BarActions } from './Bars.tsx'
 import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
 import css from './ShellFrame.module.css'
 
@@ -24,9 +26,22 @@ type TitleProps = Pick<PropsRuntime<'root'>, 'useSessions'> & PropsLocale<'commo
   & InjectFace<{ hooks: { commandTarget: HostObservable<SessionId | undefined> } }>
 
 type FrameSlots = typeof SHELL_STAGE_SLOT | typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT | 'shell.bottom' | 'shell.overlay'
-type FrameProps = TitleProps & PropsRenderSlots<FrameSlots>
-  & InjectFace<{ hooks: { barButtons: HostObservable<ReadonlySet<string>> } }>
-  & { readonly overlays: OverlaysProps }
+type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<'root'>, 'useContextMenu'>
+  & InjectFace<{
+    hooks: {
+      barButtons: HostObservable<RegisteredBarButtons>
+      barLayout: HostObservable<BarLayout>
+      barChooser: HostObservable<boolean>
+    }
+  }>
+  & { readonly overlays: OverlaysProps; readonly bars: BarControl }
+
+/** What the frame's bars and 「栏里放什么…」 change, held by the shell. */
+export interface BarControl extends BarActions {
+  /** Put a button on an edge's bar, or off the bars with undefined. */
+  readonly placeOn: (id: string, edge: BarEdge | undefined) => void
+  readonly closeChooser: () => void
+}
 
 function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
   const product = process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
@@ -63,54 +78,27 @@ function barInsets(layout: BarLayout): CSSProperties {
   } as CSSProperties
 }
 
-/** The buttons at the two ends of one bar. */
-function Segments({ edge, row, before, renderSlot }: {
-  readonly edge: BarEdge
-  readonly row: BarRow
-  readonly before?: ReactNode
-} & PropsRenderSlots<typeof BAR_BUTTON_SLOT>) {
-  const button = (id: string) => <Fragment key={id}>{renderSlot(BAR_BUTTON_SLOT, { edge }, { only: id })}</Fragment>
-  return <>
-    <span className={css.segment}>{before}{row.start.map(button)}</span>
-    <span className={`${css.segment} ${css.end}`}>{row.end.map(button)}</span>
-  </>
-}
-
-/**
- * The top row and the bars with buttons on them. The top row is always there: the canvas button first, then, after
- * a divider, the buttons of its start.
- */
-function Bars({ layout, renderSlot }: { readonly layout: BarLayout } & PropsRenderSlots<typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT>) {
-  const canvasFirst = <>
-    {renderSlot(BAR_CANVAS_SLOT, {})}
-    {layout.top.start.length > 0 && <span className={css.divider} aria-hidden='true' />}
-  </>
-  const sideEdges = (['left', 'right', 'bottom'] as const).filter(edge => hasButtons(layout[edge]))
-  return <>
-    <div className={css.topRow} {...{ [BAR_ATTRIBUTE]: 'top' }}>
-      <Segments edge='top' row={layout.top} before={canvasFirst} renderSlot={renderSlot} />
-    </div>
-    {sideEdges.map(edge => <div key={edge} className={css.bar} {...{ [BAR_ATTRIBUTE]: edge }}>
-      <Segments edge={edge} row={layout[edge]} renderSlot={renderSlot} />
-    </div>)}
-  </>
-}
-
 /** Render the extension slots owned by the shell.
  * @param props - Root hooks, localized copy and child slot renderer.
  * @returns Full-window stage, the top row and the bars with buttons, bottom row, overlays, the bar at the bottom centre
  *   and the confirmation.
  */
-export function ShellFrame({ renderSlot, overlays, useBarButtons, ...title }: FrameProps) {
-  const registered = useBarButtons(ids => ids)
-  const layout = useMemo(() => placedLayout(DEFAULT_BAR_LAYOUT, registered), [registered])
+export function ShellFrame({
+  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useContextMenu, ...title
+}: FrameProps) {
+  const menus = useContextMenu()
+  const registered = useBarButtons(buttons => buttons)
+  const wanted = useBarLayout(value => value)
+  const isChoosing = useBarChooser(value => value)
+  const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
   return <div className={css.frame} style={barInsets(layout)}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
-    <Bars layout={layout} renderSlot={renderSlot} />
+    <Bars layout={layout} actions={bars} menus={menus} t={overlays.t} renderSlot={renderSlot} />
     <div data-shell-bottom className={css.bottom}>{renderSlot('shell.bottom', {})}</div>
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
     <ToastBar toasts={overlays.toasts} t={overlays.t} />
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
+    {isChoosing && <BarChooser layout={wanted} registered={registered} placeOn={bars.placeOn} close={bars.closeChooser} t={overlays.t} />}
   </div>
 }
