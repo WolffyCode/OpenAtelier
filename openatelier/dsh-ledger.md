@@ -741,6 +741,7 @@
 | 0313-D63 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把 `pointFile` 交给 Markdown 导航 |
 | 0313-D63 | `packages/client/ui-chat/src/client/apply.ts` | `openFile` 把 `preferNewPane` 照传给 `openResource`；`pointFile` 照点击会开的同一个地址调 `pointResource` |
 | 0313-D63 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 假右栏加 `pointResource`；文件打开那条用例后面加 `preferNewPane` 和指着链接的断言，原断言保留 |
+| 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
 
@@ -865,6 +866,7 @@
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
 | 0313-D31 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了组件的 tabMenu 和 CanvasTabMenuItem、CardName 的说明，画布插槽的出处行号跟着移 |
 | 0313-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡记录加了可选的 tabStripCollapsed、name，卡的补丁字段跟着加 |
+| 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 
 ## 迁走
 

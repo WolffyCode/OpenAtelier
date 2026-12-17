@@ -5,7 +5,7 @@
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { primaryKey, shiftPrimaryKey, type CommandDefaults } from './command-keys.ts'
+import { primaryKey, shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
 import type { StageController } from './stage.ts'
 
 /** Ids of the camera commands; menus show their live bindings. */

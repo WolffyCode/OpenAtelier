@@ -15,9 +15,16 @@ it('keeps the top row 40 high from the window buttons to 8 short of the right ed
 })
 
 it('draws the bars without a fill or a line, the buttons straight on the canvas (S11 1.3)', () => {
-  const bars = rules.filter(entry => /\.(?:topRow|bar)\b/u.test(entry.selector))
+  const bars = rules.filter(entry => /\.(?:topRow|bar)\b/u.test(entry.selector) && !entry.selector.includes('[data-oa-peek]'))
   expect(bars.length).toBeGreaterThan(0)
   for (const bar of bars) expect(bar.body, bar.selector).not.toMatch(/^\s*(?:background|box-shadow|border)[\w-]*\s*:/mu)
+})
+
+it('draws a bar peeking out over the cards on the card body, with an edge and a shadow toward the canvas (S11 1.4 第 8 条)', () => {
+  expect(rule('.bar[data-oa-peek]')).toContain('background: var(--dsw-alias-bg-layer-1);')
+  expect(rule(".bar[data-oa-bar='left'][data-oa-peek]")).toContain('box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);')
+  expect(rule(".bar[data-oa-bar='right'][data-oa-peek]")).toContain('box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px')
+  expect(rule('.bar[data-oa-peek]')).toContain('animation: 160ms ease-out both;')
 })
 
 it('makes the side bars 44 wide under the top row and the bottom bar 36 high', () => {

@@ -160,3 +160,40 @@
   box-shadow: 0 0 18px -4px color-mix(in srgb, var(--oa-tone-primary) 60%, transparent);
   color: var(--oa-fg-on-selected-muted);
 }
+
+/*
+ * With all the bars hidden, the bar the pointer rests on slides out over the cards (S11 1.4 第 8 条): it is drawn on
+ * the card's body colour, with a dark edge and a shadow toward the canvas (演示页 .r2bar.v.peek). The top row has
+ * no fill of its own: its buttons come back in place, on the canvas they always sit on.
+ */
+.bar[data-oa-peek] {
+  background: var(--dsw-alias-bg-layer-1);
+  animation: 160ms ease-out both;
+}
+
+.bar[data-oa-bar='left'][data-oa-peek] {
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);
+  animation-name: peekFromLeft;
+}
+
+.bar[data-oa-bar='right'][data-oa-peek] {
+  box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px rgba(0, 0, 0, 0.7);
+  animation-name: peekFromRight;
+}
+
+/* The bottom bar spans the whole width when it peeks, like the side bars span their height. */
+.bar[data-oa-bar='bottom'][data-oa-peek] {
+  left: 0;
+  right: 0;
+  padding: 0 8px;
+  box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5), 0 -18px 40px -12px rgba(0, 0, 0, 0.7);
+  animation-name: peekFromBottom;
+}
+
+@keyframes peekFromLeft { from { transform: translateX(-100%); } }
+@keyframes peekFromRight { from { transform: translateX(100%); } }
+@keyframes peekFromBottom { from { transform: translateY(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bar[data-oa-peek] { animation: none; }
+}
