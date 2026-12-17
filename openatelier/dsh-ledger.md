@@ -415,6 +415,11 @@
 | 0313-D33 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | 会话菜单的重命名项叫 Rename session… |
 | 0313-D33 | `apps/web/tests/context-menus.e2e.ts` | 会话菜单的重命名项叫 Rename session… |
 | 0313-D33 | `apps/web/tests/expected/context-menus/session.txt` | 会话菜单快照跟着改 |
+| 0313-D34 | `packages/client/ui-context-menu/src/client/View.tsx` | 菜单和子菜单最上面不画分隔线：线只隔开两组，一份贡献开头那组单独出现时（卡头空白处只有「卡片公共」）不画；脚部第一项前的线照留（测试员 12-17 K4 探针） |
+| 0313-D34 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 菜单顶、子菜单顶不画线，脚部前的线留着 |
+| 0313-D34 | `packages/client/ui-context-menu/README.md` | 说明菜单和子菜单最上面不画线 |
+| 0313-D34 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D34 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 
