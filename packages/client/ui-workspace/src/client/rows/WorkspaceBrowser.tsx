@@ -965,8 +965,6 @@ export function WorkspaceBrowser({
 }: WorkspaceBrowserProps) {
   const home = useHostInfo(info => info.home)
   const shortcuts = useShortcuts(rows => rows)
-  const searchShortcut = shortcuts.find(row => row.id === 'session.search')
-  const addShortcut = shortcuts.find(row => row.id === 'workspace.add')
   const shortcutState = useWorkspaceShortcuts(state => state)
   // Ordering remains live while the rail or search replaces the list body.
   const list = useSessions(state => state)
@@ -1282,12 +1280,11 @@ export function WorkspaceBrowser({
                 focusSearch()
               }}
             >
-              <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} side="bottom" disabled={searchExpanded} portal>
+              <Tooltip label={t('search')} side="bottom" disabled={searchExpanded} portal>
                 <button
                   type="button"
                   className={css.searchButton}
                   aria-label={t('search.sessions.aria')}
-                  aria-keyshortcuts={searchShortcut?.aria}
                   aria-expanded={searchExpanded}
                   onClick={() => {
                     requestSearch()
@@ -1344,13 +1341,12 @@ export function WorkspaceBrowser({
               picking affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
           {directoryFlowAvailable && (
-            <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" portal>
+            <Tooltip label={t('workspace.add')} side="bottom" portal>
               <button
                 ref={wsPlusRef}
                 type="button"
                 className={css.iconButton}
                 aria-label={t('workspace.add')}
-                aria-keyshortcuts={addShortcut?.aria}
                 onClick={() => {
                   requestAddWorkspace()
                 }}
@@ -1379,12 +1375,11 @@ export function WorkspaceBrowser({
 
       {/* The collapsed rail keeps search as its own 36px control. */}
       {!wide && <div className={css.search}>
-        <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} portal>
+        <Tooltip label={t('search')} portal>
           <button
             type="button"
             className={css.searchButton}
             aria-label={t('search.sessions.aria')}
-            aria-keyshortcuts={searchShortcut?.aria}
             onClick={() => {
               requestSearch()
             }}

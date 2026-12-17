@@ -95,8 +95,7 @@ describe('workspace shortcut ownership', () => {
     expect(b.controls.state.getSnapshot().addRequested).toBe(false)
   })
   it.each([
-    ['session.new', 'KeyN'], ['session.search', 'KeyK'], ['workspace.add', 'KeyO'],
-    ['session.rename', 'KeyG'], ['session.fork', 'KeyF'], ['session.archive', 'KeyA'],
+    ['session.new', 'KeyN'], ['session.rename', 'KeyG'], ['session.fork', 'KeyF'], ['session.archive', 'KeyA'],
   ])('allows %s from the drawer and blocks it behind another dialog', async (id, code) => {
     const b = await bench('web')
     const gesture = key(code, { alt: true, shift: code === 'KeyF' || code === 'KeyN' })
@@ -108,14 +107,12 @@ describe('workspace shortcut ownership', () => {
   it('registers commands with Desktop and Web defaults and removes registrations with the plugin', async () => {
     const b = await bench()
     expect(b.registry.catalog.getSnapshot().map(row => row.id)).toEqual([
-      'session.new', 'session.search', 'workspace.add', 'session.rename', 'session.fork', 'session.archive',
-      'session.toggleRead',
+      'session.new', 'session.rename', 'session.fork', 'session.archive', 'session.toggleRead',
     ])
     expect(b.registry.catalog.getSnapshot().every(row => row.keys.length > 0)).toBe(true)
     const web = await bench('web')
     expect(web.registry.catalog.getSnapshot().map(row => row.aria)).toEqual([
-      'Alt+Shift+Meta+N', 'Alt+Meta+K', 'Alt+Meta+O', 'Alt+Meta+G', 'Alt+Shift+Meta+F', 'Alt+Meta+A',
-      'Alt+Meta+U',
+      'Alt+Shift+Meta+N', 'Alt+Meta+G', 'Alt+Shift+Meta+F', 'Alt+Meta+A', 'Alt+Meta+U',
     ])
     // Archive and reading are ⌥⌘ on the desktop too (OpenAtelier 画布交互规格 6.3); Linux keeps ⇧Ctrl+A for archive.
     const ariaOf = (rig: Awaited<ReturnType<typeof bench>>, id: string) =>
@@ -160,7 +157,7 @@ describe('workspace shortcut ownership', () => {
     expect(b.controls.state.getSnapshot().renameTarget?.sessionId).toBe('a')
   })
 
-  it('uses the owner for new/search/add from terminals and modals while preserving repeat and directory occupancy', async () => {
+  it('uses the owner for new Session from terminals and modals while preserving repeat, and takes no search or add key', async () => {
     const b = await bench()
     const consume = vi.fn()
     // New Session is ⇧⌘N (画布交互规格 6.1).
@@ -171,17 +168,10 @@ describe('workspace shortcut ownership', () => {
     expect(b.registry.dispatch(newSession, { ...context, modal: 'settings' }, consume).status).toBe('handled')
     expect(b.registry.dispatch(newSession, { ...context, region: 'terminal' }, consume).status).toBe('handled')
     expect(b.navigation.startSession).toHaveBeenCalledTimes(3)
-    b.registry.dispatch(key('KeyK'), context, consume)
-    expect(b.controls.state.getSnapshot().searchRequest).toBe(1)
-    b.registry.dispatch(key('KeyO'), context, consume)
-    expect(b.controls.state.getSnapshot().addRequested).toBe(true)
-    b.controls.closeAdd()
-    b.controls.directoryBusy(true)
-    expect(b.registry.dispatch(key('KeyO'), context, consume).status).toBe('blocked')
-    expect(b.controls.state.getSnapshot().addRequested).toBe(false)
-    b.controls.directoryBusy(false)
-    b.directory.set(false)
-    expect(b.registry.dispatch(key('KeyO'), context, consume).status).toBe('blocked')
+    // OpenAtelier searches Sessions from ⇧⌘F and has no directory picker yet: ⌘K and ⌘O are nobody's (画布交互规格 6.5).
+    expect(b.registry.dispatch(key('KeyK'), context, consume)).toEqual({ status: 'pass' })
+    expect(b.registry.dispatch(key('KeyO'), context, consume)).toEqual({ status: 'pass' })
+    expect(b.controls.state.getSnapshot()).toMatchObject({ searchRequest: 0, addRequested: false })
   })
 
   it('acts on the command target, not on the Session the full page still retains', async () => {

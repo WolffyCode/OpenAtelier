@@ -842,6 +842,21 @@
 | 0313-D125 | `packages/client/shortcuts/README.zh.md` | 同上，中文；也去掉已拿掉的分栏 Mod+Backslash、全屏 Mod+Alt+Enter 两处说法 |
 | 0313-D125 | `packages/client/shortcuts/README.i18n.yaml` | 重记中英配对 |
 | 0313-D125 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键速查里固定键也按绑定的键名（修饰键 + 键名，如 meta+Enter）可搜：Mac 上 Enter 写成 ↩ 以后搜「Enter」照样找得到 |
+| 0313-D127 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 画布交互规格 6.5：搜会话（⌘K）、加工作区（⌘O）两条命令不再登记（会话从 ⇧⌘F 搜；OpenAtelier 还没有目录选择器，等有了再从 ⇧⌘F 加回来）；只给加工作区用的 addReason 删掉 |
+| 0313-D127 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉找这两条命令键帽的查找和 aria-keyshortcuts（命令不在了） |
+| 0313-D127 | `packages/client/ui-workspace/src/client/locales.ts` | 删只有 addReason 用的 shortcut.noPicker、shortcut.directoryBusy（八语） |
+| 0313-D127 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 两条命令的用例删掉；改成断言 ⌘K、⌘O 没人接 |
+| 0313-D127 | `packages/client/ui-workspace/README.md` | 快捷键速查里不再有搜索会话、添加工作区，去掉 Mod+K |
+| 0313-D127 | `packages/client/ui-workspace/README.zh.md` | 同上，中文 |
+| 0313-D127 | `packages/client/ui-workspace/README.i18n.yaml` | 重记中英配对 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/shortcuts.ts` | 画布交互规格 6.5：展开收起右侧栏（⌥⌘B）、分栏（⌘\）、面板全屏（⌥⌘↩）三条命令不再登记（画布版没有右侧栏和窗格；插件本身留着，画布打开资源用它的接口）；只给它们用的 reason 删掉 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/locales.ts` | 删只有这三条命令用的 command.* 文案（budget、collapsed、empty、float、fullscreen、noSession、toggle、width，八语） |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 这三条命令的用例删掉；网页默认键那条只剩关页面、刷新 |
+| 0313-D127 | `packages/client/ui-open-in-app/src/client/index.ts` | 在本地打开去掉默认键（原来网页 ⇧⌘O 占了全局的 ⇧⌘），命令留着，从 ⇧⌘F 的命令页签用 |
+| 0313-D127 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 断言这条命令没有默认键 |
+| 0313-D127 | `packages/client/ui-open-in-app/README.md` | 写清没有默认键、从命令列表执行 |
+| 0313-D127 | `packages/client/ui-open-in-app/README.zh.md` | 同上，中文 |
+| 0313-D127 | `packages/client/ui-open-in-app/README.i18n.yaml` | 重记中英配对 |
 
 ## 删除
 
