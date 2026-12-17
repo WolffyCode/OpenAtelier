@@ -771,6 +771,12 @@
 | 0313-D71 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `choices(origin, signal, file)` 和各项能带的东西 |
 | 0313-D71 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
 | 0313-D71 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
+| 0313-D75 | `packages/client/ui-reference/src/client/chat-targets.ts` | 选对话的人多可选 `icon`：它在时「添加到对话…」这一行用它的图标（画布用对话的种类图标，照 S9 七） |
+| 0313-D75 | `packages/client/ui-reference/src/client/context-menu.ts` | 有选对话的人时这一行取它的 icon，没给就照旧用加号 |
+| 0313-D75 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 选对话那条加：这一行用了选对话的人的图标，撤销后回到加号 |
+| 0313-D75 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `icon` |
+| 0313-D75 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
+| 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
