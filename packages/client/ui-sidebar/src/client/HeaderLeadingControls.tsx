@@ -31,7 +31,7 @@ export function HeaderLeadingControls({
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   return (
     <div className={css.controls}>
-      <Tooltip label={t('toggle.open')} shortcutKeys={shortcut?.keys} delayMs={500}>
+      <Tooltip label={t('toggle.open')} shortcutKeys={shortcut?.keys}>
         <button
           data-sidebar-opener
           type="button"
@@ -44,7 +44,7 @@ export function HeaderLeadingControls({
         </button>
       </Tooltip>
       {desktop && canStartSession && (
-        <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500}>
+        <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys}>
           <button
             type="button"
             className={css.iconButton}

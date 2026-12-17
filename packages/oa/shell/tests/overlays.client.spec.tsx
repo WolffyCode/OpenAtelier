@@ -91,6 +91,30 @@ describe('the bar at the bottom centre', () => {
     expect(view.container.querySelector('[data-oa-toast]')).toBeNull()
   })
 
+  it.each([
+    [undefined, 'general/locked'], ['lock', 'general/locked'], ['warning', 'status/warning'], ['link', 'link-chain'],
+  ] as const)('draws a hint asking for the %s icon with %s', (icon, drawing) => {
+    const toasts = new ToastModel(() => clock)
+    const view = render(<ToastBar toasts={toasts} t={t} />)
+    act(() => { toasts.show({ kind: 'hint', ...icon === undefined ? {} : { icon }, text: 'pick a card' }) })
+    expect(view.container.querySelector('[data-oa-toast=hint] svg')?.getAttribute('data-oa-icon')).toBe(drawing)
+  })
+
+  it('explains Undo in a tooltip instead of a native title, and draws none without the explanation', () => {
+    const toasts = new ToastModel(() => clock)
+    const view = render(<ToastBar toasts={toasts} t={t} />)
+    act(() => { toasts.show({ kind: 'undo', text: 'closed a card', ms: 5000, onUndo: vi.fn(), undoTitle: 'Reopen with ⇧⌘T later' }) })
+    const undo = view.getByText('toast.undo')
+    expect(undo.getAttribute('title')).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    fireEvent.focus(undo)
+    expect(view.getByRole('tooltip').textContent).toBe('Reopen with ⇧⌘T later')
+    fireEvent.blur(undo)
+    act(() => { toasts.show({ kind: 'undo', text: 'again', ms: 5000, onUndo: vi.fn() }) })
+    fireEvent.focus(view.getByText('toast.undo'))
+    expect(view.queryByRole('tooltip')).toBeNull()
+  })
+
   it('keeps a bar without a time until it is dismissed, the pointer and the clock leaving it be (L1)', () => {
     const toasts = new ToastModel(() => clock)
     const view = render(<ToastBar toasts={toasts} t={t} />)

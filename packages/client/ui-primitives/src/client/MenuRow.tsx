@@ -39,7 +39,7 @@ export function MenuRow({ children, icon, shortcut, current, disabled = false, d
   // Tooltip remains mounted when the explanation changes, preserving button focus.
   return <div {...wrapperProps} className={css.itemWrap}>
     {separatorBefore && <div className={css.separator} role="separator" />}
-    <Tooltip label={disabledReason ?? ''} disabled={!explained} side="bottom" delayMs={500} maxWidth={300} portal>
+    <Tooltip label={disabledReason ?? ''} disabled={!explained} side="bottom" maxWidth={300} portal>
       <button {...button} type="button" role="menuitem"
         className={clsx(css.item, selected && (selection === 'fill' ? css.selectedFill : css.selected), danger && css.danger)}
         disabled={disabled && !explained} aria-disabled={explained || undefined}

@@ -88,4 +88,10 @@ describe('the conversations tab', () => {
     openSessions.set(new Map())
     expect(tab.emptyHint(scope)).toBe('search.empty')
   })
+
+  it('asks「去哪一张？」with how many cards show it', () => {
+    const { tab } = tabWith()
+    const replied = tab.candidates(scope).getSnapshot()[2]!
+    expect(tab.chooserCopy?.(replied, 2)).toEqual({ head: 'search.choiceHead', sub: 'search.choiceSub {"count":2}' })
+  })
 })

@@ -15,8 +15,6 @@ import css from './SessionsPanel.module.css'
 /** Closed, or open under the island item that opened it. */
 export type SessionsPanelState = { readonly open: false } | { readonly open: true; readonly anchor: HTMLElement }
 
-/** Wait before a head button's tooltip shows. */
-const TOOLTIP_DELAY_MS = 500
 /** Where the panel sits relative to its opener (演示页 07-浮层.js openSessionPanel). */
 const PANEL_GAP = 8
 const PANEL_ANCHOR_INSET = 40
@@ -93,10 +91,12 @@ export function SessionsPanel({ t, recent, close, startSession, folds, useSessio
       <span className={css.count}>{shown}</span>
       <span className={css.grow} />
       {/* Pinning becomes the session list card (spec 3-12, 5-10), which does not exist yet: shown, not clickable. */}
-      <Tooltip label={t('later')} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
+      <Tooltip label={t('later')} side="bottom">
         <button type="button" className={css.headButton} aria-label={t('pin')} aria-disabled='true'><Icon name='general/pin' /></button>
       </Tooltip>
-      <button type="button" className={css.headButton} aria-label={t('newSession')} title={t('newSession')} onClick={start}><Icon name='session-new' /></button>
+      <Tooltip label={t('newSession')} side="bottom">
+        <button type="button" className={css.headButton} aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
+      </Tooltip>
     </header>
     <RecentSessions recent={recent} close={close} folds={folds} t={t} />
   </section>

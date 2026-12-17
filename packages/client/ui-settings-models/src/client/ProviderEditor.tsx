@@ -447,7 +447,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     ? undefined
     : t('keyHelp').replace('{env}', () => visibleRefs.join(' / '))
   const authHelp = keyHelp === undefined ? null : (
-    <Tooltip label={keyHelp} side="right" delayMs={0} focusDelayMs={0} portal openOnClick>
+    <Tooltip label={keyHelp} side="right" portal openOnClick>
       <button type="button" className={styles['helpButton']} aria-label={t('authHelp')}>?</button>
     </Tooltip>
   )

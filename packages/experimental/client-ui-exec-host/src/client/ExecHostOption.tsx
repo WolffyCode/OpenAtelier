@@ -245,7 +245,7 @@ function ReadyOption({ state, listDirectories, select, clear, t, renderFactorySl
       <Menu
         open={open}
         anchor={(
-          <Tooltip label={tip} side="bottom" portal delayMs={500}>
+          <Tooltip label={tip} side="bottom" portal>
             <button type="button" className={css.option} aria-haspopup="menu"
               aria-expanded={open} aria-label={tip} disabled={working}
               data-selected={selection === null ? undefined : ''} data-open={open ? '' : undefined}

@@ -91,6 +91,7 @@ export function conversationsTab(
       opening.catch((error: unknown) => { console.error('Cannot open conversation from search', error) })
       return undefined
     },
+    chooserCopy: (_item, count) => ({ head: t('search.choiceHead'), sub: t('search.choiceSub', { count }) }),
     describeOpen: (_item, targets) => {
       if (targets.length === 0) return t('search.openNew')
       return targets.length === 1 ? t('search.openChoose') : t('search.openChooseMany', { count: targets.length })

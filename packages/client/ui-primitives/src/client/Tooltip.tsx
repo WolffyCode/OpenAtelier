@@ -13,6 +13,28 @@ import { pointerModality } from './input-modality.ts'
 
 export type { TooltipSide } from './tooltip-placement.ts'
 
+/** Pointer rest before a hover bubble shows; one number keeps every tooltip in the app in step. */
+const HOVER_DELAY_MS = 500
+/**
+ * Leaving a visible bubble keeps hover warm this long, so the next anchor shows at once: scanning a
+ * row of buttons reads each name without waiting again. Module-level because the swap crosses tooltips.
+ */
+const WARM_SWAP_MS = 150
+/**
+ * The last visible bubble the pointer left, and when. Its tooltip unmounting drops it: a vanished
+ * anchor leaves the next hover cold rather than warming whatever mounts next.
+ */
+let warmth: { readonly owner: object; readonly at: number } | null = null
+
+/** @returns how long a hover entering now waits before showing. */
+function hoverDelay(): number {
+  if (warmth === null) return HOVER_DELAY_MS
+  const sinceLeft = Date.now() - warmth.at
+  // A clock set back reads as a negative gap; that is no recent leave.
+  const isWarm = sinceLeft >= 0 && sinceLeft <= WARM_SWAP_MS
+  return isWarm ? 0 : HOVER_DELAY_MS
+}
+
 /**
  * Suppression channel for nested tooltips: a visible descendant tooltip
  * withdraws the enclosing tooltip while its bubble is shown.
@@ -51,17 +73,16 @@ function clipped(anchor: HTMLElement): boolean {
 /**
  * Attach a hover/focus tooltip to an anchor element.
  * @param props.label - bubble text, or a resolver evaluated only while visible; an empty string shows only shortcut keys.
- * @param props.shortcutKeys - effective key labels rendered as platform-formatted keycaps after optional text.
- * @param props.side - preferred placement (default 'right'); fitting tries the opposite then perpendicular sides.
+ * @param props.detail - optional second line under the label, in muted text; the bubble then stacks
+ * its lines and wraps them at 260px.
+ * @param props.shortcutKeys - effective key labels rendered as platform-formatted key text after optional text.
+ * @param props.side - preferred placement (default 'bottom'); fitting tries the opposite then perpendicular sides.
  * @param props.align - horizontal anchor-edge alignment for 'bottom'/'top' bubbles: 'end' pins
  * the bubble's right edge to the anchor's (for anchors beside other hover surfaces the centered
  * bubble would overlap); default 'center'. Horizontal placements ignore it.
  * @param props.portal - render the bubble under document.body, so an ancestor's clipping or its
  * stacking context (which confines the bubble's z-index to that context) cannot hide it.
- * @param props.delayMs - hover delay in milliseconds (default 0).
- * @param props.focusDelayMs - keyboard focus delay in milliseconds (default 0); blur, click,
- * mouse leave, disabling, and unmount cancel a pending show.
- * @param props.gap - anchor-to-bubble distance in pixels for 'bottom'/'top' bubbles (default 8);
+ * @param props.gap - anchor-to-bubble distance in pixels for 'bottom'/'top' bubbles (default 6);
  * horizontal placements use 10px, including after a flip.
  * @param props.disabled - suppress the bubble while true; the anchor renders identically so
  * toggling never remounts it (which would cut its CSS transitions).
@@ -74,14 +95,22 @@ function clipped(anchor: HTMLElement): boolean {
  * text an ellipsis may cut off. Defaults to false.
  * @param props.children - a single anchor element; its own ref (callback or object) is forwarded alongside the tooltip's.
  * @returns the cloned anchor plus a fixed-position bubble, optionally portaled to the body.
- * The bubble stays hidden until ResizeObserver supplies its size for viewport fitting; clicking the
+ * Hover shows after the pointer rests 500ms, or at once within 150ms of leaving another visible
+ * bubble; a pressed pointer (a drag passing over) never arms it, and pressing the anchor drops it.
+ * Keyboard focus and openOnClick clicks show at once; blur, click, mouse leave, disabling, and unmount
+ * cancel a pending show. The bubble stays hidden until ResizeObserver supplies its size for viewport fitting; clicking the
  * anchor dismisses the bubble unless openOnClick is enabled, and focus arriving after a pointer
  * interaction (a closing menu refocusing its trigger) never raises it. Touch cannot trigger hover
  * tooltips; tapping still invokes the child's action and can open an openOnClick explanation.
  * When no side fits, the viewport-bounded fallback may overlap the anchor; oversized content is scrollable when pinned.
  */
-export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center', delayMs = 0, focusDelayMs = 0, gap = 8, disabled = false, portal = false, maxWidth, openOnClick = false, onlyWhenClipped = false, children }: { label: TooltipLabel; shortcutKeys?: readonly string[] | undefined; side?: TooltipSide; align?: 'center' | 'end'; delayMs?: number; focusDelayMs?: number; gap?: number; disabled?: boolean; portal?: boolean; maxWidth?: number; openOnClick?: boolean; onlyWhenClipped?: boolean; children: ReactElement<AnchorProps> }) {
+export function Tooltip({ label, detail, shortcutKeys, side = 'bottom', align = 'center', gap = 6, disabled = false, portal = false, maxWidth, openOnClick = false, onlyWhenClipped = false, children }: { label: TooltipLabel; detail?: string | undefined; shortcutKeys?: readonly string[] | undefined; side?: TooltipSide; align?: 'center' | 'end'; gap?: number; disabled?: boolean; portal?: boolean; maxWidth?: number; openOnClick?: boolean; onlyWhenClipped?: boolean; children: ReactElement<AnchorProps> }) {
   const id = useId()
+  const warmthOwner = useRef({})
+  useEffect(() => {
+    const owner = warmthOwner.current
+    return () => { if (warmth?.owner === owner) warmth = null }
+  }, [])
   const [pinned, setPinned] = useState(false)
   const anchor = useRef<HTMLElement | null>(null)
   // Forward the anchor's own ref so wrapping it in Tooltip never silently severs the owner's ref.
@@ -224,12 +253,25 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
       data-pinned={pinned || undefined}
       data-align={align}
       data-has-shortcut={shortcutKeys?.length ? true : undefined}
+      data-has-detail={detail ? true : undefined}
       style={{ left: pos.left, top: pos.top, visibility: 'hidden', ...maxWidth === undefined ? {} : { maxWidth: `min(${maxWidth}px, calc(100vw - 24px))` } }}
       role="tooltip"
-      aria-label={shortcutKeys?.length ? [resolvedLabel, shortcutKeys.join(' ')].filter(Boolean).join(' ') : undefined}
+      aria-label={shortcutKeys?.length ? [resolvedLabel, shortcutKeys.join(' '), detail].filter(Boolean).join(' ') : undefined}
     >
-      {resolvedLabel && <span className={css.label}>{resolvedLabel}</span>}
-      {shortcutKeys !== undefined && shortcutKeys.length > 0 && <ShortcutKeys keys={shortcutKeys} variant="tooltip" />}
+      {detail ? (
+        <>
+          <span className={css.headline}>
+            {resolvedLabel && <span className={css.label}>{resolvedLabel}</span>}
+            {shortcutKeys !== undefined && shortcutKeys.length > 0 && <ShortcutKeys keys={shortcutKeys} variant="tooltip" />}
+          </span>
+          <span className={css.detail}>{detail}</span>
+        </>
+      ) : (
+        <>
+          {resolvedLabel && <span className={css.label}>{resolvedLabel}</span>}
+          {shortcutKeys !== undefined && shortcutKeys.length > 0 && <ShortcutKeys keys={shortcutKeys} variant="tooltip" />}
+        </>
+      )}
     </span>
   )
 
@@ -245,18 +287,30 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
           if (e.pointerType === 'touch') return
           // iOS can emit mouse entry when a tapped control replaces its icon.
           if (e.pointerType === 'mouse' && !window.matchMedia('(any-hover: hover)').matches) return
+          // A pressed pointer is a drag passing over the anchor, not a rest on it.
+          if (e.buttons !== 0) return
           triggers.current.hover = true
-          showAfterDelay(delayMs)
+          showAfterDelay(hoverDelay())
         },
         onPointerLeave: (e) => {
           children.props.onPointerLeave?.(e)
           triggers.current.hover = false
           cancelShow()
-          if (!pinned) withdraw()
+          if (pinned) return
+          if (visible) warmth = { owner: warmthOwner.current, at: Date.now() }
+          withdraw()
         },
         onPointerDown: (e) => {
           children.props.onPointerDown?.(e)
-          if (e.pointerType === 'touch' && !pinned) dismiss()
+          if (pinned) return
+          if (e.pointerType === 'touch') {
+            dismiss()
+            return
+          }
+          // Pressing may start a drag from the anchor, which carries no bubble along; a click that
+          // pins an openOnClick bubble shows it again from onClick.
+          cancelShow()
+          withdraw()
         },
         // Activating an ordinary action dismisses the bubble: it often changes
         // what the anchor now does (pin → unpin), and the click leaves the
@@ -272,7 +326,8 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
           children.props.onFocus?.(e)
           if (pointerModality()) return
           triggers.current.focus = true
-          showAfterDelay(focusDelayMs)
+          cancelShow()
+          show()
         },
         onBlur: (e) => { children.props.onBlur?.(e); triggers.current.focus = false; hide() },
       })}

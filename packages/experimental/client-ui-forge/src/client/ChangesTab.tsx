@@ -529,7 +529,7 @@ function ChangeHeader({ url, entry, status, openLink, commitMenu, reviewCount, r
     <div ref={row} className={css.header}>
       <ChangeRequestGlyph tone={tone} label={t('change.stateAria', { state: t(TONE_LABEL[tone]) })} />
       <span className={css.headerName}>
-        <Tooltip label={title} side="bottom" portal delayMs={500} maxWidth={360} onlyWhenClipped>
+        <Tooltip label={title} side="bottom" portal maxWidth={360} onlyWhenClipped>
           <span className={css.headerTitle} data-fold-floor="">{title}</span>
         </Tooltip>
         {number !== null && <span className={css.headerNumber}>{t('change.number', { number })}</span>}
@@ -544,7 +544,7 @@ function ChangeHeader({ url, entry, status, openLink, commitMenu, reviewCount, r
           {t('review.submit')}{reviewCount > 0 ? ` (${reviewCount})` : ''}
         </Button>
       </span>
-      <Tooltip label={t('change.viewOn')} side="bottom" delayMs={500}>
+      <Tooltip label={t('change.viewOn')} side="bottom">
         <button type="button" className={css.tool} aria-label={t('change.viewOn')} onClick={() => { openLink(href) }}>
           <ForgeGlyph forge={entry?.forge?.forge ?? null} />
         </button>
@@ -607,7 +607,7 @@ function LocalHeader({
           missing={missing} note={baseNote}
           visible={visible} list={listBases} choose={choose} t={t} />
       </> : (
-        <Tooltip label={t(SCOPE_NOTE[scope])} side="bottom" portal delayMs={500} onlyWhenClipped>
+        <Tooltip label={t(SCOPE_NOTE[scope])} side="bottom" portal onlyWhenClipped>
           <span className={css.headerNote}>{t(SCOPE_NOTE[scope])}</span>
         </Tooltip>
       )}
@@ -618,7 +618,7 @@ function LocalHeader({
         )}
         {creatable && (
           // The tooltip names the button only in its icon form, where the label is cut off.
-          <Tooltip label={t('changes.local.create')} side="bottom" align="end" portal delayMs={500} onlyWhenClipped>
+          <Tooltip label={t('changes.local.create')} side="bottom" align="end" portal onlyWhenClipped>
             <Button size="sm" variant="outline" className={clsx(css.headerAction, css.compactable)} onClick={createChangeRequest}>
               <span className={css.compactIcon} aria-hidden="true"><ChangeRequestGlyph tone="open" tinted={false} size={15} /></span>
               <span className={css.compactText}>{t('changes.local.create')}</span>
@@ -1741,32 +1741,32 @@ export function ChangesView({
           )}
           <span className={css.tools}>
             {toolbarRefresh && (
-              <Tooltip label={t('diff.refresh')} side="bottom" delayMs={500}>
+              <Tooltip label={t('diff.refresh')} side="bottom">
                 <button type="button" className={clsx(css.tool, css.foldRefresh)} aria-label={t('diff.refresh')} onClick={refresh}>
                   <RefreshGlyph busy={rereading} size={16} />
                 </button>
               </Tooltip>
             )}
-            <Tooltip label={expansionLabel} side="bottom" delayMs={500}>
+            <Tooltip label={expansionLabel} side="bottom">
               <button type="button" className={clsx(css.tool, css.foldViews)} data-expanded={anyExpanded ? '' : undefined} aria-label={expansionLabel}
                 disabled={files.length === 0} onClick={toggleExpansion}>
                 <IconChevronsUpDownOutlineRegular />
               </button>
             </Tooltip>
-            <Tooltip label={t(split ? 'diff.unified' : 'diff.split')} side="bottom" delayMs={500}>
+            <Tooltip label={t(split ? 'diff.unified' : 'diff.split')} side="bottom">
               <button type="button" className={clsx(css.tool, css.foldViews)} aria-pressed={split} aria-label={t('diff.splitAria')}
                 onClick={toggleSplit}>
                 <IconCompareSplitOutlineRegular className={css.compareIcon} />
               </button>
             </Tooltip>
-            <Tooltip label={t(wrap ? 'diff.nowrap' : 'diff.wrap')} side="bottom" delayMs={500}>
+            <Tooltip label={t(wrap ? 'diff.nowrap' : 'diff.wrap')} side="bottom">
               <button type="button" className={clsx(css.tool, css.foldViews)} aria-pressed={wrap} aria-label={t('diff.wrapAria')}
                 onClick={toggleWrap}>
                 {wrap ? <IconNowrapFillRegular /> : <IconWrapFillRegular />}
               </button>
             </Tooltip>
             <span className={css.treeToggle}>
-              <Tooltip label={treeAction} side="bottom" delayMs={500}>
+              <Tooltip label={treeAction} side="bottom">
                 <button type="button" className={css.tool} aria-label={treeAction} aria-expanded={treePosition !== 'hidden'}
                   aria-controls={treeId} disabled={allFiles.length === 0}
                   onClick={() => { setTreePosition(value => value === 'left' ? 'right' : value === 'right' ? 'hidden' : 'left') }}>

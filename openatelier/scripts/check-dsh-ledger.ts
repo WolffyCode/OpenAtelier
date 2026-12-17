@@ -120,6 +120,47 @@ function checkCommit(commit: string) {
   }
 }
 
+const upstreamMergeSubject = 'dsh: 合并 DeepSeek Harness '
+
+function parentsOf(commit: string): string[] {
+  return git('show', '-s', '--format=%P', commit).split(' ').filter(Boolean)
+}
+
+function isUpstreamMerge(commit: string): boolean {
+  return git('show', '-s', '--format=%s', commit).startsWith(upstreamMergeSubject)
+}
+
+/**
+ * An OpenAtelier merge may only resolve conflicts: every upstream path its combined diff touches must have a ledger
+ * row at the merge, a generated one under 生成物, so a resolution cannot slip an unrecorded upstream edit in.
+ * @param merge - the merge commit.
+ */
+function checkResolution(merge: string) {
+  const resolved = git('diff-tree', '--cc', '--name-only', '--no-commit-id', '-r', merge).split('\n').filter(Boolean)
+  const { rows } = readLedger(merge)
+  for (const path of resolved) {
+    if (product.test(path)) continue
+    const isRecorded = rows.some(row => row.section !== moved && row.path === path && (row.section === '生成物') === generated.test(path))
+    if (!isRecorded) throw new Error(`${merge.slice(0, 10)} merge resolution without ledger change for ${path}`)
+  }
+}
+
+/**
+ * An OpenAtelier merge (the merge-commit flow, not an upstream merge): each commit it brings in, those its first
+ * parent lacks, is checked as a commit of its own, a merge among them for its resolution; then its own resolution.
+ * @param merge - the merge commit.
+ */
+function checkProductMerge(merge: string) {
+  const brought = git('rev-list', '--reverse', '--topo-order', `${merge}^1..${merge}^2`).split('\n').filter(Boolean)
+  for (const commit of brought) {
+    const parents = parentsOf(commit)
+    if (parents.length === 1) checkCommit(commit)
+    else if (parents.length === 2 && !isUpstreamMerge(commit)) checkResolution(commit)
+    else throw new Error(`Unexpected merge ${commit}`)
+  }
+  checkResolution(merge)
+}
+
 /** Locate the merge preserving upstream file history.
  * @param ref Tip of the integration branch.
  * @returns The first integration commit.
@@ -140,15 +181,13 @@ export function checkLedger(ref = 'HEAD', cached = false): void {
   const tree = cached ? git('write-tree') : git('rev-parse', `${ref}^{tree}`)
   const commits = git('rev-list', '--first-parent', '--reverse', `${join}..${ref}`).split('\n').filter(Boolean)
   for (const commit of commits) {
-    const parents = git('show', '-s', '--format=%P', commit).split(' ')
+    const parents = parentsOf(commit)
     if (parents.length === 1) checkCommit(commit)
-    else {
-      if (parents.length !== 2 || !parents[1] || !git('show', '-s', '--format=%s', commit).startsWith('dsh: 合并 DeepSeek Harness ')) {
-        throw new Error(`Unexpected merge ${commit}`)
-      }
+    else if (parents.length !== 2 || !parents[1]) throw new Error(`Unexpected merge ${commit}`)
+    else if (isUpstreamMerge(commit)) {
       git('merge-base', '--is-ancestor', upstream, parents[1])
       upstream = parents[1]
-    }
+    } else checkProductMerge(commit)
   }
   if (cached && existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD'))) {
     const incoming = git('rev-parse', 'MERGE_HEAD')

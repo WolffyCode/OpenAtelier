@@ -844,11 +844,13 @@ describe('ConversationRoot resident composer', () => {
       ],
       headerOnly: true,
     })
+    // Keyboard focus shows a tooltip at once, so each label reads without waiting out the hover rest.
     const tooltipFor = (label: string): string | null => {
       const span = within(b.view.getByRole('tab', { name: label })).getByText(label)
-      fireEvent.pointerEnter(span)
+      fireEvent.keyDown(document.body, { key: 'Tab' })
+      fireEvent.focus(span)
       const tooltip = screen.queryByRole('tooltip', { hidden: true })?.textContent ?? null
-      fireEvent.pointerLeave(span)
+      fireEvent.blur(span)
       return tooltip
     }
     expect(tooltipFor('Chat')).toBeNull()

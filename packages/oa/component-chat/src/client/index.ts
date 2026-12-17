@@ -44,6 +44,7 @@ const en = {
   'search.openChooseMany': '↩ {count} on this canvas — choose where',
   'search.empty': 'No conversation tree card and no open session on this canvas yet',
   'unfinished.running': 'Still running',
+  'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -65,6 +66,7 @@ const zh = {
   'search.openChooseMany': '↩ 这张画布上 {count} 张，先选去哪',
   'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
   'unfinished.running': '还在跑',
+  'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

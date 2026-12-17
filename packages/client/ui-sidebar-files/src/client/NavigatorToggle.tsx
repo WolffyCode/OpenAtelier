@@ -50,7 +50,7 @@ export function NavigatorToggle(
   if (cwd === undefined) return null
   const label = t(open ? 'navigator.hide' : 'navigator.show')
   return (
-    <Tooltip label={label} side="bottom" delayMs={500}>
+    <Tooltip label={label} side="bottom">
       <button
         ref={toggleRef}
         type="button"

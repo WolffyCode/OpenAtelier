@@ -128,7 +128,7 @@ function SearchNotes({ result, t }: { result: Extract<FilesSearchResult, { kind:
         <p className={clsx(css.note, css.emptyNote)} data-files-row="search-empty">
           <span>{t('search.empty')}</span>
           {hint !== undefined && (
-            <Tooltip label={t(hint)} side="bottom" delayMs={300} maxWidth={300} portal openOnClick>
+            <Tooltip label={t(hint)} side="bottom" maxWidth={300} portal openOnClick>
               <Button variant="ghost" size="sm" className={css.infoButton} aria-label={t('search.emptyHint.label')} data-files-search-hint>
                 <IconInfoOutlineRegular size={11} aria-hidden="true" />
               </Button>

@@ -60,7 +60,7 @@ function EntryMenuRow({ entry, region, onDismiss, onOpen, onPinnedChange, t, ren
       </span>
     </MenuItemButton>
     {region === 'sidebar' && <span className={css.pinAnchor}>
-      <Tooltip label={t('pinTooltip')} side="bottom" align="end" delayMs={500} portal>
+      <Tooltip label={t('pinTooltip')} side="bottom" align="end" portal>
         <Button size="sm" role="menuitem" className={css.pinButton} aria-label={t('pin', { name: entry.label })}
           onClick={pin}>
           <IconPinOutlineRegular size={14} />
