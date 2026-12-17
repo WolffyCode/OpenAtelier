@@ -60,7 +60,7 @@ describe('what the buttons tell the shell', () => {
     const listener = vi.fn()
     store.subscribe(listener)
     const first: BarButtonInfo = { id: search, icon: 'general/search', press: () => {} }
-    const second: BarButtonInfo = { id: search, icon: 'general/find', press: () => {} }
+    const second: BarButtonInfo = { id: search, icon: 'general/settings', press: () => {} }
     const releaseFirst = store.describe(first)
     const releaseSecond = store.describe(second)
     releaseFirst()

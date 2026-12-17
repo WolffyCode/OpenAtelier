@@ -7,12 +7,13 @@
  */
 import { useCallback, useEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary } from '../../canvases-contract.ts'
 import type { CanvasId } from '../../types.ts'
 import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
+import type { CanvasLocaleKey } from '../locales.ts'
 import css from './CanvasMenu.module.css'
 
 type Copy = PropsLocale<'oaCanvas'>
@@ -298,7 +299,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * @param t - the canvas's copy.
  * @returns the words.
  */
-export function deletedWhen(deletedAt: number, now: number, t: Copy['t']): string {
+export function deletedWhen(deletedAt: number, now: number, t: Translate<CanvasLocaleKey>): string {
   const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
   const days = Math.round((startOfDay(now) - startOfDay(deletedAt)) / DAY_MS)
   if (days <= 0) return t('canvasTrash.today')
