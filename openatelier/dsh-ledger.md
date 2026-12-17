@@ -810,6 +810,7 @@
 | 0313-D61 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储删了卡级 links、加了页签的 linkRules、去处卡的 linkGroups 和 component-links 改动（L1） |
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
+| 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
 
 ## 迁走
 
