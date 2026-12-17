@@ -40,7 +40,7 @@ import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
-import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, registerZoomMenu } from './zoom-menu.ts'
+import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
@@ -171,7 +171,8 @@ function serviceOfCanvases(canvases: CanvasesModel, modes: CanvasModes): Canvase
     remove: id => canvases.remove(id),
     restore: id => canvases.restore(id),
     move: (id, index) => canvases.move(id, index),
-    setMode: mode => modes.setMode(mode),
+    setMode: (mode, from) => modes.setMode(mode, from),
+    modeChoices: modes.choices,
   }
 }
 
@@ -292,6 +293,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
     registerZoomMenu(ctx.contextMenus, stage, modes, t),
+    ctx.shortcuts.register(chooseModeCommand({ label: () => t('mode.choose'), noChip: () => t('mode.noChip') }, toggleZoomMenu)),
     camera.followZoomTier(),
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
     range.extent.subscribe(() => { camera.keepInExtent() }),

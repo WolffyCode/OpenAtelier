@@ -47,7 +47,7 @@ const REFUSED_DEFAULT: CanvasRemoveResult = { status: 'refused', reason: 'defaul
 const REMOVED: CanvasRemoveResult = { status: 'removed' }
 
 /** The canvas list and the canvas shown; switching a canvas's mode is the canvas modes' (canvas-modes.ts). */
-export class CanvasesModel implements Omit<CanvasesService, 'setMode'> {
+export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeChoices'> {
   readonly list: HostObservable<readonly CanvasSummary[]>
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
   readonly menu = new ValueSource<CanvasMenu | undefined>(undefined)

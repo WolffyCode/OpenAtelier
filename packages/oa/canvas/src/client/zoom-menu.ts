@@ -4,8 +4,10 @@
  * @module
  */
 import type { MenuAction, ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
+import { CANVAS_MODE_COMMAND } from '../canvases-contract.ts'
 import type { CanvasMode } from '../extent.ts'
 import type { CanvasId } from '../types.ts'
 import { CAMERA_COMMANDS } from './camera-commands.ts'
@@ -114,5 +116,33 @@ function modeItem(mode: CanvasMode, current: CanvasMode, modes: ZoomMenuModes, t
       console.error('canvas: switching the canvas mode failed', error)
       throw error
     }),
+  }
+}
+
+/** Where the zoom chip is drawn: on a bar, or folded into its 「⋯」 when the bar is short. */
+const ZOOM_CHIP_SELECTOR = '[data-oa-zoom-chip]'
+
+/**
+ * 「换画布模式…」 (S14 三): no key of its own. Bound to a key it opens the zoom menu from the chip, its modes being
+ * there; the search panel asks which mode instead.
+ * @param copy - its name, and why it does nothing while the chip is off the bars.
+ * @param openZoomMenu - open the zoom menu from the chip.
+ * @returns the command.
+ */
+export function chooseModeCommand(
+  copy: { readonly label: () => string; readonly noChip: () => string }, openZoomMenu: (chip: HTMLElement) => void,
+): ShortcutCommand {
+  return {
+    id: CANVAS_MODE_COMMAND,
+    label: copy.label,
+    aliases: ['canvas mode', 'switch canvas mode'],
+    defaults: {},
+    regions: ['page', 'editable', 'terminal'],
+    modals: [],
+    resolve: () => {
+      const chip = document.querySelector<HTMLElement>(ZOOM_CHIP_SELECTOR)
+      if (chip === null) return { status: 'blocked', reason: copy.noChip() }
+      return { status: 'handled', run: () => { openZoomMenu(chip) } }
+    },
   }
 }

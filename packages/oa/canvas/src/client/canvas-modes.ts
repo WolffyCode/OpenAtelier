@@ -16,6 +16,7 @@ import type { FitMove } from '../layout/placement.ts'
 import { ACTUAL_SIZE, viewportOf, type AreaInsets, type AreaSize, type WorldRect } from '../layout/world.ts'
 import type { CanvasId, CardId, ScreenRect } from '../types.ts'
 import type { CameraController } from './camera-controller.ts'
+import type { CanvasModeChoice, CanvasModeQuestionPlace } from '../canvases-contract.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { derived } from './observable.ts'
 import type { CanvasRecords } from './records.ts'
@@ -109,11 +110,20 @@ export interface CanvasModesOptions {
 export class CanvasModes {
   /** The mode of the canvas shown. */
   readonly mode: HostObservable<CanvasMode>
+  /** The four modes as they are chosen from, the one shown marked. */
+  readonly choices: HostObservable<readonly CanvasModeChoice[]>
 
   /** @param options - the range, the records, the camera, the cards and the question. */
   constructor(private readonly options: CanvasModesOptions) {
     const { extent } = options.range
     this.mode = derived([extent], () => extent.getSnapshot().mode)
+    this.choices = derived([this.mode], () => CANVAS_MODES.map(mode => this.choiceOf(mode)))
+  }
+
+  private choiceOf(mode: CanvasMode): CanvasModeChoice {
+    const { t } = this.options
+    const reach = mode === 'free' ? {} : { reach: t(MODE_REACHES[mode]) }
+    return { mode, name: t(MODE_NAMES[mode]), icon: MODE_ICONS[mode], isCurrent: mode === this.mode.getSnapshot(), ...reach }
   }
 
   /**
@@ -122,7 +132,7 @@ export class CanvasModes {
    * canvas no card moves.
    * @param mode - the mode.
    */
-  async setMode(mode: CanvasMode): Promise<void> {
+  async setMode(mode: CanvasMode, from?: CanvasModeQuestionPlace): Promise<void> {
     const { records, canvas, camera, range } = this.options
     const canvasId = canvas.getSnapshot()
     const record = records.getSnapshot().canvases.get(canvasId)
@@ -137,7 +147,8 @@ export class CanvasModes {
     const extent = extentOf(stored, cardArea)
     const moves = this.options.planFitInto(extent.bounds)
     const sketch = { window: viewportOf(atActualSize, camera.area.getSnapshot()), bounds: extent.bounds }
-    if (moves.length > 0 && !(await this.ask(mode, record.name, moves, sketch))) return
+    const place = from ?? { anchor: zoomChipBox(), align: 'end' }
+    if (moves.length > 0 && !(await this.ask(mode, record.name, moves, sketch, place))) return
     camera.jumpTo(cameraInExtent(atActualSize, extent, cardArea))
     await records.write([{ type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
     if (moves.length > 0) await this.options.moveCards(moves)
@@ -146,6 +157,7 @@ export class CanvasModes {
   /** Ask before moving cards in (S14 三, 图 08): a sketch of now and after, what the mode is, and the cards moved. */
   private ask(
     mode: Exclude<CanvasMode, 'free'>, canvasName: string, moves: readonly FitMove<CardId>[], sketch: SwitchSketch,
+    place: CanvasModeQuestionPlace,
   ): Promise<boolean> {
     const { t, confirm, cardNameOf } = this.options
     const modeName = t(MODE_NAMES[mode])
@@ -176,8 +188,8 @@ export class CanvasModes {
       itemsTitle: t(MODE_MOVES[mode], { count: moves.length }),
       confirmLabel: t('mode.confirm', { mode: modeName }),
       danger: false,
-      anchor: zoomChipBox(),
-      align: 'end',
+      anchor: place.anchor,
+      align: place.align,
       width: CONFIRM_WIDTH_PX,
     })
   }
