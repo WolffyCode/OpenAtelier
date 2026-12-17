@@ -1,8 +1,11 @@
 /**
- * Where a card goes when the canvas places it: never over another card, always one gap away. Only a card the user
- * drags can overlap. Ported from OpenAtelier 1.x `client-core/src/layout/placement.ts` (1.20.1-alpha).
+ * Where a card goes when the canvas places it: never over another card, always one gap away, and only inside the
+ * canvas range (S14 画布模式规格 七). Only a card the user drags can overlap; on a range of one screen with no room
+ * left, a placed card goes over the cards at its usual place. Ported from OpenAtelier 1.x
+ * `client-core/src/layout/placement.ts` (1.20.1-alpha).
  * @module
  */
+import type { CanvasBounds } from '../extent.ts'
 import { CARD_GAP, CARD_HEAD_HEIGHT, rectsOverlap, type Extent, type Point, type WorldRect } from './world.ts'
 
 /** How far from a right-click point a free spot may be before the card simply goes at the point. */
@@ -16,6 +19,41 @@ function grownBy(rect: WorldRect, margin: number): WorldRect {
 function blockersOf(rect: WorldRect, others: readonly WorldRect[]): WorldRect[] {
   const padded = grownBy(rect, CARD_GAP)
   return others.filter(other => rectsOverlap(padded, other))
+}
+
+/** One axis of a rectangle pushed between two edges; when it is longer than the space, its start stays on the first. */
+function clampedStart(start: number, length: number, low: number | undefined, high: number | undefined): number {
+  const belowHigh = high === undefined ? start : Math.min(start, high - length)
+  return low === undefined ? belowHigh : Math.max(belowHigh, low)
+}
+
+/**
+ * A rectangle pushed inside the range, its size kept; one wider or taller than the range keeps its left or top edge on
+ * the range's.
+ * @param rect - the rectangle.
+ * @param bounds - the canvas range.
+ * @returns the rectangle inside the range.
+ */
+export function clampIntoBounds(rect: WorldRect, bounds: CanvasBounds): WorldRect {
+  return {
+    ...rect,
+    x: clampedStart(rect.x, rect.w, bounds.left, bounds.right),
+    y: clampedStart(rect.y, rect.h, bounds.top, bounds.bottom),
+  }
+}
+
+/**
+ * Whether a rectangle lies inside the range.
+ * @param rect - the rectangle.
+ * @param bounds - the canvas range.
+ * @returns true when no side of it is past the range's.
+ */
+export function isInsideBounds(rect: WorldRect, bounds: CanvasBounds): boolean {
+  const isPastLeft = bounds.left !== undefined && rect.x < bounds.left
+  const isPastRight = bounds.right !== undefined && rect.x + rect.w > bounds.right
+  const isPastTop = bounds.top !== undefined && rect.y < bounds.top
+  const isPastBottom = bounds.bottom !== undefined && rect.y + rect.h > bounds.bottom
+  return !isPastLeft && !isPastRight && !isPastTop && !isPastBottom
 }
 
 /**
@@ -46,20 +84,26 @@ export function slideRightToClear(start: WorldRect, others: readonly WorldRect[]
 }
 
 /**
- * To the right of a source card, top edges aligned, one gap away; further right while blocked (spec 4-01).
- * @param size - the new card's size.
- * @param source - the card it opens from.
+ * Slide downwards from `start` until the spot is free, jumping past the blocking cards each time: how a card moved
+ * into a range that grows down finds room (S14 三).
+ * @param start - the first spot tried.
  * @param others - the cards already there.
- * @returns the new card's rectangle.
+ * @returns the first free spot below.
  */
-export function placeBeside(size: Extent, source: WorldRect, others: readonly WorldRect[]): WorldRect {
-  return slideRightToClear({ x: source.x + source.w + CARD_GAP, y: source.y, ...size }, others)
+export function slideDownToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
+  let candidate = start
+  let blockers = blockersOf(candidate, others)
+  while (blockers.length > 0) {
+    candidate = { ...candidate, y: Math.max(...blockers.map(blocker => blocker.y + blocker.h)) + CARD_GAP }
+    blockers = blockersOf(candidate, others)
+  }
+  return candidate
 }
 
-/** Candidate left or top edges: the area's own edge and one gap past every card, ascending. */
+/** Candidate left or top edges from `origin` on: the origin and one gap past every card, ascending. */
 function candidateEdges(origin: number, others: readonly WorldRect[], axis: 'x' | 'y'): number[] {
   const edges = others.map(other => axis === 'x' ? other.x + other.w + CARD_GAP : other.y + other.h + CARD_GAP)
-  return [...new Set([origin, ...edges])].toSorted((first, second) => first - second)
+  return [...new Set([origin, ...edges])].filter(edge => edge >= origin).toSorted((first, second) => first - second)
 }
 
 function isInside(rect: WorldRect, area: WorldRect): boolean {
@@ -67,25 +111,91 @@ function isInside(rect: WorldRect, area: WorldRect): boolean {
   return isWithinX && rect.y >= area.y && rect.y + rect.h <= area.y + area.h
 }
 
-/**
- * A free spot inside the viewport, top to bottom and left to right, one gap from its edges; when none fits, right of
- * the last card in the top row.
- * @param size - the new card's size.
- * @param viewport - the visible world rectangle.
- * @param others - the cards already there.
- * @returns the new card's rectangle.
- */
-export function placeInView(size: Extent, viewport: WorldRect, others: readonly WorldRect[]): WorldRect {
-  const area = grownBy(viewport, -CARD_GAP)
-  const xs = candidateEdges(area.x, others, 'x')
-  const ys = candidateEdges(area.y, others, 'y')
-  for (const y of ys) {
-    for (const x of xs) {
+/** A free spot inside an area, top to bottom and left to right; undefined when none fits. */
+function firstFreeIn(size: Extent, area: WorldRect, others: readonly WorldRect[]): WorldRect | undefined {
+  for (const y of candidateEdges(area.y, others, 'y')) {
+    for (const x of candidateEdges(area.x, others, 'x')) {
       const rect = { x, y, ...size }
       if (isInside(rect, area) && isClearSpot(rect, others)) return rect
     }
   }
-  return slideRightToClear({ x: area.x, y: area.y, ...size }, others)
+  return undefined
+}
+
+/** The range as an area, when it is bounded on every side (固定一屏). */
+function closedAreaOf(bounds: CanvasBounds): WorldRect | undefined {
+  const { left, top, right, bottom } = bounds
+  if (left === undefined || top === undefined || right === undefined || bottom === undefined) return undefined
+  return { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/** Rows below `row` in a range that grows down, from the range's left edge: the first free spot (S14 七). */
+function nextRowsBelow(row: WorldRect, others: readonly WorldRect[], bounds: CanvasBounds): WorldRect {
+  const left = bounds.left ?? row.x
+  for (const y of candidateEdges(row.y, others, 'y').filter(edge => edge > row.y)) {
+    for (const x of candidateEdges(left, others, 'x')) {
+      const rect = { ...row, x, y }
+      if (isInsideBounds(rect, bounds) && isClearSpot(rect, others)) return rect
+    }
+  }
+  // Below every card there is always room in a range that grows down.
+  const lowest = Math.max(row.y, ...others.map(other => other.y + other.h + CARD_GAP))
+  return { ...row, x: left, y: lowest }
+}
+
+/**
+ * The first free spot from `start`, the way cards line up (K10, S14 七): rightwards in its row; where the range ends
+ * the row and the canvas grows down, row by row below it from the range's left edge; in a range of one screen, the
+ * first free spot in it; when none is free, at `start` pushed inside the range, over the cards there.
+ * @param start - the usual place.
+ * @param others - the cards already there.
+ * @param bounds - the canvas range.
+ * @returns the card's rectangle.
+ */
+export function findSpotFrom(start: WorldRect, others: readonly WorldRect[], bounds: CanvasBounds): WorldRect {
+  const row = { ...start, y: clampedStart(start.y, start.h, bounds.top, bounds.bottom) }
+  const slid = slideRightToClear(row, others)
+  if (isInsideBounds(slid, bounds)) return slid
+  if (bounds.bottom === undefined) return nextRowsBelow(row, others, bounds)
+  const area = closedAreaOf(bounds)
+  const free = area === undefined ? undefined : firstFreeIn({ w: start.w, h: start.h }, area, others)
+  return free ?? clampIntoBounds(start, bounds)
+}
+
+/**
+ * To the right of a source card, top edges aligned, one gap away; further right while blocked (spec 4-01), and on
+ * inside the range as {@link findSpotFrom} goes on.
+ * @param size - the new card's size.
+ * @param source - the card it opens from.
+ * @param others - the cards already there.
+ * @param bounds - the canvas range.
+ * @returns the new card's rectangle.
+ */
+export function placeBeside(size: Extent, source: WorldRect, others: readonly WorldRect[], bounds: CanvasBounds): WorldRect {
+  return findSpotFrom({ x: source.x + source.w + CARD_GAP, y: source.y, ...size }, others, bounds)
+}
+
+/** The part of `area` inside the range. */
+function areaWithin(area: WorldRect, bounds: CanvasBounds): WorldRect {
+  const left = Math.max(area.x, bounds.left ?? area.x)
+  const top = Math.max(area.y, bounds.top ?? area.y)
+  const right = Math.min(area.x + area.w, bounds.right ?? area.x + area.w)
+  const bottom = Math.min(area.y + area.h, bounds.bottom ?? area.y + area.h)
+  return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) }
+}
+
+/**
+ * A free spot inside the viewport and the range, top to bottom and left to right, one gap from the viewport's edges;
+ * when none fits, from the top-left of that area on as {@link findSpotFrom} goes.
+ * @param size - the new card's size.
+ * @param viewport - the visible world rectangle.
+ * @param others - the cards already there.
+ * @param bounds - the canvas range.
+ * @returns the new card's rectangle.
+ */
+export function placeInView(size: Extent, viewport: WorldRect, others: readonly WorldRect[], bounds: CanvasBounds): WorldRect {
+  const area = areaWithin(grownBy(viewport, -CARD_GAP), bounds)
+  return firstFreeIn(size, area, others) ?? findSpotFrom({ x: area.x, y: area.y, ...size }, others, bounds)
 }
 
 function distanceBetween(first: Point, second: Point): number {
@@ -93,42 +203,88 @@ function distanceBetween(first: Point, second: Point): number {
 }
 
 /**
- * In the middle of the view, over any card there: where search opens a card when no card has the focus (S12 一, 5.1).
+ * In the middle of the view, over any card there: where search opens a card when no card has the focus (S12 一, 5.1);
+ * pushed inside the range.
  * @param size - the new card's size.
  * @param viewport - the visible world rectangle.
+ * @param bounds - the canvas range.
  * @returns the new card's rectangle.
  */
-export function placeInViewCentre(size: Extent, viewport: WorldRect): WorldRect {
-  return { x: viewport.x + (viewport.w - size.w) / 2, y: viewport.y + (viewport.h - size.h) / 2, ...size }
+export function placeInViewCentre(size: Extent, viewport: WorldRect, bounds: CanvasBounds): WorldRect {
+  return clampIntoBounds({ x: viewport.x + (viewport.w - size.w) / 2, y: viewport.y + (viewport.h - size.h) / 2, ...size }, bounds)
 }
 
 /**
  * A card put down where the user points, as if held by its header: the header's centre on the point, over any card
- * there (卡片实现规格 D1, S10 §4).
+ * there (卡片实现规格 D1, S10 §4); where that leaves the range, the whole card is pushed inside it.
  * @param size - the new card's size.
  * @param pointer - the world point.
+ * @param bounds - the canvas range.
  * @returns the new card's rectangle.
  */
-export function placeHeadAt(size: Extent, pointer: Point): WorldRect {
-  return { x: pointer.x - size.w / 2, y: pointer.y - CARD_HEAD_HEIGHT / 2, ...size }
+export function placeHeadAt(size: Extent, pointer: Point, bounds: CanvasBounds): WorldRect {
+  return clampIntoBounds({ x: pointer.x - size.w / 2, y: pointer.y - CARD_HEAD_HEIGHT / 2, ...size }, bounds)
 }
 
 /**
- * Top-left at a given point; when taken, the nearest free spot within 300 pixels; when none, at the point
- * anyway (overlapping, as the user chose the spot).
+ * Top-left at a given point, pushed inside the range; when taken, the nearest free spot in the range within 300
+ * pixels; when none, at the point anyway (overlapping, as the user chose the spot).
  * @param size - the new card's size.
  * @param at - the world point clicked.
  * @param others - the cards already there.
+ * @param bounds - the canvas range.
  * @returns the new card's rectangle.
  */
-export function placeNear(size: Extent, at: Point, others: readonly WorldRect[]): WorldRect {
-  const atPoint = { x: at.x, y: at.y, ...size }
+export function placeNear(size: Extent, at: Point, others: readonly WorldRect[], bounds: CanvasBounds): WorldRect {
+  const atPoint = clampIntoBounds({ x: at.x, y: at.y, ...size }, bounds)
   if (isClearSpot(atPoint, others)) return atPoint
-  const xs = [at.x, ...others.flatMap(other => [other.x + other.w + CARD_GAP, other.x - size.w - CARD_GAP])]
-  const ys = [at.y, ...others.flatMap(other => [other.y + other.h + CARD_GAP, other.y - size.h - CARD_GAP])]
+  const xs = [atPoint.x, ...others.flatMap(other => [other.x + other.w + CARD_GAP, other.x - size.w - CARD_GAP])]
+  const ys = [atPoint.y, ...others.flatMap(other => [other.y + other.h + CARD_GAP, other.y - size.h - CARD_GAP])]
   const [nearest] = xs
     .flatMap(x => ys.map(y => ({ x, y, ...size })))
-    .filter(rect => distanceBetween(rect, at) <= NEAR_REACH_PX && isClearSpot(rect, others))
-    .toSorted((first, second) => distanceBetween(first, at) - distanceBetween(second, at))
+    .filter(rect => distanceBetween(rect, atPoint) <= NEAR_REACH_PX && isInsideBounds(rect, bounds) && isClearSpot(rect, others))
+    .toSorted((first, second) => distanceBetween(first, atPoint) - distanceBetween(second, atPoint))
   return nearest ?? atPoint
+}
+
+/** Where a card outside a new range goes, and whether it lies over cards there (固定一屏 with no room left). */
+export interface FitMove<Id extends string> {
+  readonly id: Id
+  readonly rect: WorldRect
+  /** It goes over the cards at its place, so it is drawn on top of them. */
+  readonly isOnTop: boolean
+}
+
+/**
+ * Where the cards outside a new range go when the canvas changes to it (S14 三, 图 09): each first to the nearest edge;
+ * where that lays it on another card, on the way the range grows (right, else down) to the first free spot; in a range
+ * of one screen, the first free spot in it, and with none, at the edge over the cards there. Cards already inside stay.
+ * @param cards - the canvas's open cards.
+ * @param bounds - the new range.
+ * @returns the moves, none when every card is inside.
+ */
+export function planFitInto<Id extends string>(
+  cards: readonly { readonly id: Id; readonly rect: WorldRect }[], bounds: CanvasBounds,
+): FitMove<Id>[] {
+  const placed = cards.filter(card => isInsideBounds(card.rect, bounds)).map(card => card.rect)
+  const outside = cards
+    .filter(card => !isInsideBounds(card.rect, bounds))
+    .toSorted((first, second) => first.rect.y - second.rect.y || first.rect.x - second.rect.x)
+  const moves: FitMove<Id>[] = []
+  for (const card of outside) {
+    const move = fitMoveOf(card.id, clampIntoBounds(card.rect, bounds), placed, bounds)
+    placed.push(move.rect)
+    moves.push(move)
+  }
+  return moves
+}
+
+function fitMoveOf<Id extends string>(id: Id, atEdge: WorldRect, placed: readonly WorldRect[], bounds: CanvasBounds): FitMove<Id> {
+  if (isClearSpot(atEdge, placed)) return { id, rect: atEdge, isOnTop: false }
+  if (bounds.right === undefined) return { id, rect: slideRightToClear(atEdge, placed), isOnTop: false }
+  if (bounds.bottom === undefined) return { id, rect: slideDownToClear(atEdge, placed), isOnTop: false }
+  const area = closedAreaOf(bounds)
+  const free = area === undefined ? undefined : firstFreeIn({ w: atEdge.w, h: atEdge.h }, area, placed)
+  if (free !== undefined) return { id, rect: free, isOnTop: false }
+  return { id, rect: atEdge, isOnTop: true }
 }

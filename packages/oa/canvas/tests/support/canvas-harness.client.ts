@@ -12,6 +12,7 @@ export interface HarnessOptions {
   readonly startingViews?: readonly string[]
   readonly area?: AreaSize
   readonly decidePlacement?: MemoryCanvasOptions['decidePlacement']
+  readonly extent?: MemoryCanvasOptions['extent']
 }
 
 /**

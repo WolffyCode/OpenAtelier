@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   cameraFitting, cameraRevealing, nextZoomStep, READABLE_ZOOM, visibleShareOf, wheelZoomedCamera, zoomAroundCenter,
 } from '../src/layout/camera.ts'
-import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../src/layout/placement.ts'
+import {
+  clampIntoBounds, isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, planFitInto, slideRightToClear,
+} from '../src/layout/placement.ts'
+import { FREE_EXTENT } from '../src/extent.ts'
 import {
   boundsOf, CARD_GAP, clampZoom, HOME_CAMERA, pannedCamera, rectsOverlap, viewportOf, worldPointAt, ZOOM_MAX, ZOOM_MIN,
   zoomCameraAt,
@@ -10,6 +13,8 @@ import {
 
 const AREA = { width: 1000, height: 800 }
 const SIZE = { w: 200, h: 100 }
+/** The unlimited canvas: placement as it always was. */
+const FREE = FREE_EXTENT.bounds
 
 describe('world', () => {
   it('clamps zoom into 10%–200%', () => {
@@ -134,30 +139,95 @@ describe('placement', () => {
   })
 
   it('places beside the source, top aligned, and slides past a blocker', () => {
-    expect(placeBeside(SIZE, card, [card])).toEqual({ x: 212, y: 0, ...SIZE })
-    expect(placeBeside(SIZE, card, [])).toEqual({ x: 212, y: 0, ...SIZE })
+    expect(placeBeside(SIZE, card, [card], FREE)).toEqual({ x: 212, y: 0, ...SIZE })
+    expect(placeBeside(SIZE, card, [], FREE)).toEqual({ x: 212, y: 0, ...SIZE })
     const blocker = { x: 212, y: 0, w: 100, h: 100 }
-    expect(placeBeside(SIZE, card, [card, blocker])).toEqual({ x: 324, y: 0, ...SIZE })
+    expect(placeBeside(SIZE, card, [card, blocker], FREE)).toEqual({ x: 324, y: 0, ...SIZE })
     expect(slideRightToClear({ x: 0, y: 0, ...SIZE }, [card, blocker])).toEqual({ x: 324, y: 0, ...SIZE })
   })
 
   it('finds the first free spot in view, else right of the top row', () => {
     const viewport = { x: 0, y: 0, w: 1000, h: 800 }
-    expect(placeInView(SIZE, viewport, [])).toEqual({ x: CARD_GAP, y: CARD_GAP, ...SIZE })
+    expect(placeInView(SIZE, viewport, [], FREE)).toEqual({ x: CARD_GAP, y: CARD_GAP, ...SIZE })
     const filler = { x: 12, y: 12, w: 200, h: 100 }
-    expect(placeInView(SIZE, viewport, [filler])).toEqual({ x: 224, y: 12, ...SIZE })
+    expect(placeInView(SIZE, viewport, [filler], FREE)).toEqual({ x: 224, y: 12, ...SIZE })
     const wall = { x: 0, y: 0, w: 1000, h: 800 }
-    expect(placeInView(SIZE, viewport, [wall])).toEqual({ x: 1012, y: 12, ...SIZE })
+    expect(placeInView(SIZE, viewport, [wall], FREE)).toEqual({ x: 1012, y: 12, ...SIZE })
   })
 
   it('places at the clicked point, near it when taken, and over it when nothing is near', () => {
-    expect(placeNear(SIZE, { x: 500, y: 500 }, [card])).toEqual({ x: 500, y: 500, ...SIZE })
-    expect(placeNear(SIZE, { x: 10, y: 10 }, [card])).toEqual({ x: 10, y: 112, ...SIZE })
+    expect(placeNear(SIZE, { x: 500, y: 500 }, [card], FREE)).toEqual({ x: 500, y: 500, ...SIZE })
+    expect(placeNear(SIZE, { x: 10, y: 10 }, [card], FREE)).toEqual({ x: 10, y: 112, ...SIZE })
     const huge = { x: -1000, y: -1000, w: 3000, h: 3000 }
-    expect(placeNear(SIZE, { x: 0, y: 0 }, [huge])).toEqual({ x: 0, y: 0, ...SIZE })
+    expect(placeNear(SIZE, { x: 0, y: 0 }, [huge], FREE)).toEqual({ x: 0, y: 0, ...SIZE })
   })
   it('puts a card down by its header where the user points, over any card there (D1, S10 §4)', () => {
-    expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 300 })).toEqual({ x: 760, y: 282, w: 480, h: 360 })
+    expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 300 }, FREE)).toEqual({ x: 760, y: 282, w: 480, h: 360 })
+  })
+})
+
+describe('placement inside the canvas range (S14 七)', () => {
+  const source = { x: 0, y: 0, ...SIZE }
+  const row = [source, { x: 212, y: 0, ...SIZE }, { x: 424, y: 0, ...SIZE }]
+
+  it('pushes a rectangle inside the range, its left or top edge on the range when it is bigger', () => {
+    const screen = { left: 0, top: 0, right: 1000, bottom: 800 }
+    expect(clampIntoBounds({ x: 900, y: -50, ...SIZE }, screen)).toEqual({ x: 800, y: 0, ...SIZE })
+    expect(clampIntoBounds({ x: 50, y: 10, w: 2000, h: 100 }, screen)).toMatchObject({ x: 0, y: 10 })
   })
 
+  it('goes on in the row below the source where a range that grows down ends the row (向下扩展)', () => {
+    expect(placeBeside(SIZE, source, row, { left: 0, top: 0, right: 700 })).toEqual({ x: 0, y: 112, ...SIZE })
+  })
+
+  it('keeps the source row inside a range that grows right, pulled back above its bottom (向右扩展)', () => {
+    expect(placeBeside(SIZE, { x: 0, y: 150, ...SIZE }, [], { top: 0, bottom: 300 })).toEqual({ x: 212, y: 150, ...SIZE })
+    expect(placeBeside(SIZE, { x: 0, y: 250, ...SIZE }, [], { top: 0, bottom: 300 })).toEqual({ x: 212, y: 200, ...SIZE })
+  })
+
+  it('takes the first free spot of one screen, and with none lies over the cards at its usual place (固定一屏, 图 12)', () => {
+    expect(placeBeside(SIZE, source, row, { left: 0, top: 0, right: 700, bottom: 250 })).toEqual({ x: 0, y: 112, ...SIZE })
+    expect(placeBeside(SIZE, source, row, { left: 0, top: 0, right: 700, bottom: 150 })).toEqual({ x: 212, y: 0, ...SIZE })
+  })
+
+  it('searches the view only inside the range, and pushes cards put at a point inside it (S10 四)', () => {
+    expect(placeInView(SIZE, { x: 0, y: 0, w: 1000, h: 800 }, [], { left: 300 })).toEqual({ x: 300, y: CARD_GAP, ...SIZE })
+    expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 780 }, { top: 0, bottom: 800 })).toEqual({ x: 760, y: 440, w: 480, h: 360 })
+    expect(placeNear(SIZE, { x: 950, y: 10 }, [], { right: 1000 })).toEqual({ x: 800, y: 10, ...SIZE })
+  })
+})
+
+describe('moving cards into a new range (S14 三, 图 09)', () => {
+  const inside = { id: 'a', rect: { x: 0, y: 0, ...SIZE } }
+
+  it('moves nothing when every card is inside', () => {
+    expect(planFitInto([inside], { top: 0, bottom: 400 })).toEqual([])
+  })
+
+  it('puts each card at the nearest edge, and on to the right where that lies on another card (向右扩展)', () => {
+    const lower = { id: 'b', rect: { x: 0, y: 500, ...SIZE } }
+    const upper = { id: 'c', rect: { x: 0, y: 450, ...SIZE } }
+    expect(planFitInto([inside, lower, upper], { top: 0, bottom: 400 })).toEqual([
+      { id: 'c', rect: { x: 0, y: 300, ...SIZE }, isOnTop: false },
+      { id: 'b', rect: { x: 212, y: 300, ...SIZE }, isOnTop: false },
+    ])
+  })
+
+  it('goes on downwards in a range that grows down (向下扩展)', () => {
+    const near = { id: 'd', rect: { x: 600, y: 0, ...SIZE } }
+    const far = { id: 'e', rect: { x: 700, y: 0, ...SIZE } }
+    expect(planFitInto([inside, near, far], { left: 0, right: 500 })).toEqual([
+      { id: 'd', rect: { x: 300, y: 0, ...SIZE }, isOnTop: false },
+      { id: 'e', rect: { x: 300, y: 112, ...SIZE }, isOnTop: false },
+    ])
+  })
+
+  it('lies at the edge over the cards there when one screen has no free spot left, drawn on top (固定一屏)', () => {
+    const first = { id: 'f', rect: { x: 500, y: 0, ...SIZE } }
+    const second = { id: 'g', rect: { x: 600, y: 0, ...SIZE } }
+    expect(planFitInto([inside, first, second], { left: 0, top: 0, right: 424, bottom: 100 })).toEqual([
+      { id: 'f', rect: { x: 224, y: 0, ...SIZE }, isOnTop: false },
+      { id: 'g', rect: { x: 224, y: 0, ...SIZE }, isOnTop: true },
+    ])
+  })
 })
