@@ -365,6 +365,16 @@
 | 0313-D26 | `packages/client/ui-context-menu/README.md` | 说明 headingBefore、checked 和图标的 value |
 | 0313-D26 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D26 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D29 | `packages/client/ui-primitives/src/client/Menu.tsx` | 菜单项多一个可选 checked：几个选项之一，交给行画成单选项、读屏读得出选没选；行的键盘、Tab、点完收回焦点都认单选项行（画布「⌄ n」当前页签打勾，K6 测试员要 aria-checked） |
+| 0313-D29 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 带 checked 的行用 role=menuitemradio + aria-checked，选中的画勾；导出菜单行的选择器和判断，菜单和子菜单共用一份 |
+| 0313-D29 | `packages/client/ui-primitives/src/client/useMenuSubmenu.ts` | 子菜单第一项、点完收起都认单选项行 |
+| 0313-D29 | `packages/client/ui-primitives/src/client/Menu.module.css` | 空右键菜单不占位、分组分隔线这两条规则把单选项行也算成行 |
+| 0313-D29 | `packages/client/ui-context-menu/src/client/View.tsx` | checked 改成逐项交给菜单行（原来经 selectedIds 只画勾、读屏读不出） |
+| 0313-D29 | `packages/client/ui-context-menu/src/client/types.ts` | checked 的说明：几个选项之一，读得出选没选 |
+| 0313-D29 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | checked 的项是单选项、aria-checked 对，不带 checked 的项还是普通项 |
+| 0313-D29 | `packages/client/ui-context-menu/README.md` | checked 说明读屏读得出 |
+| 0313-D29 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D29 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 

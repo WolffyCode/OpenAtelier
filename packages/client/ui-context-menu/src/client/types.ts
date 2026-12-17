@@ -81,7 +81,7 @@ export interface MenuActionView {
   readonly separatorBefore?: boolean
   /** Localized heading drawn above this action, after its separator: the title of the group it starts. */
   readonly headingBefore?: string
-  /** The current choice among the actions around it, marked with a trailing check. */
+  /** One choice among the actions around it, read out as checked or not; true marks the current one with a trailing check. */
   readonly checked?: boolean
   /** Render after legacy component contributions in the shared Web popup. */
   readonly afterContent?: boolean

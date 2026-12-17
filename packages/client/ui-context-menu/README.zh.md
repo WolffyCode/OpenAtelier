@@ -49,7 +49,7 @@ Web 应用 bundle 挂载此客户端插件。外部客户端插件在 `dsh.clien
 
 操作携带 `icon?: { key: string; src?: string; value?: string }`；`value` 是贡献方给自己画法的值，比如画哪个图形、着什么色。通过 `ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: 'my-plugin.action' }, Icon))` 注册匹配的图标组件。覆盖层对普通项、子菜单和底部操作都按该 key 调用 `renderSlot`；组件接收已捕获的 `icon` 元数据，包括可选图片 URL。注册随贡献插件和菜单 Slot 声明的生命周期清理。操作视图不包含 JSX 节点。
 
-可选的 keyed Slot `contextMenu.content` 承载组件贡献。现有会话和标签菜单 Slot 名称仍由各自功能适配器维护。键盘菜单键和 Shift+F10 使用焦点触发元素的下边缘定位。`afterContent` 将数据操作放在这些行之后；普通操作排在之前。`headingBefore` 在开启一组的操作上方、分隔线之后画一行本地化小标题；`checked` 用行尾的勾标出当前选中的那一项。
+可选的 keyed Slot `contextMenu.content` 承载组件贡献。现有会话和标签菜单 Slot 名称仍由各自功能适配器维护。键盘菜单键和 Shift+F10 使用焦点触发元素的下边缘定位。`afterContent` 将数据操作放在这些行之后；普通操作排在之前。`headingBefore` 在开启一组的操作上方、分隔线之后画一行本地化小标题；`checked` 让这一项成为几个选项之一，读屏读得出选没选，当前那一项行尾打勾。
 
 -----
 

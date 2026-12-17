@@ -49,7 +49,7 @@ Shared popups wait for every contribution to settle or time out before appearing
 
 Actions carry `icon?: { key: string; src?: string; value?: string }`; `value` is the owner's own word to its renderer, such as which glyph and color to draw. Register the matching glyph component with `ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: 'my-plugin.action' }, Icon))`. The overlay dispatches `renderSlot` by that key for ordinary, nested, and footer actions; the component receives the captured `icon` metadata, including an optional image URL. Registrations follow the contributing plugin and menu Slot declaration lifetimes. Action views contain no JSX nodes.
 
-The optional keyed `contextMenu.content` Slot hosts component contributions. Existing Session and tab Slot names remain owned by their feature adapters. Keyboard context keys and Shift+F10 use the focused trigger’s lower edge. `afterContent` places a data action after those rows; ordinary actions render before them. `headingBefore` draws a localized heading above the action that starts a group, after its separator; `checked` marks the current choice with a trailing check.
+The optional keyed `contextMenu.content` Slot hosts component contributions. Existing Session and tab Slot names remain owned by their feature adapters. Keyboard context keys and Shift+F10 use the focused trigger’s lower edge. `afterContent` places a data action after those rows; ordinary actions render before them. `headingBefore` draws a localized heading above the action that starts a group, after its separator; `checked` makes the action one choice among its neighbours, read out as checked or not, and marks the current one with a trailing check.
 
 -----
 
