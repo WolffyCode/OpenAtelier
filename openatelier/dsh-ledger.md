@@ -474,6 +474,14 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D110 | `packages/api/gateway/src/remote-error-codes.ts` | 加 `gateway/carrier-lost`：单次调用没到后台、或者回执没回来（画布断线时写入要排队重发，跟后台拒绝分开；负责人 12-18 定 A） |
+| 0313-D110 | `packages/api/gateway/src/client/index.ts` | carrierFailure 改发 `gateway/carrier-lost`（原来折成 `gateway/internal`，跟后台抛的错同码分不出）；回执回来了但结果解码不过照旧 `gateway/internal`，后台返回的失败保留它自己的码 |
+| 0313-D110 | `packages/api/gateway/README.md` | 写明断线折成 `gateway/carrier-lost` |
+| 0313-D110 | `packages/api/gateway/README.zh.md` | 同上，中文 |
+| 0313-D110 | `packages/api/gateway/README.i18n.yaml` | 中英对照 --write 重记 |
+| 0313-D110 | `packages/api/gateway/tests/gateway.client.spec.ts` | 三条断线用例期望改成 `gateway/carrier-lost`（details 带 endpoint） |
+| 0313-D110 | `packages/client/remote-connection/src/client/index.ts` | 失败后重新检查登录的条件加上 `gateway/carrier-lost`（原来断线落在 `gateway/internal` 里，行为不变） |
+| 0313-D110 | `packages/test-support/client-runtime/tests/assembly-remote-proxies.client.spec.ts` | 替身照生成的客户端折叠：规则抛错的两条期望改成 `gateway/carrier-lost` |
 
 ## 定制
 
