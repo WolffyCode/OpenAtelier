@@ -11,7 +11,7 @@ import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type {
   Availability, CanvasComponentType, CanvasSceneMap, CanvasTabMenuItem, ComponentCreateContext, ComponentKind, ComponentRef,
-  ComponentStateOf, LinkOpening, SceneKind, Size, UnfinishedWork,
+  ComponentStateOf, LinkOpening, SceneKind, Size, TabActivity, UnfinishedWork,
 } from '../contract.ts'
 import { OA_CANVAS_TYPE_ALREADY_EXISTS } from '../error-codes.ts'
 import type { CardId, ComponentId } from '../types.ts'
@@ -61,6 +61,8 @@ export interface ErasedComponentType {
   title(place: ComponentPlace, state: unknown): HostObservable<string> | undefined
   /** The availability of a component; undefined when the kind does not report one or the state does not parse. */
   availability(place: ComponentPlace, state: unknown): HostObservable<Availability> | undefined
+  /** What a component is doing; undefined when the kind does not report it or the state does not parse. */
+  status(place: ComponentPlace, state: unknown): HostObservable<TabActivity | undefined> | undefined
   /** What a component has not finished; undefined when the kind does not report it or the state does not parse. */
   unfinished(place: ComponentPlace, state: unknown): HostObservable<UnfinishedWork | undefined> | undefined
   /** The kind's own items on a tab's menu, or a promise of them; none when the kind adds none or the state does not parse. */
@@ -123,6 +125,10 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     availability: (place, state) => {
       const ref = refOf(place, state)
       return ref === undefined ? undefined : type.availability?.(ref)
+    },
+    status: (place, state) => {
+      const ref = refOf(place, state)
+      return ref === undefined ? undefined : type.status?.(ref)
     },
     unfinished: (place, state) => {
       const ref = refOf(place, state)

@@ -5,7 +5,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { CameraController, type CameraMotion } from '../../src/client/camera-controller.ts'
-import { CanvasModel } from '../../src/client/canvas-model.ts'
+import { CanvasModel, type CanvasModelOptions } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { FREE_EXTENT, type CanvasExtent } from '../../src/extent.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
@@ -56,6 +56,8 @@ export interface MemoryCanvasOptions {
   readonly notifyUnsupported: () => void
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
+  /** The window's link to each host (K9); every host connected when not given. */
+  readonly linkOf?: CanvasModelOptions['linkOf']
 }
 
 /**
@@ -142,6 +144,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     notifyUnsupported: options.notifyUnsupported,
     cardNameCopy: TEST_CARD_NAME_COPY,
     newId: () => `id-${String(++next)}`,
+    ...options.linkOf === undefined ? {} : { linkOf: options.linkOf },
   })
   return {
     model, records, registry, camera, cameraControl, area, shownCanvas, extent, sent, failures, external: commit, externalWrite, echoes,

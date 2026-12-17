@@ -94,14 +94,59 @@ export interface ComponentCreateContext {
   readonly signal: AbortSignal
 }
 
+/**
+ * A way out of 「打不开」 besides closing the tab, as the kind offers it (S7 三: 在对话树里找, 用文本看…); the canvas draws
+ * it first, then 「关掉页签」. Without one only closing is offered.
+ */
+export interface AvailabilityRecovery {
+  /** Localized, short. */
+  readonly label: () => string
+  readonly run: () => void | Promise<void>
+}
+
 /** Whether a component's content can be shown, and what to show instead. */
 export type Availability =
   | { readonly kind: 'ok' }
   | { readonly kind: 'archived'; readonly restore: () => Promise<void> }
-  | { readonly kind: 'missing' }
-  | { readonly kind: 'not-supported-yet'; readonly label: () => string }
+  | { readonly kind: 'missing'; readonly recover?: AvailabilityRecovery }
+  | { readonly kind: 'not-supported-yet'; readonly label: () => string; readonly recover?: AvailabilityRecovery }
   /** The kind the state refers to has no registered implementation (its plugin was removed); not corrupt state. */
-  | { readonly kind: 'needs-plugin'; readonly label: () => string }
+  | { readonly kind: 'needs-plugin'; readonly label: () => string; readonly recover?: AvailabilityRecovery }
+
+/**
+ * What a tab's content is doing, as its kind reports it (S7 第八节): `running` since when (the 「执行中」 chip counts
+ * from it), waiting for the user's `approval` (a question with choices counts too), `replied` and not yet seen, ended
+ * in an `error`, or its content still `loading` (a skeleton after 0.3 s, no chip).
+ */
+export type TabActivity =
+  | { readonly kind: 'running'; readonly since: number }
+  | { readonly kind: 'approval' | 'replied' | 'error' | 'loading' }
+
+/** Why a tab cannot open (K7): the canvas judges the first two, the kind's `availability` the rest. */
+export type CannotOpen =
+  /** No plugin registers the kind any more; `plugin` is the kind as stored. */
+  | { readonly kind: 'no-plugin'; readonly plugin: string }
+  /** The stored state does not match the kind's schema (the plugin was upgraded). */
+  | { readonly kind: 'broken-state' }
+  | Extract<Availability, { readonly kind: 'missing' | 'not-supported-yet' | 'needs-plugin' }>
+
+/**
+ * A tab's state as the canvas shows it (S7, S16), worked out from the models alone: what the kind reports, a tab being
+ * made in this window (`creating`, or `failed` to be made), one that cannot open, an archived one, and one whose host
+ * this window is not connected to (`offline`: what the kind reported is put away, nobody knows whether it still runs).
+ */
+export type TabStatus =
+  | TabActivity
+  | { readonly kind: 'creating' | 'failed' }
+  | { readonly kind: 'cannot-open'; readonly why: CannotOpen }
+  | { readonly kind: 'archived'; readonly restore: () => Promise<void> }
+  | { readonly kind: 'offline'; readonly connection: 'reconnecting' | 'failed' }
+
+/** A card's state: its most urgent tab's (S7: 出错、没建成 > 等你批准 > 回了话 > 执行中、正在创建 > 打不开、不在线 > 已归档). */
+export interface CardStatus {
+  readonly status: TabStatus
+  readonly componentId: ComponentId
+}
 
 /**
  * One item a kind puts at the top of its own tabs' 「页签特有」 (卡片实现规格 3.1, 3.3). Its keys show beside it when
@@ -164,6 +209,11 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    */
   readonly opens?: readonly LinkOpening[]
   readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
+  /**
+   * What a tab is doing (S7): its card's chip and frame light from it, and notices read it through `statusOf`. Undefined
+   * while it is idle. A kind that runs on a host need not say it is offline: the canvas does.
+   */
+  readonly status?: (ref: ComponentRef<K>) => HostObservable<TabActivity | undefined>
   /**
    * What a tab has not finished (a file edited and not written, a process still running): deleting a canvas lists it
    * before it asks (C7), and so does closing a card (K8). Undefined while there is nothing. A kind whose content outlives
@@ -318,8 +368,8 @@ export interface CanvasView {
    */
   readonly visible: HostObservable<ReadonlySet<CardId>>
   /**
-   * 「正在看」: more than half of the card in sight for a second without a break, the window in front, and not seen from
-   * so far that cards are summary faces (below 30%; a pinned or maximized card is drawn as usual, so it counts). Empty
+   * 「正在看」: more than half of the card in sight for a second without a break, the window in front, and zoomed in to
+   * where its words can be read (50% and up, S7; a pinned or maximized card is drawn as usual, so it counts). Empty
    * while the window is behind others; while a card is maximized only it can be.
    */
   readonly seen: HostObservable<ReadonlySet<CardId>>
@@ -386,6 +436,18 @@ export interface CanvasService {
   /** Which cards this window sees and looks at (C11). */
   readonly view: CanvasView
   /**
+   * A card's state: its most urgent tab's. It holds while the card is not drawn (C11), and for cards on other canvases.
+   * @param cardId - an open card of a canvas that is not deleted.
+   * @returns its state; undefined while it has none.
+   */
+  statusOf(cardId: CardId): HostObservable<CardStatus | undefined>
+  /**
+   * A tab's state.
+   * @param componentId - a tab of an open card.
+   * @returns its state; undefined while it has none.
+   */
+  tabStatusOf(componentId: ComponentId): HostObservable<TabStatus | undefined>
+  /**
    * What a tab has not finished now, as its kind reports it: not saved, or running.
    * @param componentId - the tab.
    * @returns the work; undefined when it has none or is gone.
@@ -427,7 +489,7 @@ export interface CanvasComponentInfo<K extends string = string> {
     readonly selected: HostObservable<boolean>
     /** Really in the viewport, the window in front, and not covered by a maximized card. */
     readonly visible: HostObservable<boolean>
-    /** Selected, at least 30% exposed, zoom at least 50%, window in front. For reading state only. */
+    /** Selected, and its card is in `CanvasView.seen` (「正在看」). For reading state only. */
     readonly viewed: HostObservable<boolean>
     /** It is the canvas's focused component (commands follow it). */
     readonly focused: HostObservable<boolean>

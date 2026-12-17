@@ -3,19 +3,16 @@
  * - `selected`: the card shows this tab;
  * - `visible`: selected, some of the card is in the viewport, and the window is in front (1a has no maximized card
  *   that could cover it);
- * - `viewed`: selected, at least 30% of the card in the viewport, zoom at least 50%, window in front — for unread only;
+ * - `viewed`: selected, and its card is one the user is looking at (`CardView.seen`, 「正在看」) — for unread only;
  * - `focused`: the canvas's focused component is this one.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { READABLE_ZOOM, visibleShareOf } from '../layout/camera.ts'
+import { visibleShareOf } from '../layout/camera.ts'
 import type { ComponentId } from '../types.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasModel, DrawnCard } from './canvas-model.ts'
 import { derived, ValueSource } from './observable.ts'
-
-/** Share of a card that must be in the viewport for it to count as looked at (spec 4-02). */
-export const VIEWED_SHARE = 0.3
 
 /** The four signals of one component. */
 export interface ComponentSignals {
@@ -71,9 +68,9 @@ export function componentSignals(
   return {
     selected: derived([model.drawn], () => cardShowing(model.drawn.getSnapshot(), componentId) !== undefined),
     visible: derived(onScreen, () => foreground.getSnapshot() && shareOf() > 0),
-    viewed: derived(onScreen, () => {
-      const isReadable = viewport.camera.getSnapshot().zoom >= READABLE_ZOOM
-      return foreground.getSnapshot() && isReadable && shareOf() >= VIEWED_SHARE
+    viewed: derived([model.drawn, model.view.seen], () => {
+      const card = cardShowing(model.drawn.getSnapshot(), componentId)
+      return card !== undefined && model.view.seen.getSnapshot().has(card.record.id)
     }),
     focused: derived([model.focused], () => model.focused.getSnapshot()?.componentId === componentId),
   }
