@@ -456,6 +456,23 @@
 | 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
 | 0313-D102 | `packages/client/ui-theme/src/index.ts` | 插件入口不再导出 ALLOWED_PREFERENCES_FIELD、allowedPreference、offeredPreferences（verify-plugin-entry-exports：入口只露加载器要的；D1、D2 加的） |
 | 0313-D102 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | offeredPreferences 改从 ui-theme 的 theme-settings.ts 引 |
+| 0313-D104 | `packages/client/ui-reference/src/client/error-codes.ts` | 新文件：文件引用预料中的失败码 REFERENCE_CHAT_CHOOSER_ALREADY_EXISTS、REFERENCE_INSERTION_UNAVAILABLE，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-reference/src/client/chat-targets.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-reference/src/client/context-menu.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-reference/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-session/src/client/error-codes.ts` | 新文件：会话界面预料中的失败码 UI_SESSION_FOCUS_OWNER_ALREADY_EXISTS，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-session/src/client/surfaces.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-session/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-sidebar-right/src/client/error-codes.ts` | 新文件：右侧面板预料中的失败码 SIDEBAR_RIGHT_HANDLER_ALREADY_EXISTS，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-sidebar-right/src/client/service.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-sidebar-right/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-theme/src/client/error-codes.ts` | 新文件：主题预料中的失败码 THEME_NOT_FOUND、THEME_UNSUPPORTED_PREFERENCE，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-theme/src/client/index.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-theme/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-workspace/src/client/error-codes.ts` | 新文件：工作区导航预料中的失败码 WORKSPACE_NAVIGATION_UNAVAILABLE，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
 
 ## 定制
 

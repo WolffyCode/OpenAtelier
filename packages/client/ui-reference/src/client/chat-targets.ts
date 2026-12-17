@@ -8,6 +8,8 @@
 import type { ContextMenuIcon, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { REFERENCE_CHAT_CHOOSER_ALREADY_EXISTS } from './error-codes.ts'
 
 /** One conversation a reference can go into, as the chooser names it. */
 export interface ReferenceChatChoice {
@@ -61,7 +63,9 @@ export class ReferenceChatTargets {
    * @returns the disposer of this registration.
    */
   register(chooser: ReferenceChatChooser): () => void {
-    if (this.chooser !== undefined) throw new Error('referenceChatTargets: a chooser is already registered')
+    if (this.chooser !== undefined) {
+      throw new HarnessError('referenceChatTargets: a chooser is already registered', REFERENCE_CHAT_CHOOSER_ALREADY_EXISTS)
+    }
     this.chooser = chooser
     return () => {
       if (this.chooser === chooser) this.chooser = undefined

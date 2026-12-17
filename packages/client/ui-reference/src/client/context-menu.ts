@@ -8,6 +8,8 @@ import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import { resolveWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ReferenceChatChoice, ReferenceChatTargets } from './chat-targets.ts'
 import type { ReferenceKey } from './locales.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { REFERENCE_INSERTION_UNAVAILABLE } from './error-codes.ts'
 
 /**
  * Add the captured file to a Session draft without submitting or replacing selected text: its own Session's, or, when
@@ -61,7 +63,7 @@ export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => st
         ...choice.note === undefined ? {} : { note: choice.note },
         ...choice.noteStyle === undefined ? {} : { noteStyle: choice.noteStyle },
         run: () => {
-          if (reference === undefined) throw new Error('File reference insertion unavailable')
+          if (reference === undefined) throw new HarnessError('File reference insertion unavailable', REFERENCE_INSERTION_UNAVAILABLE)
           return choice.add([reference])
         },
       })
