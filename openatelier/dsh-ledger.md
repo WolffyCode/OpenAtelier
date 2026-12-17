@@ -474,6 +474,14 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D112 | `packages/client/ui-settings-account/tests/quota-notice-hold.client.spec.tsx` | 右栏替身补 `canOpen`（0310-D3 起 ui-chat 挂载时就问浏览器页能不能开），给一个恒为 false 的值 |
+| 0313-D112 | `packages/client/ui-sidebar-documentpreview/tests/document-seat.client.spec.tsx` | 挂右栏时给 `hostPageCommands: false` 配置（0310-D4 起右栏快捷键要读它） |
+| 0313-D112 | `packages/client/ui-tool/tests/assembly-surfaces.client.spec.tsx` | 右栏替身补 `canOpen`（同 quota-notice-hold 那行） |
+| 0313-D112 | `packages/client/ui-tool/tests/chat-ptc-subcalls.client.spec.tsx` | 右栏替身补 `canOpen`；点文件子行的期望带上 0310-D3 加的 `{ origin: SID }` |
+| 0313-D112 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 右栏替身补 `canOpen`（两处）；点文件路径的期望带上 0310-D3 加的 `{ origin: SID }` |
+| 0313-D112 | `packages/client/ui-schedule/tests/host-task-editor.client.spec.tsx` | 跟 D30 改：灰着的菜单行把原因写在右边、不再出提示气泡——菜单行按名字核（名字不含原因），「立即运行」核行内原因、不再悬停找气泡；时钟少了悬停那 0.5 秒，推到间隔结束改成 29_999 + 1；去掉只为气泡用的 matchMedia 替身 |
+| 0313-D112 | `packages/experimental/liveshare/tests/viewer-session-row.client.spec.tsx` | 跟 D57 改：悬停用假时钟推 0.5 秒（`HOVER_REST_MS`）再读提示 |
+| 0313-D112 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | `connectWorkspace` 的期望签名跟 0310-D2 改成 `options?: ConnectionOptions`（目录本身按生成器 `--check` 已是最新，只是用例里手抄的期望没跟上） |
 
 ## 定制
 
