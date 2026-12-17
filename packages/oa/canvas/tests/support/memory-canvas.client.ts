@@ -54,6 +54,8 @@ export interface MemoryCanvasOptions {
   readonly decidePlacement?: CanvasModelOptions['decidePlacement']
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
+  /** The window's link to each host (K9); every host connected when not given. */
+  readonly linkOf?: CanvasModelOptions['linkOf']
 }
 
 /**
@@ -130,6 +132,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     cardNameCopy: TEST_CARD_NAME_COPY,
     newId: () => `id-${String(++next)}`,
     ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
+    ...options.linkOf === undefined ? {} : { linkOf: options.linkOf },
   })
   return {
     model, records, registry, camera, cameraControl, area, shownCanvas, extent, sent, failures, external: commit, externalWrite, echoes,

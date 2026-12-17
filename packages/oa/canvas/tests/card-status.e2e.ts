@@ -1,0 +1,288 @@
+/**
+ * The card's state in headless Chromium with real pointer and keys (开发员丁, K9 / K7 / G6; S7, S16): the frame's light,
+ * the chip by the card's width, the tabs' marks, an offline card kept read only, and what cannot open. The page is
+ * support/card-status-page.client.tsx at 1440 × 900, twice the pixels, in the dark theme; with `OA_STATUS_SHOTS` set to a
+ * folder the tests leave their pictures there.
+ */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { build } from 'vite'
+import tsconfigPaths from 'vite-tsconfig-paths'
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+/** What the page publishes on `window.oaStatusFixture`. */
+interface StatusFixture {
+  readonly cards: Readonly<Record<string, string>>
+  readonly setActivity: (note: string, activity: unknown) => void
+  readonly setAvailability: (note: string, availability: unknown) => void
+  readonly setLink: (which: 'local' | 'second', status: unknown) => void
+  readonly focus: (cardId: string) => void
+  readonly pan: (x: number, y: number) => void
+  readonly sends: () => { readonly enter: number; readonly click: number; readonly approve: number }
+  readonly reconnects: () => readonly string[]
+}
+
+const REPO_ROOT = join(import.meta.dirname, '../../../..')
+const ENTRY = join(import.meta.dirname, 'support/card-status-page.client.tsx')
+const VIEWPORT = { width: 1440, height: 900 }
+/** S7's grid card: 320 wide. */
+const GRID_CARD_W = 320
+/** The read-only strip at a card's foot (S7 cards.css .rbar). */
+const STRIP_H = 38
+const SHOTS = process.env.OA_STATUS_SHOTS
+
+let browser: Browser | undefined
+let page: Page
+let html = ''
+
+/** The page as one HTML document: the fixture built in memory, its CSS inlined. */
+async function buildPage(): Promise<string> {
+  const result = await build({
+    configFile: false,
+    root: join(import.meta.dirname, '..'),
+    logLevel: 'error',
+    plugins: [tsconfigPaths({ projects: [join(REPO_ROOT, 'tsconfig.base.json')] })],
+    oxc: { jsx: { runtime: 'automatic', development: false } },
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    build: { write: false, minify: false, lib: { entry: ENTRY, name: 'StatusFixture', formats: ['iife'] } },
+  })
+  if ('on' in result) throw new Error('expected an in-memory build, not a watcher')
+  const outputs = (Array.isArray(result) ? result : [result]).flatMap(bundle => bundle.output)
+  const script = outputs.flatMap(output => output.type === 'chunk' ? [output.code] : []).join('\n')
+  const css = outputs.flatMap((output) => {
+    if (output.type !== 'asset' || !output.fileName.endsWith('.css')) return []
+    return [typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)]
+  }).join('\n')
+  return `<!doctype html><html lang="zh"><head><style>${css}</style></head>`
+    + `<body style="margin:0;background:#26282c"><div id="root" style="position:fixed;inset:0"></div><script>${script}</script></body></html>`
+}
+
+function fixture<T>(read: (canvas: StatusFixture) => T): Promise<T> {
+  return page.evaluate(`(${read.toString()})(window.oaStatusFixture)`) as Promise<T>
+}
+
+async function cardIdOf(note: string): Promise<string> {
+  const ids = await fixture(canvas => canvas.cards)
+  const id = ids[note]
+  if (id === undefined) throw new Error(`no card for ${note}`)
+  return id
+}
+
+const cardOf = async (note: string) => page.locator(`[data-oa-card="${await cardIdOf(note)}"]`)
+
+async function shot(name: string): Promise<void> {
+  if (SHOTS === undefined) return
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+}
+
+/** Drag a card's right edge with the real mouse until the card is this wide. */
+async function dragWidth(note: string, width: number): Promise<void> {
+  const card = await cardOf(note)
+  const box = await card.boundingBox()
+  if (box === null) throw new Error(`no card ${note}`)
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width - 1, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + width - 1, y, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await card.boundingBox())?.width ?? 0)).toBe(width)
+}
+
+beforeAll(async () => {
+  html = await buildPage()
+  const executablePath = process.env.DSH_PLAYWRIGHT_EXECUTABLE_PATH
+  browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
+})
+
+afterAll(async () => {
+  await browser?.close()
+})
+
+beforeEach(async () => {
+  if (browser === undefined) throw new Error('no browser')
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'zh-CN' })
+  page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', (line) => { if (line.type() === 'error') errors.push(line.text()) })
+  await page.setContent(html)
+  await page.waitForFunction(() => window.oaStatusFixture !== undefined)
+  return async () => {
+    await context.close()
+    expect(errors.filter(error => !error.includes('fixture: not made'))).toEqual([])
+  }
+})
+
+/** Put every card of the grid in the state its note names, as S7 一 draws them. */
+async function stateTheGrid(): Promise<void> {
+  const now = await page.evaluate(() => Date.now())
+  await fixture((canvas) => { canvas.focus(canvas.cards.focusRun ?? '') })
+  await page.evaluate(`(() => {
+    const canvas = window.oaStatusFixture
+    canvas.setActivity('focusRun', { kind: 'running', since: ${String(now - 65_000)} })
+    canvas.setActivity('running', { kind: 'running', since: ${String(now - 32_000)} })
+    canvas.setActivity('approval', { kind: 'approval' })
+    canvas.setActivity('replied', { kind: 'replied' })
+    canvas.setActivity('error', { kind: 'error' })
+    canvas.setAvailability('archived', { kind: 'archived', restore: async () => {} })
+    canvas.setAvailability('plugin', { kind: 'needs-plugin', label: () => 'Git' })
+    canvas.setAvailability('missing', { kind: 'missing' })
+    canvas.setLink('second', { state: 'reconnecting', since: 0 })
+  })()`)
+}
+
+describe('the frame and the chip (K9, G6)', () => {
+  it('lights every card by its state as S7 draws them, the focused one keeping its own ring', async () => {
+    await stateTheGrid()
+    const expected: readonly (readonly [string, string | null, string | null, string | null])[] = [
+      ['focusRun', 'running', 'flow', '执行中'],
+      ['running', 'running', 'flow', '执行中'],
+      ['approval', 'approval', 'glow', '等你批准'],
+      ['replied', 'replied', 'lit', '回了话'],
+      ['error', 'error', 'glow', '出错'],
+      ['viewing', null, null, null],
+      ['archived', 'archived', 'quiet', '已归档'],
+      ['plugin', 'cannot-open', 'quiet', '打不开'],
+      ['offline', 'offline', 'quiet', '不在线'],
+      ['missing', 'cannot-open', 'quiet', '打不开'],
+    ]
+    for (const [note, status, light, word] of expected) {
+      const card = await cardOf(note)
+      await expect.poll(() => card.getAttribute('data-oa-status'), { message: note }).toBe(status)
+      expect(await card.getAttribute('data-oa-status-light'), note).toBe(light)
+      const chip = card.locator('[data-oa-status-chip] [class*="statusWord"]')
+      expect(word === null ? await chip.count() : await chip.textContent(), note).toBe(word ?? 0)
+    }
+    // A running card's chip counts its time; its light goes round its edge.
+    expect(await (await cardOf('focusRun')).locator('[data-oa-status-time]').textContent()).toMatch(/^1:0[5-7]$/u)
+    expect(await (await cardOf('running')).locator('[data-oa-status-flow]').count()).toBe(1)
+    // The focused card keeps its outer ring and glow (主色 42%); the state lights only its inner ring.
+    const focusShadow = await (await cardOf('focusRun')).evaluate(element => getComputedStyle(element).boxShadow)
+    expect(focusShadow).toContain('rgba(155, 124, 255, 0.42)')
+    // What wants the user's hands glows outside in its color; a reply only lights its ring.
+    const approvalShadow = await (await cardOf('approval')).evaluate(element => getComputedStyle(element).boxShadow)
+    const repliedShadow = await (await cardOf('replied')).evaluate(element => getComputedStyle(element).boxShadow)
+    expect(approvalShadow.split('px, ').length).toBeGreaterThan(repliedShadow.split('px, ').length)
+    // The made cards: a sweeping skeleton while making, the failure line once it failed.
+    expect(await page.locator('[data-oa-skeleton="creating"]').count()).toBe(1)
+    expect(await page.locator('[data-oa-start-failed]').count()).toBe(1)
+    await shot('states')
+  })
+
+  it('writes the chip by the card\'s width: words and time, words, then its dot alone', async () => {
+    await stateTheGrid()
+    const card = await cardOf('running')
+    const word = card.locator('[data-oa-status-chip] [class*="statusWord"]')
+    const time = card.locator('[data-oa-status-time]')
+    await dragWidth('running', 400)
+    expect([await word.isVisible(), await time.isVisible()]).toEqual([true, true])
+    await dragWidth('running', 340)
+    expect([await word.isVisible(), await time.isVisible()]).toEqual([true, false])
+    await dragWidth('running', 260)
+    expect([await word.isVisible(), await time.isVisible()]).toEqual([false, false])
+    expect(await card.locator('[data-oa-status-chip]').getAttribute('title')).toBe('执行中')
+    // The chip stays on the header, right of the title, inside the card.
+    const chip = await card.locator('[data-oa-status-chip]').boundingBox()
+    const title = await card.locator('[data-oa-title-tab]').boundingBox()
+    const cardBox = await card.boundingBox()
+    if (chip === null || title === null || cardBox === null) throw new Error('no layout')
+    expect(chip.x).toBeGreaterThanOrEqual(title.x + title.width - 1)
+    expect(chip.x + chip.width).toBeLessThan(cardBox.x + cardBox.width)
+    await dragWidth('running', GRID_CARD_W)
+  })
+})
+
+describe('tabs (K9 多页签)', () => {
+  it('marks tabs where their × is, gives the × back under the pointer, and frames the card by the most urgent tab', async () => {
+    await fixture((canvas) => { canvas.pan(0, 1160) })
+    await page.evaluate(`(() => {
+      const canvas = window.oaStatusFixture
+      canvas.setActivity('tabA', { kind: 'running', since: Date.now() })
+      canvas.setActivity('tabB', { kind: 'approval' })
+    })()`)
+    const card = await cardOf('multi')
+    await expect.poll(() => card.getAttribute('data-oa-status')).toBe('approval')
+    // A multi-tab card has no chip; its tabs carry the marks.
+    expect(await card.locator('[data-oa-status-chip]').count()).toBe(0)
+    const tabs = card.locator('[role="tab"]')
+    expect(await tabs.nth(0).locator('[data-oa-tab-mark]').getAttribute('data-oa-tab-mark')).toBe('running')
+    expect(await tabs.nth(1).locator('[data-oa-tab-mark]').getAttribute('data-oa-tab-mark')).toBe('approval')
+    expect(await tabs.nth(2).locator('[data-oa-tab-mark]').count()).toBe(0)
+    await shot('tabs')
+    const marked = tabs.nth(1)
+    const close = marked.locator('button[aria-label]')
+    expect(await close.isVisible()).toBe(false)
+    const box = await marked.boundingBox()
+    if (box === null) throw new Error('no tab')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await expect.poll(() => close.isVisible()).toBe(true)
+    expect(await marked.locator('[data-oa-tab-mark]').isVisible()).toBe(false)
+    // The mark sits where the × is.
+    const closeBox = await close.boundingBox()
+    await page.mouse.move(10, 10)
+    const markBox = await marked.locator('[data-oa-tab-mark]').boundingBox()
+    if (closeBox === null || markBox === null) throw new Error('no mark')
+    expect(Math.abs(closeBox.x + closeBox.width / 2 - (markBox.x + markBox.width / 2))).toBeLessThanOrEqual(1)
+    await shot('tabs-hover-off')
+  })
+})
+
+describe('an offline card (S16 三、四)', () => {
+  it('stays read only under its strip: no ↩, no clicks on its buttons; retry asks the host, and it comes back as it was', async () => {
+    const card = await cardOf('offline')
+    const input = card.locator('[data-fixture-input]')
+    await input.click()
+    await page.keyboard.type('草稿')
+    await fixture((canvas) => { canvas.setLink('second', { state: 'reconnecting', since: 0 }) })
+    await expect.poll(() => card.getAttribute('data-oa-status')).toBe('offline')
+    const strip = card.locator('[data-oa-status-strip="offline"]')
+    expect(await strip.textContent()).toBe('后台不在线 · 正在重连')
+    // The strip covers the input at the card's foot.
+    const stripBox = await strip.boundingBox()
+    const cardBox = await card.boundingBox()
+    if (stripBox === null || cardBox === null) throw new Error('no layout')
+    expect(Math.round(stripBox.height)).toBe(STRIP_H)
+    expect(Math.abs(stripBox.y + stripBox.height - (cardBox.y + cardBox.height))).toBeLessThanOrEqual(1)
+    // What was typed stays; ↩ and a click on the content's button do nothing.
+    await page.keyboard.press('Enter')
+    await card.locator('[data-fixture-approve]').click()
+    expect(await fixture(canvas => canvas.sends())).toEqual({ enter: 0, click: 0, approve: 0 })
+    expect(await input.inputValue()).toBe('草稿')
+    // The content can still be selected to copy.
+    const line = await card.getByText('过期时间只在登录时写了一次').boundingBox()
+    if (line === null) throw new Error('no line')
+    await page.mouse.move(line.x + 2, line.y + line.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(line.x + line.width - 2, line.y + line.height / 2, { steps: 6 })
+    await page.mouse.up()
+    expect((await page.evaluate(() => window.getSelection()?.toString() ?? '')).length).toBeGreaterThan(0)
+    await shot('offline-reconnecting')
+    await fixture((canvas) => { canvas.setLink('second', { state: 'failed', since: 0, atStart: false }) })
+    await expect.poll(() => strip.textContent()).toContain('连不上后台')
+    await shot('offline-failed')
+    await strip.getByRole('button', { name: '重试' }).click()
+    expect(await fixture(canvas => canvas.reconnects())).toEqual(['host-second'])
+    await fixture((canvas) => { canvas.setLink('second', { state: 'connected', since: 1 }) })
+    await expect.poll(() => strip.count()).toBe(0)
+    expect(await card.getAttribute('data-oa-status')).toBeNull()
+    await input.click()
+    await page.keyboard.press('Enter')
+    expect((await fixture(canvas => canvas.sends())).enter).toBe(1)
+  })
+})
+
+describe('tabs that cannot open (K7)', () => {
+  it('keeps the card where it was with a plate, two lines and closing it', async () => {
+    await stateTheGrid()
+    const plugin = await cardOf('plugin')
+    await expect.poll(() => plugin.locator('[data-oa-cannot-open]').getAttribute('data-oa-cannot-open')).toBe('needs-plugin')
+    expect(await plugin.locator('[data-oa-cannot-open]').innerText()).toContain('「Git」插件被卸掉了')
+    const missing = await cardOf('missing')
+    expect(await missing.locator('[data-oa-cannot-open]').innerText()).toContain('对话找不到了')
+    const close = missing.getByRole('button', { name: '关掉卡' })
+    await close.click()
+    await expect.poll(() => missing.count()).toBe(0)
+  })
+})

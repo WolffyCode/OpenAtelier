@@ -117,10 +117,6 @@ function SyncBadge({ componentId, context }: { readonly componentId: ComponentId
  * @param t - the canvas's copy.
  * @returns the text.
  */
-function tabTextOf(tab: DrawnTab, name: string, t: CardContext['t']): string {
-  if (tab.kind === 'component') return name
-  return tab.failed ? t('tab.failed') : t('tab.creating')
-}
 
 /**
  * A tab's name as a field (卡片实现规格 4.2 重命名): all of it selected, at most 60 characters; ↩ or a click elsewhere
@@ -226,8 +222,7 @@ function TabGlyph({ tab, context }: { readonly tab: DrawnTab; readonly context: 
   const { stage } = context
   useObserved(stage.registry.revision)
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
-  const hasFailed = tab.kind === 'placeholder' && tab.failed
-  return <KindGlyph type={hasFailed ? undefined : stage.registry.effective(kind)} />
+  return <KindGlyph type={stage.registry.effective(kind)} />
 }
 
 /**
@@ -236,7 +231,7 @@ function TabGlyph({ tab, context }: { readonly tab: DrawnTab; readonly context: 
  * @returns the label.
  */
 export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
-  const { stage, t } = context
+  const { stage } = context
   useObserved(stage.registry.revision)
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
   const type = stage.registry.effective(kind)
@@ -261,7 +256,7 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
         event.stopPropagation()
         stage.startRename(record.id)
       }}
-    >{tabTextOf(tab, shown, t)}</span>}
+    >{shown}</span>}
     {record !== undefined && <SyncBadge componentId={record.id} context={context} />}
   </>
 }
@@ -1038,6 +1033,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         key={contentTab.placeholder.id}
         placeholder={contentTab.placeholder}
         failed={contentTab.failed}
+        isOnlyTab={tabs.length === 1}
         context={context}
       />}
     </div>

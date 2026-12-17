@@ -1234,7 +1234,7 @@
 .card[data-oa-status-light='flow']::after,
 .card[data-oa-status-light='lit']::after {
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, #fff),
+    inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, var(--dsw-alias-label-primary-foreground)),
     inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 34%, transparent),
     inset 0 -1px 0 rgba(0, 0, 0, .6);
 }
@@ -1287,7 +1287,7 @@
     transparent 0 70%,
     color-mix(in srgb, var(--oa-st) 30%, transparent) 84%,
     var(--oa-st) 96%,
-    color-mix(in srgb, var(--oa-st) 40%, #fff) 99%,
+    color-mix(in srgb, var(--oa-st) 40%, var(--dsw-alias-label-primary-foreground)) 99%,
     transparent 100%
   );
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -1305,6 +1305,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  corner-shape: round;
   background: conic-gradient(from 0deg, transparent 0 18%, var(--oa-st) 100%);
   mask: radial-gradient(circle, transparent 2.6px, #000 3.2px);
   animation: statusRing 1s linear infinite;
@@ -1315,6 +1316,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--oa-st);
   box-shadow: 0 0 6px color-mix(in srgb, var(--oa-st) 80%, transparent);
 }
@@ -1333,7 +1335,7 @@
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--oa-st) 78%, #fff);
+  color: color-mix(in srgb, var(--oa-st) 78%, var(--dsw-alias-label-primary-foreground));
   background: color-mix(in srgb, var(--oa-st) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 30%, transparent);
 }
@@ -1341,8 +1343,8 @@
 .statusChip[data-light='quiet'] {
   padding: 0 7px;
   color: var(--dsw-alias-label-secondary);
-  background: #2a2b30;
-  box-shadow: inset 0 0 0 1px #3a3c42;
+  background: var(--oa-status-quiet-bg);
+  box-shadow: inset 0 0 0 1px var(--oa-badge-bg-hover);
 }
 
 .statusTime {
@@ -1358,7 +1360,9 @@
 
 /* 330 at the 13px type: the chip keeps its dot alone, its words in its tip. */
 @container card-head (width < calc(25.3846em - 12px)) {
-  .statusChip {
+  .statusChip,
+  .statusChip[data-light='quiet'] {
+    box-sizing: border-box;
     width: 18px;
     padding: 0;
     justify-content: center;
@@ -1370,6 +1374,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
+    corner-shape: round;
     background: var(--dsw-alias-label-tertiary);
   }
 }
@@ -1420,8 +1425,9 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
+    corner-shape: round;
     background: var(--oa-st);
-    box-shadow: 0 0 0 1.5px var(--oa-card-head-bg-solid, #24252a);
+    box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
   }
 
   .tab[aria-selected='false'] > .tabMark > .statusRing,
@@ -1430,8 +1436,10 @@
   }
 
   /* An icon tab has no ×, so its dot stays under the pointer. */
-  .tab[aria-selected='false']:hover > .tabMark { display: block; }
-  .tab[aria-selected='false']:hover > .tabMark + .tabClose { display: none; }
+  @media (hover: hover) {
+    .tab[aria-selected='false']:hover > .tabMark { display: block; }
+    .tab[aria-selected='false']:hover > .tabMark + .tabClose { display: none; }
+  }
 }
 
 /* 「⌄ n」's dot: the most urgent state of the tabs out of sight. */
@@ -1446,8 +1454,9 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--oa-st);
-  box-shadow: 0 0 0 1.5px #24252a;
+  box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
 }
 
 .hiddenTabsMark[data-oa-hidden-mark='error'],
@@ -1478,7 +1487,7 @@
   padding: 0 10px 0 14px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
-  background: #1d1e21;
+  background: var(--oa-status-strip-bg);
   border-top: 1px solid var(--oa-border);
 }
 
@@ -1544,15 +1553,25 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
+  corner-shape: round;
   display: grid;
   place-items: center;
   color: var(--dsw-alias-label-secondary);
-  background: #2a2b30;
+  background: var(--oa-status-quiet-bg);
   box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
 }
 
 .cannotOpenBadge > svg {
   filter: grayscale(1) brightness(1.1);
+}
+
+.cannotOpenBadge[data-danger] {
+  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 24%, var(--oa-status-quiet-bg));
+}
+
+.cannotOpenBadge[data-danger] > svg {
+  filter: none;
 }
 
 .cannotOpenTitle {
@@ -1589,7 +1608,7 @@
 }
 
 .cannotOpenPrimary {
-  color: #ddd3ff;
+  color: var(--oa-fg-on-selected);
   font-weight: 600;
   background: var(--oa-tab-selected-fill);
   box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);

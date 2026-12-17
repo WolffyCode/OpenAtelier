@@ -56,6 +56,9 @@ function headOf(card: HTMLElement): HTMLElement {
   return head
 }
 
+/** What an idle note reports: nothing. */
+const IDLE_ACTIVITY = new ValueSource<TabActivity | undefined>(undefined)
+
 async function addNote(canvas: CanvasService, note: string, userInitiated = true) {
   return opened(canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note } }, userInitiated }))
 }
@@ -572,6 +575,21 @@ describe('tabs that cannot open', () => {
 })
 
 describe('the card\'s state (K9, S16)', () => {
+  it('writes each tab\'s state in 「⌄ n」, a multi-tab card having no chip', async () => {
+    const waiting = new ValueSource<TabActivity | undefined>({ kind: 'approval' })
+    const { canvas, stage, menus, store } = await mountWithNotes()
+    act(() => { canvas.registerType(testNoteType({ priority: 'extension', status: ref => ref.state.note === 'b' ? waiting : IDLE_ACTIVITY })) })
+    const note = await addNote(canvas, 'a', false)
+    await opened(canvas.addComponent(note.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
+    const card = cardElement(stage.container, note.cardId)
+    expect(card.getAttribute('data-oa-status')).toBe('approval')
+    expect(card.querySelector('[data-oa-status-chip]')).toBeNull()
+    expect(card.querySelectorAll('[data-oa-tab-mark="approval"]')).toHaveLength(1)
+    const target = { kind: 'canvas-card-tabs', value: { canvasId: store.snapshot.canvases[0]?.id, cardId: note.cardId } }
+    const items = await menus.actions(target as never)
+    expect(items.slice(0, 2).map(item => [item.note, item.noteStyle])).toEqual([[undefined, undefined], ['Needs approval', 'tag']])
+  })
+
   it('lights the frame by the tab\'s state, and while the host is offline greys it, keeps the body and takes its actions', async () => {
     const activity = new ValueSource<TabActivity | undefined>(undefined)
     const { canvas, stage, hostLink, reconnect } = await mountWithNotes()

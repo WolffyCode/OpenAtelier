@@ -19,7 +19,7 @@ import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import { componentSignals } from '../view-signals.ts'
 import css from './Canvas.module.css'
-import { CannotOpenContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus, type ReadOnlyStatus } from './CardStatus.tsx'
+import { CannotOpenContent, FailedStartContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus, type ReadOnlyStatus } from './CardStatus.tsx'
 import { useObserved } from './use-observed.ts'
 
 const SCROLL_IDLE_MS = 800
@@ -137,25 +137,31 @@ export function ComponentContent({ record, isOnlyTab, context }: {
 }
 
 /**
- * A tab being made: the kind's starting view, or a waiting line; once its making failed, the same view under a line
- * that says so with a retry (负责人 12-17: 没建成，请重试 — what was typed into it stays).
- * @param props - the placeholder, whether its making failed, and the card context.
+ * A tab being made: the kind's starting view, or a skeleton (S7 正在创建); once its making failed, the same view under
+ * a line that says so with a retry (负责人 12-17: 没建成，请重试 — what was typed into it stays), or, without a starting
+ * view, the failed plate (S7 没建成).
+ * @param props - the placeholder, whether its making failed, whether it is its card's only tab, and the card context.
  * @returns the tab content.
  */
-export function PlaceholderContent({ placeholder, failed, context }: {
+export function PlaceholderContent({ placeholder, failed, isOnlyTab, context }: {
   readonly placeholder: Placeholder
   readonly failed: boolean
+  readonly isOnlyTab: boolean
   readonly context: CardContext
 }) {
   const { stage, renderSlot, t } = context
   const startingSource = useMemo(() => startingOccurrence(placeholder, stage.model), [placeholder, stage])
+  if (!placeholder.hasStartingView) {
+    return <div className={css.body}>
+      {failed
+        ? <FailedStartContent placeholderId={placeholder.id} kind={placeholder.type.kind} isOnlyTab={isOnlyTab} context={context} />
+        : <StatusSkeleton tone='creating' />}
+    </div>
+  }
   const failure = failed && <div className={css.banner} data-oa-start-failed=''>
     <span>{t('start.failed')}</span>
     <button type='button' className={css.button} onClick={() => { stage.retryStart(placeholder.id) }}>{t('start.retry')}</button>
   </div>
-  if (!placeholder.hasStartingView) {
-    return <div className={css.body}>{failure}{!failed && <StatusSkeleton tone='creating' />}</div>
-  }
   return <div className={css.body}>
     {failure}
     {renderSlot('canvas.component.starting', {}, { entryKey: placeholder.type.implementation, hookContext: startingSource })}

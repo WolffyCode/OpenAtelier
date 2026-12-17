@@ -156,7 +156,9 @@ describe('cards on screen', () => {
       pending = canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => init.promise }, userInitiated: false })
       await Promise.resolve()
     })
-    expect(stage.container.textContent).toContain('Creating…')
+    // A tab being made is named by its kind; the chip and the skeleton say it is being made (S7 正在创建).
+    expect(stage.container.querySelector('[data-oa-status-chip="creating"]')).not.toBeNull()
+    expect(stage.container.querySelector('[data-oa-skeleton="creating"]')).not.toBeNull()
     init.resolve({ note: 'made' })
     await settled(() => pending)
     expect(stage.container.textContent).toContain('Note made')

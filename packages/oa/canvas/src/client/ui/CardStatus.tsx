@@ -37,6 +37,18 @@ const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readon
   archived: { word: 'status.archived', light: 'quiet' },
 }
 
+/**
+ * A tab's state in words, as its chip writes it: on a multi-tab card the words go in 「⌄ n」's list and the marks' tips
+ * (S7 四).
+ * @param status - the tab's state.
+ * @param t - the canvas's copy.
+ * @returns the words; undefined while it has none to show.
+ */
+export function statusWordOf(status: TabStatus | undefined, t: CardContext['t']): string | undefined {
+  if (status === undefined || status.kind === 'loading') return undefined
+  return t(LOOKS[status.kind].word)
+}
+
 /** The run of light goes round once in this long (S7 二). */
 const FLOW_ROUND_MS = 4800
 /** Content still loading shows its skeleton only once it has taken this long (S7, 主人 12-17: 快的一闪都不出). */
@@ -281,6 +293,45 @@ function cannotOpenWords(why: CannotOpen, kindName: string, t: CardContext['t'])
   }
 }
 
+/** A way out on a plate: the first one given is drawn as the primary. */
+interface PlateAction {
+  readonly label: string
+  readonly run: () => void
+}
+
+/**
+ * The plate standing in for a tab's content (S7 三): the kind's drawing with a badge saying what happened, two lines,
+ * and its ways out, the first the primary one.
+ * @param props - what the plate says and offers.
+ * @returns the plate.
+ */
+function StatusPlate({ glyph, badge, isDanger, title, reason, actions, marker }: {
+  readonly glyph: IconName
+  readonly badge: IconName
+  readonly isDanger: boolean
+  readonly title: string
+  readonly reason: string
+  readonly actions: readonly PlateAction[]
+  readonly marker: Record<string, string>
+}) {
+  return <div className={css.cannotOpen} role='status' {...marker}>
+    <span className={css.cannotOpenPlate}>
+      <Icon name={glyph} size={24} />
+      <span className={css.cannotOpenBadge} data-danger={isDanger ? '' : undefined}><Icon name={badge} size={12} /></span>
+    </span>
+    <strong className={css.cannotOpenTitle}>{title}</strong>
+    <span className={css.cannotOpenReason}>{reason}</span>
+    <span className={css.cannotOpenActions}>
+      {actions.map((action, index) => <button
+        key={action.label}
+        type='button'
+        className={index === 0 && actions.length > 1 ? css.cannotOpenPrimary : css.cannotOpenButton}
+        onClick={action.run}
+      >{action.label}</button>)}
+    </span>
+  </div>
+}
+
 /**
  * A tab that cannot open (K7, S7 三): it stays where it was; its plate (the kind's drawing with a badge saying why),
  * two lines, the kind's own way out if it gives one, and closing it — the tab, or the card when it is the only tab.
@@ -299,22 +350,51 @@ export function CannotOpenContent({ componentId, why, storedKind, isOnlyTab, con
   const look = stage.model.kindOf(storedKind)
   const words = cannotOpenWords(why, look?.label() ?? storedKind, t)
   const recover = why.kind === 'missing' || why.kind === 'needs-plugin' || why.kind === 'not-supported-yet' ? why.recover : undefined
-  return <div className={css.cannotOpen} role='status' data-oa-cannot-open={why.kind}>
-    <span className={css.cannotOpenPlate}>
-      <Icon name={look?.glyph ?? 'status/warning'} size={24} />
-      <span className={css.cannotOpenBadge}><Icon name={CANNOT_OPEN_BADGES[why.kind]} size={12} /></span>
-    </span>
-    <strong className={css.cannotOpenTitle}>{words.title}</strong>
-    <span className={css.cannotOpenReason}>{words.reason}</span>
-    <span className={css.cannotOpenActions}>
-      {recover !== undefined && <button type='button' className={css.cannotOpenPrimary} onClick={() => { void recover.run() }}>
-        {recover.label()}
-      </button>}
-      <button type='button' className={css.cannotOpenButton} onClick={() => { stage.closeTab(componentId) }}>
-        {isOnlyTab ? t('unavailable.closeCard') : t('unavailable.closeTab')}
-      </button>
-    </span>
-  </div>
+  const close: PlateAction = {
+    label: isOnlyTab ? t('unavailable.closeCard') : t('unavailable.closeTab'),
+    run: () => { stage.closeTab(componentId) },
+  }
+  const actions = recover === undefined ? [close] : [{ label: recover.label(), run: () => { void recover.run() } }, close]
+  return <StatusPlate
+    glyph={look?.glyph ?? 'status/warning'}
+    badge={CANNOT_OPEN_BADGES[why.kind]}
+    isDanger={false}
+    title={words.title}
+    reason={words.reason}
+    actions={actions}
+    marker={{ 'data-oa-cannot-open': why.kind }}
+  />
+}
+
+/**
+ * A tab whose making failed and whose kind has no starting view to keep (S7 没建成): its plate with a red badge, why,
+ * a retry and closing it. It does not go away by itself.
+ * @param props - the tab being made, its kind, whether it is its card's only tab, and the card context.
+ * @returns the plate.
+ */
+export function FailedStartContent({ placeholderId, kind, isOnlyTab, context }: {
+  readonly placeholderId: ComponentId
+  readonly kind: string
+  readonly isOnlyTab: boolean
+  readonly context: CardContext
+}) {
+  const { stage, t } = context
+  useObserved(stage.registry.revision)
+  const look = stage.model.kindOf(kind)
+  const close: PlateAction = {
+    label: isOnlyTab ? t('unavailable.closeCard') : t('unavailable.closeTab'),
+    run: () => { stage.closeTab(placeholderId) },
+  }
+  const retry: PlateAction = { label: t('start.retry'), run: () => { stage.retryStart(placeholderId) } }
+  return <StatusPlate
+    glyph={look?.glyph ?? 'status/warning'}
+    badge='status/error'
+    isDanger
+    title={t('status.failed')}
+    reason={t('start.failedWhy')}
+    actions={[retry, close]}
+    marker={{ 'data-oa-start-failed': '' }}
+  />
 }
 
 /** Rows of the skeleton, in percent of the width; a tall one stands for a message (S7 骨架). */
