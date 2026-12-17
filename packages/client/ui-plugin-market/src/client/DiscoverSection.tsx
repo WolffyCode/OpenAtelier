@@ -138,7 +138,7 @@ function EntryAction({ entry, title, t, onInstall, onUpdate, onOpenInstalled }: 
   }
   if (!version.compatibility.compatible && !version.compatibility.exempted) {
     return (
-      <Tooltip label={t('noCompatibleVersion', { runtime: version.compatibility.runtimeVersion })} side="bottom" portal delayMs={300}>
+      <Tooltip label={t('noCompatibleVersion', { runtime: version.compatibility.runtimeVersion })} side="bottom" portal>
         <Button variant="outline" size="sm" className={css.blocked} aria-disabled="true" aria-label={t('installTitle', { name: title })}>
           {t('install')}
         </Button>
@@ -340,7 +340,7 @@ function SourceRow({ index, t, face, saving }: {
         <span className={css.meta}>{index.url}</span>
         {index.error === undefined ? null : <span className={css.sourceError}>{index.error}</span>}
       </div>
-      <Tooltip label={t('removeSource')} side="bottom" portal delayMs={300}>
+      <Tooltip label={t('removeSource')} side="bottom" portal>
         <Button variant="ghost" size="sm" icon={<IconTrashOutlineRegular size={13} />}
           aria-label={t('removeSourceNamed', { url: index.url })} disabled={saving} onClick={remove} />
       </Tooltip>
@@ -727,7 +727,7 @@ function Browser({ state, listing, t, face, hooks, language, onInstall, onUpdate
               <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
             </Button>
           )} />
-        <Tooltip label={t('refresh')} side="bottom" portal delayMs={500} focusDelayMs={500}>
+        <Tooltip label={t('refresh')} side="bottom" portal>
           <Button variant="ghost" size="sm" aria-label={t('refresh')} disabled={listing.status === 'loading'} onClick={face.refresh}
             icon={busy ? <StateDot state="ongoing" /> : <IconRefreshOutlineRegular size={14} />} />
         </Tooltip>

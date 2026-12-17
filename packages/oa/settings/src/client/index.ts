@@ -7,12 +7,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-general/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { resolveSlotLabel, type HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
-import { Gear, SettingsOverlay, type PanelState, type Row } from './SettingsOverlay.tsx'
+import { Gear, SETTINGS_OPEN_COMMAND, SettingsOverlay, type PanelState, type Row } from './SettingsOverlay.tsx'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -86,12 +85,12 @@ export function apply(ctx: Context): void {
     }, SettingsOverlay))
     yield ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
       name: ISLAND_ITEM_SLOT, id: registrationId, order: ISLAND_ORDER.settings, locale: modalName,
-      inject: () => ({ open }),
+      inject: () => ({ open, hooks: { shortcutCatalog: ctx.shortcuts.catalog } }),
     }, Gear))
     yield ctx.shortcuts.register({
       // The replacement settings panel must keep the same command and platform bindings.
       /* jscpd:ignore-start */
-      id: 'settings.open' as ShortcutCommandId, label: () => translate('shortcut.open'),
+      id: SETTINGS_OPEN_COMMAND, label: () => translate('shortcut.open'),
       aliases: ['settings', 'preferences'],
       defaults: {
         'desktop:macos': { code: 'Comma', modifiers: ['primary'] },

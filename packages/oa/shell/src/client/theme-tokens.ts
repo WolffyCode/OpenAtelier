@@ -32,7 +32,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   '--dsh-font-family-code-default': {
     light: "'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, 'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei'",
-    dark: "'JetBrains Mono Var', 'JetBrains Mono', 'PingFang SC', ui-monospace, Menlo, monospace",
+    dark: "'JetBrains Mono Var', 'JetBrains Mono', ui-monospace, Menlo, 'PingFang SC', monospace",
   },
   '--oa-shell-font-size': { light: '13px', dark: '13px' },
   // Surfaces: canvas, card, popup and the raised fills on them (令牌.css --bg-canvas, --bg-card, --bg-popup, --bg-bubble).
@@ -47,7 +47,13 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-hovercard-bg': { light: 'rgb(44, 44, 46)', dark: '#26282c' },
   '--dsw-alias-card-fill': { light: 'rgb(250, 250, 250)', dark: '#2e2f30' },
   '--dsw-alias-card-fill-hover': { light: 'rgb(245, 245, 245)', dark: '#33353b' },
+  // Tooltips (令牌.css --bg-tooltip, --border-tooltip, --shadow-tooltip; .tip text --fg, keys --fg-faint, second line --fg-muted).
   '--dsw-alias-tooltip-bg': { light: 'rgb(44, 44, 46)', dark: '#33353b' },
+  '--dsw-alias-tooltip-border': { light: '#33353b', dark: '#33353b' },
+  '--dsw-alias-tooltip-shadow': { light: '0 4px 12px rgba(0, 0, 0, .4)', dark: '0 4px 12px rgba(0, 0, 0, .4)' },
+  '--dsw-alias-tooltip-label': { light: '#d1d3d9', dark: '#d1d3d9' },
+  '--dsw-alias-tooltip-key': { light: '#6f737a', dark: '#6f737a' },
+  '--dsw-alias-tooltip-detail': { light: '#8c8f95', dark: '#8c8f95' },
   '--dsw-alias-toast-bg': { light: 'rgb(53, 54, 56)', dark: '#26282c' },
   '--dsw-alias-menu-group-header-fill': { light: 'rgba(248, 249, 250, 0.94)', dark: 'rgba(38, 40, 44, 0.94)' },
   '--dsw-alias-illustration-background': { light: 'rgb(245, 247, 250)', dark: '#26282c' },
@@ -254,7 +260,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-attention-fg': { light: '#f0c477', dark: '#f0c477' },
   '--oa-fg-on-selected-muted': { light: '#c8bdff', dark: '#c8bdff' },
   '--oa-switch-knob-off': { light: '#9a9da4', dark: '#9a9da4' },
-  '--oa-border-tooltip': { light: '#33353b', dark: '#33353b' },
   '--oa-shadow-dialog': {
     light: '0 10px 24px rgba(0, 0, 0, .35), 0 24px 72px rgba(0, 0, 0, .45)',
     dark: '0 10px 24px rgba(0, 0, 0, .35), 0 24px 72px rgba(0, 0, 0, .45)',

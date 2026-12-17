@@ -40,6 +40,19 @@ it('paints the canvas, cards, popups, text and the aurora purple tone with the G
   expect(dark('--oa-project-color-7')).toBe('#955ae0')
 })
 
+it('draws tooltips as the shared .tip: tooltip fill and ring, its shadow, text, faint keys and a muted second line', () => {
+  expect(dark('--dsw-alias-tooltip-bg')).toBe('#33353b')
+  expect(dark('--dsw-alias-tooltip-border')).toBe('#33353b')
+  expect(dark('--dsw-alias-tooltip-shadow')).toBe('0 4px 12px rgba(0, 0, 0, .4)')
+  expect(dark('--dsw-alias-tooltip-label')).toBe('#d1d3d9')
+  expect(dark('--dsw-alias-tooltip-key')).toBe('#6f737a')
+  expect(dark('--dsw-alias-tooltip-detail')).toBe('#8c8f95')
+})
+
+it('lists the code fonts in --font-mono order, Chinese after the system monospace faces', () => {
+  expect(dark('--dsh-font-family-code-default')).toBe("'JetBrains Mono Var', 'JetBrains Mono', ui-monospace, Menlo, 'PingFang SC', monospace")
+})
+
 it('keeps the four card shadows of S2: normal, focus, dragged, pinned', () => {
   expect(geometry(dark('--oa-card-shadow'))).toEqual(['0 1px 0', '0 2px 6px', '0 12px 24px -6px', '0 32px 64px -14px'])
   expect(geometry(dark('--oa-card-shadow-focus'))).toEqual(['0 0 0 4px', '0 0 40px -6px', '0 1px 0', '0 14px 28px -6px', '0 38px 72px -14px'])

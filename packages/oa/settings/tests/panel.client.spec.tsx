@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -18,7 +18,8 @@ async function mountPanel(allowed = true) {
   locale.register('settings', 'en', copy)
   const unregister = vi.fn()
   const register = vi.fn((_command: ShortcutCommand) => unregister)
-  ctx.provide('shortcuts', { register } as never)
+  const catalog = createSnapshotStore<readonly ShortcutCatalogEntry[]>([openEntry(['⌘', ','])])
+  ctx.provide('shortcuts', { register, catalog } as never)
   const grant = vi.spyOn(ctx.remoteAccess, 'whenAccess')
   if (!allowed) grant.mockImplementation(() => () => {})
   await runtime.declare({
@@ -36,8 +37,27 @@ async function mountPanel(allowed = true) {
   const plugin = await runtime.mount({ apply, inject })
   runtime.renderSlot('oa.shell.island.item', {})
   runtime.renderSlot('shell.overlay', {})
-  return { ctx, runtime, plugin, register, unregister, grant }
+  return { ctx, runtime, plugin, register, unregister, grant, catalog }
 }
+
+/** The catalog row of the open command, bound to the given keys. */
+function openEntry(keys: readonly string[]): ShortcutCatalogEntry {
+  return {
+    id: 'settings.open' as ShortcutCommandId, label: 'Open settings', aliases: [], keys, aria: undefined,
+    binding: null, modified: false, conflicts: [], issue: null,
+  }
+}
+
+it('names the gear and its effective keys in a tooltip, following a rebinding', async () => {
+  const { catalog } = await mountPanel()
+  const gear = screen.getByRole('button', { name: 'Settings' })
+  expect(gear.getAttribute('title')).toBeNull()
+  fireEvent.keyDown(document.body, { key: 'Tab' })
+  fireEvent.focus(gear)
+  expect(screen.getByRole('tooltip', { name: 'Settings ⌘ ,' })).toBeTruthy()
+  act(() => { catalog.set([openEntry(['⌘', '⇧', 'S'])]) })
+  expect(screen.getByRole('tooltip', { name: 'Settings ⌘ ⇧ S' })).toBeTruthy()
+})
 
 it('opens general first, renders the selected plugin, resumes it and allows direct navigation', async () => {
   const { ctx } = await mountPanel()

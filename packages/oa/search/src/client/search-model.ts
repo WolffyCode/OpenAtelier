@@ -5,6 +5,7 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
@@ -34,6 +35,26 @@ export interface SearchViewRow extends MatchedItem<SearchItem> {
   readonly depth: 0 | 1
 }
 
+/** One place the「已经开着」chooser lists, as the window says it (S12 5.1). */
+export interface SearchPlace {
+  readonly glyph: IconName
+  /** 「卡名 · 页签名」, or the tab's name in a card of one tab. */
+  readonly name: string
+  /** Where the card is from the view, and which tab it is in a card of several. */
+  readonly where: string
+  /** 「正在看」「在屏幕外」「没保存」. */
+  readonly state: string
+}
+
+/** The「已经开着」chooser (S12 5.1): where the selected row is open already, then a new card. */
+export interface SearchChoiceView {
+  readonly head: string
+  readonly sub: string
+  readonly places: readonly SearchPlace[]
+  /** The row selected; `places.length` is「新建卡片打开」. */
+  readonly selected: number
+}
+
 /** What the panel shows now. */
 export interface SearchView {
   readonly isOpen: boolean
@@ -47,6 +68,8 @@ export interface SearchView {
   readonly selected: number
   /** The line in the middle while the tab holds nothing on this canvas (S12 三). */
   readonly emptyHint: string | undefined
+  /** The「已经开着」chooser while it asks. */
+  readonly choice: SearchChoiceView | undefined
 }
 
 /** What the model needs from the window. */
@@ -54,10 +77,22 @@ export interface SearchModelOptions {
   /** The canvas shown: tabs only search it. */
   readonly canvas: HostObservable<CanvasId>
   readonly storage: SearchStorage
+  /** How the chooser lists a place an item is open in. */
+  readonly describePlace: (target: FocusTarget) => SearchPlace
+  /** The chooser's head when the tab gives none. */
+  readonly chooserCopy: (item: SearchItem, count: number) => { readonly head: string; readonly sub: string }
+}
+
+/** The chooser asking: for which row, its places, and which one is selected. */
+interface Choice {
+  readonly item: SearchItem
+  readonly targets: readonly FocusTarget[]
+  readonly selected: number
 }
 
 const CLOSED: SearchView = {
   isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], rows: [], selected: 0, emptyHint: undefined,
+  choice: undefined,
 }
 
 const UNMATCHED = { title: [], subtitle: [] } as const
@@ -121,6 +156,9 @@ export class SearchModel {
   private text = ''
   private selected = 0
   private tabId: string | undefined
+  private choice: Choice | undefined
+  /** The place each item was last gone to through the chooser, by tab and item, in this window only (S12 5.1). */
+  private readonly lastPlaces = new Map<string, FocusTarget['componentId']>()
 
   /** @param options - the canvas shown and where to remember. */
   constructor(private readonly options: SearchModelOptions) {
@@ -161,6 +199,7 @@ export class SearchModel {
     if (!this.isOpen) return
     this.isOpen = false
     this.steps = []
+    this.choice = undefined
     this.releaseCanvas?.()
     this.releaseCanvas = undefined
     this.refresh()
@@ -179,6 +218,7 @@ export class SearchModel {
   setText(text: string): void {
     this.text = text
     this.selected = 0
+    this.choice = undefined
     const tab = this.currentTab()
     if (tab !== undefined && this.steps.length === 0) this.write(TEXT_KEY_PREFIX + tab.id, text)
     this.publish()
@@ -204,6 +244,7 @@ export class SearchModel {
     this.tabId = tabId
     this.steps = []
     this.selected = 0
+    this.choice = undefined
     this.write(TAB_KEY, tabId)
     this.write(TEXT_KEY_PREFIX + tabId, this.text)
     this.refresh()
@@ -214,6 +255,10 @@ export class SearchModel {
    * @param delta - rows to move by.
    */
   moveSelection(delta: number): void {
+    if (this.choice !== undefined) {
+      this.moveChoice(delta)
+      return
+    }
     const count = this.view.getSnapshot().rows.length
     if (count === 0) return
     this.selected = Math.min(count - 1, Math.max(0, this.selected + delta))
@@ -226,6 +271,7 @@ export class SearchModel {
    */
   select(index: number): void {
     this.selected = index
+    this.choice = undefined
     this.publish()
   }
 
@@ -254,12 +300,71 @@ export class SearchModel {
   }
 
   /**
-   * ↩ on the selected row (S12 五): into where it is open already, else a new card. The「已经开着」choice between the
-   * two comes with the third merge; until then an item open somewhere goes to the first place it is open.
+   * ↩ (S12 五): on a row open nowhere, open it in a new card; on a row open already, ask where first with the
+   * 「已经开着」chooser, the place gone to last selected; in the chooser, go to the place selected.
    */
   activate(): void {
-    const target = this.selection()?.targets[0]
-    this.openSelected(target === undefined ? { into: 'newCard' } : { into: 'existing', target })
+    if (this.choice !== undefined) {
+      this.confirmChoice()
+      return
+    }
+    const selection = this.selection()
+    if (selection === undefined) return
+    if (selection.targets.length === 0) {
+      this.openSelected({ into: 'newCard' })
+      return
+    }
+    const last = this.lastPlaces.get(this.placeKey(selection.item))
+    this.choice = {
+      item: selection.item,
+      targets: selection.targets,
+      selected: Math.max(0, selection.targets.findIndex(target => target.componentId === last)),
+    }
+    this.publish()
+  }
+
+  /**
+   * A number key in the chooser: go to that row at once (S12 5.1).
+   * @param position - 1 for the first row; one past the places is「新建卡片打开」.
+   */
+  pickChoice(position: number): void {
+    if (this.choice === undefined || position < 1 || position > this.choice.targets.length + 1) return
+    this.choice = { ...this.choice, selected: position - 1 }
+    this.confirmChoice()
+  }
+
+  /**
+   * Point at a row of the chooser.
+   * @param index - the row; `places.length` is「新建卡片打开」.
+   */
+  selectChoice(index: number): void {
+    if (this.choice === undefined) return
+    this.choice = { ...this.choice, selected: index }
+    this.publish()
+  }
+
+  private moveChoice(delta: number): void {
+    if (this.choice === undefined) return
+    const last = this.choice.targets.length
+    this.choice = { ...this.choice, selected: Math.min(last, Math.max(0, this.choice.selected + delta)) }
+    this.publish()
+  }
+
+  private confirmChoice(): void {
+    const choice = this.choice
+    if (choice === undefined) return
+    this.choice = undefined
+    const target = choice.targets[choice.selected]
+    if (target === undefined) {
+      this.openSelected({ into: 'newCard' })
+      return
+    }
+    this.lastPlaces.set(this.placeKey(choice.item), target.componentId)
+    this.openSelected({ into: 'existing', target })
+  }
+
+  private placeKey(item: SearchItem): string {
+    return `${this.activeProvider()?.id ?? ''}:${item.id}`
   }
 
   /**
@@ -286,6 +391,11 @@ export class SearchModel {
    * Esc: back from a second step, or close (S12 八).
    */
   escape(): void {
+    if (this.choice !== undefined) {
+      this.choice = undefined
+      this.publish()
+      return
+    }
     if (this.steps.length === 0) {
       this.close()
       return
@@ -357,9 +467,14 @@ export class SearchModel {
     const tabs = this.orderedTabs().map(tab => ({ id: tab.id, label: tab.tab(), fromPlugin: tab.fromPlugin === true }))
     const scope = this.scope()
     const isBlank = this.text.trim() === ''
-    const rows = provider === undefined ? [] : rowsOf(provider, isBlank ? provider.recent(scope) : candidates, this.text)
+    let rows: readonly SearchViewRow[] = []
+    if (provider !== undefined) {
+      const items = isBlank ? provider.recent(scope) : candidates
+      rows = rowsOf(provider, items, this.text)
+    }
     this.selected = Math.min(this.selected, Math.max(0, rows.length - 1))
     this.view.set({
+      choice: this.choiceView(provider),
       isOpen: true,
       tabs,
       tabId: this.currentTab()?.id,
@@ -370,6 +485,14 @@ export class SearchModel {
       selected: this.selected,
       emptyHint: provider?.emptyHint(scope),
     })
+  }
+
+  private choiceView(provider: SearchProvider | undefined): SearchChoiceView | undefined {
+    const choice = this.choice
+    if (choice === undefined || provider === undefined) return undefined
+    const count = choice.targets.length
+    const copy = provider.chooserCopy?.(choice.item, count) ?? this.options.chooserCopy(choice.item, count)
+    return { ...copy, places: choice.targets.map(target => this.options.describePlace(target)), selected: choice.selected }
   }
 
   private textOf(tabId: string | undefined): string {

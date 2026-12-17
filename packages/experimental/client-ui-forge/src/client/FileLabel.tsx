@@ -12,9 +12,6 @@ import css from './FileLabel.module.css'
 /** Characters of a directory that show before it gives up its place: a shorter stub tells nothing of the path. */
 const DIRECTORY_FLOOR = 12
 
-/** Hover delay before the complete path shows, so moving across a list does not flash it. */
-const TOOLTIP_DELAY_MS = 500
-
 /**
  * Render a changed file's name and directory. The directory takes only the space the name leaves and shortens at its
  * end; it shows nothing once fewer than {@link DIRECTORY_FLOOR} of its characters fit. The name then shortens at its
@@ -37,7 +34,7 @@ export function FileLabel({ path, tooltip, className }: {
     '--forge-directory-floor': `${Math.min(Array.from(folder).length, DIRECTORY_FLOOR)}ch`,
   }
   return (
-    <Tooltip label={tooltip ?? path} side="bottom" portal delayMs={TOOLTIP_DELAY_MS} maxWidth={360}>
+    <Tooltip label={tooltip ?? path} side="bottom" portal maxWidth={360}>
       <span className={clsx(css.label, className)} data-forge-file-label="">
         <span className={css.parts} aria-hidden="true">
           <span className={css.name}>{name}</span>

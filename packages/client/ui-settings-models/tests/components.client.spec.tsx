@@ -319,11 +319,12 @@ function renderPiAiEditor(
     operations={operationsWith(scriptedFace().face)} t={t} readOnly={false} onClose={vi.fn()} {...facts} />)
 }
 
-/** Hover the key label's help button and read its tooltip; null when the label has no button. */
+/** Focus the key label's help button from the keyboard, which shows its tooltip at once, and read it; null when the label has no button. */
 function authHelpText(): string | null {
   const button = screen.queryByRole('button', { name: en.authHelp })
   if (button === null) return null
-  fireEvent.pointerEnter(button)
+  fireEvent.keyDown(document.body, { key: 'Tab' })
+  fireEvent.focus(button)
   return screen.getByRole('tooltip').textContent
 }
 

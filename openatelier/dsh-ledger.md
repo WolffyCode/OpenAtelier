@@ -559,6 +559,107 @@
 | 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
+| 0313-D57 | `packages/client/ui-action-cards/src/client/SettingsRow.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒；它是点开钉住的说明，点击照样马上出 |
+| 0313-D57 | `packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx` | 去掉 `delayMs={400}`（截断描述的全文）：悬停改统一 0.5 秒 |
+| 0313-D57 | `packages/client/ui-agent-preset/tests/section.client.spec.tsx` | 悬停时间按统一 0.5 秒推 |
+| 0313-D57 | `packages/client/ui-agent-team/src/client/TeamBoard.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 去掉两处 `delayMs={300}`：悬停改统一 0.5 秒；拒绝原因是点开钉住的说明，点击照样马上出 |
+| 0313-D57 | `packages/client/ui-attachment/tests/composer-attachments.client.spec.tsx` | 悬停时间按统一 0.5 秒推 |
+| 0313-D57 | `packages/client/ui-chat/src/client/chat/CompactionItem.tsx` | 去掉 `delayMs={200}`：悬停改统一 0.5 秒 |
+| 0313-D57 | `packages/client/ui-chat/src/client/chat/StatsPills.tsx` | 截断读数的提示设置去掉 `delayMs: 200`：悬停改统一 0.5 秒；点开钉住照样马上出 |
+| 0313-D57 | `packages/client/ui-chat/tests/chat-stats.client.spec.tsx` | 悬停时间按统一 0.5 秒推，用例名跟着改 |
+| 0313-D57 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-conversation/src/client/skeleton/ContextMeter.tsx` | 去掉 `delayMs={200}`：悬停改统一 0.5 秒 |
+| 0313-D57 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-conversation/tests/context-meter.client.spec.tsx` | 悬停时间按统一 0.5 秒推 |
+| 0313-D57 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 读视图页签的提示改用键盘聚焦 |
+| 0313-D57 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-dockkit/src/client/components/FloatLayer.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-dockkit/src/client/components/TabPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-entry-customization/src/client/EntryMenuContent.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-goal/src/client/GoalBar.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-open-in-app/src/client/OpenTargetButton.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-plugin-manager/README.i18n.yaml` | 同步刷新按钮说明的翻译记录 |
+| 0313-D57 | `packages/client/ui-plugin-manager/README.md` | 刷新按钮的提示：悬停 0.5 秒出，键盘聚焦马上出 |
+| 0313-D57 | `packages/client/ui-plugin-manager/README.zh.md` | 同英文：刷新按钮的提示键盘聚焦马上出 |
+| 0313-D57 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx` | 去掉 `delayMs`、`focusDelayMs`：悬停统一 0.5 秒、键盘聚焦马上出；插件说明（原 300）是点开钉住的，点击照样马上出 |
+| 0313-D57 | `packages/client/ui-plugin-market/src/client/DiscoverSection.tsx` | 去掉 `delayMs`（两处原 300）：悬停改统一 0.5 秒 |
+| 0313-D57 | `packages/client/ui-primitives/README.i18n.yaml` | 同步提示气泡说明的翻译记录 |
+| 0313-D57 | `packages/client/ui-primitives/README.md` | 说明提示气泡的统一时延、换邻、拖动不出、按下收起、禁用控件照样出、第二行 `detail`、默认下方隔 6，快捷键改成淡色文字 |
+| 0313-D57 | `packages/client/ui-primitives/README.zh.md` | 同英文：提示气泡的统一时延、换邻、拖动、`detail`、默认方向和间距、快捷键样子 |
+| 0313-D57 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-primitives/src/client/ShortcutKeys.module.css` | 提示里的快捷键改成系统字体的淡色文字，不画键帽；删掉合并键帽的样式 |
+| 0313-D57 | `packages/client/ui-primitives/src/client/ShortcutKeys.tsx` | 提示变体不再给加号组合套一个键帽块，说明跟着改 |
+| 0313-D57 | `packages/client/ui-primitives/src/client/Tooltip.module.css` | 气泡照 S6 `.tip`：内边距 5/9、圆角 6、12px 字、描边和阴影走主题、90 毫秒淡入；有第二行时上下排、宽到 260 换行，第二行淡色 |
+| 0313-D57 | `packages/client/ui-primitives/src/client/Tooltip.tsx` | 提示气泡从根上改成 S6 的 `.tip`：悬停停 0.5 秒才出（去掉 `delayMs`、`focusDelayMs`，键盘聚焦马上出），离开一个出着的气泡 150 毫秒内移到旁边的锚点马上出，按住键经过不出、按下锚点收起；默认放下方隔 6；新增第二行 `detail` |
+| 0313-D57 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 悬停用例用假时钟推 0.5 秒，顺带断言移到旁边按钮马上出 |
+| 0313-D57 | `packages/client/ui-primitives/tests/hover-card-group.client.spec.tsx` | 测试里的提示不再传 `delayMs` |
+| 0313-D57 | `packages/client/ui-primitives/tests/hover-card.client.spec.tsx` | 卡里的提示按 0.5 秒推时间再断言 |
+| 0313-D57 | `packages/client/ui-primitives/tests/tooltip.client.spec.tsx` | 全文件用假时钟：悬停按 0.5 秒推时间；去掉聚焦时延的用例改成聚焦马上出；新增换邻、换邻随卸载失效、按住经过不出、按下收起、禁用控件出、第二行用例；默认方向和间距的期望值跟着改 |
+| 0313-D57 | `packages/client/ui-schedule/src/client/TaskDetail.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-session-panel/src/client/ActivitySection.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-session-panel/src/client/ProjectRow.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-session-panel/src/client/SessionPanelToggle.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-session-panel/tests/components.client.spec.tsx` | 测试里的提示不再传 `delayMs` |
+| 0313-D57 | `packages/client/ui-settings-models/src/client/ModelReasoningEfforts.tsx` | 去掉 `delayMs={0}`、`focusDelayMs={0}`：悬停改统一 0.5 秒，键盘聚焦本来就马上出；它是点开钉住的说明，点击照样马上出 |
+| 0313-D57 | `packages/client/ui-settings-models/src/client/ProviderEditor.tsx` | 去掉 `delayMs={0}`、`focusDelayMs={0}`：悬停改统一 0.5 秒，键盘聚焦本来就马上出；钥匙说明是点开钉住的，点击照样马上出 |
+| 0313-D57 | `packages/client/ui-settings-models/tests/components.client.spec.tsx` | 读钥匙说明改用键盘聚焦（马上出），不再靠悬停马上出 |
+| 0313-D57 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 读入口按钮的提示改用键盘聚焦（它本来就聚焦着） |
+| 0313-D57 | `packages/client/ui-sidebar-browser/src/client/view/BrowserBody.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-documentpreview/src/client/excel/excel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-documentpreview/src/client/office/FontNotice.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-documentpreview/tests/code-body.client.spec.tsx` | 读复制按钮的提示改用键盘聚焦 |
+| 0313-D57 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 读复制、查找按钮的提示改用键盘聚焦 |
+| 0313-D57 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒；它是点开钉住的说明，点击照样马上出 |
+| 0313-D57 | `packages/client/ui-sidebar-files/src/client/FilesBody.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-files/src/client/NavigatorToggle.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-right/src/client/shell/ExpandButton.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-right/src/client/shell/SidebarRight.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar-terminal/src/client/TerminalHandBack.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar/src/client/HeaderLeadingControls.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-subagent/src/client/SubagentCatalog.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-subagent/src/client/SubagentRowActions.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-theme/src/styles/base.css` | 加快捷键字体 `--dsh-font-family-keys`（系统字体），提示里的 ⌘ ⇧ 不随正文字体变形 |
+| 0313-D57 | `packages/client/ui-theme/src/styles/design-platform.css` | 提示令牌：删掉键帽底色 `--dsw-alias-tooltip-key-bg`，加描边、阴影、快捷键字色、第二行字色四个，浅色深色各一份 |
+| 0313-D57 | `packages/client/ui-theme/tests/expected/radius-exceptions.expected.json` | 提示气泡的 6px 圆角（S6 `.tip`）记成例外 |
+| 0313-D57 | `packages/client/ui-trajectory/src/client/TrajectoryTimeline.tsx` | 删掉自己的 `TIMELINE_TOOLTIP_DELAY_MS`（500）和两处 `delayMs`，时延归 `Tooltip` |
+| 0313-D57 | `packages/client/ui-trajectory/tests/table.client.spec.tsx` | 用假时钟按 0.5 秒推时间再断言提示 |
+| 0313-D57 | `packages/client/ui-workspace/src/client/rows/Rows.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-workspace/src/client/session-actions/ArchiveSession.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-workspace/src/client/session-actions/PinSession.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/client/ui-workspace/tests/rows.client.spec.tsx` | 测试里的提示不再传 `delayMs` |
+| 0313-D57 | `packages/experimental/client-ui-connectors/src/client/CustomServersSection.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒 |
+| 0313-D57 | `packages/experimental/client-ui-connectors/src/client/ServerDetail.tsx` | 去掉 `delayMs`（含一处原 200 的截断结果）：悬停改统一 0.5 秒；截断结果是点开钉住的，点击照样马上出 |
+| 0313-D57 | `packages/experimental/client-ui-exec-host/src/client/ExecHostOption.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-exec-host/src/client/ExecHostRow.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/BranchPicker.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ChangeRequestCard.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ChangeRequestOverview.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ChangeStatus.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ChangedFiles.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ChangesTab.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/CommitMenu.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/DiffFile.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/EnvironmentRows.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/FileLabel.tsx` | 删掉自己的 `TOOLTIP_DELAY_MS`（500）和 `delayMs`，时延归 `Tooltip` |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/HostSettings.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ReasonButton.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ReviewControls.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ReviewThreads.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ThreadList.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/ViewOptionsMenu.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/WorktreeToggle.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetail.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/client-ui-forge/tests/review-detail.client.spec.tsx` | 合并按钮的提示按 0.5 秒推时间 |
+| 0313-D57 | `packages/experimental/client-ui-office-frame-forwarding/src/client/SheetTabs.tsx` | 去掉 `delayMs={400}`：悬停改统一 0.5 秒 |
+| 0313-D57 | `packages/experimental/client-ui-office-frame-forwarding/src/client/primitives/FileToolbar.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/session-inspector/tests/table.client.spec.tsx` | 用假时钟按 0.5 秒推时间再断言提示 |
+| 0313-D57 | `packages/experimental/timeline/src/client/TaskCard.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/experimental/timeline/src/client/TaskDock.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
+| 0313-D57 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D60 | `tsconfig.base.json` | 画布的联动类表和地址认类 `@openatelier/canvas/client/link-classes` 按导出子路径加编译路径，打开桥认地址时复用它 |
 
 ## 删除
@@ -665,11 +766,14 @@
 | 0313-D50 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳浮层插槽多了搜索面板 `search.panel` |
 | 0313-D53 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 kindOf、titleOf 和 ComponentKindLook，画布插槽的出处行号跟着下移 |
 | 0313-D54 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 cardNameOf 和 CardName，画布插槽的出处行号跟着下移 |
+| 0313-D55 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 sightOf、unfinishedOf 和 CardSight，画布插槽的出处行号跟着下移 |
 | 0313-D22 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「建会话中」的插槽 `canvas.component.starting`、打开的 inNewCard 和 placesOf，画布插槽的出处行号跟着移 |
 | 0313-D9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约删了创建界面和图标两个插槽（宫格页签替掉了），组件登记换成 glyph、color、order、inGrid、start，画布插槽的出处行号跟着移 |
 | 0313-D24 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约的 glyph 回到 IconName、新卡加了 pointer 落点，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了页签菜单目标 canvas-tab，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 CanvasChange 加了 component-alias（页签名），说明跟着改 |
+| 0313-D58 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 inNewCard 的说明多了一行，画布插槽的出处行号跟着下移 |
+| 0313-D56 | `pnpm-lock.yaml` | 外壳、画布插件加 dsh-client-ui-primitives 开发依赖（撤销按钮、缩放胶囊的提示换成 DSH Tooltip） |
 | 0313-D61 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动场景、opens 的形状，插槽的出处行号跟着移（L1） |
 | 0313-D61 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储删了卡级 links、加了页签的 linkRules、去处卡的 linkGroups 和 component-links 改动（L1） |
 

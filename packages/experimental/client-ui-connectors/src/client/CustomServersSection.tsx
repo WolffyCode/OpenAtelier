@@ -173,7 +173,7 @@ function ServerRow({ server, t, account, setView, switchServer }: {
       </div>
       <div className={css.actions}>
         {account}
-        <Tooltip label={t('custom.settings')} side="bottom" portal delayMs={300} disabled={raw === undefined}>
+        <Tooltip label={t('custom.settings')} side="bottom" portal disabled={raw === undefined}>
           <Button variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={14} />}
             aria-label={t('custom.settingsLabel', { name: server.name })} disabled={raw === undefined}
             onClick={openSettings} />

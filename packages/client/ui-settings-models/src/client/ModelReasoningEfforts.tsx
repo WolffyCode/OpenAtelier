@@ -193,7 +193,7 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
       <div className={styles['modelReasoningHead']}>
         <span className={`${styles['modelFieldLabel']} ${styles['modelReasoningLabel']}`}>
           {t('modelReasoning')}
-          <Tooltip label={t('modelReasoningHelpText')} side="right" delayMs={0} focusDelayMs={0} portal openOnClick>
+          <Tooltip label={t('modelReasoningHelpText')} side="right" portal openOnClick>
             <button type="button" className={styles['helpButton']} aria-label={t('modelReasoningHelp')}>?</button>
           </Tooltip>
         </span>

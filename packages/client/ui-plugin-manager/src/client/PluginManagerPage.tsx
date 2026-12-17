@@ -92,7 +92,7 @@ function AddPluginMenu({ t, disabled, openInstall, renderSlot }: {
   }, [open])
   return (
     <span className={css.addGroup} role="group" aria-label={t('addPlugin')}>
-      <Tooltip label={t('addPlugin')} side="bottom" delayMs={500} focusDelayMs={500} portal disabled={disabled}>
+      <Tooltip label={t('addPlugin')} side="bottom" portal disabled={disabled}>
         <Button variant="primary" size="sm" className={css.addPrimary} icon={<IconPlusOutlineRegular size={13} />}
           aria-label={t('addPlugin')} disabled={disabled} onClick={addPlugin}>
           <span className={css.toolbarLabel}>{t('addPlugin')}</span>
@@ -1830,7 +1830,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                   <h1 className={css.pageTitle} data-plugin-header-part="title">{t('title')}</h1>
                   <div className={css.pageIntro} data-plugin-header-part="intro">
                     <span>{t('intro')}</span>
-                    <Tooltip label={t('infoDescription')} side="bottom" delayMs={300} maxWidth={300} portal openOnClick>
+                    <Tooltip label={t('infoDescription')} side="bottom" maxWidth={300} portal openOnClick>
                       <Button variant="ghost" size="sm" className={css.infoButton} aria-label={t('infoLabel')}>
                         <IconInfoOutlineRegular size={11} aria-hidden="true" />
                       </Button>
@@ -1839,7 +1839,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                 </div>
                 <div className={css.toolbar} data-plugin-toolbar data-plugin-header-part="toolbar" hidden={!onInstalled}>
                   {updates === undefined ? null : <span role="status" className={updates.hidden ? css.progressAnnouncement : css.updatesNote} data-tone={updates.tone}>{updates.text}</span>}
-                  <Tooltip label={t('refresh')} delayMs={500} focusDelayMs={500} side="bottom" portal disabled={!loaded || refreshing}>
+                  <Tooltip label={t('refresh')} side="bottom" portal disabled={!loaded || refreshing}>
                     <Button variant="outline" size="sm" className={css.addButton} aria-label={t('refresh')} aria-busy={refreshing}
                       disabled={!loaded || refreshing} onClick={props.refresh}
                       icon={refreshing ? <StateDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={13} />}>
@@ -1851,7 +1851,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                   {state.install.requestId === undefined
                     ? <AddPluginMenu t={t} disabled={!loaded} openInstall={props.openInstall} renderSlot={renderSlot} />
                     : (
-                      <Tooltip label={t('installViewTask')} side="bottom" delayMs={500} focusDelayMs={500} portal disabled={!loaded}>
+                      <Tooltip label={t('installViewTask')} side="bottom" portal disabled={!loaded}>
                         <Button variant="primary" size="sm" className={css.addButton} icon={<IconPlusOutlineRegular size={13} />}
                           aria-label={t('installViewTask')} disabled={!loaded} onClick={props.openInstall}>
                           <span className={css.toolbarLabel}>{t('installViewTask')}</span>

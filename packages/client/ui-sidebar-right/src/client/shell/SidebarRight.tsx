@@ -281,7 +281,7 @@ function PanelChrome({ sessionId, fullscreen, actions, t, shortcuts, toggleFulls
   const toggle = shortcuts.find(entry => entry.id === 'sidebar.right.toggle')
   return (
     <>
-      <Tooltip label={modeLabel} shortcutKeys={mode?.keys} side="bottom" delayMs={500}>
+      <Tooltip label={modeLabel} shortcutKeys={mode?.keys} side="bottom">
         <button
           type="button"
           className={css.iconButton}
@@ -293,7 +293,7 @@ function PanelChrome({ sessionId, fullscreen, actions, t, shortcuts, toggleFulls
           {fullscreen ? <ExitFullscreenGlyph /> : <FullscreenGlyph />}
         </button>
       </Tooltip>
-      <Tooltip label={t('chrome.collapse')} shortcutKeys={toggle?.keys} side="bottom" delayMs={500}>
+      <Tooltip label={t('chrome.collapse')} shortcutKeys={toggle?.keys} side="bottom">
         <button
           type="button"
           className={css.iconButton}

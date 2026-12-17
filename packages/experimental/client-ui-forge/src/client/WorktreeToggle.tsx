@@ -199,7 +199,7 @@ function WorktreeMenu({ from, name, held, bases, choose, nameBranch, t }: {
       }]}
       onSelect={openNaming}
       anchor={
-        <Tooltip label={label} side="bottom" portal delayMs={500}>
+        <Tooltip label={label} side="bottom" portal>
           <button type="button" className={clsx(css.base, name !== null && css.named)} aria-haspopup="menu" aria-expanded={open} aria-label={label}
             data-forge-base-branch="" disabled={held} onClick={() => { if (open) close(); else setOpen(true) }}>
             {name === null
@@ -293,7 +293,7 @@ export function WorktreeToggle({ usePanel, request, prefixChoice, cancel, bases,
       ) : (
         <CurrentBranchButton tip={branchTip} text={branchText} requested={requested} />
       )}
-      <Tooltip label={option.blocker === null ? t('worktree.hint') : t(`worktree.blocked.${option.blocker}`)} side="bottom" delayMs={500}>
+      <Tooltip label={option.blocker === null ? t('worktree.hint') : t(`worktree.blocked.${option.blocker}`)} side="bottom">
         <label className={css.toggle} data-disabled={disabled ? '' : undefined}>
           <input
             type="checkbox"

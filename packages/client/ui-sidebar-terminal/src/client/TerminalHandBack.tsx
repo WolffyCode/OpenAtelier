@@ -41,7 +41,7 @@ export function TerminalHandBack({ model, t }: TerminalHandBackProps): ReactNode
   return <>
     {failure !== undefined && <p className={css.error} role="alert">{t('failed', { message: failure })}</p>}
     <div className={css.handBack}>
-      <Tooltip label={t('handBack.hint')} side="bottom" delayMs={500} portal>
+      <Tooltip label={t('handBack.hint')} side="bottom" portal>
         <Button variant="outline" size="sm" className={css.handBackAction} onClick={request}>{t('handBack.action')}</Button>
       </Tooltip>
     </div>

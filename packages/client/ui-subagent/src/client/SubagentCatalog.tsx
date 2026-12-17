@@ -393,7 +393,7 @@ function CatalogRows({
                   </span>
                 )
                 : external ? <span className={css.sidebarSpace} /> : (
-                  <Tooltip label={t('open.sidebar')} delayMs={500} side="bottom" align="end">
+                  <Tooltip label={t('open.sidebar')} side="bottom" align="end">
                     <button
                       type="button"
                       className={css.sidebarButton}

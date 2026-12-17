@@ -43,7 +43,7 @@ export function ExpandButton({ sessionId, useStore, actions, t, useShortcuts, us
   const expand = useCallback(() => { actions.setExpanded(sessionId, true) }, [actions, sessionId])
   if (expanded && !mobile) return null
   return (
-    <Tooltip label={t('chrome.expand')} shortcutKeys={shortcut?.keys} side="bottom" delayMs={500} disabled={expanded}>
+    <Tooltip label={t('chrome.expand')} shortcutKeys={shortcut?.keys} side="bottom" disabled={expanded}>
       <Button
         size="sm"
         className={clsx(css.button, expanded && css.expanded)}

@@ -66,7 +66,7 @@ export function ChangeStatus({ entry, snapshot, locale, coarsePointer, actions, 
   const label = t('change.status')
   return (
     <span className={css.control} onPointerDownCapture={dismiss.onPointerDownCapture} onKeyDown={dismiss.onKeyDown}>
-      <Tooltip label={label} side="bottom" portal delayMs={500} disabled={open}>
+      <Tooltip label={label} side="bottom" portal disabled={open}>
         <button ref={button} type="button" className={css.toggle} aria-label={label} aria-expanded={open}
           aria-controls={open ? id : undefined} data-forge-change-status="" onClick={() => { setOpen(!open) }}>
           <StatusMark snapshot={snapshot} />

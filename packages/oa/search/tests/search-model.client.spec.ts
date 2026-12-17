@@ -1,6 +1,7 @@
 /** The search panel's model (E4, S12): tabs in order, remembered text, recent rows, matching, steps and the canvas. */
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
 import type { SearchItem, SearchProvider } from '../src/contract.ts'
 import { SearchModel } from '../src/client/search-model.ts'
@@ -24,9 +25,12 @@ function provider(
   }
 }
 
+const describePlace = (target: FocusTarget) => ({ glyph: 'g-chat' as const, name: target.componentId, where: 'left', state: 'In sight' })
+const chooserCopy = (item: SearchItem, count: number) => ({ head: 'Already open', sub: `${item.keys.title} ×${String(count)}` })
+
 function modelWith(storage = memoryStorage()) {
   const canvas = createSnapshotStore('canvas-1' as CanvasId)
-  return { model: new SearchModel({ canvas, storage }), canvas, storage }
+  return { model: new SearchModel({ canvas, storage, describePlace, chooserCopy }), canvas, storage }
 }
 
 describe('the search panel', () => {
@@ -157,5 +161,70 @@ describe('rows under rows (S12 三, 卡片)', () => {
     model.activate()
     expect(open).toHaveBeenCalledOnce()
     expect(model.view.getSnapshot().isOpen).toBe(true)
+  })
+})
+
+describe('the「已经开着」chooser (S12 5.1)', () => {
+  const place = (id: string) => ({ cardId: `card-${id}`, componentId: id }) as unknown as FocusTarget
+  const openIn = [place('p1'), place('p2')]
+  const rows = [item('s1', '修登录'), item('s2', 'Notes')]
+  const withPlaces = (open = vi.fn(() => undefined)) => provider('chat', 100, rows, {
+    recent: () => rows, openTargets: row => row.id === 's1' ? openIn : [], open,
+  })
+
+  it('opens a row open nowhere in a new card at once, and asks where for a row open already', () => {
+    const { model } = modelWith()
+    const open = vi.fn(() => undefined)
+    model.register(withPlaces(open))
+    model.open()
+    model.moveSelection(1)
+    model.activate()
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's2' }), { into: 'newCard' })
+    model.open()
+    model.activate()
+    expect(model.view.getSnapshot().choice).toEqual({
+      head: 'Already open', sub: '修登录 ×2', selected: 0,
+      places: [{ glyph: 'g-chat', name: 'p1', where: 'left', state: 'In sight' }, { glyph: 'g-chat', name: 'p2', where: 'left', state: 'In sight' }],
+    })
+    expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('goes where ↩ or a number says, a new card past the places, and selects the place gone to last next time', () => {
+    const { model } = modelWith()
+    const open = vi.fn(() => undefined)
+    model.register(withPlaces(open))
+    model.open()
+    model.activate()
+    model.moveSelection(1)
+    model.activate()
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's1' }), { into: 'existing', target: openIn[1] })
+    model.open()
+    model.activate()
+    expect(model.view.getSnapshot().choice?.selected).toBe(1)
+    model.pickChoice(3)
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's1' }), { into: 'newCard' })
+    expect(model.view.getSnapshot().isOpen).toBe(false)
+  })
+
+  it('goes back to the search on Esc and when the text changes, the panel staying open', () => {
+    const { model } = modelWith()
+    model.register(withPlaces())
+    model.open()
+    model.activate()
+    model.escape()
+    expect(model.view.getSnapshot()).toMatchObject({ isOpen: true, choice: undefined })
+    model.activate()
+    model.setText('n')
+    expect(model.view.getSnapshot().choice).toBeUndefined()
+    model.pickChoice(1)
+    expect(model.view.getSnapshot().isOpen).toBe(true)
+  })
+
+  it('takes the tab\'s own head when it gives one', () => {
+    const { model } = modelWith()
+    model.register({ ...withPlaces(), chooserCopy: (_row, count) => ({ head: '去哪一张？', sub: `开在 ${String(count)} 张卡里` }) })
+    model.open()
+    model.activate()
+    expect(model.view.getSnapshot().choice).toMatchObject({ head: '去哪一张？', sub: '开在 2 张卡里' })
   })
 })

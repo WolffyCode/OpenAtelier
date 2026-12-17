@@ -85,7 +85,7 @@ export function SessionPanelToggle({
   // The name and the running work join with a space, as the referenced elements of a label do.
   const labelledBy = summarized ? `${nameId} ${islandId}` : nameId
   return (
-    <Tooltip label={label} side="bottom" delayMs={500}>
+    <Tooltip label={label} side="bottom">
       <Button
         size="sm"
         id={toggleElementId(sessionId)}

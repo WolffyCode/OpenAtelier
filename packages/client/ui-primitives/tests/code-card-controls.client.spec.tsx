@@ -48,18 +48,27 @@ describe('code-card controls', () => {
   })
 
   it('shows hover tooltips for copying and wrapping and updates the wrapping action', () => {
-    render(<CodeBlock code="source" {...labels} />)
-    const copy = screen.getByRole('button', { name: 'Copy' })
-    fireEvent.pointerEnter(copy)
-    expect(screen.getByRole('tooltip').textContent).toBe('Copy')
-    fireEvent.pointerLeave(copy)
-    const wrap = screen.getByRole('button', { name: 'Wrap lines' })
-    fireEvent.pointerEnter(wrap)
-    expect(screen.getByRole('tooltip').textContent).toBe('Do not wrap lines')
-    fireEvent.click(wrap)
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    fireEvent.pointerEnter(wrap)
-    expect(screen.getByRole('tooltip').textContent).toBe('Wrap lines')
+    vi.useFakeTimers()
+    try {
+      render(<CodeBlock code="source" {...labels} />)
+      const copy = screen.getByRole('button', { name: 'Copy' })
+      fireEvent.pointerEnter(copy)
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(screen.getByRole('tooltip').textContent).toBe('Copy')
+      fireEvent.pointerLeave(copy)
+      // Moving straight on to the neighbouring button shows its tooltip without a second wait.
+      const wrap = screen.getByRole('button', { name: 'Wrap lines' })
+      fireEvent.pointerEnter(wrap)
+      expect(screen.getByRole('tooltip').textContent).toBe('Do not wrap lines')
+      fireEvent.click(wrap)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.pointerLeave(wrap)
+      fireEvent.pointerEnter(wrap)
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(screen.getByRole('tooltip').textContent).toBe('Wrap lines')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('copies source through the icon and announces success', async () => {

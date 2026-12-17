@@ -19,6 +19,7 @@ import { SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, type FindInTab, type SearchServi
 import { dictionaries, type SearchLocaleKey } from './locales.ts'
 import { cardsTab, focusOrder } from './card-tab.ts'
 import { commandsTab } from './command-tab.ts'
+import { placeDescriber } from './places.ts'
 import { SearchModel } from './search-model.ts'
 import { SearchPanel, type SearchCanvasLabel } from './SearchPanel.tsx'
 
@@ -63,7 +64,12 @@ export function apply(ctx: Context): void {
     const releaseLocale = ctx.locale.register(SEARCH_LOCALE, dictionaries)
     const t = ctx.locale.bind(SEARCH_LOCALE)
     const storage = window.localStorage
-    const model = new SearchModel({ canvas: ctx.canvases.current, storage })
+    const model = new SearchModel({
+      canvas: ctx.canvases.current,
+      storage,
+      describePlace: placeDescriber(ctx, t),
+      chooserCopy: (item, count) => ({ head: t('choice.head'), sub: t('choice.sub', { name: item.keys.title, count }) }),
+    })
     const finds = new Map<string, FindInTab>()
     const canvasLabel = canvasLabelOf(ctx)
     const service: SearchService = {

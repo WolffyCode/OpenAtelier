@@ -351,7 +351,7 @@ export function TabStrip({ state, pane, callbacks, offsets }: TabStripProps): Re
               >
                 <TabTitle>{callbacks.renderTabTitle?.(tab) ?? tab.title}</TabTitle>
                 {closable && (
-                  <Tooltip disabled={menu !== undefined || callbacks.tabMenuOpen === true} label={callbacks.labels.closeTab} shortcutKeys={callbacks.labels.closeTabKeys} side="bottom" delayMs={500}>
+                  <Tooltip disabled={menu !== undefined || callbacks.tabMenuOpen === true} label={callbacks.labels.closeTab} shortcutKeys={callbacks.labels.closeTabKeys} side="bottom">
                     <button
                       type="button"
                       className={css.tabClose}
@@ -386,7 +386,7 @@ export function TabStrip({ state, pane, callbacks, offsets }: TabStripProps): Re
         {stripIndex === pane.tabs.length && <div className={clsx(css.slot, css.slotCaret)} data-dockkit-caret={stripIndex} />}
       </div>
       {callbacks.canAddTab(pane.id) && (
-        <Tooltip label={callbacks.labels.addTab} side="bottom" delayMs={500}>
+        <Tooltip label={callbacks.labels.addTab} side="bottom">
           <button
             type="button"
             className={css.addTab}
@@ -403,7 +403,7 @@ export function TabStrip({ state, pane, callbacks, offsets }: TabStripProps): Re
       )}
       <div className={css.stripFill} data-dockkit-strip-fill />
       {!(callbacks.hideSplitWhenBlocked && block !== undefined) && (
-        <Tooltip label={block === undefined ? callbacks.labels.splitPane : splitBlockedTitle(callbacks.labels, block)} shortcutKeys={callbacks.labels.splitPaneKeys} side="bottom" delayMs={500} openOnClick={block !== undefined}>
+        <Tooltip label={block === undefined ? callbacks.labels.splitPane : splitBlockedTitle(callbacks.labels, block)} shortcutKeys={callbacks.labels.splitPaneKeys} side="bottom" openOnClick={block !== undefined}>
           <span
             data-dockkit-split-control
             tabIndex={block === undefined ? undefined : 0}

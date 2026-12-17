@@ -249,7 +249,7 @@ function ProjectRow({
           })
         )}
         {create !== undefined && (
-          <Tooltip label={t('actions.newSession')} shortcutKeys={newShortcut?.keys} side="bottom" align="end" delayMs={500} portal>
+          <Tooltip label={t('actions.newSession')} shortcutKeys={newShortcut?.keys} side="bottom" align="end" portal>
             <button
               type="button"
               className={css.iconButton}
@@ -466,7 +466,7 @@ export function SearchResultItem({
         <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
         {result.archived && canUnarchive && (
           <span className={css.rowActions}>
-            <Tooltip label={t('actions.unarchive')} side="bottom" align="end" delayMs={500} portal>
+            <Tooltip label={t('actions.unarchive')} side="bottom" align="end" portal>
               <button
                 type="button"
                 className={css.iconButton}

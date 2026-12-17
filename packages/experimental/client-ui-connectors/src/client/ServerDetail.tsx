@@ -313,7 +313,7 @@ export function ServerDetail({ initial, status, entry, taken, saving, t, account
         {onDelete === undefined
           ? null
           : (
-            <Tooltip label={t('custom.remove')} side="top" delayMs={500} focusDelayMs={500} portal>
+            <Tooltip label={t('custom.remove')} side="top" portal>
               <Button variant="outline" className={`${css.footerAction} ${css.iconAction} ${css.danger}`} aria-label={t('custom.remove')}
                 icon={<IconTrashOutlineRegular size={14} />} onClick={startRemoval}>
                 <span className={css.footerLabel}>{t('custom.remove')}</span>
@@ -324,7 +324,7 @@ export function ServerDetail({ initial, status, entry, taken, saving, t, account
           {result === undefined
             ? null
             : (
-              <Tooltip label={result} side="top" delayMs={200} maxWidth={320} portal onlyWhenClipped openOnClick>
+              <Tooltip label={result} side="top" maxWidth={320} portal onlyWhenClipped openOnClick>
                 <span className={css.probe}>{result}</span>
               </Tooltip>
             )}

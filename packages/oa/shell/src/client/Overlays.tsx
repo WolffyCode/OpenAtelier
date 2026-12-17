@@ -8,10 +8,12 @@
 import {
   useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ShellLocaleKey } from './locales.ts'
 import { placeConfirm, type ConfirmModel, type ConfirmPlace, type OpenQuestion, type ShownToast, type ToastModel } from './overlay-models.ts'
+import type { ToastRequest } from '../contract.ts'
 import css from './Overlays.module.css'
 
 /** What the frame hands the overlays. */
@@ -23,6 +25,13 @@ export interface OverlaysProps {
 
 /** The circumference of the countdown ring's circle, radius 8 in its 20-unit box. */
 const RING_LENGTH = 2 * Math.PI * 8
+
+/** The drawing of each hint icon; a hint without one shows the lock. */
+const HINT_ICONS: Record<NonNullable<ToastRequest['icon']>, IconName> = {
+  lock: 'general/locked',
+  warning: 'status/warning',
+  link: 'link-chain',
+}
 
 /** The shake's two turns (see `data-oa-nudge` in the styles). */
 const NUDGE_TURNS = ['even', 'odd'] as const
@@ -75,7 +84,7 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
       onPointerEnter={hold(true)}
       onPointerLeave={hold(false)}
     >
-      <Icon name={request.icon === 'warning' ? 'status/warning' : 'general/locked'} size={14} className={css.icon} />
+      <Icon name={HINT_ICONS[request.icon ?? 'lock']} size={14} className={css.icon} />
       <span>{request.text}</span>
       {request.detail !== undefined && <>
         <span className={css.separator} aria-hidden='true' />
@@ -94,9 +103,11 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
   >
     {request.ms !== undefined && toast.leftMs !== undefined && <UndoRing toast={toast} ms={request.ms} leftMs={toast.leftMs} />}
     <span>{request.text}</span>
-    <button type='button' className={css.undoButton} title={request.undoTitle} onClick={() => { toasts.undo(seq) }}>
-      {t('toast.undo')}
-    </button>
+    <Tooltip label={request.undoTitle ?? ''} disabled={request.undoTitle === undefined}>
+      <button type='button' className={css.undoButton} onClick={() => { toasts.undo(seq) }}>
+        {t('toast.undo')}
+      </button>
+    </Tooltip>
     <button type='button' className={css.closeButton} aria-label={t('toast.close')} onClick={() => { toasts.dismiss(seq) }}>
       <Icon name='general/close' size={12} />
     </button>

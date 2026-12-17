@@ -13,7 +13,7 @@ export function FileToolbarButton({ icon, label, shortcutKeys, ...attributes }: 
   label: string
   shortcutKeys?: readonly string[] | undefined
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'className'>): ReactNode {
-  return <Tooltip label={label} shortcutKeys={shortcutKeys} side="bottom" delayMs={500}>
+  return <Tooltip label={label} shortcutKeys={shortcutKeys} side="bottom">
     <button {...attributes} type="button" className={css.button} aria-label={label}>{icon}</button>
   </Tooltip>
 }
