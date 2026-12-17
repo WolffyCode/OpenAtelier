@@ -28,6 +28,10 @@
       "types": "./lib/types/client/command-keys.d.ts",
       "default": "./lib/types/client/command-keys.js"
     },
+    "./client/link-classes": {
+      "types": "./lib/types/client/link-classes.d.ts",
+      "default": "./lib/types/client/link-classes.js"
+    },
     "./client/canvases-contract": {
       "types": "./lib/types/canvases-contract.d.ts",
       "default": "./lib/types/canvases-contract.js"

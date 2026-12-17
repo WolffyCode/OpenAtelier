@@ -1,0 +1,439 @@
+/* The linkage button, panel and card picking (S9 联动定稿, 卡片实现规格 20). Values come from S9's panel (.lp-*). */
+
+/* ---- head button: link chain, a neutral count at its top right ---- */
+.button {
+  position: relative;
+}
+
+/* Linked: the chain in the link colour (卡片实现规格 5.2); pressed while its panel is open (5.3). */
+.button[data-linked] {
+  color: var(--dsw-alias-link);
+}
+
+.button[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--oa-badge-bg);
+  color: var(--oa-badge-fg);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ---- panel: sizes as S9 gives them, borders inside (its sheet sets border-box everywhere) ---- */
+.panel,
+.panel * {
+  box-sizing: border-box;
+}
+
+.panel {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--dsw-alias-label-primary-dimmed);
+  font-size: 12.5px;
+  user-select: none;
+}
+
+.beak {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  background: var(--dsw-alias-bg-layer-2);
+  transform: rotate(45deg);
+}
+
+.beak[data-side='below'] {
+  top: -6px;
+  box-shadow: -1px -1px 0 var(--oa-border-popup);
+}
+
+.beak[data-side='above'] {
+  bottom: -6px;
+  box-shadow: 1px 1px 0 var(--oa-border-popup);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--oa-border-popup);
+  white-space: nowrap;
+}
+
+.header b {
+  color: var(--dsw-alias-label-primary);
+}
+
+.source {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.headerButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  .headerButton:hover,
+  .row:hover,
+  .option:not([aria-disabled='true']):hover,
+  .chip:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 5px;
+  overflow-y: auto;
+  /* The list scrolls on the popup, an elevated surface: the thumb takes that surface's tone. */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+/* A row is a tab's head, a scene, an option or a mate. */
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabRow {
+  height: 30px;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.tabRow[data-linking='false'] {
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 400;
+}
+
+.chevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.current {
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--oa-badge-bg);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.end {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* S9: only the chosen choice takes the primary colour; 恢复默认 stays neutral. */
+.reset {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--link-color);
+}
+
+.scene {
+  height: 28px;
+  padding-left: 22px;
+}
+
+.scene[data-shown='false'] {
+  opacity: 0.5;
+}
+
+.summary {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.option {
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px 0 42px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.option[aria-checked='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 600;
+}
+
+.option[aria-disabled='true'] {
+  opacity: 0.42;
+}
+
+.radio {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: inset 0 0 0 1.5px var(--oa-border-strong);
+}
+
+.option[aria-checked='true'] .radio {
+  box-shadow: inset 0 0 0 4px var(--oa-tone-primary);
+}
+
+.factory {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-label-caption);
+}
+
+.state {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 8px 4px 62px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.state strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary-dimmed);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oa-action-text);
+  font: inherit;
+}
+
+.mates {
+  padding: 0 8px 4px 62px;
+}
+
+.matesTitle {
+  margin: 2px 0;
+  color: var(--dsw-alias-label-caption);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.mate {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary-dimmed);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.mate[data-more] {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.checkbox {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--oa-border-strong);
+}
+
+.mate[aria-checked='true'] .checkbox {
+  background: var(--oa-tone-primary);
+  box-shadow: none;
+}
+
+.mate[aria-checked='true'] .checkbox::after {
+  width: 7px;
+  height: 4px;
+  border: 1.6px solid var(--dsw-alias-label-primary-foreground);
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px);
+  content: '';
+}
+
+.now {
+  margin-left: auto;
+  color: var(--dsw-alias-label-caption);
+}
+
+.warn {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 2px 8px 4px 42px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--oa-attention-bg);
+  color: var(--oa-attention-fg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.warn .link {
+  margin-left: auto;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  border-top: 1px solid var(--oa-border-popup);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--dsw-alias-card-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  color: var(--dsw-alias-label-primary-dimmed);
+  font: inherit;
+  white-space: nowrap;
+}
+
+/* ---- picking a card (S9 二): the card under the pointer lights in the scene's colour, the others but the source dim ---- */
+.pickTarget {
+  position: fixed;
+  z-index: 39;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1.5px var(--link-color),
+    0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
+    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent);
+  pointer-events: none;
+}
+
+.pickChip {
+  position: absolute;
+  top: 48px;
+  right: 14px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--link-color);
+  box-shadow: var(--oa-shadow-popup);
+  color: var(--dsw-alias-bg-layer-1);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* S9 dims with brightness(.82); a shade of the scrim over the card gives the same. */
+.pickDim {
+  position: fixed;
+  z-index: 38;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oa-scrim) 52%, transparent);
+  pointer-events: none;
+}

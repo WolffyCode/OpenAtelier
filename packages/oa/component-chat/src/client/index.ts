@@ -119,8 +119,14 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     accepts: {
       'openatelier.core/conversation': ({ target }) => targets.has(target.type) ? { target } : undefined,
     },
-    // Files and web addresses a conversation opens go into the card its card links to (卡片实现规格 20).
-    opens: ['openatelier.core/resource'],
+    // What a conversation opens all goes into one card of its own out of the box (S9 出厂默认, owner 2026-12-17).
+    opens: [
+      { scene: 'openatelier.core/code', rule: 'pin' },
+      { scene: 'openatelier.core/document', rule: 'pin' },
+      { scene: 'openatelier.core/image', rule: 'pin' },
+      { scene: 'openatelier.core/web', rule: 'pin' },
+      { scene: 'openatelier.core/subagent', rule: 'pin' },
+    ],
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')

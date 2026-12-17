@@ -10,7 +10,7 @@ import { ICON_NAMES, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type {
   Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
-  SceneKind, Size, UnfinishedWork,
+  LinkOpening, SceneKind, Size, UnfinishedWork,
 } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
 import { ValueSource } from './observable.ts'
@@ -49,8 +49,8 @@ export interface ErasedComponentType {
   identityOf(state: unknown): string | undefined
   /** Whether the kind accepts this scene at all. */
   acceptsScene(scene: SceneKind): boolean
-  /** Whether the kind's tabs open this scene through their card's links. */
-  opensScene(scene: SceneKind): boolean
+  /** The scenes the kind's tabs open through their links, with how they open each out of the box; in panel order. */
+  readonly opens: readonly LinkOpening[]
   /** The state for a scene target; undefined when the kind does not accept it. */
   accept<S extends SceneKind>(scene: S, target: CanvasSceneMap[S], host: HostId | undefined): unknown
   /** The state a grid tab turns into, or a promise of it; undefined (or resolving to it) leaves the grid. */
@@ -64,6 +64,7 @@ export interface ErasedComponentType {
 }
 
 const DEFAULT_PRIORITY = 'builtin'
+const NO_OPENINGS: readonly LinkOpening[] = []
 /** Where a kind sits in a grid when its type says nothing (卡片实现规格 3.1). */
 const DEFAULT_GRID_ORDER = 1000
 /** What a kind naming a drawing outside the icon table shows. */
@@ -109,7 +110,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
       return type.identity?.(parsed.data)
     },
     acceptsScene: scene => type.accepts?.[scene] !== undefined,
-    opensScene: scene => type.opens?.includes(scene) === true,
+    opens: type.opens ?? NO_OPENINGS,
     // Without merged kinds the state type is `never`, which the lint reads as a void call; it is the kind's state.
     // oxlint-disable-next-line typescript/no-confusing-void-expression
     accept: (scene, target, host) => type.accepts?.[scene]?.(target, host),

@@ -9,7 +9,7 @@
  *
  * Of the nine steps of scheme §3.4, 1a has: 1 find the kind, 2 compare identities, 3 an explicit card, 6 the default
  * placement, 7 the placement check (the infinite canvas lets everything through), 8 commit, 9 camera and focus.
- * Step 4 (same-card opens) and step 5 (links) come with later phases.
+ * Step 5 (links) asks the link model where an open from a tab goes; step 4 (same-card opens) comes with a later phase.
  * @module
  */
 import { z } from 'zod'
@@ -20,7 +20,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions,
-  SceneKind, SceneRequest, UnfinishedTab,
+  SceneRequest, UnfinishedTab,
 } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
@@ -30,14 +30,13 @@ import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import { GRID_KIND } from './grid-kind.ts'
+import { LinkModel, type LinkRoute } from './link-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
 const NO_CARDS: ReadonlySet<CardId> = new Set()
-/** The one link group of the owner's default: a card opens everything into one card. */
-const ALL_IN_ONE_LINK_GROUP = 'all'
 // Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
 const DEFAULT_CARD_TOP_PX = 60
 
@@ -146,37 +145,6 @@ type Destination = { readonly placement: Placement } | { readonly cardId: CardId
 /** A destination checked against the records: a new card (with an id already minted, or not), or an open card. */
 type ResolvedDestination = { readonly placement: Placement; readonly newCardId?: CardId } | { readonly card: CardRecord }
 
-/**
- * The link group a scene opens into. The owner's default (2026-12-17): everything a card opens goes into one card, so
- * every scene is in the one group; a group per kind of content would return the scene here.
- */
-function linkGroupOf(_scene: SceneKind): string {
-  return ALL_IN_ONE_LINK_GROUP
-}
-
-/**
- * A linked open: the tab it comes from, that tab's card, the link group, the open card the group names, and the card it
- * named when that one is closed or gone.
- */
-interface LinkedRoute {
-  readonly from: ComponentId
-  readonly source: CardRecord
-  readonly group: string
-  readonly target: CardRecord | undefined
-  readonly previous: CardId | undefined
-}
-
-/**
- * A link moved to a new card because the card it named was closed or is gone (owner 2026-12-17: a card closed is a card
- * not wanted). The linkage panel's rules turn 「选择已有」 into 「新增后固定」 on it and say so (S9).
- */
-export interface LinkRetarget {
-  readonly sourceCardId: CardId
-  readonly group: string
-  readonly previous: CardId
-  readonly next: CardId
-}
-
 /** What a commit carries besides the new tab. */
 interface CommitExtras {
   /** The placeholder the tab takes the place of; its focus passes to the tab. */
@@ -185,8 +153,6 @@ interface CommitExtras {
   readonly isNewCard?: boolean
   /** The tab that opened this one through a link. */
   readonly openedFrom?: ComponentId
-  /** Changes written after the tab in the same write (the link naming a new card). */
-  readonly after?: readonly CanvasChange[]
   /** The grid tab this one turns: the new tab takes its place in the strip and it closes in the same write. */
   readonly replacesTab?: ComponentId | undefined
   /** The tab the new tab goes right of; after the last when undefined. */
@@ -202,8 +168,6 @@ interface NewTabPlace {
 }
 
 const NOTHING_WRITTEN: Promise<void> = Promise.resolve()
-/** The links of a card that has none, shared so the summaries compare equal. */
-const NO_LINKS: CardSummary['links'] = Object.freeze({})
 
 /** One content, whichever tab shows it: kind, host and identity; undefined for a kind whose state has no identity. */
 function contentKeyOf(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): string | undefined {
@@ -241,7 +205,6 @@ export class CanvasModel implements CanvasService {
   private shownCanvasId: CanvasId
   /** Targets whose close is queued but not done yet. */
   private readonly closing = new Set<string>()
-  private readonly linkRetargetListeners = new Set<(retarget: LinkRetarget) => void>()
   /** Bumps whenever memory-only state that the drawn cards read changes. */
   private readonly local = new ValueSource(0)
   private queue: Promise<unknown> = Promise.resolve()
@@ -263,6 +226,8 @@ export class CanvasModel implements CanvasService {
   private readonly placesByContent: HostObservable<ReadonlyMap<string, readonly ContentPlace[]>>
   /** The other cards of the canvas shown whose tab shows what the focused tab shows (S12 6.1 配对描边). */
   readonly pairedCards: HostObservable<ReadonlySet<CardId>>
+  /** Where what a tab opens goes, and the panel's state (S9). */
+  readonly links: LinkModel
 
   /** @param options - records, registry, camera and the plugin's helpers. */
   constructor(private readonly options: CanvasModelOptions) {
@@ -275,6 +240,7 @@ export class CanvasModel implements CanvasService {
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
     this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
     this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameCardSet)
+    this.links = new LinkModel({ records, canvas, registry, write: changes => this.write(changes), newId: options.newId })
     // The records and the model are made together for one connection and dropped together, so this needs no release.
     records.subscribe(() => { this.reconcile() })
     canvas.subscribe(() => { this.switchCanvas() })
@@ -858,7 +824,8 @@ export class CanvasModel implements CanvasService {
       if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
     }
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
-    const linked = explicit === undefined ? this.linkedRoute(request.scene, options.from) : undefined
+    const from = explicit === undefined ? options.from : undefined
+    const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, options.alwaysNew === true)
     if (linked !== undefined) return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
     const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
     return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
@@ -1037,61 +1004,24 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * Step 5 (links, 卡片实现规格 20): an open from a tab whose kind opens this scene goes where the tab's card links
-   * that scene's group, on the same canvas. Undefined when the open is not a linked one.
-   */
-  private linkedRoute(scene: SceneKind, from: ComponentId | undefined): LinkedRoute | undefined {
-    if (from === undefined) return undefined
-    const opener = this.component(from)
-    const source = opener === undefined ? undefined : this.openCard(opener.cardId)
-    const openerType = opener === undefined ? undefined : this.options.registry.effective(opener.kind)
-    if (source === undefined || openerType?.opensScene(scene) !== true) return undefined
-    const group = linkGroupOf(scene)
-    const linkedId = source.links?.[group]
-    const linkedCard = linkedId === undefined ? undefined : this.openCard(linkedId)
-    // A link names another card; one naming the card the open comes from (another window may write it) is no target.
-    const target = linkedCard?.id === source.id ? undefined : linkedCard
-    const previous = target === undefined ? linkedId : undefined
-    return { from, source, group, target, previous }
-  }
-
-  /**
-   * Open into the linked card: the same content already there is shown again; otherwise a new tab. Without an open
-   * linked card (none yet, closed — the owner does not want it any more — or gone), a new card beside the source
-   * (spec 4-01) becomes the group's card in the same write. Only the linked card is searched for the same content
-   * (lead 2026-12-17, as 1.x): the same file shown elsewhere still opens here.
+   * Step 5 (links, S9): open where the tab's rule says. Into a card: the same content already there is shown again,
+   * otherwise a new tab; only that card is searched (lead 2026-12-17, as 1.x), so the same file shown elsewhere still
+   * opens here. A new card goes beside the source (K10) and, for a group without a card, becomes the group's card in
+   * the same write.
    */
   private openLinked(
-    route: LinkedRoute, type: ErasedComponentType, state: unknown, hostId: HostId | undefined, userInitiated: boolean,
+    route: LinkRoute, type: ErasedComponentType, state: unknown, hostId: HostId | undefined, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
-    const { target } = route
-    if (target !== undefined) {
-      const shown = this.findSameIn(target.id, type, hostId, state)
+    if (route.kind === 'into') {
+      const shown = this.findSameIn(route.target.id, type, hostId, state)
       if (shown !== undefined) return this.revealComponent(shown, userInitiated, userInitiated)
-      this.decidePlacement({ kind: 'into-card', cardId: target.id, userInitiated })
-      return this.commitInto(target, type, hostId, state, userInitiated, { openedFrom: route.from })
+      this.decidePlacement({ kind: 'into-card', cardId: route.target.id, userInitiated })
+      return this.commitInto(route.target, type, hostId, state, userInitiated, { openedFrom: route.from })
     }
     this.decidePlacement({ kind: 'new-card', userInitiated })
-    const card = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
-    const link: CanvasChange = { type: 'card-patch', id: route.source.id, fields: { links: { [route.group]: card.id } } }
-    const extras: CommitExtras = { isNewCard: true, openedFrom: route.from, after: [link] }
-    const committed = this.commitInto(card, type, hostId, state, userInitiated, extras)
-    const { previous } = route
-    if (previous !== undefined) {
-      const retarget: LinkRetarget = { sourceCardId: route.source.id, group: route.group, previous, next: card.id }
-      for (const listener of this.linkRetargetListeners) listener(retarget)
-    }
-    return committed
-  }
-
-  /**
-   * Hear each link moved to a new card because the card it named was closed or is gone.
-   * @param listener - called once per move, after the write is queued.
-   * @returns the disposer.
-   */
-  onLinkRetargeted(listener: (retarget: LinkRetarget) => void): () => void {
-    this.linkRetargetListeners.add(listener)
-    return () => { this.linkRetargetListeners.delete(listener) }
+    const placed = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
+    const card = route.group === undefined ? placed : { ...placed, linkGroups: [route.group] }
+    return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true, openedFrom: route.from })
   }
 
   /** Step 8 and 9: write the component, open and select it in its card, then bring it to the user if they asked. */
@@ -1099,7 +1029,7 @@ export class CanvasModel implements CanvasService {
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown, userInitiated: boolean,
     extras: CommitExtras = {},
   ): StepOutcome<OpenResult> {
-    const { replacing, isNewCard = false, openedFrom, after = [], replacesTab, rightOf } = extras
+    const { replacing, isNewCard = false, openedFrom, replacesTab, rightOf } = extras
     const siblings = this.componentsOf(card.id)
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
     const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
@@ -1115,7 +1045,7 @@ export class CanvasModel implements CanvasService {
     changes.push({ type: 'component', value: component })
     // The card keeps its size and place; the new tab fills it where the grid was (卡片实现规格 10.3).
     if (replaced !== undefined) changes.push({ type: 'close-tab', id: replaced.id, keepsCard: true })
-    changes.push({ type: 'card', value: opened }, ...after)
+    changes.push({ type: 'card', value: opened })
     this.dropPlaceholderSelection(card.id)
     const written = this.write(changes)
     const committed: FocusTarget = { cardId: card.id, componentId: component.id }
@@ -1670,7 +1600,6 @@ export class CanvasModel implements CanvasService {
         componentIds: this.componentsOf(card.id).map(component => component.id),
         selected: this.selectedOf(card),
         placed: true,
-        links: card.links ?? NO_LINKS,
       }))
   }
 
@@ -1753,7 +1682,7 @@ function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {
 function sameCardSummary(left: CardSummary, right: CardSummary): boolean {
   return left.id === right.id && left.status === right.status && left.selected === right.selected
     && left.rect.x === right.rect.x && left.rect.y === right.rect.y && left.rect.w === right.rect.w && left.rect.h === right.rect.h
-    && sameItems(left.componentIds, right.componentIds) && left.links === right.links
+    && sameItems(left.componentIds, right.componentIds)
 }
 
 function sameComponentSummary(left: ComponentSummary, right: ComponentSummary): boolean {
