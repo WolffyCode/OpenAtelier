@@ -211,7 +211,7 @@
 
 /* While a row is dragged: a 30% shade stays in its place, the rows give no hover (S13 九). */
 .row[data-dragged] { opacity: 0.3; }
-.menu:has(.lift) .row { pointer-events: none; }
+.menu[data-dragging] .row { pointer-events: none; }
 
 /* The lifted row follows the pointer: popup fill, 1px primary frame, a 5px primary glow at 18%, the lifted card's
    shadow, tilted 1.2° and moved right a little so the squares of the rows under it show (S13 九, 图 05). */
