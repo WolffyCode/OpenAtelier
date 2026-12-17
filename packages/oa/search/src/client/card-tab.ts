@@ -1,21 +1,41 @@
 /**
  * The cards tab (E4, S12 三, 卡片, 图 05): the open cards on the canvas shown under their names (卡片实现规格 8.1),
- * the card focused last first; a card with several tabs lists them indented under it. A card row goes to the card, a
- * tab row goes to the card and shows that tab. The order of focus lives in this window only.
+ * the card focused last first, under 「这张画布上 · 最近用过的在前」. Each card says its kind, where it is from the view
+ * and how many tabs it has, and on the right whether it is current, running, replied or waiting for approval; a card
+ * with several tabs lists them indented under it, each saying whether it is the tab shown, not saved or running what.
+ * A card row goes to the card, a tab row goes to the card and shows that tab. The order of focus lives in this window
+ * only; everything else comes from the canvas service.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CardId, ComponentId } from '@openatelier/canvas/types'
-import type { ComponentSummary } from '@openatelier/canvas/client/contract'
+import type { ComponentSummary, TabStatus } from '@openatelier/canvas/client/contract'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { RowBadge, SearchItem, SearchProvider, SearchRow } from '../contract.ts'
+import type { SearchLocaleKey } from './locales.ts'
+import { SIDE_COPY } from './places.ts'
 
 /** Cards come after the content tabs and before plugin tabs and commands (S12 三). */
 export const CARDS_TAB_ORDER = 400
 /** The glyph of a card whose kind no plugin registers now. */
 const UNKNOWN_KIND_GLYPH = 'general/layout'
+/** The glyph of a card whose tab is running (S12 图 05: the spinner, in the primary tone). */
+const RUNNING_GLYPH = 'spinner'
+
+/** How a card row's right says a state: its words and its look. */
+interface CardStateMark {
+  readonly copy: SearchLocaleKey
+  readonly badge: Omit<RowBadge, 'label'>
+}
+
+/** The card states the right of a card row says (S12 三, 卡片: 在跑 / 回了话 / 等你批准). */
+const CARD_STATE_MARKS: Readonly<Partial<Record<TabStatus['kind'], CardStateMark>>> = {
+  running: { copy: 'card.running', badge: { tone: 'muted' } },
+  replied: { copy: 'card.replied', badge: { tone: 'accent', look: 'dot' } },
+  approval: { copy: 'card.approval', badge: { tone: 'attention', look: 'dot' } },
+}
 
 /** A tab listed under its card. */
 interface TabItem extends SearchItem {
@@ -68,9 +88,16 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
   const titleOf = (component: ComponentSummary): string => ctx.canvas.titleOf(component.id)?.getSnapshot() || component.title
   const tabOf = (component: ComponentSummary, shown: ComponentId | undefined): TabItem => ({
     id: `tab:${component.id}`, cardId: component.cardId, componentId: component.id, kind: component.kind,
-    isShown: component.id === shown, keys: { title: titleOf(component), subtitle: kindLabel(component.kind) },
+    isShown: component.id === shown, keys: { title: titleOf(component) },
   })
-  const cards = derived([ctx.canvas.cards, ctx.canvas.components, order], () => {
+  // 「对话 · 左边」, 「工具区 · 右上 · 3 个页签」: where the card is from the view, read when the list is drawn again.
+  const whereOf = (card: CardId, kind: string, tabCount: number): string => {
+    const sight = ctx.canvas.sightOf(card)
+    const side = sight === undefined ? '' : t(SIDE_COPY[sight.side])
+    if (tabCount > 1) return t('card.whereTabs', { kind: kindLabel(kind), side, count: tabCount })
+    return t('card.where', { kind: kindLabel(kind), side })
+  }
+  const cards = derived([ctx.canvas.cards, ctx.canvas.components, order, ctx.canvas.view.visible], () => {
     const components = ctx.canvas.components.getSnapshot()
     const rank = new Map(order.getSnapshot().map((id, at) => [id, at]))
     return ctx.canvas.cards.getSnapshot()
@@ -88,20 +115,37 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
         return [{
           id: `card:${card.id}`, cardId: card.id, kind: namer.kind,
           tabs: inCard.length > 1 ? inCard.map(component => tabOf(component, shown.id)) : [],
-          keys: { title: name.name, subtitle: kindLabel(namer.kind) },
+          keys: { title: name.name, subtitle: whereOf(card.id, namer.kind, inCard.length) },
         }]
       })
   })
-  const current: RowBadge = { label: t('badge.current'), tone: 'accent' }
+  const current: RowBadge = { label: t('badge.current'), tone: 'muted', look: 'tag' }
+  // A tab under its card (S12 图 05): the one shown, one not saved, or what it is running.
+  const tabMark = (item: TabItem): RowBadge | undefined => {
+    const work = ctx.canvas.unfinishedOf(item.componentId)
+    if (work?.kind === 'unsaved') return { label: t('card.unsaved'), tone: 'muted' }
+    if (work?.kind === 'running') return { label: t('card.runningWhat', { what: work.detail }), tone: 'muted' }
+    return item.isShown ? { label: t('card.shownTab'), tone: 'muted' } : undefined
+  }
   const row = (item: CardsTabItem): SearchRow<CardsTabItem> => {
     const look = ctx.canvas.kindOf(item.kind)
-    const icon = look?.glyph ?? UNKNOWN_KIND_GLYPH
-    if (!isCard(item)) return { icon, ...item.isShown ? { right: [{ ...current, tone: 'muted' }] } : {} }
+    const glyph = look?.glyph ?? UNKNOWN_KIND_GLYPH
+    if (!isCard(item)) {
+      const mark = tabMark(item)
+      return { icon: glyph, ...mark === undefined ? {} : { right: [mark] } }
+    }
     const isFocused = ctx.canvas.focused.getSnapshot()?.cardId === item.cardId
+    const state = ctx.canvas.statusOf(item.cardId).getSnapshot()?.status
+    const isRunning = state?.kind === 'running'
+    const stateMark = state === undefined ? undefined : CARD_STATE_MARKS[state.kind]
+    const right: RowBadge[] = []
+    if (isFocused) right.push(current)
+    if (stateMark !== undefined) right.push({ label: t(stateMark.copy), ...stateMark.badge })
     return {
-      icon,
+      icon: isRunning ? RUNNING_GLYPH : glyph,
+      isIconAccent: isRunning,
       ...look === undefined ? {} : { stripe: paletteVar(look.color) },
-      ...isFocused ? { right: [current] } : {},
+      ...right.length > 0 ? { right } : {},
       children: item.tabs,
     }
   }
@@ -112,6 +156,7 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
     order: CARDS_TAB_ORDER,
     candidates: () => cards,
     recent: () => cards.getSnapshot(),
+    recentHeading: () => t('cards.heading'),
     row,
     openTargets: () => [],
     open: (item) => {
@@ -122,7 +167,7 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
       })
       return undefined
     },
-    describeOpen: item => t('describe.reveal', { name: item.keys.title }),
+    describeOpen: item => ({ icon: 'general/locate', text: t('describe.reveal', { name: item.keys.title }) }),
     emptyHint: () => ctx.canvas.cards.getSnapshot().some(card => card.status === 'open') ? undefined : t('cards.empty'),
   }
 }

@@ -45,7 +45,7 @@ import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
-import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, registerZoomMenu } from './zoom-menu.ts'
+import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
@@ -183,7 +183,8 @@ function serviceOfCanvases(canvases: CanvasesModel, modes: CanvasModes): Canvase
     remove: id => canvases.remove(id),
     restore: id => canvases.restore(id),
     move: (id, index) => canvases.move(id, index),
-    setMode: mode => modes.setMode(mode),
+    setMode: (mode, from) => modes.setMode(mode, from),
+    modeChoices: modes.choices,
   }
 }
 
@@ -218,7 +219,11 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   // The canvas shown's mode and range (S14): the camera and the cards keep inside it.
   const range = new CanvasRange({ records, canvas: canvases.current, area, insets: ctx.barInsets })
   // Where the cards that sit on the world are drawn, pinned ones left out; read only once the model below is made.
-  const unpinnedCards = () => model.drawn.getSnapshot().filter(card => !isPinned(card.record)).map(card => card.rect)
+  // Where each card is drawn (C8b: on one screen it may be scaled from where it is stored), with its id for the mode
+  // switch's sketch of what moves.
+  const unpinnedCards = () => model.drawn.getSnapshot()
+    .filter(card => !isPinned(card.record))
+    .map(card => ({ ...card.rect, id: card.record.id }))
   // The camera reads the model only when it moves, after both are made.
   const camera: CameraController = new CameraController({
     camera: cameraSource,
@@ -347,7 +352,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
-    registerZoomMenu(ctx.contextMenus, stage, t),
+    registerZoomMenu(ctx.contextMenus, stage, modes, t),
+    ctx.shortcuts.register(chooseModeCommand({ label: () => t('mode.choose'), noChip: () => t('mode.noChip') }, toggleZoomMenu)),
     camera.followZoomTier(),
     () => { keyPan.stop() },
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
@@ -381,6 +387,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       createDefault: () => t('canvas.createDefault'),
       askRemove: () => t('canvas.askRemove'),
       openCreating: () => t('canvas.openCreating'),
+      openRenaming: () => t('canvas.openRenaming'),
     }).map(command => ctx.shortcuts.register(command)),
     keepViewWhenHidden(environment.window, views),
     stage.fileDrops.follow(environment.window.document),
@@ -419,7 +426,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       name: BAR_BUTTON_SLOT,
       id: BAR_BUTTON_IDS.zoom,
       locale: CANVAS_LOCALE,
-      inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, isZoomMenuOpen } }),
+      inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, mode: modes.mode, isZoomMenuOpen } }),
       children: { [ZOOM_CHIP_LEADING_SLOT]: { kind: 'single', scope: 'root' } },
     }, ZoomChip)),
     // 「叠着 N」 before the zoom chip, wherever the chip is (S10 二).
@@ -437,7 +444,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,
       locale: CANVAS_LOCALE,
-      inject: () => ({ zoomStep: (direction: 1 | -1) => { camera.zoomStep(direction) }, hooks: { camera: camera.camera } }),
+      inject: () => ({
+        zoomStep: (direction: 1 | -1) => { camera.zoomStep(direction) },
+        hooks: { camera: camera.camera, mode: modes.mode },
+      }),
     }, ZoomBar)),
     ctx.slots.inject(BAR_CANVAS_SLOT, () => ctx.slots.register({
       name: BAR_CANVAS_SLOT,

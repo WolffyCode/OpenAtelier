@@ -13,7 +13,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ShellLocaleKey } from './locales.ts'
 import { placeConfirm, type ConfirmModel, type ConfirmPlace, type OpenQuestion, type ShownToast, type ToastModel } from './overlay-models.ts'
-import type { ToastRequest } from '../contract.ts'
+import type { ConfirmParagraph, ConfirmRequest, ToastRequest } from '../contract.ts'
 import css from './Overlays.module.css'
 
 /** What the frame hands the overlays. */
@@ -103,7 +103,8 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
   >
     {request.ms !== undefined && toast.leftMs !== undefined && <UndoRing toast={toast} ms={request.ms} leftMs={toast.leftMs} />}
     <span>{request.text}</span>
-    <Tooltip label={request.undoTitle ?? ''} disabled={request.undoTitle === undefined}>
+    {/* The bar sits on the window's bottom edge (S6 4b), so its tip goes above it or it would be drawn off the window. */}
+    <Tooltip label={request.undoTitle ?? ''} disabled={request.undoTitle === undefined} side='top'>
       <button type='button' className={css.undoButton} onClick={() => { toasts.undo(seq) }}>
         {t('toast.undo')}
       </button>
@@ -127,6 +128,10 @@ function keepTabInside(event: ReactKeyboardEvent<HTMLDivElement>): void {
   next?.focus()
 }
 
+/** The keys the buttons say: Escape always answers no; Return presses the answer that has the keyboard. */
+const ESCAPE_KEYCAP = 'Esc'
+const RETURN_KEYCAP = '↩'
+
 /**
  * One open question.
  * @param props - the question, the model and the copy.
@@ -136,6 +141,7 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
   const { request } = question
   const box = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
+  const yes = useRef<HTMLButtonElement>(null)
   const [place, setPlace] = useState<ConfirmPlace | undefined>(undefined)
   useLayoutEffect(() => {
     const element = box.current
@@ -147,9 +153,12 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
   }, [request])
   const isPlaced = place !== undefined
   useLayoutEffect(() => {
-    // A box still hidden for measuring cannot take focus: the keyboard goes to Cancel once it shows.
-    if (isPlaced) cancel.current?.focus()
-  }, [isPlaced])
+    // A box still hidden for measuring cannot take focus: the keyboard goes in once it shows, to Cancel when the answer
+    // closes, deletes or loses something, else to the answer (S13 新建画布, S14 图 08).
+    if (!isPlaced) return
+    const first = request.danger ? cancel : yes
+    first.current?.focus()
+  }, [isPlaced, request.danger])
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape') {
       // The question is the top layer: Escape answers it and goes no further.
@@ -181,8 +190,9 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       data-oa-confirm=''
       onKeyDown={onKeyDown}
     >
-      <h4 id={titleId} className={css.title}>{request.warning === true && <Icon name='status/warning' size={14} className={css.icon} />}{request.title}</h4>
-      {request.body !== undefined && <p className={css.body}>{request.body}</p>}
+      <h4 id={titleId} className={css.title}><TitleIcon request={request} />{request.title}</h4>
+      {request.figure !== undefined && <div className={css.figure}>{request.figure}</div>}
+      {request.body !== undefined && <ConfirmBody body={request.body} />}
       {request.items !== undefined && request.items.length > 0 && <div className={css.items}>
         {request.itemsTitle !== undefined && <div className={css.itemsTitle}>{request.itemsTitle}</div>}
         {request.items.map((item, index) => <div key={index} className={css.item}>
@@ -203,15 +213,42 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       </div>}
       {request.note !== undefined && <p className={css.note}>{request.note}</p>}
       <div className={css.buttons}>
-        <button ref={cancel} type='button' className={css.button} onClick={() => { confirm.answer(false) }}>{t('confirm.cancel')}</button>
+        <button ref={cancel} type='button' className={css.button} onClick={() => { confirm.answer(false) }}>
+          {t('confirm.cancel')}<span className={css.key} aria-hidden>{ESCAPE_KEYCAP}</span>
+        </button>
         <button
+          ref={yes}
           type='button'
           className={request.danger ? `${css.button} ${css.danger}` : `${css.button} ${css.primary}`}
           onClick={() => { confirm.answer(true) }}
-        >{request.confirmLabel}</button>
+        >
+          {request.confirmLabel}
+          {!request.danger && <span className={css.key} aria-hidden>{RETURN_KEYCAP}</span>}
+        </button>
       </div>
     </div>
   </>
+}
+
+/**
+ * A confirmation's text under its title: one paragraph, or several whose strong runs stand out (S14 图 08).
+ * @param props - the text.
+ * @returns the paragraphs.
+ */
+function ConfirmBody({ body }: { readonly body: string | readonly ConfirmParagraph[] }) {
+  if (typeof body === 'string') return <p className={css.body}>{body}</p>
+  return <>{body.map((paragraph, index) => <p key={index} className={css.body}>
+    {paragraph.map((part, partIndex) => part.isStrong === true
+      ? <b key={partIndex} className={css.strong}>{part.text}</b>
+      : part.text)}
+  </p>)}</>
+}
+
+/** Before the title: the amber warning when something unfinished is listed, else the asker's own icon (S13 §6.3, S14 图 08). */
+function TitleIcon({ request }: { readonly request: ConfirmRequest }) {
+  if (request.warning === true) return <Icon name='status/warning' size={14} className={css.icon} />
+  if (request.titleIcon === undefined) return null
+  return <span className={css.titleIcon}>{request.titleIcon}</span>
 }
 
 /**

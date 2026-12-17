@@ -5,11 +5,14 @@
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { browserReservedShiftPrimaryKey } from '@openatelier/shell/client/command-keys'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { CardId } from '../types.ts'
 import type { CanvasModel } from './canvas-model.ts'
 
 /** The command id; the close button's tip and the card menu show its live binding. */
 export const CLOSE_CARD_COMMAND = 'canvas.closeCard' as ShortcutCommandId
+/** The command's icon (S8), in the search panel's commands and on a card's menu. */
+export const CLOSE_CARD_ICON: IconName = 'general/close'
 
 /** What the command reads and does: which card is in sight, and closing it. The stage controller is one. */
 export interface CloseCardStage {
@@ -28,6 +31,7 @@ export function closeCardCommand(stage: CloseCardStage, label: () => string, noF
   return {
     id: CLOSE_CARD_COMMAND,
     label,
+    icon: CLOSE_CARD_ICON,
     aliases: ['close card'],
     // The browser keeps ⇧⌘W for closing the window, so the web adds ⌥; Linux on the web has no default.
     defaults: browserReservedShiftPrimaryKey('KeyW'),

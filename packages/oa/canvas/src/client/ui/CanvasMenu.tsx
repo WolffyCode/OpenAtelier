@@ -15,6 +15,8 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary } from '../../canvases-contract.ts'
 import type { CanvasId } from '../../types.ts'
+import { CANVAS_LIST_COMMAND_ICONS } from '../canvas-commands.ts'
+import { MODE_NAMES } from '../canvas-modes.ts'
 import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
 import type { CanvasMenuDrag } from '../canvases-model.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
@@ -357,7 +359,7 @@ function OpenMenu({
       </div>}
       <div className={css.separator} role='separator' />
       <div className={css.action} role='option' aria-selected={false} onClick={actions.openCreating}>
-        <Icon name='general/add' size={16} className={css.actionIcon} />
+        <Icon name={CANVAS_LIST_COMMAND_ICONS.openCreating} size={16} className={css.actionIcon} />
         <span>{t('canvasMenu.new')}</span>
         <span className={css.note}>{t('canvasMenu.newNote')}</span>
       </div>
@@ -460,13 +462,13 @@ function RowBody({ canvas, t }: { readonly canvas: CanvasSummary; readonly t: Co
         <span className={css.rowTitle}>{canvas.name}</span>
         {canvas.isDefault && <span className={css.defaultTag}>{t('canvasMenu.default')}</span>}
       </span>
-      <small>{cardsOf(canvas.cardCount, t)}</small>
+      <small>{t('canvasMenu.meta', { cards: cardsOf(canvas.cardCount, t), mode: t(MODE_NAMES[canvas.mode]) })}</small>
     </span>
   </>
 }
 
 /**
- * One canvas: its square, name and card count; the shown one checked; on the pointer, a grip to drag it by and a
+ * One canvas: its square, name, card count and mode; the shown one checked; on the pointer, a grip to drag it by and a
  * 「⋯」 for its menu; while it is dragged, a faint shade of it stays in its place (S13 二、九).
  */
 function CanvasRow({ canvas, isShown, isPicked, isDragged, actions, openRowMenu, startPress, choose, t }: {

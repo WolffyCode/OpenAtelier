@@ -96,7 +96,7 @@ export function apply(ctx: Context): void {
     yield ctx.shortcuts.register({
       // The replacement settings panel must keep the same command and platform bindings.
       /* jscpd:ignore-start */
-      id: SETTINGS_OPEN_COMMAND, label: () => translate('shortcut.open'),
+      id: SETTINGS_OPEN_COMMAND, icon: GEAR_ICON, label: () => translate('shortcut.open'),
       aliases: ['settings', 'preferences'],
       defaults: {
         'desktop:macos': { code: 'Comma', modifiers: ['primary'] },

@@ -6,6 +6,7 @@
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { KeyPanModel, PanDirection } from './key-pan.ts'
 import type { StageController } from './stage.ts'
 
@@ -24,6 +25,33 @@ export const CAMERA_COMMANDS = {
   panUp: 'canvas.panUp' as ShortcutCommandId,
   panDown: 'canvas.panDown' as ShortcutCommandId,
 } as const
+
+type CameraCommandName = keyof typeof CAMERA_COMMANDS
+
+/** Each camera command's icon (S8), in the search panel's commands and in the zoom menu alike. */
+export const CAMERA_COMMAND_ICONS = {
+  zoomIn: 'oi/general/zoomIn',
+  zoomOut: 'oi/general/zoomOut',
+  zoomInKeypad: 'oi/general/zoomIn',
+  zoomOutKeypad: 'oi/general/zoomOut',
+  actualSize: 'general/refresh',
+  fitAll: 'image/fitContent',
+  revealFocused: 'general/locate',
+  panLeft: 'arrow-left',
+  panRight: 'arrow-right',
+  panUp: 'arrow-up',
+  panDown: 'arrow-down',
+} as const satisfies Record<CameraCommandName, IconName>
+
+/**
+ * The icon a camera command registers with.
+ * @param id - the command.
+ * @returns the icon to spread into the command; none for an id that is not a camera command.
+ */
+function iconOf(id: ShortcutCommandId): { readonly icon?: IconName } {
+  const name = (Object.keys(CAMERA_COMMANDS) as CameraCommandName[]).find(key => CAMERA_COMMANDS[key] === id)
+  return name === undefined ? {} : { icon: CAMERA_COMMAND_ICONS[name] }
+}
 
 /** The arrow keys and the way each moves the canvas. */
 const PAN_KEYS: readonly { readonly direction: PanDirection; readonly code: string }[] = [
@@ -77,7 +105,7 @@ export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel,
   const command = (
     id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
   ): ShortcutCommand => ({
-    id, label, aliases, defaults,
+    id, label, aliases, defaults, ...iconOf(id),
     // Zooming is wanted while typing in a card or a terminal too, as DSH's font-size keys were.
     regions: ['page', 'editable', 'terminal'],
     modals: [],
@@ -102,6 +130,7 @@ export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel,
     {
       id: CAMERA_COMMANDS.revealFocused,
       label: copy.revealFocused,
+      icon: CAMERA_COMMAND_ICONS.revealFocused,
       aliases: ['reveal card', 'center card'],
       defaults: shiftPrimaryKey('Digit2'),
       regions: ['page', 'editable', 'terminal'],

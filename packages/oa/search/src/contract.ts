@@ -37,6 +37,11 @@ export interface RowBadge {
   readonly label: string
   readonly tone: 'accent' | 'attention' | 'secondary' | 'muted'
   readonly icon?: IconName
+  /**
+   * How it is drawn: its words in its tone by default; `dot`, faint words after a dot in its tone, for a state (S12:
+   * 「回了话」, 「等你批准」); `tag`, a small tag, for what is current (「当前」).
+   */
+  readonly look?: 'dot' | 'tag'
 }
 
 /** How a row looks: the provider fills the parts, the host draws the frame, the selection and the matches. */
@@ -56,6 +61,12 @@ export interface SearchRow<Item extends SearchItem = SearchItem> {
   readonly children?: readonly Item[]
 }
 
+/** What ↩ does for a row, at the right of the footer: the action's icon, then its words (S12: a plus before 「↩ 没开着，新建卡片打开」). */
+export interface SearchOpenHint {
+  readonly icon: IconName
+  readonly text: string
+}
+
 /** Where an item opens: into a tab it is already open in, or into a new card (S12 五). */
 export type SearchOpenHow = { readonly into: 'existing'; readonly target: FocusTarget } | { readonly into: 'newCard' }
 
@@ -64,16 +75,31 @@ export interface SearchStep {
   /** The crumb shown before the input. */
   readonly title: string
   readonly provider: SearchProvider
+  /** A faint line over the rows saying where the choice starts from (S12 图 07: 「现在是无限画布 · …」). */
+  readonly heading?: string
+  /** The item selected when the step opens, as the mode after the current one (S12 图 07); the first row otherwise. */
+  readonly startsAt?: string
+}
+
+/** What a second step shows besides its rows. */
+export interface SearchStepOptions {
+  readonly heading?: string
+  readonly startsAt?: string
 }
 
 /**
  * A second step over a provider of its own items.
  * @param title - the crumb.
  * @param provider - what the step lists and how its rows open.
+ * @param options - the faint line over the rows and the item selected first, if any.
  * @returns the step.
  */
-export function searchStep<Item extends SearchItem>(title: string, provider: SearchProvider<Item>): SearchStep {
-  return { title, provider }
+export function searchStep<Item extends SearchItem>(
+  title: string,
+  provider: SearchProvider<Item>,
+  options: SearchStepOptions = {},
+): SearchStep {
+  return { title, provider, ...options }
 }
 
 /**
@@ -98,6 +124,8 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly candidates: (scope: SearchScope) => HostObservable<readonly Item[]>
   /** What the tab lists before anything is typed (S12 三). */
   readonly recent: (scope: SearchScope) => readonly Item[]
+  /** A faint line over that list, saying what it is (S12 图 05: 「这张画布上 · 最近用过的在前」). */
+  readonly recentHeading?: () => string
   row(this: void, item: Item): SearchRow<Item>
   /** The tabs on the canvas shown this item is open in already; with any, the host asks where to go first. */
   openTargets(this: void, item: Item): readonly FocusTarget[]
@@ -107,8 +135,8 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
    * undefined when the item is done and the panel closes.
    */
   open(this: void, item: Item, how: SearchOpenHow): SearchStep | 'stay' | undefined
-  /** What ↩ does for the item, written at the right of the footer, as「↩ 没开着，新建卡片打开」. */
-  describeOpen(this: void, item: Item, targets: readonly FocusTarget[]): string
+  /** What ↩ does for the item, written at the right of the footer after the action's icon, as「↩ 没开着，新建卡片打开」. */
+  describeOpen(this: void, item: Item, targets: readonly FocusTarget[]): SearchOpenHint
   /**
    * The head of the「已经开着」chooser for the item, as a conversation's「去哪一张？」; the host's own when left out.
    * @param item - what opens.
@@ -141,10 +169,23 @@ export interface SearchService {
    * @returns stop taking it.
    */
   registerFind(componentId: FocusTarget['componentId'], find: FindInTab): () => void
+  /**
+   * Make a command ask one more thing in the panel before it does anything (S12 三, 图 07: 「切换画布」 asks which
+   * canvas, 「换画布模式…」 which mode): picked from the commands tab it opens this step instead of running.
+   * @param command - the command.
+   * @param step - the step, made each time the command is picked, from the command's name for the crumb.
+   * @returns take the step away again.
+   */
+  registerCommandStep(command: ShortcutCommandId, step: CommandStep): () => void
 }
+
+/** The second step of a command, made from the command's name. */
+export type CommandStep = (title: string) => SearchStep
 
 /** The command id of ⇧⌘F, for whoever shows its key, as the search button does. */
 export const SEARCH_TOGGLE_COMMAND = 'search.toggle' as ShortcutCommandId
+/** The icon of ⇧⌘F, on its bar button and in the panel's commands. */
+export const SEARCH_TOGGLE_ICON: IconName = 'general/search'
 
 /** Marks what opens the panel, so a press on it toggles the panel rather than closing it first. */
 export const SEARCH_OPENER_ATTRIBUTE = 'data-oa-search-opener'

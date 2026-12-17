@@ -20,7 +20,7 @@ function provider(
   return {
     id, ...order === undefined ? {} : { order }, tab: () => id, placeholder: () => `search ${id}`,
     candidates: () => candidates, recent: () => items.slice(0, 1), row: () => ({ icon: 'g-note' }),
-    openTargets: () => [], open: vi.fn(() => undefined), describeOpen: () => 'open', emptyHint: () => undefined,
+    openTargets: () => [], open: vi.fn(() => undefined), describeOpen: () => ({ icon: 'general/search', text: 'open' }), emptyHint: () => undefined,
     ...extra,
   }
 }
@@ -75,7 +75,7 @@ describe('the search panel', () => {
     expect(model.view.getSnapshot().selected).toBe(1)
     model.moveSelection(-9)
     expect(model.view.getSnapshot().selected).toBe(0)
-    expect(model.selection()?.describe).toBe('open')
+    expect(model.selection()?.describe).toEqual({ icon: 'general/search', text: 'open' })
     model.openSelected({ into: 'newCard' })
     expect(chat.open).toHaveBeenCalledWith(item('s1', 'a'), { into: 'newCard' })
     expect(model.view.getSnapshot().isOpen).toBe(false)
@@ -113,6 +113,21 @@ describe('the search panel', () => {
     expect(cardRow.mock.calls.length).toBeGreaterThan(0)
     expect(chatRow.mock.calls.every(([given]) => chatItems.includes(given))).toBe(true)
     expect(cardRow.mock.calls.every(([given]) => cardItems.includes(given))).toBe(true)
+  })
+
+  it('opens a second step on the row it starts at, with its heading over the rows (S12 图 07)', () => {
+    const { model } = modelWith()
+    const modes = provider('modes', undefined, [item('free', 'Infinite'), item('right', 'Grow right'), item('down', 'Grow down')], {
+      recent: () => [item('free', 'Infinite'), item('right', 'Grow right'), item('down', 'Grow down')],
+    })
+    model.register(provider('commands', 900, [item('mode', 'Change canvas mode')], {
+      recent: () => [item('mode', 'Change canvas mode')],
+      open: () => ({ title: 'Change canvas mode', provider: modes, heading: 'Now Infinite', startsAt: 'right' }),
+    }))
+    model.open()
+    model.openSelected({ into: 'newCard' })
+    expect(model.view.getSnapshot()).toMatchObject({ steps: ['Change canvas mode'], heading: 'Now Infinite', selected: 1 })
+    expect(model.selection()?.item.id).toBe('right')
   })
 
   it('goes on to a second step in the panel and back with Esc, then closes', () => {

@@ -112,6 +112,7 @@ export class FakeCanvas implements CanvasService {
       this.search.isOpen.set(!this.search.isOpen.getSnapshot())
     },
     registerFind: () => () => {},
+    registerCommandStep: () => () => {},
   } satisfies SearchService & { toggles: number }
 
   async declare(service: CanvasService = this) {

@@ -93,8 +93,9 @@ export function conversationsTab(
     },
     chooserCopy: (_item, count) => ({ head: t('search.choiceHead'), sub: t('search.choiceSub', { count }) }),
     describeOpen: (_item, targets) => {
-      if (targets.length === 0) return t('search.openNew')
-      return targets.length === 1 ? t('search.openChoose') : t('search.openChooseMany', { count: targets.length })
+      if (targets.length === 0) return { icon: 'general/add', text: t('search.openNew') }
+      const text = targets.length === 1 ? t('search.openChoose') : t('search.openChooseMany', { count: targets.length })
+      return { icon: 'sync-cards', text }
     },
     emptyHint: () => items.getSnapshot().length === 0 ? t('search.empty') : undefined,
   }
