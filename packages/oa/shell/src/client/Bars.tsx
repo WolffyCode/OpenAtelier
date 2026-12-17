@@ -453,10 +453,14 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
     renderSlot={renderSlot}
   />
   return <>
+    {/* The whole top row moves the window on the Mac desktop (S15 一): one band 40 high across the window, before the
+        row in document order, so the row's buttons, which declare no drag of their own, still take their clicks. */}
+    <div className={css.windowDrag} data-window-drag='' aria-hidden='true' />
     {drawn.map(edge => <div
       key={edge}
       className={edge === 'top' ? css.topRow : css.bar}
       {...{ [BAR_ATTRIBUTE]: edge }}
+      data-window-drag-controls={edge === 'top' ? '' : undefined}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}
       data-oa-peek={visibility.peeking === edge || undefined}
       {...menuTrigger(menus, { kind: BAR_MENU_TARGET, value: { edge } })}

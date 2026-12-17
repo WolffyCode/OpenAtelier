@@ -864,6 +864,9 @@
 | 0313-D131 | `packages/client/ui-approval/src/client/index.ts` | 固定键「允许」的键帽从绑定算，Mac 上写 ↩ |
 | 0313-D131 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 假快捷键服务补 `describeBinding` |
 | 0313-D131 | `packages/client/ui-conversation/src/client/apply.ts` | 固定键「发送消息」的键帽从绑定算，Mac 上写 ↩（换行 ⇧↩、⌘↩ 原来就这样算） |
+| 0313-D132 | `apps/desktop/src/main.ts` | S15 四：红绿灯组左上角 (16, 18) → (16, 13)，竖直居中在 OpenAtelier 高 40 的顶上一行（直径 14，圆心 y = 20） |
+| 0313-D132 | `apps/desktop/tests/welcome-startup.spec.ts` | 窗口选项里的红绿灯位置跟着改成 (16, 13) |
+| 0313-D132 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | CHROME_ROWS 加 OpenAtelier 顶上一行的拖动带（`oa/shell` 的 `.windowDrag`，高 40，S15 一） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 画布交互规格 6.5：搜会话（⌘K）、加工作区（⌘O）两条命令不再登记（会话从 ⇧⌘F 搜；OpenAtelier 还没有目录选择器，等有了再从 ⇧⌘F 加回来）；只给加工作区用的 addReason 删掉 |
 | 0313-D127 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉找这两条命令键帽的查找和 aria-keyshortcuts（命令不在了） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/locales.ts` | 删只有 addReason 用的 shortcut.noPicker、shortcut.directoryBusy（八语） |
@@ -1024,6 +1027,7 @@
 | 0313-D103 | `pnpm-lock.yaml` | 画布、对话、卡内正文、搜索加 dsh-error 依赖（预料中的失败改用 HarnessError，静态检查清零） |
 | 0313-D105 | `pnpm-lock.yaml` | ui-reference、ui-session、ui-sidebar-right、ui-theme、ui-workspace 加 dsh-error 依赖（D104） |
 | 0313-D125 | `pnpm-lock.yaml` | 快捷键服务多一个开发依赖 dsh-client-ui-slots |
+| 0313-D133 | `pnpm-lock.yaml` | 画布插件加 dsh-client-web 开发依赖（窗口外框用例用 DSH 的 isDraggableAt 判点，G5） |
 | 0313-D106 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：卡内对话正文 body.tsx 多了两行 import（HarnessError 和错误码），插槽出处行号跟着移（静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
