@@ -18,6 +18,7 @@ import { CAMERA_COMMANDS } from './camera-commands.ts'
 import { CLOSE_CARD_COMMAND } from './close-card-command.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { MAXIMIZE_COMMAND } from './maximize-command.ts'
+import { NEW_CARD_COMMAND } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
 import { KIND_HEADING_ICON } from './ui/KindGlyph.tsx'
 
@@ -142,7 +143,8 @@ async function tabPart(
   const own = [...kindRows(await stage.kindTabMenuOf(tabId)), ...linkSettings]
   const common: MenuAction[] = [
     {
-      id: 'rename-tab', label: t('menu.renameTab'), icon: iconOf('general/edit'), separatorBefore: own.length > 0,
+      // A one-tab card's tab is the card to the user, so it is just 「重命名…」 (卡片实现规格 4.2, 9.2).
+      id: 'rename-tab', label: isOnlyTab ? t('menu.rename') : t('menu.renameTab'), icon: iconOf('general/edit'), separatorBefore: true,
       run: afterMenuGivesBackKeyboard(() => { stage.startRename(tabId) }),
     },
     {
@@ -292,7 +294,10 @@ export function registerCanvasMenus(
       id: 'openatelier.canvas.new-card',
       target: CANVAS_MENU_TARGET,
       order: NEW_CARD_ORDER,
-      resolve: target => [{ id: 'new-card', label: t('menu.newCard'), run: () => { stage.newCardAt(target.at) } }],
+      resolve: target => [{
+        id: 'new-card', label: t('menu.newCard'), icon: iconOf('general/add'), commandId: NEW_CARD_COMMAND,
+        run: () => { stage.newCardAt(target.at) },
+      }],
     }),
     menus.register({
       id: 'openatelier.canvas.tab',

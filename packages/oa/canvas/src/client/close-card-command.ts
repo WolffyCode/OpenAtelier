@@ -4,12 +4,11 @@
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
 import type { StageController } from './stage.ts'
 
 /** The command id; the close button's tip and the card menu show its live binding. */
 export const CLOSE_CARD_COMMAND = 'canvas.closeCard' as ShortcutCommandId
-
-const SHIFT_PRIMARY_W = { code: 'KeyW', modifiers: ['primary', 'shift'] } as const
 
 /**
  * The close-card command.
@@ -24,13 +23,7 @@ export function closeCardCommand(stage: StageController, label: () => string, no
     label,
     aliases: ['close card'],
     // A browser on Linux lets a page have only a few keys, and ⇧Ctrl+W is not one; there it can be bound by hand.
-    defaults: {
-      'desktop:macos': SHIFT_PRIMARY_W,
-      'desktop:windows': SHIFT_PRIMARY_W,
-      'desktop:linux': SHIFT_PRIMARY_W,
-      'web:macos': SHIFT_PRIMARY_W,
-      'web:windows': SHIFT_PRIMARY_W,
-    },
+    defaults: shiftPrimaryKey('KeyW'),
     regions: ['page', 'editable', 'terminal'],
     modals: [],
     resolve: () => {

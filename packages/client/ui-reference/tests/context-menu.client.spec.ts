@@ -227,6 +227,7 @@ it('offers the chooser\'s conversations as a submenu when one decides where refe
   const origins: SessionId[] = []
   const files: string[] = []
   const withdraw = b.chatTargets.register({
+    icon: { key: 'host.conversation', value: 'chat' },
     choices: async (origin, _signal, file) => {
       origins.push(origin)
       files.push(file.label)
@@ -240,7 +241,10 @@ it('offers the chooser\'s conversations as a submenu when one decides where refe
   expect(() => b.chatTargets.register({ choices: async () => undefined })).toThrow('already registered')
   const menu = await b.menu()
   const [item] = menu.source.getSnapshot()
-  expect(item).toMatchObject({ label: en['menu.addToChatChoose'], separatorBefore: true, disabled: false })
+  // The item takes the chooser's icon: the conversation icon of the surface that decides.
+  expect(item).toMatchObject({
+    label: en['menu.addToChatChoose'], separatorBefore: true, disabled: false, icon: { key: 'host.conversation', value: 'chat' },
+  })
   expect(item?.children?.map(child => [child.label, child.disabled === true, child.separatorBefore === true])).toEqual([
     ['Fix sign-out', false, false], ['Sending now', true, false], ['New conversation', false, true],
   ])
@@ -258,6 +262,6 @@ it('offers the chooser\'s conversations as a submenu when one decides where refe
   expect(b.shell.snapshot.occurrences).toEqual([])
   withdraw()
   const back = await b.menu()
-  expect(back.source.getSnapshot()[0]).toMatchObject({ label: en['menu.addToChat'] })
+  expect(back.source.getSnapshot()[0]).toMatchObject({ label: en['menu.addToChat'], icon: { key: 'reference.addToChat' } })
   expect(back.source.getSnapshot()[0]?.children).toBeUndefined()
 })

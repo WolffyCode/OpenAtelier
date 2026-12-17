@@ -77,7 +77,7 @@ describe.each(['MacIntel', 'Win32', 'Linux x86_64'])('web context menus on %s', 
     await menu.getByRole('menuitem', { name: /Copy.*[Ii][Dd]/ }).waitFor()
     const names = await menuLabels(menu)
     expect(names.slice(0, 5)).toEqual([
-      'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID',
+      'Pin session', 'Rename session…', 'Mark as unread', 'Fork session', 'Copy Session ID',
     ])
     expect(names).not.toContain('Open in')
     expect(names.at(-1)).toBe('Archive session')
@@ -128,7 +128,7 @@ describe.each(['MacIntel', 'Win32', 'Linux x86_64'])('web context menus on %s', 
       await other.getByRole('button', { name: 'Search sessions', exact: true }).waitFor()
       const background = page.locator('[data-row-key="session:context-menu-other"]')
       await background.click({ button: 'right' })
-      const item = page.getByRole('menuitem', { name: 'Rename', exact: true })
+      const item = page.getByRole('menuitem', { name: 'Rename session…', exact: true })
       await item.waitFor()
       const popup = await page.getByRole('menu').elementHandle()
       const initial = await item.getAttribute('aria-keyshortcuts')

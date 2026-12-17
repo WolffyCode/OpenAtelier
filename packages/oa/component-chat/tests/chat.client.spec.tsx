@@ -558,11 +558,13 @@ describe('「添加到对话…」 lists the conversations on the canvas and put
     const chooser = b.chatTargets.current
     if (chooser === undefined) throw new Error('the chat component registered no chooser')
     const choices = async () => (await chooser.choices(sid('a'), new AbortController().signal, { label: 'a.md' })) ?? []
-    return { ...b, attach, choices }
+    return { ...b, attach, choices, chooser }
   }
 
   it('puts the one the focused card shows first, the rest from the top card down, and 新开一个对话 last', async () => {
-    const { canvas, first, choices } = await withProvider()
+    const { canvas, first, choices, chooser } = await withProvider()
+    // 「添加到对话…」 itself takes the conversation icon, as the rows under it do.
+    expect(chooser.icon).toEqual({ key: 'openatelier.canvas.kind', value: CHAT_KIND })
     const opened = await first()
     const other = await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('b') }, userInitiated: true })
     await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('child') }, userInitiated: false })
