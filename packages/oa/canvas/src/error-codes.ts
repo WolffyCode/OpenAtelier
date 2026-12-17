@@ -8,6 +8,8 @@
 export const OA_CANVAS_WRITE_REFUSED = 'OA_CANVAS_WRITE_REFUSED'
 /** A write came after the later writes of its window went in without it; it is refused, not applied over them. */
 export const OA_CANVAS_WRITE_STALE = 'OA_CANVAS_WRITE_STALE'
+/** A write's ticket is malformed, or numbers it further ahead of its window's writes than a window sends; nothing of it is applied. */
+export const OA_CANVAS_WRITE_TICKET_REFUSED = 'OA_CANVAS_WRITE_TICKET_REFUSED'
 /** A component state does not fit its kind's schema. */
 export const OA_CANVAS_INVALID_STATE = 'OA_CANVAS_INVALID_STATE'
 /** The canvas asked for is not open, or is gone. */

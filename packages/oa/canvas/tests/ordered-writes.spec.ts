@@ -3,7 +3,8 @@
  * that comes after its turn passed is stale, a second copy is a duplicate.
  */
 import { describe, expect, it } from 'vitest'
-import { MISSING_WRITE_PATIENCE_MS, OrderedWrites, type StartTimer } from '../src/host/ordered-writes.ts'
+import { OA_CANVAS_WRITE_TICKET_REFUSED } from '../src/error-codes.ts'
+import { MISSING_WRITE_PATIENCE_MS, OrderedWrites, WRITES_AHEAD_LIMIT, type StartTimer } from '../src/host/ordered-writes.ts'
 import type { WriteTicket } from '../src/types.ts'
 
 const WINDOW = 'window-1'
@@ -92,7 +93,8 @@ describe('ordered writes', () => {
     const { admit } = recorder(new OrderedWrites(manualClock().startTimer))
     await admit(ticket(1))
     await admit(ticket(2, 1))
-    expect(await admit(ticket(1, 1))).toEqual({ kind: 'duplicate', original: undefined })
+    // A copy carries the ticket its write was sent with.
+    expect(await admit(ticket(1))).toEqual({ kind: 'duplicate', original: undefined })
   })
 
   it('takes a window it never saw from past what that window had answered, as after a Host restart', async () => {
@@ -121,5 +123,62 @@ describe('ordered writes', () => {
     await admit(ticket(1))
     await waiting
     expect(ran).toEqual([1, 1, 2])
+  })
+
+  it.each([
+    ['a fractional number', ticket(1.5)],
+    ['NaN', ticket(Number.NaN)],
+    ['a negative number', ticket(-1)],
+    ['zero', ticket(0)],
+    ['a number past the safe integers', ticket(2 ** 53 + 2, 2 ** 53)],
+    ['an answeredThrough that is fractional', ticket(2, 0.5)],
+    ['an answeredThrough that is negative', ticket(2, -1)],
+    ['an answeredThrough that is NaN', ticket(2, Number.NaN)],
+    ['an answeredThrough at or past its own number', ticket(2, 2)],
+    ['an empty writer', ticket(1, 0, '')],
+  ])('refuses a ticket with %s before it runs anything', (_case, malformed) => {
+    const clock = manualClock()
+    const { ran, admit } = recorder(new OrderedWrites(clock.startTimer))
+    expect(() => admit(malformed)).toThrow(expect.objectContaining({ code: OA_CANVAS_WRITE_TICKET_REFUSED }))
+    expect(ran).toEqual([])
+    expect(clock.pending.size).toBe(0)
+  })
+
+  it('refuses a number or an answeredThrough far past its window\'s, and the window goes on as before', async () => {
+    const clock = manualClock()
+    const { ran, admit } = recorder(new OrderedWrites(clock.startTimer))
+    await admit(ticket(1))
+    const startedAt = performance.now()
+    expect(() => admit(ticket(1e12 + 1, 1e12))).toThrow(expect.objectContaining({ code: OA_CANVAS_WRITE_TICKET_REFUSED }))
+    expect(() => admit(ticket(1e12, 1))).toThrow(expect.objectContaining({ code: OA_CANVAS_WRITE_TICKET_REFUSED }))
+    expect(() => admit(ticket(2 + WRITES_AHEAD_LIMIT + 1, 1))).toThrow(expect.objectContaining({ code: OA_CANVAS_WRITE_TICKET_REFUSED }))
+    // Refusing does not walk the numbers between.
+    expect(performance.now() - startedAt).toBeLessThan(100)
+    expect(clock.pending.size).toBe(0)
+    expect(await admit(ticket(2, 1))).toEqual({ kind: 'ran', value: 2 })
+    expect(ran).toEqual([1, 2])
+  })
+
+  it('refuses a window it never saw that numbers a write far past what it had answered', () => {
+    const { ran, admit } = recorder(new OrderedWrites(manualClock().startTimer))
+    expect(() => admit(ticket(WRITES_AHEAD_LIMIT + 2, 0))).toThrow(expect.objectContaining({ code: OA_CANVAS_WRITE_TICKET_REFUSED }))
+    expect(ran).toEqual([])
+  })
+
+  it('passes a whole stretch of numbers at once and refuses any of them that comes later as stale', async () => {
+    const clock = manualClock()
+    const { ran, admit } = recorder(new OrderedWrites(clock.startTimer))
+    await admit(ticket(1))
+    // The window had its answers through the limit: everything between is passed in one go.
+    expect(await admit(ticket(WRITES_AHEAD_LIMIT + 2, WRITES_AHEAD_LIMIT + 1))).toEqual({ kind: 'ran', value: WRITES_AHEAD_LIMIT + 2 })
+    // Then one write is skipped after the patience, right after the stretch before it.
+    const later = admit(ticket(WRITES_AHEAD_LIMIT + 4, WRITES_AHEAD_LIMIT + 2))
+    clock.runOut()
+    expect(await later).toEqual({ kind: 'ran', value: WRITES_AHEAD_LIMIT + 4 })
+    for (const passed of [2, WRITES_AHEAD_LIMIT / 2, WRITES_AHEAD_LIMIT + 1, WRITES_AHEAD_LIMIT + 3]) {
+      expect(await admit(ticket(passed, 1))).toEqual({ kind: 'stale' })
+    }
+    expect(await admit(ticket(1))).toEqual({ kind: 'duplicate', original: undefined })
+    expect(ran).toEqual([1, WRITES_AHEAD_LIMIT + 2, WRITES_AHEAD_LIMIT + 4])
   })
 })
