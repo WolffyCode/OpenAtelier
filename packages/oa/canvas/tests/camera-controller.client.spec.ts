@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { CameraController, cardFlightRole, type CameraMotion } from '../src/client/camera-controller.ts'
 import { ValueSource } from '../src/client/observable.ts'
-import type { Camera, WorldRect } from '../src/layout/world.ts'
+import { NO_INSETS, type AreaInsets, type Camera, type WorldRect } from '../src/layout/world.ts'
 import type { CardId } from '../src/types.ts'
 
 /** A clock the test moves by hand: frames run only when the test says how much time passed. */
@@ -26,10 +26,11 @@ function manualMotion(isReduced = false) {
   return { motion, advance, isWaiting: () => pending !== undefined }
 }
 
-function controllerWith(motion: CameraMotion, cards: readonly WorldRect[] = []) {
+function controllerWith(motion: CameraMotion, cards: readonly WorldRect[] = [], insets: AreaInsets = NO_INSETS) {
   const camera = new ValueSource<Camera>({ x: 0, y: 0, zoom: 1 })
   const controller = new CameraController({
-    camera, area: new ValueSource({ width: 1440, height: 900 }), isLocked: () => false, worldCards: () => cards, motion,
+    camera, area: new ValueSource({ width: 1440, height: 900 }), insets: () => insets, isLocked: () => false,
+    worldCards: () => cards, motion,
   })
   return { camera, controller }
 }
@@ -38,6 +39,27 @@ const card = (id: string, rect: WorldRect, isPinned = false) => ({ cardId: id as
 const aimed = { userInitiated: true, center: true }
 
 describe('camera flights', () => {
+  it('keeps what it frames and shows outside the bars: the middle and the margins are those of the part left free', () => {
+    const clock = manualMotion(true)
+    const bars = { top: 40, right: 44, bottom: 36, left: 0 }
+    const { camera, controller } = controllerWith(clock.motion, [{ x: 0, y: 0, w: 1396, h: 824 }], bars)
+    expect(controller.usableViewport()).toEqual({ x: 0, y: 40, w: 1396, h: 824 })
+    controller.reveal(card('near', { x: 900, y: 500, w: 400, h: 300 }), aimed)
+    clock.advance(1000)
+    // Centered in the 1396 × 824 left free under the top row and beside the right bar.
+    expect(camera.getSnapshot()).toEqual({ x: 1100 - 698, y: 650 - 412 - 40, zoom: 1 })
+    expect(controller.usableViewport()).toEqual({ x: 402, y: 238, w: 1396, h: 824 })
+    controller.fitAll()
+    clock.advance(1000)
+    const fitted = camera.getSnapshot()
+    const sight = controller.usableViewport()
+    // The card fills the free part but for the 48 margin on each side; none of it lies under a bar.
+    expect(fitted.zoom).toBeCloseTo((824 - 96) / 824)
+    expect(sight.y).toBeLessThanOrEqual(0)
+    expect(sight.y + sight.h).toBeGreaterThanOrEqual(824)
+    expect(sight.x + sight.w).toBeGreaterThanOrEqual(1396)
+  })
+
   it('flies an aimed-at card to the middle frame by frame and lets go at the end', () => {
     const clock = manualMotion()
     const { camera, controller } = controllerWith(clock.motion)

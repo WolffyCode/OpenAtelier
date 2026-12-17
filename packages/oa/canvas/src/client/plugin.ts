@@ -198,6 +198,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const camera: CameraController = new CameraController({
     camera: cameraSource,
     area,
+    insets: () => ctx.barInsets.getSnapshot(),
     isLocked: () => model.maximized.getSnapshot() !== undefined,
     worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
     motion: environment.motion,

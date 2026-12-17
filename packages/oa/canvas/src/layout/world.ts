@@ -38,6 +38,47 @@ export interface AreaSize {
   readonly height: number
 }
 
+/** Pixels at each edge of the canvas area that something lies over: the shell's bars (S11 1.3). */
+export interface AreaInsets {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
+/** Nothing lies over the area. */
+export const NO_INSETS: AreaInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/**
+ * The size of the part of the area the insets leave free.
+ * @param area - the canvas area size.
+ * @param insets - what lies over each edge.
+ * @returns the free part's size, at least one pixel each way.
+ */
+export function usableAreaOf(area: AreaSize, insets: AreaInsets): AreaSize {
+  return { width: Math.max(1, area.width - insets.left - insets.right), height: Math.max(1, area.height - insets.top - insets.bottom) }
+}
+
+/**
+ * The camera as the free part of the area sees it: its world origin at the free part's top-left corner.
+ * @param camera - the camera of the whole area.
+ * @param insets - what lies over each edge.
+ * @returns the same view, from the free part's corner.
+ */
+export function cameraInsideInsets(camera: Camera, insets: AreaInsets): Camera {
+  return { x: camera.x + insets.left / camera.zoom, y: camera.y + insets.top / camera.zoom, zoom: camera.zoom }
+}
+
+/**
+ * The whole area's camera from one the free part sees.
+ * @param camera - a camera of the free part.
+ * @param insets - what lies over each edge.
+ * @returns the camera of the whole area that shows the free part so.
+ */
+export function cameraOutsideInsets(camera: Camera, insets: AreaInsets): Camera {
+  return { x: camera.x - insets.left / camera.zoom, y: camera.y - insets.top / camera.zoom, zoom: camera.zoom }
+}
+
 /** Lowest zoom: 10%. */
 export const ZOOM_MIN = 0.1
 /** Highest zoom: 200%. */

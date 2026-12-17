@@ -18,6 +18,7 @@ import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
 import { INSTANT_MOTION } from './memory-canvas.client.ts'
+import { NO_INSETS } from '../../src/layout/world.ts'
 import { committedChanges } from '../../src/records.ts'
 import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
@@ -284,6 +285,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   if (options.standInShell !== false) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
+    ctx.provide('barInsets', { getSnapshot: () => NO_INSETS, subscribe: () => () => {} })
     await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' } })
   }
   return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm }
