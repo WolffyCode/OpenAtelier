@@ -103,7 +103,8 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
   >
     {request.ms !== undefined && toast.leftMs !== undefined && <UndoRing toast={toast} ms={request.ms} leftMs={toast.leftMs} />}
     <span>{request.text}</span>
-    <Tooltip label={request.undoTitle ?? ''} disabled={request.undoTitle === undefined}>
+    {/* The bar sits on the window's bottom edge (S6 4b), so its tip goes above it or it would be drawn off the window. */}
+    <Tooltip label={request.undoTitle ?? ''} disabled={request.undoTitle === undefined} side='top'>
       <button type='button' className={css.undoButton} onClick={() => { toasts.undo(seq) }}>
         {t('toast.undo')}
       </button>

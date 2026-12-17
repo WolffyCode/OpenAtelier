@@ -100,7 +100,7 @@ describe('the bar at the bottom centre', () => {
     expect(view.container.querySelector('[data-oa-toast=hint] svg')?.getAttribute('data-oa-icon')).toBe(drawing)
   })
 
-  it('explains Undo in a tooltip instead of a native title, and draws none without the explanation', () => {
+  it('explains Undo in a tooltip above the bar instead of a native title, and draws none without the explanation', () => {
     const toasts = new ToastModel(() => clock)
     const view = render(<ToastBar toasts={toasts} t={t} />)
     act(() => { toasts.show({ kind: 'undo', text: 'closed a card', ms: 5000, onUndo: vi.fn(), undoTitle: 'Reopen with ⇧⌘T later' }) })
@@ -109,6 +109,8 @@ describe('the bar at the bottom centre', () => {
     fireEvent.keyDown(document.body, { key: 'Tab' })
     fireEvent.focus(undo)
     expect(view.getByRole('tooltip').textContent).toBe('Reopen with ⇧⌘T later')
+    // On the window's bottom edge the tip goes up, never off the window.
+    expect(view.getByRole('tooltip').closest('[data-side]')?.getAttribute('data-side')).toBe('top')
     fireEvent.blur(undo)
     act(() => { toasts.show({ kind: 'undo', text: 'again', ms: 5000, onUndo: vi.fn() }) })
     fireEvent.focus(view.getByText('toast.undo'))
