@@ -162,6 +162,11 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-action-text': { light: 'var(--oa-tone-primary)', dark: 'var(--oa-tone-primary)' },
   '--oa-focus-ring': { light: 'var(--oa-tone-primary)', dark: 'var(--oa-tone-primary)' },
   '--oa-attention': { light: '#d59637', dark: '#d59637' },
+  // A short strip that needs a look (令牌.css --attention-bg): the linkage panel's 「没有能显示它的卡片」 and 「选的卡关了」.
+  '--oa-attention-bg': {
+    light: 'color-mix(in srgb, var(--oa-attention) 12%, transparent)',
+    dark: 'color-mix(in srgb, var(--oa-attention) 12%, transparent)',
+  },
   // A card's depth (S2 edge light, strong): its header lit from above, the rim drawn on top of it, and the shadows of
   // a dragged, pinned and maximized card.
   '--oa-card-head-bg': {

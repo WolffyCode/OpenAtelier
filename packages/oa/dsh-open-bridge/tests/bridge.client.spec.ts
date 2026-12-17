@@ -58,7 +58,7 @@ it('captures the initiating chat, routes an address through the canvas, and hand
     ['Canvas open', { canvasId: 'second', componentId: undefined, entry: 'tab', trigger: 'auto' }],
   ])
   expect(open.mock.calls).toEqual([[
-    { scene: 'openatelier.core/resource', target: { address: 'dsh-resource://subagentchat/session/child' } },
+    { scene: 'openatelier.core/subagent', target: { address: 'dsh-resource://subagentchat/session/child' } },
     { from: 'source-chat', userInitiated: true },
   ]])
   // The address is the canvas's to report; only the tab, which the canvas cannot take yet, is reported here.

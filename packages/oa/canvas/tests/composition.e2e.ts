@@ -530,7 +530,7 @@ it('opens one header menu from ⋮ and a right click, below the header, with the
   const fromMore = await readMenu()
   const headerBottom = header.y + header.height
   expect(fromRightClick.items).toEqual([
-    'default-workspace · This computer', 'Maximize', 'Pin to screen', 'Add another tab',
+    'default-workspace · This computer', 'Maximize', 'Pin to screen', 'Card links…', 'Add another tab',
     'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
     'Close this card',
   ])

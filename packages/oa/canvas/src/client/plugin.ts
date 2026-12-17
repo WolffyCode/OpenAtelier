@@ -30,6 +30,7 @@ import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
 import { GestureHints } from './gesture-hints.ts'
+import { followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
@@ -204,6 +205,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, ctx.confirm, t),
+    followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),

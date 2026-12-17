@@ -4,12 +4,14 @@ This product includes icons developed by JetBrains s.r.o. and contributors
 as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community).
 Copyright 2000-2026 JetBrains s.r.o. and contributors.
 
-The expui icons general/add, general/chevronDown, general/close, general/copy, general/delete, general/edit,
+The expui icons fileTypes/markdown, fileTypes/typeScript, general/add, general/chevronDown, general/chevronRight,
+general/close, general/copy, general/delete, general/edit,
 general/history, general/layout, general/locate, general/locked, general/moreHorizontal, general/moreVertical,
 general/pin, general/refresh, general/search, general/settings, general/splitVertically, general/undo, github/comment,
-nodes/folder, status/error, status/info, status/success, status/warning and toolwindows/notifications are adapted from
+image/fitContent, nodes/folder, status/error, status/info, status/success, status/warning and toolwindows/notifications are adapted from
 OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing and theme colors, as are OpenIDEA's own
-general/archive, general/fullscreen, general/layers, general/newFile, general/windowRestore and toolwindows/agents.
+general/archive, general/fullscreen, general/layers, general/newFile, general/web, general/windowRestore and
+toolwindows/agents.
 The canvas also uses OpenIDEA design token values.
 Copyright 2026 OpenIDEA contributors.
 These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
