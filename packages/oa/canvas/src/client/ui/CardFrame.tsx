@@ -17,12 +17,16 @@ import { TAB_NAME_MAX_LENGTH } from '../../records.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
 import type { CardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
-import { resizedFields, resizedRect, tabMenuOpenerOf, type ResizeEdge } from '../stage.ts'
+import { resizedFields, resizedRect, tabMenuOpenerOf, type GhostEnd, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET, type ContentPlace } from '../../contract.ts'
 import { GRID_KIND } from '../grid-kind.ts'
 import { ComponentContent, GridContent, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
+import {
+  cardElementIn, closeTab, fadeToTitleLine, flyCardBack, openTab, RETURN_OPEN_DELAY_MS, returnTabCard, screenBoxOf, tabElementIn,
+  type ScreenBox,
+} from './drag-motion.ts'
 import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
 import { insertionBefore, type TabSpan } from './tab-strip.ts'
@@ -353,6 +357,20 @@ function otherHeaderCardAt(canvas: HTMLElement, ownId: CardId, client: Point): s
 }
 
 /**
+ * The insertion line drawn in a card's header while a release would merge into it, in viewport pixels.
+ * @param canvas - the canvas stage element.
+ * @param cardId - the card merged into.
+ * @returns its box; undefined while it is not drawn.
+ */
+function insertLineOf(canvas: HTMLElement, cardId: CardId): ScreenBox | undefined {
+  const line = cardElementIn(canvas, cardId)?.querySelector('[data-oa-merge-insert]') ?? null
+  return line === null ? undefined : screenBoxOf(line)
+}
+
+/** A card the write leaves as it was keeps its tab: the dragged-out tab opens again after this long. */
+const LEFT_TAB_SETTLE_MS = 1000
+
+/**
  * One card on the canvas.
  * @param props - the drawn card, whether it is focused, where it fills the canvas when maximized, the menu bindings and
  * the card context.
@@ -406,6 +424,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
   const isMergeTarget = merge?.targetId === cardId
+  // Merged into just now: the merge tint fades a little after the release (卡片实现规格 11.2 并入).
+  const isLanding = useObserved(stage.landingCard) === cardId
+  // A tab that arrives by a release opens to its width once it is drawn (并入, 放回).
+  const openIfArriving = (tabId: ComponentId) => (element: HTMLDivElement | null): void => {
+    if (element === null) return
+    const delay = stage.arrivalDelayOf(tabId)
+    if (delay !== undefined) openTab(element, delay)
+  }
   // Files dragged in from the system light only the card they would go into, saying where (S9 L6).
   const fileDrop = useObserved(stage.fileDrops.target)
   const fileDropLabel = fileDrop?.cardId === cardId ? fileDrop.label : undefined
@@ -562,16 +588,22 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       preview({ x: place.x, y: place.y })
     }
     const view = canvas.ownerDocument.defaultView
-    // Escape puts the card back where the move began; the canvas stays where it scrolled (演示页 cancelDrag).
+    // Escape puts the card back where the move began; the canvas stays where it scrolled (演示页 cancelDrag). The card
+    // flies back there; shown as a chip, it grows back from the chip instead (卡片实现规格 11.2 取消).
     const onKeyDown = (key: KeyboardEvent): void => {
       if (key.key !== 'Escape' || !isMoving) return
       key.preventDefault()
       key.stopPropagation()
+      const element = frame.current
+      const at = element === null ? undefined : { left: element.offsetLeft, top: element.offsetTop }
+      const isChip = stage.mergePreview.getSnapshot()?.sourceId === cardId
       preview({ x: rect.x, y: rect.y })
+      if (element !== null && at !== undefined && !isChip) flyCardBack(element, at)
       cancelMove.current?.()
     }
     const stopFollowing = followDrag(event, {
       move: (_dx, _dy, next) => {
+        if (!isMoving) stage.startMove(cardId, rect)
         isMoving = true
         canvas.dataset.arranging = ''
         if (frame.current !== null) frame.current.dataset.dragging = ''
@@ -587,7 +619,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         if (frame.current !== null) delete frame.current.dataset.dragging
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.sourceId === cardId ? merge.targetId : undefined
+        const isMerged = hasMoved && !isCancelled && mergeTarget !== undefined
+        // The chip, going with the preview, flies to where the tabs go (卡片实现规格 11.2 并入).
+        if (isMerged) stage.land({ targetId: mergeTarget, tabIds: tabs.map(tabIdOf), line: insertLineOf(canvas, mergeTarget) })
         stage.endMove()
+        let ghostGoes: GhostEnd = 'now'
+        if (isMerged) ghostGoes = 'fade'
+        else if (isCancelled) ghostGoes = 'after-back'
+        stage.endMoveGhost(ghostGoes)
         suppressClick.current = hasMoved
         if (!hasMoved || isCancelled) return
         if (mergeTarget === undefined) {
@@ -627,6 +666,26 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     let before: ComponentId | null | undefined
     let detached: WorldRect | undefined
     let isCancelled = false
+    const tabElement = event.currentTarget
+    // While the tab is out of its strip: its place closing, and the tab left alone losing its tab look (动画二 脱出).
+    let leaving: { readonly close: Animation | undefined; readonly toTitleLine: Animation | undefined } | undefined
+    const leave = (): void => {
+      if (leaving !== undefined) return
+      const other = tabs.length === 2 ? tabs.map(tabIdOf).find(id => id !== tabId) : undefined
+      const otherElement = other === undefined ? undefined : tabElementIn(stripElement, other)
+      leaving = { close: closeTab(tabElement), toTitleLine: otherElement === undefined ? undefined : fadeToTitleLine(otherElement) }
+    }
+    // The tab comes back to its strip (动画二 放回): the card it was out as flies home as a faint chip, and its place opens
+    // again a little later.
+    const comeBack = (): void => {
+      if (leaving === undefined) return
+      const card = canvas.querySelector<HTMLElement>('[data-oa-detached-tab]')
+      if (card !== null) returnTabCard(card, screenBoxOf(tabElement))
+      leaving.close?.cancel()
+      leaving.toTitleLine?.cancel()
+      leaving = undefined
+      openTab(tabElement, RETURN_OPEN_DELAY_MS)
+    }
     const otherTabs = (): TabSpan[] => [...stripElement.querySelectorAll<HTMLElement>('[role="tab"]')]
       .filter(element => element.dataset.tab !== tabId)
       .map((element) => {
@@ -656,6 +715,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       if (key.key !== 'Escape') return
       key.preventDefault()
       key.stopPropagation()
+      comeBack()
       cancelMove.current?.()
     }
     const stopFollowing = followDrag(event, {
@@ -666,6 +726,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const isAlongHeader = next.clientY >= band.top && next.clientY <= band.bottom
           && next.clientX >= band.left && next.clientX <= band.right
         if (isAlongHeader) {
+          comeBack()
           stage.endMove()
           detached = undefined
           delete canvas.dataset.arranging
@@ -675,6 +736,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         before = undefined
         setTabInsert(undefined)
         canvas.dataset.arranging = ''
+        leave()
         followOut()
         stage.edgePan(pointer.at, followOut)
       },
@@ -684,6 +746,18 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         delete canvas.dataset.arranging
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
+        if (hasMoved && !isCancelled && mergeTarget !== undefined) {
+          stage.land({ targetId: mergeTarget, tabIds: [tabId], line: insertLineOf(canvas, mergeTarget) })
+        }
+        // Should the write leave the tab where it was, its place opens again.
+        const left = leaving
+        if (left !== undefined) {
+          setTimeout(() => {
+            if (!tabElement.isConnected) return
+            left.close?.cancel()
+            left.toTitleLine?.cancel()
+          }, LEFT_TAB_SETTLE_MS)
+        }
         stage.endMove()
         setTabInsert(undefined)
         setDraggedTab(undefined)
@@ -810,6 +884,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-pinned={pinned === undefined ? undefined : ''}
     data-merge-source={isMergeSource ? '' : undefined}
     data-merge-target={isMergeTarget ? '' : undefined}
+    data-merge-landing={isLanding ? '' : undefined}
     data-file-drop-target={fileDropLabel === undefined ? undefined : ''}
     data-oa-face={tier === 'normal' ? undefined : tier}
     style={cardStyle}
@@ -842,6 +917,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       >
         {stripTabs.map(tab => <div
           key={tabIdOf(tab)}
+          ref={openIfArriving(tabIdOf(tab))}
           className={css.tab}
           role='tab'
           aria-selected={tabIdOf(tab) === selected}

@@ -16,6 +16,7 @@ import {
 import { FileDrops } from './file-drop.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
+import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
 import { rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
@@ -104,6 +105,26 @@ export interface DetachedTab {
   readonly cardId: CardId
   readonly tabId: ComponentId
   readonly rect: WorldRect
+}
+
+/** The place a card moved by its header left, drawn as a dashed ghost while the move lasts (卡片实现规格 11.2). */
+export interface MoveGhost {
+  readonly cardId: CardId
+  readonly rect: WorldRect
+  /** The card merged into another: the ghost fades instead of going at once. */
+  readonly isFading: boolean
+}
+
+/** How a move's ghost goes: at once (dropped), fading (merged), or once the card is back on it (cancelled). */
+export type GhostEnd = 'now' | 'fade' | 'after-back'
+
+/** Where a release puts tabs into a header (K5): the tabs that arrive and the insertion line they fly to. */
+export interface MergeLanding {
+  readonly targetId: CardId
+  /** The tabs that arrive, in their order in the strip. */
+  readonly tabIds: readonly ComponentId[]
+  /** The insertion line, in viewport pixels; undefined when it was not drawn. */
+  readonly line: ScreenBox | undefined
 }
 
 /** An edge or corner being dragged. */
@@ -703,6 +724,90 @@ export class StageController {
     this.detachedTab.set(undefined)
   }
 
+  /** The ghost of a card being moved; undefined while none is. */
+  readonly moveGhost = new ValueSource<MoveGhost | undefined>(undefined)
+
+  /**
+   * A card has started moving by its header: its place is kept as a ghost.
+   * @param cardId - the card.
+   * @param rect - where it was.
+   */
+  startMove(cardId: CardId, rect: WorldRect): void {
+    this.moveGhost.set({ cardId, rect, isFading: false })
+  }
+
+  /**
+   * The move ended: the ghost goes at once when the card is dropped, fades when it merged into another, and goes once
+   * the card has flown back to it when the move was cancelled.
+   * @param end - how the move ended.
+   */
+  endMoveGhost(end: GhostEnd): void {
+    const ghost = this.moveGhost.getSnapshot()
+    if (ghost === undefined) return
+    if (end === 'fade') {
+      this.moveGhost.set({ ...ghost, isFading: true })
+      return
+    }
+    if (end === 'now') {
+      this.moveGhost.set(undefined)
+      return
+    }
+    setTimeout(() => { if (this.moveGhost.getSnapshot() === ghost) this.moveGhost.set(undefined) }, DRAG_MS.back)
+  }
+
+  /** The card a release merged into, while its merge tint fades (K5); undefined while none does. */
+  readonly landingCard = new ValueSource<CardId | undefined>(undefined)
+  /** The last release into a header, for the chip to fly to and the tabs to open; taken once read. */
+  private landing: MergeLanding | undefined
+  private landingTimer: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * A release puts tabs into a header: the chip flies to the insertion line, the tabs open there one after another,
+   * and the header's merge tint fades a little later (卡片实现规格 11.2「并入」).
+   * @param landing - the header, the tabs and the line.
+   */
+  land(landing: MergeLanding): void {
+    this.landing = landing
+    this.landingCard.set(landing.targetId)
+    clearTimeout(this.landingTimer)
+    this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
+    this.expectArrivals(landing.tabIds, DRAG_MS.tabInDelay)
+  }
+
+  /**
+   * Take the release the chip flies to; the chip asks once, when it goes.
+   * @returns where it lands; undefined when the chip goes for any other reason.
+   */
+  takeLanding(): MergeLanding | undefined {
+    const landing = this.landing
+    this.landing = undefined
+    return landing
+  }
+
+  /**
+   * How long a tab waits before it opens in its strip, when it just arrived there by a release (K5).
+   * @param tabId - the tab, as it is drawn for the first time.
+   * @returns the wait, the first time only; undefined for any other tab.
+   */
+  arrivalDelayOf(tabId: ComponentId): number | undefined {
+    const arrival = this.arrivals.get(tabId)
+    if (arrival === undefined) return undefined
+    this.arrivals.delete(tabId)
+    return Math.max(0, arrival.at - performance.now())
+  }
+
+  /**
+   * Tabs that arrive in a strip by a release open one after another from a moment on (K5).
+   * @param tabIds - the tabs, in their order.
+   * @param after - when the first opens, in milliseconds from now.
+   */
+  expectArrivals(tabIds: readonly ComponentId[], after: number): void {
+    const now = performance.now()
+    for (const [index, tabId] of tabIds.entries()) this.arrivals.set(tabId, { at: now + after + index * DRAG_MS.tabStagger })
+  }
+
+  private readonly arrivals = new Map<ComponentId, { readonly at: number }>()
+
   /** The merge a release makes now; undefined while the pointer has not rested on a header that takes the card. */
   readonly mergePreview = new ValueSource<MergePreview | undefined>(undefined)
   /** Where the merge chip follows the pointer, relative to the canvas area. */
@@ -744,6 +849,8 @@ export class StageController {
 
   /** Where a tab dragged out of its card is drawn as the card it becomes; undefined while none is. */
   readonly detachedTab = new ValueSource<DetachedTab | undefined>(undefined)
+  /** Where the card a dragged-out tab was drawn as last showed on the screen, for the chip it turns into (K5). */
+  lastDetachedBox: ScreenBox | undefined
 
   /**
    * Put one tab dragged out of its card into another card: a release over the merge preview.

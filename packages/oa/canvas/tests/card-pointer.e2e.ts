@@ -639,7 +639,8 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
     await expect.poll(async () => (await camera()).x).toBeGreaterThan(before.x + 50)
     await page.keyboard.press('Escape')
     await expectCameraStill()
-    expect((await drawnRectOf(a)).x).toBe(start?.x)
+    // It flies back there (K5).
+    await expect.poll(async () => (await drawnRectOf(a)).x).toBe(start?.x)
     expect(await page.locator('[data-oa-canvas]').evaluate(element => element.hasAttribute('data-arranging'))).toBe(false)
     expect(await head(a).evaluate(element => element.hasPointerCapture(1))).toBe(false)
     await page.mouse.move(700, 450, { steps: 4 })
@@ -712,14 +713,27 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
     const moved = (await fixture(canvas => canvas.cards())).find(card => card.id === a)?.selected
     await dragOntoHeader(a, b)
     await chip().waitFor()
-    expect(await chip().textContent()).toContain('merge.release')
+    // The chip is 196 × 36 on the screen, grabbed 28 from its left and halfway down; a one-tab card has no「+n」(K5).
+    const target = await headSpot(b)
+    await expect.poll(async () => (await chip().boundingBox())?.width).toBeCloseTo(196, 0)
+    const chipBox = await chip().boundingBox()
+    expect(chipBox?.height).toBeCloseTo(36, 0)
+    expect((chipBox?.x ?? 0) + 28).toBeCloseTo(target.x, 0)
+    expect((chipBox?.y ?? 0) + 18).toBeCloseTo(target.y, 0)
+    expect(await chip().locator('[data-oa-merge-chip-count]').count()).toBe(0)
+    // The place the card left is kept as a dashed ghost while it moves.
+    expect(await page.locator('[data-oa-move-ghost]').count()).toBe(1)
     expect(await marked(a, 'merge-source')).toBe(1)
     expect(await marked(b, 'merge-target')).toBe(1)
     expect(await page.locator(`[data-oa-card="${b}"] [data-oa-merge-insert]`).count()).toBe(1)
     expect(await page.locator('[data-oa-guides] [data-guide]').count()).toBe(0)
     await page.mouse.up()
+    // The header merged into keeps its tint a moment, fading; the ghost fades too (卡片实现规格 11.2 并入).
+    expect(await page.locator(`[data-oa-card="${b}"][data-merge-landing]`).count()).toBe(1)
     await expect.poll(async () => (await cardOf(a)) === undefined).toBe(true)
     await expect.poll(async () => (await cardOf(b))?.tabs).toBe(2)
+    await expect.poll(() => page.locator('[data-oa-move-ghost]').count()).toBe(0)
+    await expect.poll(() => page.locator(`[data-oa-card="${b}"][data-merge-landing]`).count()).toBe(0)
     expect((await cardOf(b))?.selected).toBe(moved)
     expect(await focusedCard()).toBe(b)
     expect(await page.locator(`[data-oa-card="${b}"] [role="tab"][aria-selected="true"]`).getAttribute('data-tab')).toBe(moved)
@@ -769,6 +783,42 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
     await page.waitForTimeout(200)
     expect(await cardOf(a)).toEqual(start)
     expect((await cardOf(b))?.tabs).toBe(1)
+    // The ghost goes once the card is back on it.
+    await expect.poll(() => page.locator('[data-oa-move-ghost]').count()).toBe(0)
+  })
+
+  it('takes the ghost away at once when the card is dropped, and flies a card moved without a merge back on Escape', async () => {
+    const { a } = await ids()
+    const start = await drawnRectOf(a)
+    const spot = await headSpot(a)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 120, spot.y + 260, { steps: 8 })
+    expect(await page.locator('[data-oa-move-ghost]').count()).toBe(1)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect.poll(() => drawnRectOf(a)).toEqual(start)
+    await expect.poll(() => page.locator('[data-oa-move-ghost]').count()).toBe(0)
+    await page.mouse.move(spot.x, spot.y)
+    await page.mouse.down()
+    await page.mouse.move(spot.x + 120, spot.y + 260, { steps: 8 })
+    await page.mouse.up()
+    expect(await page.locator('[data-oa-move-ghost]').count()).toBe(0)
+  })
+
+  it('shows how many more tabs come with the first on the chip of a card with several', async () => {
+    const { b, c } = await ids()
+    // Pressed on the header's blank, not a tab: the whole card moves.
+    const blank = await page.locator(`[data-oa-card="${c}"] [data-oa-head-blank]`).boundingBox()
+    if (blank === null) throw new Error('no blank on the header')
+    await page.mouse.move(blank.x + blank.width / 2, blank.y + blank.height / 2)
+    await page.mouse.down()
+    const target = await headSpot(b)
+    await page.mouse.move(target.x, target.y, { steps: 8 })
+    await chip().waitFor()
+    expect(await chip().locator('[data-oa-merge-chip-count]').textContent()).toBe('+1')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
   })
 
   it('takes nothing into its own header, a card still being created or a pinned card, and moves no pinned card', async () => {
@@ -889,11 +939,16 @@ describe('a tab dragged along its strip, off its card or onto another card (卡�
     await page.mouse.down()
     await page.mouse.move(from.x - 200, from.y + 300, { steps: 8 })
     await page.locator('[data-oa-detached-tab]').waitFor()
+    // Its place in the strip closes while it is out (动画二 脱出).
+    const dragged = page.locator(`[data-oa-card="${c}"] [role="tab"]`).nth(1)
+    await expect.poll(async () => (await dragged.boundingBox())?.width ?? 0).toBeLessThan(2)
     await page.keyboard.press('Escape')
     await page.mouse.up()
     expect(await page.locator('[data-oa-detached-tab]').count()).toBe(0)
     expect(await tabIds(c)).toEqual(before)
     expect((await cards()).length).toBe(4)
+    // …and opens again once it is back.
+    await expect.poll(async () => (await dragged.boundingBox())?.width ?? 0).toBeGreaterThan(60)
   })
 })
 
