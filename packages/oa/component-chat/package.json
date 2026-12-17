@@ -53,7 +53,6 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "dependencies": {
-    "zod": "4.6.6",
     "@deepseek-ai/schemastery": "workspace:~"
   },
   "devDependencies": {
@@ -62,15 +61,15 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
-    "@openatelier/hosts": "workspace:*",
-    "@openatelier/canvas": "workspace:*",
-    "@openatelier/shell": "workspace:*",
-    "@openatelier/ui-brand": "workspace:*",
-    "@openatelier/search": "workspace:*",
+    "@openatelier/hosts": "workspace:~",
+    "@openatelier/canvas": "workspace:~",
+    "@openatelier/shell": "workspace:~",
+    "@openatelier/ui-brand": "workspace:~",
+    "@openatelier/search": "workspace:~",
     "react": "^19.3.1",
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
-    "@openatelier/agent-contracts": "workspace:*",
-    "@openatelier/chat-content-embedded": "workspace:*",
+    "@openatelier/agent-contracts": "workspace:~",
+    "@openatelier/chat-content-embedded": "workspace:~",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
@@ -87,6 +86,7 @@
     "@deepseek-ai/dsh-client-ui-reference": "workspace:*",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-config": "workspace:*",
-    "@deepseek-ai/dsh-client-locale": "workspace:*"
+    "@deepseek-ai/dsh-client-locale": "workspace:*",
+    "zod": "4.6.6"
   }
 }
