@@ -6,9 +6,9 @@ Copyright 2000-2026 JetBrains s.r.o. and contributors.
 
 The expui icons fileTypes/markdown, fileTypes/typeScript, general/add, general/chevronDown, general/chevronRight,
 general/close, general/copy, general/delete, general/edit,
-general/history, general/layout, general/locate, general/locked, general/moreHorizontal, general/moreVertical,
+general/hide, general/history, general/layout, general/locate, general/locked, general/moreHorizontal, general/moreVertical,
 general/pin, general/refresh, general/search, general/settings, general/splitVertically, general/undo, github/comment,
-image/fitContent, nodes/folder, status/error, status/info, status/success, status/warning and toolwindows/notifications are adapted from
+image/fitContent, nodes/folder, nodes/plugin, status/error, status/info, status/success, status/warning and toolwindows/notifications are adapted from
 OpenIDEA (https://github.com/l0ng-ai/openidea) for JSX, sizing and theme colors, as are OpenIDEA's own
 general/archive, general/fullscreen, general/layers, general/newFile, general/web, general/windowRestore and
 toolwindows/agents.

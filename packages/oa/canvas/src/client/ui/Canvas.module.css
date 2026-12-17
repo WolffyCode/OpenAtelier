@@ -971,10 +971,6 @@
   animation-range: 0px 18px, calc(100% - 18px) 100%;
 }
 
-.body[data-availability='archived'] > .content {
-  opacity: .55;
-}
-
 .content {
   flex: 1;
   min-height: 0;
@@ -1142,21 +1138,6 @@
 }
 
 /* A tab whose plugin is not there (卡片实现规格 3.4). */
-.cannotOpen {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 16px;
-  color: var(--dsw-alias-label-secondary);
-  text-align: center;
-}
-
-.cannotOpen strong {
-  color: var(--dsw-alias-label-primary);
-}
 
 .resize {
   position: absolute;
@@ -1235,5 +1216,442 @@
   .zoomButton:hover {
     background: var(--dsw-alias-interactive-bg-hover);
     color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* ============ The card's state (K9, K7; S7 第八节, S16 三) ============
+   The state lights the card's inner ring and top highlight, and its header; what wants the user's hands adds an outer
+   glow of its color; running sends a run of light round the edge. The outer ring and glow stay the focus's (主色), the
+   inner ring and top edge are the state's, so the two never fight. Grey states light nothing. */
+.card[data-oa-status='error'],
+.card[data-oa-status='failed'] { --oa-st: var(--dsw-alias-state-error-primary); }
+.card[data-oa-status='approval'] { --oa-st: var(--oa-attention); }
+.card[data-oa-status='replied'] { --oa-st: var(--oa-unread); }
+.card[data-oa-status='running'],
+.card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
+
+.card[data-oa-status-light='glow']::after,
+.card[data-oa-status-light='flow']::after,
+.card[data-oa-status-light='lit']::after {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, #fff),
+    inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 34%, transparent),
+    inset 0 -1px 0 rgba(0, 0, 0, .6);
+}
+
+.card[data-oa-status-light='flow']:not([data-focused]),
+.card[data-oa-status-light='lit']:not([data-focused]) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-st) 42%, #000), var(--oa-card-shadow);
+}
+
+.card[data-oa-status-light='glow']:not([data-focused]) {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--oa-st) 62%, #000),
+    0 0 0 4px color-mix(in srgb, var(--oa-st) 11%, transparent),
+    0 0 40px -6px color-mix(in srgb, var(--oa-st) 40%, transparent),
+    var(--oa-card-shadow);
+}
+
+.card[data-oa-status-light='glow'] .head,
+.card[data-oa-status-light='flow'] .head,
+.card[data-oa-status-light='lit'] .head {
+  background: radial-gradient(70% 140% at 18% 0%, color-mix(in srgb, var(--oa-st) 13%, transparent), transparent 70%), var(--oa-card-head-bg);
+}
+
+/* A tab that cannot open, is offline, archived or being made says so in its title's quieter color. */
+.card[data-oa-status-light='quiet'] .titleTab .title,
+.card[data-oa-status='creating'] .titleTab .title {
+  color: var(--dsw-alias-label-secondary);
+}
+
+@property --oa-flow-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes statusFlow {
+  to { --oa-flow-angle: 360deg; }
+}
+
+/* A run of light going round a running card's edge, once in 4.8 s; the card sets where in the round it starts. */
+.statusFlow {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--oa-flow-angle),
+    transparent 0 70%,
+    color-mix(in srgb, var(--oa-st) 30%, transparent) 84%,
+    var(--oa-st) 96%,
+    color-mix(in srgb, var(--oa-st) 40%, #fff) 99%,
+    transparent 100%
+  );
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: statusFlow 4.8s linear infinite;
+}
+
+@keyframes statusRing {
+  to { transform: rotate(360deg); }
+}
+
+/* Running: an arc that brightens as it goes, once a second. */
+.statusRing {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 18%, var(--oa-st) 100%);
+  mask: radial-gradient(circle, transparent 2.6px, #000 3.2px);
+  animation: statusRing 1s linear infinite;
+}
+
+.statusDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oa-st);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--oa-st) 80%, transparent);
+}
+
+/* A one-tab card's chip, right of its title: its words and time from 360 wide, its words from 330, its dot below. */
+.statusChip {
+  flex: none;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding: 0 7px 0 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--oa-st) 78%, #fff);
+  background: color-mix(in srgb, var(--oa-st) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 30%, transparent);
+}
+
+.statusChip[data-light='quiet'] {
+  padding: 0 7px;
+  color: var(--dsw-alias-label-secondary);
+  background: #2a2b30;
+  box-shadow: inset 0 0 0 1px #3a3c42;
+}
+
+.statusTime {
+  font-family: var(--oa-font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: .72;
+}
+
+@container card-head (width < calc(27.6923em - 12px)) {
+  .statusChip .statusTime { display: none; }
+}
+
+/* 330 at the 13px type: the chip keeps its dot alone, its words in its tip. */
+@container card-head (width < calc(25.3846em - 12px)) {
+  .statusChip {
+    width: 18px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .statusChip .statusWord { display: none; }
+  .statusChip[data-light='quiet']::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dsw-alias-label-tertiary);
+  }
+}
+
+/* A tab's mark sits where its × is, the × coming back while the pointer is on the tab (S7 四). */
+.tab:has(> .tabMark) {
+  position: relative;
+}
+
+.tabMark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+}
+
+.tabMark[data-light='glow'] .statusDot,
+.tabMark[data-light='lit'] .statusDot {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-st) 22%, transparent);
+}
+
+.tabMark[data-oa-tab-mark='error'] { --oa-st: var(--dsw-alias-state-error-primary); }
+.tabMark[data-oa-tab-mark='failed'] { --oa-st: var(--dsw-alias-state-error-primary); }
+.tabMark[data-oa-tab-mark='approval'] { --oa-st: var(--oa-attention); }
+.tabMark[data-oa-tab-mark='replied'] { --oa-st: var(--oa-unread); }
+.tabMark[data-oa-tab-mark='running'],
+.tabMark[data-oa-tab-mark='creating'] { --oa-st: var(--oa-status-running); }
+
+.tabMark + .tabClose {
+  display: none;
+}
+
+@media (hover: hover) {
+  .tab:hover > .tabMark { display: none; }
+  .tab:hover > .tabMark + .tabClose { display: grid; }
+}
+
+/* A tab shown as its icon alone carries its mark as a dot at the icon's corner; running is a dot too. */
+@container card-head (width < calc(27.6923em - 12px)) {
+  .tab[aria-selected='false'] > .tabMark {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--oa-st);
+    box-shadow: 0 0 0 1.5px var(--oa-card-head-bg-solid, #24252a);
+  }
+
+  .tab[aria-selected='false'] > .tabMark > .statusRing,
+  .tab[aria-selected='false'] > .tabMark > .statusDot {
+    display: none;
+  }
+
+  /* An icon tab has no ×, so its dot stays under the pointer. */
+  .tab[aria-selected='false']:hover > .tabMark { display: block; }
+  .tab[aria-selected='false']:hover > .tabMark + .tabClose { display: none; }
+}
+
+/* 「⌄ n」's dot: the most urgent state of the tabs out of sight. */
+.tabsMore:has(> .hiddenTabsMark) {
+  position: relative;
+}
+
+.hiddenTabsMark {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-st);
+  box-shadow: 0 0 0 1.5px #24252a;
+}
+
+.hiddenTabsMark[data-oa-hidden-mark='error'],
+.hiddenTabsMark[data-oa-hidden-mark='failed'] { --oa-st: var(--dsw-alias-state-error-primary); }
+.hiddenTabsMark[data-oa-hidden-mark='approval'] { --oa-st: var(--oa-attention); }
+.hiddenTabsMark[data-oa-hidden-mark='replied'] { --oa-st: var(--oa-unread); }
+.hiddenTabsMark[data-oa-hidden-mark='running'],
+.hiddenTabsMark[data-oa-hidden-mark='creating'] { --oa-st: var(--oa-status-running); }
+
+/* An offline tab's content, dimmed: it can be scrolled and copied from, not used (S16 三). */
+.content[data-stale] {
+  opacity: .4;
+  filter: saturate(.3);
+}
+
+/* The strip at a read-only tab's foot, over its input (offline, archived). */
+.statusStrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: 38px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: #1d1e21;
+  border-top: 1px solid var(--oa-border);
+}
+
+.statusStrip > svg {
+  flex: none;
+  filter: grayscale(1);
+  opacity: .8;
+}
+
+.statusStripText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusStripAction {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--oa-action-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A tab that cannot open (K7, S7 三): the kind's drawing on a plate with a badge saying why, two lines, its ways out. */
+.cannotOpen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 22px 6px;
+  text-align: center;
+}
+
+.cannotOpenPlate {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--oa-card-head-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1px 0 #111214, 0 8px 16px -6px rgba(0, 0, 0, .7);
+}
+
+.cannotOpenPlate > svg {
+  filter: grayscale(1) brightness(.85);
+}
+
+.cannotOpenBadge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--dsw-alias-label-secondary);
+  background: #2a2b30;
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
+}
+
+.cannotOpenBadge > svg {
+  filter: grayscale(1) brightness(1.1);
+}
+
+.cannotOpenTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.cannotOpenReason {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.cannotOpenActions {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cannotOpenButton,
+.cannotOpenPrimary {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cannotOpenPrimary {
+  color: #ddd3ff;
+  font-weight: 600;
+  background: var(--oa-tab-selected-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);
+}
+
+/* Grey bars standing in for content (S7): breathing while it loads, the running tone sweeping while a tab is made. */
+@keyframes skeletonBreathe {
+  to { opacity: .45; }
+}
+
+@keyframes skeletonSweep {
+  from { background-position: 100% 0; }
+  to { background-position: -120% 0; }
+}
+
+.skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px;
+  background: var(--dsw-alias-bg-layer-1);
+  pointer-events: none;
+}
+
+.body > .skeleton:only-child {
+  position: static;
+  flex: 1;
+}
+
+.skeleton > i {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.skeleton > .skeletonTall {
+  height: 44px;
+  border-radius: 8px;
+}
+
+.skeleton[data-oa-skeleton='loading'] > i {
+  animation: skeletonBreathe 1.6s ease-in-out infinite alternate;
+}
+
+.skeleton[data-oa-skeleton='creating'] > i {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent) 0%,
+    color-mix(in srgb, var(--oa-status-running) 18%, transparent) 45%,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent) 70%
+  ) 0 0 / 220% 100%;
+  animation: skeletonSweep 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statusFlow,
+  .statusRing,
+  .skeleton > i {
+    animation: none;
   }
 }

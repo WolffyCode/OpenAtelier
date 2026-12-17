@@ -21,6 +21,7 @@ import { resizedFields, resizedRect, tabMenuOpenerOf, type GhostEnd, type Resize
 import { CANVAS_CARD_MENU_TARGET, type ContentPlace } from '../../contract.ts'
 import { GRID_KIND } from '../grid-kind.ts'
 import { ComponentContent, GridContent, PlaceholderContent, type CardContext } from './CardContent.tsx'
+import { frameStatusAttributes, HiddenTabsMark, StatusChip, StatusFlow, TabStatusMark, useCardStatus } from './CardStatus.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import {
@@ -445,6 +446,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const isViewOnly = tier === 'view'
   // A face stands for the whole card: its content is not drawn behind it.
   const contentTab = faceTier === undefined ? shown : undefined
+  // The card's state is its most urgent tab's, from the model (K9): a one-tab card's chip and every card's frame.
+  const cardStatus = useCardStatus(stage, cardId)
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
   // world itself does (CanvasStage), drawn at the zoom it was pinned at and kept inside the canvas area.
@@ -518,6 +521,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
   let unseen = fit.unseen
   if (isStripCollapsed) unseen = fit.isCrowdedOut ? tabs.length : tabs.length - 1
+  // The tabs 「⌄ n」 stands for, whose most urgent state its dot shows (S7 四): all of them once the shown one is crowded
+  // out, else the others (the strip does not say which of those are scrolled out of sight).
+  const unseenTabIds = tabs.map(tabIdOf).filter(tabId => fit.isCrowdedOut || tabId !== selected)
   // A vertical wheel over the strip scrolls it sideways (卡片实现规格 4.3); not passive, to keep it from the content.
   useEffect(() => {
     const element = strip.current
@@ -903,8 +909,10 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-merge-landing={isLanding ? '' : undefined}
     data-file-drop-target={fileDropLabel === undefined ? undefined : ''}
     data-oa-face={tier === 'normal' ? undefined : tier}
+    {...frameStatusAttributes(cardStatus)}
     style={cardStyle}
   >
+    <StatusFlow cardId={cardId} status={cardStatus} />
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
     <div
       ref={head}
@@ -953,6 +961,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           }}
         >
           <TabLabel tab={tab} context={context} />
+          <TabStatusMark componentId={tabIdOf(tab)} context={context} />
           <button
             type='button'
             className={css.tabClose}
@@ -973,6 +982,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       >
         <TabLabel tab={shown} context={context} />
       </span>}
+      {!hasTabStrip && <StatusChip status={cardStatus?.status} t={t} />}
       {hasTabStrip && !isRenamingCard && unseen > 0 && <button
         type='button'
         className={css.tabsMore}
@@ -990,6 +1000,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
         <Icon name='general/chevronDown' size={12} />
         {unseen}
+        <HiddenTabsMark componentIds={unseenTabIds} context={context} />
       </button>}
       {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
@@ -1022,7 +1033,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     {/* The content stays mounted while the card is view only, so nothing half typed is lost; it takes no input then. */}
     <div className={css.contentSlot} inert={isViewOnly}>
       {contentTab?.kind === 'component' && contentTab.record.kind === GRID_KIND && <GridContent key={contentTab.record.id} record={contentTab.record} context={context} />}
-      {contentTab?.kind === 'component' && contentTab.record.kind !== GRID_KIND && <ComponentContent key={contentTab.record.id} record={contentTab.record} context={context} />}
+      {contentTab?.kind === 'component' && contentTab.record.kind !== GRID_KIND && <ComponentContent key={contentTab.record.id} record={contentTab.record} isOnlyTab={tabs.length === 1} context={context} />}
       {contentTab?.kind === 'placeholder' && <PlaceholderContent
         key={contentTab.placeholder.id}
         placeholder={contentTab.placeholder}

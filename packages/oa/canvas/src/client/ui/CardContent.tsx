@@ -1,7 +1,7 @@
 /**
  * What a card shows under its header: the body of its shown tab, a grid tab's icons, a tab being made, or why the
- * tab cannot open. The canvas judges two of the five ways a tab cannot open (no type in force, state that does not
- * parse); the kind's `availability` reports the rest (scheme §3.5).
+ * tab cannot open. What state a tab is in — cannot open, offline, archived, loading — is the canvas model's
+ * (`CardStatusModel`); this only draws it.
  * @module
  */
 import {
@@ -11,7 +11,7 @@ import {
 import type { HostObservable, PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
-import type { Availability } from '../../contract.ts'
+import type { CannotOpen } from '../../contract.ts'
 import type { ComponentRecord } from '../../types.ts'
 import type { Placeholder } from '../canvas-model.ts'
 import { bodyOccurrence, startingOccurrence, type BodyOccurrence } from '../occurrences.ts'
@@ -19,6 +19,7 @@ import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import { componentSignals } from '../view-signals.ts'
 import css from './Canvas.module.css'
+import { CannotOpenContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus, type ReadOnlyStatus } from './CardStatus.tsx'
 import { useObserved } from './use-observed.ts'
 
 const SCROLL_IDLE_MS = 800
@@ -64,15 +65,8 @@ export interface HeadKeys {
   readonly close: readonly string[]
 }
 
-const OK: Availability = { kind: 'ok' }
-const ALWAYS_OK: HostObservable<Availability> = { getSnapshot: () => OK, subscribe: () => () => {} }
-
 function Message({ children }: { readonly children: ReactNode }) {
   return <div className={css.message} role='status'>{children}</div>
-}
-
-function useAvailability(source: HostObservable<Availability> | undefined): Availability {
-  return useObserved(source ?? ALWAYS_OK)
 }
 
 /** The body of a committed component, mounted once per occurrence and given its own context. */
@@ -100,59 +94,46 @@ function MountedBody({ record, implementation, context }: {
   })
 }
 
-function ArchivedBanner({ restore, t }: { readonly restore: () => Promise<void>; readonly t: Translate<CanvasLocaleKey> }) {
-  const [hasFailed, setFailed] = useState(false)
-  const onRestore = (): void => {
-    setFailed(false)
-    restore().catch((error: unknown) => {
-      console.error('canvas: unarchiving failed', error)
-      setFailed(true)
-    })
-  }
-  return <div className={css.banner}>
-    <span>{hasFailed ? t('archived.restoreFailed') : t('archived.label')}</span>
-    <button type='button' className={css.button} onClick={onRestore}>{t('archived.restore')}</button>
-  </div>
-}
-
 /**
- * A committed component: its body, or the reason it cannot open.
- * @param props - the component and the card context.
+ * A committed component: its body, or why it cannot open (K7). Its state comes from the canvas model (K9): an offline
+ * or archived tab keeps its body, read only under a strip at its foot; content still loading gets a skeleton over it.
+ * The tree stays the same through those, so the body is not mounted again and loses nothing.
+ * @param props - the component, whether it is its card's only tab, and the card context.
  * @returns the tab content.
  */
-export function ComponentContent({ record, context }: { readonly record: ComponentRecord; readonly context: CardContext }) {
-  const { stage, t } = context
+export function ComponentContent({ record, isOnlyTab, context }: {
+  readonly record: ComponentRecord
+  readonly isOnlyTab: boolean
+  readonly context: CardContext
+}) {
+  const { stage } = context
   useObserved(stage.registry.revision)
   const type = stage.registry.effective(record.kind)
+  const status = useTabStatus(stage, record.id)
+  // The registry and the state are read here too: the model's answer follows them in the same change.
   const isValid = type?.parse(record.state).ok === true
-  // A new state or a new type asks again; `availability` answers undefined for a state that does not parse.
-  const availabilitySource = useMemo(
-    () => type?.availability({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state),
-    [type, record],
-  )
-  const availability = useAvailability(availabilitySource)
-  if (type === undefined) {
-    // Its plugin is not there: the tab stays where it was and says so (卡片实现规格 3.4); 重新装上 comes with K7.
-    return <div className={css.cannotOpen} role='status'>
-      <Icon name='status/warning' size={28} />
-      <strong>{t('unavailable.title')}</strong>
-      <span>{t('unavailable.notInstalled', { plugin: record.kind })}</span>
+  let cannotOpen: CannotOpen | undefined
+  if (status?.kind === 'cannot-open') cannotOpen = status.why
+  else if (type === undefined) cannotOpen = { kind: 'no-plugin', plugin: record.kind }
+  else if (!isValid) cannotOpen = { kind: 'broken-state' }
+  if (cannotOpen !== undefined || type === undefined) {
+    return <CannotOpenContent
+      componentId={record.id}
+      why={cannotOpen ?? { kind: 'no-plugin', plugin: record.kind }}
+      storedKind={record.kind}
+      isOnlyTab={isOnlyTab}
+      context={context}
+    />
+  }
+  const readOnly: ReadOnlyStatus | undefined = status?.kind === 'offline' || status?.kind === 'archived' ? status : undefined
+  const guards = readOnly === undefined ? {} : readOnlyGuards()
+  return <div className={css.body} data-oa-card-body='' data-oa-read-only={readOnly?.kind}>
+    <div ref={trackScrolling} className={css.content} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
+      <MountedBody record={record} implementation={type.implementation} context={context} />
     </div>
-  }
-  if (!isValid) return <Message>{t('unavailable.broken')}</Message>
-  switch (availability.kind) {
-    case 'missing': return <Message>{t('unavailable.missing')}</Message>
-    case 'not-supported-yet':
-    case 'needs-plugin': return <Message>{availability.label()}</Message>
-    case 'archived':
-    case 'ok':
-      return <div className={css.body} data-availability={availability.kind} data-oa-card-body=''>
-        {availability.kind === 'archived' && <ArchivedBanner restore={availability.restore} t={t} />}
-        <div ref={trackScrolling} className={css.content}>
-          <MountedBody record={record} implementation={type.implementation} context={context} />
-        </div>
-      </div>
-  }
+    {readOnly !== undefined && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}
+    {status?.kind === 'loading' && <StatusSkeleton tone='loading' />}
+  </div>
 }
 
 /**
@@ -173,7 +154,7 @@ export function PlaceholderContent({ placeholder, failed, context }: {
     <button type='button' className={css.button} onClick={() => { stage.retryStart(placeholder.id) }}>{t('start.retry')}</button>
   </div>
   if (!placeholder.hasStartingView) {
-    return <div className={css.body}>{failure}{!failed && <Message>{t('tab.creating')}</Message>}</div>
+    return <div className={css.body}>{failure}{!failed && <StatusSkeleton tone='creating' />}</div>
   }
   return <div className={css.body}>
     {failure}

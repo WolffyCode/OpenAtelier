@@ -163,7 +163,7 @@ function sameMap<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boole
 /** The state of every tab and card of every canvas that is not deleted. */
 export class CardStatusModel {
   /** Tabs with a state; an idle tab is not in it. */
-  private readonly tabs = new ValueSource<ReadonlyMap<ComponentId, TabStatus>>(new Map(), sameMap)
+  readonly tabs = new ValueSource<ReadonlyMap<ComponentId, TabStatus>>(new Map(), sameMap)
   /** Cards with a state. */
   private readonly cards = new ValueSource<ReadonlyMap<CardId, CardStatus>>(new Map(), sameMap)
   private readonly watched = new Map<ComponentId, WatchedTab>()
@@ -197,6 +197,16 @@ export class CardStatusModel {
     const source = derived([this.cards], () => this.cards.getSnapshot().get(cardId))
     this.cardSources.set(cardId, source)
     return source
+  }
+
+  /**
+   * Try to reach a tab's host again now, instead of waiting for the next retry (S16 四 「重试」).
+   * @param componentId - a tab whose host is offline.
+   */
+  reconnect(componentId: ComponentId): void {
+    const link = this.watched.get(componentId)?.link
+    if (link === undefined || link === null) return
+    link.reconnect()
   }
 
   /**
