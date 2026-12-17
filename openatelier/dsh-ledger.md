@@ -668,6 +668,8 @@
 | 0313-D39 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
 | 0313-D108 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：被跳过以后才到的写入被拒 |
 | 0313-D108 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
+| 0313-D113 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：写入票不对的在排队前就拒 |
+| 0313-D113 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |
@@ -1028,6 +1030,7 @@
 | 0313-D141 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了卡和页签的状态（`status`、`TabStatus`、`statusOf`、`tabStatusOf`），插槽的出处行号跟着移（K9） |
 | 0313-D39 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 多一个参数 `WriteTicket`（窗口写入的编号，Host 按号落盘） |
 | 0313-D108 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 的说明带上迟到的写入被拒 |
+| 0313-D113 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 的说明带上写入票不对（格式不对、号远超窗口的）在排队前就拒 |
 | 0313-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊前面的插槽 `oa.canvas.zoom.leading`，「叠着 N」放在那里（C6） |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 
