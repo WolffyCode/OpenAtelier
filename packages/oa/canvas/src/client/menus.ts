@@ -8,7 +8,7 @@
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmService } from '@openatelier/shell/client/contract'
-import { NAMED_MENU_ICON, type IconName } from '@openatelier/ui-brand/client/icons'
+import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
   KIND_MENU_ICON, type CanvasTabMenuItem, type CanvasTabMenuTarget,
@@ -78,15 +78,6 @@ async function closeOtherTabs(
 }
 
 /**
- * An icon of the table on a menu row.
- * @param name - its name.
- * @returns the row's icon.
- */
-function iconOf(name: IconName) {
-  return { key: NAMED_MENU_ICON, value: name }
-}
-
-/**
  * A row greyed with its reason on the right (卡片实现规格 9.1, 9.3), or an ordinary one.
  * @param reason - why it cannot run now; undefined when it can.
  * @returns the row's fields.
@@ -106,7 +97,7 @@ function kindRows(items: readonly CanvasTabMenuItem[]): MenuAction[] {
     return {
       id: `kind:${item.id}`,
       label: item.label,
-      ...item.icon === undefined ? {} : { icon: iconOf(item.icon) },
+      ...item.icon === undefined ? {} : { icon: namedMenuIcon(item.icon) },
       ...item.commandId === undefined ? {} : { commandId: item.commandId },
       ...item.separatorBefore === true ? { separatorBefore: true } : {},
       ...greyedFor(enabled === true ? undefined : enabled),
@@ -144,20 +135,20 @@ async function tabPart(
   const common: MenuAction[] = [
     {
       // A one-tab card's tab is the card to the user, so it is just 「重命名…」 (卡片实现规格 4.2, 9.2).
-      id: 'rename-tab', label: isOnlyTab ? t('menu.rename') : t('menu.renameTab'), icon: iconOf('general/edit'), separatorBefore: true,
+      id: 'rename-tab', label: isOnlyTab ? t('menu.rename') : t('menu.renameTab'), icon: namedMenuIcon('general/edit'), separatorBefore: true,
       run: afterMenuGivesBackKeyboard(() => { stage.startRename(tabId) }),
     },
     {
-      id: 'duplicate-tab', label: t('menu.duplicateTab'), icon: iconOf('general/copy'),
+      id: 'duplicate-tab', label: t('menu.duplicateTab'), icon: namedMenuIcon('general/copy'),
       ...greyedFor(stage.canDuplicate(tabId) ? undefined : t('menu.cannotDuplicate')),
       run: afterMenuGivesBackKeyboard(() => { stage.duplicateTab(tabId) }),
     },
     {
-      id: 'split-tab', label: t('menu.splitTab'), icon: iconOf('general/splitVertically'),
+      id: 'split-tab', label: t('menu.splitTab'), icon: namedMenuIcon('general/splitVertically'),
       ...greyedFor(onlyTabReason ?? (stage.isPinned(cardId) ? t('menu.whilePinned') : undefined)),
       run: afterMenuGivesBackKeyboard(() => { stage.splitTab(tabId) }),
     },
-    { id: 'close-tab', label: t('tab.close'), icon: iconOf('general/close'), separatorBefore: true, run: () => { stage.closeTab(tabId) } },
+    { id: 'close-tab', label: t('tab.close'), icon: namedMenuIcon('general/close'), separatorBefore: true, run: () => { stage.closeTab(tabId) } },
     {
       id: 'close-other-tabs', label: t('menu.closeOtherTabs'), ...greyedFor(onlyTabReason),
       run: () => closeOtherTabs(stage, confirm, tabId, t),
@@ -199,27 +190,27 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
   const isMaximized = stage.isMaximized()
   const isPinned = stage.isPinned(cardId)
   const linked = stage.model.links.linkedCardCount(cardId).getSnapshot()
-  const heading = { label: t('menu.cardSection'), icon: iconOf('oi/general/layers'), detail: t('menu.cardSectionDetail') }
+  const heading = { label: t('menu.cardSection'), icon: namedMenuIcon('oi/general/layers'), detail: t('menu.cardSectionDetail') }
   const pin: MenuAction = {
-    id: 'pin', label: isPinned ? t('card.unpin') : t('menu.pinCard'), icon: iconOf(isPinned ? 'pin-filled' : 'general/pin'),
+    id: 'pin', label: isPinned ? t('card.unpin') : t('menu.pinCard'), icon: namedMenuIcon(isPinned ? 'pin-filled' : 'general/pin'),
     separatorBefore: true, headingBefore: heading, ...greyedFor(isMaximized ? t('menu.whileMaximized') : undefined),
     run: () => { stage.togglePin(cardId) },
   }
   const rows: MenuAction[] = [
     pin,
     {
-      id: 'link-card', label: t('link.menuCard'), icon: iconOf('link-chain'),
+      id: 'link-card', label: t('link.menuCard'), icon: namedMenuIcon('link-chain'),
       ...linked > 0 ? { note: t('menu.linked', { count: linked }) } : {},
       run: () => { stage.model.links.showPanel({ cardId }) },
     },
-    { id: 'add-tab', label: t('card.add'), icon: iconOf('general/add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) },
+    { id: 'add-tab', label: t('card.add'), icon: namedMenuIcon('general/add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) },
     {
       id: 'maximize', label: isMaximized ? t('card.restore') : t('card.maximize'),
-      icon: iconOf(isMaximized ? 'restore-arrows' : 'max-arrows'), commandId: MAXIMIZE_COMMAND,
+      icon: namedMenuIcon(isMaximized ? 'restore-arrows' : 'max-arrows'), commandId: MAXIMIZE_COMMAND,
       run: () => { stage.toggleMaximize(cardId) },
     },
     {
-      id: 'reveal', label: t('menu.reveal'), icon: iconOf('general/locate'), commandId: CAMERA_COMMANDS.revealFocused,
+      id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('general/locate'), commandId: CAMERA_COMMANDS.revealFocused,
       ...greyedFor(revealReasonOf(stage, cardId, t)), run: () => { stage.revealCard(cardId) },
     },
   ]
@@ -228,13 +219,13 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
     rows.push(
       { id: 'collapse-strip', label: strip, separatorBefore: true, run: () => { stage.toggleTabStrip(cardId) } },
       {
-        id: 'rename-card', label: t('menu.renameCard'), icon: iconOf('general/edit'),
+        id: 'rename-card', label: t('menu.renameCard'), icon: namedMenuIcon('general/edit'),
         run: afterMenuGivesBackKeyboard(() => { stage.startCardRename(cardId) }),
       },
     )
   }
   rows.push({
-    id: 'close-card', label: t('card.close'), icon: iconOf('general/close'), commandId: CLOSE_CARD_COMMAND, separatorBefore: true,
+    id: 'close-card', label: t('card.close'), icon: namedMenuIcon('general/close'), commandId: CLOSE_CARD_COMMAND, separatorBefore: true,
     run: () => { stage.closeCard(cardId) },
   })
   return rows
@@ -295,7 +286,7 @@ export function registerCanvasMenus(
       target: CANVAS_MENU_TARGET,
       order: NEW_CARD_ORDER,
       resolve: target => [{
-        id: 'new-card', label: t('menu.newCard'), icon: iconOf('general/add'), commandId: NEW_CARD_COMMAND,
+        id: 'new-card', label: t('menu.newCard'), icon: namedMenuIcon('general/add'), commandId: NEW_CARD_COMMAND,
         run: () => { stage.newCardAt(target.at) },
       }],
     }),
