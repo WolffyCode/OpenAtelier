@@ -14,8 +14,6 @@
  * The glyph is the left sidebar's collapse icon mirrored: the same affordance,
  * on the other edge.
  */
-import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { InjectFace, HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useCallback, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, IconPanelLeftOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -31,25 +29,22 @@ export type ExpandButtonProps =
   & PropsRuntime<'conversation.session.header.corner'>
   & PropsStore<ReturnType<typeof createSidebarRightStore>>
   & PropsLocale<'sidebarRight'>
-  & InjectFace<{ hooks: { shortcuts: HostObservable<readonly ShortcutCatalogEntry[]> } }>
 
 /** Opens a collapsed panel; when expanded, hides and disables on mobile devices and renders nothing on desktop devices. */
-export function ExpandButton({ sessionId, useStore, actions, t, useShortcuts, useMobile }: ExpandButtonProps): ReactNode {
+export function ExpandButton({ sessionId, useStore, actions, t, useMobile }: ExpandButtonProps): ReactNode {
   // A session with no surface yet is collapsed: the panel seat materializes the
   // surface on its own mount, and until then there is nothing expanded.
-  const shortcut = useShortcuts(entries => entries.find(entry => entry.id === 'sidebar.right.toggle'))
   const expanded = useStore(state => state.bySession[sessionId]?.layout.expanded ?? false)
   const mobile = useMobile()
   const expand = useCallback(() => { actions.setExpanded(sessionId, true) }, [actions, sessionId])
   if (expanded && !mobile) return null
   return (
-    <Tooltip label={t('chrome.expand')} shortcutKeys={shortcut?.keys} side="bottom" disabled={expanded}>
+    <Tooltip label={t('chrome.expand')} side="bottom" disabled={expanded}>
       <Button
         size="sm"
         className={clsx(css.button, expanded && css.expanded)}
         disabled={expanded}
         aria-label={t('chrome.expandAria')}
-        aria-keyshortcuts={shortcut?.aria}
         data-sidebar-right-expand
         onClick={expand}
       >

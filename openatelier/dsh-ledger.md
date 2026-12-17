@@ -838,6 +838,48 @@
 | 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 | 0313-D122 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 我们的规矩优先：直接给 `::-webkit-scrollbar-thumb` 上 l2 那一对颜色（`background-color`，`:hover` 用 hover 那一档）也算这张表面重绑过滚动条，新加一条检查颜色只能是这一对。画布的卡在 hover 时改会继承的变量，长对话卡每次进出要整卡重算 25～33ms，所以改成直接给伪元素上色 |
+| 0313-D125 | `packages/client/shortcuts/src/binding.ts` | 键帽照画布交互规格第 6 节：小键盘 + −（NumpadAdd、NumpadSubtract）能登记；⇧ 加 = 写「+」（⇧⌘+）；减号写「−」；Mac 上 Delete 写 ⌦、Enter 写 ↩；`presentBinding` 收当前语言的键名（`SpokenKeyNames`），读屏照旧用标准键名（+ 读 Plus、− 读 -） |
+| 0313-D125 | `packages/client/shortcuts/src/client/key-names.ts` | 新文件：键帽里写成词的键、各语言的写法（空格是「空格」），命名空间 `shortcuts-keys` |
+| 0313-D125 | `packages/client/shortcuts/src/client/registry.ts` | 收「当前语言的键名」，每次刷新目录时读，键帽跟着语言走 |
+| 0313-D125 | `packages/client/shortcuts/src/client/index.ts` | 注册键名词典、登记命名空间类型，把当前语言的键名交给 registry 和 `describeBinding` |
+| 0313-D125 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 加：Delete ⌦、Enter ↩、⇧= 写 +、减号写 −、小键盘 + − 是单独的键、键帽用当前语言、换语言刷新后跟着换 |
+| 0313-D125 | `packages/client/shortcuts/tests/key-names.client.spec.ts` | 新文件：每种语言都给每个写成词的键一个叫法，中文空格是「空格」 |
+| 0313-D125 | `packages/client/shortcuts/README.md` | 写清键帽：Mac 上 ⌫ ⌦ ↩、⇧= 写 +、减号写 −、Space 这类按界面语言写、读屏用标准键名 |
+| 0313-D125 | `packages/client/shortcuts/README.zh.md` | 同上，中文；也去掉已拿掉的分栏 Mod+Backslash、全屏 Mod+Alt+Enter 两处说法 |
+| 0313-D125 | `packages/client/shortcuts/README.i18n.yaml` | 重记中英配对 |
+| 0313-D125 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键速查里固定键也按绑定的键名（修饰键 + 键名，如 meta+Enter）可搜：Mac 上 Enter 写成 ↩ 以后搜「Enter」照样找得到 |
+| 0313-D125 | `packages/client/shortcuts/package.json` | 开发依赖加 `@deepseek-ai/dsh-client-ui-slots`：client 入口要登记命名空间 `shortcuts-keys` 的类型（只用类型，不进运行时依赖） |
+| 0313-D131 | `packages/client/ui-shortcuts/src/client/fixed.ts` | 菜单的固定键「选择菜单项」键帽从绑定算（`describeBinding`），Mac 上单个 Enter 写 ↩，跟带修饰键的 ⌘↩ ⇧↩ 一致；`fixedCommands` 多收 `describeBinding` |
+| 0313-D131 | `packages/client/ui-shortcuts/src/client/index.ts` | 把 `describeBinding` 交给 `fixedCommands` |
+| 0313-D131 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 加：菜单的固定 Enter 在 Mac 上写 ↩、Windows 上写 Enter；`fixedCommands` 调用带上 `describeBinding` |
+| 0313-D131 | `packages/client/ui-shortcuts/tests/editor.client.spec.tsx` | `fixedCommands` 调用带上 `describeBinding` |
+| 0313-D131 | `packages/client/ui-approval/src/client/index.ts` | 固定键「允许」的键帽从绑定算，Mac 上写 ↩ |
+| 0313-D131 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 假快捷键服务补 `describeBinding` |
+| 0313-D131 | `packages/client/ui-conversation/src/client/apply.ts` | 固定键「发送消息」的键帽从绑定算，Mac 上写 ↩（换行 ⇧↩、⌘↩ 原来就这样算） |
+| 0313-D127 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 画布交互规格 6.5：搜会话（⌘K）、加工作区（⌘O）两条命令不再登记（会话从 ⇧⌘F 搜；OpenAtelier 还没有目录选择器，等有了再从 ⇧⌘F 加回来）；只给加工作区用的 addReason 删掉 |
+| 0313-D127 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉找这两条命令键帽的查找和 aria-keyshortcuts（命令不在了） |
+| 0313-D127 | `packages/client/ui-workspace/src/client/locales.ts` | 删只有 addReason 用的 shortcut.noPicker、shortcut.directoryBusy（八语） |
+| 0313-D127 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 两条命令的用例删掉；改成断言 ⌘K、⌘O 没人接 |
+| 0313-D127 | `packages/client/ui-workspace/README.md` | 快捷键速查里不再有搜索会话、添加工作区，去掉 Mod+K |
+| 0313-D127 | `packages/client/ui-workspace/README.zh.md` | 同上，中文 |
+| 0313-D127 | `packages/client/ui-workspace/README.i18n.yaml` | 重记中英配对 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/shortcuts.ts` | 画布交互规格 6.5：展开收起右侧栏（⌥⌘B）、分栏（⌘\）、面板全屏（⌥⌘↩）三条命令不再登记（画布版没有右侧栏和窗格；插件本身留着，画布打开资源用它的接口）；只给它们用的 reason 删掉 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/locales.ts` | 删只有这三条命令用的 command.* 文案（budget、collapsed、empty、float、fullscreen、noSession、toggle、width，八语） |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 这三条命令的用例删掉；网页默认键那条只剩关页面、刷新 |
+| 0313-D127 | `packages/client/ui-open-in-app/src/client/index.ts` | 在本地打开去掉默认键（原来网页 ⇧⌘O 占了全局的 ⇧⌘），命令留着，从 ⇧⌘F 的命令页签用 |
+| 0313-D127 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 断言这条命令没有默认键 |
+| 0313-D127 | `packages/client/ui-open-in-app/README.md` | 写清没有默认键、从命令列表执行 |
+| 0313-D127 | `packages/client/ui-open-in-app/README.zh.md` | 同上，中文 |
+| 0313-D127 | `packages/client/ui-open-in-app/README.i18n.yaml` | 重记中英配对 |
+| 0313-D127 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键速查的排序表去掉拿掉的五条命令 |
+| 0313-D127 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 排序那条的期望跟着去掉这五条 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/shell/ExpandButton.tsx` | 展开按钮不再找右侧栏开关命令的键帽（命令不在了），也不再要快捷键目录 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/index.ts` | 展开按钮的注册不再注入快捷键目录 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/shell/SidebarRight.tsx` | 面板全屏、收起按钮不再找这两条命令的键帽；分栏按钮的提示不再带分栏命令的键 |
+| 0313-D127 | `packages/client/ui-sidebar-right/src/client/labels.ts` | dockLabels 去掉分栏键帽那个参数 |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/apply.client.spec.ts` | 断言展开按钮不再注入东西 |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/expand-button.client.spec.tsx` | 删「显示展开键帽」那条，夹具不再给快捷键目录 |
+| 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
 
 ## 删除
 
@@ -973,6 +1015,7 @@
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
 | 0313-D103 | `pnpm-lock.yaml` | 画布、对话、卡内正文、搜索加 dsh-error 依赖（预料中的失败改用 HarnessError，静态检查清零） |
 | 0313-D105 | `pnpm-lock.yaml` | ui-reference、ui-session、ui-sidebar-right、ui-theme、ui-workspace 加 dsh-error 依赖（D104） |
+| 0313-D125 | `pnpm-lock.yaml` | 快捷键服务多一个开发依赖 dsh-client-ui-slots |
 | 0313-D106 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：卡内对话正文 body.tsx 多了两行 import（HarnessError 和错误码），插槽出处行号跟着移（静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |

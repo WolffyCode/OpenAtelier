@@ -8,7 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { SlotTestRuntime, type SlotView } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { PaneId, SplitId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
@@ -1026,44 +1026,6 @@ describe('slot-owned useTabInfo', () => {
     expect(menu?.tab.id).toBe(chip.getAttribute('data-dockkit-tab'))
     act(() => { menu?.dismiss() })
     expect(document.querySelector('[data-dockkit-tab-menu]')).toBeNull()
-  })
-
-  it('keeps the current binding in the disabled split tooltip when it changes or is cleared', async () => {
-    const h = await mountSeat()
-    const split: ShortcutCatalogEntry = {
-      id: 'pane.split' as ShortcutCommandId, label: 'Split', aliases: [],
-      binding: { code: 'Backslash', modifiers: ['meta'] }, modified: false, conflicts: [], issue: null,
-      keys: ['⌘', '\\'], aria: 'Meta+\\',
-    }
-    act(() => {
-      h.runtime.ctx.locale.setLocale('en')
-      h.catalog.set([split])
-      h.controller.toggleExpanded()
-      h.controller.split()
-    })
-    const anchor = element(h.view.container, '[data-dockkit-split-button]').parentElement!
-    fireEvent.keyDown(anchor, { key: 'Tab' })
-    fireEvent.focus(anchor)
-    expect(document.querySelector('[role="tooltip"]')?.getAttribute('aria-label')).toBe('Two panes is the limit ⌘ \\')
-    act(() => { h.catalog.set([{ ...split, binding: { code: 'KeyG', modifiers: ['control'] },
-      keys: ['Ctrl', '+', 'G'], aria: 'Control+G' }]) })
-    expect(document.querySelector('[role="tooltip"]')?.getAttribute('aria-label')).toBe('Two panes is the limit Ctrl + G')
-    act(() => { h.catalog.set([{ ...split, binding: null, keys: [], aria: undefined }]) })
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Two panes is the limit')
-  })
-
-  it('advertises configured pane and page-close controls', async () => {
-    const h = await mountSeat()
-    const entry = (id: string): ShortcutCatalogEntry => ({ id: id as ShortcutCommandId,
-      label: id, aliases: [], binding: null, modified: true, conflicts: [], issue: null,
-      keys: ['Ctrl', 'G'], aria: 'Control+G' })
-    act(() => {
-      h.catalog.set(['page.close', 'pane.fullscreen.toggle', 'sidebar.right.toggle'].map(entry))
-      h.controller.toggleExpanded()
-    })
-    for (const selector of ['[data-sidebar-right-mode]', '[data-sidebar-right-toggle]']) {
-      expect(element(h.view.container, selector).getAttribute('aria-keyshortcuts')).toBe('Control+G')
-    }
   })
 
   it('explains the two-pane limit and adds a guide only to a pane without one', async () => {

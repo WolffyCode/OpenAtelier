@@ -198,7 +198,8 @@ describe('ui-sidebar-right apply', () => {
     vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] })
     onTestFinished(() => { vi.unstubAllGlobals() })
     injected.toggleFullscreen()
-    expect(injectedOf(seat('conversation.session.header.corner'))).toHaveProperty('hooks.shortcuts')
+    // The expand control shows no key: the right sidebar has no toggle command in OpenAtelier (画布交互规格 6.5).
+    expect(seat('conversation.session.header.corner').inject).toBeUndefined()
     current.set({ key: SESSION })
     injected.openTab('guide', { revealIfOpened: false })
     const surface = instance.getSnapshot().bySession[SESSION]

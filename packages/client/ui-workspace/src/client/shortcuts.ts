@@ -71,9 +71,6 @@ export function installWorkspaceShortcuts(
     const sessionId = ctx.uiSession.surfaces.commandTarget.getSnapshot()
     return sessionId === undefined ? undefined : ctx.sessions.list.getSnapshot().byId[sessionId]
   }
-  const addReason = () => ctx.slots.entries('sidebar.workspaces.directoryFlow').length === 0
-    ? t('shortcut.noPicker')
-    : controls.state.getSnapshot().directoryBusy ? t('shortcut.directoryBusy') : null
   const register = (id: string, label: () => string, aliases: string[], code: string,
     modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[], resolve: ShortcutCommand['resolve'],
     linuxModifiers = modifiers): void => {
@@ -87,13 +84,6 @@ export function installWorkspaceShortcuts(
   }
   register('session.new', () => t('session.new'), ['new session', 'new chat'], 'KeyN', ['primary', 'shift'], ['primary', 'alt', 'shift'],
     () => ({ status: 'handled', run: () => { navigation.startSession() } }))
-  register('session.search', () => t('search.sessions.aria'), ['search sessions'], 'KeyK', ['primary'], ['primary', 'alt'],
-    () => ({ status: 'handled', run: controls.search }))
-  register('workspace.add', () => t('workspace.add'), ['add workspace', 'open folder'], 'KeyO', ['primary'], ['primary', 'alt'],
-    () => {
-      const reason = addReason()
-      return reason === null ? { status: 'handled', run: controls.add } : { status: 'blocked', reason }
-    })
   register('session.rename', () => t('rename.session.title'), ['rename session'], 'KeyG', ['primary', 'alt'], ['primary', 'alt'], (context) => {
     const target = current()
     return target === undefined || target.blank || (context.modal !== null && context.modal !== 'sidebar')

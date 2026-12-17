@@ -90,7 +90,7 @@ async function setupPlugin(): Promise<PluginBench> {
   ctx.provide('uiSession', { registerPendingInteraction } as never)
   ctx.provide('slots', { inject: injectSlot, register, registerFactory: vi.fn() } as never)
   const shortcuts = vi.fn((entry: { label: () => string }) => { entry.label(); return () => {} })
-  ctx.provide('shortcuts', { registerFixed: shortcuts } as never)
+  ctx.provide('shortcuts', { registerFixed: shortcuts, describeBinding: () => ({ keys: ['↩'] }) } as never)
   ctx.provide('locale', {
     bind: () => (key: string) => key,
     register: vi.fn(() => disposeLocale),

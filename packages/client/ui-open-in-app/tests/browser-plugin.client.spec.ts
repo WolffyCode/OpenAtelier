@@ -181,6 +181,8 @@ describe('open-in-app browser half', () => {
     try {
       const command = commands.get('workspace.openLocal')!
       expect(command.label()).toBe(en['open.tooltip'])
+      // Run from the commands of ⇧⌘F, with no default key (OpenAtelier 画布交互规格 6.5).
+      expect(command.defaults).toEqual({})
       const context = { region: 'page', modal: null, target: null } as const
       expect(command.resolve(context).status).toBe('blocked')
       const id = 'main' as SessionId

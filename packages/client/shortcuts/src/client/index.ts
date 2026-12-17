@@ -7,16 +7,24 @@ import type { ShortcutsConfig } from '../types.ts'
 import { ShortcutRegistry } from './registry.ts'
 import { detectEnvironment, installKeyboard } from './dom.ts'
 import { bindingIssue, initialShortcutConfig, normalizeBinding, overlappingBindings, presentBinding } from '../protocol.ts'
-import type { DesktopKeyboardApi, DesktopShortcutsApi, ShortcutSaveResult } from '../protocol.ts'
+import type { DesktopKeyboardApi, DesktopShortcutsApi, ShortcutSaveResult, SpokenKeyNames } from '../protocol.ts'
 import { desktopShortcutStorage, webShortcutStorage } from './storage.ts'
 import type { ShortcutContext, ShortcutRunResult, Shortcuts } from './types.ts'
 import type { ShortcutCommandId } from '../protocol.ts'
 import type { ShortcutFixedInput } from './types.ts'
 import { installNativeKeyboard } from './native.ts'
+import { KEY_NAMES_NAMESPACE, keyNameDictionaries, spokenKeyNames, type SpokenKey } from './key-names.ts'
 
 export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, ShortcutRunResult, Shortcuts } from './types.ts'
 export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
 export type { ShortcutBinding, ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface LocaleNamespaceMap {
+    /** Keycaps written as words, per language (the space bar is 「空格」 in Chinese). */
+    'shortcuts-keys': SpokenKey
+  }
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -43,6 +51,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
   private active = true
   private connected = false
   private readonly registry: ShortcutRegistry
+  private readonly keyNames: () => SpokenKeyNames
 
   /**
    * @param ctx - plugin-owned Client context.
@@ -58,7 +67,10 @@ export default class ShortcutsService extends Service implements Shortcuts {
     this.runtime = environment.runtime
     this.platform = environment.platform
     this.stopSequence = config.stopSequenceMs
-    this.registry = new ShortcutRegistry(this.runtime, this.platform, initialShortcutConfig())
+    ctx.effect(() => ctx.locale.register(KEY_NAMES_NAMESPACE, keyNameDictionaries), 'shortcuts: keycap words')
+    const translateKey = ctx.locale.bind(KEY_NAMES_NAMESPACE)
+    this.keyNames = () => spokenKeyNames(translateKey)
+    this.registry = new ShortcutRegistry(this.runtime, this.platform, initialShortcutConfig(), this.keyNames)
     this.catalog = this.registry.catalog
     this.config = this.registry.config
     this.fixedCatalog = this.registry.fixedCatalog
@@ -124,7 +136,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
   describeBinding(binding: Parameters<Shortcuts['describeBinding']>[0]): ReturnType<Shortcuts['describeBinding']> {
     const normalized = binding === null ? null : normalizeBinding(binding, this.platform)
     return { binding: normalized,
-      keys: presentBinding(normalized, this.platform).keys,
+      keys: presentBinding(normalized, this.platform, this.keyNames()).keys,
       issue: normalized === null ? null : bindingIssue(normalized, this.runtime, this.platform),
       conflicts: normalized === null ? [] : [...this.catalog.getSnapshot().filter(row => row.binding !== null
         && overlappingBindings(row.binding, normalized)).map(row => row.id),
