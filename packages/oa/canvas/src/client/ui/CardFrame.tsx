@@ -294,6 +294,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
   const isMergeTarget = merge?.targetId === cardId
+  // Files dragged in from the system light only the card they would go into, saying where (S9 L6).
+  const fileDrop = useObserved(stage.fileDrops.target)
+  const fileDropLabel = fileDrop?.cardId === cardId ? fileDrop.label : undefined
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
   // world itself does (CanvasStage), drawn at the zoom it was pinned at and kept inside the canvas area.
@@ -627,6 +630,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-pinned={pinned === undefined ? undefined : ''}
     data-merge-source={isMergeSource ? '' : undefined}
     data-merge-target={isMergeTarget ? '' : undefined}
+    data-file-drop-target={fileDropLabel === undefined ? undefined : ''}
     style={cardStyle}
   >
     <div
@@ -751,6 +755,10 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       failed={shown.failed}
       context={context}
     />}
+    {fileDropLabel !== undefined && <span className={css.fileDropLabel} data-oa-file-drop-label=''>
+      <Icon name='general/add' size={14} />
+      {fileDropLabel}
+    </span>}
     {resizedSize !== undefined && <div className={css.sizeBadge} data-oa-size-badge=''>
       {`${String(Math.round(resizedSize.w))} × ${String(Math.round(resizedSize.h))}`}
     </div>}

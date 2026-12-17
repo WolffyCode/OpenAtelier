@@ -99,17 +99,30 @@ export class AddToConversation {
   }
 
   /**
-   * Open a new conversation beside the focused card, in the workspace of the conversation the file came from, and put
-   * the references into its draft once its Session exists.
-   * @param origin - the Session the file belongs to.
-   * @param references - what goes in.
+   * Let files from the system go into a conversation as if dropped on it (a drop on the empty canvas, S9 L6).
+   * @param componentId - the conversation's tab.
+   * @param files - the files.
    */
-  async addToNew(origin: SessionId, references: readonly ReferenceInsert[]): Promise<void> {
-    const session = await this.sessions.createBlank(origin)
+  async addFiles(componentId: ComponentId, files: readonly File[]): Promise<void> {
+    if (!await this.ctx.canvas.dropFiles(componentId, files)) throw new Error('The conversation would not take the files')
+    this.lastUsed.set(this.ctx.canvas.currentCanvas.getSnapshot(), componentId)
+  }
+
+  /**
+   * Open a new conversation beside the focused card, in the workspace of a conversation the user was in, and hand it
+   * what goes in once its Session exists.
+   * @param near - that conversation's Session; the focused one's when not given, the default workspace without either.
+   * @param put - puts what goes in into the new conversation's tab.
+   */
+  async inNew(near: SessionId | undefined, put: (componentId: ComponentId) => Promise<void>): Promise<void> {
+    const focused = this.ctx.canvas.focused.getSnapshot()?.componentId
+    const focusedTab = this.sessions.conversationTabs().find(tab => tab.componentId === focused)
+    const focusedSession = focusedTab === undefined ? undefined : toDshSessionId(focusedTab.target.session)
+    const session = await this.sessions.createBlank(near ?? focusedSession)
     if (session === undefined) return
     const tab = this.sessions.conversationTabs().find(candidate => toDshSessionId(candidate.target.session) === session)
     if (tab === undefined) throw new Error('The new conversation is gone')
-    await this.add(tab.componentId, references)
+    await put(tab.componentId)
   }
 }
 

@@ -8,7 +8,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
-import type { Availability, CanvasComponentType, UnfinishedWork } from '@openatelier/canvas/client/contract'
+import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type UnfinishedWork } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
@@ -51,7 +51,7 @@ const en = {
   'search.empty': 'No conversation tree card and no open session on this canvas yet',
   'unfinished.running': 'Still running',
   'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
-  'addTo.new': 'New conversation',
+  'addTo.new': 'New conversation', 'addTo.choose': 'Add to chat…', 'drop.into': 'Into the input of “{name}”',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -74,7 +74,7 @@ const zh = {
   'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
   'unfinished.running': '还在跑',
   'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
-  'addTo.new': '新开一个对话',
+  'addTo.new': '新开一个对话', 'addTo.choose': '添加到对话…', 'drop.into': '放进「{name}」的输入框',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -152,6 +152,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       { scene: 'openatelier.core/web', rule: 'pin' },
       { scene: 'openatelier.core/subagent', rule: 'pin' },
     ],
+    // Files from the system dropped on a chat card go into its input (S9 L6).
+    filesDropLabel: ref => t('drop.into', { name: ctx.canvas.titleOf(ref.id)?.getSnapshot() ?? t('chat') }),
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
@@ -229,12 +231,29 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         })),
         {
           id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
-          add: references => addTo.addToNew(origin, references),
+          add: references => addTo.inNew(origin, componentId => addTo.add(componentId, references)),
         },
       ],
     }
     chooserCtx.effect(() => chooserCtx.referenceChatTargets.register(chooser), 'component-chat: add to conversation')
   })
+  // Files let go on the empty canvas: the same choice of conversation, then they go in as if dropped on it (S9 L6).
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'component-chat.files', target: CANVAS_FILES_MENU_TARGET, order: 10,
+    resolve: async ({ files }, signal) => [{
+      id: 'addToChat', label: t('addTo.choose'), icon: { key: CONVERSATION_MENU_ICON },
+      children: [
+        ...(await addTo.choices(signal)).map(choice => ({
+          id: `to:${choice.componentId}`, label: choice.title, icon: { key: CONVERSATION_MENU_ICON }, disabled: !choice.canTake,
+          run: () => addTo.addFiles(choice.componentId, files),
+        })),
+        {
+          id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
+          run: () => addTo.inNew(undefined, componentId => addTo.addFiles(componentId, files)),
+        },
+      ],
+    }],
+  }), 'component-chat: files on the empty canvas')
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.search', order: ISLAND_ORDER.search, locale,
     inject: () => ({

@@ -73,6 +73,14 @@ export class FakeCanvas implements CanvasService {
 
   pointLink(_pointing: unknown) {}
 
+  /** Files handed to tabs as if dropped on them, in order. */
+  readonly droppedFiles: { readonly componentId: ComponentId; readonly files: readonly File[] }[] = []
+
+  async dropFiles(componentId: ComponentId, files: readonly File[]) {
+    this.droppedFiles.push({ componentId, files })
+    return true
+  }
+
   publish() {
     for (const commit of this.publications.splice(0)) commit()
   }

@@ -9,7 +9,10 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type UnfinishedTab } from '../contract.ts'
+import {
+  CANVAS_CARD_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type UnfinishedTab,
+} from '../contract.ts'
+import { FileDrops } from './file-drop.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
@@ -155,7 +158,18 @@ export class StageController {
     readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
     private readonly openMenu: (target: ContextMenuTarget, point: Point) => void,
-  ) {}
+  ) {
+    this.fileDrops = new FileDrops({
+      labelOf: cardId => model.filesDropLabelOf(cardId),
+      // Files let go on the empty canvas: the menu asks where they go (S9 L6).
+      onBlankDrop: (files, point) => {
+        this.openMenu({ kind: CANVAS_FILES_MENU_TARGET, value: { canvasId: this.canvasId, files } }, point)
+      },
+    })
+  }
+
+  /** Files dragged in from the system: the card that would take them now. */
+  readonly fileDrops: FileDrops
 
   /** The canvas shown now; a card's header reads it when its menu opens. */
   get canvasId(): CanvasId {
