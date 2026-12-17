@@ -63,6 +63,8 @@ export interface ErasedComponentType {
   unfinished(place: ComponentPlace, state: unknown): HostObservable<UnfinishedWork | undefined> | undefined
   /** The kind's own items on a tab's menu, or a promise of them; none when the kind adds none or the state does not parse. */
   tabMenu(place: ComponentPlace, state: unknown): readonly CanvasTabMenuItem[] | Promise<readonly CanvasTabMenuItem[]>
+  /** What letting files go on a component's card does; undefined when the kind does not take files or the state does not parse. */
+  filesDropLabel(place: ComponentPlace, state: unknown): string | undefined
 }
 
 const DEFAULT_PRIORITY = 'builtin'
@@ -128,6 +130,10 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
       const ref = refOf(place, state)
       if (ref === undefined) return NO_TAB_MENU
       return type.tabMenu?.(ref) ?? NO_TAB_MENU
+    },
+    filesDropLabel: (place, state) => {
+      const ref = refOf(place, state)
+      return ref === undefined ? undefined : type.filesDropLabel?.(ref)
     },
   }
 }

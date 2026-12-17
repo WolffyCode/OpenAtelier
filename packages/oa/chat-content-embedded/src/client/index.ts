@@ -19,18 +19,28 @@ export function apply(ctx: Context): void {
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
     return local && target.type === 'session' ? 'mine' : 'not-mine'
   }
+  // The local Session a target names, while this window holds it.
+  const bindingOf = (target: ConversationTarget) => {
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+    if (target.type !== 'session') return undefined
+    return ctx.sessions.binding(toDshSessionId(target.session))
+  }
+  const inputOf = (target: ConversationTarget) => {
+    const binding = bindingOf(target)
+    return binding === undefined ? undefined : ctx.conversation.input.for(binding.ctx)
+  }
   const provider: ChatContentProvider = {
     id: 'dsh-session',
     resolve: (target, host) => Promise.resolve(claim(target, host)),
     claimNow: claim,
     // What was typed into a card while its Session was made becomes that Session's draft, caret at the end.
     adoptDraft: (target, _host, text) => {
-      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-      if (target.type !== 'session') return
-      const binding = ctx.sessions.binding(toDshSessionId(target.session))
+      const binding = bindingOf(target)
       if (binding === undefined) return
       ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace' })
     },
+    canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
+    attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
   }
   ctx.effect(() => () => { sessions.dispose() }, 'embedded: pending references')
   const input = {
