@@ -14,7 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { BAR_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
-  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
+  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService, type CardId,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
@@ -30,6 +30,7 @@ import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
+import { dropIntoContent } from './file-drop.ts'
 import { GestureHints } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
@@ -87,6 +88,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     sightOf: cardId => model.sightOf(cardId),
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
+    dropFiles: (componentId, files) => model.dropFiles(componentId, files),
   }
 }
 
@@ -97,6 +99,19 @@ function serviceOf(model: CanvasModel): CanvasService {
  * @param camera - the camera store.
  * @returns the disposer.
  */
+/**
+ * Let files go into a card's content once the card it was just brought to has laid out (S9 L6).
+ * @param window - the window.
+ * @param cardId - the card.
+ * @param files - the files.
+ * @returns whether the card had content to take them.
+ */
+async function dropIntoCardOf(window: Window, cardId: CardId, files: readonly File[]): Promise<boolean> {
+  await new Promise((resolve) => { window.requestAnimationFrame(resolve) })
+  const card = window.document.querySelector(`[data-oa-card="${CSS.escape(cardId)}"]`)
+  return card === null ? false : dropIntoContent(card, files)
+}
+
 function keepViewWhenHidden(window: Window, camera: CameraStore): () => void {
   const onHidden = (): void => {
     if (window.document.visibilityState === 'hidden') camera.flush()
@@ -183,6 +198,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       blank: n => t('card.nameBlank', { n }),
     },
     newId: environment.newId,
+    dropIntoCard: (cardId, files) => dropIntoCardOf(environment.window, cardId, files),
   })
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
@@ -232,6 +248,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       askRemove: () => t('canvas.askRemove'),
     }).map(command => ctx.shortcuts.register(command)),
     keepViewWhenHidden(environment.window, views),
+    stage.fileDrops.follow(environment.window.document),
     ctx.uiSession.surfaces.registerFocusOwner({
       commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),
     }),

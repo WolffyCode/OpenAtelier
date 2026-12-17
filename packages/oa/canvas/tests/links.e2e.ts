@@ -456,8 +456,11 @@ it('opens a link asked for beside in a new card without changing the rule, and t
   await page.evaluate(`window.__OA_PROBE__.openBeside(${JSON.stringify(session)}, '/w/b.ts')`)
   await expect.poll(() => page.locator(cards).count()).toBe(3)
   expect(linkRulesOf(sandbox.home, componentId)).toBeUndefined()
+  // An open by the rule into the card it already pinned teaches ⇧ again: that is where ⇧ helps most.
+  await page.getByText('⇧-click always opens a new card').waitFor({ state: 'hidden' })
   await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/c.ts')`)
   await expect.poll(() => page.locator(`[data-oa-card="${targetId}"] [data-tab]`).count()).toBe(2)
+  await page.getByText('⇧-click always opens a new card').waitFor()
   expect(await page.locator(cards).count()).toBe(3)
 })
 

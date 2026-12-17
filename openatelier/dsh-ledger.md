@@ -741,6 +741,16 @@
 | 0313-D63 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把 `pointFile` 交给 Markdown 导航 |
 | 0313-D63 | `packages/client/ui-chat/src/client/apply.ts` | `openFile` 把 `preferNewPane` 照传给 `openResource`；`pointFile` 照点击会开的同一个地址调 `pointResource` |
 | 0313-D63 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 假右栏加 `pointResource`；文件打开那条用例后面加 `preferNewPane` 和指着链接的断言，原断言保留 |
+| 0313-D66 | `packages/client/ui-reference/src/client/chat-targets.ts` | 新文件：`ctx.referenceChatTargets`，宿主登记一个「选对话的人」，文件菜单的「添加到对话」照它列出可选的对话 |
+| 0313-D66 | `packages/client/ui-reference/src/client/context-menu.ts` | 有选对话的人登记时这一项写「添加到对话…」带子菜单（它给的各个对话），选了交给那一项的 add；没人登记时照原样（仍同步给出） |
+| 0313-D66 | `packages/client/ui-reference/src/client/index.ts` | 提供 `referenceChatTargets` 服务、声明到 Context、导出它的类型，传给文件菜单 |
+| 0313-D66 | `packages/client/ui-reference/src/client/locales.ts` | 八种语言各加 `menu.addToChatChoose`（「添加到对话…」） |
+| 0313-D66 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 夹具多传一个 ReferenceChatTargets；加一条：登记后出子菜单、选了交给那一项、撤销后回原样；原用例不动 |
+| 0313-D66 | `packages/client/ui-reference/README.md` | 文件菜单一段后加一段「选对话的人」 |
+| 0313-D66 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
+| 0313-D66 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
+| 0313-D66 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-reference/client` 加编译路径，宿主 import 选对话那一套的类型 |
+| 0313-D66 | `scripts/gen-cordis-catalog.ts` | SERVICE_WALK_EXEMPTIONS 加 `referenceChatTargets`，API 归 ui-reference 的 README |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
@@ -842,6 +852,8 @@
 | 0313-D45 | `pnpm-lock.yaml` | 设置插件加品牌包 ui-brand 依赖（浮岛的设置齿轮从图标表取） |
 | 0313-D49 | `pnpm-lock.yaml` | 新的搜索插件和它的依赖（pinyin-pro 3.29.5、dsh-util-text-search 等），对话插件加搜索插件依赖 |
 | 0313-D64 | `pnpm-lock.yaml` | 对话插件加子 agent 插件 ui-subagent 依赖（对话组件收「子 agent」这一类联动，照它导出的地址规则解出会话） |
+| 0313-D67 | `pnpm-lock.yaml` | 对话插件加 ui-reference 依赖（文件菜单「添加到对话…」由画布上的对话插件选进哪个对话） |
+| 0313-D69 | `pnpm-lock.yaml` | 画布插件加 dsh-util-file-drag 依赖（拖文件进卡时认出本软件自己的拖动） |
 | 0313-D49 | `docs/config-catalog.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
 | 0313-D49 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
 | 0313-D49 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加搜索插件 |
@@ -866,6 +878,8 @@
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
 | 0313-D31 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了组件的 tabMenu 和 CanvasTabMenuItem、CardName 的说明，画布插槽的出处行号跟着移 |
 | 0313-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡记录加了可选的 tabStripCollapsed、name，卡的补丁字段跟着加 |
+| 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
+| 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 
 ## 迁走

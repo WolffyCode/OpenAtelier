@@ -4,7 +4,8 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { WorkspaceCreateRequest, WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ComponentCreateContext, ComponentId, OpenResult, SceneRequest } from '@openatelier/canvas/client/contract'
+import type { CardId, ComponentCreateContext, ComponentId, OpenResult, SceneRequest } from '@openatelier/canvas/client/contract'
+import type { HostId } from '@openatelier/hosts/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { StartingDrafts } from './starting.tsx'
 import { CHAT_KIND, type ChatState, type ConversationTargetOf } from '../contract.ts'
@@ -14,6 +15,15 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     oaCanvasComponent: unknown
   }
+}
+
+/** A conversation tab as the chat component knows it. */
+export interface ConversationTab {
+  readonly componentId: ComponentId
+  readonly cardId: CardId
+  readonly hostId: HostId | undefined
+  readonly isOpen: boolean
+  readonly target: ConversationTargetOf<'session'>
 }
 
 interface Hold {
@@ -60,6 +70,16 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       }
       return open
     })
+  }
+
+  /**
+   * The conversation tabs of this host on every canvas, open or in closed cards, with the Session each shows.
+   * @returns them in the canvas's component order.
+   */
+  conversationTabs(): readonly ConversationTab[] {
+    return [...this.entries()].map(({ item, target }) => ({
+      componentId: item.id, cardId: item.cardId, hostId: item.hostId, isOpen: item.status === 'open', target,
+    }))
   }
 
   private *entries() {
@@ -249,10 +269,26 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
    */
   async start(context: ComponentCreateContext): Promise<ChatState | undefined> {
     const nearby = [...this.entries()].find(({ item }) => item.id === context.near)
-    const workspace = nearby && this.ctx.workspaces.list.getSnapshot().items
-      .find(item => item.sessionIds.includes(toDshSessionId(nearby.target.session)))
+    const id = this.workspaceNear(nearby === undefined ? undefined : toDshSessionId(nearby.target.session))
+    return this.serialized(id, () => this.startSession(this.blank(id), context.signal, 'picker'))
+  }
+
+  /**
+   * A new blank Session in a card of its own beside the focused card (K10), in the workspace of a conversation the
+   * user was in (「添加到对话…」 新开一个对话).
+   * @param near - that conversation's Session; the default workspace without one.
+   * @returns the Session once its card opened; undefined when the card did not land.
+   */
+  createBlank(near: SessionId | undefined): Promise<SessionId | undefined> {
+    return this.create(this.blank(this.workspaceNear(near)))
+  }
+
+  /** The workspace a new conversation beside a Session goes into: that Session's, else the default one (卡片实现规格 10.3). */
+  private workspaceNear(session: SessionId | undefined): WorkspaceId {
+    const workspace = session === undefined ? undefined : this.ctx.workspaces.list.getSnapshot().items
+      .find(item => item.sessionIds.includes(session))
     const id = workspace?.workspaceId ?? this.ctx.uiWorkspace.defaultWorkspace()
     if (!id) throw new Error(this.ctx.locale.bind('oaChat')('noWorkspace'))
-    return this.serialized(id, () => this.startSession(this.blank(id), context.signal, 'picker'))
+    return id
   }
 }

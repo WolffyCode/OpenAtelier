@@ -525,6 +525,40 @@
   background: var(--oa-merge-bg);
 }
 
+/* Files dragged in from the system (S9 L6): the card they would go into lights in the merge tone, with the halo and glow
+   of 联动 S9 .droptarget, and says at its foot what letting go does (.droplbl). */
+.card[data-file-drop-target] {
+  box-shadow:
+    0 0 0 1.5px var(--oa-merge),
+    0 0 0 5px color-mix(in srgb, var(--oa-merge) 18%, transparent),
+    0 0 36px -6px color-mix(in srgb, var(--oa-merge) 50%, transparent),
+    var(--oa-card-shadow-focus);
+}
+
+.card[data-file-drop-target] .head {
+  background: var(--oa-merge-bg);
+}
+
+.fileDropLabel {
+  position: absolute;
+  bottom: 16px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--oa-merge);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+  color: var(--dsw-alias-label-primary-inverted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .mergeInsert {
   flex: none;
   align-self: stretch;

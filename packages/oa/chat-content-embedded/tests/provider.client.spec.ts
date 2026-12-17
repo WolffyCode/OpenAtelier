@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+/** The local Sessions' content provider puts references into a held Session's draft (「添加到对话…」, S9 七). */
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ChatContentProvider } from '@openatelier/component-chat/client/contract'
+import { toOaSessionId } from '../src/session-ids.ts'
+import { apply, inject } from '../src/client/index.ts'
+
+const target = (id: string) => ({ type: 'session' as const, session: toOaSessionId(brandString<SessionId>(id)) })
+const file = { source: 'reference', ref: '@"/w/a.ts"', label: 'a.ts', appearance: 'file', clipboardText: '@"/w/a.ts"' } as const
+
+it('takes references into the draft of a Session this window holds, and says when the draft cannot', async () => {
+  const runtime = await SlotTestRuntime.create()
+  onTestFinished(() => runtime.dispose())
+  await runtime.sessions.add({ id: 'held' })
+  const owner = runtime.sessions.retain(brandString<SessionId>('held'))
+  onTestFinished(() => { owner.release() })
+  const input = { canInsertReferences: vi.fn(() => true), addReferences: vi.fn(() => true) }
+  runtime.ctx.provide('conversation', { input: { for: () => input } } as never)
+  runtime.ctx.provide('uiWorkspace', {} as never)
+  runtime.ctx.provide('hosts', { local: undefined } as never)
+  let provider: ChatContentProvider | undefined
+  runtime.ctx.provide('chatComponent', {
+    registerContentProvider: (registered: ChatContentProvider) => {
+      provider = registered
+      return () => {}
+    },
+  } as never)
+  await runtime.mount({ apply, inject })
+  expect(provider?.canAttach?.(target('held'), undefined)).toBe(true)
+  expect(provider?.attach?.(target('held'), undefined, [file])).toBe(true)
+  expect(input.addReferences).toHaveBeenCalledWith([file])
+  // A Session this window does not hold has no draft here.
+  expect(provider?.canAttach?.(target('elsewhere'), undefined)).toBe(false)
+  expect(provider?.attach?.(target('elsewhere'), undefined, [file])).toBe(false)
+  input.canInsertReferences.mockReturnValueOnce(false)
+  expect(provider?.canAttach?.(target('held'), undefined)).toBe(false)
+})
