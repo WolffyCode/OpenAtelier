@@ -451,6 +451,29 @@
 | 0313-D36 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | D33 漏改的用例：行菜单里是「重命名会话…」「拷贝 Session ID」 |
 | 0313-D36 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | D33 漏改的用例：中文的「拷贝 Session ID」「重命名会话…」 |
 | 0313-D37 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | D35 加的取键名小函数，参数改名不遮住 bench（tsc 报自己引用自己） |
+| 0313-D39 | `packages/client/ui-subagent/tests/sidebar-chat.client.spec.tsx` | 静态检查清零：断言 onScreen 的匹配器存成 unknown 变量，去掉两处 as unknown（verify-no-unknown-casts） |
+| 0313-D100 | `scripts/product-package-policy.ts` | 声明 @openatelier/agent-contracts 是只给类型的契约包（declarations），没有运行时挂载（verify-product-use，静态检查清零） |
+| 0313-D100 | `scripts/verify-product-use.ts` | declarations 类认 packages/oa/agent-contracts 这条路径 |
+| 0313-D100 | `tsconfig.base.json` | 补 @openatelier/canvas/client/canvases-contract 的源码路径（search 引它，verify-product-use 要求有映射） |
+| 0313-D102 | `packages/client/ui-theme/src/index.ts` | 插件入口不再导出 ALLOWED_PREFERENCES_FIELD、allowedPreference、offeredPreferences（verify-plugin-entry-exports：入口只露加载器要的；D1、D2 加的） |
+| 0313-D102 | `apps/desktop-host/tests/desktop-bundles.spec.ts` | offeredPreferences 改从 ui-theme 的 theme-settings.ts 引 |
+| 0313-D104 | `packages/client/ui-reference/src/client/error-codes.ts` | 新文件：文件引用预料中的失败码 REFERENCE_CHAT_CHOOSER_ALREADY_EXISTS、REFERENCE_INSERTION_UNAVAILABLE，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-reference/src/client/chat-targets.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-reference/src/client/context-menu.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-reference/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-session/src/client/error-codes.ts` | 新文件：会话界面预料中的失败码 UI_SESSION_FOCUS_OWNER_ALREADY_EXISTS，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-session/src/client/surfaces.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-session/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-sidebar-right/src/client/error-codes.ts` | 新文件：右侧面板预料中的失败码 SIDEBAR_RIGHT_HANDLER_ALREADY_EXISTS，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-sidebar-right/src/client/service.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-sidebar-right/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-theme/src/client/error-codes.ts` | 新文件：主题预料中的失败码 THEME_NOT_FOUND、THEME_UNSUPPORTED_PREFERENCE，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-theme/src/client/index.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-theme/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `packages/client/ui-workspace/src/client/error-codes.ts` | 新文件：工作区导航预料中的失败码 WORKSPACE_NAVIGATION_UNAVAILABLE，本包只在这里定（verify-typed-errors，静态检查清零） |
+| 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
+| 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
+| 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
 
 ## 定制
 
@@ -939,6 +962,9 @@
 | 0313-D78 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 CanvasView 和 `view`，插槽的出处行号跟着移（C11） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
+| 0313-D103 | `pnpm-lock.yaml` | 画布、对话、卡内正文、搜索加 dsh-error 依赖（预料中的失败改用 HarnessError，静态检查清零） |
+| 0313-D105 | `pnpm-lock.yaml` | ui-reference、ui-session、ui-sidebar-right、ui-theme、ui-workspace 加 dsh-error 依赖（D104） |
+| 0313-D106 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：卡内对话正文 body.tsx 多了两行 import（HarnessError 和错误码），插槽出处行号跟着移（静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
 | 0313-D89 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布列表契约加了起名挑色小卡的 `naming` 和命令，插槽出处行号跟着移（C7 第三合） |

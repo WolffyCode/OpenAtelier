@@ -699,6 +699,38 @@
   line-height: 16px;
 }
 
+/* The range's edge a moved or resized card is stopped at (S14 五, 图 11): 4 px of --fg at 70% fading out at both ends,
+   with a 10 px glow of the same colour; neutral white, apart from the guides' teal and the focus's purple. */
+.boundsEdge {
+  position: absolute;
+  pointer-events: none;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--dsw-alias-label-primary) 70%, transparent);
+}
+
+.boundsEdge[data-oa-bounds-edge='left'],
+.boundsEdge[data-oa-bounds-edge='right'] {
+  width: 4px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 70%, transparent) 20%,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 70%, transparent) 80%,
+    transparent
+  );
+}
+
+.boundsEdge[data-oa-bounds-edge='top'],
+.boundsEdge[data-oa-bounds-edge='bottom'] {
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 70%, transparent) 20%,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 70%, transparent) 80%,
+    transparent
+  );
+}
+
 /* Snap guides while a card is moved (G7, S1 底色定稿 .gline .gmeas .g12): 1 px lines in the secondary teal with a faint
    glow; the 12-pixel gap is a measure with short end caps and its number on a small glowing tag. */
 .guides {

@@ -7,6 +7,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { BoundsHit } from '../../layout/placement.ts'
 import type { SnapGuide } from '../../layout/snap.ts'
 import { CARD_GAP, type Camera } from '../../layout/world.ts'
 import type { CardId, ComponentId } from '../../types.ts'
@@ -183,6 +184,18 @@ function guideStyle(guide: SnapGuide, camera: Camera): CSSProperties {
   }
 }
 
+/** The light's thickness, centred on the range's edge (S14 五, 图 11). */
+const BOUNDS_EDGE_PX = 4
+
+function boundsEdgeStyle(hit: BoundsHit, camera: Camera): CSSProperties {
+  const isUpright = hit.side === 'left' || hit.side === 'right'
+  const edge = (hit.at - (isUpright ? camera.x : camera.y)) * camera.zoom - BOUNDS_EDGE_PX / 2
+  const start = (hit.from - (isUpright ? camera.y : camera.x)) * camera.zoom
+  const length = (hit.to - hit.from) * camera.zoom
+  if (isUpright) return { left: edge, top: start, height: length }
+  return { top: edge, left: start, width: length }
+}
+
 /** One snap guide on screen (演示页 05-手势.js drawGuides, S1 G7): a teal line, or the 12-pixel gap with its number. */
 function GuideMark({ guide, camera }: { readonly guide: SnapGuide; readonly camera: Camera }) {
   const isGap = guide.kind === 'gap-across' || guide.kind === 'gap-down'
@@ -268,7 +281,8 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
 }
 
 /**
- * What is drawn over the world: the snap guides and the merge chip of a card move, the linkage lines, panel and picking.
+ * What is drawn over the world: the snap guides, the range's lit edge and the merge chip of a card move, the linkage
+ * lines, panel and picking.
  * @param props - the stage's hooks and the card context.
  * @returns the guides and the chip, while there are any.
  */
@@ -277,6 +291,8 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
   const guides = useGuides(drawn => drawn)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
   const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
+  const boundsHits = useObserved(stage.boundsHits)
+  const boundsCamera = useCamera(camera => boundsHits.length === 0 ? undefined : camera)
   const mergePreview = useObserved(stage.mergePreview)
   const cards = useDrawn(drawn => drawn)
   const mergeSource = cards.find(card => card.record.id === mergePreview?.sourceId)
@@ -284,6 +300,12 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
     {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
+    {boundsCamera !== undefined && boundsHits.map(hit => <span
+      key={hit.side}
+      className={css.boundsEdge}
+      data-oa-bounds-edge={hit.side}
+      style={boundsEdgeStyle(hit, boundsCamera)}
+    />)}
     {mergeSource !== undefined && mergePreview !== undefined
       && <MergeChip card={mergeSource} tabId={mergePreview.tabId} targetId={mergePreview.targetId} context={context} />}
     <LinkLines context={context} />

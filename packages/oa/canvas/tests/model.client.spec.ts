@@ -352,6 +352,41 @@ describe('open a scene', () => {
   })
 })
 
+describe('cards inside the canvas range (S14, C8)', () => {
+  const screen = { left: 0, top: 0, right: 1000, bottom: 800 }
+
+  it('pushes a card the user puts down by the bottom edge of one screen wholly inside it', async () => {
+    const harness = noteHarness({ extent: { mode: 'fixed', bounds: screen } })
+    const result = placeOf(await harness.model.createCard({ pointer: { x: 500, y: 790 }, userInitiated: true }))
+    expect(cardOf(harness, result.cardId)).toMatchObject({ x: 500 - GRID_CARD_SIZE.w / 2, y: screen.bottom - GRID_CARD_SIZE.h })
+  })
+
+  it('opens a card beside its source in the row below where a range that grows down ends the row', async () => {
+    const harness = noteHarness({ extent: { mode: 'down', bounds: { left: 0, right: 700 } } })
+    const first = placeOf(await harness.model.createCard({ at: { x: 0, y: 0 }, userInitiated: false }))
+    const next = placeOf(await harness.model.createCard({
+      near: first.cardId, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false,
+    }))
+    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 0, y: GRID_CARD_SIZE.h + 12 })
+  })
+
+  it('plans where cards outside a new range go and moves them in one write, one that lies over cards on top', async () => {
+    const harness = noteHarness()
+    const first = placeOf(await harness.model.createCard({ at: { x: 0, y: 0 }, userInitiated: false }))
+    const outside = placeOf(await harness.model.createCard({ at: { x: 600, y: 0 }, userInitiated: false }))
+    expect(harness.model.planFitInto({ left: 0, top: 0, right: 2000, bottom: 2000 })).toEqual([])
+    const roomy = harness.model.planFitInto({ left: 0, top: 0, right: 900, bottom: 800 })
+    expect(roomy).toEqual([{ id: outside.cardId, rect: { x: 0, y: GRID_CARD_SIZE.h + 12, ...GRID_CARD_SIZE }, isOnTop: false }])
+    const cramped = harness.model.planFitInto({ left: 0, top: 0, right: 900, bottom: 400 })
+    expect(cramped).toEqual([{ id: outside.cardId, rect: { x: 900 - GRID_CARD_SIZE.w, y: 0, ...GRID_CARD_SIZE }, isOnTop: true }])
+    const sentBefore = harness.sent.length
+    const topBefore = Math.max(cardOf(harness, first.cardId)?.z ?? 0, cardOf(harness, outside.cardId)?.z ?? 0)
+    await harness.model.moveCards(cramped)
+    expect(harness.sent.length - sentBefore).toBe(1)
+    expect(cardOf(harness, outside.cardId)).toMatchObject({ x: 900 - GRID_CARD_SIZE.w, y: 0, z: topBefore + 1 })
+  })
+})
+
 describe('new cards and components', () => {
   it.each([{ x: 400, y: 300 }, { x: 313, y: 12 }])('opens a new card with one grid tab, its header centred where the user clicked: %j', async (pointer) => {
     const harness = noteHarness()

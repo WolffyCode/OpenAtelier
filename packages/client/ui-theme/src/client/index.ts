@@ -32,6 +32,8 @@ import {
   THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
   type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
 } from '../theme-settings.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { THEME_NOT_FOUND, THEME_UNSUPPORTED_PREFERENCE } from './error-codes.ts'
 
 export type { AppearanceRowComponentProps, AppearanceRowInjected } from './AppearanceRow.tsx'
 export type { FontSettingsGroupProps, FontSettingsInjected } from './FontSettingsGroup.tsx'
@@ -275,10 +277,12 @@ export class ThemeRuntime {
    */
   setTheme(id: string): void {
     if (id !== 'system' && !this.themes.some(t => t.id === id)) {
-      throw new Error(`theme "${id}" is not registered`)
+      throw new HarnessError(`theme "${id}" is not registered`, THEME_NOT_FOUND)
     }
     if (isThemePreference(id) && !this.allowedPreferences.includes(id)) {
-      throw new Error(`theme preference "${id}" is not offered; offered: ${this.allowedPreferences.join(', ')}`)
+      throw new HarnessError(
+        `theme preference "${id}" is not offered; offered: ${this.allowedPreferences.join(', ')}`, THEME_UNSUPPORTED_PREFERENCE,
+      )
     }
     if (this.preference === id) return
     this.preference = id as ThemePreference

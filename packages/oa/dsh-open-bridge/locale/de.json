@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Weiterleitung von Öffnen-Anfragen",
+    "description": "Übergibt Anfragen aus dem rechten Bereich von DSH, Dateien, Webseiten und Sub-Agenten zu öffnen, an die Leinwand und öffnet sie als Karten."
+  }
+}

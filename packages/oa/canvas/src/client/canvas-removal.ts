@@ -26,7 +26,7 @@ const CANVAS_BUTTON_FALLBACK: ConfirmAnchor = { x: 84, y: 6, width: 0, height: 2
 
 /** What the question reads about the canvas and its tabs. */
 export interface CanvasRemovalSource {
-  readonly canvases: CanvasesModel
+  readonly canvases: Pick<CanvasesModel, 'list' | 'removal' | 'confirmRemoval' | 'dismissRemoval'>
   /** The canvas's tabs that have not finished something. */
   readonly unfinishedOn: (canvasId: CanvasId) => readonly UnfinishedTab[]
   readonly tabNameOf: (tabId: ComponentId) => string

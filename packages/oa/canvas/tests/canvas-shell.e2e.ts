@@ -6,6 +6,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, verifyBoot, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
+  type ProbeCanvasCommand,
 } from './support/composition-window.ts'
 
 async function firstCardPosition(card: Locator) {
@@ -21,25 +22,14 @@ async function firstCardPosition(card: Locator) {
   })
 }
 
-interface CanvasListProbe {
-  current: string
-  list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
-  trash: { id: string; name: string }[]
-  menu: { via: string; page: string; selected?: string } | null
-  removal: { canvasId: string; refused?: string } | null
-}
-
 /** The canvas list as the window's model has it; the menu that draws it comes with S13's interface. */
 function canvasList(page: Page) {
-  return page.evaluate(() => (window as unknown as { __OA_PROBE__: { canvases(): CanvasListProbe } }).__OA_PROBE__.canvases())
+  return page.evaluate(() => window.__OA_PROBE__.canvases())
 }
 
 /** Send a canvas list command the menu will send once it is drawn (S13, 乙 item 8). */
-function canvasCommand(page: Page, name: 'switchTo' | 'restore', id?: string) {
-  return page.evaluate(([command, canvasId]) => {
-    const probe = (window as unknown as { __OA_PROBE__: Record<string, (id?: string) => unknown> }).__OA_PROBE__
-    return probe[command]!(canvasId)
-  }, [name, id] as const)
+function canvasCommand(page: Page, name: ProbeCanvasCommand, id?: string) {
+  return page.evaluate(([command, canvasId]) => window.__OA_PROBE__[command](canvasId), [name, id] as const)
 }
 
 // The zoom chip reads the camera's zoom; the world layer's transform is where the camera is.
@@ -79,7 +69,7 @@ it('boots the complete graph, sends on the focused card and restores it after re
 
 it('tells the link to the Host: connected, reconnecting while the Host is down, connected again once it is back (G8)', async () => {
   const { page, stopHost, startHost } = await openCanvas()
-  const hostLink = () => page.evaluate(() => (window as unknown as { __OA_PROBE__: { hostLink(): string } }).__OA_PROBE__.hostLink())
+  const hostLink = () => page.evaluate(() => window.__OA_PROBE__.hostLink())
   await expect.poll(hostLink).toBe('connected')
   await stopHost()
   await expect.poll(hostLink, { timeout: 15_000 }).toBe('reconnecting')
@@ -673,19 +663,12 @@ it('does nothing for a plain wheel or a plain drag on the empty canvas, and says
   await hint.waitFor({ state: 'detached', timeout: 4000 })
 })
 
-/** The probe's hold on the shell's bar and confirmation (G3), and what they answered. */
-interface OverlayWindow {
-  __OA_PROBE__: { showUndo(text: string, ms: number): void; ask(request: unknown): void }
-  __OA_UNDONE__: number
-  __OA_ANSWER__: boolean | null
-}
-
 function showUndo(page: Page, ms: number) {
-  return page.evaluate((shownMs) => { (window as unknown as OverlayWindow).__OA_PROBE__.showUndo('Closed 1 card', shownMs) }, ms)
+  return page.evaluate((shownMs) => { window.__OA_PROBE__.showUndo('Closed 1 card', shownMs) }, ms)
 }
 
 function timesUndone(page: Page) {
-  return page.evaluate(() => (window as unknown as OverlayWindow).__OA_UNDONE__)
+  return page.evaluate(() => window.__OA_UNDONE__)
 }
 
 it('holds the undo bar while the pointer is on it, undoes once, and closes on × (G3)', async () => {
@@ -717,12 +700,12 @@ it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Ta
   const dialog = page.getByRole('alertdialog')
   const anchor = { x: 1200, y: 60, width: 120, height: 28 }
   const ask = (align: 'start' | 'end', at = anchor) => page.evaluate(([where, side]) => {
-    (window as unknown as OverlayWindow).__OA_PROBE__.ask({
+    window.__OA_PROBE__.ask({
       title: 'Delete “Canvas 2”?', warning: true, body: 'Its cards go too.', confirmLabel: 'Delete', danger: true, anchor: where, align: side,
       itemsTitle: 'Still running', items: [{ label: 'Chat A', where: 'Canvas 2', state: 'Replying', tone: 'attention', after: 'will stop' }],
     })
   }, [at, align] as const)
-  const answer = () => page.evaluate(() => (window as unknown as OverlayWindow).__OA_ANSWER__)
+  const answer = () => page.evaluate(() => window.__OA_ANSWER__)
   await ask('end')
   await dialog.waitFor()
   const box = await dialog.boundingBox()
@@ -766,16 +749,10 @@ it('draws the snap guides in the secondary teal with its glow while a card is mo
   expect(look).toEqual({ background: 'rgb(61, 214, 195)', glow: 'rgba(61, 214, 195, 0.55) 0px 0px 6px 0px' })
 })
 
-/** The probe's hold on the search panel's tabs (E4) and what they were asked to open. */
-interface SearchWindow {
-  __OA_PROBE__: { searchTab(id: string, titles: readonly string[]): void }
-  __OA_OPENED__: readonly (readonly [string, string])[]
-}
-
 it('opens the search panel with ⇧⌘F at the top centre, matches pinyin first letters, turns tabs with Tab and opens a row (E4)', async () => {
   const { page } = await openCanvas()
   await page.evaluate(() => {
-    const probe = (window as unknown as SearchWindow).__OA_PROBE__
+    const probe = window.__OA_PROBE__
     probe.searchTab('Notes', ['修登录被踢出', 'Deploy notes'])
     probe.searchTab('Files', ['登录页'])
   })
@@ -801,12 +778,12 @@ it('opens the search panel with ⇧⌘F at the top centre, matches pinyin first 
   await expect.poll(() => rows.allInnerTexts()).toEqual(['登录页'])
   await page.keyboard.press('Enter')
   await panel.waitFor({ state: 'detached' })
-  expect(await page.evaluate(() => (window as unknown as SearchWindow).__OA_OPENED__)).toEqual([['Files0', 'newCard']])
+  expect(await page.evaluate(() => window.__OA_OPENED__)).toEqual([['Files0', 'newCard']])
 })
 
 it('opens and closes search from its bar button, closes it on Esc and outside, and leaves ⌘F to the tab (E4)', async () => {
   const { page } = await openCanvas()
-  await page.evaluate(() => { (window as unknown as SearchWindow).__OA_PROBE__.searchTab('Files', ['登录页']) })
+  await page.evaluate(() => { window.__OA_PROBE__.searchTab('Files', ['登录页']) })
   const panel = page.locator('[data-oa-search]')
   const button = page.locator('[data-oa-search-opener]')
   await button.click()
@@ -938,10 +915,10 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
 it('hands ⌘F to the focused tab that takes it, and opens no panel for it (E4 第三合, S12 一.3)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
-  await page.evaluate(() => { (window as unknown as { __OA_PROBE__: { findInFocused(): void } }).__OA_PROBE__.findInFocused() })
+  await page.evaluate(() => { window.__OA_PROBE__.findInFocused() })
   // ⌘F on the desktop is ⌥⌘F on the web.
   await page.keyboard.press('Meta+Alt+KeyF')
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __OA_FOUND__: number }).__OA_FOUND__)).toBe(1)
+  await expect.poll(() => page.evaluate(() => window.__OA_FOUND__)).toBe(1)
   expect(await page.locator('[data-oa-search]').count()).toBe(0)
 })
 
@@ -1344,12 +1321,12 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   expect(await names()).toEqual(['Canvas 1', 'Canvas 2', 'Canvas 3'])
   // Every slide a row plays, by its length, seen each frame.
   await page.evaluate(() => {
-    const record = window as unknown as { __slides: number[] }
-    record.__slides = []
+    const slides: number[] = []
+    window.__slides = slides
     const watch = () => {
       for (const animation of document.getAnimations()) {
         const effect = animation.effect instanceof KeyframeEffect ? animation.effect : undefined
-        if (effect?.target?.hasAttribute('data-oa-canvas-row') === true) record.__slides.push(Number(effect.getTiming().duration))
+        if (effect?.target?.hasAttribute('data-oa-canvas-row') === true) slides.push(Number(effect.getTiming().duration))
       }
       requestAnimationFrame(watch)
     }
@@ -1393,7 +1370,7 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   expect(await line.count()).toBe(0)
   expect(await menu.count()).toBe(1)
   expect(await button.innerText()).toContain('Canvas 3')
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __slides: number[] }).__slides)).toContain(160)
+  await expect.poll(() => page.evaluate(() => window.__slides)).toContain(160)
 
   // Esc while dragging puts the row back and keeps the menu.
   const top = await rowBox(0)

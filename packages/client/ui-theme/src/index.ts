@@ -14,7 +14,6 @@ import {
 } from './theme-settings.ts'
 
 export {
-  ALLOWED_PREFERENCES_FIELD, allowedPreference, offeredPreferences,
   DEFAULT_FONT_SIZE, DEFAULT_PREFERENCE, FONT_SIZE_FIELD, FONT_SIZE_MAX, FONT_SIZE_MIN,
   THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
   type ThemePreference, type ThemeSettings,

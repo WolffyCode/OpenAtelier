@@ -3,12 +3,19 @@
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { StageController } from './stage.ts'
+import type { CardId } from '../types.ts'
+import type { CanvasModel } from './canvas-model.ts'
 
 /** The command id; the card menu shows its live binding next to "Maximize". */
 export const MAXIMIZE_COMMAND = 'canvas.maximize' as ShortcutCommandId
 
 const SHIFT_PRIMARY_SPACE = { code: 'Space', modifiers: ['primary', 'shift'] } as const
+
+/** What the command reads and does: which card is in sight, and maximizing or restoring it. The stage controller is one. */
+export interface MaximizeStage {
+  readonly model: Pick<CanvasModel, 'maximized' | 'focused'>
+  toggleMaximize(cardId: CardId): void
+}
 
 /**
  * The maximize command.
@@ -17,7 +24,7 @@ const SHIFT_PRIMARY_SPACE = { code: 'Space', modifiers: ['primary', 'shift'] } a
  * @param noFocus - why nothing happens without a focused card.
  * @returns the command to register with the shortcut service.
  */
-export function maximizeCommand(stage: StageController, label: () => string, noFocus: () => string): ShortcutCommand {
+export function maximizeCommand(stage: MaximizeStage, label: () => string, noFocus: () => string): ShortcutCommand {
   return {
     id: MAXIMIZE_COMMAND,
     label,

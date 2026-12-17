@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "relais des demandes d’ouverture",
+    "description": "Transmet au canevas les demandes du panneau droit de DSH pour ouvrir des fichiers, des pages web et des sous-agents, et les ouvre en cartes."
+  }
+}

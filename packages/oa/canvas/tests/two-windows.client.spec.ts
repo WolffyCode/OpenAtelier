@@ -12,6 +12,7 @@ import { CameraController } from '../src/client/camera-controller.ts'
 import { CanvasModel } from '../src/client/canvas-model.ts'
 import { gridType } from '../src/client/grid-kind.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import { FREE_EXTENT } from '../src/extent.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
@@ -145,6 +146,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     registry,
     localHost: LOCAL_HOST,
     camera,
+    extent: new ValueSource(FREE_EXTENT),
     hasStartingView: () => false,
     notifyUnsupported: () => {},
     cardNameCopy: TEST_CARD_NAME_COPY,

@@ -2,12 +2,14 @@
  * The browser publishes the link to its host from the start, and the connected Host only after receiving its identity.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import remote from '@openatelier/hosts/remote'
 import { HOST_STATUS_SERVICE, HOSTS_SERVICE, type HostId, type HostEntry } from '../contract.ts'
+import { OA_HOST_IDENTITY_FAILED } from '../error-codes.ts'
 import { ConnectionHostLink } from './host-link.ts'
 
 /** Mount the local identity contribution on the window's connection, and follow the connection's state. */
@@ -34,7 +36,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   })
   const owner = ctx.inject(['remote.localHostIdentity'], async (scope) => {
     const result = await scope.remote.localHostIdentity.describe()
-    if (!result.ok) throw new Error('Failed to read local host identity', { cause: result.error })
+    if (!result.ok) throw new HarnessError('Failed to read local host identity', OA_HOST_IDENTITY_FAILED, { cause: result.error })
     const local = brandString<HostId>(result.value.id)
     localId = local
     const entry: HostEntry = Object.freeze({ id: local, name: result.value.name, isLocal: true })

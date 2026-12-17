@@ -8,9 +8,8 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SUMMARY_ZOOM, visibleShareOf } from '../layout/camera.ts'
 import { rectsOverlap, viewportOf, type AreaSize, type Camera, type WorldRect } from '../layout/world.ts'
-import type { CardId } from '../types.ts'
+import type { CardId, CardRecord } from '../types.ts'
 import type { CameraFlightView } from './camera-controller.ts'
-import type { DrawnCard } from './canvas-model.ts'
 import { derived, sameSet, ValueSource } from './observable.ts'
 
 /** A card is looked at once more than this share of it is in the viewport (露出一大半)… */
@@ -36,9 +35,14 @@ const SYSTEM_CLOCK: SeenClock = {
 }
 
 /** What the view is worked out from: the window's cards, camera and state. */
+/** What the view reads of a drawn card: where it is and whether it is pinned. */
+export interface ViewedCard {
+  readonly record: Pick<CardRecord, 'id' | 'x' | 'y' | 'w' | 'h' | 'pinned'>
+}
+
 export interface CardViewSources {
   /** The open cards of the canvas shown. */
-  readonly drawn: HostObservable<readonly DrawnCard[]>
+  readonly drawn: HostObservable<readonly ViewedCard[]>
   readonly camera: HostObservable<Camera>
   readonly area: HostObservable<AreaSize>
   /** The flight in progress, with where it passes. */
@@ -49,7 +53,7 @@ export interface CardViewSources {
   readonly clock?: SeenClock
 }
 
-function rectOf(card: DrawnCard): WorldRect {
+function rectOf(card: ViewedCard): WorldRect {
   return { x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }
 }
 
@@ -72,7 +76,7 @@ export function drawnRingOf(camera: Camera, area: AreaSize): WorldRect {
  * @param sources - the camera, area and maximized card.
  * @returns the share, 0 to 1.
  */
-function shownShareOf(card: DrawnCard, sources: CardViewSources): number {
+function shownShareOf(card: ViewedCard, sources: CardViewSources): number {
   const maximized = sources.maximized.getSnapshot()
   if (maximized !== undefined) return card.record.id === maximized ? 1 : 0
   if (card.record.pinned !== undefined) return 1

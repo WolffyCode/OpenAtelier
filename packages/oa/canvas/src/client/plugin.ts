@@ -39,6 +39,7 @@ import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './lin
 import { registerCanvasMenus } from './menus.ts'
 import { registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
+import { FREE_EXTENT, type CanvasExtent } from '../extent.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
 import { gridType } from './grid-kind.ts'
@@ -210,6 +211,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry,
     localHost: ctx.hosts.local,
     camera,
+    // The unlimited canvas until the canvas modes give each canvas its own (S14, 乙7).
+    extent: new ValueSource<CanvasExtent>(FREE_EXTENT),
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     cardNameCopy: {

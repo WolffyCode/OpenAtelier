@@ -5,6 +5,7 @@
  * @module
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   DEFAULT_PROJECT_COLOR, PROJECT_COLOR_NAMES, projectColorOf, type ProjectColorName,
@@ -13,6 +14,7 @@ import {
   type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
   type CanvasArrival, type CanvasMenu, type CanvasNaming, type DeletedCanvasSummary,
 } from '../canvases-contract.ts'
+import { OA_CANVAS_NOT_FOUND } from '../error-codes.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
 import { derived, ValueSource } from './observable.ts'
@@ -79,7 +81,7 @@ export class CanvasesModel implements CanvasesService {
 
   switchTo(id: CanvasId): void {
     const isOpen = this.openCanvases().some(canvas => canvas.id === id)
-    if (!isOpen) throw new Error(`canvas: canvas ${id} is not open`)
+    if (!isOpen) throw new HarnessError(`canvas: canvas ${id} is not open`, OA_CANVAS_NOT_FOUND)
     this.shown.set(id)
   }
 
@@ -265,7 +267,7 @@ export class CanvasesModel implements CanvasesService {
 
   async rename(id: CanvasId, name: string, color: ProjectColorName): Promise<void> {
     const canvas = this.records().canvases.get(id)
-    if (canvas === undefined) throw new Error(`canvas: canvas ${id} is gone`)
+    if (canvas === undefined) throw new HarnessError(`canvas: canvas ${id} is gone`, OA_CANVAS_NOT_FOUND)
     const fields = {
       ...(canvas.name === name ? {} : { name }),
       ...(canvas.color === color ? {} : { color }),
