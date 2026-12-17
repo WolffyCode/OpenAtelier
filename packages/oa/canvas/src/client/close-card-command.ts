@@ -1,10 +1,10 @@
 /**
- * ⇧⌘W closes the focused card (卡片实现规格 5.2, 13). It holds the key and goes the way the header's close button goes;
- * asking first when something is unfinished comes with K8.
+ * ⇧⌘W closes the focused card (卡片实现规格 5.2, 13): it goes the way the header's close button goes, asking first when
+ * something is unfinished (8.1).
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
+import { browserReservedShiftPrimaryKey } from '@openatelier/shell/client/command-keys'
 import type { CardId } from '../types.ts'
 import type { CanvasModel } from './canvas-model.ts'
 
@@ -29,8 +29,8 @@ export function closeCardCommand(stage: CloseCardStage, label: () => string, noF
     id: CLOSE_CARD_COMMAND,
     label,
     aliases: ['close card'],
-    // A browser on Linux lets a page have only a few keys, and ⇧Ctrl+W is not one; there it can be bound by hand.
-    defaults: shiftPrimaryKey('KeyW'),
+    // The browser keeps ⇧⌘W for closing the window, so the web adds ⌥; Linux on the web has no default.
+    defaults: browserReservedShiftPrimaryKey('KeyW'),
     regions: ['page', 'editable', 'terminal'],
     modals: [],
     resolve: () => {

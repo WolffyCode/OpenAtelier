@@ -30,7 +30,7 @@ import {
   type FitMove,
 } from '../layout/placement.ts'
 import type { CanvasBounds, CanvasExtent } from '../extent.ts'
-import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
+import type { Extent, WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
@@ -47,29 +47,6 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
 const NO_CARDS: ReadonlySet<CardId> = new Set()
-// Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
-const DEFAULT_CARD_TOP_PX = 60
-
-/**
- * Step 7 of opening (plan §3.4): where an open would land, worked out before anything changes. Every placement of the
- * canvas goes through one decision — a new card, a tab added to a card, a card revealed or reopened.
- */
-export type PlacementCandidate =
-  | { readonly kind: 'new-card'; readonly userInitiated: boolean }
-  | { readonly kind: 'into-card' | 'reveal' | 'reopen'; readonly cardId: CardId; readonly userInitiated: boolean }
-
-/** Step 7's answer. 1a has the infinite canvas only, which allows every placement; the fixed screen (phase 6) adds refusals. */
-export interface PlacementDecision {
-  readonly kind: 'allow'
-}
-
-/**
- * The infinite canvas: every placement goes ahead.
- * @returns allow.
- */
-export function allowEveryPlacement(): PlacementDecision {
-  return { kind: 'allow' }
-}
 
 export interface CanvasModelOptions {
   readonly records: CanvasRecords
@@ -88,8 +65,6 @@ export interface CanvasModelOptions {
   /** How a card's name is written in the window's language (卡片实现规格 8.1). */
   readonly cardNameCopy: CardNameCopy
   readonly newId: () => string
-  /** Step 7's decision; the infinite canvas ({@link allowEveryPlacement}) when not given. */
-  readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
   /** Let files go into a card's content in this window (S9 L6); a window without content takes none. */
   readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
   /** Whether the window is in front, for what the user looks at (C11); always in front when not given. */
@@ -667,6 +642,40 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
+   * Open a closed card again just as it was (卡片实现规格 8.1 第 6 条): its place, size, tabs, shown tab and pin, on top,
+   * as the focused card with the keyboard in its shown tab; a maximized card is restored first. The undo of a card
+   * close and ⇧⌘T.
+   * @param cardId - a closed card of the canvas shown.
+   * @returns the write; nothing for a card that is not closed or is on another canvas.
+   */
+  reopenCard(cardId: CardId): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card?.status !== 'closed' || card.canvasId !== this.currentCanvasId()) return NOTHING_WRITTEN
+    const { closedAt: _closedAt, ...rest } = card
+    const opened: CardRecord = { ...rest, status: 'open', z: this.topZ() + 1 }
+    // A maximized card would hide the one coming back (8.1 第 5 条): it goes back to its place first.
+    this.restore()
+    const written = this.write([{ type: 'card', value: opened }])
+    const shown = this.shownTabOf(opened)
+    if (shown !== undefined) {
+      this.focused.set({ cardId, componentId: shown })
+      this.requestKeyboard(shown)
+    }
+    this.bringIntoView(opened, false)
+    return written
+  }
+
+  /**
+   * The card of the canvas shown closed last, for ⇧⌘T.
+   * @returns its id; undefined when none of its cards is closed.
+   */
+  lastClosedCard(): CardId | undefined {
+    const closed = this.canvasCards().filter(card => card.status === 'closed')
+    const [latest] = closed.toSorted((first, second) => (second.closedAt ?? 0) - (first.closedAt ?? 0))
+    return latest?.id
+  }
+
+  /**
    * Where the shown canvas's cards outside a range would go if the canvas changed to it (S14 三): the canvas modes ask
    * this before changing, and ask the user first when anything moves.
    * @param bounds - the new range.
@@ -1108,7 +1117,6 @@ export class CanvasModel implements CanvasService {
     if (isGridLost) return done({ status: 'rejected', reason: 'invalid-target' })
     const changes: CanvasChange[] = []
     const isNewCard = 'placement' in cardTarget
-    this.decidePlacement(isNewCard ? { kind: 'new-card', userInitiated } : { kind: 'into-card', cardId: cardTarget.card.id, userInitiated })
     const card = isNewCard ? this.newCardRecord(type.defaultSize, cardTarget.placement, 'pending') : cardTarget.card
     const keepsCamera = isNewCard && cardTarget.placement.pointer !== undefined
     if (isNewCard) changes.push({ type: 'card', value: card })
@@ -1202,10 +1210,8 @@ export class CanvasModel implements CanvasService {
     target: ResolvedDestination, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
     if ('card' in target) {
-      this.decidePlacement({ kind: 'into-card', cardId: target.card.id, userInitiated })
       return this.commitInto(target.card, type, hostId, state, userInitiated)
     }
-    this.decidePlacement({ kind: 'new-card', userInitiated })
     const card = this.newCardRecord(type.defaultSize, target.placement, 'pending', target.newCardId)
     const keepsCamera = target.placement.pointer !== undefined
     return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true, keepsCamera })
@@ -1223,10 +1229,8 @@ export class CanvasModel implements CanvasService {
     if (route.kind === 'into') {
       const shown = this.findSameIn(route.target.id, type, hostId, state)
       if (shown !== undefined) return this.revealComponent(shown, userInitiated, userInitiated)
-      this.decidePlacement({ kind: 'into-card', cardId: route.target.id, userInitiated })
       return this.commitInto(route.target, type, hostId, state, userInitiated, { openedFrom: route.from })
     }
-    this.decidePlacement({ kind: 'new-card', userInitiated })
     const placed = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
     const card = route.group === undefined ? placed : { ...placed, linkGroups: [route.group] }
     return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true, openedFrom: route.from })
@@ -1293,7 +1297,6 @@ export class CanvasModel implements CanvasService {
   private revealComponent(component: ComponentRecord, userInitiated: boolean, focus: boolean): StepOutcome<OpenResult> {
     const card = this.cardRecord(component.cardId)
     if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
-    this.decidePlacement({ kind: card.status === 'closed' ? 'reopen' : 'reveal', cardId: card.id, userInitiated })
     const reopened = this.reopened(card)
     const selected: CardRecord = { ...reopened, selected: component.id }
     const isUnchanged = reopened === card && card.selected === component.id
@@ -1347,15 +1350,6 @@ export class CanvasModel implements CanvasService {
       if (placeholder.cardId === card.id) this.dropPlaceholder(placeholder)
     }
     return this.write([{ type: 'close-card', id: card.id }])
-  }
-
-  /**
-   * Step 7, the one placement decision every open passes before it changes anything. 1a's infinite canvas allows
-   * every candidate, so the answer needs no branch yet; the fixed screen (phase 6) cancels or shelves here.
-   */
-  private decidePlacement(candidate: PlacementCandidate): void {
-    const decide = this.options.decidePlacement ?? allowEveryPlacement
-    decide(candidate)
   }
 
   /** Whether a placeholder's card can still take it: open, or the pending card written for it. */
@@ -1688,13 +1682,10 @@ export class CanvasModel implements CanvasService {
     if (placement.pointer !== undefined) return placeHeadAt(size, placement.pointer, bounds)
     if (placement.at !== undefined) return placeNear(size, placement.at, others, bounds)
     if (near !== undefined) return placeBeside(size, rectOf(near), others, bounds)
-    const { camera } = this.options
-    const view = camera.camera.getSnapshot()
-    const viewport = camera.viewport()
-    if (placement.isInViewCentre === true) return placeInViewCentre(size, viewport, bounds)
-    // placeInView already adds one world-space gap around its search area.
-    const inset = Math.max(0, DEFAULT_CARD_TOP_PX / view.zoom - CARD_GAP)
-    return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others, bounds)
+    // What is in sight outside the bars (K13 ①): a card the canvas shows the user never lands under one.
+    const usable = this.options.camera.usableViewport()
+    if (placement.isInViewCentre === true) return placeInViewCentre(size, usable, bounds)
+    return placeInView(size, usable, others, bounds)
   }
 
   /** A closed card opened again: back at its spot, or further right when that is taken. */

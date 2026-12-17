@@ -593,9 +593,11 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   // The pin's tip says on a second line what pinning does (卡片实现规格 5.2).
   await head.getByRole('button', { name: 'Pin to screen', exact: true }).hover()
   await expect.poll(() => tip.innerText()).toMatch(/Pin to screen[\s\S]*Stays on the screen, not panned or zoomed with the canvas/u)
-  // The close button's tip has its keys, ⇧⌘W (卡片实现规格 5.2).
+  // The close button's tip has its keys as the registry gives them: ⇧⌘W, ⌥⇧⌘W on the web (卡片实现规格 5.2, 画布交互规格 6.2).
+  const closeKeys = (await page.evaluate(() => window.__OA_PROBE__.keysOf('canvas.closeCard'))).join('')
+  expect(closeKeys).not.toBe('')
   await head.getByRole('button', { name: 'Close card', exact: true }).hover()
-  await expect.poll(() => tip.innerText()).toMatch(/Close card\s*⇧\s*⌘\s*W/u)
+  await expect.poll(async () => (await tip.innerText()).replace(/\s/gu, '')).toBe(`Closecard${closeKeys}`)
   await page.mouse.move(10, 10)
   // A strip: the line under the header, tabs 26 high, 8 and 4 inside, rounded 6, at 13.
   await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
@@ -901,7 +903,9 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   const common = await readMenu()
   expect(common.headings.filter(text => text.trim() !== '')).toEqual(['Whole card'])
   expect(common.rows.map(row => row[0])).toEqual(['Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card'])
-  expect(common.rows.find(row => row[0] === 'Close card')?.slice(1).join('')).toBe('⇧⌘W')
+  const closeKeys = (await page.evaluate(() => window.__OA_PROBE__.keysOf('canvas.closeCard'))).join('')
+  expect(closeKeys).not.toBe('')
+  expect(common.rows.find(row => row[0] === 'Close card')?.slice(1).join('')).toBe(closeKeys)
   // Alone, the part draws no line over its heading: the only one parts 关闭卡片 from the rest.
   expect(await menu.getByRole('separator').count()).toBe(1)
   expect(Math.round(common.box?.x ?? 0)).toBe(Math.round(blank.x))
@@ -973,7 +977,8 @@ it('folds a card\'s strip and names the card from the header\'s blank, opens it 
   const field = head.locator('[data-oa-card-name-field] input')
   await field.waitFor()
   await expect.poll(() => field.evaluate(element => element === document.activeElement)).toBe(true)
-  expect(await head.locator('[data-oa-card-name-default]').innerText()).toContain('and 3 tabs')
+  // The two tabs added are grids, which the name does not count (卡片实现规格 8.1).
+  expect(await head.locator('[data-oa-card-name-default]').innerText()).toBe('New session')
   await page.keyboard.type('Plan')
   await page.keyboard.press('Enter')
   await expect.poll(() => head.getByRole('tab').count()).toBe(3)
@@ -1451,4 +1456,137 @@ it('forks the focused conversation from the web shortcut while a grid card waits
   await page.keyboard.press('Meta+Alt+Shift+KeyF')
   await expect.poll(() => page.locator(editor).count()).toBe(2)
   await page.getByText('Chat', { exact: true }).waitFor()
+})
+
+it('asks from the × before closing a card with an unsaved tab, then undoes the close and reopens it with ⇧⌘T (K8)', async () => {
+  const { page, sandbox } = await openCanvas()
+  expect(await page.evaluate(() => window.__OA_PROBE__.draftCard())).toBe('opened')
+  const card = page.locator(cards)
+  await card.waitFor()
+  const cardId = String(await card.getAttribute('data-oa-card'))
+  const place = () => {
+    const record = storedRecord(sandbox.home, cardId)
+    return { status: record?.status, x: record?.x, y: record?.y, w: record?.w, h: record?.h }
+  }
+  await expect.poll(() => place().status).toBe('open')
+  const before = place()
+  const close = card.locator('[data-oa-card-close]')
+  const dialog = page.getByRole('alertdialog')
+  await close.click()
+  await dialog.waitFor()
+  const button = await close.boundingBox()
+  const box = await dialog.boundingBox()
+  // 第 18 节: it grows from the button, its end edge on the button's, 6 below it.
+  expect(box === null || button === null ? undefined : Math.round(box.x + box.width - (button.x + button.width))).toBe(0)
+  expect(box === null || button === null ? undefined : Math.round(box.y - (button.y + button.height))).toBe(6)
+  expect(await dialog.innerText()).toContain('Draft')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  expect(await card.count()).toBe(1)
+  await close.click()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await card.waitFor({ state: 'detached' })
+  await expect.poll(() => place().status).toBe('closed')
+  const bar = page.locator('[data-oa-toast="undo"]')
+  await bar.getByRole('button', { name: 'Undo' }).click()
+  await card.waitFor()
+  await expect.poll(place).toEqual(before)
+  await close.click()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await card.waitFor({ state: 'detached' })
+  // The web build: Chrome keeps ⇧⌘T, so the canvas takes ⌥⇧⌘T (画布交互规格 6.2).
+  await page.keyboard.press('Alt+Shift+Meta+KeyT')
+  await card.waitFor()
+  await expect.poll(place).toEqual(before)
+})
+
+/** How long the late write is held: past the Host's patience for a missing write (host/ordered-writes.ts, 2 seconds). */
+const LATE_WRITE_MS = 2600
+/** Time for the refusal of the late write to come back and the window to put the stored order back. */
+const SETTLE_AFTER_LATE_MS = 600
+
+/** Drag a card's first tab past its second and let go, as a person reorders tabs. */
+async function moveFirstTabLast(page: Page, cardId: string) {
+  const tabs = page.locator(`[data-oa-card="${cardId}"] [role="tab"]`)
+  const first = await tabs.nth(0).boundingBox()
+  const list = await page.locator(`[data-oa-card="${cardId}"] [role="tablist"]`).boundingBox()
+  if (first === null || list === null) throw new Error('no tabs')
+  const y = first.y + first.height / 2
+  const pressX = Math.max(first.x, list.x) + 6
+  await page.mouse.move(pressX, y)
+  await page.mouse.down()
+  await page.mouse.move(pressX + 12, y, { steps: 2 })
+  await expect.poll(() => tabs.evaluateAll(all => all.every(tab => tab.getAnimations().length === 0))).toBe(true)
+  const second = await tabs.nth(1).boundingBox()
+  if (second === null) throw new Error('no second tab')
+  await page.mouse.move(second.x + second.width - 4, y, { steps: 4 })
+  await page.mouse.up()
+}
+
+it('keeps a tab move made just before a reload, also while the write before it has not been answered', async () => {
+  const { page } = await openCanvas()
+  const cardId = await page.evaluate(() => window.__OA_PROBE__.plainTabs())
+  const tabs = page.locator(`[data-oa-card="${cardId}"] [role="tab"]`)
+  const order = () => tabs.evaluateAll(all => all.map(tab => tab.getAttribute('data-tab')))
+  const reload = async () => {
+    await page.reload()
+    await page.waitForFunction('!!window.__OA_PROBE__ && window.__OA_PROBE__.ready()')
+    await expect.poll(async () => (await order()).length).toBe(2)
+  }
+  await expect.poll(async () => (await order()).length).toBe(2)
+  const [one, two] = await order()
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([two, one])
+  await reload()
+  expect(await order()).toEqual([two, one])
+  // The Host takes every write from here on and applies it, but its answers stay away from the page: a window that
+  // waited for one write's answer before sending the next would still hold the move when the page goes.
+  const writes = (url: URL) => url.pathname.endsWith('/canvasStore/write')
+  await page.route(writes, async (route) => { await route.fetch() })
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([one, two])
+  // Moved back while the first move's answer is still away: only this second write tells the two apart.
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([two, one])
+  await page.unroute(writes)
+  await reload()
+  expect(await order()).toEqual([two, one])
+})
+
+it('shows what is stored when a write reaches the Host after the next one went in without it (stale, refused)', async () => {
+  const { page } = await openCanvas()
+  const cardId = await page.evaluate(() => window.__OA_PROBE__.plainTabs())
+  const tabs = page.locator(`[data-oa-card="${cardId}"] [role="tab"]`)
+  const order = () => tabs.evaluateAll(all => all.map(tab => tab.getAttribute('data-tab')))
+  await expect.poll(async () => (await order()).length).toBe(2)
+  // The first write from here on is held 2.6 seconds on its way: longer than the Host's 2 seconds of patience, so the
+  // move after it goes in without it and it comes too late.
+  let isFirstHeld = false
+  const writes = (url: URL) => url.pathname.endsWith('/canvasStore/write')
+  await page.route(writes, async (route) => {
+    if (!isFirstHeld) {
+      isFirstHeld = true
+      await new Promise((resolve) => { setTimeout(resolve, LATE_WRITE_MS) })
+    }
+    await route.continue()
+  })
+  // The window hears that the late move was not stored: the refusal comes back as a failed write, not a success.
+  const refusals: string[] = []
+  page.on('console', (line) => {
+    if (line.type() === 'error' && line.text().startsWith('canvas:')) refusals.push(line.text())
+  })
+  const stored = await order()
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([...stored].reverse())
+  // A write of something else goes in without the held move; the move then comes too late and is refused.
+  await page.evaluate(() => window.__OA_PROBE__.createCards([{ x: 3000, y: 3000 }]))
+  await page.waitForTimeout(LATE_WRITE_MS + SETTLE_AFTER_LATE_MS)
+  await page.unroute(writes)
+  // The window shows what is stored, not a move the Host never stored, and was told so.
+  expect(await order()).toEqual(stored)
+  expect(refusals).toHaveLength(1)
+  await page.reload()
+  await page.waitForFunction('!!window.__OA_PROBE__ && window.__OA_PROBE__.ready()')
+  await expect.poll(async () => (await order()).length).toBe(2)
+  expect(await order()).toEqual(stored)
 })

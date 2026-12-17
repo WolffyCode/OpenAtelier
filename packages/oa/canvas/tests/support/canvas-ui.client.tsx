@@ -19,6 +19,7 @@ import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { INSTANT_MOTION } from './memory-canvas.client.ts'
+import { CARD_CLOSE_MS } from '../../src/client/card-closing.ts'
 import { NO_INSETS } from '../../src/layout/world.ts'
 import { committedChanges } from '../../src/records.ts'
 import type {
@@ -170,6 +171,11 @@ export class RecordingSidebar {
       if (this.handler === handler) this.handler = undefined
     }
   }
+}
+
+/** Wait out a closing card's fade (卡片实现规格 8.1 第 4 条), after which it is written closed. */
+export async function cardFadedOut(): Promise<void> {
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, CARD_CLOSE_MS) }) })
 }
 
 /** Stands in for the shortcut service: keeps the commands the canvas registers so tests can resolve them. */
