@@ -31,6 +31,10 @@ export interface MenuItem {
   submenu?: readonly MenuEntry[]
   /** One choice among the rows around it, read out as checked or not; true draws the trailing check. */
   checked?: boolean
+  /** Why the disabled row cannot be activated, written on its right in place of its keys; an enabled row ignores it. */
+  disabledReason?: string | undefined
+  /** A short word on the row's right, such as how many it already has; it takes the place of the keys. */
+  note?: string | undefined
 }
 
 /** Hairline between item groups (not selectable). */
@@ -44,10 +48,21 @@ export interface MenuLabel {
   type: 'label'
   id: string
   text: string
+  /** Small glyph before the heading. */
+  icon?: ReactNode
+  /** What the group is for, in the heading's tooltip under its name; the heading row itself carries no explanation. */
+  detail?: string | undefined
 }
 
-/** One primary-menu entry: a row, a separator, or a heading label. */
-export type MenuEntry = MenuItem | MenuSeparator | MenuLabel
+/** A line of explanation among the rows (not selectable, out of the keyboard walk), such as why some rows are elsewhere. */
+export interface MenuHint {
+  type: 'hint'
+  id: string
+  text: string
+}
+
+/** One primary-menu entry: a row, a separator, a heading label, or a hint. */
+export type MenuEntry = MenuItem | MenuSeparator | MenuLabel | MenuHint
 
 /** Props for one component-rendered menu row. */
 export interface MenuItemButtonProps {
@@ -63,10 +78,12 @@ export interface MenuItemButtonProps {
   disabled?: boolean
   /**
    * Why the disabled row cannot be activated. The row then stays hoverable and
-   * focusable, shows the reason in a tooltip, and exposes it as the row's
-   * description; an enabled row ignores it.
+   * focusable, writes the reason on its right in place of its keys, and exposes
+   * it as the row's description; an enabled row ignores it.
    */
   disabledReason?: string | undefined
+  /** A short word on the row's right, such as how many it already has; it takes the place of the keys. */
+  note?: string | undefined
   /** Destructive row: error-colored text/icon and danger hover fill. */
   danger?: boolean
   /**
@@ -91,7 +108,8 @@ export interface MenuItemButtonProps {
  * @param props.icon - optional leading icon.
  * @param props.current - whether the row identifies the currently displayed page or view.
  * @param props.disabled - whether the row cannot be activated.
- * @param props.disabledReason - why a disabled row cannot be activated, shown in a tooltip and read as its description.
+ * @param props.disabledReason - why a disabled row cannot be activated, written on its right and read as its description.
+ * @param props.note - a short word on the row's right, in place of its keys.
  * @param props.danger - whether to use the destructive row colors.
  * @param props.separatorBefore - whether this row starts a new group (hairline above it).
  * @param props.onSelect - row activation callback.
@@ -131,7 +149,7 @@ function MenuEntryRow({ entry, reserveIcon, selected, selection, submenu, onSele
   }, [entry.id, hasSub, onSelect, submenu])
   return (
     <MenuRow icon={entry.icon} reserveIcon={reserveIcon}
-      disabled={entry.disabled} danger={entry.danger} shortcut={entry.shortcut}
+      disabled={entry.disabled} disabledReason={entry.disabledReason} note={entry.note} danger={entry.danger} shortcut={entry.shortcut}
       selected={selected} selection={selection} checked={entry.checked}
       aria-haspopup={hasSub ? 'menu' : undefined}
       aria-expanded={hasSub ? submenu.entry?.id === entry.id && !submenu.hidden : undefined}
@@ -186,6 +204,7 @@ function MenuEntryRow({ entry, reserveIcon, selected, selection, submenu, onSele
  * @param props.anchorRef - external element used as the CSS anchor in portal mode.
  * @param props.anchorPoint - client viewport coordinates captured when a context menu opens.
  * @param props.minWidthFromAnchor - in portal mode, keep the menu at least as wide as its anchor, bounded by viewport margins.
+ * @param props.minWidth - the narrowest the card is drawn, in CSS pixels, over the menus' own least width; bounded by viewport margins.
  * @param props.footer - rows pinned below the scrolling items area, separated
  * by a hairline; contextual menus reuse an explicit leading separator. These rows stay visible while the items above scroll.
  * @param props.search - controlled field above the rows. It focuses on open unless
@@ -207,7 +226,7 @@ function MenuEntryRow({ entry, reserveIcon, selected, selection, submenu, onSele
  * document.body outside the owner's DOM subtree.
  * @returns anchor wrapper with the conditional list.
  */
-export function Menu({ open, anchor, items = [], children, submenuBackLabel, selectedId, selectedIds, onSelect, onClose, align = 'start', side = 'bottom', portal = false, closeOnPointerLeave = false, dense = false, compact = false, autoFocus = false, selection = 'check', anchorRef, anchorPoint, minWidthFromAnchor = false, footer, search, maxVisibleRows, className, listClassName, contextual = false, exiting, returnFocus, isExternalTrigger }: {
+export function Menu({ open, anchor, items = [], children, submenuBackLabel, selectedId, selectedIds, onSelect, onClose, align = 'start', side = 'bottom', portal = false, closeOnPointerLeave = false, dense = false, compact = false, autoFocus = false, selection = 'check', anchorRef, anchorPoint, minWidthFromAnchor = false, minWidth, footer, search, maxVisibleRows, className, listClassName, contextual = false, exiting, returnFocus, isExternalTrigger }: {
   open: boolean
   /** Pointer-positioned popup: cursor clearance, grouped icons, and context gestures. */
   contextual?: boolean
@@ -250,6 +269,7 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   /** Client coordinates captured for this opening; Safari offsets are applied once. */
   anchorPoint?: { readonly x: number; readonly y: number } | undefined
   minWidthFromAnchor?: boolean
+  minWidth?: number | undefined
   className?: string | undefined
   listClassName?: string | undefined
 }) {
@@ -593,9 +613,10 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   const visible = exiting === undefined && !submenu.page
   // The search view nests its rows in one scroll box, so that box only carries the menu role when a row exists.
   const searchRowsRole = visible && (items.length > 0 || children != null || !!footer?.length) ? 'menu' : undefined
-  const cardStyle: CSSProperties & { '--dsh-menu-visible-rows'?: number } = {
+  const cardStyle: CSSProperties & { '--dsh-menu-visible-rows'?: number; '--dsh-menu-min-width'?: string } = {
     positionAnchor: portal ? anchorName : undefined,
     ...(maxVisibleRows === undefined ? {} : { '--dsh-menu-visible-rows': maxVisibleRows }),
+    ...(minWidth === undefined ? {} : { '--dsh-menu-min-width': `${String(minWidth)}px` }),
   }
   const updateSearch = useCallback((value: string): void => {
     if (viewportRef.current !== null) viewportRef.current.scrollTop = 0

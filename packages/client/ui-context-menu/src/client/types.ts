@@ -69,6 +69,16 @@ export interface ContextMenuIcon {
   /** Owner-defined value for the keyed renderer, such as which of its glyphs to draw and in what color. */
   readonly value?: string
 }
+/** The title of the group an action starts: its name, a small glyph before it, and what the group is for. */
+export interface MenuHeading {
+  /** Localized group name, drawn in bold. */
+  readonly label: string
+  /** Keyed glyph before the name, drawn by the same renderer as an action's icon. */
+  readonly icon?: ContextMenuIcon
+  /** Localized explanation in the heading's tooltip under its name; the heading row itself carries none. */
+  readonly detail?: string
+}
+
 /** Client presentation fields; callbacks stay in the registry. */
 export interface MenuActionView {
   readonly id: string
@@ -76,13 +86,22 @@ export interface MenuActionView {
   /** Command identity for live shortcut display only; selection still invokes this action’s run callback. */
   readonly commandId?: ShortcutCommandId
   readonly disabled?: boolean
+  /** Localized reason a disabled action cannot run, written on its right in place of its keys. */
+  readonly disabledReason?: string
+  /** Localized short word on the action's right, such as how many it already has; it takes the place of the keys. */
+  readonly note?: string
   readonly icon?: ContextMenuIcon
   readonly danger?: boolean
   readonly separatorBefore?: boolean
-  /** Localized heading drawn above this action, after its separator: the title of the group it starts. */
-  readonly headingBefore?: string
+  /** Heading drawn above this action, after its separator: the title of the group it starts. */
+  readonly headingBefore?: MenuHeading
   /** One choice among the actions around it, read out as checked or not; true marks the current one with a trailing check. */
   readonly checked?: boolean
+  /**
+   * A line of explanation, not an action: only its label is drawn, faint, out of the keyboard walk, and picking it does
+   * nothing. Its icon, note, keys and check are not drawn.
+   */
+  readonly hint?: true
   /** Render after legacy component contributions in the shared Web popup. */
   readonly afterContent?: boolean
   readonly children?: readonly MenuActionView[]
@@ -100,6 +119,8 @@ export interface MenuContribution<K extends keyof ContextMenuTargetMap> {
   readonly id: string
   readonly target: K
   readonly order: number
+  /** The narrowest the popup is drawn, in CSS pixels, when this contribution's target opens; the widest asked wins. */
+  readonly minWidth?: number
   /**
    * Reactive inputs that re-resolve actions for the same captured target.
    * @param target - clicked object.
@@ -117,6 +138,8 @@ export interface MenuContribution<K extends keyof ContextMenuTargetMap> {
 export interface MenuResolution {
   /** Read a new immutable presentation after each provider settles, updates, or is withdrawn. */
   readonly source: ObservableSnapshot<readonly MenuActionView[]>
+  /** The widest least width the target's contributions ask for; undefined when none asks. */
+  readonly minWidth: number | undefined
   /** Settles when all opening contributions have completed or been withdrawn. */
   readonly ready: Promise<void>
   /**
