@@ -4,11 +4,11 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { BarEdge, BarInsets } from '../contract.ts'
+import type { BarEdge, BarInsets, BarVisibility } from '../contract.ts'
 import {
   BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons,
 } from './bar-layout.ts'
-import { shownLayout, type BarVisibility } from './bar-visibility.ts'
+import { shownLayout } from './bar-visibility.ts'
 
 /**
  * The insets of a layout as the window draws it: the top row always, a side or the bottom bar while it has buttons.

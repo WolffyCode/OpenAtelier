@@ -188,6 +188,7 @@ async function start(): Promise<void> {
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, translate),
     headKeys: new ValueSource({ maximize: [], close: [] }),
+    barVisibility: new ValueSource({ isHidden: false, peeking: undefined }),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')

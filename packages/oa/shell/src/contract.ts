@@ -77,6 +77,20 @@ export interface BarInsets {
 /** The service name of `ctx.barInsets`, a `HostObservable<BarInsets>`. */
 export const BAR_INSETS_SERVICE = 'barInsets'
 
+/** Whether the bars are hidden, and which edge's bar peeks out while they are. */
+export interface BarVisibility {
+  readonly isHidden: boolean
+  /** The edge whose bar shows over the cards; always undefined while the bars are not hidden. */
+  readonly peeking: BarEdge | undefined
+}
+
+/**
+ * The service name of `ctx.barVisibility`, a `HostObservable<BarVisibility>`: whether the bars are hidden and which one
+ * peeks out over the cards. A bar peeking out takes nothing of the edge ({@link BarInsets}), so what lies over the
+ * canvas there changes only here.
+ */
+export const BAR_VISIBILITY_SERVICE = 'barVisibility'
+
 /** How far past a side bar's inner edge a menu from one of its buttons opens (S11 图 24: left = 栏宽 + 6). */
 const SIDE_MENU_GAP_PX = 6
 /**
@@ -253,5 +267,7 @@ declare module '@deepseek-ai/cordis' {
     barButtons: BarButtonsService
     /** What the bars take of each window edge, provided by `@openatelier/shell`. */
     barInsets: HostObservable<BarInsets>
+    /** Whether the bars are hidden and which one peeks out, provided by `@openatelier/shell`. */
+    barVisibility: HostObservable<BarVisibility>
   }
 }

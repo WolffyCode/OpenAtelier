@@ -6,20 +6,13 @@
  */
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { BarEdge } from '../contract.ts'
+import type { BarEdge, BarVisibility } from '../contract.ts'
 import {
   BOTTOM_BAR_PX, EMPTY_ROW, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type DeviceStorage,
 } from './bar-layout.ts'
 
 /** The shell's command that hides and shows all the bars. */
 export const TOGGLE_BARS_COMMAND = 'openatelier.shell.bars.toggle-hidden' as ShortcutCommandId
-
-/** Whether the bars are hidden, and which edge's bar peeks out while they are. */
-export interface BarVisibility {
-  readonly isHidden: boolean
-  /** The edge whose bar shows over the cards; always undefined while the bars are not hidden. */
-  readonly peeking: BarEdge | undefined
-}
 
 /** How near a window edge the pointer counts as resting on that edge's hidden bar; the top row counts whole. */
 const PEEK_REACH_PX = 6

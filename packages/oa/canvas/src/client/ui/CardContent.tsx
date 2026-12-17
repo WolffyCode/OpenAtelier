@@ -9,6 +9,7 @@ import {
   type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode,
 } from 'react'
 import type { HostObservable, PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { BarVisibility } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CannotOpen } from '../../contract.ts'
@@ -57,6 +58,8 @@ export interface CardContext extends CardSlots {
   readonly t: Translate<CanvasLocaleKey>
   /** The keys of the header's commands as the user has them bound, for its tips. */
   readonly headKeys: HostObservable<HeadKeys>
+  /** Whether the shell's bars are hidden and which one peeks out over the cards: a drag reads what covers the canvas again. */
+  readonly barVisibility: HostObservable<BarVisibility>
 }
 
 /** The keys of 放大 / 还原 and of 关闭卡片 (卡片实现规格 5.2), as their commands are bound; none when unbound. */

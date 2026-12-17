@@ -14,7 +14,7 @@ import { installCanvas } from './plugin.ts'
 /** Browser services the canvas uses. */
 export const inject = [
   'remote', 'slots', 'contextMenus', 'hosts', 'hostStatus', 'uiSession', 'sidebarRight', 'locale', 'shortcuts', 'toasts', 'confirm',
-  'barInsets', 'barButtons',
+  'barInsets', 'barVisibility', 'barButtons',
 ]
 
 /**
