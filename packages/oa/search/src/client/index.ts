@@ -13,8 +13,12 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/canvas/client/contract'
 import type {} from '@openatelier/canvas/client/canvases-contract'
 import { primaryKey, shiftPrimaryKey } from '@openatelier/canvas/client/command-keys'
+import { derived } from '@openatelier/canvas/client/observable'
+import type {} from '@openatelier/shell/client/contract'
 import { SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, type FindInTab, type SearchService } from '../contract.ts'
 import { dictionaries, type SearchLocaleKey } from './locales.ts'
+import { cardsTab, focusOrder } from './card-tab.ts'
+import { commandsTab } from './command-tab.ts'
 import { SearchModel } from './search-model.ts'
 import { SearchPanel, type SearchCanvasLabel } from './SearchPanel.tsx'
 
@@ -40,29 +44,15 @@ export const SEARCH_COMMANDS = {
  * @returns the label, undefined before the list has the canvas.
  */
 function canvasLabelOf(ctx: Context): HostObservable<SearchCanvasLabel | undefined> {
-  let shown: SearchCanvasLabel | undefined
-  const read = (): SearchCanvasLabel | undefined => {
+  return derived([ctx.canvases.current, ctx.canvases.list], () => {
     const current = ctx.canvases.current.getSnapshot()
     const summary = ctx.canvases.list.getSnapshot().find(canvas => canvas.id === current)
-    if (summary === undefined) return undefined
-    if (shown?.name !== summary.name || shown.color !== summary.color) shown = { name: summary.name, color: summary.color }
-    return shown
-  }
-  return {
-    getSnapshot: read,
-    subscribe: (listener) => {
-      const releaseCurrent = ctx.canvases.current.subscribe(listener)
-      const releaseList = ctx.canvases.list.subscribe(listener)
-      return () => {
-        releaseCurrent()
-        releaseList()
-      }
-    },
-  }
+    return summary === undefined ? undefined : { name: summary.name, color: summary.color }
+  }, (left, right) => left?.name === right?.name && left?.color === right?.color)
 }
 
 /** Browser services search uses. */
-export const inject = ['slots', 'locale', 'shortcuts', 'canvas', 'canvases']
+export const inject = ['slots', 'locale', 'shortcuts', 'canvas', 'canvases', 'toasts']
 
 /**
  * Provide `ctx.search`, its keys and its panel.
@@ -72,7 +62,8 @@ export function apply(ctx: Context): void {
   ctx.effect(() => {
     const releaseLocale = ctx.locale.register(SEARCH_LOCALE, dictionaries)
     const t = ctx.locale.bind(SEARCH_LOCALE)
-    const model = new SearchModel({ canvas: ctx.canvases.current, storage: window.localStorage })
+    const storage = window.localStorage
+    const model = new SearchModel({ canvas: ctx.canvases.current, storage })
     const finds = new Map<string, FindInTab>()
     const canvasLabel = canvasLabelOf(ctx)
     const service: SearchService = {
@@ -107,12 +98,18 @@ export function apply(ctx: Context): void {
         return find === undefined ? { status: 'pass' } : { status: 'handled', run: find }
       },
     })
+    const focus = focusOrder(ctx)
+    const releaseCards = model.register(cardsTab(ctx, t, focus.order))
+    const releaseCommands = model.register(commandsTab(ctx, t, storage, [SEARCH_COMMANDS.findInTab]))
     const releasePanel = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'search.panel', locale: SEARCH_LOCALE,
       inject: () => ({ model, hooks: { view: model.view, canvasLabel } }),
     }, SearchPanel))
     return async () => {
       releasePanel()
+      releaseCommands()
+      releaseCards()
+      focus.dispose()
       releaseFind()
       releaseToggle()
       await releaseService()

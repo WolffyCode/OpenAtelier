@@ -78,6 +78,9 @@ function serviceOf(model: CanvasModel): CanvasService {
     focused: model.focused,
     currentCanvas: model.currentCanvas,
     placesOf: request => model.placesOf(request),
+    kindOf: kind => model.kindOf(kind),
+    titleOf: componentId => model.titleOf(componentId),
+    cardNameOf: cardId => model.cardNameOf(cardId),
   }
 }
 
@@ -169,6 +172,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera,
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
+    cardNameCopy: {
+      many: (name, count) => t('card.nameMany', { name, count }),
+      blank: n => t('card.nameBlank', { n }),
+    },
     newId: environment.newId,
   })
   const views = new CameraStore({

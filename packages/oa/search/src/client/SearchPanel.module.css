@@ -183,19 +183,30 @@
   cursor: pointer;
 }
 
-.row[data-selected] {
-  background: var(--dsw-alias-appearance-selected-fill);
-  color: var(--dsw-alias-label-primary);
-}
-
+/* A child row (a card's tab under the card) is indented past the stripe and the icon, and is selectable too. */
 .childRow {
   height: 30px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px 0 48px;
+  padding: 0 10px 0 45px;
+  border-radius: 6px;
   font-size: 12.5px;
   color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.row[data-selected],
+.childRow[data-selected] {
+  background: var(--dsw-alias-appearance-selected-fill);
+  color: var(--dsw-alias-label-primary);
+}
+
+.stripe {
+  flex: none;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
 }
 
 .rowIcon {
@@ -204,6 +215,32 @@
   height: 16px;
   display: grid;
   place-items: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.rowIcon[data-accent] {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.rowIcon[data-spinning] > svg {
+  animation: row-spin 1s steps(8) infinite;
+}
+
+@keyframes row-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowIcon[data-spinning] > svg {
+    animation: none;
+  }
+}
+
+.rowKeys {
+  display: flex;
+  gap: 2px;
 }
 
 .rowTitle {

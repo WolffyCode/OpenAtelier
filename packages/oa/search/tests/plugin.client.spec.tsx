@@ -16,9 +16,13 @@ async function mountSearch() {
   ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   const commands = new Map<string, ShortcutCommand>()
-  ctx.provide('shortcuts', { register: (command: ShortcutCommand) => { commands.set(command.id, command); return () => { commands.delete(command.id) } } } as never)
+  ctx.provide('shortcuts', {
+    register: (command: ShortcutCommand) => { commands.set(command.id, command); return () => { commands.delete(command.id) } },
+    catalog: createSnapshotStore([]),
+  } as never)
   const focused = createSnapshotStore<{ cardId: string; componentId: string } | undefined>(undefined)
-  ctx.provide('canvas', { focused } as never)
+  ctx.provide('canvas', { focused, cards: createSnapshotStore([]), components: createSnapshotStore([]), kindOf: () => undefined } as never)
+  ctx.provide('toasts', { show: () => ({ dismiss: () => {} }) } as never)
   ctx.provide('canvases', { current: createSnapshotStore('c1'), list: createSnapshotStore([{ id: 'c1', name: 'Canvas 1', color: '#955ae0' }]) } as never)
   await runtime.declare({ 'shell.overlay': { kind: 'list', scope: 'root' } })
   const plugin = await runtime.mount({ inject, apply })

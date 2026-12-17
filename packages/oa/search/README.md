@@ -21,11 +21,13 @@ This private browser plugin provides `ctx.search`: ⇧⌘F and the island's sear
 
 ## Use this package
 
-Inject `search` and call `ctx.search.register(provider)` with a `SearchProvider` from `./client/contract`. `candidates(scope)` gives everything the tab holds on the canvas `scope.canvasId`, most recent first, each item with the `keys` the host matches; `recent(scope)` lists what shows before anything is typed; `row(item)` gives the icon, the marks at the right and any indented rows; `openTargets(item)` says which tabs already show it; `open(item, how)` opens it into one of them or a new card, or returns a `SearchStep` the panel asks next; `describeOpen` writes what ↩ does; `emptyHint(scope)` is the line shown while the tab holds nothing on that canvas. A tab with `fromPlugin` carries a small「Plugin」mark. `ctx.search.registerFind(componentId, find)` takes ⌘F while that component is the focused tab; without one, ⌘F does nothing.
+Inject `search` and call `ctx.search.register(provider)` with a `SearchProvider` from `./client/contract`. `candidates(scope)` gives everything the tab holds on the canvas `scope.canvasId`, most recent first, each item with the `keys` the host matches; `recent(scope)` lists what shows before anything is typed; `row(item)` gives the icon (an icon-table name), a kind-color stripe, key caps and the marks at the right, and any indented rows, which are matched and selected like rows of their own; `openTargets(item)` says which tabs already show it; `open(item, how)` opens it into one of them or a new card, returns a `SearchStep` the panel asks next (build one with `searchStep(title, provider)`), or returns `'stay'` when the item could not open and the panel stays as it is; `describeOpen` writes what ↩ does; `emptyHint(scope)` is the line shown while the tab holds nothing on that canvas. A tab with `fromPlugin` carries a small「Plugin」mark. `ctx.search.registerFind(componentId, find)` takes ⌘F while that component is the focused tab; without one, ⌘F does nothing.
 
 ## Understand the implementation
 
 `SearchModel` keeps which tab shows, the text each tab was searched for and the selected row; the tab used last and each tab's text stay in `localStorage` under `openatelier.search.*`. Typed text matches through `@deepseek-ai/dsh-util-text-search`, and Chinese also matches by the first letters of every pinyin reading of each character (`pinyin-pro`), so `cmm` finds 重命名. Rows rank by how well they match, then by the provider's order; the matched runs are painted. Tab and ⇧Tab turn tabs around the ends and keep the text; Esc steps back from a second step or closes; a press outside the panel closes it. The panel draws in the shell's overlay slot.
+
+The package registers two tabs itself. The cards tab lists the open cards on the canvas shown, the card focused last first, with the tabs of a card that has several indented under it; ↩ goes to the card or to the tab, and the kind's name, glyph and color come from `ctx.canvas.kindOf`. The commands tab lists every command `ctx.shortcuts.catalog` holds but the panel's own, with its keys, and runs one through `ctx.shortcuts.run` as its menu item would; a command that cannot run keeps the panel open and says why in a toast, and the commands run from the panel come first next time (`openatelier.search.recent.commands`). 「Switch canvas」 asks which canvas as a second step in the panel instead of opening the canvas list's own switcher. The conversations tab comes from `@openatelier/component-chat`.
 
 ## Model Experience
 
@@ -37,7 +39,8 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The conversation, card and command tabs and the「already open」choice arrive in later merges; until the choice exists, an item open somewhere goes to the first place it is open.
+- The「already open」choice arrives in the next merge; until then, an item open somewhere goes to the first place it is open.
+- The cards tab marks only the current card; running, replied and waiting marks come with the card states.
 - A tab searching file contents will add its own query later; providers now hand over candidates only.
 
 ### Dev Note

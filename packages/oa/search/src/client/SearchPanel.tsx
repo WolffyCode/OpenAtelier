@@ -4,9 +4,9 @@
  * close it (S12 一.2).
  * @module
  */
-import { Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Component, Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
 import type { SearchModel, SearchView } from './search-model.ts'
@@ -139,15 +139,17 @@ function OpenPanel({ model, view, canvasLabel, t }: {
     <div className={css.results} aria-label={view.placeholder}>
       {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
       {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
-      {view.emptyHint === undefined && view.rows.map((row, index) => <ResultRow
-        key={row.item.id}
-        model={model}
-        index={index}
-        item={row.item}
-        title={row.title}
-        subtitle={row.subtitle}
-        isSelected={index === view.selected}
-      />)}
+      {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
+        <ResultRow
+          model={model}
+          index={index}
+          item={row.item}
+          title={row.title}
+          subtitle={row.subtitle}
+          isChild={row.depth === 1}
+          isSelected={index === view.selected}
+        />
+      </RowBoundary>)}
     </div>
     <div className={css.footer}>
       <span className={css.footerKeys}>
@@ -161,44 +163,75 @@ function OpenPanel({ model, view, canvasLabel, t }: {
 }
 
 /**
- * One row: the provider's parts in the host's frame, the matched runs painted. Pointing at it selects it; a click
- * opens it as ↩ does.
- * @param props - the model, the row and where it is, and whether it is selected.
- * @returns the row and the rows indented under it.
+ * One row's guard: a plugin's row that throws while it draws shows the warning in its place, and only that row breaks;
+ * the panel and the other tabs go on (as the canvas draws a kind it cannot).
  */
-function ResultRow({ model, index, item, title, subtitle, isSelected }: {
+class RowBoundary extends Component<{ readonly title: string; readonly children: ReactNode }, { readonly hasFailed: boolean }> {
+  override state = { hasFailed: false }
+
+  static getDerivedStateFromError(): { readonly hasFailed: boolean } {
+    return { hasFailed: true }
+  }
+
+  override componentDidCatch(error: unknown): void {
+    console.error('search: a row could not draw', error)
+  }
+
+  override render(): ReactNode {
+    if (!this.state.hasFailed) return this.props.children
+    return <div className={css.row} data-oa-search-row-failed=''>
+      <span className={css.rowIcon}><Icon name='status/warning' size={14} /></span>
+      <span className={css.rowTitle}>{this.props.title}</span>
+    </div>
+  }
+}
+
+/**
+ * One row: the provider's parts in the host's frame, the matched runs painted; a child row sits indented under its
+ * item. Pointing at it selects it; a click opens it as ↩ does.
+ * @param props - the model, the row and where it is, and whether it is selected.
+ * @returns the row.
+ */
+function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }: {
   readonly model: SearchModel
   readonly index: number
   readonly item: SearchItem
   readonly title: readonly MatchRange[]
   readonly subtitle: readonly MatchRange[]
+  readonly isChild: boolean
   readonly isSelected: boolean
 }) {
   const parts = model.rowOf(item)
-  return <>
-    <div
-      className={css.row}
-      aria-current={isSelected ? 'true' : undefined}
-      data-selected={isSelected ? '' : undefined}
-      data-oa-search-row={item.id}
-      onPointerMove={isSelected ? undefined : () => { model.select(index) }}
-      onPointerDown={(event) => { event.preventDefault() }}
-      onClick={() => { model.activate() }}
+  return <div
+    className={isChild ? css.childRow : css.row}
+    aria-current={isSelected ? 'true' : undefined}
+    data-selected={isSelected ? '' : undefined}
+    data-oa-search-row={item.id}
+    onPointerMove={isSelected ? undefined : () => { model.select(index) }}
+    onPointerDown={(event) => { event.preventDefault() }}
+    onClick={() => { model.activate() }}
+  >
+    {parts?.stripe !== undefined && <span className={css.stripe} style={{ background: parts.stripe }} />}
+    {parts !== undefined && <span
+      className={css.rowIcon}
+      data-accent={parts.isIconAccent === true ? '' : undefined}
+      data-spinning={parts.icon === 'spinner' ? '' : undefined}
     >
-      <span className={css.rowIcon}>{parts?.icon}</span>
-      <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
-      {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
-        <Highlighted text={item.keys.subtitle} ranges={subtitle} />
+      <Icon name={iconNamed(parts.icon)} size={14} />
+    </span>}
+    <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
+    {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
+      <Highlighted text={item.keys.subtitle} ranges={subtitle} />
+    </span>}
+    <span className={css.rowRight}>
+      {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
+        {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={11} />}{badge.label}
+      </span>)}
+      {parts?.keys !== undefined && parts.keys.length > 0 && <span className={css.rowKeys}>
+        {parts.keys.map(key => <Key key={key}>{key}</Key>)}
       </span>}
-      <span className={css.rowRight}>{parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
-        {badge.icon}{badge.label}
-      </span>)}</span>
-    </div>
-    {parts?.children?.map(child => <div key={child.id} className={css.childRow} role='presentation'>
-      <span className={css.rowTitle}>{child.keys.title}</span>
-      {child.keys.subtitle !== undefined && <span className={css.rowSubtitle}>{child.keys.subtitle}</span>}
-    </div>)}
-  </>
+    </span>
+  </div>
 }
 
 /**
