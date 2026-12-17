@@ -34,6 +34,15 @@ export const canvasRecordSchema: z.ZodType<CanvasRecord> = z.object({
     camera: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).strict(),
     focusCardId: cardId.exactOptional(),
   }).strict().exactOptional(),
+  extent: z.object({
+    mode: z.enum(['right', 'down', 'fixed']),
+    base: z.object({
+      left: z.number().exactOptional(),
+      top: z.number().exactOptional(),
+      right: z.number().exactOptional(),
+      bottom: z.number().exactOptional(),
+    }).strict(),
+  }).strict().exactOptional(),
 }).strict()
 
 /** Validates a stored card. */
@@ -307,11 +316,14 @@ function settledCanvasCreate(id: CanvasId, name: string, color: string, records:
 
 function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: SettlingRecords): CanvasRecord {
   // Where a window left a canvas is kept while it is deleted too, so restoring it brings back its camera and focus.
-  const isViewOnly = fields.name === undefined && fields.color === undefined
+  const isViewOnly = fields.name === undefined && fields.color === undefined && fields.extent === undefined
   const current = isViewOnly ? records.canvas(id) : openCanvas(id, records)
   if (current === undefined) throw new HarnessError(`canvas: canvas ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const name = fields.name === undefined ? current.name : checkedCanvasName(id, fields.name)
-  return canvasRecordSchema.parse({ ...current, ...fields, name })
+  const { extent, ...rest } = { ...current, ...fields, name }
+  // Back to the unlimited canvas the stored range goes: the canvas has none.
+  if (extent === null || extent === undefined) return canvasRecordSchema.parse(rest)
+  return canvasRecordSchema.parse({ ...rest, extent })
 }
 
 function settledCanvasMove(id: CanvasId, before: CanvasId | null, records: SettlingRecords): CanvasRecord {

@@ -1,0 +1,150 @@
+/**
+ * The canvas modes of the canvas shown (S14): its range, from the mode and range its record keeps and the card area
+ * the window has now, and switching it. Switching to a bounded mode goes back to 100% around the middle, takes its
+ * range from what is in sight and moves in the cards outside it, asking first when there are any; back to the
+ * unlimited canvas nothing is asked and no card moves.
+ * @module
+ */
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ConfirmAnchor, ConfirmService } from '@openatelier/shell/client/contract'
+import { baseFor, cameraInExtent, extentOf, type CanvasExtent, type CanvasMode } from '../extent.ts'
+import { cardAreaOf } from '../layout/card-area.ts'
+import { zoomAroundCenter } from '../layout/camera.ts'
+import type { FitMove } from '../layout/placement.ts'
+import { ACTUAL_SIZE, type AreaInsets, type AreaSize, type WorldRect } from '../layout/world.ts'
+import type { CanvasId, CardId, ScreenRect } from '../types.ts'
+import type { CameraController } from './camera-controller.ts'
+import type { CanvasLocaleKey } from './locales.ts'
+import { derived } from './observable.ts'
+import type { CanvasRecords } from './records.ts'
+
+/** The confirmation is a little wider than the shell's default (S14 三). */
+const CONFIRM_WIDTH_PX = 420
+/** Where the zoom chip is, which the question grows from (S14 三: under the chip, its right edge on the chip's). */
+const ZOOM_CHIP_SELECTOR = '[data-oa-zoom-chip]'
+/** Before the chip is drawn, the top row's right end. */
+const ZOOM_CHIP_FALLBACK: ConfirmAnchor = { x: 0, y: 6, width: 0, height: 28 }
+/** The words of each mode. */
+const MODE_NAMES = {
+  free: 'mode.free', right: 'mode.right', down: 'mode.down', fixed: 'mode.fixed',
+} as const satisfies Record<CanvasMode, CanvasLocaleKey>
+/** What switching to a bounded mode does, in a sentence (S14 三). */
+const MODE_SUMMARIES = {
+  right: 'mode.askRight', down: 'mode.askDown', fixed: 'mode.askFixed',
+} as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
+/** How the cards outside are moved in (S14 三, 图 09): to the nearest edge, then along the way the canvas grows. */
+const MODE_MOVES = {
+  right: 'mode.movedInRight', down: 'mode.movedInDown', fixed: 'mode.movedInFixed',
+} as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
+
+/** Where the range is read from: the records, the canvas shown, the canvas area and the bars over it. */
+export interface CanvasRangeSources {
+  readonly records: CanvasRecords
+  readonly canvas: HostObservable<CanvasId>
+  readonly area: HostObservable<AreaSize>
+  readonly insets: HostObservable<AreaInsets>
+}
+
+/** The range of the canvas shown, and the card area it is laid on. */
+export class CanvasRange {
+  readonly extent: HostObservable<CanvasExtent>
+
+  /** @param sources - the records, the canvas shown, the canvas area and the bars. */
+  constructor(private readonly sources: CanvasRangeSources) {
+    const { records, canvas, area, insets } = sources
+    this.extent = derived([records, canvas, area, insets], () => {
+      const stored = records.getSnapshot().canvases.get(canvas.getSnapshot())?.extent
+      return extentOf(stored, this.cardArea())
+    }, sameExtent)
+  }
+
+  /** @returns the card area on the screen, relative to the canvas area (S14 二). */
+  cardArea(): ScreenRect {
+    return cardAreaOf(this.sources.area.getSnapshot(), this.sources.insets.getSnapshot())
+  }
+}
+
+function sameBounds(left: CanvasExtent['bounds'] | undefined, right: CanvasExtent['bounds'] | undefined): boolean {
+  return left?.left === right?.left && left?.top === right?.top && left?.right === right?.right && left?.bottom === right?.bottom
+}
+
+function sameExtent(left: CanvasExtent, right: CanvasExtent): boolean {
+  return left.mode === right.mode && sameBounds(left.bounds, right.bounds) && sameBounds(left.base, right.base)
+}
+
+/** What switching reads and writes besides the range. */
+export interface CanvasModesOptions {
+  readonly range: CanvasRange
+  readonly records: CanvasRecords
+  readonly canvas: HostObservable<CanvasId>
+  readonly camera: CameraController
+  /** The cards on the canvas shown, pinned ones left out: a growing range reaches back to them. */
+  readonly cards: () => readonly WorldRect[]
+  readonly planFitInto: (bounds: CanvasExtent['bounds']) => FitMove<CardId>[]
+  readonly moveCards: (moves: readonly FitMove<CardId>[]) => Promise<void>
+  readonly cardNameOf: (cardId: CardId) => string | undefined
+  readonly confirm: ConfirmService
+  readonly t: Translate<CanvasLocaleKey>
+}
+
+/** Switching the canvas shown between the four modes (S14 三). */
+export class CanvasModes {
+  /** @param options - the range, the records, the camera, the cards and the question. */
+  constructor(private readonly options: CanvasModesOptions) {}
+
+  /**
+   * Switch the canvas shown to a mode. To a bounded one the camera goes back to 100% around the middle and the range
+   * is taken from what is in sight; cards outside it are moved in, once the user said yes. Back to the unlimited
+   * canvas no card moves.
+   * @param mode - the mode.
+   */
+  async setMode(mode: CanvasMode): Promise<void> {
+    const { records, canvas, camera, range } = this.options
+    const canvasId = canvas.getSnapshot()
+    const record = records.getSnapshot().canvases.get(canvasId)
+    if (record === undefined || (record.extent?.mode ?? 'free') === mode) return
+    if (mode === 'free') {
+      await records.write([{ type: 'canvas-patch', id: canvasId, fields: { extent: null } }])
+      return
+    }
+    const cardArea = range.cardArea()
+    const atActualSize = zoomAroundCenter(camera.camera.getSnapshot(), camera.area.getSnapshot(), ACTUAL_SIZE)
+    const stored = { mode, base: baseFor(mode, atActualSize, cardArea, this.options.cards()) }
+    const extent = extentOf(stored, cardArea)
+    const moves = this.options.planFitInto(extent.bounds)
+    if (moves.length > 0 && !(await this.ask(mode, record.name, moves))) return
+    camera.jumpTo(cameraInExtent(atActualSize, extent, cardArea))
+    await records.write([{ type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
+    if (moves.length > 0) await this.options.moveCards(moves)
+  }
+
+  /** Ask before moving cards in (S14 三, 图 08); the sketch of now and after comes with the mode menu (乙7b). */
+  private ask(mode: Exclude<CanvasMode, 'free'>, canvasName: string, moves: readonly FitMove<CardId>[]): Promise<boolean> {
+    const { t, confirm, cardNameOf } = this.options
+    const modeName = t(MODE_NAMES[mode])
+    return confirm.ask({
+      title: t('mode.askTitle', { mode: modeName }),
+      body: t(MODE_SUMMARIES[mode]),
+      note: t('mode.askNote', { name: canvasName }),
+      items: moves.map(move => ({
+        label: cardNameOf(move.id) ?? '',
+        state: t('mode.outside'),
+        tone: 'muted' as const,
+        after: t(MODE_MOVES[mode]),
+      })),
+      itemsTitle: t('mode.askItems', { count: moves.length }),
+      confirmLabel: t('mode.confirm', { mode: modeName }),
+      danger: false,
+      anchor: zoomChipBox(),
+      align: 'end',
+      width: CONFIRM_WIDTH_PX,
+    })
+  }
+}
+
+/** The zoom chip's box on its bar (S14 三: the question grows from under it). */
+function zoomChipBox(): ConfirmAnchor {
+  const chip = document.querySelector(ZOOM_CHIP_SELECTOR)?.getBoundingClientRect()
+  if (chip === undefined) return { ...ZOOM_CHIP_FALLBACK, x: window.innerWidth }
+  return { x: chip.left, y: chip.top, width: chip.width, height: chip.height }
+}

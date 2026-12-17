@@ -27,6 +27,7 @@ import { CameraController, type CameraMotion } from './camera-controller.ts'
 import { CameraStore } from './camera-store.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
+import { CanvasModes, CanvasRange } from './canvas-modes.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
@@ -36,12 +37,11 @@ import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
 import { dropIntoContent } from './file-drop.ts'
-import { GestureHints } from './gesture-hints.ts'
+import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
-import { FREE_EXTENT, type CanvasExtent } from '../extent.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
 import { gridType } from './grid-kind.ts'
@@ -136,7 +136,7 @@ function keepViewWhenHidden(window: Window, camera: CameraStore): () => void {
 }
 
 /** `ctx.canvases` exposes the service contract only. */
-function serviceOfCanvases(canvases: CanvasesModel): CanvasesService {
+function serviceOfCanvases(canvases: CanvasesModel, modes: CanvasModes): CanvasesService {
   return {
     list: canvases.list,
     current: canvases.current,
@@ -171,6 +171,7 @@ function serviceOfCanvases(canvases: CanvasesModel): CanvasesService {
     remove: id => canvases.remove(id),
     restore: id => canvases.restore(id),
     move: (id, index) => canvases.move(id, index),
+    setMode: mode => modes.setMode(mode),
   }
 }
 
@@ -200,13 +201,23 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const area = new ValueSource<AreaSize>({ width: environment.window.innerWidth, height: environment.window.innerHeight })
   const foreground = windowForeground(environment.window)
   const registry = new TypeRegistry()
+  // The canvas shown's mode and range (S14): the camera and the cards keep inside it.
+  const range = new CanvasRange({ records, canvas: canvases.current, area, insets: ctx.barInsets })
+  // The cards that sit on the world, pinned ones left out; read only once the model below is made.
+  const unpinnedCards = () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card))
   // The camera reads the model only when it moves, after both are made.
   const camera: CameraController = new CameraController({
     camera: cameraSource,
     area,
     insets: () => ctx.barInsets.getSnapshot(),
+    extent: () => range.extent.getSnapshot(),
+    cardArea: () => range.cardArea(),
+    onLocked: (refused) => {
+      const hint = lockedHint(range.extent.getSnapshot().mode, refused)
+      if (hint !== undefined) hints.offer(hint)
+    },
     isLocked: () => model.maximized.getSnapshot() !== undefined,
-    worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
+    worldCards: unpinnedCards,
     motion: environment.motion,
   })
   const model: CanvasModel = new CanvasModel({
@@ -215,8 +226,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry,
     localHost: ctx.hosts.local,
     camera,
-    // The unlimited canvas until the canvas modes give each canvas its own (S14, 乙7).
-    extent: new ValueSource<CanvasExtent>(FREE_EXTENT),
+    extent: range.extent,
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
     cardNameCopy: {
@@ -231,6 +241,18 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
   const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
+  const modes = new CanvasModes({
+    range,
+    records,
+    canvas: canvases.current,
+    camera,
+    cards: unpinnedCards,
+    planFitInto: bounds => model.planFitInto(bounds),
+    moveCards: moves => model.moveCards(moves),
+    cardNameOf: cardId => model.cardNameOf(cardId)?.name,
+    confirm: ctx.confirm,
+    t,
+  })
   const canvasLabel = derived([canvases.list, canvases.current, canvases.naming], () => {
     const shownId = canvases.current.getSnapshot()
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
@@ -263,7 +285,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
-    ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
+    ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, ctx.confirm, t),
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
@@ -271,6 +293,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkOpenHint(model.links, hints),
     registerZoomMenu(ctx.contextMenus, stage, t),
     camera.followZoomTier(),
+    // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
+    range.extent.subscribe(() => { camera.keepInExtent() }),
     model.view.follow(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
