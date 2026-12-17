@@ -143,7 +143,7 @@ describe('stage controller', () => {
     expect(harness.model.focused.getSnapshot()).toEqual({ cardId: first.cardId, componentId: first.componentId })
     expect(harness.records.getSnapshot().cards.get(first.cardId)?.z).toBe(3)
     stage.openCanvasMenu({ x: 10, y: 20 }, { x: 15, y: 25 })
-    stage.openZoomMenu({ x: 1, y: 1 })
+    stage.toggleZoomMenu({ x: 1, y: 1 })
     expect(opened).toEqual([
       { kind: 'canvas', value: { canvasId: 'canvas-1', at: { x: 10, y: 20 } } },
       { kind: 'canvas-zoom', value: { canvasId: 'canvas-1' } },

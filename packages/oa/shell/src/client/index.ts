@@ -7,7 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  BAR_ATTRIBUTE, BAR_BUTTONS_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, type BarEdge, type ConfirmService, type ToastService,
+  BAR_BUTTONS_SERVICE, BAR_INSETS_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService,
+  type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -17,6 +18,7 @@ import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/ico
 import { BarLayoutStore, registeredBarButtons } from './bar-layout.ts'
 import { BAR_OVERFLOW_MENU_TARGET, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
 import { BarButtonDescriptionStore } from './bar-buttons.ts'
+import { followBarInsets } from './bar-insets.ts'
 import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from './bar-visibility.ts'
 import { shiftPrimaryKey } from '../command-keys.ts'
 import { ShellLayout } from './layout.ts'
@@ -39,29 +41,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** Browser services needed before mounting the frame. */
 export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
 
-/** How far past a side bar's inner edge the menu of its folded buttons opens (演示页图 24：left = 栏宽 + 6). */
-const SIDE_MENU_GAP_PX = 6
-/**
- * The shared menu always keeps this far from the point it opens at, below it or, flipped, above it
- * (ui-primitives Menu.module.css `anchor(bottom) + 4px`); the point is set off by it so the menu lands on the line.
- */
-const MENU_ANCHOR_GAP_PX = 4
-
-/**
- * Where the menu of a bar's folded buttons opens (S11 1.9, 图 23、24): from the bar's inner edge into the canvas,
- * lined up with the 「⋯」 — below the top row, above the bottom bar, beside a side bar level with the 「⋯」's bottom.
- * @param edge - the bar.
- * @param bar - the bar's box.
- * @param button - its 「⋯」's box.
- * @returns the menu's corner.
- */
-function overflowMenuPoint(edge: BarEdge, bar: DOMRect, button: DOMRect): { readonly x: number; readonly y: number } {
-  // A side bar's 「⋯」 is at the bottom of the window, so the menu flips above the point: its bottom meets the 「⋯」's.
-  if (edge === 'top') return { x: button.left, y: bar.bottom - MENU_ANCHOR_GAP_PX }
-  if (edge === 'bottom') return { x: button.left, y: bar.top + MENU_ANCHOR_GAP_PX }
-  if (edge === 'left') return { x: bar.right + SIDE_MENU_GAP_PX, y: button.bottom + MENU_ANCHOR_GAP_PX }
-  return { x: bar.left - SIDE_MENU_GAP_PX, y: button.bottom + MENU_ANCHOR_GAP_PX }
-}
 
 /** Keep root slots, layout and theme scoped to this activation.
  * @param ctx - Browser context with the Session surface registry.
@@ -73,12 +52,11 @@ export function apply(ctx: Context): void {
   const barVisibility = new BarVisibilityStore(window.localStorage)
   const barButtonDescriptions = new BarButtonDescriptionStore()
   const barButtons = registeredBarButtons(ctx)
+  const barInsets = followBarInsets({ layout: barLayout, registered: barButtons, visibility: barVisibility })
   // The shared menu comes with its own plugin, after the frame may already draw a 「⋯」; until then it opens nothing.
   let contextMenus: ContextMenus | undefined
   const openOverflow = (edge: BarEdge, ids: readonly string[], anchor: HTMLElement) => {
-    const bar = anchor.closest(`[${BAR_ATTRIBUTE}]`)?.getBoundingClientRect() ?? anchor.getBoundingClientRect()
-    const point = overflowMenuPoint(edge, bar, anchor.getBoundingClientRect())
-    contextMenus?.open({ kind: BAR_OVERFLOW_MENU_TARGET, value: { edge, ids } }, point)
+    contextMenus?.open({ kind: BAR_OVERFLOW_MENU_TARGET, value: { edge, ids } }, barMenuPoint(anchor))
   }
   const bars: BarControl = {
     openOverflow,
@@ -133,6 +111,7 @@ export function apply(ctx: Context): void {
     const releaseToasts = ctx.reflect.provide(TOASTS_SERVICE, toastService)
     const releaseConfirm = ctx.reflect.provide(CONFIRM_SERVICE, confirmService)
     const releaseDescriptions = ctx.reflect.provide(BAR_BUTTONS_SERVICE, barButtonDescriptions)
+    const releaseInsets = ctx.reflect.provide(BAR_INSETS_SERVICE, barInsets)
     const layout = new ShellLayout()
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const releaseLayout = ctx.reflect.provide('layout', layout)
@@ -149,7 +128,7 @@ export function apply(ctx: Context): void {
       inject: () => ({
         hooks: {
           commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout, barChooser, barVisibility,
-          barButtonDescriptions,
+          barButtonDescriptions, barInsets,
         },
         overlays: { toasts, confirm, t },
         bars,
@@ -160,6 +139,7 @@ export function apply(ctx: Context): void {
       releasePanel()
       layout.dispose()
       await releaseLayout()
+      await releaseInsets()
       await releaseDescriptions()
       await releaseConfirm()
       await releaseToasts()

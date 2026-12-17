@@ -5,7 +5,7 @@
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { primaryKey, shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
+import { shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
 import type { StageController } from './stage.ts'
 
 /** Ids of the camera commands; menus show their live bindings. */
@@ -52,9 +52,9 @@ export function cameraCommands(stage: StageController, copy: CameraCommandCopy):
     },
   })
   return [
-    command(CAMERA_COMMANDS.zoomIn, copy.zoomIn, ['zoom in'], primaryKey('Equal'), () => { stage.camera.zoomStep(1) }),
-    command(CAMERA_COMMANDS.zoomOut, copy.zoomOut, ['zoom out'], primaryKey('Minus'), () => { stage.camera.zoomStep(-1) }),
-    command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], primaryKey('Digit0'), () => { stage.camera.actualSize() }),
+    command(CAMERA_COMMANDS.zoomIn, copy.zoomIn, ['zoom in'], shiftPrimaryKey('Equal'), () => { stage.camera.zoomStep(1) }),
+    command(CAMERA_COMMANDS.zoomOut, copy.zoomOut, ['zoom out'], shiftPrimaryKey('Minus'), () => { stage.camera.zoomStep(-1) }),
+    command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], shiftPrimaryKey('Digit0'), () => { stage.camera.actualSize() }),
     command(CAMERA_COMMANDS.fitAll, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.camera.fitAll() }),
     {
       id: CAMERA_COMMANDS.revealFocused,
