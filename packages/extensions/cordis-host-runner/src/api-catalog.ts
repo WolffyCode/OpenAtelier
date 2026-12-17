@@ -7964,6 +7964,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CachedSnapshotOptions {\n    readonly acceptLowerFormatVersion?: boolean;\n}',
   },
   {
+    name: 'CanvasBounds',
+    declaration: 'export interface CanvasBounds {\n    readonly left?: number;\n    readonly top?: number;\n    readonly right?: number;\n    readonly bottom?: number;\n}',
+  },
+  {
     name: 'CanvasChange',
     declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'component-alias\';\n    readonly id: ComponentId;\n    readonly alias: string | null;\n} | {\n    readonly type: \'component-links\';\n    readonly id: ComponentId;\n    readonly rules: {\n        readonly [scene: string]: LinkRule | null;\n    };\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'release-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'move-tab\';\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly before: ComponentId | null;\n} | {\n    readonly type: \'create-canvas\';\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n} | {\n    readonly type: \'canvas-patch\';\n    readonly id: CanvasId;\n    readonly fields: CanvasPatchFields;\n} | {\n    readonly type: \'move-canvas\';\n    readonly id: CanvasId;\n    readonly before: CanvasId | null;\n} | {\n    readonly type: \'delete-canvas\';\n    readonly id: CanvasId;\n} | {\n    readonly type: \'restore-canvas\';\n    readonly id: CanvasId;\n};',
   },
@@ -7976,12 +7980,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CanvasId = Branded<\'openatelier.canvasId\'>;',
   },
   {
+    name: 'CanvasMode',
+    declaration: 'export type CanvasMode = \'free\' | \'right\' | \'down\' | \'fixed\';',
+  },
+  {
     name: 'CanvasPatchFields',
-    declaration: 'export interface CanvasPatchFields {\n    readonly name?: string;\n    readonly color?: string;\n    readonly view?: CanvasView;\n}',
+    declaration: 'export interface CanvasPatchFields {\n    readonly name?: string;\n    readonly color?: string;\n    readonly view?: CanvasView;\n    readonly extent?: StoredExtent | null;\n}',
   },
   {
     name: 'CanvasRecord',
-    declaration: 'export interface CanvasRecord {\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n    readonly order: number;\n    readonly isDefault?: true;\n    readonly status: \'open\' | \'deleted\';\n    readonly deletedAt?: number;\n    readonly deletedIndex?: number;\n    readonly view?: CanvasView;\n}',
+    declaration: 'export interface CanvasRecord {\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n    readonly order: number;\n    readonly isDefault?: true;\n    readonly status: \'open\' | \'deleted\';\n    readonly deletedAt?: number;\n    readonly deletedIndex?: number;\n    readonly view?: CanvasView;\n    readonly extent?: StoredExtent;\n}',
   },
   {
     name: 'CanvasRevision',
@@ -13106,6 +13114,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StoredEvent',
     declaration: 'export interface StoredEvent {\n    digest: string;\n    message?: ImMessageKey;\n    receivedAt: number;\n}',
+  },
+  {
+    name: 'StoredExtent',
+    declaration: 'export interface StoredExtent {\n    readonly mode: Exclude<CanvasMode, \'free\'>;\n    readonly base: CanvasBounds;\n}',
   },
   {
     name: 'StoredImageAttachment',

@@ -837,6 +837,7 @@
 | 0313-D75 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
 | 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
+| 0313-D122 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 我们的规矩优先：直接给 `::-webkit-scrollbar-thumb` 上 l2 那一对颜色（`background-color`，`:hover` 用 hover 那一档）也算这张表面重绑过滚动条，新加一条检查颜色只能是这一对。画布的卡在 hover 时改会继承的变量，长对话卡每次进出要整卡重算 25～33ms，所以改成直接给伪元素上色 |
 
 ## 删除
 
@@ -963,6 +964,7 @@
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
 | 0313-D31 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了组件的 tabMenu 和 CanvasTabMenuItem、CardName 的说明，画布插槽的出处行号跟着移 |
 | 0313-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡记录加了可选的 tabStripCollapsed、name，卡的补丁字段跟着加 |
+| 0313-D95 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布记录加了可选的模式 `extent`（模式 + 范围起点），画布补丁字段跟着加，可写 null 换回无限画布（C8） |
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
 | 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
 | 0313-D74 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 KIND_MENU_ICON、对话插件删了自己的两个菜单图标渲染器，插槽的出处行号跟着移（C1 这一批） |

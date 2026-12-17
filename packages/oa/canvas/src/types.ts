@@ -6,6 +6,7 @@
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/types'
+import type { CanvasBounds, CanvasMode } from './extent.ts'
 
 /** The id of one canvas. */
 export type CanvasId = Branded<'openatelier.canvasId'>
@@ -34,6 +35,18 @@ export interface CanvasRecord {
   readonly deletedIndex?: number
   /** Where a window left it, so the next window that shows it, and a restore, come back to it (S13 §11). */
   readonly view?: CanvasView
+  /** Its mode when it is not the unlimited canvas, which it is without one (S14). */
+  readonly extent?: StoredExtent
+}
+
+/**
+ * A bounded canvas's mode and the range set when it was switched to (S14 二): world coordinates, `right` with left, top
+ * and bottom, `down` with left, right and top, `fixed` with all four. Later the range keeps this top-left corner and
+ * takes the size of the card area the window has now; cards laid out in this range scale with it (C8b).
+ */
+export interface StoredExtent {
+  readonly mode: Exclude<CanvasMode, 'free'>
+  readonly base: CanvasBounds
 }
 
 /**
@@ -50,6 +63,8 @@ export interface CanvasPatchFields {
   readonly name?: string
   readonly color?: string
   readonly view?: CanvasView
+  /** A new mode and range; `null` takes the canvas back to the unlimited canvas. */
+  readonly extent?: StoredExtent | null
 }
 
 /** A rectangle on the screen: CSS pixels from the top-left corner of the canvas area. */

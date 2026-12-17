@@ -9,6 +9,7 @@ import { CanvasModel } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { FREE_EXTENT, type CanvasExtent } from '../../src/extent.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
+import { cardAreaOf } from '../../src/layout/card-area.ts'
 import { gridType } from '../../src/client/grid-kind.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
 import { HOME_CAMERA, NO_INSETS, type AreaInsets, type AreaSize, type Camera } from '../../src/layout/world.ts'
@@ -119,6 +120,9 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     camera,
     area,
     insets: () => options.insets ?? NO_INSETS,
+    extent: () => extent.getSnapshot(),
+    cardArea: () => cardAreaOf(area.getSnapshot(), options.insets ?? NO_INSETS),
+    onLocked: () => {},
     isLocked: () => model.maximized.getSnapshot() !== undefined,
     worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
     motion: options.motion ?? INSTANT_MOTION,
