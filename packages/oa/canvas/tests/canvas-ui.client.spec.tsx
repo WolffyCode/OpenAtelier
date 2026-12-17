@@ -63,7 +63,7 @@ describe('canvas plugin', () => {
   it('creates the first canvas, names it on the canvas button, and draws nothing else yet', async () => {
     const { store, canvasButton, stage } = await mountWithNotes()
     expect(store.snapshot.canvases).toHaveLength(1)
-    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: '#955ae0' })
+    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: 'purple' })
     expect(canvasButton.container.textContent).toBe('CCanvas 1')
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
     expect(stage.container.textContent).toContain('100%')
@@ -454,7 +454,7 @@ describe('tabs that cannot open', () => {
 describe('camera', () => {
   it('starts from the camera the canvas was left at', async () => {
     const left: CanvasRecord = {
-      id: brandString<CanvasId>('canvas-ui'), name: 'Canvas 1', color: '#955ae0', order: 0, isDefault: true, status: 'open',
+      id: brandString<CanvasId>('canvas-ui'), name: 'Canvas 1', color: 'purple', order: 0, isDefault: true, status: 'open',
       view: { camera: { x: 5, y: 6, zoom: 0.5 } },
     }
     const store = new MemoryCanvasStore({ canvases: [left], cards: [], components: [] })

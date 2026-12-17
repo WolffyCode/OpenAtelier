@@ -7,7 +7,10 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  CANVAS_COLORS, DEFAULT_CANVAS_COLOR, type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
+  DEFAULT_PROJECT_COLOR, PROJECT_COLOR_NAMES, projectColorOf, type ProjectColorName,
+} from '@openatelier/ui-brand/client/palette'
+import {
+  type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
   type CanvasSwitcher, type DeletedCanvasSummary,
 } from '../canvases-contract.ts'
 import { openCanvasesInOrder } from '../records.ts'
@@ -114,7 +117,7 @@ export class CanvasesModel implements CanvasesService {
     return this.create({ name: this.nextDefaultName(), color: this.nextColor() })
   }
 
-  async create(fields: { readonly name: string; readonly color: string }): Promise<CanvasId> {
+  async create(fields: { readonly name: string; readonly color: ProjectColorName }): Promise<CanvasId> {
     const id = brandString<CanvasId>(this.options.newId())
     const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color }])
     // The write shows at once, so the new canvas is in the list before the Host answers.
@@ -122,7 +125,7 @@ export class CanvasesModel implements CanvasesService {
     return id
   }
 
-  async rename(id: CanvasId, name: string, color: string): Promise<void> {
+  async rename(id: CanvasId, name: string, color: ProjectColorName): Promise<void> {
     const canvas = this.records().canvases.get(id)
     if (canvas === undefined) throw new Error(`canvas: canvas ${id} is gone`)
     const fields = {
@@ -235,7 +238,7 @@ export class CanvasesModel implements CanvasesService {
     return this.openCanvases().map(canvas => ({
       id: canvas.id,
       name: canvas.name,
-      color: canvas.color,
+      color: projectColorOf(canvas.color),
       isDefault: canvas.isDefault === true,
       cardCount: cardCounts.get(canvas.id) ?? 0,
     }))
@@ -248,7 +251,7 @@ export class CanvasesModel implements CanvasesService {
       .map(canvas => ({
         id: canvas.id,
         name: canvas.name,
-        color: canvas.color,
+        color: projectColorOf(canvas.color),
         cardCount: cardCounts.get(canvas.id) ?? 0,
         deletedAt: canvas.deletedAt ?? 0,
       }))
@@ -264,10 +267,9 @@ export class CanvasesModel implements CanvasesService {
   }
 
   // Deleted canvases count too, for the same reason; once all nine are used, purple again (S13 §4).
-  private nextColor(): string {
-    const usedColors = new Set([...this.records().canvases.values()].map(canvas => canvas.color))
-    const unused = CANVAS_COLORS.find(color => !usedColors.has(color.value))
-    return (unused ?? DEFAULT_CANVAS_COLOR).value
+  private nextColor(): ProjectColorName {
+    const usedColors = new Set([...this.records().canvases.values()].map(canvas => projectColorOf(canvas.color)))
+    return PROJECT_COLOR_NAMES.find(color => !usedColors.has(color)) ?? DEFAULT_PROJECT_COLOR
   }
 }
 

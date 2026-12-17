@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { CANVAS_COLORS } from '../src/canvases-contract.ts'
+import { PROJECT_COLOR_NAMES } from '@openatelier/ui-brand/client/palette'
 import { CanvasesModel } from '../src/client/canvases-model.ts'
 import type { CanvasId, CanvasRecord, CardId, CardRecord } from '../src/types.ts'
 import { memoryStorage } from './support/canvas-ui.client.tsx'
 import { MEMORY_NOW, memoryCanvas } from './support/memory-canvas.client.ts'
 
-const PURPLE = CANVAS_COLORS[0]!.value
-const BLUE = CANVAS_COLORS[1]!.value
+const PURPLE = 'purple'
+const BLUE = 'blue'
 
 function canvasOf(name: string, order: number, fields: Partial<CanvasRecord> = {}): CanvasRecord {
   return { id: brandString<CanvasId>(name), name, color: PURPLE, order, status: 'open', ...fields }
@@ -50,13 +50,18 @@ describe('the canvas list (C7)', () => {
     const { model } = listOf([home, third])
     const id = await model.createDefault()
     expect(model.current.getSnapshot()).toBe(id)
-    expect(model.list.getSnapshot().at(-1)).toEqual({ id, name: 'Canvas 2', color: CANVAS_COLORS[2]!.value, isDefault: false, cardCount: 0 })
+    expect(model.list.getSnapshot().at(-1)).toEqual({ id, name: 'Canvas 2', color: 'teal', isDefault: false, cardCount: 0 })
     await model.createDefault()
     expect(model.list.getSnapshot().at(-1)?.name).toBe('Canvas 4')
   })
 
+  it('reads a color that is not one of the nine, such as the hex of an old record, as purple', () => {
+    const { model } = listOf([canvasOf('home', 0, { isDefault: true, name: 'Canvas 1', color: '#3574f0' })])
+    expect(model.list.getSnapshot()[0]?.color).toBe(PURPLE)
+  })
+
   it('counts deleted canvases as used, and takes purple again once all nine colors are used', async () => {
-    const used = CANVAS_COLORS.map((color, index) => canvasOf(`c${String(index)}`, index + 1, { name: `Canvas ${String(index + 2)}`, color: color.value }))
+    const used = PROJECT_COLOR_NAMES.map((color, index) => canvasOf(`c${String(index)}`, index + 1, { name: `Canvas ${String(index + 2)}`, color }))
     const deleted = { ...used[3]!, status: 'deleted' as const, deletedAt: 1, deletedIndex: 4 }
     const { model } = listOf([home, ...used.slice(0, 3), deleted, ...used.slice(4)])
     await model.createDefault()

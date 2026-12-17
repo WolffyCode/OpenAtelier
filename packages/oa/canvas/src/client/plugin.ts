@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { BAR_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
 } from '../contract.ts'
@@ -193,7 +194,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     return canvas === undefined ? undefined : { name: canvas.name, color: canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
-  const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
+  const canvasColor = derived([canvasLabel], () => {
+    const color = canvasLabel.getSnapshot()?.color
+    return color === undefined ? undefined : projectColorVar(color)
+  })
   const keysOf = (command: ShortcutCommandId): readonly string[] => ctx.shortcuts.catalog.getSnapshot()
     .find(entry => entry.id === command)?.keys ?? []
   const headKeys = derived([ctx.shortcuts.catalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))

@@ -34,3 +34,46 @@ export function paletteVar(name: string): string {
   const known = PALETTE_NAMES.find(candidate => candidate === name) ?? FALLBACK
   return `var(${paletteToken(known)})`
 }
+
+/**
+ * The canvas colors (S13 四.2, 令牌.css --project-color-1～9): openIdea's nine project colors, in the order a new canvas
+ * takes the next unused one. A canvas keeps the name; the shell's theme gives each its value.
+ */
+export const PROJECT_COLOR_NAMES = ['purple', 'blue', 'teal', 'green', 'orange', 'rose', 'gold', 'lake', 'olive'] as const
+
+/** A canvas color's name. */
+export type ProjectColorName = typeof PROJECT_COLOR_NAMES[number]
+
+/** A new canvas, and a name outside the set, take purple (令牌.css --project). */
+export const DEFAULT_PROJECT_COLOR: ProjectColorName = 'purple'
+
+/** Each name's number in 令牌.css, whose order is openIdea's and not the order a new canvas takes them in. */
+const PROJECT_COLOR_NUMBERS: Readonly<Record<ProjectColorName, number>> = {
+  orange: 1, gold: 2, olive: 3, lake: 4, blue: 5, rose: 6, purple: 7, teal: 8, green: 9,
+}
+
+/**
+ * @param name - a stored name, which may be anything.
+ * @returns the name when it is one of the canvas colors, else the default.
+ */
+export function projectColorOf(name: string): ProjectColorName {
+  return PROJECT_COLOR_NAMES.find(candidate => candidate === name) ?? DEFAULT_PROJECT_COLOR
+}
+
+/**
+ * The CSS variable that holds a canvas color.
+ * @param name - the color.
+ * @returns the variable's name.
+ */
+export function projectColorToken(name: ProjectColorName): `--oa-project-color-${number}` {
+  return `--oa-project-color-${PROJECT_COLOR_NUMBERS[name]}`
+}
+
+/**
+ * The CSS value that draws in a canvas color.
+ * @param name - the stored name; one outside the set draws in purple.
+ * @returns `var(--oa-project-color-…)`.
+ */
+export function projectColorVar(name: string): string {
+  return `var(${projectColorToken(projectColorOf(name))})`
+}

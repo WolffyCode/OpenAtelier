@@ -107,8 +107,9 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await page.keyboard.press('Shift+Meta+KeyE')
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
   // The window's glow takes the new canvas's color: the next unused one, blue (S1, S13 §4).
-  const glowColor = () => page.locator('[data-oa-canvas]').evaluate(element => element.style.getPropertyValue('--oa-canvas-color'))
-  expect(await glowColor()).toBe('#3574f0')
+  // The second canvas takes the next color, blue (S13 §4); the glow resolves its token.
+  const glowColor = () => page.locator('[data-oa-canvas]').evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))
+  await expect.poll(glowColor).toBe('rgb(53, 116, 240)')
   expect(await page.locator(cards).count()).toBe(0)
   expect((await cameraOf(page)).transform).toBe('translate(0px, 0px) scale(1)')
   const made = await canvasList(page)
@@ -223,7 +224,7 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   const dotSpacing = () => stage.evaluate(element => element.style.getPropertyValue('--oa-dot-spacing'))
   expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(38, 40, 44)')
   // The window glows from its top-left corner in the first canvas's purple (S1, owner 12-17).
-  expect(await stage.evaluate(element => element.style.getPropertyValue('--oa-canvas-color'))).toBe('#955ae0')
+  expect(await stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))).toBe('rgb(149, 90, 224)')
   const layers = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
   expect(await layers()).toContain('linear-gradient(135deg')
   expect(await layers()).not.toContain('radial-gradient')

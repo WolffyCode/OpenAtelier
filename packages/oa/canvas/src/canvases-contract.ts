@@ -6,40 +6,15 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId } from './types.ts'
-
-/** One project color a canvas can take. */
-export interface CanvasColor {
-  /** Names the color in code and tests. */
-  readonly name: string
-  /** The CSS color stored on the canvas. */
-  readonly value: string
-}
-
-/** The color of the first canvas, and of a new one once all nine are used (S13 §4). */
-export const DEFAULT_CANVAS_COLOR: CanvasColor = { name: 'purple', value: '#955ae0' }
-
-/**
- * The nine project colors of openIdea (owner 12-16, S13 §4), in the order a new canvas takes the next unused one:
- * purple, blue, teal, green, orange, rose, gold, lake, olive. The values are `--project-color-*` of the token sheet.
- */
-export const CANVAS_COLORS: readonly CanvasColor[] = [
-  DEFAULT_CANVAS_COLOR,
-  { name: 'blue', value: '#3574f0' },
-  { name: 'teal', value: '#24a394' },
-  { name: 'green', value: '#5fad65' },
-  { name: 'orange', value: '#e08855' },
-  { name: 'rose', value: '#c84d8f' },
-  { name: 'gold', value: '#b08b14' },
-  { name: 'lake', value: '#3b92b8' },
-  { name: 'olive', value: '#a1a359' },
-]
 
 /** An open canvas as the list shows it. */
 export interface CanvasSummary {
   readonly id: CanvasId
   readonly name: string
-  readonly color: string
+  /** Its color's name; the color itself is `projectColorVar(color)` from ui-brand. */
+  readonly color: ProjectColorName
   /** The canvas made on first start: it cannot be deleted. */
   readonly isDefault: boolean
   /** Its open cards. */
@@ -50,7 +25,8 @@ export interface CanvasSummary {
 export interface DeletedCanvasSummary {
   readonly id: CanvasId
   readonly name: string
-  readonly color: string
+  /** Its color's name; the color itself is `projectColorVar(color)` from ui-brand. */
+  readonly color: ProjectColorName
   /** The open cards it took with it. */
   readonly cardCount: number
   /** When it was deleted (`Date.now()` time). */
@@ -123,14 +99,14 @@ export interface CanvasesService {
    * @param fields - its name, which must not be blank, and color.
    * @returns its id.
    */
-  create(fields: { readonly name: string; readonly color: string }): Promise<CanvasId>
+  create(fields: { readonly name: string; readonly color: ProjectColorName }): Promise<CanvasId>
   /**
    * Rename and recolor a canvas, the default canvas too.
    * @param id - the canvas.
    * @param name - its name, which must not be blank.
    * @param color - its color.
    */
-  rename(id: CanvasId, name: string, color: string): Promise<void>
+  rename(id: CanvasId, name: string, color: ProjectColorName): Promise<void>
   /**
    * Move a canvas into the recently deleted canvases with its cards; the caller asked the user first. A window that
    * showed it shows the canvas above it, or the one below when it was first.
