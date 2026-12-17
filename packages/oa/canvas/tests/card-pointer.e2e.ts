@@ -236,7 +236,9 @@ describe('drags capture the pointer only while they drag', () => {
     const spot = await headSpot(b)
     await page.mouse.move(spot.x, spot.y)
     await page.mouse.down()
-    await page.mouse.move(spot.x + 400, spot.y, { steps: 12 })
+    // Down as well as right: straight along the header row the pointer would end on c's header, and the release would
+    // merge b into c. Below the headers it ends on the empty canvas.
+    await page.mouse.move(spot.x + 400, spot.y + 300, { steps: 12 })
     const edge = page.locator('[data-oa-bounds-edge="right"]')
     await edge.waitFor()
     const drawn = await drawnRectOf(b)
@@ -244,7 +246,7 @@ describe('drags capture the pointer only while they drag', () => {
     const camera = await fixture(canvas => canvas.camera())
     const lit = await edge.boundingBox()
     expect(lit === null ? undefined : [lit.x + lit.width / 2, lit.y, lit.height])
-      .toEqual([(right - camera.x) * camera.zoom, ((before?.y ?? 0) - camera.y) * camera.zoom, (before?.h ?? 0) * camera.zoom])
+      .toEqual([(right - camera.x) * camera.zoom, (drawn.y - camera.y) * camera.zoom, drawn.h * camera.zoom])
     await page.screenshot({ path: '/tmp/oa-0313/C8/01-drag-stopped-at-right-edge.png' })
     await page.mouse.up()
     await expect.poll(async () => (await cardOf(b))?.x).toBe(right - (before?.w ?? 0))
