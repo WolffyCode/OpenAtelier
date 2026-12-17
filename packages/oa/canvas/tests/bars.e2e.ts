@@ -193,6 +193,9 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   const left = page.locator('[data-oa-bar="left"]')
   await left.waitFor()
   expect(await left.getAttribute('data-oa-peek')).toBe('true')
+  // It slides out in 160ms (S11 1.4 第 8 条).
+  expect(await left.evaluate(bar => bar.getAnimations().map(animation => (animation.effect?.getTiming().duration))))
+    .toEqual([160])
   await expect.poll(async () => {
     const box = await left.boundingBox()
     return box && { x: box.x, y: box.y, width: box.width }

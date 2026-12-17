@@ -190,17 +190,17 @@
  */
 .bar[data-oa-peek] {
   background: var(--dsw-alias-bg-layer-1);
-  animation: 160ms ease-out both;
 }
 
 .bar[data-oa-bar='left'][data-oa-peek] {
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);
-  animation-name: peekFromLeft;
+  /* The whole shorthand on each edge: a shorthand without a name is minified to `animation: none`, losing its 160ms. */
+  animation: peekFromLeft 160ms ease-out both;
 }
 
 .bar[data-oa-bar='right'][data-oa-peek] {
   box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px rgba(0, 0, 0, 0.7);
-  animation-name: peekFromRight;
+  animation: peekFromRight 160ms ease-out both;
 }
 
 /* The bottom bar spans the whole width when it peeks, like the side bars span their height. */
@@ -209,7 +209,7 @@
   right: 0;
   padding: 0 8px;
   box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5), 0 -18px 40px -12px rgba(0, 0, 0, 0.7);
-  animation-name: peekFromBottom;
+  animation: peekFromBottom 160ms ease-out both;
 }
 
 @keyframes peekFromLeft { from { transform: translateX(-100%); } }
@@ -217,5 +217,6 @@
 @keyframes peekFromBottom { from { transform: translateY(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .bar[data-oa-peek] { animation: none; }
+  /* As specific as each edge's rule, and later, so it wins. */
+  .bar[data-oa-bar][data-oa-peek] { animation: none; }
 }
