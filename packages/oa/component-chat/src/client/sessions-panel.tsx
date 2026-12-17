@@ -7,7 +7,7 @@ import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type 
 import { Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { placeAgainstBar } from '@openatelier/shell/client/contract'
+import { BAR_PANEL_ATTRIBUTE, BAR_PANEL_HEAD_ATTRIBUTE, placeAgainstBar } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { groupFolds, RecentSessions, type GroupFolds, type recentSessions } from './recent.tsx'
 import css from './SessionsPanel.module.css'
@@ -70,19 +70,19 @@ export function SessionsPanel({ t, recent, close, startSession, folds, useSessio
     close()
     startSession()
   }
-  return <section ref={panel} className={css.panel} style={place} aria-label={t('sessions')} onKeyDown={keyDown}>
-    <header className={css.head}>
+  return <section ref={panel} {...{ [BAR_PANEL_ATTRIBUTE]: '' }} style={place} aria-label={t('sessions')} onKeyDown={keyDown}>
+    <header {...{ [BAR_PANEL_HEAD_ATTRIBUTE]: '' }}>
       <span className={css.title}>{t('sessions')}</span>
       <span className={css.count}>{shown}</span>
       <span className={css.grow} />
       {/* Pinning becomes the session list card (spec 3-12, 5-10), which does not exist yet: shown, not clickable. */}
       <Tooltip label={t('later')} side="bottom">
-        <button type="button" className={css.headButton} aria-label={t('pin')} aria-disabled='true'><Icon name='general/pin' /></button>
+        <button type="button" aria-label={t('pin')} aria-disabled='true'><Icon name='general/pin' /></button>
       </Tooltip>
       <Tooltip label={t('newSession')} side="bottom">
-        <button type="button" className={css.headButton} aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
+        <button type="button" aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
       </Tooltip>
-      <button type="button" className={css.headButton} aria-label={t('close')} onClick={close}><Icon name='general/close' /></button>
+      <button type="button" aria-label={t('close')} onClick={close}><Icon name='general/close' /></button>
     </header>
     <RecentSessions recent={recent} close={close} folds={folds} t={t} />
   </section>

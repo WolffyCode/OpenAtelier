@@ -117,6 +117,14 @@ export function barMenuPoint(anchor: HTMLElement, width?: number): { readonly x:
  */
 export const BAR_ICON_BUTTON_ATTRIBUTE = 'data-oa-bar-icon-button'
 
+/**
+ * Put on a panel hanging off a bar button (S11 1.5, 2.7: the sessions panel, the notice center): the shell draws it in
+ * the material of a card, its fill, rim and floating shadow, 392 wide and rounded 10; the panel only places itself.
+ */
+export const BAR_PANEL_ATTRIBUTE = 'data-oa-bar-panel'
+/** Put on such a panel's head row: 40 high in the card's head fill, a line under it, its buttons 26 × 26. */
+export const BAR_PANEL_HEAD_ATTRIBUTE = 'data-oa-bar-panel-head'
+
 /** From a top or bottom bar, a panel keeps this far from the window edge on its button's side (S11 1.5). */
 const PANEL_EDGE_INSET = 8
 /** …and runs to this far from the opposite window edge. */
