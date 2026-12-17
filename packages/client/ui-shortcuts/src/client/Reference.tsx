@@ -143,7 +143,8 @@ export function ShortcutReference({
       names: [...row.aliases, row.keys.filter(key => key !== '+').join('+'), row.keys.filter(key => key !== '+').join(''), row.aria ?? '', row.aria?.replace('Meta', 'Cmd') ?? ''],
       group: 'application' as const,
     })),
-    ...fixedCatalog.map(row => ({ ...row, names: [row.id, row.keys.join(' ')] })),
+    // A keycap may be a symbol (macOS writes Enter as ↩): the keys are also findable by their names.
+    ...fixedCatalog.map(row => ({ ...row, names: [row.id, row.keys.join(' '), ...row.bindings.map(binding => [...binding.modifiers, binding.code].join('+'))] })),
   ].sort((left, right) => Number(left.id === 'response.stop') - Number(right.id === 'response.stop')
     || (coreActionOrder.get(left.id) ?? coreActionOrder.size) - (coreActionOrder.get(right.id) ?? coreActionOrder.size)
     || Number(left.id > right.id) - Number(left.id < right.id)), row => ({ fuzzy: [row.label, ...row.names] })), [catalog, fixedCatalog])

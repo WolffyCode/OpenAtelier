@@ -182,6 +182,12 @@ it('writes Delete as ⌦ on macOS keycaps and by name elsewhere, reading it out 
   expect(presentBinding(normalizeBinding(binding, 'windows'), 'windows').keys).toEqual(['Ctrl', '+', 'Alt', '+', 'Shift', '+', 'Delete'])
 })
 
+it('writes Enter as ↩ on macOS keycaps and by name elsewhere, reading it out as Enter', () => {
+  const binding = { code: 'Enter', modifiers: ['alt', 'primary'] } as const
+  expect(presentBinding(normalizeBinding(binding, 'macos'), 'macos')).toEqual({ keys: ['⌥', '⌘', '↩'], aria: 'Alt+Meta+Enter' })
+  expect(presentBinding(normalizeBinding(binding, 'windows'), 'windows').keys).toEqual(['Ctrl', '+', 'Alt', '+', 'Enter'])
+})
+
 it('writes Shift and = as ⇧ and +, as a shifted = types +, and reads it out as Plus; = alone stays =', () => {
   const plus = { code: 'Equal', modifiers: ['shift', 'primary'] } as const
   expect(presentBinding(normalizeBinding(plus, 'macos'), 'macos')).toEqual({ keys: ['⇧', '⌘', '+'], aria: 'Shift+Meta+Plus' })

@@ -32,7 +32,7 @@ const keyNames: Readonly<Record<string, string>> = {
   NumpadAdd: '+', NumpadSubtract: '−',
 }
 /** macOS keycaps write these keys as the symbols its own menus use. */
-const macKeyNames: Readonly<Record<string, string>> = { Backspace: '⌫', Delete: '⌦' }
+const macKeyNames: Readonly<Record<string, string>> = { Backspace: '⌫', Delete: '⌦', Enter: '↩' }
 /**
  * What these keys type with Shift held: a keycap with Shift writes that, as menus write ⇧⌘+ for Shift, Command and =;
  * ARIA spells the plus key out, as `+` separates the keys of a shortcut.
@@ -100,7 +100,7 @@ export function presentBinding(binding: NormalizedBinding | null, platform: Shor
     ? { control: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
     : { control: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
   const ariaNames = { control: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
-  const hasStandardAriaName = ['Space', 'Escape', 'Backspace', 'Delete'].includes(binding.code) || binding.code.startsWith('Arrow')
+  const hasStandardAriaName = ['Space', 'Escape', 'Backspace', 'Delete', 'Enter'].includes(binding.code) || binding.code.startsWith('Arrow')
   const shiftedAria = isShifted ? shiftedKeyNames[binding.code]?.aria : undefined
   const standardAria = hasStandardAriaName ? binding.code : undefined
   const ariaKey = shiftedAria ?? standardAria ?? ariaKeyNames[binding.code] ?? key
