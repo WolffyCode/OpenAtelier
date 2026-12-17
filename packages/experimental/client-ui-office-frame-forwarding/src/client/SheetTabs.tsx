@@ -27,7 +27,7 @@ function PartTab({ part, position, selected, panelId, onSelect, onKeyDown }: {
   const select = useCallback((): void => { onSelect(part.index) }, [onSelect, part.index])
   const keyDown = useCallback((event: KeyboardEvent<HTMLButtonElement>): void => { onKeyDown(event, position) }, [onKeyDown, position])
   return (
-    <Tooltip label={part.name} side="top" portal delayMs={400}>
+    <Tooltip label={part.name} side="top" portal>
       <span className={css.tabAnchor}>
         <Button
           id={`${panelId}-sheet-${part.index}`}

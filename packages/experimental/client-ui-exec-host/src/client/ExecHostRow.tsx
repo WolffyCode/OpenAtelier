@@ -49,7 +49,7 @@ export function ExecHostRow({ useProjection, useExecHost, ensure, t }: ExecHostR
       <span data-row-part="body">
         <span data-row-part="icon" aria-hidden="true"><IconHubOutlineRegular size={16} /></span>
         <span data-row-part="content">
-          <Tooltip label={tip} side="left" delayMs={500}>
+          <Tooltip label={tip} side="left">
             <span className={css.place} tabIndex={0}>
               <span className={css.name}>{name}</span>
               {directory !== undefined && <span className={css.directory}>{directory}</span>}

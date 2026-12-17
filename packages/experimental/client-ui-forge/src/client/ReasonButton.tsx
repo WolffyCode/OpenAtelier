@@ -14,7 +14,7 @@ import css from './Forge.module.css'
  */
 export function ReasonButton({ reason, label }: { readonly reason: string; readonly label: string }): ReactNode {
   return (
-    <Tooltip label={reason} side="bottom" align="end" delayMs={500} maxWidth={320} openOnClick portal>
+    <Tooltip label={reason} side="bottom" align="end" maxWidth={320} openOnClick portal>
       <button type="button" className={css.reason} aria-label={label} data-forge-reason="">
         <IconInfoOutlineRegular size={16} />
       </button>

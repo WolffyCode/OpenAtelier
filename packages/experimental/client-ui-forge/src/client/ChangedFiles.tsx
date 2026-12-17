@@ -84,7 +84,7 @@ function Row({ node, depth, done, props }: {
       {directory ? <IconFolderCloseRegular size={14} /> : <FileTypeIcon path={node.path} size={14} />}
       <MarqueeText ref={nameRef} className={css.name} data-forge-tree-name="">{node.name}</MarqueeText>
       {threads > 0 && (
-        <Tooltip label={t('thread.treeCount', { count: threads })} portal side="bottom" delayMs={500}>
+        <Tooltip label={t('thread.treeCount', { count: threads })} portal side="bottom">
           <span className={css.threads}>{threads}</span>
         </Tooltip>
       )}
@@ -92,7 +92,7 @@ function Row({ node, depth, done, props }: {
     </button>
   )
   return <div>
-    {renamed === null ? button : <Tooltip label={renamed} portal side="left" delayMs={500}>{button}</Tooltip>}
+    {renamed === null ? button : <Tooltip label={renamed} portal side="left">{button}</Tooltip>}
     {node.kind === 'directory' && expanded && <Rows nodes={node.children} depth={depth + 1} done={done} props={props} />}
   </div>
 }

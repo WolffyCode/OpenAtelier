@@ -142,7 +142,7 @@ export function BranchPicker<T, L>({
       onClose={state.close}
       search={{ label: searchLabel, value: state.query, onChange: state.setQuery, skipAutoFocusOnTouch: true }}
       anchor={(
-        <Tooltip label={label} side="bottom" portal delayMs={500}>
+        <Tooltip label={label} side="bottom" portal>
           <button type="button" className={clsx(css.trigger, missing && css.missing)} aria-haspopup="menu" aria-expanded={state.shown}
             aria-label={label} {...triggerMark} onClick={state.toggle}>
             {missing && <IconWarningTriangleOutlineRegular size={12} className={css.warning} />}

@@ -18,7 +18,7 @@ function move(from: Element, to: Element): void {
 function tick(ms: number): void { act(() => { vi.advanceTimersByTime(ms) }) }
 function Card({ name, grouped = true, disabled = false }: { name: string; grouped?: boolean; disabled?: boolean }) {
   return <HoverCard grouped={grouped} disabled={disabled} openDelayMs={800}
-    anchor={<span>{name}<Tooltip label={`Archive ${name}`} delayMs={500}><button type="button">action {name}</button></Tooltip></span>}
+    anchor={<span>{name}<Tooltip label={`Archive ${name}`}><button type="button">action {name}</button></Tooltip></span>}
     content={<span>details {name}</span>} copyText={name} copyLabel="Copy" copiedLabel="Copied" />
 }
 

@@ -66,7 +66,7 @@ export function SubagentRowActions({ itemId, dismissOverlay, useSessions, openCh
   const target = useSessions(state => rowTarget(state, itemId, t), sameTarget)
   if (target === undefined) return null
   return (
-    <Tooltip label={t('open.sidebar')} delayMs={500} side="bottom" align="end" portal>
+    <Tooltip label={t('open.sidebar')} side="bottom" align="end" portal>
       <button
         type="button"
         aria-label={t('open.sidebar.aria', { label: target.label })}

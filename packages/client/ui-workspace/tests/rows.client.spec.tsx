@@ -1006,7 +1006,7 @@ describe('workspace browser rows', () => {
         runningSubagentCount: 0, completed: false, failed: false, updatedAt: 0, pinned: false, archived: false,
       }
       const renderSlot: RowRenderSlot = (name: RowSlotName) => name === 'sidebar.workspaces.session.row.action'
-        ? <Tooltip label="Archive" delayMs={500}><button type="button" aria-label="Archive" /></Tooltip>
+        ? <Tooltip label="Archive"><button type="button" aria-label="Archive" /></Tooltip>
         : null
       const { rerender } = render(<SessionNodeItem node={node} currentId={undefined} now={0}
         onOpen={vi.fn()} renderSlot={renderSlot} t={t} />)
