@@ -92,14 +92,21 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   const externalWrite = (changes: readonly CanvasChange[]): void => {
     for (const change of committedChanges(changes, stored, MEMORY_NOW)) commit(change)
   }
-  const records: CanvasRecords = new CanvasRecords(async (changes) => {
-    const failure = failures.shift()
-    if (failure !== undefined) throw failure
-    const committed = committedChanges(changes, stored, MEMORY_NOW)
-    sent.push([...changes])
-    await Promise.resolve()
-    for (const change of committed) commit(change)
-    return { epoch: MEMORY_EPOCH, seq }
+  // Writes take their turn one at a time, each settled against what is stored when it comes, as the Host's own write
+  // does (index.ts exclusive): a window sends each write at once, without waiting for the one before.
+  let hostTurn: Promise<unknown> = Promise.resolve()
+  const records: CanvasRecords = new CanvasRecords((changes) => {
+    const turn = hostTurn.then(async () => {
+      const failure = failures.shift()
+      if (failure !== undefined) throw failure
+      const committed = committedChanges(changes, stored, MEMORY_NOW)
+      sent.push([...changes])
+      await Promise.resolve()
+      for (const change of committed) commit(change)
+      return { epoch: MEMORY_EPOCH, seq }
+    })
+    hostTurn = turn.catch(() => undefined)
+    return turn
   }, () => MEMORY_NOW)
   records.replace(options.snapshot ?? { canvases: [], cards: [], components: [] }, { epoch: MEMORY_EPOCH, seq })
   const registry = new TypeRegistry()
