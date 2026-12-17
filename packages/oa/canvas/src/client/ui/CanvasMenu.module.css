@@ -240,7 +240,8 @@
 .lift .grip { display: block; left: 5px; }
 
 /* The drop line between two rows: 2px of the guide color with its glow, an 8px hollow dot at its left end, the same
-   color as the canvas's alignment guides (S13 九). It takes no room, so the rows stay put until the drop. */
+   color as the canvas's alignment guides (S13 九); the line starts past the dot, which stays hollow. It takes no room,
+   so the rows stay put until the drop. */
 .dropLine {
   position: relative;
   height: 0;
@@ -252,7 +253,7 @@
   position: absolute;
   top: -1px;
   right: 0;
-  left: 4px;
+  left: 8px;
   height: 2px;
   border-radius: 1px;
   background: var(--oa-guide);
@@ -268,7 +269,7 @@
   height: 8px;
   box-sizing: border-box;
   border-radius: 50%;
-  background: var(--dsw-menu-surface-fill);
+  corner-shape: round;
   box-shadow: inset 0 0 0 2px var(--oa-guide);
 }
 
