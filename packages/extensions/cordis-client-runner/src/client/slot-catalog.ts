@@ -6577,6 +6577,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-sidechat SidechatToast id \'sidechat.notice\'',
       'experimental-inspector InspectorLauncher',
       'session-auto-resume RecoveryCard id \'session-auto-resume.card\'',
+      '@openatelier/canvas CanvasMenu id \'openatelier.canvas.canvas-menu\'',
       '@openatelier/component-chat SessionsPanel id \'component-chat.sessions-panel\'',
       '@openatelier/search SearchPanel id \'search.panel\'',
       '@openatelier/settings SettingsOverlay',
