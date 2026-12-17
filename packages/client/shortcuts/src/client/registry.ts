@@ -125,6 +125,7 @@ export class ShortcutRegistry {
         this.conflicts.set(bindingKey(row.binding), command)
       }
       return { ...row, label: command.label(), aliases: command.aliases,
+        ...command.icon === undefined ? {} : { icon: command.icon },
         ...presentBinding(row.binding, this.platform),
         aria: enabled ? presentBinding(row.binding, this.platform).aria : undefined }
     })

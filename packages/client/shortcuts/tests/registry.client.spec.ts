@@ -67,6 +67,15 @@ it('runs a command by id and says it ran, and passes on unknown ids and commands
   expect(registry.run('test.toggle' as ShortcutCommandId, { ...context, modal: 'settings' })).toEqual({ status: 'pass' })
   expect(run).toHaveBeenCalledOnce()
 })
+
+it('carries a command\'s icon into its catalog row, and none when it was registered without one', () => {
+  const registry = new ShortcutRegistry('desktop', 'macos')
+  registry.register(command({ icon: 'general/add' }))
+  registry.register(command({ id: 'test.plain' as ShortcutCommandId, defaults: {} }))
+  const rows = registry.catalog.getSnapshot()
+  expect(rows.find(row => row.id === 'test.toggle')?.icon).toBe('general/add')
+  expect(rows.find(row => row.id === 'test.plain')).not.toHaveProperty('icon')
+})
 const gesture: ShortcutGesture = { code: 'KeyB', control: false, alt: false, shift: false, meta: true,
   repeat: false, composing: false, defaultPrevented: false }
 function command(overrides: Partial<ShortcutCommand> = {}): ShortcutCommand {

@@ -474,6 +474,12 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D96 | `packages/client/shortcuts/src/client/types.ts` | 命令可带 `icon?`（宿主图标表里的名字），目录行跟着带 `icon?`：搜索面板命令页签每条命令画自己的图标（S12 图 06，E4 补二） |
+| 0313-D96 | `packages/client/shortcuts/src/client/registry.ts` | 目录行带上命令登记时的 icon，没有就不带这个字段 |
+| 0313-D96 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 新用例：图标进目录行，没登记图标的行没有这个字段 |
+| 0313-D96 | `packages/client/shortcuts/README.md` | 说明命令可带 icon |
+| 0313-D96 | `packages/client/shortcuts/README.zh.md` | 说明命令可带 icon |
+| 0313-D96 | `packages/client/shortcuts/README.i18n.yaml` | 同步 icon 说明的翻译记录 |
 
 ## 定制
 
