@@ -494,6 +494,7 @@
 | 0313-D154 | `apps/desktop/src/preload-app.ts` | `dshDesktopBoot.restart()`：启动屏的「重启后台」 |
 | 0313-D154 | `apps/desktop/src/ipc.ts` | 加 `bootRestart` 通道 |
 | 0313-D154 | `apps/desktop/src/main.ts` | 抽出 `restartApplicationAndHost`，菜单「重启应用与 Host」和启动屏共用；处理 `bootRestart` |
+| 0313-D159 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 豁免表删掉 `boot-page.module.css`（D154 已删这个文件）；我们的启动屏只用令牌，不用豁免 |
 
 ## 定制
 
