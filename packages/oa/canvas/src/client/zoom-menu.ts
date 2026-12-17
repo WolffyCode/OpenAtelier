@@ -1,6 +1,7 @@
 /**
  * The zoom chip's menu (S11 1.6): the zoom bar, then fit all, aim at the focused card and 100%, each with its live
- * key. Framing all cards and 100% are on the empty canvas's menu too, so their items are made here once.
+ * key, then taking stacked cards apart (S10 三). Framing all cards and 100% are on the empty canvas's menu too, so their
+ * items are made here once.
  * @module
  */
 import type { MenuAction, ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -11,6 +12,7 @@ import { CAMERA_COMMANDS } from './camera-commands.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import type { StageController } from './stage.ts'
+import { unstackItem } from './card-stacking.ts'
 
 /** The zoom chip's menu target; private to the canvas. */
 export const CANVAS_ZOOM_MENU_TARGET = 'canvas-zoom'
@@ -50,7 +52,7 @@ export function actualSizeItem(camera: CameraController, t: Translate<CanvasLoca
 
 /**
  * Register the zoom menu (S11 1.6, S14 图 07): under the zoom bar its content row draws, framing all cards, aiming at
- * the focused card and back to 100%, each with its icon and live key.
+ * the focused card and back to 100%, each with its icon and live key, then taking stacked cards apart (S10 三).
  * @param menus - the context menu service.
  * @param stage - the window's stage: its camera and the focused card.
  * @param t - the canvas's copy.
@@ -62,7 +64,7 @@ export function registerZoomMenu(menus: ContextMenus, stage: StageController, t:
     target: CANVAS_ZOOM_MENU_TARGET,
     order: ZOOM_MENU_ORDER,
     minWidth: ZOOM_MENU_WIDTH_PX,
-    observe: () => [stage.model.focused],
+    observe: () => [stage.model.focused, stage.model.stackedCount, stage.model.maximized],
     resolve: () => {
       const focused = stage.model.focused.getSnapshot()
       const revealFocused: MenuAction = {
@@ -79,6 +81,7 @@ export function registerZoomMenu(menus: ContextMenus, stage: StageController, t:
         { ...fitAllItem(stage.camera, t), icon: namedMenuIcon('image/fitContent'), afterContent: true },
         revealFocused,
         { ...actualSizeItem(stage.camera, t), icon: namedMenuIcon('general/refresh'), afterContent: true },
+        { ...unstackItem(stage, t('stack.unstack')), afterContent: true, separatorBefore: true },
       ]
     },
   })

@@ -18,7 +18,7 @@ import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens
 import { memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
 import type { CanvasExtent } from '../../src/extent.ts'
-import { recordingClosing } from './card-closing.client.ts'
+import { recordingShell } from './stage-services.client.ts'
 
 declare global {
   // The e2e test owns the shape it reads (card-pointer.e2e.ts, CanvasFixture).
@@ -94,7 +94,7 @@ async function start(): Promise<void> {
     open: () => {},
     close: () => {},
     opener: new ValueSource<string | null>(null),
-  }, recordingClosing().services)
+  }, recordingShell().services)
   window.oaCanvasFixture = {
     ids: { a: a.cardId, b: b.cardId, c: c.cardId, p: pending.record.id },
     focusedCard: () => model.focused.getSnapshot()?.cardId,
