@@ -14,7 +14,7 @@ import type { FocusTarget } from '../../contract.ts'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
 import type { GestureHints } from '../gesture-hints.ts'
-import type { CardSlots } from './CardContent.tsx'
+import type { CardSlots, HeadKeys } from './CardContent.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { REDUCED_MOTION_FADE_MS } from '../../layout/camera-flight.ts'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
@@ -37,6 +37,8 @@ export type StageInjected = {
   }
   readonly stage: StageController
   readonly hints: GestureHints
+  /** The keys of the header's commands as the user has them bound, for its tips. */
+  readonly headKeys: HostObservable<HeadKeys>
 }
 
 type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
@@ -91,7 +93,7 @@ function isPanSurface(target: Element): boolean {
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, hints, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useCanvasColor,
+  renderSlot, t, stage, hints, headKeys, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas, useCanvasColor,
   useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
@@ -280,7 +282,7 @@ export function CanvasStage({
     const bounds = element.getBoundingClientRect()
     stage.openCanvasMenu({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }, { x: event.clientX, y: event.clientY })
   }
-  const context = { stage, t, renderSlot }
+  const context = { stage, t, renderSlot, headKeys }
   const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
 
   return <div

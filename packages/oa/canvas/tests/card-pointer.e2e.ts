@@ -46,6 +46,8 @@ export interface CanvasFixture {
   readonly refuseNextWrite: () => void
 }
 
+/** Measured places and heights are fractions of a pixel at a zoom other than 100%. */
+const PIXEL_DIGITS = 1
 const REPO_ROOT = join(import.meta.dirname, '../../../..')
 const ENTRY = join(import.meta.dirname, 'support/browser-canvas.client.tsx')
 
@@ -141,9 +143,9 @@ describe('clicks land where the pointer is', () => {
     expect(await cardOf(a)).toMatchObject({ x: before?.x, y: before?.y })
   })
 
-  it('runs the header buttons: + at the end of a tab strip adds a tab, × closes the card', async () => {
+  it('runs the header buttons: + adds a tab on a title line or a strip alike, × closes the card', async () => {
     const { b, c } = await ids()
-    expect(await page.locator(`[data-oa-card="${b}"] button[aria-label="card.add"]`).count()).toBe(0)
+    expect(await page.locator(`[data-oa-card="${b}"] button[aria-label="card.add"]`).isVisible()).toBe(true)
     await page.locator(`[data-oa-card="${c}"] button[aria-label="card.add"]`).click()
     await expect.poll(async () => (await cardOf(c))?.tabs).toBe(3)
     await page.locator(`[data-oa-card="${c}"] button[aria-label="card.close"]`).click()
@@ -429,7 +431,7 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     await page.mouse.down()
     await page.mouse.move(spot.x + 30, spot.y + 20, { steps: 6 })
     await page.mouse.up()
-    await expect.poll(async () => (await cardOf(a))?.pinned?.x).toBe((pinnedBox.x) + 30)
+    await expect.poll(async () => (await cardOf(a))?.pinned?.x).toBeCloseTo(pinnedBox.x + 30, PIXEL_DIGITS)
     const moved = await boxOf(a)
     expect(moved).toEqual({ ...pinnedBox, x: pinnedBox.x + 30, y: pinnedBox.y + 20 })
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).click()
@@ -445,14 +447,15 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     expect(landed.x).toBeGreaterThanOrEqual(0)
   })
 
-  it('maximizes a pinned card and restores it to its pinned place, without a pin button meanwhile', async () => {
+  it('maximizes a pinned card and restores it to its pinned place, its pin greyed meanwhile', async () => {
     const { a } = await ids()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
     const pinnedBox = await boxOf(a)
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
-    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).count()).toBe(0)
+    // Pinned stays what the card is; the pin is greyed while maximized (卡片实现规格 6).
+    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).getAttribute('aria-disabled')).toBe('true')
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
     await expect.poll(() => boxOf(a)).toEqual(pinnedBox)
     expect((await cardOf(a))?.pinned).toBeDefined()
@@ -462,8 +465,6 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
 describe('a card header is as tall as the frozen spec, at its zoom (令牌.css --card-head-h, owner 2026-12-16)', () => {
   /** The header height at 100% (令牌.css --card-head-h). */
   const HEAD_HEIGHT_PX = 36
-  /** Measured heights are fractions of a pixel at a zoom other than 100%. */
-  const PIXEL_DIGITS = 1
   /** The test note kind's least size (support/test-note.client.ts minSize; a client file the Host project cannot import). */
   const TEST_NOTE_LEAST = { w: 120, h: 80 }
   const headHeight = (id: string) => head(id).evaluate(element => element.getBoundingClientRect().height)

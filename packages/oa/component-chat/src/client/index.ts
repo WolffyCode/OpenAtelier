@@ -7,7 +7,7 @@ import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { Availability, CanvasComponentType, UnfinishedWork } from '@openatelier/canvas/client/contract'
+import type { Availability, CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
@@ -44,7 +44,6 @@ const en = {
   'search.openNew': '↩ Not open — opens in a new card', 'search.openChoose': '↩ Already open — choose where',
   'search.openChooseMany': '↩ {count} on this canvas — choose where',
   'search.empty': 'No conversation tree card and no open session on this canvas yet',
-  'unfinished.running': 'Still running',
   'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
 }
 const zh = {
@@ -66,7 +65,6 @@ const zh = {
   'search.openNew': '↩ 没开着，新建卡片打开', 'search.openChoose': '↩ 已经开着，先选去哪',
   'search.openChooseMany': '↩ 这张画布上 {count} 张，先选去哪',
   'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
-  'unfinished.running': '还在跑',
   'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
 }
 
@@ -148,16 +146,6 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
       return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.title?.trim() || t('newSession')
-    }),
-    // A conversation whose agent is still on its turn is not finished: closing its tab asks first (卡片实现规格 8.3). A
-    // draft is not unfinished work, it stays with the Session.
-    unfinished: ({ state: { target } }) => observe<UnfinishedWork | undefined>([ctx.sessions.list, ctx.uiSession.sessionStatus], () => {
-      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-      if (target.type !== 'session') return undefined
-      const id = toDshSessionId(target.session)
-      const status = ctx.uiSession.sessionStatus.getSnapshot().get(id)
-      const isRunning = status?.running ?? ctx.sessions.list.getSnapshot().byId[id]?.running ?? false
-      return isRunning ? { kind: 'running', detail: t('unfinished.running') } : undefined
     }),
     availability: ({ state: { target } }) => observe<Availability>(
       [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {

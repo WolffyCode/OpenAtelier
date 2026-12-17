@@ -1,17 +1,22 @@
 /**
  * The canvas's own menu items (0310 §6.2): on the empty canvas only 新增卡片 (卡片实现规格 9.4); on a card header
  * maximizing, 新增页签 and closing; on a tab its own actions (卡片实现规格 9.2 页签特有 通用、关闭; K4 lays the tab menu out
- * in its two parts). The zoom chip's menu is in `zoom-menu.ts`.
+ * in its two parts); in a card's 「⌄ n」 its tabs (卡片实现规格 4.3); in a narrow card's 「⋯」 the header buttons folded
+ * into it (5.1). The zoom chip's menu is in `zoom-menu.ts`.
  * @module
  */
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmService } from '@openatelier/shell/client/contract'
-import { CANVAS_CARD_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type CanvasTabMenuTarget } from '../contract.ts'
-import type { ComponentId } from '../types.ts'
+import {
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
+  type CanvasTabMenuTarget,
+} from '../contract.ts'
+import type { CardId, ComponentId } from '../types.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { MAXIMIZE_COMMAND } from './maximize-command.ts'
 import type { StageController } from './stage.ts'
+import { KIND_MENU_ICON } from './ui/KindGlyph.tsx'
 
 /** The card menu opens with Maximize (spec 4-12), below the chat card's workspace line (order 0). */
 const MAXIMIZE_ORDER = 5
@@ -104,6 +109,42 @@ function tabActions(target: CanvasTabMenuTarget, stage: StageController, confirm
 }
 
 /**
+ * A card's tabs in its 「⌄ n」 (卡片实现规格 4.3): under 「这张卡的 N 个页签」, each tab's kind glyph and name, the one shown
+ * checked; picking one shows it and scrolls it into sight.
+ * @param stage - the canvas view.
+ * @param cardId - the card.
+ * @param t - the canvas's copy.
+ * @returns the items.
+ */
+function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>) {
+  const tabs = stage.tabListOf(cardId)
+  const heading = t('tabs.list', { count: tabs.length })
+  return tabs.map((tab, index) => ({
+    id: tab.tabId,
+    label: tab.name,
+    icon: { key: KIND_MENU_ICON, value: tab.kind },
+    checked: tab.isShown,
+    ...index === 0 ? { headingBefore: heading } : {},
+    run: afterMenuGivesBackKeyboard(() => { stage.pickTab(cardId, tab.tabId) }),
+  }))
+}
+
+/**
+ * The header buttons a narrow card folds into 「⋯」 (卡片实现规格 5.1): pin or unpin, card links and a new tab. A
+ * pinned card keeps its lit pin out beside 「⋯」, so only card links and the new tab are in it then.
+ * @param stage - the canvas view.
+ * @param cardId - the card.
+ * @param t - the canvas's copy.
+ * @returns the items.
+ */
+function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>) {
+  const links = { id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId }) } }
+  const addTab = { id: 'add-tab', label: t('card.add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) }
+  if (stage.isPinned(cardId)) return [links, addTab]
+  return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, links, addTab]
+}
+
+/**
  * Register the canvas's menu items.
  * @param menus - the context menu service.
  * @param stage - the canvas view controller.
@@ -167,6 +208,18 @@ export function registerCanvasMenus(
       target: CANVAS_TAB_MENU_TARGET,
       order: TAB_ORDER,
       resolve: target => tabActions(target, stage, confirm, t),
+    }),
+    menus.register({
+      id: 'openatelier.canvas.card-tabs',
+      target: CANVAS_CARD_TABS_MENU_TARGET,
+      order: TAB_ORDER,
+      resolve: ({ cardId }) => cardTabs(stage, cardId, t),
+    }),
+    menus.register({
+      id: 'openatelier.canvas.card-more',
+      target: CANVAS_CARD_MORE_MENU_TARGET,
+      order: TAB_ORDER,
+      resolve: ({ cardId }) => foldedHeadButtons(stage, cardId, t),
     }),
     menus.register({
       id: 'openatelier.canvas.close-card',

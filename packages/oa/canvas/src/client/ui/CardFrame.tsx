@@ -5,12 +5,12 @@
  * @module
  */
 import {
-  useEffect, useLayoutEffect, useMemo, useRef, useState,
-  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
 import { TAB_NAME_MAX_LENGTH } from '../../records.ts'
@@ -25,10 +25,18 @@ import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
-import { insertionBefore, revealedScrollLeft, type TabSpan } from './tab-strip.ts'
+import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
+import { useTabStrip, type TabStripFit } from './use-tab-strip.ts'
+import { KindGlyph } from './KindGlyph.tsx'
+import { LinkButton, LinkCount } from './LinkButton.tsx'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+/**
+ * The shared menu opens 4 below the point it is given; 「⋯」's menu is 4 below it (卡片实现规格 5.1), 「⌄ n」's list 6
+ * (第 18 节), so the list's point is 2 below its button.
+ */
+const TABS_MENU_POINT_DROP = 2
 /** A tab leaves its place once it is pulled this far (卡片设计稿 动画二: 挪 > 6px 脱出). */
 const TAB_DRAG_THRESHOLD_PX = 6
 /** The style property each side of a card's world rectangle is drawn with. */
@@ -38,6 +46,17 @@ const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'wid
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /**
+ * The strip's ends that fade, as its stylesheet reads them.
+ * @param fades - the fading ends.
+ * @returns the attribute value; none without a fade.
+ */
+function fadeAttributeOf(fades: TabStripFit['fades']): 'both' | 'left' | 'right' | undefined {
+  if (fades.left && fades.right) return 'both'
+  if (fades.left) return 'left'
+  return fades.right ? 'right' : undefined
+}
+
+/**
  * @param tab - a drawn tab.
  * @returns its component or placeholder id.
  */
@@ -45,43 +64,6 @@ export function tabIdOf(tab: DrawnTab): ComponentId {
   return tab.kind === 'component' ? tab.record.id : tab.placeholder.id
 }
 
-// IntelliJ Platform expui icons adapted to JSX and currentColor. See packages/oa/NOTICE.
-function CloseIcon({ size }: { readonly size: number }) {
-  return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
-    <path d="M3.5 12.5L12.5 3.5M12.5 12.5L3.5 3.5" stroke="currentColor" strokeLinecap="round" />
-  </svg>
-}
-
-// OpenIDEA's fullscreen and window-restore glyphs, adapted to JSX and currentColor. See packages/oa/NOTICE.
-function MaximizeIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-    <path d="M6 2.5H3.5C2.94772 2.5 2.5 2.94772 2.5 3.5V6" stroke="currentColor" strokeLinecap="round" />
-    <path d="M10 2.5H12.5C13.0523 2.5 13.5 2.94772 13.5 3.5V6" stroke="currentColor" strokeLinecap="round" />
-    <path d="M13.5 10V12.5C13.5 13.0523 13.0523 13.5 12.5 13.5H10" stroke="currentColor" strokeLinecap="round" />
-    <path d="M6 13.5H3.5C2.94772 13.5 2.5 13.0523 2.5 12.5V10" stroke="currentColor" strokeLinecap="round" />
-  </svg>
-}
-
-// IntelliJ Platform expui general/pin, adapted to JSX and currentColor. See packages/oa/NOTICE.
-function PinIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-    <path fillRule="evenodd" clipRule="evenodd" fill="currentColor" d="M6.48057 5.70711L6.26727 7.20016C6.19763 7.68767 5.90122 8.07205 5.53634 8.29289C4.78518 8.74751 4.39847 9.41436 4.19857 10H11.8015C11.6016 9.41434 11.2149 8.74746 10.4637 8.29284C10.0988 8.07201 9.80236 7.68762 9.73272 7.20009L9.51943 5.70711C9.39072 4.80611 10.0899 4 11 4V3L5 3V4C5.91014 4 6.60928 4.80611 6.48057 5.70711ZM5.27732 7.05873C5.25463 7.2176 5.15585 7.35428 5.01856 7.43737C3.84968 8.14481 3.35768 9.22759 3.15058 10.0138C3.0099 10.5478 3.44776 11 4.00005 11H12C12.5523 11 12.9902 10.5478 12.8495 10.0138C12.6424 9.22757 12.1504 8.14475 10.9814 7.43732C10.8442 7.35423 10.7454 7.21754 10.7227 7.05867L10.5094 5.56569C10.4667 5.26712 10.6984 5 11 5C11.5523 5 12 4.55228 12 4V3C12 2.44772 11.5523 2 11 2H5C4.44772 2 4 2.44772 4 3V4C4 4.55228 4.44772 5 5 5C5.3016 5 5.53327 5.26712 5.49062 5.56569L5.27732 7.05873Z" />
-    <path fill="currentColor" d="M7.5 11H8.5V14.5C8.5 14.7761 8.27614 15 8 15C7.72386 15 7.5 14.7761 7.5 14.5V11Z" />
-  </svg>
-}
-
-function RestoreIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-    <rect x="3.5" y="5.5" width="7" height="7" rx="1" stroke="currentColor" />
-    <path d="M5.5 3.5H11.5C12.0523 3.5 12.5 3.94772 12.5 4.5V10.5" stroke="currentColor" />
-  </svg>
-}
-
-/**
- * A tab's icon and title, in the header and on the merge chip.
- * @param props - the tab and the card context.
- * @returns the label.
- */
 /**
  * Where a content is open besides here, for the sync badge's tip: this canvas first, then each other canvas by name.
  * @param places - every tab showing the content.
@@ -178,6 +160,25 @@ function TabNameField({ tabId, shown, given, context }: {
   />
 }
 
+/**
+ * A tab's kind glyph in its kind's color; the warning in its place for a kind whose plugin is gone or a tab that could
+ * not be made (卡片实现规格 3.4).
+ * @param props - the tab and the card context.
+ * @returns the glyph.
+ */
+function TabGlyph({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
+  const { stage } = context
+  useObserved(stage.registry.revision)
+  const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
+  const hasFailed = tab.kind === 'placeholder' && tab.failed
+  return <KindGlyph type={hasFailed ? undefined : stage.registry.effective(kind)} />
+}
+
+/**
+ * A tab's icon and title, in the header and on the merge chip.
+ * @param props - the tab and the card context.
+ * @returns the label.
+ */
 export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
   const { stage, t } = context
   useObserved(stage.registry.revision)
@@ -190,15 +191,11 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
   }, [type, record])
   const title = useObserved(titleSource)
   const renaming = useObserved(stage.renaming)
-  const hasFailed = tab.kind === 'placeholder' && tab.failed
-  // A kind whose plugin is gone, or a tab that could not be made, shows the warning in its kind's place (卡片实现规格 3.4).
-  const isWarning = type === undefined || hasFailed
   const given = title ?? type?.label() ?? kind
   const shown = record?.alias ?? given
   const isRenaming = record !== undefined && renaming === record.id
   return <>
-    {isWarning && <span className={css.icon}><Icon name='status/warning' size={16} /></span>}
-    {!isWarning && <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={16} /></span>}
+    <TabGlyph tab={tab} context={context} />
     {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
     {!isRenaming && <span
       className={css.title}
@@ -211,6 +208,66 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
     >{tabTextOf(tab, shown, t)}</span>}
     {record !== undefined && <SyncBadge componentId={record.id} context={context} />}
   </>
+}
+
+/**
+ * The pin's tip second line (卡片实现规格 5.2, 6): what pinning or unpinning does, or, while the card is maximized,
+ * why the pin is greyed and how to restore.
+ * @param isPinned - whether the card is pinned.
+ * @param isMaximized - whether it is maximized.
+ * @param maximizeKeys - the keys of 放大 / 还原.
+ * @param t - the canvas's copy.
+ * @returns the line.
+ */
+function pinDetailOf(isPinned: boolean, isMaximized: boolean, maximizeKeys: readonly string[], t: CardContext['t']): string {
+  const keys = maximizeKeys.join('')
+  if (isMaximized) return isPinned ? t('card.unpinMaximized', { keys }) : t('card.pinMaximized', { keys })
+  return isPinned ? t('card.unpinDetail') : t('card.pinDetail')
+}
+
+/**
+ * One of the header's buttons on its right (卡片实现规格 5.2, 5.3): its tip below it, a press that never moves the card,
+ * greyed with `aria-disabled` so its tip still shows; the ones a narrow card folds into 「⋯」 are marked.
+ * @param props - its name and the tip's second line, the keys that do the same, whether it folds, is pressed, greyed or
+ *   opens a menu, an attribute tests find it by, and what a press does.
+ * @returns the button.
+ */
+function HeadButton({
+  label, detail, keys, folds = false, isPressed, isDisabled = false, opensMenu = false, isMenuOpen, marker, onPress, children,
+}: {
+  readonly label: string
+  /** The tip's second line: what the button does, or why it is greyed (卡片实现规格 5.2, 5.3). */
+  readonly detail?: string
+  readonly keys?: readonly string[]
+  readonly folds?: boolean
+  readonly isPressed?: boolean
+  readonly isDisabled?: boolean
+  readonly opensMenu?: boolean
+  readonly isMenuOpen?: boolean
+  readonly marker?: `data-${string}`
+  readonly onPress: (button: HTMLButtonElement) => void
+  readonly children: ReactNode
+}) {
+  return <Tooltip label={label} detail={detail} shortcutKeys={keys} portal>
+    <button
+      type='button'
+      className={css.headButton}
+      data-control=''
+      data-oa-folds={folds ? '' : undefined}
+      {...marker === undefined ? {} : { [marker]: '' }}
+      aria-label={label}
+      aria-pressed={isPressed}
+      aria-disabled={isDisabled || undefined}
+      aria-haspopup={opensMenu ? 'menu' : undefined}
+      aria-expanded={opensMenu ? isMenuOpen : undefined}
+      // A press on a button that opens a menu must not reach the open menu's outside-press dismissal first.
+      onPointerDown={(event) => { if (opensMenu) event.stopPropagation() }}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (!isDisabled) onPress(event.currentTarget)
+      }}
+    >{children}</button>
+  </Tooltip>
 }
 
 /** A pointer position in viewport pixels, as pointer events give it. */
@@ -264,6 +321,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const frame = useRef<HTMLDivElement>(null)
   const suppressClick = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
+  const grow = useRef<HTMLSpanElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
@@ -278,8 +336,11 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const placedStyle = {
     left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: record.z, transform: 'none', transformOrigin: '0 0',
   }
-  // A pinned card's place is written outside React (below); React leaves those properties alone.
-  const cardStyle = maximized === undefined ? (pinned === undefined ? placedStyle : undefined) : placementStyle(maximized)
+  // A maximized card fills the canvas; a pinned card's place is written outside React (below), and React leaves those
+  // properties alone; any other card sits at its place in the world.
+  let cardStyle: CSSProperties | undefined = placedStyle
+  if (maximized !== undefined) cardStyle = placementStyle(maximized)
+  else if (pinned !== undefined) cardStyle = undefined
   // While a pinned card is dragged on the screen, where it is drawn before the write lands.
   const pinnedDrag = useRef<PinnedPlace | undefined>(undefined)
   const drawPinned = useRef<() => void>(() => {})
@@ -325,14 +386,52 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     }
   }, [stage, pinned, record.z])
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
+  const headKeys = useObserved(context.headKeys)
+  const maximizeKeys = headKeys.maximize
+  // Pinned stays what the card is while it is maximized; the button is greyed then (卡片实现规格 6).
+  const isPinned = record.pinned !== undefined
+  const pinDetail = pinDetailOf(isPinned, isMaximized, maximizeKeys, t)
+  const moreOpener = useId()
+  const isMoreOpen = useObserved(stage.menuOpener) === moreOpener
+  const togglePin = useCallback(() => { stage.togglePin(cardId) }, [stage, cardId])
+  const addTab = useCallback(() => { stage.addTab(cardId) }, [stage, cardId])
+  const openMore = useCallback((button: HTMLButtonElement) => {
+    const box = button.getBoundingClientRect()
+    stage.openCardMoreMenu(cardId, { x: box.left, y: box.bottom }, moreOpener)
+  }, [stage, cardId, moreOpener])
+  const toggleMaximize = useCallback(() => { stage.toggleMaximize(cardId) }, [stage, cardId])
+  const closeCard = useCallback(() => { stage.closeCard(cardId) }, [stage, cardId])
 
+  // A title line shows its line underneath once the card's content has scrolled down (卡片实现规格 4.1).
+  const [isBodyScrolled, setIsBodyScrolled] = useState(false)
   useEffect(() => {
-    const tab = strip.current?.querySelector<HTMLElement>(`[data-tab="${String(selected)}"]`)
-    if (strip.current === null || tab === null || tab === undefined) return
-    strip.current.scrollLeft = revealedScrollLeft({
-      scrollLeft: strip.current.scrollLeft, width: strip.current.clientWidth, tabLeft: tab.offsetLeft, tabWidth: tab.offsetWidth,
-    })
-  }, [selected, tabs.length])
+    const element = frame.current
+    if (element === null) return undefined
+    const onScroll = (event: Event): void => {
+      const scrolled = event.target
+      if (!(scrolled instanceof Element) || head.current?.contains(scrolled) === true) return
+      setIsBodyScrolled(scrolled.scrollTop > 0)
+    }
+    element.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => { element.removeEventListener('scroll', onScroll, { capture: true }) }
+  }, [])
+  const picked = useObserved(stage.tabToReveal)
+  const fit = useTabStrip(strip, grow, {
+    tabKey: tabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
+  })
+  // A vertical wheel over the strip scrolls it sideways (卡片实现规格 4.3); not passive, to keep it from the content.
+  useEffect(() => {
+    const element = strip.current
+    if (element === null) return undefined
+    const onWheel = (event: WheelEvent): void => {
+      const isVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX)
+      if (!isVertical || event.metaKey || event.ctrlKey) return
+      event.preventDefault()
+      element.scrollLeft += event.deltaY
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => { element.removeEventListener('wheel', onWheel) }
+  }, [hasTabStrip])
 
   // A gesture holds only the sides it moves: the preview writes those, and React keeps the others on the card record,
   // so a size or place another window sets meanwhile shows at once and stays after the release (review R4).
@@ -405,6 +504,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       move: (_dx, _dy, next) => {
         isMoving = true
         canvas.dataset.arranging = ''
+        if (frame.current !== null) frame.current.dataset.dragging = ''
         pointer = { at: areaPointOf(next), client: { x: next.clientX, y: next.clientY }, isSnapping: !next.metaKey }
         follow()
         stage.edgePan(pointer.at, follow)
@@ -414,6 +514,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         view?.removeEventListener('keydown', onKeyDown, true)
         cancelMove.current = undefined
         delete canvas.dataset.arranging
+        if (frame.current !== null) delete frame.current.dataset.dragging
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.sourceId === cardId ? merge.targetId : undefined
         stage.endMove()
@@ -601,13 +702,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     }
     stage.focusCard(cardId, true)
   }
-  // The header menu opens below the header, so it never covers the title (spec 4-12): from the pointer across for a
-  // right click, from the header's outer corner for ⋮. The keyboard menu keys keep the menu service's own placement.
-  const openHeadMenu = (pointerX?: number): void => {
+  // The header menu opens below the header from the pointer across, so it never covers the title (spec 4-12). The
+  // keyboard menu keys keep the menu service's own placement.
+  const openHeadMenu = (pointerX: number): void => {
     const header = head.current?.getBoundingClientRect()
     /* v8 ignore next -- the header is mounted while it takes input */
     if (header === undefined) return
-    stage.openCardMenu(cardId, { x: pointerX ?? header.right, y: header.bottom })
+    stage.openCardMenu(cardId, { x: pointerX, y: header.bottom })
   }
   const headMenu = menus.getTriggerProps({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: stage.canvasId, cardId } }, {
     onContextMenu: (event) => {
@@ -633,115 +734,100 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       ref={head}
       className={css.head}
       data-oa-card-head=''
+      data-title-line={hasTabStrip ? undefined : ''}
+      data-scrolled={isBodyScrolled ? '' : undefined}
       onPointerDown={onHeadPointerDown}
       onClick={onHeadClick}
       onDoubleClick={onHeadDoubleClick}
       {...headMenu}
     >
-      {tabs.length > 1
-        ? <div ref={strip} className={css.tabs} role='tablist'>
-          {tabs.map(tab => <div
-            key={tabIdOf(tab)}
-            className={css.tab}
-            role='tab'
-            aria-selected={tabIdOf(tab) === selected}
-            data-tab={tabIdOf(tab)}
-            data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
-            onPointerDown={onTabPointerDown(tabIdOf(tab))}
-            onDoubleClick={() => { if (tab.kind === 'component') stage.startRename(tab.record.id) }}
-            onContextMenu={onTabContextMenu(tab)}
+      {hasTabStrip && <div
+        ref={strip}
+        className={css.tabs}
+        role='tablist'
+        data-fade={fadeAttributeOf(fit.fades)}
+        data-crowded-out={fit.isCrowdedOut ? '' : undefined}
+      >
+        {tabs.map(tab => <div
+          key={tabIdOf(tab)}
+          className={css.tab}
+          role='tab'
+          aria-selected={tabIdOf(tab) === selected}
+          data-tab={tabIdOf(tab)}
+          data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
+          onPointerDown={onTabPointerDown(tabIdOf(tab))}
+          onDoubleClick={() => { if (tab.kind === 'component') stage.startRename(tab.record.id) }}
+          onContextMenu={onTabContextMenu(tab)}
+          onClick={(event) => {
+            event.stopPropagation()
+            if (suppressClick.current) {
+              suppressClick.current = false
+              return
+            }
+            stage.clickTab(cardId, tabIdOf(tab))
+          }}
+        >
+          <TabLabel tab={tab} context={context} />
+          <button
+            type='button'
+            className={css.tabClose}
+            data-control=''
+            aria-label={t('tab.close')}
             onClick={(event) => {
               event.stopPropagation()
-              if (suppressClick.current) {
-                suppressClick.current = false
-                return
-              }
-              stage.clickTab(cardId, tabIdOf(tab))
+              stage.closeTab(tabIdOf(tab))
             }}
-          >
-            <TabLabel tab={tab} context={context} />
-            <button
-              type='button'
-              className={css.tabClose}
-              data-control=''
-              aria-label={t('tab.close')}
-              onClick={(event) => {
-                event.stopPropagation()
-                stage.closeTab(tabIdOf(tab))
-              }}
-            ><CloseIcon size={12} /></button>
-          </div>)}
-        </div>
-        : shown !== undefined && <TabLabel tab={shown} context={context} />}
-      {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
-      {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
-      {hasTabStrip && <button
+          ><Icon name='general/close' size={12} /></button>
+        </div>)}
+      </div>}
+      {!hasTabStrip && shown !== undefined && <span className={css.titleTab} data-oa-title-tab=''>
+        <TabLabel tab={shown} context={context} />
+      </span>}
+      {hasTabStrip && fit.unseen > 0 && <button
         type='button'
-        className={css.headButton}
+        className={css.tabsMore}
         data-control=''
-        data-oa-add-tab=''
-        aria-label={t('card.add')}
-        title={t('card.add')}
-        onClick={(event) => {
-          event.stopPropagation()
-          stage.addTab(cardId)
-        }}
-      ><Icon name='general/add' size={16} /></button>}
-      <span className={css.grow} />
-      {!isMaximized && <button
-        type='button'
-        className={css.headButton}
-        data-control=''
-        data-hover-only={pinned === undefined ? '' : undefined}
-        aria-pressed={pinned !== undefined}
-        aria-label={pinned === undefined ? t('card.pin') : t('card.unpin')}
-        title={pinned === undefined ? t('card.pin') : t('card.unpin')}
-        onClick={(event) => {
-          event.stopPropagation()
-          stage.togglePin(cardId)
-        }}
-      ><PinIcon /></button>}
-      <button
-        type='button'
-        className={css.headButton}
-        data-control=''
-        data-hover-only={isMaximized ? undefined : ''}
-        aria-label={maximizeLabel}
-        title={maximizeLabel}
-        onClick={(event) => {
-          event.stopPropagation()
-          stage.toggleMaximize(cardId)
-        }}
-      >{isMaximized ? <RestoreIcon /> : <MaximizeIcon />}</button>
-      <button
-        type='button'
-        className={css.headButton}
-        data-control=''
-        aria-label={t('card.more')}
-        title={t('card.more')}
+        data-oa-tabs-more={fit.unseen}
         aria-haspopup='menu'
+        aria-label={t('tabs.more')}
+        title={t('tabs.more')}
         onClick={(event) => {
           event.stopPropagation()
-          openHeadMenu()
+          const button = event.currentTarget.getBoundingClientRect()
+          stage.openCardTabsMenu(cardId, { x: button.left, y: button.bottom + TABS_MENU_POINT_DROP })
         }}
       >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-          <circle cx="8" cy="3" r="1" />
-          <circle cx="8" cy="8" r="1" />
-          <circle cx="8" cy="13" r="1" />
-        </svg>
-      </button>
-      <button
-        type='button'
-        className={css.headButton}
-        data-control=''
-        aria-label={t('card.close')}
-        title={t('card.close')}
-        onClick={(event) => {
-          event.stopPropagation()
-          stage.closeCard(cardId)
-        }}
-      ><CloseIcon size={16} /></button>
+        {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
+        <Icon name='general/chevronDown' size={12} />
+        {fit.unseen}
+      </button>}
+      {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
+      {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
+      <span ref={grow} className={css.grow} data-oa-head-blank='' />
+      <div className={css.headActions}>
+        <HeadButton
+          label={isPinned ? t('card.unpin') : t('card.pin')}
+          detail={pinDetail}
+          folds
+          isPressed={isPinned}
+          isDisabled={isMaximized}
+          onPress={togglePin}
+        ><Icon name={isPinned ? 'pin-filled' : 'general/pin'} size={16} /></HeadButton>
+        <span className={css.headSlot} data-oa-folds=''><LinkButton cardId={cardId} context={context} /></span>
+        <HeadButton label={t('card.add')} detail={t('card.addDetail')} folds marker='data-oa-add-tab' onPress={addTab}>
+          <Icon name='general/add' size={16} />
+        </HeadButton>
+        <HeadButton label={t('card.more')} marker='data-oa-head-more' opensMenu isMenuOpen={isMoreOpen} onPress={openMore}>
+          <Icon name='general/moreHorizontal' size={16} />
+          <LinkCount cardId={cardId} context={context} />
+        </HeadButton>
+        <HeadButton label={maximizeLabel} keys={maximizeKeys} onPress={toggleMaximize}>
+          <Icon name={isMaximized ? 'restore-arrows' : 'max-arrows'} size={16} />
+        </HeadButton>
+        <HeadButton label={t('card.close')} keys={headKeys.close} onPress={closeCard}>
+          <Icon name='general/close' size={16} />
+        </HeadButton>
+      </div>
     </div>
     {shown?.kind === 'component' && shown.record.kind === GRID_KIND && <GridContent key={shown.record.id} record={shown.record} context={context} />}
     {shown?.kind === 'component' && shown.record.kind !== GRID_KIND && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}
