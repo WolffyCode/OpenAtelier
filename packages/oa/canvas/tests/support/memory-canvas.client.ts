@@ -5,7 +5,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { CameraController, type CameraMotion } from '../../src/client/camera-controller.ts'
-import { CanvasModel } from '../../src/client/canvas-model.ts'
+import { CanvasModel, type CanvasModelOptions } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { FREE_EXTENT, type CanvasExtent } from '../../src/extent.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
