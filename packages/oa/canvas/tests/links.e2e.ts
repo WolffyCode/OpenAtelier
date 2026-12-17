@@ -21,8 +21,8 @@ async function conversationWithViewer(page: Page) {
 }
 
 async function openCardPanel(page: Page, card: Locator) {
-  await card.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Card links…' }).click()
+  // The header's second button (卡片实现规格 5.1); a card wide enough shows it, narrow cards fold it into 「⋯」.
+  await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Card links' }).click()
   await page.locator(panel).waitFor()
 }
 
@@ -34,12 +34,15 @@ it('opens the card\'s linkage panel under its head and chooses how the conversat
   const { page, sandbox } = await openCanvas()
   const { componentId, card } = await conversationWithViewer(page)
   await openCardPanel(page, card)
-  const head = await card.locator('[data-oa-card-head]').boundingBox()
+  const button = await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Card links' }).boundingBox()
   const box = await page.locator(panel).boundingBox()
-  if (head === null || box === null) throw new Error('no head or panel')
-  // 卡片实现规格 18: below the head, 9 away, right edges lined up (it grows leftwards from the head's end), 392 wide.
-  expect(box.y).toBeCloseTo(head.y + head.height + 9, 0)
-  expect(box.x + box.width).toBeCloseTo(head.x + head.width, 0)
+  if (button === null || box === null) throw new Error('no link button or panel')
+  // 卡片实现规格 18: below the head's link button, 9 away, 392 wide; it grows leftwards from the button's right edge, or,
+  // with no room for that 8 clear of the window's edge, rightwards from its left edge.
+  expect(box.y).toBeCloseTo(button.y + button.height + 9, 0)
+  const leftwards = button.x + button.width - 392
+  const expectedLeft = leftwards >= 8 ? leftwards : button.x
+  expect(box.x).toBeCloseTo(expectedLeft, 0)
   expect(box.width).toBe(392)
   // The current tab starts open: code files have a card that shows them, the rest none.
   const code = page.locator(`[data-oa-link-scene="${CODE}"]`)
@@ -216,8 +219,7 @@ it('shrinks to the window less 16 in a narrow window, keeps the list alone scrol
 it('opens one tab\'s panel from its menu, without the footer; a grid tab opens nothing and the panel starts closed on it', async () => {
   const { page } = await openCanvas()
   const { componentId, card } = await conversationWithViewer(page)
-  await card.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
   await expect.poll(() => card.getByRole('tab').count()).toBe(2)
   // The grid tab is current and opens nothing: every tab head starts closed, the grid's says 不联动 and does not open.
   await openCardPanel(page, card)
@@ -257,7 +259,7 @@ it('keeps a changed rule through a restart, and says a picked card was closed un
   await openCardPanel(page, page.locator(`[data-oa-card="${await card.getAttribute('data-oa-card') ?? ''}"]`))
   await expect.poll(() => page.locator(`[data-oa-link-scene="${CODE}"]`).textContent()).toContain('→ “')
   await page.keyboard.press('Escape')
-  await page.locator(`[data-oa-card="${targetId}"] [data-oa-card-head]`).getByRole('button', { name: 'Close this card', exact: true }).click()
+  await page.locator(`[data-oa-card="${targetId}"] [data-oa-card-head]`).getByRole('button', { name: 'Close card', exact: true }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(1)
   await openCardPanel(page, page.locator(cards).first())
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
