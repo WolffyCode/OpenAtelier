@@ -22,6 +22,12 @@ it('merges nothing under a bar that a drag brought out at the edge, and merges a
   const { page } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
+  // Only a bar with buttons peeks out: Search goes to the left bar, after the cards are placed, so the first card's
+  // header lies where that bar comes out.
+  await page.locator('[data-oa-bar="top"]').getByRole('button', { name: /^Search/u }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move to' }).hover()
+  await page.getByRole('menuitemradio', { name: 'Left bar' }).click()
+  await page.locator('[data-oa-bar="left"]').waitFor()
   // A growing range keeps the camera from scrolling left while the pointer rests at the window's left edge.
   await page.evaluate(() => window.__OA_PROBE__.setMode('right'))
   await page.mouse.move(800, 500)
