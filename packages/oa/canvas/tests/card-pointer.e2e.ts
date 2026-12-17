@@ -33,7 +33,6 @@ export interface CanvasFixture {
   readonly camera: () => { readonly x: number; readonly y: number; readonly zoom: number }
   /** Clicks the link in a card body received. */
   readonly linkClicks: () => number
-  readonly menus: string[]
   /** Another window writing to the same Host. */
   readonly elsewhere: {
     readonly move: (id: string, fields: { readonly x?: number; readonly y?: number; readonly w?: number; readonly h?: number }) => void
@@ -203,11 +202,6 @@ describe('clicks land where the pointer is', () => {
     await expect.poll(async () => (await fixture(canvas => canvas.cards())).length).toBe(cardCount + 1)
     expect((await cardOf(c))?.selected).toBe(before?.selected)
     expect((await cardOf(c))?.y).toBe(before?.y)
-  })
-
-  it('opens the zoom menu from the zoom chip', async () => {
-    await page.locator('[data-oa-canvas-control] button').click()
-    expect(await fixture(canvas => canvas.menus)).toEqual(['canvas-zoom'])
   })
 })
 

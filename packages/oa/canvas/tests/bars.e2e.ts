@@ -260,9 +260,10 @@ it('folds the buttons a narrow window has no room for into the top row\'s 「⋯
   expect(gap).toBeGreaterThanOrEqual(120)
   // The 「⋯」 comes before the zoom chip, which stays last and folds last (S11 1.9).
   const [overflowBox, chipBox] = [await overflow.boundingBox(), await top.locator('[data-oa-zoom-chip]').boundingBox()]
-  expect(overflowBox && { width: overflowBox.width, height: overflowBox.height }).toEqual({ width: 28, height: 28 })
-  expect(chipBox && Math.round(chipBox.x + chipBox.width)).toBe(580 - 8)
-  expect(overflowBox && chipBox && overflowBox.x + overflowBox.width).toBeLessThan(chipBox.x)
+  if (overflowBox === null || chipBox === null) throw new Error('The 「⋯」 or the zoom chip is not drawn')
+  expect({ width: overflowBox.width, height: overflowBox.height }).toEqual({ width: 28, height: 28 })
+  expect(Math.round(chipBox.x + chipBox.width)).toBe(580 - 8)
+  expect(overflowBox.x + overflowBox.width).toBeLessThan(chipBox.x)
   await overflow.click()
   await page.getByRole('menuitem').first().waitFor()
   expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
