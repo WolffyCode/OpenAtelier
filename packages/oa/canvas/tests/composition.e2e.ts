@@ -882,6 +882,8 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   await say(page, 'menu')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const card = page.locator(cards).first()
+  // The reply counts as read once the card has been looked at for a second (S7 回了话): then the menu offers 「标为未读」.
+  await expect.poll(() => card.getAttribute('data-oa-status')).toBeNull()
   const head = card.locator('[data-oa-card-head]')
   const header = await head.boundingBox()
   if (!header) throw new Error('No card header')

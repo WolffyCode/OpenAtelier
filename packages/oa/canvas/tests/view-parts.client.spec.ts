@@ -7,7 +7,8 @@ import {
   DEFAULT_MIN_SIZE, EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, MERGE_DELAY_MS, resizedFields, resizedRect, StageController,
 } from '../src/client/stage.ts'
 import { bodyOccurrence } from '../src/client/occurrences.ts'
-import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/view-signals.ts'
+import { SEEN_AFTER_MS, SEEN_SHARE } from '../src/client/card-view.ts'
+import { componentSignals, windowForeground } from '../src/client/view-signals.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -352,27 +353,38 @@ describe('stage controller', () => {
 })
 
 describe('component signals', () => {
-  it('is visible while some of the card shows and viewed from 30% at readable zoom, both only in front', async () => {
+  it('is visible while some of the card shows in front, and viewed once its card is 「正在看」', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const harness = canvasHarness()
     harness.model.registerType(testNoteType())
     const opened = await harness.model.createCard({ at: { x: 0, y: 0 }, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: false })
     if (opened.status !== 'opened') throw new Error('not opened')
+    const release = harness.model.view.follow()
     const foreground = new ValueSource(true)
     const signals = componentSignals(opened.componentId, harness.model, harness.cameraControl, foreground)
     const all = [signals.selected, signals.visible, signals.viewed, signals.focused]
-    expect(all.map(signal => signal.getSnapshot())).toEqual([true, true, true, false])
-    harness.camera.set({ x: 300 * (1 - VIEWED_SHARE) + 1, y: 0, zoom: 1 })
+    // Looked at for a second without a break before it counts (SEEN_AFTER_MS).
+    expect(all.map(signal => signal.getSnapshot())).toEqual([true, true, false, false])
+    vi.advanceTimersByTime(SEEN_AFTER_MS)
+    expect(signals.viewed.getSnapshot()).toBe(true)
+    // Half of it or less in sight is not looked at.
+    harness.camera.set({ x: 300 * SEEN_SHARE, y: 0, zoom: 1 })
     expect([signals.visible.getSnapshot(), signals.viewed.getSnapshot()]).toEqual([true, false])
+    // View-only zoom draws it, too small to read (S7).
     harness.camera.set({ x: 0, y: 0, zoom: 0.4 })
+    vi.advanceTimersByTime(SEEN_AFTER_MS)
     expect(signals.viewed.getSnapshot()).toBe(false)
     harness.camera.set({ x: 5000, y: 0, zoom: 1 })
     expect(signals.visible.getSnapshot()).toBe(false)
     harness.camera.set({ x: 0, y: 0, zoom: 1 })
     foreground.set(false)
-    expect([signals.visible.getSnapshot(), signals.viewed.getSnapshot()]).toEqual([false, false])
+    expect(signals.visible.getSnapshot()).toBe(false)
     await harness.model.addComponent(opened.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: true })
     foreground.set(true)
-    expect([signals.selected.getSnapshot(), signals.visible.getSnapshot()]).toEqual([false, false])
+    vi.advanceTimersByTime(SEEN_AFTER_MS)
+    expect([signals.selected.getSnapshot(), signals.visible.getSnapshot(), signals.viewed.getSnapshot()]).toEqual([false, false, false])
+    release()
+    vi.useRealTimers()
     // A tab its card does not show cannot hold the focus; once shown it can.
     harness.model.focus({ cardId: opened.cardId, componentId: opened.componentId }, false)
     expect(signals.focused.getSnapshot()).toBe(false)
