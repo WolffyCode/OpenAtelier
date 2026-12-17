@@ -274,7 +274,7 @@ describe('what the button, the lines and the close confirmation read', () => {
     const target = await openFrom(from.componentId, address(WEB, 'https://example.com'))
     await openFrom(from.componentId, address(CODE, 'a.ts'))
     expect(links.edges.getSnapshot()).toEqual([
-      { fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId, scenes: [CODE, IMAGE, WEB] },
+      { fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId, scenes: [CODE, WEB] },
     ])
     await links.setTogether({ componentId: other.componentId, scene: CODE }, { componentId: other.componentId, scene: WEB }, false)
     await openFrom(other.componentId, address(WEB, 'https://example.org'))
@@ -294,5 +294,35 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(links.picking.getSnapshot()).toBeUndefined()
     expect(links.panel.getSnapshot()).toEqual({ cardId: from.cardId })
     expect(featureOf(from.componentId, CODE)?.targetCardId).toBe(picked.cardId)
+  })
+
+  it('disconnects a line: the tab sends that content into a new card next time, both cards stay, other tabs keep theirs', async () => {
+    const { harness, links, cardOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const other = await source('other')
+    await links.setTogether({ componentId: from.componentId, scene: CODE }, { componentId: other.componentId, scene: CODE }, true)
+    const target = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    links.selectLine({ fromComponent: from.componentId, toCard: target.cardId })
+    expect(links.selectedLine.getSnapshot()).toEqual({ fromComponent: from.componentId, toCard: target.cardId })
+    await links.disconnectLine({ fromComponent: from.componentId, toCard: target.cardId })
+    expect(links.selectedLine.getSnapshot()).toBeUndefined()
+    expect(links.edges.getSnapshot().some(edge => edge.fromComponent === from.componentId)).toBe(false)
+    expect(cardOf(target.cardId)?.status).toBe('open')
+    expect((await openFrom(other.componentId, address(CODE, 'b.ts'))).cardId).toBe(target.cardId)
+    const next = await openFrom(from.componentId, address(CODE, 'c.ts'))
+    expect(next.cardId).not.toBe(target.cardId)
+    expect((await openFrom(from.componentId, address(WEB, 'https://example.com'))).cardId).toBe(next.cardId)
+    await settle()
+    // Only what went along the line moves: images, which nothing shows, stay in the tab's group.
+    const rules = harness.records.getSnapshot().components.get(from.componentId)?.linkRules
+    expect(rules).toMatchObject({ [CODE]: { choice: 'pin' }, [WEB]: { choice: 'pin' } })
+    expect(rules?.[IMAGE]).toBeUndefined()
+  })
+
+  it('counts each time lines come into sight, for the first-time hint', () => {
+    const { links } = linkingHarness()
+    links.noteLinesShown()
+    links.noteLinesShown()
+    expect(links.linesShown.getSnapshot()).toBe(2)
   })
 })

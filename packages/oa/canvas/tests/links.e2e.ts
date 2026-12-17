@@ -268,3 +268,126 @@ it('keeps a changed rule through a restart, and says a picked card was closed un
   await expect.poll(() => closed.count()).toBe(0)
   await expect.poll(() => linkRulesOf(sandbox.home, componentId)).toEqual({ [CODE]: { choice: 'pin', group: `${componentId}#${CODE}` } })
 })
+
+/** A conversation and the code card it opened, both on screen, the code card on its right. */
+async function linkedPair(page: Page) {
+  const linked = await conversationWithViewer(page)
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(linked.session)}, '/w/a.ts')`)
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const target = page.locator(cards).filter({ hasText: 'Code' }).first()
+  const targetId = await target.getAttribute('data-oa-card') ?? ''
+  return { ...linked, target, targetId, line: page.locator(`[data-oa-link-line="${linked.componentId}>${targetId}"]`) }
+}
+
+/** ⌘ + wheel over the empty canvas until the cards are summaries (below 30%). */
+async function zoomOutToSummary(page: Page) {
+  await page.mouse.move(1400, 900)
+  await page.keyboard.down('Meta')
+  for (let notch = 0; notch < 40; notch += 1) {
+    if (await page.locator('[data-oa-canvas]').getAttribute('data-oa-tier') === 'summary') break
+    await page.mouse.wheel(0, 200)
+  }
+  await page.keyboard.up('Meta')
+  await expect.poll(() => page.locator('[data-oa-canvas]').getAttribute('data-oa-tier')).toBe('summary')
+}
+
+async function hoverHead(page: Page, card: Locator) {
+  const box = await card.locator('[data-oa-card-head]').boundingBox()
+  if (box === null) throw new Error('no head')
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 })
+}
+
+it('draws no line unless asked: on the target\'s head, with ⌥ held, and while the source\'s panel is open (L2)', async () => {
+  const { page } = await openCanvas()
+  const { card, target, targetId, line } = await linkedPair(page)
+  // The new code card is focused, and a focused target shows the lines into it; focus the conversation first.
+  await hoverHead(page, card)
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.mouse.move(1500, 900)
+  await expect.poll(() => line.count()).toBe(0)
+  await hoverHead(page, target)
+  await expect.poll(() => line.count()).toBe(1)
+  // The first time lines show, the hint teaches ⌥.
+  await page.getByText('Hold ⌥ to see every link line').waitFor()
+  await page.mouse.move(1500, 900)
+  await expect.poll(() => line.count()).toBe(0)
+  await page.keyboard.down('Alt')
+  await expect.poll(() => line.count()).toBe(1)
+  await page.keyboard.up('Alt')
+  await expect.poll(() => line.count()).toBe(0)
+  await openCardPanel(page, card)
+  await expect.poll(() => line.count()).toBe(1)
+  await page.locator(`[data-oa-link-target="${targetId}"]`).waitFor()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => line.count()).toBe(0)
+})
+
+it('runs a line from the source\'s right edge 56 below its top to the target\'s left edge, in screen pixels at any zoom', async () => {
+  const { page } = await openCanvas()
+  const { card, target, line } = await linkedPair(page)
+  await page.keyboard.down('Alt')
+  await line.waitFor()
+  const stage = await page.locator('[data-oa-canvas]').boundingBox()
+  const [from, to] = [await card.boundingBox(), await target.boundingBox()]
+  if (stage === null || from === null || to === null) throw new Error('no boxes')
+  const d = await line.locator('path').first().getAttribute('d') ?? ''
+  const [startX, startY] = (/^M(-?[\d.]+),(-?[\d.]+)/u.exec(d) ?? []).slice(1).map(Number)
+  expect(startX).toBeCloseTo(from.x + from.width - stage.x, 0)
+  expect(startY).toBeCloseTo(from.y + 56 - stage.y, 0)
+  expect(d.endsWith(`${String(to.x - stage.x)},${String(to.y + 56 - stage.y)}`)).toBe(true)
+  // Zoomed far out, to the summary tier (⌘ + wheel), the line is still drawn 1.5 wide.
+  await page.keyboard.up('Alt')
+  await zoomOutToSummary(page)
+  await page.keyboard.down('Alt')
+  await line.waitFor()
+  expect(await line.locator('path').first().evaluate(path => getComputedStyle(path).strokeWidth)).toBe('1.5px')
+  await page.keyboard.up('Alt')
+})
+
+it('selects a drawn line with a click, shows its bar and tip, and 断开 it so the next open makes a new card (L2)', async () => {
+  const { page, sandbox } = await openCanvas()
+  const { componentId, session, targetId, line } = await linkedPair(page)
+  // The code card is focused: the line into it stays drawn while it is.
+  await line.waitFor()
+  const box = await line.locator('path').first().boundingBox()
+  if (box === null) throw new Error('no line')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+  await page.locator('[data-oa-link-line-tip]').waitFor()
+  await expect.poll(() => page.locator('[data-oa-link-line-tip]').textContent()).toContain('Code files')
+  // A flat line has no height for Playwright's own click; the user's pointer presses it where it runs.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect.poll(() => line.getAttribute('data-selected')).toBe('')
+  const bar = page.locator('[data-oa-link-line-bar]')
+  await expect.poll(() => bar.textContent()).toContain('Disconnect')
+  await bar.locator('[data-oa-link-line-cut]').click()
+  await expect.poll(() => line.count()).toBe(0)
+  const rules = () => (storedRecord(sandbox.home, componentId) as { linkRules?: Record<string, { choice: string }> } | undefined)?.linkRules
+  await expect.poll(() => rules()?.[CODE]?.choice).toBe('pin')
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/b.ts')`)
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  expect(await page.locator(`[data-oa-card="${targetId}"]`).count()).toBe(1)
+})
+
+it('draws no line while a card is maximized, and previews a line to the card under the pointer while picking', async () => {
+  const { page } = await openCanvas()
+  const { card, target, line } = await linkedPair(page)
+  await line.waitFor()
+  await target.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Maximize' }).click()
+  await expect.poll(() => line.count()).toBe(0)
+  await page.keyboard.down('Alt')
+  await expect.poll(() => line.count()).toBe(0)
+  await page.keyboard.up('Alt')
+  await target.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Restore' }).click()
+  await openCardPanel(page, card)
+  await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
+  await page.locator(`[data-oa-link-choices="${CODE}"] [data-oa-link-choice="existing"]`).click()
+  const box = await target.boundingBox()
+  if (box === null) throw new Error('no target')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 })
+  await page.locator('[data-oa-link-pick-line]').waitFor()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.locator('[data-oa-link-pick-line]').count()).toBe(0)
+})

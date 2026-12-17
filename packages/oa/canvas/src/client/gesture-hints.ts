@@ -9,8 +9,8 @@ import type { ToastService } from '@openatelier/shell/client/contract'
 import type { DeviceStorage } from './device-storage.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 
-/** What a hint teaches. */
-export type GestureHint = 'wheel-blank' | 'drag-blank'
+/** What a hint teaches; `link-lines` the first times linkage lines show (卡片实现规格 20 首次提示). */
+export type GestureHint = 'wheel-blank' | 'drag-blank' | 'link-lines'
 
 const KEY_PREFIX = 'openatelier.canvas.hint.'
 /** Each kind shows this many times on a device (演示页 05-手势.js HINT_LIMIT). */
@@ -22,7 +22,8 @@ export const HINT_SHOWN_MS = 2200
 const HINT_COPY = {
   'wheel-blank': { text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail' },
   'drag-blank': { text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
-} as const satisfies Record<GestureHint, { readonly text: CanvasLocaleKey; readonly detail: CanvasLocaleKey }>
+  'link-lines': { text: 'link.hint.lines' },
+} as const satisfies Record<GestureHint, { readonly text: CanvasLocaleKey; readonly detail?: CanvasLocaleKey }>
 
 /** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {
@@ -45,8 +46,9 @@ export class GestureHints {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
     this.write(kind, shownBefore + 1)
-    const copy = HINT_COPY[kind]
-    this.toasts.show({ kind: 'hint', icon: 'lock', text: this.t(copy.text), detail: this.t(copy.detail), ms: HINT_SHOWN_MS })
+    const copy: { readonly text: CanvasLocaleKey; readonly detail?: CanvasLocaleKey } = HINT_COPY[kind]
+    const detail = copy.detail === undefined ? {} : { detail: this.t(copy.detail) }
+    this.toasts.show({ kind: 'hint', icon: 'lock', text: this.t(copy.text), ...detail, ms: HINT_SHOWN_MS })
   }
 
   private count(kind: GestureHint): number {

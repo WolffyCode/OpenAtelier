@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import { linkLineShape } from '../../layout/link-lines.ts'
 import { placePopup, type PopupAnchor, type PopupPlacement } from '../../layout/popup-placement.ts'
 import type { CardId, ComponentId } from '../../types.ts'
 import { linkClassOf } from '../link-classes.ts'
@@ -571,7 +572,19 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
     const element = globalThis.document.querySelector(`[data-oa-card="${CSS.escape(card.record.id)}"]`)
     return element === null ? [] : [{ id: card.record.id, box: element.getBoundingClientRect() }]
   })
+  const screenOf = (id: string | undefined) => {
+    const box = boxes.find(candidate => candidate.id === id)?.box
+    return box === undefined ? undefined : { x: box.left, y: box.top, w: box.width, h: box.height }
+  }
+  const from = screenOf(sourceCard)
+  const to = hovered === sourceCard ? undefined : screenOf(hovered)
+  const preview = from === undefined || to === undefined ? undefined : linkLineShape(from, to, 0)
   return <>
+    {preview !== undefined && <svg className={css.pickLines} style={colorStyle(picking.scene)} data-oa-link-pick-line=''>
+      <path className={css.linePreview} d={preview.path} />
+      <circle className={css.lineEnd} cx={preview.start.x} cy={preview.start.y} r={3} />
+      <polygon className={css.lineEnd} points={preview.arrow} />
+    </svg>}
     {boxes.map(({ id, box }) => {
       const place = { left: box.left, top: box.top, width: box.width, height: box.height }
       if (id === sourceCard && id !== hovered) return null
