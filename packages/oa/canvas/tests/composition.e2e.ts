@@ -801,14 +801,14 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   expect(Math.round(tabMenu.box?.width ?? 0)).toBeGreaterThanOrEqual(264)
   expect(tabMenu.headings.filter(text => text.trim() !== '')).toEqual(['This tab', 'Whole card'])
   expect(tabMenu.rows.map(row => row[0])).toEqual([
-    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
+    'Pin session', 'Rename session…', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
     'Rename tab…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
     'Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card',
   ])
   // Greyed, with why on the right instead of keys (9.3).
   expect(tabMenu.rows.find(row => row[0] === 'Move to new card')?.slice(1)).toEqual(['Only one tab'])
   expect(await menu.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
-  await menu.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+  await menu.getByRole('menuitem', { name: 'Rename session…', exact: true }).click()
   await menu.waitFor({ state: 'detached' })
   expect(await title.getAttribute('data-menu-open')).toBeNull()
   const name = page.getByRole('dialog').locator('input')
