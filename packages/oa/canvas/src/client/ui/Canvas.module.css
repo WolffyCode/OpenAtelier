@@ -224,6 +224,22 @@
   opacity: 0;
 }
 
+/* A tab's name being typed (卡片实现规格 4.2 重命名): 20 high on the field color, a 1px primary line. */
+.tabNameField {
+  min-width: 60px;
+  max-width: 180px;
+  height: 20px;
+  box-sizing: border-box;
+  field-sizing: content;
+  padding: 0 4px;
+  border: 1px solid var(--oa-tone-primary);
+  border-radius: 4px;
+  outline: none;
+  background: var(--oa-bg-field);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
 .tabClose:focus-visible,
 .tab[aria-selected='true'] .tabClose {
   opacity: 1;

@@ -103,6 +103,7 @@ export interface ComponentRecord {
   readonly kind: string
   readonly hostId?: HostId
   readonly state: JsonValue
+  /** The tab's name as the user renamed it, over the one its kind gives. */
   readonly alias?: string
   readonly release: 'none' | 'releasing' | 'released'
   readonly releaseIdentity?: string
@@ -141,10 +142,11 @@ export interface CardPatchFields {
 
 /**
  * One change of a window's write. A window never sends a whole record over one it already shows: it sends the fields
- * it changed, a new state, or what the user meant (close this tab, close this card). The Host settles each against
+ * it changed, a new state, a tab's name, or what the user meant (close this tab, close this card). The Host settles each against
  * what is stored when the write's turn comes, so a window acting on an old view cannot undo another window's change.
  * `keepsCard` of `close-tab` says the window still holds a placeholder tab in the card (memory only, 0310 §3.1), so the
- * card stays open when its last stored tab closes. `release-card` takes back a card a window wrote for a placeholder
+ * card stays open when its last stored tab closes. `component-alias` names a tab as the user renamed it, or with `null`
+ * gives it back the name its kind gives (卡片实现规格 4.2 重命名). `release-card` takes back a card a window wrote for a placeholder
  * whose tab did not land: the Host deletes it only while it is still pending with no tab, so a window that cannot tell
  * whether its write landed (the reply was lost) never closes a card that did open. `move-tab` moves a tab into a card,
  * before one of its tabs or, with `before: null`, after the last; a card it leaves empty goes (merging a card into
@@ -157,6 +159,7 @@ export type CanvasChange =
   | { readonly type: 'card-patch'; readonly id: CardId; readonly fields: CardPatchFields }
   | { readonly type: 'component'; readonly value: ComponentRecord }
   | { readonly type: 'component-state'; readonly id: ComponentId; readonly state: JsonValue }
+  | { readonly type: 'component-alias'; readonly id: ComponentId; readonly alias: string | null }
   | { readonly type: 'close-tab'; readonly id: ComponentId; readonly keepsCard: boolean }
   | { readonly type: 'close-card'; readonly id: CardId }
   | { readonly type: 'release-card'; readonly id: CardId }
