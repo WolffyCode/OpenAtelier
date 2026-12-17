@@ -146,7 +146,7 @@ export function ComponentContent({ record, context }: { readonly record: Compone
     case 'needs-plugin': return <Message>{availability.label()}</Message>
     case 'archived':
     case 'ok':
-      return <div className={css.body} data-availability={availability.kind}>
+      return <div className={css.body} data-availability={availability.kind} data-oa-card-body=''>
         {availability.kind === 'archived' && <ArchivedBanner restore={availability.restore} t={t} />}
         <div ref={trackScrolling} className={css.content}>
           <MountedBody record={record} implementation={type.implementation} context={context} />

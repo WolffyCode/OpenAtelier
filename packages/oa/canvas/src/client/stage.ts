@@ -10,9 +10,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenus, ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
-  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
-  type UnfinishedTab,
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
+  CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
 } from '../contract.ts'
+import { FileDrops } from './file-drop.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
@@ -35,6 +36,28 @@ export const EDGE_PAN_ZONE_PX = 28
  * faster (owner 2026-12-16): the step falls off in a straight line to nothing at {@link EDGE_PAN_ZONE_PX} from it.
  */
 export const EDGE_PAN_MAX_STEP_PX = 18
+/** A right-click menu opens this far below the pointer (卡片实现规格 第 18 节 gap 2). */
+const POINTER_MENU_GAP = 2
+/** The shared menu opens this far below the point it is given. */
+const MENU_OWN_DROP = 4
+
+/**
+ * The point to open a right-click menu at, so it lands {@link POINTER_MENU_GAP} below the pointer.
+ * @param pointer - the pointer in viewport pixels.
+ * @returns the point for the shared menu.
+ */
+function belowPointer(pointer: Point): Point {
+  return { x: pointer.x, y: pointer.y + POINTER_MENU_GAP - MENU_OWN_DROP }
+}
+
+/**
+ * The opener id a tab's right-click menu publishes while it is open, so the tab can be outlined (卡片实现规格 9.2).
+ * @param tabId - the tab.
+ * @returns its id as an opener.
+ */
+export function tabMenuOpenerOf(tabId: ComponentId): string {
+  return `canvas-tab-menu:${tabId}`
+}
 
 /**
  * The scroll along one axis: toward the near edge positive, the far edge negative, as a pan by the pointer would.
@@ -175,7 +198,18 @@ export class StageController {
     readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
     private readonly menus: StageMenus,
-  ) {}
+  ) {
+    this.fileDrops = new FileDrops({
+      labelOf: cardId => model.filesDropLabelOf(cardId),
+      // Files let go on the empty canvas: the menu asks where they go (S9 L6).
+      onBlankDrop: (files, point) => {
+        this.openMenu({ kind: CANVAS_FILES_MENU_TARGET, value: { canvasId: this.canvasId, files } }, point)
+      },
+    })
+  }
+
+  /** Files dragged in from the system: the card that would take them now. */
+  readonly fileDrops: FileDrops
 
   /**
    * Open the shared menu for a target.
@@ -215,25 +249,32 @@ export class StageController {
   }
 
   /**
-   * Open the header menu from the card's More button.
-   * @param cardId - the card that owns the button.
-   * @param point - the button anchor in viewport pixels.
+   * Open 「卡片公共」 where the header's blank was right-clicked (卡片实现规格 9.2 D6), 2 below the pointer and across to the
+   * right (第 18 节); the card takes the focus.
+   * @param cardId - the card.
+   * @param pointer - the pointer in viewport pixels.
    */
-  openCardMenu(cardId: CardId, point: Point): void {
-    this.openMenu({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, point)
+  openCardMenu(cardId: CardId, pointer: Point): void {
+    this.focusCard(cardId, false)
+    this.openMenu({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, belowPointer(pointer))
   }
 
   /**
-   * Open a tab's menu where it was right-clicked; its card takes the focus, the tab shown stays as it is (卡片实现规格
-   * 9.2 右键时). The point is kept: a question one of its items asks grows from there.
+   * Open a tab's menu where it was right-clicked, 2 below the pointer (卡片实现规格 第 18 节); its card takes the focus,
+   * the tab shown stays as it is, and the tab is outlined while the menu is open (9.2 右键时). The point is kept: a
+   * question one of its items asks grows from there.
    * @param cardId - the tab's card.
    * @param tabId - the tab right-clicked.
-   * @param point - the pointer in viewport pixels.
+   * @param pointer - the pointer in viewport pixels.
    */
-  openTabMenu(cardId: CardId, tabId: ComponentId, point: Point): void {
-    this.tabMenuPoint = point
+  openTabMenu(cardId: CardId, tabId: ComponentId, pointer: Point): void {
+    this.tabMenuPoint = pointer
     this.focusCard(cardId, false)
-    this.openMenu({ kind: CANVAS_TAB_MENU_TARGET, value: { canvasId: this.canvasId, cardId, tabId } }, point)
+    this.menus.open(
+      { kind: CANVAS_TAB_MENU_TARGET, value: { canvasId: this.canvasId, cardId, tabId } },
+      belowPointer(pointer),
+      { opener: tabMenuOpenerOf(tabId) },
+    )
   }
 
   /** Where the last tab menu opened, in viewport pixels. */
@@ -321,6 +362,29 @@ export class StageController {
   canDuplicate(tabId: ComponentId): boolean {
     const tab = this.model.component(tabId)
     return tab !== undefined && this.registry.effective(tab.kind)?.hasStart === true
+  }
+
+  /**
+   * What a tab's kind puts first in its menu (卡片实现规格 3.3): none for a grid tab or a tab whose kind is gone.
+   * @param tabId - the tab.
+   * @returns the kind's items, or a promise of them.
+   */
+  kindTabMenuOf(tabId: ComponentId): readonly CanvasTabMenuItem[] | Promise<readonly CanvasTabMenuItem[]> {
+    const tab = this.model.component(tabId)
+    const type = tab === undefined ? undefined : this.registry.effective(tab.kind)
+    if (tab === undefined || type === undefined) return []
+    return type.tabMenu({ id: tab.id, cardId: tab.cardId, hostId: tab.hostId }, tab.state)
+  }
+
+  /**
+   * The kind of a stored tab and its name (卡片实现规格 3.1 菜单小标题); an uninstalled kind is named by its id.
+   * @param tabId - the tab.
+   * @returns the kind and its name; undefined for a tab that is gone.
+   */
+  kindOfTab(tabId: ComponentId): { readonly kind: string; readonly name: string } | undefined {
+    const tab = this.model.component(tabId)
+    if (tab === undefined) return undefined
+    return { kind: tab.kind, name: this.registry.effective(tab.kind)?.label() ?? tab.kind }
   }
 
   /**
@@ -499,6 +563,44 @@ export class StageController {
   finishRename(tabId: ComponentId, typed: string | undefined, given: string): void {
     if (this.renaming.getSnapshot() === tabId) this.renaming.set(undefined)
     if (typed !== undefined) this.model.renameTab(tabId, typed, given).catch(reportFailure)
+  }
+
+  /** The card whose name is being typed in, in this window (S7 重命名卡片). */
+  readonly renamingCard = new ValueSource<CardId | undefined>(undefined)
+
+  /**
+   * Turn a card's tab strip into a field to type the card's name in (重命名卡片…).
+   * @param cardId - the card.
+   */
+  startCardRename(cardId: CardId): void {
+    if (this.drawnCard(cardId) !== undefined) this.renamingCard.set(cardId)
+  }
+
+  /**
+   * Leave the card's name field: with what was typed (↩, a click elsewhere), or without (Esc).
+   * @param cardId - the card.
+   * @param typed - the new name, undefined to keep the old one; nothing typed gives the card back the name its tabs give.
+   */
+  finishCardRename(cardId: CardId, typed: string | undefined): void {
+    if (this.renamingCard.getSnapshot() === cardId) this.renamingCard.set(undefined)
+    if (typed !== undefined) this.model.renameCard(cardId, typed).catch(reportFailure)
+  }
+
+  /**
+   * Whether a card's tab strip is folded to the tab shown and 「⌄ n」 (卡片实现规格 21).
+   * @param cardId - the card.
+   * @returns true when it is.
+   */
+  isTabStripCollapsed(cardId: CardId): boolean {
+    return this.drawnCard(cardId)?.record.tabStripCollapsed === true
+  }
+
+  /**
+   * 收起页签条 / 展开页签条.
+   * @param cardId - the card.
+   */
+  toggleTabStrip(cardId: CardId): void {
+    this.model.collapseTabStrip(cardId, !this.isTabStripCollapsed(cardId)).catch(reportFailure)
   }
 
   /**

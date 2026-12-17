@@ -8,6 +8,7 @@ import { ComposerBlockRegistry } from '@deepseek-ai/dsh-client-ui-conversation/s
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { ReferenceChatTargets } from '../src/client/chat-targets.ts'
 import { registerReferenceMenu } from '../src/client/context-menu.ts'
 import { en, zh } from '../src/client/locales.ts'
 
@@ -42,9 +43,10 @@ async function bench() {
   const menus = new MenuRegistry(failed)
   onTestFinished(() => { menus.dispose() })
   runtime.ctx.provide('contextMenus', { register: menus.register.bind(menus) })
+  const chatTargets = new ReferenceChatTargets()
   const fiber = runtime.ctx.plugin({
     inject: ['slots', 'sessions', 'conversation', 'contextMenus', 'locale'],
-    apply: (ctx) => { registerReferenceMenu(ctx, locale.bind('reference')) },
+    apply: (ctx) => { registerReferenceMenu(ctx, locale.bind('reference'), chatTargets) },
   })
   await fiber.await()
   const menu = async (value: Partial<ContextMenuTargetMap['file']> = {}) => {
@@ -53,7 +55,7 @@ async function bench() {
     await result.ready
     return result
   }
-  return { runtime, locale, owner, binding, shell, sink, focus, blocks, resolveInput, failed, menus, fiber, menu }
+  return { runtime, locale, owner, binding, shell, sink, focus, blocks, resolveInput, failed, menus, fiber, menu, chatTargets }
 }
 
 it('appends the final action after other providers and inserts the captured file without sending', async () => {
@@ -217,4 +219,39 @@ it('disables the action and refuses direct insertion after the draft editor is d
   expect((await b.menu()).source.getSnapshot()[0]?.disabled).toBe(true)
   expect(b.shell.addReferences([{ source: 'reference', ref: '@file.txt', label: 'file.txt', clipboardText: '@file.txt' }])).toBe(false)
   expect(b.shell.snapshot.draft).toBe('Keep this')
+})
+
+it('offers the chooser\'s conversations as a submenu when one decides where references go, and goes back when it leaves', async () => {
+  const b = await bench()
+  const added = vi.fn(async () => {})
+  const origins: SessionId[] = []
+  const withdraw = b.chatTargets.register({
+    choices: async (origin) => {
+      origins.push(origin)
+      return [
+        { id: 'a', label: 'Fix sign-out', add: added },
+        { id: 'busy', label: 'Sending now', disabled: true, add: added },
+        { id: 'new', label: 'New conversation', separatorBefore: true, icon: { key: 'reference.addToChat' }, add: added },
+      ]
+    },
+  })
+  expect(() => b.chatTargets.register({ choices: async () => undefined })).toThrow('already registered')
+  const menu = await b.menu()
+  const [item] = menu.source.getSnapshot()
+  expect(item).toMatchObject({ label: en['menu.addToChatChoose'], separatorBefore: true, disabled: false })
+  expect(item?.children?.map(child => [child.label, child.disabled === true, child.separatorBefore === true])).toEqual([
+    ['Fix sign-out', false, false], ['Sending now', true, false], ['New conversation', false, true],
+  ])
+  expect(origins).toEqual([id])
+  menu.select(item?.children?.[0]?.id ?? '')
+  await vi.waitFor(() => { expect(added).toHaveBeenCalledOnce() })
+  expect(added).toHaveBeenCalledWith([{
+    source: 'reference', ref: '@"/workspace/docs/a b.md"', label: 'a b.md', appearance: 'file', clipboardText: '@"/workspace/docs/a b.md"',
+  }])
+  // The file went where the user picked, not into its own Session's draft.
+  expect(b.shell.snapshot.occurrences).toEqual([])
+  withdraw()
+  const back = await b.menu()
+  expect(back.source.getSnapshot()[0]).toMatchObject({ label: en['menu.addToChat'] })
+  expect(back.source.getSnapshot()[0]?.children).toBeUndefined()
 })

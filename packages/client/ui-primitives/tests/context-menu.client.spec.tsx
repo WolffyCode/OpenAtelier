@@ -51,21 +51,21 @@ it.each([false, true])('captures the point in layout coordinates once with visua
   expect(subscribe).not.toHaveBeenCalled()
 })
 
-it('groups data icons per divider, preserves component rows, and makes exit frames inert', () => {
+it('aligns every data row of a menu once one has an icon, preserves component rows, and makes exit frames inert', () => {
   const props = { open: true, portal: true, contextual: true, anchor: null, onClose: vi.fn(),
     items: [{ id: 'first', label: 'First', icon: <svg /> }, { id: 'second', label: 'Second' },
       { type: 'separator' as const, id: 'split' }, { id: 'third', label: 'Third' }] }
   const view = render(<Menu {...props}><MenuItemButton onSelect={() => {}}>Plugin</MenuItemButton></Menu>)
   expect(view.getByRole('menuitem', { name: 'First' }).firstElementChild?.getAttribute('aria-hidden') === 'true').toBe(true)
   expect(view.getByRole('menuitem', { name: 'Second' }).firstElementChild?.getAttribute('aria-hidden') === 'true').toBe(true)
-  expect(view.getByRole('menuitem', { name: 'Third' }).firstElementChild?.getAttribute('aria-hidden') === 'true').toBe(false)
+  expect(view.getByRole('menuitem', { name: 'Third' }).firstElementChild?.getAttribute('aria-hidden') === 'true').toBe(true)
   expect(view.getByRole('menuitem', { name: 'Plugin' }).firstElementChild?.getAttribute('aria-hidden') === 'true').toBe(false)
   view.rerender(<Menu {...props} exiting="replace" />)
   expect(view.queryByRole('menu')).toBeNull()
   expect(document.querySelector('[data-menu-phase="replace"]')).not.toBeNull()
 })
 
-it('aligns data groups, footers and submenus independently without modifying slot rows', () => {
+it('aligns the items, the footer and each submenu each as a whole without modifying slot rows', () => {
   const hasColumn = (row: HTMLElement) => row.firstElementChild?.getAttribute('aria-hidden') === 'true'
   const view = render(<Menu open contextual anchor={null} onClose={() => {}}
     items={[{ id: 'plain', label: 'Plain' }, { type: 'separator', id: 'split' },
@@ -80,14 +80,14 @@ it('aligns data groups, footers and submenus independently without modifying slo
     <MenuItemButton onSelect={() => {}}>Plugin plain</MenuItemButton>
     <MenuItemButton icon={<svg />} onSelect={() => {}}>Plugin icon</MenuItemButton>
   </Menu>)
-  expect(hasColumn(view.getByRole('menuitem', { name: 'Plain' }))).toBe(false)
+  expect(hasColumn(view.getByRole('menuitem', { name: 'Plain' }))).toBe(true)
   expect(hasColumn(view.getByRole('menuitem', { name: 'Aligned' }))).toBe(true)
   expect(view.getByRole('menuitem', { name: 'Aligned' }).firstElementChild?.textContent).toBe('')
   expect(hasColumn(view.getByRole('menuitem', { name: 'Footer' }))).toBe(true)
   expect(hasColumn(view.getByRole('menuitem', { name: 'Plugin plain' }))).toBe(false)
   expect(view.getByRole('menuitem', { name: 'Plugin icon' }).querySelector('svg')).not.toBeNull()
   fireEvent.focus(view.getByRole('menuitem', { name: 'Parent' }))
-  expect(hasColumn(view.getByRole('menuitem', { name: 'Child' }))).toBe(false)
+  expect(hasColumn(view.getByRole('menuitem', { name: 'Child' }))).toBe(true)
   expect(hasColumn(view.getByRole('menuitem', { name: 'Sub aligned' }))).toBe(true)
   view.rerender(<Menu open contextual anchor={null} onClose={() => {}}
     items={[{ id: 'icon', label: 'Icon', icon: <svg /> }, { id: 'plain', label: 'Plain' }]}

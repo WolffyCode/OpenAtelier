@@ -19,10 +19,14 @@ export function menuEntries(
   renderSlot: PropsRenderSlots<'contextMenu.icon'>['renderSlot'],
 ): MenuEntry[] {
   return actions.flatMap((action) => {
+    const separator: MenuEntry[] = action.separatorBefore ? [{ type: 'separator', id: `${action.id}:separator` }] : []
+    if (action.hint === true) return [...separator, { type: 'hint', id: action.id, text: action.label }]
     const shortcut = catalog.find(entry => entry.id === action.commandId)
     const item: MenuEntry = { id: action.id, label: action.label,
       ...(shortcut === undefined ? {} : { shortcut }),
       ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+      ...(action.disabledReason === undefined ? {} : { disabledReason: action.disabledReason }),
+      ...(action.note === undefined ? {} : { note: action.note }),
       ...(action.danger === undefined ? {} : { danger: action.danger }),
       ...(action.checked === undefined ? {} : { checked: action.checked }),
       ...(action.icon === undefined ? {} : {
@@ -30,12 +34,25 @@ export function menuEntries(
       }),
       ...(action.children === undefined ? {} : { submenu: menuEntries(action.children, catalog, renderSlot) }),
     }
-    const separator: MenuEntry[] = action.separatorBefore ? [{ type: 'separator', id: `${action.id}:separator` }] : []
-    const heading: MenuEntry[] = action.headingBefore === undefined
-      ? []
-      : [{ type: 'label', id: `${action.id}:heading`, text: action.headingBefore }]
-    return [...separator, ...heading, item]
+    return [...separator, ...headingEntries(action, renderSlot), item]
   })
+}
+
+/**
+ * The heading an action starts its group with: its name, the glyph before it and what the group is for.
+ * @param action - the action.
+ * @param renderSlot - owner-authorized keyed icon renderer.
+ * @returns the heading entry, or none.
+ */
+function headingEntries(action: MenuActionView, renderSlot: PropsRenderSlots<'contextMenu.icon'>['renderSlot']): MenuEntry[] {
+  const heading = action.headingBefore
+  if (heading === undefined) return []
+  const icon = heading.icon
+  return [{
+    type: 'label', id: `${action.id}:heading`, text: heading.label,
+    ...(heading.detail === undefined ? {} : { detail: heading.detail }),
+    ...(icon === undefined ? {} : { icon: renderSlot('contextMenu.icon', { icon }, { entryKey: icon.key }) }),
+  }]
 }
 
 /** Shared overlay callbacks. */
@@ -51,13 +68,13 @@ type Props = PropsStore<ReturnType<typeof createMenuStore>>
 /** @param props - registered state, target-specific legacy rows, and actions. @returns one menu and persistent feedback. */
 export function MenuOverlay({ useStore, actions, renderSlot, close, select, returnFocus, useCatalog, t }: Props) {
   const catalog = useCatalog(value => value)
-  const { target, point, items, notice, occurrence, closing, replacing } = useStore(s => s)
+  const { target, point, minWidth, items, notice, occurrence, closing, replacing } = useStore(s => s)
   const dismissNotice = useCallback(() => { actions.notify(null) }, [actions])
   return <>
     <Menu key={occurrence} open={target !== null} anchor={null} portal autoFocus contextual returnFocus={returnFocus}
       submenuBackLabel={t('back')} isExternalTrigger={isContextMenuTrigger}
       exiting={closing ? replacing ? 'replace' : 'dismiss' : undefined}
-      anchorPoint={point}
+      anchorPoint={point} minWidth={minWidth}
       items={menuEntries(items.filter(item => !item.afterContent), catalog, renderSlot)}
       footer={menuEntries(items.filter(item => item.afterContent), catalog, renderSlot)} onClose={close} onSelect={select}>
       {target !== null && renderSlot('contextMenu.content', { target, dismiss: close }, { entryKey: target.kind })}

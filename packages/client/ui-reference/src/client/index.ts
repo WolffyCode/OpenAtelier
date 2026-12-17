@@ -43,8 +43,19 @@ import type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/typ
 import type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
 import { abbreviateHomePath, fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type ReferenceKey } from './locales.ts'
+import { ReferenceChatTargets } from './chat-targets.ts'
 import { registerReferenceMenu } from './context-menu.ts'
 import { registerSessionDrop } from './session-drop.ts'
+
+export { ReferenceChatTargets } from './chat-targets.ts'
+export type { ReferenceChatChoice, ReferenceChatChooser } from './chat-targets.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Where file references go when a surface showing several conversations decides it. */
+    referenceChatTargets: ReferenceChatTargets
+  }
+}
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -66,7 +77,10 @@ export const inject = [
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-reference: dictionaries')
   const t = ctx.locale.bind(NS)
-  ctx.inject(['contextMenus', 'conversation'], (menuCtx) => { registerReferenceMenu(menuCtx, t) })
+  const chatTargets = new ReferenceChatTargets()
+  const withdrawChatTargets = ctx.reflect.provide('referenceChatTargets', chatTargets)
+  ctx.effect(() => () => { void withdrawChatTargets() }, 'ui-reference: chat targets')
+  ctx.inject(['contextMenus', 'conversation'], (menuCtx) => { registerReferenceMenu(menuCtx, t, chatTargets) })
   ctx.inject(['conversation'], (dropCtx) => { registerSessionDrop(dropCtx, t) })
   const sessions = ctx.get('sessions') as ISessions
   const presence = createPathPresence((sessionId, path, signal) => ctx.remote.workspaceFiles.stat(sessionId, path, signal))

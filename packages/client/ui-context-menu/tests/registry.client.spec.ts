@@ -46,6 +46,17 @@ describe('menu contribution lifecycle', () => {
     detach()
   })
 
+  it('opens as wide as the widest least width asked for by the contributions to its target', () => {
+    const registry = new MenuRegistry(vi.fn()), resolve = vi.fn(() => [])
+    expect(registry.resolve(target).minWidth).toBeUndefined()
+    registry.register({ id: 'plain', target: 'extension', order: 0, resolve })
+    registry.register({ id: 'wide', target: 'extension', order: 1, minWidth: 264, resolve })
+    registry.register({ id: 'narrow', target: 'extension', order: 2, minWidth: 220, resolve })
+    registry.register({ id: 'elsewhere', target: 'registryHeader', order: 0, minWidth: 400, resolve })
+    expect(registry.resolve(target).minWidth).toBe(264)
+    registry.dispose()
+  })
+
   it('orders independently resolved contributions and executes the captured target once', async () => {
     const failure = vi.fn(), run = vi.fn()
     const registry = new MenuRegistry(failure)

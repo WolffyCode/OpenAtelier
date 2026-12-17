@@ -21,24 +21,28 @@ export const HINT_LIMIT = 3
 /** A hint stays this long (演示页 05-手势.js showHint). */
 export const HINT_SHOWN_MS = 2200
 
-/** How a hint is said: what just did nothing and the ⌘ way to do it (a lock), or what linkage can do (a link chain). */
+/**
+ * How a hint is said: what just did nothing and the ⌘ way to do it (a lock), or what linkage can do (a link chain).
+ * A passive hint comes from something appearing rather than from what the user just did.
+ */
 interface HintCopy {
   readonly icon: 'lock' | 'link'
   readonly text: CanvasLocaleKey
   readonly detail?: CanvasLocaleKey
+  readonly isPassive?: true
 }
 
 /** 演示页 05-手势.js HINTS, and the linkage hints of 卡片实现规格 20. */
 const HINT_COPY = {
   'wheel-blank': { icon: 'lock', text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail' },
   'drag-blank': { icon: 'lock', text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
-  'link-lines': { icon: 'link', text: 'link.hint.lines' },
+  'link-lines': { icon: 'link', text: 'link.hint.lines', isPassive: true },
   'link-always-new': { icon: 'link', text: 'link.hint.alwaysNew' },
 } as const satisfies Record<GestureHint, HintCopy>
 
 /** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {
-  private linkShownAt: number | undefined
+  private shownAt: number | undefined
 
   /**
    * @param storage - where the counts are kept.
@@ -54,21 +58,20 @@ export class GestureHints {
   ) {}
 
   /**
-   * Show a hint unless it has shown {@link HINT_LIMIT} times on this device, or it teaches linkage while another such
-   * hint is still in sight.
+   * Show a hint unless it has shown {@link HINT_LIMIT} times on this device, or it is passive and another is still in
+   * sight.
    * @param kind - the hint.
    */
   offer(kind: GestureHint): void {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
     const copy: HintCopy = HINT_COPY[kind]
-    // One opening by a link can bring both linkage hints (the open teaches ⇧, the card it focuses draws lines): the bar
-    // holds one, so the second waits, uncounted, for its next turn. A ⌘ hint answers what the user just did and shows.
+    // The bar holds one hint. One answering what the user just did (a ⌘ hint, ⇧ after an open by a link) shows at once;
+    // a passive one (lines that came into sight, often from that same open) waits, uncounted, while another is in sight.
     const now = this.now()
-    const isLinkHint = copy.icon === 'link'
-    const isLinkHintInSight = this.linkShownAt !== undefined && now - this.linkShownAt < HINT_SHOWN_MS
-    if (isLinkHint && isLinkHintInSight) return
-    if (isLinkHint) this.linkShownAt = now
+    const isAnotherInSight = this.shownAt !== undefined && now - this.shownAt < HINT_SHOWN_MS
+    if (copy.isPassive === true && isAnotherInSight) return
+    this.shownAt = now
     this.write(kind, shownBefore + 1)
     const detail = copy.detail === undefined ? {} : { detail: this.t(copy.detail) }
     this.toasts.show({ kind: 'hint', icon: copy.icon, text: this.t(copy.text), ...detail, ms: HINT_SHOWN_MS })

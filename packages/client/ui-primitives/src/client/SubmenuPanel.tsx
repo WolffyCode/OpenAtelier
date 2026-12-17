@@ -23,8 +23,8 @@ function SubmenuEntryRow({ item, reserveIcon, onSelect }: {
 }) {
   const select = useCallback((): void => { onSelect?.(item.id) }, [item.id, onSelect])
   return (
-    <MenuRow icon={item.icon} reserveIcon={reserveIcon} disabled={item.disabled}
-      danger={item.danger} shortcut={item.shortcut} onClick={select}>{item.label}</MenuRow>
+    <MenuRow icon={item.icon} reserveIcon={reserveIcon} disabled={item.disabled} disabledReason={item.disabledReason} note={item.note}
+      danger={item.danger} shortcut={item.shortcut} checked={item.checked} onClick={select}>{item.label}</MenuRow>
   )
 }
 

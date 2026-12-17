@@ -7,6 +7,7 @@ interface Provider {
   readonly id: string
   readonly order: number
   readonly kind: keyof ContextMenuTargetMap
+  readonly minWidth: number | undefined
   readonly lifetime: AbortController
   observe(target: ContextMenuTarget): readonly ObservableSnapshot<unknown>[]
   resolve(target: ContextMenuTarget, signal: AbortSignal): readonly MenuAction[] | Promise<readonly MenuAction[]>
@@ -46,7 +47,7 @@ export class MenuRegistry {
     const key = `${encodeURIComponent(input.target)}/${encodeURIComponent(input.id)}`
     if (this.providers.has(key)) throw new Error(`Duplicate menu contribution: ${key}`)
     const provider: Provider = {
-      id: input.id, kind: input.target, order: input.order, lifetime: new AbortController(),
+      id: input.id, kind: input.target, order: input.order, minWidth: input.minWidth, lifetime: new AbortController(),
       observe: target => input.observe?.(target.value as ContextMenuTargetMap[K]) ?? [],
       resolve: (target, signal) => input.resolve(target.value as ContextMenuTargetMap[K], signal),
     }
@@ -73,6 +74,8 @@ export class MenuRegistry {
     const callbacks = new Map<string, { provider: Provider; action: MenuAction }>()
     const providers = [...this.providers.values()].filter(p => p.kind === target.kind)
       .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+    const widths = providers.flatMap(provider => provider.minWidth === undefined ? [] : [provider.minWidth])
+    const minWidth = widths.length === 0 ? undefined : Math.max(...widths)
     const refresh = (): void => {
       source.set(providers.flatMap(provider =>
         provider.lifetime.signal.aborted ? [] : resolved.get(provider) ?? []))
@@ -157,7 +160,7 @@ export class MenuRegistry {
       })())
     }
     return {
-      source, dispose, ready: Promise.all(pending).then(() => {}),
+      source, minWidth, dispose, ready: Promise.all(pending).then(() => {}),
       select: (id) => {
         const selected = callbacks.get(id)
         if (lifetime.signal.aborted || selected === undefined || selected.provider.lifetime.signal.aborted

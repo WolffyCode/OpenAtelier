@@ -9,11 +9,12 @@ interface MenuState {
   replacing: boolean
   target: ContextMenuTarget | null
   point: MenuPoint
+  minWidth: number | undefined
   items: readonly MenuActionView[]
   notice: Notice | null
 }
 type MenuActions = {
-  open(draft: MenuState, target: ContextMenuTarget, point: MenuPoint): void
+  open(draft: MenuState, target: ContextMenuTarget, point: MenuPoint, minWidth: number | undefined): void
   items(draft: MenuState, items: readonly MenuActionView[]): void
   exit(draft: MenuState, replacing: boolean): void
   close(draft: MenuState): void
@@ -26,11 +27,13 @@ type MenuActions = {
  */
 export function createMenuStore(): EngineStoreHandle<MenuState, MenuActions> {
   return defineStore<MenuState, MenuActions>({
-    init: () => ({ occurrence: 0, closing: false, replacing: false, target: null, point: { x: 0, y: 0 }, items: [], notice: null }),
+    init: () => ({
+      occurrence: 0, closing: false, replacing: false, target: null, point: { x: 0, y: 0 }, minWidth: undefined, items: [], notice: null,
+    }),
     actions: {
-      open(draft, target, point) {
+      open(draft, target, point, minWidth) {
         draft.occurrence++; draft.closing = false; draft.replacing = false
-        draft.target = target; draft.point = point; draft.items = []
+        draft.target = target; draft.point = point; draft.minWidth = minWidth; draft.items = []
       },
       items(draft, items) { draft.items = items },
       exit(draft, replacing) { draft.closing = true; draft.replacing = replacing },

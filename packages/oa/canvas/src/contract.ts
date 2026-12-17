@@ -5,6 +5,7 @@
  * @module @openatelier/canvas/client/contract
  */
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
@@ -102,6 +103,25 @@ export type Availability =
   /** The kind the state refers to has no registered implementation (its plugin was removed); not corrupt state. */
   | { readonly kind: 'needs-plugin'; readonly label: () => string }
 
+/**
+ * One item a kind puts at the top of its own tabs' 「页签特有」 (卡片实现规格 3.1, 3.3). Its keys show beside it when
+ * `commandId` names a registered shortcut command; the key itself is registered with the shortcuts.
+ */
+export interface CanvasTabMenuItem {
+  /** Unique among the kind's items for one tab. */
+  readonly id: string
+  /** Localized; ends with 「…」 when it asks for more input or a choice. */
+  readonly label: string
+  /** By its name in the icon table; without one the row keeps the icon's room, so the words still line up. */
+  readonly icon?: IconName
+  /** The shortcut command whose keys the row shows; display only, picking the row runs `run`. */
+  readonly commandId?: ShortcutCommandId
+  /** True while it can run; a localized reason greys it and is written on its right (卡片实现规格 9.1). */
+  readonly enabled?: () => true | string
+  readonly separatorBefore?: boolean
+  readonly run: () => void | Promise<void>
+}
+
 /** One component kind's implementation, registered with {@link CanvasService.registerType}. */
 export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   /** `<package>#<name>`, unique; the keyed slots dispatch on it. */
@@ -150,6 +170,19 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    * the card leaves it out (a chat's draft is kept with its session, a running session goes on).
    */
   readonly unfinished?: (ref: ComponentRef<K>) => HostObservable<UnfinishedWork | undefined>
+  /**
+   * The kind's own items on its tab's right-click menu, first in 「页签特有」 (卡片实现规格 3.3, 9.2). Only its own tabs
+   * show them: a grid tab, and a tab whose kind is gone (「打不开」), show only the canvas's own items. Asked each time
+   * the menu opens; a kind whose items come from elsewhere (a chat's session actions) answers with a promise, and the
+   * menu opens once it settles.
+   */
+  readonly tabMenu?: (ref: ComponentRef<K>) => readonly CanvasTabMenuItem[] | Promise<readonly CanvasTabMenuItem[]>
+  /**
+   * What letting files from the system go on a card showing this tab does, as the line at the card's foot says it while
+   * they are over it (S9 拖文件进卡, L6), such as 「放进『X』的输入框」. The tab's content takes the drop (one on the card's
+   * head is handed to the middle of it); a kind without it does not take dropped files, and its cards do not light.
+   */
+  readonly filesDropLabel?: (ref: ComponentRef<K>) => string
 }
 
 /** A request to open a scene; omitting `host` means the local host. */
@@ -250,6 +283,8 @@ export interface CardSummary {
   readonly componentIds: readonly ComponentId[]
   readonly selected: ComponentId | undefined
   readonly placed: boolean
+  /** Its place in the stack: a card with a larger `z` is drawn over one with a smaller (the last one raised is on top). */
+  readonly z: number
 }
 
 /** A component as the canvas publishes it. */
@@ -282,6 +317,7 @@ export interface ComponentKindLook {
 /** A card's name and the tab it comes from: its first tab that is not a grid, none for a card of grids only. */
 export interface CardName {
   readonly name: string
+  /** The tab the name comes from; undefined when the user named the card or it holds only grids. */
   readonly namedBy: ComponentId | undefined
 }
 
@@ -340,6 +376,14 @@ export interface CanvasService {
    * @param pointing - the tab the link is in and the scene it opens; undefined once the pointer has left it.
    */
   pointLink(pointing: LinkPointing | undefined): void
+  /**
+   * Let files go into a tab as if dropped in the middle of its content, after bringing it to the user (a drop on the
+   * empty canvas, once the user said where, S9 L6).
+   * @param componentId - the tab; its kind must take dropped files.
+   * @param files - the files.
+   * @returns whether the tab took them.
+   */
+  dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean>
 }
 
 /** A link the pointer is on: the tab it is in, and the scene it opens. */
@@ -403,6 +447,8 @@ export interface CanvasMenuTarget { readonly canvasId: CanvasId; readonly at: Wo
 export interface CanvasCardMenuTarget { readonly canvasId: CanvasId; readonly cardId: CardId }
 /** Context menu target value of a tab: the card and the tab right-clicked, which need not be the one shown. */
 export interface CanvasTabMenuTarget extends CanvasCardMenuTarget { readonly tabId: ComponentId }
+/** Context menu target value of files let go on the empty canvas: where they go is asked (S9 L6). */
+export interface CanvasFilesMenuTarget { readonly canvasId: CanvasId; readonly files: readonly File[] }
 
 /** Service name of {@link CanvasService}. */
 export const CANVAS_SERVICE = 'canvas'
@@ -420,6 +466,8 @@ export const CANVAS_TAB_MENU_TARGET = 'canvas-tab'
 export const CANVAS_CARD_TABS_MENU_TARGET = 'canvas-card-tabs'
 /** Context menu target of a narrow card's 「⋯」: the header buttons folded into it (卡片实现规格 5.1). */
 export const CANVAS_CARD_MORE_MENU_TARGET = 'canvas-card-more'
+/** Context menu target of files let go on the empty canvas. */
+export const CANVAS_FILES_MENU_TARGET = 'canvas-files'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -460,5 +508,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
     'canvas-tab': CanvasTabMenuTarget
     'canvas-card-tabs': CanvasCardMenuTarget
     'canvas-card-more': CanvasCardMenuTarget
+    'canvas-files': CanvasFilesMenuTarget
   }
 }

@@ -78,6 +78,18 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-tooltip-detail': { light: '#8c8f95', dark: '#8c8f95' },
   '--dsw-alias-toast-bg': { light: 'rgb(53, 54, 56)', dark: '#26282c' },
   '--dsw-alias-menu-group-header-fill': { light: 'rgba(248, 249, 250, 0.94)', dark: 'rgba(38, 40, 44, 0.94)' },
+  // Menus (卡片实现规格 9.1): the popup fill without the glass, a 1px edge and separators in --border-popup, rows in --fg
+  // filled --bg-selected under the pointer and the keyboard.
+  '--dsw-menu-surface-fill': { light: 'rgb(255, 255, 255)', dark: '#26282c' },
+  '--dsw-menu-backdrop-filter': { light: 'none', dark: 'none' },
+  '--dsw-alias-menu-shadow': {
+    light: 'inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup)',
+    dark: 'inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup)',
+  },
+  '--dsw-alias-menu-separator': { light: 'var(--oa-border-popup)', dark: 'var(--oa-border-popup)' },
+  '--dsh-menu-separator-width': { light: '1px', dark: '1px' },
+  '--dsw-alias-menu-label': { light: 'rgb(15, 17, 21)', dark: '#d1d3d9' },
+  '--dsw-alias-menu-hover': { light: 'rgba(38, 49, 72, 0.06)', dark: '#3a3170' },
   '--dsw-alias-illustration-background': { light: 'rgb(245, 247, 250)', dark: '#26282c' },
   '--dsw-alias-markdown-code-block': { light: 'rgb(249, 250, 251)', dark: '#191a1c' },
   '--dsw-alias-markdown-code-block-banner': { light: 'rgb(249, 250, 251)', dark: '#212326' },

@@ -7,7 +7,8 @@ import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { Availability, CanvasComponentType } from '@openatelier/canvas/client/contract'
+import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
+import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
@@ -17,8 +18,12 @@ import { BAR_BUTTON_ICONS, NewSessionButton, SearchButton, SessionsButton, type 
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
-import { registerCardMenu } from './card-menu.ts'
+import { chatTabMenu } from './tab-menu.ts'
 import { conversationsTab } from './search-provider.ts'
+import { AddToConversation } from './add-to-conversation.ts'
+import {
+  CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, ConversationMenuIcon, NEW_CONVERSATION_MENU_ICON, NewConversationMenuIcon,
+} from './menu-icons.tsx'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
@@ -38,13 +43,14 @@ const en = {
   search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
   chat: 'Chat', newSession: 'New session',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
-  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
+  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.',
   'starting.placeholder': 'Describe what you want to build',
   'search.placeholder': 'Search sessions', 'search.replied': 'Replied', 'search.onCanvas': '{count} on this canvas',
   'search.openNew': '↩ Not open — opens in a new card', 'search.openChoose': '↩ Already open — choose where',
   'search.openChooseMany': '↩ {count} on this canvas — choose where',
   'search.empty': 'No conversation tree card and no open session on this canvas yet',
   'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
+  'addTo.new': 'New conversation', 'addTo.choose': 'Add to chat…', 'drop.into': 'Into the input of “{name}”',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -59,13 +65,14 @@ const zh = {
   search: '搜索', searchHint: '找会话、卡片、画布和命令',
   chat: '对话', newSession: '新会话',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
-  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
+  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区',
   'starting.placeholder': '描述你想要构建的内容',
   'search.placeholder': '搜会话', 'search.replied': '回了话', 'search.onCanvas': '这张画布上 {count} 张',
   'search.openNew': '↩ 没开着，新建卡片打开', 'search.openChoose': '↩ 已经开着，先选去哪',
   'search.openChooseMany': '↩ 这张画布上 {count} 张，先选去哪',
   'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
   'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
+  'addTo.new': '新开一个对话', 'addTo.choose': '添加到对话…', 'drop.into': '放进「{name}」的输入框',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -100,6 +107,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const providers = createSnapshotStore<readonly ChatContentProvider[]>([])
   const starting = new StartingDrafts(providers)
   const sessions = new CanvasSessions(ctx, targets, starting)
+  const addTo = new AddToConversation(ctx, sessions, providers, () => t('newSession'))
   const recent = recentSessions(ctx, sessions)
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
@@ -120,7 +128,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {
-    kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: 'g-chat', color: 'sky', order: 10,
+    kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: CHAT_GLYPH, color: CHAT_COLOR, order: 10,
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
     host: 'per-host', multiple: true,
     start: context => sessions.start(context),
@@ -134,6 +142,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         return session === undefined ? undefined : { target: conversationTargetOf(session) }
       },
     },
+    tabMenu: chatTabMenu(ctx),
     // What a conversation opens all goes into one card of its own out of the box (S9 出厂默认, owner 2026-12-17).
     opens: [
       { scene: 'openatelier.core/code', rule: 'pin' },
@@ -142,6 +151,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       { scene: 'openatelier.core/web', rule: 'pin' },
       { scene: 'openatelier.core/subagent', rule: 'pin' },
     ],
+    // Files from the system dropped on a chat card go into its input (S9 L6).
+    filesDropLabel: ref => t('drop.into', { name: ctx.canvas.titleOf(ref.id)?.getSnapshot() ?? t('chat') }),
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
@@ -195,6 +206,43 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.newSession, locale,
     inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),
   }, NewSessionButton)), 'component-chat: new session')
+  ctx.effect(() => ctx.slots.inject('contextMenu.icon', function* () {
+    yield ctx.slots.register({ name: 'contextMenu.icon', key: CONVERSATION_MENU_ICON }, ConversationMenuIcon)
+    yield ctx.slots.register({ name: 'contextMenu.icon', key: NEW_CONVERSATION_MENU_ICON }, NewConversationMenuIcon)
+  }), 'component-chat: menu icons')
+  // A file's 「添加到对话…」 lists the conversations on this canvas, the canvas being where they are all seen (S9 七).
+  ctx.inject(['referenceChatTargets'], (chooserCtx) => {
+    const chooser: ReferenceChatChooser = {
+      choices: async (origin, signal) => [
+        ...(await addTo.choices(signal)).map((choice): ReferenceChatChoice => ({
+          id: choice.componentId, label: choice.title, icon: { key: CONVERSATION_MENU_ICON }, disabled: !choice.canTake,
+          add: references => addTo.add(choice.componentId, references),
+        })),
+        {
+          id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
+          add: references => addTo.inNew(origin, componentId => addTo.add(componentId, references)),
+        },
+      ],
+    }
+    chooserCtx.effect(() => chooserCtx.referenceChatTargets.register(chooser), 'component-chat: add to conversation')
+  })
+  // Files let go on the empty canvas: the same choice of conversation, then they go in as if dropped on it (S9 L6).
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'component-chat.files', target: CANVAS_FILES_MENU_TARGET, order: 10,
+    resolve: async ({ files }, signal) => [{
+      id: 'addToChat', label: t('addTo.choose'), icon: { key: CONVERSATION_MENU_ICON },
+      children: [
+        ...(await addTo.choices(signal)).map(choice => ({
+          id: `to:${choice.componentId}`, label: choice.title, icon: { key: CONVERSATION_MENU_ICON }, disabled: !choice.canTake,
+          run: () => addTo.addFiles(choice.componentId, files),
+        })),
+        {
+          id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
+          run: () => addTo.inNew(undefined, componentId => addTo.addFiles(componentId, files)),
+        },
+      ],
+    }],
+  }), 'component-chat: files on the empty canvas')
   ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
     name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search, locale,
     inject: () => ({
@@ -216,6 +264,5 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       press: () => { ctx.search.toggle() },
     }), 'component-chat: search description')
   })
-  ctx.effect(() => registerCardMenu(ctx, targets, t), 'component-chat: card menu')
   ctx.effect(() => ctx.uiWorkspace.registerNavigationOwner(sessions), 'component-chat: navigation')
 }

@@ -9,8 +9,8 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type {
-  Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
-  LinkOpening, SceneKind, Size, UnfinishedWork,
+  Availability, CanvasComponentType, CanvasSceneMap, CanvasTabMenuItem, ComponentCreateContext, ComponentKind, ComponentRef,
+  ComponentStateOf, LinkOpening, SceneKind, Size, UnfinishedWork,
 } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
 import { ValueSource } from './observable.ts'
@@ -61,10 +61,15 @@ export interface ErasedComponentType {
   availability(place: ComponentPlace, state: unknown): HostObservable<Availability> | undefined
   /** What a component has not finished; undefined when the kind does not report it or the state does not parse. */
   unfinished(place: ComponentPlace, state: unknown): HostObservable<UnfinishedWork | undefined> | undefined
+  /** The kind's own items on a tab's menu, or a promise of them; none when the kind adds none or the state does not parse. */
+  tabMenu(place: ComponentPlace, state: unknown): readonly CanvasTabMenuItem[] | Promise<readonly CanvasTabMenuItem[]>
+  /** What letting files go on a component's card does; undefined when the kind does not take files or the state does not parse. */
+  filesDropLabel(place: ComponentPlace, state: unknown): string | undefined
 }
 
 const DEFAULT_PRIORITY = 'builtin'
 const NO_OPENINGS: readonly LinkOpening[] = []
+const NO_TAB_MENU: readonly CanvasTabMenuItem[] = []
 /** Where a kind sits in a grid when its type says nothing (卡片实现规格 3.1). */
 const DEFAULT_GRID_ORDER = 1000
 
@@ -120,6 +125,15 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     unfinished: (place, state) => {
       const ref = refOf(place, state)
       return ref === undefined ? undefined : type.unfinished?.(ref)
+    },
+    tabMenu: (place, state) => {
+      const ref = refOf(place, state)
+      if (ref === undefined) return NO_TAB_MENU
+      return type.tabMenu?.(ref) ?? NO_TAB_MENU
+    },
+    filesDropLabel: (place, state) => {
+      const ref = refOf(place, state)
+      return ref === undefined ? undefined : type.filesDropLabel?.(ref)
     },
   }
 }

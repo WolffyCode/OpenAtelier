@@ -760,7 +760,7 @@ it('interrupts only the focused run on double Escape', async () => {
   await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
 })
 
-it('opens the header menu on a right click, below the header, with the conversation actions above closing', async () => {
+it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title, both at the pointer, the conversation\'s actions first in 「页签特有」 (K4)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await say(page, 'menu')
@@ -772,29 +772,94 @@ it('opens the header menu on a right click, below the header, with the conversat
   const menu = page.getByRole('menu')
   const readMenu = async () => {
     await menu.waitFor()
+    await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const box = await menu.boundingBox()
-    const items = await menu.getByRole('menuitem').allInnerTexts()
-    await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'detached' })
-    return { box, items: items.map(item => item.split('\n')[0]?.trim()) }
+    const rows = await menu.locator('[role="menuitem"], [role="menuitemradio"]').allInnerTexts()
+    // Headings are the presentation rows that hold no menu row (the list's own wrapper holds them all).
+    const headings = await menu.locator('[role="presentation"]:not(:has([role="menuitem"], [role="menuitemradio"]))').allInnerTexts()
+    return { box, rows: rows.map(row => row.split('\n').map(part => part.trim()).filter(part => part !== '')), headings }
   }
-  const blankX = header.x + header.width - 160
-  await page.mouse.click(blankX, header.y + header.height / 2, { button: 'right' })
-  const fromRightClick = await readMenu()
-  const headerBottom = header.y + header.height
-  expect(fromRightClick.items).toEqual([
-    'default-workspace · This computer', 'Maximize', 'Pin to screen', 'Card links…', 'Add another tab',
-    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
-    'Close this card',
+  // The header's blank: 「卡片公共」 alone under its heading (卡片实现规格 9.2 D6), 2 below the pointer (第 18 节).
+  const blank = { x: header.x + header.width - 160, y: header.y + header.height / 2 }
+  await page.mouse.click(blank.x, blank.y, { button: 'right' })
+  const common = await readMenu()
+  expect(common.headings.filter(text => text.trim() !== '')).toEqual(['Whole card'])
+  expect(common.rows.map(row => row[0])).toEqual(['Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card'])
+  expect(common.rows.find(row => row[0] === 'Close card')?.slice(1).join('')).toBe('⇧⌘W')
+  expect(Math.round(common.box?.x ?? 0)).toBe(Math.round(blank.x))
+  expect(Math.round((common.box?.y ?? 0) - blank.y)).toBe(2)
+  expect(Math.round(common.box?.width ?? 0)).toBeGreaterThanOrEqual(200)
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  // A one-tab card's title: its tab menu, the title outlined while it is open (9.2 右键时), at least 264 wide.
+  const title = head.locator('[data-oa-title-tab]')
+  const titleBox = await title.boundingBox()
+  if (!titleBox) throw new Error('No title')
+  await page.mouse.click(titleBox.x + 30, titleBox.y + titleBox.height / 2, { button: 'right' })
+  const tabMenu = await readMenu()
+  expect(await title.getAttribute('data-menu-open')).toBe('')
+  expect(Math.round(tabMenu.box?.width ?? 0)).toBeGreaterThanOrEqual(264)
+  expect(tabMenu.headings.filter(text => text.trim() !== '')).toEqual(['This tab', 'Whole card'])
+  expect(tabMenu.rows.map(row => row[0])).toEqual([
+    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
+    'Rename tab…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
+    'Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card',
   ])
-  expect(fromRightClick.box?.x).toBe(blankX)
-  expect(fromRightClick.box?.y).toBeGreaterThanOrEqual(headerBottom)
-  await page.mouse.click(blankX, header.y + header.height / 2, { button: 'right' })
-  await menu.getByRole('menuitem', { name: 'Rename' }).click()
+  // Greyed, with why on the right instead of keys (9.3).
+  expect(tabMenu.rows.find(row => row[0] === 'Move to new card')?.slice(1)).toEqual(['Only one tab'])
+  expect(await menu.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
+  await menu.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+  await menu.waitFor({ state: 'detached' })
+  expect(await title.getAttribute('data-menu-open')).toBeNull()
   const name = page.getByRole('dialog').locator('input')
   await name.fill('菜单 改名')
   await name.press('Enter')
   await expect.poll(() => head.innerText()).toContain('菜单 改名')
+})
+
+it('folds a card\'s strip and names the card from the header\'s blank, opens it again from 「⌄ n」, and outlines a tab right-clicked (K4, S7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const head = card.locator('[data-oa-card-head]')
+  for (let added = 0; added < 2; added += 1) await head.locator('[data-oa-add-tab]').click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  const blankAt = async () => {
+    const box = await head.locator('[data-oa-head-blank]').boundingBox()
+    if (!box) throw new Error('No header blank')
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  // A tab right-clicked is outlined while its menu is open.
+  const first = head.getByRole('tab').first()
+  await first.click({ button: 'right' })
+  await page.getByRole('menu').waitFor()
+  expect(await first.getAttribute('data-menu-open')).toBe('')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => first.getAttribute('data-menu-open')).toBeNull()
+  // Fold: only the tab shown stays, and 「⌄ n」 counts the other two.
+  let blank = await blankAt()
+  await page.mouse.click(blank.x, blank.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Collapse tab strip' }).click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(1)
+  expect(await head.getByRole('tab').getAttribute('aria-selected')).toBe('true')
+  const more = head.locator('[data-oa-tabs-more]')
+  expect(await more.getAttribute('data-oa-tabs-more')).toBe('2')
+  // 「⌄ n」's last row opens it again.
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Expand tab strip' }).click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  // Name the card over its strip: 「Card name」 before the field, the name its tabs give after it.
+  blank = await blankAt()
+  await page.mouse.click(blank.x, blank.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename card…' }).click()
+  const field = head.locator('[data-oa-card-name-field] input')
+  await field.waitFor()
+  await expect.poll(() => field.evaluate(element => element === document.activeElement)).toBe(true)
+  expect(await head.locator('[data-oa-card-name-default]').innerText()).toContain('and 3 tabs')
+  await page.keyboard.type('Plan')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  expect(await head.locator('[data-oa-card-name-field]').count()).toBe(0)
 })
 
 it('maximizes a chat card over the canvas and restores it, keeping its draft and its editor', async () => {
@@ -808,7 +873,17 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   const stage = await page.locator('[data-oa-canvas]').boundingBox()
   if (!placed || !stage) throw new Error('No card or canvas')
   const isMaximized = () => card.evaluate(element => element.hasAttribute('data-maximized'))
-  const filled = { x: stage.x + 12, y: stage.y + 52, width: stage.width - 24, height: stage.height - 64 }
+  // 10 clear of each edge and of the bars the shell has buttons on (卡片实现规格 7); these stand in for the shell's.
+  const bars = { top: 40, right: 44, bottom: 0, left: 0 }
+  await page.locator('[data-oa-canvas]').evaluate((element: HTMLElement, insets) => {
+    for (const [side, inset] of Object.entries(insets)) element.style.setProperty(`--oa-bar-${side}`, `${String(inset)}px`)
+  }, bars)
+  const filled = {
+    x: stage.x + bars.left + 10,
+    y: stage.y + bars.top + 10,
+    width: stage.width - bars.left - bars.right - 20,
+    height: stage.height - bars.top - bars.bottom - 20,
+  }
   const box = async () => {
     const current = await card.boundingBox()
     if (!current) throw new Error('No card box')
@@ -817,6 +892,13 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   await card.getByRole('button', { name: 'Maximize' }).click()
   await expect.poll(isMaximized).toBe(true)
   expect(await box()).toEqual(filled)
+  // Buttons moved onto the left bar push the card in at once, with nothing to tell the canvas.
+  const setLeftBar = (inset: string) => page.locator('[data-oa-canvas]').evaluate((element: HTMLElement, value) => {
+    element.style.setProperty('--oa-bar-left', value)
+  }, inset)
+  await setLeftBar('44px')
+  expect(await box()).toEqual({ ...filled, x: filled.x + 44, width: filled.width - 44 })
+  await setLeftBar('0px')
   expect(await page.locator('[data-oa-shade]').count()).toBe(1)
   // Neither pan nor zoom moves the canvas under a maximized card.
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)

@@ -80,6 +80,8 @@ export interface CanvasModelOptions {
   readonly newId: () => string
   /** Step 7's decision; the infinite canvas ({@link allowEveryPlacement}) when not given. */
   readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
+  /** Let files go into a card's content in this window (S9 L6); a window without content takes none. */
+  readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
 }
 
 /** An open the user started that several open cards of this canvas show, waiting for them to pick one (L5). */
@@ -275,11 +277,50 @@ export class CanvasModel implements CanvasService {
     return card === undefined ? undefined : sightOf(card.rect, this.options.camera.viewport())
   }
 
+  /**
+   * What letting files go on a card does, as the kind of the tab it shows says (S9 L6).
+   * @param cardId - an open card.
+   * @returns the line at its foot; undefined when it does not take files.
+   */
+  filesDropLabelOf(cardId: CardId): string | undefined {
+    const card = this.openCard(cardId)
+    const shownId = card === undefined ? undefined : this.selectedOf(card)
+    const shown = shownId === undefined ? undefined : this.component(shownId)
+    if (shown === undefined) return undefined
+    const place = { id: shown.id, cardId: shown.cardId, hostId: shown.hostId }
+    return this.options.registry.effective(shown.kind)?.filesDropLabel(place, shown.state)
+  }
+
+  async dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean> {
+    const revealed = await this.reveal(componentId, { userInitiated: true, focus: true })
+    if (revealed.status !== 'revealed' && revealed.status !== 'opened') return false
+    return await this.options.dropIntoCard?.(revealed.cardId, files) ?? false
+  }
+
   pointLink(pointing: LinkPointing | undefined): void {
     this.links.point(pointing)
   }
 
   cardNameOf(cardId: CardId): CardName | undefined {
+    return this.cardNameFrom(cardId, this.cardRecord(cardId)?.name)
+  }
+
+  /**
+   * The name a card's tabs give it (卡片实现规格 8.1), whatever the user named it: a cleared name goes back to it.
+   * @param cardId - the card.
+   * @returns the name; undefined for a card not on the canvas.
+   */
+  tabsCardNameOf(cardId: CardId): string | undefined {
+    return this.cardNameFrom(cardId, undefined)?.name
+  }
+
+  /**
+   * A card's name (卡片实现规格 8.1) from its tabs, or the one given.
+   * @param cardId - the card.
+   * @param given - the name the user gave it, if any.
+   * @returns the name; undefined for a card not on the canvas.
+   */
+  private cardNameFrom(cardId: CardId, given: string | undefined): CardName | undefined {
     const cards = this.cards.getSnapshot()
     const at = cards.findIndex(card => card.id === cardId)
     const card = cards[at]
@@ -288,7 +329,7 @@ export class CanvasModel implements CanvasService {
     const tabs = card.componentIds.map(id => components.find(component => component.id === id))
       .filter(tab => tab !== undefined)
       .map(tab => ({ id: tab.id, kind: tab.kind, title: this.titleOf(tab.id)?.getSnapshot() || tab.title }))
-    return cardName(tabs, at + 1, this.options.cardNameCopy)
+    return cardName(tabs, at + 1, this.options.cardNameCopy, given)
   }
 
   kindOf(kind: string): ComponentKindLook | undefined {
@@ -743,6 +784,37 @@ export class CanvasModel implements CanvasService {
   private restoreDroppedFocus(target: FocusTarget): void {
     const focus = this.focused.getSnapshot()
     if (focus === undefined || sameFocus(focus, target)) this.focus(target, true)
+  }
+
+  /**
+   * Rename a card (S7 重命名卡片): what the user typed becomes its name, cut like a tab's, and stops following its tabs;
+   * nothing typed, or the name its tabs give, gives it back that one.
+   * @param cardId - the card.
+   * @param typed - what the user typed.
+   * @returns the write; nothing when the name does not change.
+   */
+  renameCard(cardId: CardId, typed: string): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined) return NOTHING_WRITTEN
+    const { name: _given, ...unnamed } = card
+    const fromTabs = this.tabsCardNameOf(cardId)
+    const name = tabNameWithin(typed.trim())
+    const isGiven = name !== '' && name !== fromTabs
+    if ((card.name ?? '') === (isGiven ? name : '')) return NOTHING_WRITTEN
+    return this.write([{ type: 'card', value: isGiven ? { ...unnamed, name } : unnamed }])
+  }
+
+  /**
+   * Fold a card's tab strip to the tab shown and 「⌄ n」, or open it again (卡片实现规格 21).
+   * @param cardId - the card.
+   * @param isCollapsed - whether the strip is folded.
+   * @returns the write; nothing when it already is.
+   */
+  collapseTabStrip(cardId: CardId, isCollapsed: boolean): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined || (card.tabStripCollapsed === true) === isCollapsed) return NOTHING_WRITTEN
+    const { tabStripCollapsed: _collapsed, ...open } = card
+    return this.write([{ type: 'card', value: isCollapsed ? { ...open, tabStripCollapsed: true } : open }])
   }
 
   /**
@@ -1651,6 +1723,7 @@ export class CanvasModel implements CanvasService {
         componentIds: this.componentsOf(card.id).map(component => component.id),
         selected: this.selectedOf(card),
         placed: true,
+        z: card.z,
       }))
   }
 
@@ -1731,7 +1804,7 @@ function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {
 }
 
 function sameCardSummary(left: CardSummary, right: CardSummary): boolean {
-  return left.id === right.id && left.status === right.status && left.selected === right.selected
+  return left.id === right.id && left.status === right.status && left.selected === right.selected && left.z === right.z
     && left.rect.x === right.rect.x && left.rect.y === right.rect.y && left.rect.w === right.rect.w && left.rect.h === right.rect.h
     && sameItems(left.componentIds, right.componentIds)
 }

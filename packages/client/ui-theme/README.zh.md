@@ -54,7 +54,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-公共菜单通过 `MenuSurface` 共享 `--dsw-menu-surface-fill` 和模糊，平台代码须保留这些 token 值。菜单吸顶分组标题可使用 `--dsw-alias-menu-group-header-fill`，其浅／深色填充均为 94% 不透明度，独立于菜单材质。其他浮层使用 `--dsw-specific-menu`，在没有菜单底层时保留 macOS 上接近不透明的填充。源码约束见[样式参考](../../../docs/web-styling.zh.md#component-rules)。 模态遮罩保留黑色半透明填充，不模糊背景。
+公共菜单通过 `MenuSurface` 共享 `--dsw-menu-surface-fill` 和模糊，平台代码须保留这些 token 值。菜单吸顶分组标题可使用 `--dsw-alias-menu-group-header-fill`，其浅／深色填充均为 94% 不透明度，独立于菜单材质。菜单行的文字用 `--dsw-alias-menu-label`，悬停和键盘所在行的底色用 `--dsw-alias-menu-hover`，菜单分隔线用 `--dsw-alias-menu-separator`；默认分别是 `label-primary`、`interactive-bg-hover`、`border-l2`，主题改菜单的颜色不会牵动别的行。主题还可以用 `--dsw-alias-menu-shadow` 给菜单卡片自己的描边和投影（默认是在卡片上解析的 prominent elevation），用 `--dsh-menu-separator-width` 加粗分隔线（默认 0.5px 发丝线）。其他浮层使用 `--dsw-specific-menu`，在没有菜单底层时保留 macOS 上接近不透明的填充。源码约束见[样式参考](../../../docs/web-styling.zh.md#component-rules)。 模态遮罩保留黑色半透明填充，不模糊背景。
 
 <details>
 <summary>实现细节——点击展开</summary>
