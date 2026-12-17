@@ -580,14 +580,16 @@ it('keeps the canvas still when focus lands in a card out of sight, by Tab or by
   const { second } = await addSecondCard(page)
   const chip = page.locator('[data-oa-canvas-control]')
   const chipBefore = await chip.boundingBox()
-  // Off to the right: the browser scrolls a box only to positive offsets.
+  // Off to the right, just past the edge: the browser scrolls a box only to positive offsets, and cards within half a
+  // screen of the view stay drawn (C11), so focus can still land in them.
+  const lefts = await page.locator(cards).evaluateAll(elements => elements.map(element => element.getBoundingClientRect().left))
+  const leftmost = Math.min(...lefts)
+  const width = await page.evaluate(() => window.innerWidth)
   await page.keyboard.down('Meta')
-  for (let pan = 0; pan < 2; pan += 1) {
-    await page.mouse.move(100, 800)
-    await page.mouse.down()
-    await page.mouse.move(1500, 800, { steps: 6 })
-    await page.mouse.up()
-  }
+  await page.mouse.move(100, 800)
+  await page.mouse.down()
+  await page.mouse.move(100 + width + 40 - leftmost, 800, { steps: 6 })
+  await page.mouse.up()
   await page.keyboard.up('Meta')
   expect(await page.locator(cards).evaluateAll(elements => elements.every((element) => {
     const box = element.getBoundingClientRect()
