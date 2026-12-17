@@ -15,11 +15,23 @@ const EPSILON = 1e-6
 export const READABLE_ZOOM = 0.5
 /** Below this zoom each card becomes its summary face (spec 1-08, 「缩放三档」). */
 export const SUMMARY_ZOOM = 0.3
+/** Below this zoom each card is only a block of its kind's color (S6 6 色块档, owner 12-17). */
+export const BLOCK_ZOOM = 0.15
 /** Going down a tier waits this much further below its edge, so a zoom resting on an edge does not flicker. */
 const TIER_HYSTERESIS = 0.03
 
-/** How cards draw at a zoom (spec「缩放三档」): as usual, as a view-only thumbnail, or as a summary face. */
-export type ZoomTier = 'normal' | 'thumb' | 'summary'
+/**
+ * How cards draw at a zoom (画布交互规格 2, S6 6): as usual; view only (C5); as a summary face; as a block of color.
+ */
+export type ZoomTier = 'normal' | 'view' | 'summary' | 'block'
+
+/** Each tier from the top down, with the least zoom it holds from. */
+const TIER_FLOORS: readonly { readonly tier: ZoomTier; readonly floor: number }[] = [
+  { tier: 'normal', floor: READABLE_ZOOM },
+  { tier: 'view', floor: SUMMARY_ZOOM },
+  { tier: 'summary', floor: BLOCK_ZOOM },
+  { tier: 'block', floor: 0 },
+]
 
 /**
  * The tier at a zoom. Going up takes the edge itself; going down takes 3% beyond it.
@@ -28,13 +40,14 @@ export type ZoomTier = 'normal' | 'thumb' | 'summary'
  * @returns the tier.
  */
 export function zoomTier(zoom: number, previous: ZoomTier): ZoomTier {
-  if (zoom >= READABLE_ZOOM - EPSILON) return 'normal'
-  if (zoom >= SUMMARY_ZOOM - EPSILON) {
-    const staysNormal = previous === 'normal' && zoom >= READABLE_ZOOM - TIER_HYSTERESIS - EPSILON
-    return staysNormal ? 'normal' : 'thumb'
-  }
-  const staysThumb = previous === 'thumb' && zoom >= SUMMARY_ZOOM - TIER_HYSTERESIS - EPSILON
-  return staysThumb ? 'thumb' : 'summary'
+  const reached = TIER_FLOORS.findIndex(({ floor }) => zoom >= floor - EPSILON)
+  const previousIndex = TIER_FLOORS.findIndex(({ tier }) => tier === previous)
+  const reachedTier = TIER_FLOORS[reached]?.tier ?? 'block'
+  // Only one tier down stays: the one just above, while the zoom is within the hysteresis below its floor.
+  const isJustBelowPrevious = previousIndex === reached - 1
+  const previousFloor = TIER_FLOORS[previousIndex]?.floor ?? 0
+  const staysPrevious = isJustBelowPrevious && zoom >= previousFloor - TIER_HYSTERESIS - EPSILON
+  return staysPrevious ? previous : reachedTier
 }
 
 // Zoom steps of the zoom buttons: every 10% from 10% to 200%. Dividing the step index keeps 0.3 exact.

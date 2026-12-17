@@ -92,7 +92,7 @@ describe('camera flights', () => {
     expect(camera.getSnapshot().zoom).toBeLessThan(0.45)
     expect(controller.tier.getSnapshot()).toBe('normal')
     clock.advance(1000)
-    expect(controller.tier.getSnapshot()).toBe('summary')
+    expect(controller.tier.getSnapshot()).toBe('block')
     controller.actualSize()
     expect(controller.tier.getSnapshot()).toBe('normal')
     clock.advance(1000)
