@@ -10,7 +10,7 @@ function memoryStorage() {
 
 function toastsSeen() {
   const shown: ToastRequest[] = []
-  return { shown, toasts: { show: (request: ToastRequest) => { shown.push(request); return { dismiss: () => {} } } } }
+  return { shown, toasts: { show: (request: ToastRequest) => { shown.push(request); return { dismiss: () => {}, nudge: () => {} } } } }
 }
 
 const copyKey = (key: string) => key
