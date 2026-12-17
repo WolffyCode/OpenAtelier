@@ -86,6 +86,7 @@ describe('switching the canvas mode (S14 三)', () => {
       width: 420,
     })
     // The sketch of now and after: the card that stays, and the one outside going in from where it is.
+    expect(asked[0]?.titleIcon).toBeDefined()
     const sketch = (asked[0]?.figure as { props: ModeSketchesProps } | undefined)?.props
     expect(sketch?.staying).toHaveLength(1)
     // Growing right, the card above the range at 5000 comes down into it and keeps its place along.

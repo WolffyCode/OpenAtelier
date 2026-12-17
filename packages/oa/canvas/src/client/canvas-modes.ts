@@ -8,7 +8,7 @@
 import { createElement } from 'react'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmAnchor, ConfirmService } from '@openatelier/shell/client/contract'
-import type { IconName } from '@openatelier/ui-brand/client/icons'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { baseFor, cameraInExtent, extentOf, type CanvasExtent, type CanvasMode } from '../extent.ts'
 import { cardAreaOf } from '../layout/card-area.ts'
 import { zoomAroundCenter } from '../layout/camera.ts'
@@ -21,6 +21,8 @@ import { derived } from './observable.ts'
 import type { CanvasRecords } from './records.ts'
 import { ModeSketches } from './ui/ModeSketch.tsx'
 
+/** The mode's icon before the question's title (S14 三: 标题 14px). */
+const TITLE_ICON_PX = 14
 /** The confirmation is a little wider than the shell's default (S14 三). */
 const CONFIRM_WIDTH_PX = 420
 /** Where the zoom chip is, which the question grows from (S14 三: under the chip, its right edge on the chip's). */
@@ -162,6 +164,7 @@ export class CanvasModes {
     })
     return confirm.ask({
       title: t('mode.askTitle', { mode: modeName }),
+      titleIcon: createElement(Icon, { name: MODE_ICONS[mode], size: TITLE_ICON_PX }),
       figure,
       body: t(MODE_SUMMARIES[mode]),
       note: t('mode.askNote', { name: canvasName }),
