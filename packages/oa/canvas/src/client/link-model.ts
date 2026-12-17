@@ -15,7 +15,7 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { LinkOpening, SceneKind } from '../contract.ts'
+import type { LinkOpening, LinkPointing, SceneKind } from '../contract.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
 import { linkClassRank } from './link-classes.ts'
 import { derived, ValueSource } from './observable.ts'
@@ -59,8 +59,14 @@ export interface LinkEdge {
   readonly fromComponent: ComponentId
   readonly fromCard: CardId
   readonly toCard: CardId
-  /** The scenes going along it, in S9's order; the first gives the line its colour. */
+  /** The scenes going along it that some kind shows, in S9's order; the first gives the line its colour. */
   readonly scenes: readonly SceneKind[]
+}
+
+/** One line, as the source tab and the card it goes to name it. */
+export interface LinkLineRef {
+  readonly fromComponent: ComponentId
+  readonly toCard: CardId
 }
 
 /** Where a linked open goes. */
@@ -125,6 +131,14 @@ function sameFeature(left: LinkFeature, right: LinkFeature): boolean {
     && left.closedPick === right.closedPick && left.hasReceiver === right.hasReceiver
 }
 
+function sameLine(left: LinkLineRef | undefined, right: LinkLineRef | undefined): boolean {
+  return left?.fromComponent === right?.fromComponent && left?.toCard === right?.toCard
+}
+
+function samePointing(left: LinkPointing | undefined, right: LinkPointing | undefined): boolean {
+  return left?.from === right?.from && left?.scene === right?.scene
+}
+
 function sameEdge(left: LinkEdge, right: LinkEdge): boolean {
   return left.fromComponent === right.fromComponent && left.fromCard === right.fromCard && left.toCard === right.toCard
     && left.scenes.length === right.scenes.length && left.scenes.every((scene, index) => scene === right.scenes[index])
@@ -146,6 +160,14 @@ export class LinkModel {
   readonly picking = new ValueSource<LinkFeatureRef | undefined>(undefined)
   /** Counts the presses beside any card while picking: the hint shakes once for each (S9 点空白处提示条晃一下). */
   readonly pickNudges = new ValueSource(0)
+  /** The line the user clicked (S9 三: 2px, glowing, flowing, with its toolbar); this window only. */
+  readonly selectedLine = new ValueSource<LinkLineRef | undefined>(undefined, sameLine)
+  /** Counts the times lines came into sight, for the first-time hint 「按住 ⌥ 看全部联动线」. */
+  readonly linesShown = new ValueSource(0)
+  /** Counts the user's opens by a rule, for the first-time hint 「⇧ 点总是新开一张」. */
+  readonly linkedOpens = new ValueSource(0)
+  /** The link the pointer is on, whose line is drawn while it stays there. */
+  readonly pointed = new ValueSource<LinkPointing | undefined>(undefined, samePointing)
 
   /** @param options - the records, the canvas shown, the kinds, and how to write. */
   constructor(private readonly options: LinkModelOptions) {
@@ -292,6 +314,47 @@ export class LinkModel {
     this.picking.set(ref)
   }
 
+  /**
+   * Select a line, or none.
+   * @param line - the line; undefined selects none.
+   */
+  selectLine(line: LinkLineRef | undefined): void {
+    this.selectedLine.set(line)
+  }
+
+  /** The user opened something by a rule. */
+  noteLinkedOpen(): void {
+    this.linkedOpens.set(this.linkedOpens.getSnapshot() + 1)
+  }
+
+  /**
+   * The pointer came onto a link or left it.
+   * @param pointing - the tab the link is in and the scene it opens; undefined once it has left.
+   */
+  point(pointing: LinkPointing | undefined): void {
+    this.pointed.set(pointing)
+  }
+
+  /** Lines came into sight that were not there before. */
+  noteLinesShown(): void {
+    this.linesShown.set(this.linesShown.getSnapshot() + 1)
+  }
+
+  /**
+   * 断开 a line (S9 三): what the tab sends along it goes into a group of its own with no card yet, so the next open makes
+   * a new card beside the tab; both cards stay, and other tabs that share the old group keep their card.
+   * @param line - the line.
+   * @returns settles when the write is made; nothing is written when no such line is drawn.
+   */
+  disconnectLine(line: LinkLineRef): Promise<void> {
+    const edge = this.edges.getSnapshot().find(candidate => sameLine(candidate, line))
+    if (edge === undefined) return Promise.resolve()
+    this.selectedLine.set(undefined)
+    const group = line.fromComponent + GROUP_SEPARATOR + this.options.newId()
+    const rule: LinkRule = { choice: 'pin', group }
+    return this.setRules(line.fromComponent, edge.scenes.map(scene => [scene, rule] as const))
+  }
+
   /** A press beside any card while picking: picking goes on, the hint shakes. */
   nudgePicking(): void {
     if (this.picking.getSnapshot() === undefined) return
@@ -410,7 +473,9 @@ export class LinkModel {
     const byPair = new Map<string, { edge: LinkEdge; scenes: SceneKind[] }>()
     for (const feature of this.features.getSnapshot()) {
       const toCard = feature.targetCardId
-      if (toCard === undefined || toCard === feature.cardId) continue
+      // Content no kind shows goes nowhere: it draws no line and links no card, though its group has a card.
+      const goesNowhere = toCard === undefined || toCard === feature.cardId || !feature.hasReceiver
+      if (goesNowhere) continue
       const key = feature.componentId + GROUP_SEPARATOR + toCard
       const entry = byPair.get(key)
       if (entry === undefined) {

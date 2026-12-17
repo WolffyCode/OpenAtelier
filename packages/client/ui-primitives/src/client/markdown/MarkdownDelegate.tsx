@@ -31,6 +31,14 @@ export interface MarkdownDelegateFenceInfo {
   readonly meta?: string | undefined
 }
 
+/** How a local link asks to be opened. */
+export interface MarkdownOpenFileOptions {
+  /** 1-based line to reveal; absent = the file's beginning. */
+  readonly line?: number
+  /** Open beside, in a new pane, rather than where the owner would place it. */
+  readonly preferNewPane?: boolean
+}
+
 /** Navigation capabilities supplied by the nearest Markdown owner. */
 export interface MarkdownDelegate {
   /** Open an object menu without executing its normal activation. */
@@ -50,9 +58,15 @@ export interface MarkdownDelegate {
   /**
    * Open a decoded local destination from settled Markdown; absent handlers leave plain text.
    * @param path - Absolute or workspace-relative file path.
-   * @param options - First line to reveal when the destination specifies a line or range.
+   * @param options - First line to reveal when the destination specifies a line or range, and whether the user asked
+   * for it beside, in a new pane (⇧-click, middle click).
    */
-  readonly openFile?: ((path: string, options?: { line?: number }) => void) | undefined
+  readonly openFile?: ((path: string, options?: MarkdownOpenFileOptions) => void) | undefined
+  /**
+   * The pointer came onto a local link or left it, so the owner can show where that link would open.
+   * @param path - The link's path, or `undefined` once the pointer has left it.
+   */
+  readonly pointFile?: ((path: string | undefined) => void) | undefined
   /**
    * Render one fence whose language is final: it has a language and content.
    * Absent, the document renders fences with its built-in code and math blocks;
@@ -80,12 +94,13 @@ export function MarkdownDelegateProvider({
   children,
   openExternalLink,
   openFile,
+  pointFile,
   fileImages,
   getTriggerProps,
   renderCode,
 }: MarkdownDelegateProviderProps): ReactNode {
-  const delegate = useMemo(() => ({ openExternalLink, openFile, fileImages, getTriggerProps, renderCode }),
-    [openExternalLink, openFile, fileImages, getTriggerProps, renderCode])
+  const delegate = useMemo(() => ({ openExternalLink, openFile, pointFile, fileImages, getTriggerProps, renderCode }),
+    [openExternalLink, openFile, pointFile, fileImages, getTriggerProps, renderCode])
   return (
     <MarkdownDelegateContext.Provider value={delegate}>
       {children}

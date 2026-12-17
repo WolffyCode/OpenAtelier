@@ -64,7 +64,7 @@ const MOTION_TAIL_MS = 800
  */
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
-  sessionId, openFile, openExternalLink, resolveFilePath, useContextMenu,
+  sessionId, openFile, pointFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, inspectRequest, chatScroll, forkAt,
   usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
@@ -290,6 +290,7 @@ export function ChatView({
             <MarkdownDelegateProvider
               getTriggerProps={getMarkdownTriggerProps}
               openFile={requestOpenFile}
+              pointFile={pointFile}
               openExternalLink={openExternalLink}
               fileImages={fileImages}
               renderCode={renderCode}

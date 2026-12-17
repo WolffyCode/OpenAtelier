@@ -144,10 +144,14 @@ export function registerCanvasMenus(
       id: 'openatelier.canvas.link-tab',
       target: CANVAS_TAB_MENU_TARGET,
       order: LINK_TAB_ORDER,
-      // A tab that opens nothing has no settings; the card's panel shows it as 「不联动」.
+      // A tab that opens nothing has no settings, unless a link opened it: its panel leads back to where it came from
+      // (S9 四 跳回来源). The card's panel shows every other one as 「不联动」.
       resolve: (target) => {
         const opens = stage.model.links.featuresOf(target.tabId).getSnapshot().length > 0
-        if (!opens) return []
+        const components = stage.model.components.getSnapshot()
+        const openedFrom = components.find(component => component.id === target.tabId)?.openedFrom
+        const isOpenedByLink = components.some(component => component.id === openedFrom)
+        if (!opens && !isOpenedByLink) return []
         const panel = { cardId: target.cardId, componentId: target.tabId }
         return [{ id: 'link-tab', label: t('link.menuTab'), run: () => { stage.model.links.showPanel(panel) } }]
       },

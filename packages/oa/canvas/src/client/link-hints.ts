@@ -1,11 +1,13 @@
 /**
- * The bottom hint while the user picks the card a scene opens into (S9 二): 「给『来源 · 类』选一张卡：点画布上的卡 |
- * Esc 取消」, there until the pick ends, shaking once for each press beside every card. The shell's bar shows it.
+ * The bottom hints of linkage, on the shell's bar. While the user picks the card a scene opens into (S9 二):
+ * 「给『来源 · 类』选一张卡：点画布上的卡 | Esc 取消」, there until the pick ends, shaking once for each press beside every
+ * card. The first times lines show: 「按住 ⌥ 看全部联动线」.
  * @module
  */
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToastHandle, ToastService } from '@openatelier/shell/client/contract'
 import type { ComponentId } from '../types.ts'
+import type { GestureHints } from './gesture-hints.ts'
 import { linkClassOf } from './link-classes.ts'
 import type { LinkFeatureRef, LinkModel } from './link-model.ts'
 import type { CanvasLocaleKey } from './locales.ts'
@@ -34,7 +36,7 @@ export function followLinkPicking(links: LinkModel, toasts: ToastService, copy: 
   const releasePicking = links.picking.subscribe(() => {
     const picking = links.picking.getSnapshot()
     shown?.dismiss()
-    const hint = picking === undefined ? undefined : { kind: 'hint', text: hintText(picking, copy), detail: copy.t('link.pickCancel') } as const
+    const hint = picking === undefined ? undefined : { kind: 'hint', icon: 'link', text: hintText(picking, copy), detail: copy.t('link.pickCancel') } as const
     shown = hint === undefined ? undefined : toasts.show(hint)
   })
   const releaseNudges = links.pickNudges.subscribe(() => { shown?.nudge() })
@@ -43,4 +45,26 @@ export function followLinkPicking(links: LinkModel, toasts: ToastService, copy: 
     releaseNudges()
     shown?.dismiss()
   }
+}
+
+/**
+ * Teach ⌥ the first times linkage lines come into sight (卡片实现规格 20 首次提示: 「按住 ⌥ 看全部联动线」, 3 times a
+ * device).
+ * @param links - the link model.
+ * @param hints - the canvas's first-time hints.
+ * @returns the disposer.
+ */
+export function followLinkLineHint(links: LinkModel, hints: GestureHints): () => void {
+  return links.linesShown.subscribe(() => { hints.offer('link-lines') })
+}
+
+/**
+ * Teach ⇧ the first times the user opens something by a link rule (卡片实现规格 20 首次提示: 「⇧ 点总是新开一张」, 3
+ * times a device).
+ * @param links - the link model.
+ * @param hints - the canvas's first-time hints.
+ * @returns the disposer.
+ */
+export function followLinkOpenHint(links: LinkModel, hints: GestureHints): () => void {
+  return links.linkedOpens.subscribe(() => { hints.offer('link-always-new') })
 }
