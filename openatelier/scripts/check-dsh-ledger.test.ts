@@ -98,6 +98,31 @@ test('checks both cumulative changes and transient commits after the snapshot me
   assert.throws(verify, /Unlisted A COPYING/)
   run('update-ref', 'HEAD', renamed)
   put(ledger, text)
-  commit('dsh: 合并 DeepSeek Harness upstream', incoming)
+  const merged = commit('dsh: 合并 DeepSeek Harness upstream', incoming)
   verify()
+  // An OpenAtelier merge: what it brings in is checked commit by commit, the merge itself only for its resolution.
+  const branch = (from: string, subject: string, files: Record<string, string>) => {
+    run('update-ref', 'HEAD', from)
+    run('read-tree', from)
+    for (const [name, value] of Object.entries(files)) put(name, value)
+    return commit(subject)
+  }
+  const side = branch(merged, 'feat: side', { 'packages/oa/identity/side.ts': 'side' })
+  const main = branch(merged, 'feat: main line', { 'packages/oa/identity/main.ts': 'main' })
+  const mergeWith = (incomingSide: string, files: Record<string, string>) => {
+    run('update-ref', 'HEAD', main)
+    run('read-tree', '-m', main, incomingSide)
+    run('read-tree', main)
+    put('packages/oa/identity/side.ts', 'side')
+    for (const [name, value] of Object.entries(files)) put(name, value)
+    return commit('feat: 0313 合并 side', incomingSide)
+  }
+  mergeWith(side, {})
+  verify()
+  const upstreamFile = 'packages/client/ui-layout/README.md'
+  mergeWith(side, { [upstreamFile]: 'slipped in by the merge' })
+  assert.throws(verify, /merge resolution without ledger change for packages\/client\/ui-layout\/README\.md/)
+  const sideWithUpstream = branch(side, 'feat: side touches upstream', { [upstreamFile]: 'unrecorded' })
+  mergeWith(sideWithUpstream, { [upstreamFile]: 'unrecorded' })
+  assert.throws(verify, /expected dsh: for packages\/client\/ui-layout\/README\.md/)
 })
