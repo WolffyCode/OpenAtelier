@@ -625,6 +625,11 @@
   background: var(--oa-scrim);
 }
 
+/* A place in the header's row for a button another part draws (the card link button, L1). */
+.headSlot {
+  display: contents;
+}
+
 /* The header's buttons on its right, in a fixed order, 2 apart; they never shrink (卡片实现规格 4.1, 5.1). */
 .headActions {
   flex: none;
@@ -694,7 +699,7 @@
     display: grid;
   }
 
-  .headButton[data-oa-folds]:not([aria-pressed='true']) {
+  [data-oa-folds]:not([aria-pressed='true']) {
     display: none;
   }
 }

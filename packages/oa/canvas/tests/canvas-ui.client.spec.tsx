@@ -267,10 +267,11 @@ describe('the header (K3)', () => {
     const first = await addNote(canvas, 'a')
     const head = headOf(cardElement(stage.container, first.cardId))
     expect(head.hasAttribute('data-title-line')).toBe(true)
-    const order = ['Pin to screen', 'Add another tab', 'More', 'Maximize', 'Close card']
+    const order = ['Pin to screen', 'Card links', 'Add another tab', 'More', 'Maximize', 'Close card']
     expect(labels(head)).toEqual(order)
-    const folded = [...head.querySelectorAll('[data-oa-folds]')].map(button => button.getAttribute('aria-label'))
-    expect(folded).toEqual(['Pin to screen', 'Add another tab'])
+    const folded = [...head.querySelectorAll('[data-oa-folds]')]
+      .map(folding => (folding.matches('button') ? folding : folding.querySelector('button'))?.getAttribute('aria-label'))
+    expect(folded).toEqual(['Pin to screen', 'Card links', 'Add another tab'])
     expect(head.querySelector('[data-oa-head-more]')?.getAttribute('aria-haspopup')).toBe('menu')
     await opened(canvas.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
     await act(async () => { await runtime.flush() })
@@ -294,7 +295,7 @@ describe('the header (K3)', () => {
     expect(head().querySelector('button[aria-label="Restore"]')).not.toBeNull()
   })
 
-  it('opens 「⋯」 below it with the buttons folded into it: pin and a new tab', async () => {
+  it('opens 「⋯」 below it with the buttons folded into it: pin, card links and a new tab', async () => {
     const { canvas, stage, menus, store, runtime } = await mountWithNotes()
     const first = await addNote(canvas, 'a')
     const more = headOf(cardElement(stage.container, first.cardId)).querySelector<HTMLButtonElement>('[data-oa-head-more]')
@@ -305,8 +306,10 @@ describe('the header (K3)', () => {
     expect(menu?.point.y).toBe(more.getBoundingClientRect().bottom)
     if (menu === undefined) return
     const items = await menus.actions(menu.target)
-    expect(items.map(item => [item.id, item.label])).toEqual([['pin', 'Pin to screen'], ['add-tab', 'Add another tab']])
-    await act(async () => { await items[1]?.run?.() })
+    expect(items.map(item => [item.id, item.label])).toEqual([
+      ['pin', 'Pin to screen'], ['link-card', 'Card links…'], ['add-tab', 'Add another tab'],
+    ])
+    await act(async () => { await items[2]?.run?.() })
     await act(async () => { await runtime.flush() })
     expect(store.snapshot.components.filter(component => component.cardId === first.cardId)).toHaveLength(2)
   })

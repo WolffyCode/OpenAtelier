@@ -130,17 +130,18 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
 }
 
 /**
- * The header buttons a narrow card folds into 「⋯」 (卡片实现规格 5.1): pin or unpin, and a new tab. A pinned card keeps
- * its lit pin out beside 「⋯」, so only the new tab is in it then.
+ * The header buttons a narrow card folds into 「⋯」 (卡片实现规格 5.1): pin or unpin, card links and a new tab. A
+ * pinned card keeps its lit pin out beside 「⋯」, so only card links and the new tab are in it then.
  * @param stage - the canvas view.
  * @param cardId - the card.
  * @param t - the canvas's copy.
  * @returns the items.
  */
 function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>) {
+  const links = { id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId }) } }
   const addTab = { id: 'add-tab', label: t('card.add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) }
-  if (stage.isPinned(cardId)) return [addTab]
-  return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, addTab]
+  if (stage.isPinned(cardId)) return [links, addTab]
+  return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, links, addTab]
 }
 
 /**

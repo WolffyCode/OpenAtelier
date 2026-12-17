@@ -92,7 +92,7 @@ it('keeps the header buttons in one fixed order, 24 square and 2 apart, with one
   const { page } = await openCanvas()
   await newChat(page)
   const head = page.locator('[data-oa-card-head]')
-  const names = ['Pin to screen', 'Add another tab', 'Maximize', 'Close card']
+  const names = ['Pin to screen', 'Card links', 'Add another tab', 'Maximize', 'Close card']
   const buttonsInOrder = async () => {
     const boxes = await Promise.all(names.map(name => head.getByRole('button', { name, exact: true }).boundingBox()))
     for (const box of boxes) expect(box).toMatchObject({ width: 24, height: 24 })
@@ -439,7 +439,7 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   // The buttons: 24 square, rounded 6, their icons 16 in the icon color, the right drawings.
   const buttons = head.locator('button[data-control]:visible')
   expect(await buttons.evaluateAll(all => all.map(button => button.querySelector('svg')?.dataset.oaIcon)))
-    .toEqual(['general/pin', 'general/add', 'max-arrows', 'general/close'])
+    .toEqual(['general/pin', 'link-chain', 'general/add', 'max-arrows', 'general/close'])
   for (const button of await buttons.all()) {
     expect(await styleOf(button, 'width', 'height', 'border-radius', 'color')).toEqual(['24px', '24px', '6px', 'rgb(206, 208, 214)'])
     expect(await button.locator('svg').getAttribute('width')).toBe('16')
@@ -508,11 +508,12 @@ it('opens 「⋯」 from the keyboard: Enter opens it with its first item picked
   const focusedItem = () => page.evaluate(() => document.activeElement?.textContent ?? '')
   await expect.poll(focusedItem).toContain('Pin to screen')
   await page.keyboard.press('ArrowDown')
-  await expect.poll(focusedItem).toContain('Add another tab')
+  await expect.poll(focusedItem).toContain('Card links')
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   await page.keyboard.press('Space')
   await menu.waitFor()
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect.poll(() => head.getByRole('tab').count()).toBe(2)
@@ -525,7 +526,7 @@ it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out b
   const head = card.locator('[data-oa-card-head]')
   const visibleButtons = () => head.locator('button[data-control]:visible').evaluateAll(buttons => buttons
     .filter(button => button.closest('[role="tab"]') === null).map(button => button.getAttribute('aria-label')))
-  expect(await visibleButtons()).toEqual(['Pin to screen', 'Add another tab', 'Maximize', 'Close card'])
+  expect(await visibleButtons()).toEqual(['Pin to screen', 'Card links', 'Add another tab', 'Maximize', 'Close card'])
   await resizeCardTo(page, card, 330)
   expect(await visibleButtons()).toEqual(['More', 'Maximize', 'Close card'])
   const more = head.getByRole('button', { name: 'More', exact: true })
@@ -535,11 +536,11 @@ it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out b
     expect(await more.getAttribute('aria-expanded')).toBe('true')
     return page.getByRole('menuitem').allInnerTexts()
   }
-  expect(await menuItems()).toEqual(['Pin to screen', 'Add another tab'])
+  expect(await menuItems()).toEqual(['Pin to screen', 'Card links…', 'Add another tab'])
   await page.getByRole('menuitem', { name: 'Pin to screen' }).click()
   await expect.poll(() => card.getAttribute('data-pinned')).toBe('')
   expect(await visibleButtons()).toEqual(['Unpin', 'More', 'Maximize', 'Close card'])
-  expect(await menuItems()).toEqual(['Add another tab'])
+  expect(await menuItems()).toEqual(['Card links…', 'Add another tab'])
   await page.keyboard.press('Escape')
   await head.getByRole('button', { name: 'Unpin', exact: true }).click()
   await expect.poll(() => card.getAttribute('data-pinned')).toBeNull()

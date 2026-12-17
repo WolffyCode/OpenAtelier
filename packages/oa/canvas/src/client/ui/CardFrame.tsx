@@ -29,6 +29,7 @@ import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 import { useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
+import { LinkButton, LinkCount } from './LinkButton.tsx'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 /**
@@ -795,11 +796,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           isDisabled={isMaximized}
           onPress={togglePin}
         ><Icon name={isPinned ? 'pin-filled' : 'general/pin'} size={16} /></HeadButton>
+        <span className={css.headSlot} data-oa-folds=''><LinkButton cardId={cardId} context={context} /></span>
         <HeadButton label={t('card.add')} folds marker='data-oa-add-tab' onPress={addTab}>
           <Icon name='general/add' size={16} />
         </HeadButton>
         <HeadButton label={t('card.more')} marker='data-oa-head-more' opensMenu isMenuOpen={isMoreOpen} onPress={openMore}>
           <Icon name='general/moreHorizontal' size={16} />
+          <LinkCount cardId={cardId} context={context} />
         </HeadButton>
         <HeadButton label={maximizeLabel} keys={maximizeKeys} onPress={toggleMaximize}>
           <Icon name={isMaximized ? 'restore-arrows' : 'max-arrows'} size={16} />
