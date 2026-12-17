@@ -8,6 +8,8 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import CanvasStore from '../src/index.ts'
+import { OA_CANVAS_WRITE_STALE } from '../src/error-codes.ts'
+import { MISSING_WRITE_PATIENCE_MS } from '../src/host/ordered-writes.ts'
 import { newComponentRecord } from '../src/records.ts'
 import { canvasDomain } from '../src/host/domain.ts'
 import type {
@@ -161,9 +163,29 @@ describe('canvas store', () => {
     const [movedAt, movedBackAt] = await Promise.all([moved, movedBack])
     expect(movedBackAt.seq).toBeGreaterThan(movedAt.seq)
     expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
+    // A second copy of write 1 changes nothing and gets write 1's own outcome.
     expect(await store.write([{ type: 'card-patch', id: cardId, fields: { x: 999 } }], { writer, seq: 1, answeredThrough: 0 }))
-      .toEqual(movedBackAt)
+      .toEqual(movedAt)
     expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
+  })
+
+  it('refuses a write that comes after the later ones went in without it, storing nothing of it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+      const { store } = await startHost(root)
+      const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+      await store.write([{ type: 'card', value: cardOf(canvasId) }], nextTicket())
+      const writer = 'window-slow'
+      const later = store.write([{ type: 'card-patch', id: cardId, fields: { x: 10 } }], { writer, seq: 2, answeredThrough: 0 })
+      await vi.advanceTimersByTimeAsync(MISSING_WRITE_PATIENCE_MS)
+      await later
+      const late = store.write([{ type: 'card-patch', id: cardId, fields: { x: 300 } }], { writer, seq: 1, answeredThrough: 0 })
+      await expect(late).rejects.toMatchObject({ code: OA_CANVAS_WRITE_STALE })
+      expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('refuses moving, raising or reselecting a closed or missing card, and stores nothing of that write', async () => {

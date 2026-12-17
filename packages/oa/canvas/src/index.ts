@@ -9,7 +9,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Domain, DomainChanged, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { OA_CANVAS_STORE_UNAVAILABLE } from './error-codes.ts'
+import { OA_CANVAS_STORE_UNAVAILABLE, OA_CANVAS_WRITE_STALE } from './error-codes.ts'
 import { canvasDomain } from './host/domain.ts'
 import { ChangeFollower } from './host/follower.ts'
 import { OrderedWrites } from './host/ordered-writes.ts'
@@ -57,7 +57,7 @@ export default class CanvasStore extends TypertRemoteService {
   private seq = 0
   // Writes and canvas creation run one at a time, so two windows starting together create one first canvas.
   private serial: Promise<unknown> = Promise.resolve()
-  private readonly orderedWrites = new OrderedWrites()
+  private readonly orderedWrites = new OrderedWrites<CanvasRevision>()
 
   /** @param ctx - Host plugin context with the domain storage service. */
   constructor(ctx: Context) {
@@ -110,7 +110,7 @@ export default class CanvasStore extends TypertRemoteService {
    * card) is settled against what is stored when the write's turn comes, and each record is checked against its
    * table's schema; a change that no longer fits refuses the whole write before anything lands.
    * A window's writes go in by their number, not by the order their requests arrive in (ordered-writes.ts); a second
-   * copy of one already in changes nothing.
+   * copy of one already in changes nothing, and one that comes after later writes went in without it is refused.
    * @param changes - the ordered changes of one step.
    * @param ticket - the write's place among the writes of the window sending it.
    * @returns the revision of the write's last commit.
@@ -123,8 +123,15 @@ export default class CanvasStore extends TypertRemoteService {
       await this.applyAll(tables, committed)
       return this.revision()
     }))
-    if (admitted.kind === 'ran') return admitted.value
-    return this.exclusive(() => Promise.resolve(this.revision()))
+    switch (admitted.kind) {
+      case 'ran':
+        return admitted.value
+      case 'duplicate':
+        // A second copy gets the first one's outcome; one whose window already had it gets where the store is now.
+        return admitted.original ?? this.exclusive(() => Promise.resolve(this.revision()))
+      case 'stale':
+        throw new HarnessError('canvas: a write came after its window\'s later writes went in without it', OA_CANVAS_WRITE_STALE)
+    }
   }
 
   /**
