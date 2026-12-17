@@ -798,6 +798,48 @@ it('lists the open Sessions and the cards, focused last first, and goes to the c
   await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstId)
 })
 
+it('asks where a Session open already goes, opens it in a new card, and goes to the card chosen (E4 第三合)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'choose me')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const panel = page.locator('[data-oa-search]')
+  const chooser = page.locator('[data-oa-search-chooser]')
+  const places = chooser.locator('[data-oa-search-choice]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await expect.poll(() => panel.locator('[data-oa-search-row]').count()).toBe(1)
+  await page.keyboard.press('Enter')
+  await chooser.waitFor()
+  for (const element of [panel, chooser]) {
+    await element.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+  }
+  // To the right of the panel, top aligned, 12 apart, 340 wide; one place, then「新建卡片打开」.
+  const [panelBox, chooserBox] = [await panel.boundingBox(), await chooser.boundingBox()]
+  expect(chooserBox === null || panelBox === null ? undefined : [
+    Math.round(chooserBox.x - panelBox.x - panelBox.width), Math.round(chooserBox.y), Math.round(chooserBox.width),
+  ]).toEqual([12, 52, 340])
+  expect(await places.count()).toBe(2)
+  expect(await places.first().innerText()).toContain('In sight')
+  await page.keyboard.press('Escape')
+  await chooser.waitFor({ state: 'detached' })
+  expect(await panel.count()).toBe(1)
+  await page.keyboard.press('Enter')
+  await chooser.waitFor()
+  await page.keyboard.press('Digit2')
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const firstCard = await page.locator(cards).first().getAttribute('data-oa-card')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => places.count()).toBe(3)
+  expect(await chooser.innerText()).toContain('Cards open here: 2')
+  await page.locator('[data-oa-search-choice="0"]').click()
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstCard)
+})
+
 it('runs a command from the commands tab, and asks which canvas for 切换画布 in the panel (E4 第二合)', async () => {
   const { page } = await openCanvas()
   const panel = page.locator('[data-oa-search]')

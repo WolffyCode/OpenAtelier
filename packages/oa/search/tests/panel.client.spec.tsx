@@ -37,6 +37,8 @@ it('draws a plugin\'s unknown icon as the warning and a row that throws as a war
   const model = new SearchModel({
     canvas: createSnapshotStore('c1' as CanvasId),
     storage: { getItem: () => null, setItem: () => {} },
+    describePlace: () => ({ glyph: 'g-chat', name: '', where: '', state: '' }),
+    chooserCopy: () => ({ head: '', sub: '' }),
   })
   model.register(tab('plugin', 500, [item('p1', 'Strange icon'), item('p2', 'Broken row'), item('p3', 'Fine row')], (row) => {
     if (row.id === 'p2') throw new Error('plugin bug')

@@ -6,10 +6,10 @@
  */
 import { Component, Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
+import { Icon, iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
-import type { SearchModel, SearchView } from './search-model.ts'
+import type { SearchChoiceView, SearchModel, SearchView } from './search-model.ts'
 import css from './SearchPanel.module.css'
 
 /** The canvas the panel searches, for its「只搜」mark. */
@@ -54,7 +54,7 @@ function Key({ children }: { readonly children: string }) {
  * @param panel - the panel.
  * @param close - how it closes.
  */
-function useCloseOnOutsidePress(panel: RefObject<HTMLDivElement | null>, close: () => void): void {
+function useCloseOnOutsidePress(panel: RefObject<HTMLElement | null>, close: () => void): void {
   useEffect(() => {
     const element = panel.current
     /* v8 ignore next -- the effect runs after the panel mounted */
@@ -80,12 +80,15 @@ function OpenPanel({ model, view, canvasLabel, t }: {
   readonly view: SearchView
   readonly canvasLabel: SearchCanvasLabel | undefined
 } & PropsLocale<'oaSearch'>) {
-  const panel = useRef<HTMLDivElement>(null)
+  // The panel and the chooser beside it are one place for presses: a press on either does not close the panel.
+  const area = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  useCloseOnOutsidePress(panel, () => { model.close() })
+  useCloseOnOutsidePress(area, () => { model.close() })
   useEffect(() => { input.current?.focus() }, [view.tabId, view.steps.length])
   const selection = model.selection()
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    // In the chooser a number key goes to that row at once (S12 5.1).
+    const isPick = view.choice !== undefined && /^[1-9]$/u.test(event.key)
     const keys: Record<string, (() => void) | undefined> = {
       Tab: () => { model.turnTab(event.shiftKey ? -1 : 1) },
       ArrowDown: () => { model.moveSelection(1) },
@@ -94,7 +97,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
       Escape: () => { model.escape() },
       Backspace: view.text === '' && view.steps.length > 0 ? () => { model.back() } : undefined,
     }
-    const act = keys[event.key]
+    const act = isPick ? () => { model.pickChoice(Number(event.key)) } : keys[event.key]
     if (act === undefined) return
     event.preventDefault()
     // The panel owns these keys: Esc here must not reach a card or the canvas under it.
@@ -102,63 +105,146 @@ function OpenPanel({ model, view, canvasLabel, t }: {
     act()
   }
   const isInStep = view.steps.length > 0
-  return <div ref={panel} className={css.panel} role='dialog' aria-label={t('panel.label')} data-oa-search=''>
-    <div className={css.field}>
-      <Icon name='general/search' size={16} className={css.fieldIcon} />
-      {view.steps.map(step => <Fragment key={step}>
-        <span className={css.crumb}>{step}</span>
-        <span className={css.crumbArrow}>›</span>
-      </Fragment>)}
-      <input
-        ref={input}
-        className={css.input}
-        value={view.text}
-        placeholder={view.placeholder}
-        spellCheck={false}
-        onChange={(event) => { model.setText(event.currentTarget.value) }}
-        onKeyDown={onKeyDown}
-      />
-      {!isInStep && <span className={css.fieldHint}><Key>Tab</Key><Key>⇧Tab</Key>{t('input.turnTabs')}</span>}
-    </div>
-    {!isInStep && <div className={css.tabs} role='tablist'>
-      {view.tabs.map(tab => <button
-        key={tab.id}
-        type='button'
-        role='tab'
-        className={css.tab}
-        aria-selected={tab.id === view.tabId}
-        onPointerDown={(event) => { event.preventDefault() }}
-        onClick={() => { model.showTab(tab.id) }}
-      >{tab.label}{tab.fromPlugin && <span className={css.pluginMark}>{t('tab.plugin')}</span>}</button>)}
-      {canvasLabel !== undefined && <span className={css.scope}>
-        <span className={css.scopeColor} style={{ background: canvasLabel.color }} />
-        {t('scope.only', { name: canvasLabel.name })}
-      </span>}
-    </div>}
-    {/* Card material (S12 二), not a menu: the rows are a plain list the input drives, the selected one marked current. */}
-    <div className={css.results} aria-label={view.placeholder}>
-      {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
-      {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
-      {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
-        <ResultRow
-          model={model}
-          index={index}
-          item={row.item}
-          title={row.title}
-          subtitle={row.subtitle}
-          isChild={row.depth === 1}
-          isSelected={index === view.selected}
+  return <div ref={area} className={css.area}>
+    <div className={css.panel} role='dialog' aria-label={t('panel.label')} data-oa-search=''>
+      <div className={css.field}>
+        <Icon name='general/search' size={16} className={css.fieldIcon} />
+        {view.steps.map(step => <Fragment key={step}>
+          <span className={css.crumb}>{step}</span>
+          <span className={css.crumbArrow}>›</span>
+        </Fragment>)}
+        <input
+          ref={input}
+          className={css.input}
+          value={view.text}
+          placeholder={view.placeholder}
+          spellCheck={false}
+          onChange={(event) => { model.setText(event.currentTarget.value) }}
+          onKeyDown={onKeyDown}
         />
-      </RowBoundary>)}
+        {!isInStep && <span className={css.fieldHint}><Key>Tab</Key><Key>⇧Tab</Key>{t('input.turnTabs')}</span>}
+      </div>
+      {!isInStep && <div className={css.tabs} role='tablist'>
+        {view.tabs.map(tab => <button
+          key={tab.id}
+          type='button'
+          role='tab'
+          className={css.tab}
+          aria-selected={tab.id === view.tabId}
+          onPointerDown={(event) => { event.preventDefault() }}
+          onClick={() => { model.showTab(tab.id) }}
+        >{tab.label}{tab.fromPlugin && <span className={css.pluginMark}>{t('tab.plugin')}</span>}</button>)}
+        {canvasLabel !== undefined && <span className={css.scope}>
+          <span className={css.scopeColor} style={{ background: canvasLabel.color }} />
+          {t('scope.only', { name: canvasLabel.name })}
+        </span>}
+      </div>}
+      {/* Card material (S12 二), not a menu: the rows are a plain list the input drives, the selected one marked current. */}
+      <div className={css.results} aria-label={view.placeholder}>
+        {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
+        {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
+        {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
+          <ResultRow
+            model={model}
+            index={index}
+            item={row.item}
+            title={row.title}
+            subtitle={row.subtitle}
+            isChild={row.depth === 1}
+            isSelected={index === view.selected}
+          />
+        </RowBoundary>)}
+      </div>
+      <div className={css.footer}>
+        <span className={css.footerKeys}>
+          <Key>↑↓</Key>{t('footer.select')}
+          <Key>↩</Key>{isInStep ? t('footer.choose') : t('footer.open')}
+          {isInStep ? <><Key>⌫</Key>{t('footer.back')}</> : <><Key>Tab</Key>{t('footer.turnTabs')}</>}
+        </span>
+        {selection !== undefined && <span className={css.footerAction}>{selection.describe}</span>}
+      </div>
     </div>
-    <div className={css.footer}>
-      <span className={css.footerKeys}>
-        <Key>↑↓</Key>{t('footer.select')}
-        <Key>↩</Key>{isInStep ? t('footer.choose') : t('footer.open')}
-        {isInStep ? <><Key>⌫</Key>{t('footer.back')}</> : <><Key>Tab</Key>{t('footer.turnTabs')}</>}
-      </span>
-      {selection !== undefined && <span className={css.footerAction}>{selection.describe}</span>}
+    {view.choice !== undefined && <Chooser model={model} choice={view.choice} canvasLabel={canvasLabel} t={t} />}
+  </div>
+}
+
+/**
+ * The「已经开着」chooser (S12 5.1): to the right of the panel, the places on the canvas shown, then a new card.
+ * @param props - the model, what it asks, the canvas and the copy.
+ * @returns the chooser.
+ */
+function Chooser({ model, choice, canvasLabel, t }: {
+  readonly model: SearchModel
+  readonly choice: SearchChoiceView
+  readonly canvasLabel: SearchCanvasLabel | undefined
+} & PropsLocale<'oaSearch'>) {
+  const newCard = choice.places.length
+  return <div className={css.chooser} role='dialog' aria-label={choice.head} data-oa-search-chooser=''>
+    <div className={css.chooserHead}>
+      <Icon name='sync-cards' size={14} className={css.chooserHeadIcon} />
+      <span>{choice.head}</span>
+      <small className={css.chooserSub}>{choice.sub}</small>
     </div>
+    {canvasLabel !== undefined && <div className={css.chooserCanvas}>
+      <span className={css.chooserCanvasColor} style={{ background: canvasLabel.color }} />
+      <b>{canvasLabel.name}</b>
+      <small className={css.chooserSub}>{t('choice.currentCanvas')}</small>
+    </div>}
+    {choice.places.map((place, index) => <ChoiceRow
+      key={`${String(index)}:${place.name}`}
+      model={model}
+      index={index}
+      isSelected={index === choice.selected}
+      glyph={place.glyph}
+      name={place.name}
+      where={place.where}
+      state={place.state}
+    />)}
+    <div className={css.chooserSeparator} />
+    <ChoiceRow
+      model={model}
+      index={newCard}
+      isSelected={newCard === choice.selected}
+      glyph='general/add'
+      name={t('choice.newCard')}
+      where={t('choice.newCardWhere')}
+      state=''
+    />
+    <div className={css.chooserFooter}>
+      <span><Key>{`1～${String(newCard + 1)}`}</Key>{t('choice.pick')}</span>
+      <span><Key>↩</Key>{t('choice.go')}</span>
+      <span><Key>Esc</Key>{t('choice.back')}</span>
+    </div>
+  </div>
+}
+
+/**
+ * One row of the chooser: its number, the glyph, the name and where it is, and its state.
+ * @param props - the model, the row, and what it shows.
+ * @returns the row.
+ */
+function ChoiceRow({ model, index, isSelected, glyph, name, where, state }: {
+  readonly model: SearchModel
+  readonly index: number
+  readonly isSelected: boolean
+  readonly glyph: IconName
+  readonly name: string
+  readonly where: string
+  readonly state: string
+}) {
+  return <div
+    className={css.choiceRow}
+    aria-current={isSelected ? 'true' : undefined}
+    data-selected={isSelected ? '' : undefined}
+    data-oa-search-choice={index}
+    onPointerMove={isSelected ? undefined : () => { model.selectChoice(index) }}
+    onPointerDown={(event) => { event.preventDefault() }}
+    onClick={() => { model.pickChoice(index + 1) }}
+  >
+    <span className={css.choiceKey}>{index + 1}</span>
+    <span className={css.rowIcon}><Icon name={glyph} size={14} /></span>
+    <span className={css.choiceText}><b>{name}</b><small>{where}</small></span>
+    <span className={css.choiceState}>{state}</span>
   </div>
 }
 
