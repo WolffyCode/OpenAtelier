@@ -25,7 +25,6 @@ import { CameraController, type CameraMotion } from './camera-controller.ts'
 import { CameraStore } from './camera-store.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
-import { CardStatusModel } from './card-status.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
@@ -75,7 +74,7 @@ export interface CanvasEnvironment {
 }
 
 /** `ctx.canvas` exposes the service contract only, not the model's view-facing members. */
-function serviceOf(model: CanvasModel, statuses: CardStatusModel): CanvasService {
+function serviceOf(model: CanvasModel): CanvasService {
   return {
     registerType: type => model.registerType(type),
     open: (request, options) => model.open(request, options),
@@ -97,8 +96,8 @@ function serviceOf(model: CanvasModel, statuses: CardStatusModel): CanvasService
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
     view: { visible: model.view.visible, seen: model.view.seen },
-    statusOf: cardId => statuses.statusOf(cardId),
-    tabStatusOf: componentId => statuses.tabStatusOf(componentId),
+    statusOf: cardId => model.statusOf(cardId),
+    tabStatusOf: componentId => model.tabStatusOf(componentId),
   }
 }
 
@@ -225,15 +224,12 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     newId: environment.newId,
     dropIntoCard: (cardId, files) => dropIntoCardOf(environment.window, cardId, files),
     foreground: foreground.source,
+    linkOf: hostId => hostId === undefined || hostId === ctx.hosts.local ? ctx.hostStatus.local : ctx.hostStatus.of(hostId),
   })
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
   const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
-  const statuses = new CardStatusModel({
-    records, registry, drawn: model.drawn,
-    linkOf: hostId => hostId === undefined || hostId === ctx.hosts.local ? ctx.hostStatus.local : ctx.hostStatus.of(hostId),
-  })
   const canvasLabel = derived([canvases.list, canvases.current, canvases.naming], () => {
     const shownId = canvases.current.getSnapshot()
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
@@ -262,7 +258,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releases = [
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
     registry.register(gridType(() => t('grid.name'))),
-    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model, statuses)),
+    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, ctx.confirm, t),
@@ -272,7 +268,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
     model.view.follow(),
-    statuses.follow(),
+    model.statuses.follow(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),

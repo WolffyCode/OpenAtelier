@@ -17,11 +17,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { HostId } from '@openatelier/hosts/client/contract'
+import type { HostId, HostLink } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, RevealOptions, SceneRequest, UnfinishedTab, UnfinishedWork,
+  OpenResult, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
 } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
@@ -35,6 +35,7 @@ import { sightOf } from '../layout/sight.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
+import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
@@ -93,6 +94,8 @@ export interface CanvasModelOptions {
   readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
   /** Whether the window is in front, for what the user looks at (C11); always in front when not given. */
   readonly foreground?: HostObservable<boolean>
+  /** The window's link to a host, for the tabs on it that go offline (K9, S16); every host connected when not given. */
+  readonly linkOf?: (hostId: HostId | undefined) => HostLink | undefined
 }
 
 /** An open the user started that several open cards of this canvas show, waiting for them to pick one (L5). */
@@ -204,6 +207,11 @@ function samePlace(left: ContentPlace, right: ContentPlace): boolean {
 
 /** A window that does not say whether it is in front counts as in front. */
 const ALWAYS_IN_FRONT: HostObservable<boolean> = { getSnapshot: () => true, subscribe: () => () => {} }
+const CONNECTED_LINK: HostLink = {
+  status: { getSnapshot: () => ({ state: 'connected', since: 0 }), subscribe: () => () => {} },
+  reconnect: () => {},
+}
+const alwaysConnected = (): HostLink => CONNECTED_LINK
 
 function sameFocus(left: FocusTarget | undefined, right: FocusTarget | undefined): boolean {
   return left?.cardId === right?.cardId && left?.componentId === right?.componentId
@@ -252,6 +260,8 @@ export class CanvasModel implements CanvasService {
   readonly links: LinkModel
   /** Which cards this window sees and looks at, and which it keeps drawn (C11). */
   readonly view: CardView
+  /** Every tab's and card's state, from the models alone (K9). */
+  readonly statuses: CardStatusModel
 
   /** @param options - records, registry, camera and the plugin's helpers. */
   constructor(private readonly options: CanvasModelOptions) {
@@ -270,6 +280,7 @@ export class CanvasModel implements CanvasService {
       drawn: this.drawn, camera: camera.camera, area: camera.area, flight: camera.flight, maximized: this.maximized,
       foreground: options.foreground ?? ALWAYS_IN_FRONT,
     })
+    this.statuses = new CardStatusModel({ records, registry, drawn: this.drawn, linkOf: options.linkOf ?? alwaysConnected })
     // The records and the model are made together for one connection and dropped together, so this needs no release.
     records.subscribe(() => { this.reconcile() })
     canvas.subscribe(() => { this.switchCanvas() })
@@ -291,6 +302,14 @@ export class CanvasModel implements CanvasService {
     if (record === undefined) return undefined
     const place = { id: record.id, cardId: record.cardId, hostId: record.hostId }
     return this.options.registry.effective(record.kind)?.title(place, record.state)
+  }
+
+  statusOf(cardId: CardId): HostObservable<CardStatus | undefined> {
+    return this.statuses.statusOf(cardId)
+  }
+
+  tabStatusOf(componentId: ComponentId): HostObservable<TabStatus | undefined> {
+    return this.statuses.tabStatusOf(componentId)
   }
 
   sightOf(cardId: CardId): CardSight | undefined {
