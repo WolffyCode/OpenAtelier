@@ -25,13 +25,28 @@ export interface NormalizedBinding {
 }
 
 const keyNames: Readonly<Record<string, string>> = {
-  Slash: '/', Comma: ',', Period: '.', Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=',
+  Slash: '/', Comma: ',', Period: '.', Backslash: '\\', Backquote: '`', Minus: '−', Equal: '=',
   BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Enter: 'Enter',
   Escape: 'Esc', Space: 'Space', Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  NumpadAdd: '+', NumpadSubtract: '−',
 }
 /** macOS keycaps write these keys as the symbols its own menus use. */
-const macKeyNames: Readonly<Record<string, string>> = { Backspace: '⌫' }
+const macKeyNames: Readonly<Record<string, string>> = { Backspace: '⌫', Delete: '⌦' }
+/**
+ * What these keys type with Shift held: a keycap with Shift writes that, as menus write ⇧⌘+ for Shift, Command and =;
+ * ARIA spells the plus key out, as `+` separates the keys of a shortcut.
+ */
+const shiftedKeyNames: Readonly<Record<string, { readonly keycap: string; readonly aria: string }>> = {
+  Equal: { keycap: '+', aria: 'Plus' },
+}
+/** ARIA names of keys whose keycap is no plain text there: the minus sign reads as the hyphen keys type; plus as above. */
+const ariaKeyNames: Readonly<Record<string, string>> = { Minus: '-', NumpadSubtract: '-', NumpadAdd: 'Plus' }
+/**
+ * Keycaps written as words in the reader's language (`Space` → 「空格」); a key not given keeps its symbol or its
+ * English name.
+ */
+export type SpokenKeyNames = Readonly<Partial<Record<string, string>>>
 const modifierOrder = ['control', 'alt', 'shift', 'meta'] as const
 
 /**
@@ -68,22 +83,27 @@ export function bindingKey(binding: NormalizedBinding): string {
  * Format keycaps and ARIA; Windows separates modifiers with plus signs, while chord keys remain adjacent.
  * @param binding - normalized binding, or null for an unbound command.
  * @param platform - receiving device platform.
+ * @param spoken - keycaps written as words in the reader's language.
  * @returns visible keycaps; two-key chords omit ARIA shortcuts, which only support one non-modifier key.
  */
-export function presentBinding(binding: NormalizedBinding | null, platform: ShortcutPlatform): {
+export function presentBinding(binding: NormalizedBinding | null, platform: ShortcutPlatform, spoken: SpokenKeyNames = {}): {
   keys: readonly string[]
   aria: string | undefined
 } {
   if (binding === null) return { keys: [], aria: undefined }
-  const keyLabel = (code: string) => (platform === 'macos' ? macKeyNames[code] : undefined)
-    ?? keyNames[code] ?? code.replace(/^(Key|Digit)/u, '')
+  const isShifted = binding.modifiers.includes('shift')
+  const keyLabel = (code: string) => (isShifted ? shiftedKeyNames[code]?.keycap : undefined)
+    ?? (platform === 'macos' ? macKeyNames[code] : undefined)
+    ?? spoken[code] ?? keyNames[code] ?? code.replace(/^(Key|Digit)/u, '')
   const key = keyLabel(binding.code)
   const symbols = platform === 'macos'
     ? { control: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
     : { control: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
   const ariaNames = { control: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
-  const hasStandardAriaName = ['Space', 'Escape', 'Backspace'].includes(binding.code) || binding.code.startsWith('Arrow')
-  const ariaKey = hasStandardAriaName ? binding.code : key
+  const hasStandardAriaName = ['Space', 'Escape', 'Backspace', 'Delete'].includes(binding.code) || binding.code.startsWith('Arrow')
+  const shiftedAria = isShifted ? shiftedKeyNames[binding.code]?.aria : undefined
+  const standardAria = hasStandardAriaName ? binding.code : undefined
+  const ariaKey = shiftedAria ?? standardAria ?? ariaKeyNames[binding.code] ?? key
   const second = binding.secondCode === undefined ? [] : [keyLabel(binding.secondCode)]
   const keys = [...binding.modifiers.map(value => symbols[value]), key]
   return { keys: [...platform === 'windows' ? keys.flatMap((label, index) => index === 0 ? [label] : ['+', label]) : keys, ...second],

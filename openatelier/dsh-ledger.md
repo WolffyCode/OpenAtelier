@@ -832,6 +832,12 @@
 | 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 | 0313-D122 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 我们的规矩优先：直接给 `::-webkit-scrollbar-thumb` 上 l2 那一对颜色（`background-color`，`:hover` 用 hover 那一档）也算这张表面重绑过滚动条，新加一条检查颜色只能是这一对。画布的卡在 hover 时改会继承的变量，长对话卡每次进出要整卡重算 25～33ms，所以改成直接给伪元素上色 |
+| 0313-D125 | `packages/client/shortcuts/src/binding.ts` | 键帽照画布交互规格第 6 节：小键盘 + −（NumpadAdd、NumpadSubtract）能登记；⇧ 加 = 写「+」（⇧⌘+）；减号写「−」；Mac 上 Delete 写 ⌦；`presentBinding` 收当前语言的键名（`SpokenKeyNames`），读屏照旧用标准键名（+ 读 Plus、− 读 -） |
+| 0313-D125 | `packages/client/shortcuts/src/client/key-names.ts` | 新文件：键帽里写成词的键、各语言的写法（空格是「空格」），命名空间 `shortcuts-keys` |
+| 0313-D125 | `packages/client/shortcuts/src/client/registry.ts` | 收「当前语言的键名」，每次刷新目录时读，键帽跟着语言走 |
+| 0313-D125 | `packages/client/shortcuts/src/client/index.ts` | 注册键名词典、登记命名空间类型，把当前语言的键名交给 registry 和 `describeBinding` |
+| 0313-D125 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 加：Delete ⌦、⇧= 写 +、减号写 −、小键盘 + − 是单独的键、键帽用当前语言、换语言刷新后跟着换 |
+| 0313-D125 | `packages/client/shortcuts/tests/key-names.client.spec.ts` | 新文件：每种语言都给每个写成词的键一个叫法，中文空格是「空格」 |
 
 ## 删除
 

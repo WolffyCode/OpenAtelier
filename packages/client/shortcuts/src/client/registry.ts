@@ -1,6 +1,7 @@
 /** Command registration, normalized default bindings, and synchronous dispatch. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindingIssue, bindingKey, effectiveShortcuts, initialShortcutConfig, isWebBindingAllowed, normalizeBinding, overlappingBindings, presentBinding, resolveShortcutDefault } from '../protocol.ts'
+import type { SpokenKeyNames } from '../protocol.ts'
 import type { ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture,
   ShortcutFixedCommand, ShortcutFixedCatalogEntry, ShortcutRunResult } from './types.ts'
@@ -24,8 +25,15 @@ export class ShortcutRegistry {
   /** Fixed local operations whose owning plugins are mounted. */
   readonly fixedCatalog = createSnapshotStore<readonly ShortcutFixedCatalogEntry[]>([])
 
+  /**
+   * @param runtime - the receiving shell.
+   * @param platform - the receiving device.
+   * @param config - the configuration accepted first.
+   * @param keyNames - keycaps written as words in the language shown now, read at each refresh.
+   */
   constructor(readonly runtime: ShortcutRuntime, readonly platform: ShortcutPlatform,
-    config: ShortcutConfigSnapshot = { ...initialShortcutConfig(), status: 'ready' }) {
+    config: ShortcutConfigSnapshot = { ...initialShortcutConfig(), status: 'ready' },
+    private readonly keyNames: () => SpokenKeyNames = () => ({})) {
     this.state = createSnapshotStore<{ catalog: readonly ShortcutCatalogEntry[]; config: ShortcutConfigSnapshot }>({ catalog: [], config })
     this.catalog = { getSnapshot: () => this.state.getSnapshot().catalog,
       subscribe: (listener: () => void) => this.state.subscribe(listener) }
@@ -117,6 +125,7 @@ export class ShortcutRegistry {
     this.bindings.clear()
     this.conflicts.clear()
     const rows = effectiveShortcuts(this.definitions(), config.document, this.runtime, this.platform)
+    const spoken = this.keyNames()
     const catalog = rows.map((row) => {
       const command = this.commands.get(row.id) as ShortcutCommand
       const enabled = config.status !== 'loading' && row.issue === null && row.conflicts.length === 0
@@ -124,9 +133,10 @@ export class ShortcutRegistry {
       if (config.status !== 'loading' && row.issue === null && row.conflicts.length > 0 && row.binding !== null) {
         this.conflicts.set(bindingKey(row.binding), command)
       }
+      const shown = presentBinding(row.binding, this.platform, spoken)
       return { ...row, label: command.label(), aliases: command.aliases,
-        ...presentBinding(row.binding, this.platform),
-        aria: enabled ? presentBinding(row.binding, this.platform).aria : undefined }
+        ...shown,
+        aria: enabled ? shown.aria : undefined }
     })
     this.state.set({ config, catalog })
     this.refreshFixedLabels()
