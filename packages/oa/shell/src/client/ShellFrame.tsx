@@ -2,11 +2,9 @@
 import { useEffect, useMemo, type CSSProperties } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge } from '../contract.ts'
-import {
-  BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons,
-} from './bar-layout.ts'
-import { shownLayout, type BarVisibility } from './bar-visibility.ts'
+import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge, type BarInsets } from '../contract.ts'
+import { placedLayout, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
+import type { BarVisibility } from './bar-visibility.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
 import { BarChooser } from './BarChooser.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
@@ -32,6 +30,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       barChooser: HostObservable<boolean>
       barVisibility: HostObservable<BarVisibility>
       barButtonDescriptions: HostObservable<BarButtonDescriptions>
+      barInsets: HostObservable<BarInsets>
     }
   }>
   & { readonly overlays: OverlaysProps; readonly bars: BarControl }
@@ -55,26 +54,25 @@ function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
 }
 
 /**
- * How much of each window edge the bars take and how far past it cards fade in, for the canvas to fade cards under
- * the bars (S11 1.3), and where the bar at the bottom centre goes to clear the bottom bar. An edge without a bar
- * takes nothing and fades nothing.
- * @param layout - the buttons as drawn.
+ * The bars' insets as CSS variables on the frame, for the canvas to fade cards under the bars (S11 1.3) and the bar at
+ * the bottom centre to clear the bottom bar: what each edge's bar takes and how far past it cards fade in. An edge
+ * without a bar takes nothing and fades nothing.
+ * @param insets - what the bars take, from the same model as `ctx.barInsets`.
  * @returns the CSS variables written on the frame.
  */
-function barInsets(layout: BarLayout): CSSProperties {
+function insetVariables(insets: BarInsets): CSSProperties {
   const px = (value: number) => `${String(value)}px`
-  const drawn = (edge: BarEdge) => hasButtons(layout[edge])
-  const bottom = drawn('bottom') ? BOTTOM_BAR_PX : 0
+  const fade = (inset: number) => px(inset > 0 ? EDGE_FADE_PX : 0)
   return {
-    '--oa-bar-top': px(TOP_ROW_PX),
+    '--oa-bar-top': px(insets.top),
     '--oa-bar-top-fade': px(TOP_FADE_PX),
-    '--oa-bar-left': px(drawn('left') ? SIDE_BAR_PX : 0),
-    '--oa-bar-left-fade': px(drawn('left') ? EDGE_FADE_PX : 0),
-    '--oa-bar-right': px(drawn('right') ? SIDE_BAR_PX : 0),
-    '--oa-bar-right-fade': px(drawn('right') ? EDGE_FADE_PX : 0),
-    '--oa-bar-bottom': px(bottom),
-    '--oa-bar-bottom-fade': px(drawn('bottom') ? EDGE_FADE_PX : 0),
-    '--toast-bottom': px(bottom + TOAST_GAP_PX),
+    '--oa-bar-left': px(insets.left),
+    '--oa-bar-left-fade': fade(insets.left),
+    '--oa-bar-right': px(insets.right),
+    '--oa-bar-right-fade': fade(insets.right),
+    '--oa-bar-bottom': px(insets.bottom),
+    '--oa-bar-bottom-fade': fade(insets.bottom),
+    '--toast-bottom': px(insets.bottom + TOAST_GAP_PX),
   } as CSSProperties
 }
 
@@ -85,7 +83,7 @@ function barInsets(layout: BarLayout): CSSProperties {
  */
 export function ShellFrame({
   renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
-  useContextMenu, ...title
+  useBarInsets, useContextMenu, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
@@ -94,9 +92,8 @@ export function ShellFrame({
   const visibility = useBarVisibility(value => value)
   const descriptions = useBarButtonDescriptions(value => value)
   const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
-  // A peeking bar shows over the cards: the canvas keeps the room it had with the bars hidden.
-  const insets = useMemo(() => barInsets(shownLayout(layout, { isHidden: visibility.isHidden, peeking: undefined })),
-    [layout, visibility.isHidden])
+  const barInsets = useBarInsets(value => value)
+  const insets = useMemo(() => insetVariables(barInsets), [barInsets])
   return <div className={css.frame} style={insets}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
