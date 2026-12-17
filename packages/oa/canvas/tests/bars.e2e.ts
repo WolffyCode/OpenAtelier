@@ -33,7 +33,7 @@ async function lift(page: Page, button: Locator, to: { readonly x: number; reado
 
 /** Each open menu's own items, the first menu first; a submenu's items are its own. */
 function openMenus(page: Page) {
-  return page.getByRole('menu').evaluateAll(list => list.map(menu => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  return page.getByRole('menu').evaluateAll(list => list.map(menu => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')]
     .filter(item => item.closest('[role="menu"]') === menu)
     .map(item => item.innerText.trim())))
 }
@@ -115,7 +115,10 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   expect((await openMenus(page))[0]?.[4]).toMatch(/^Hide all bars\s*⇧\s*⌘\s*\\$/u)
   await items.filter({ hasText: 'Move to' }).hover()
   await expect.poll(async () => (await openMenus(page))[1]).toEqual(['Top bar', 'Left bar', 'Right bar', 'Bottom bar'])
-  await page.getByRole('menuitem', { name: 'Bottom bar' }).click()
+  // The bar the button is on now is checked, and read out as checked.
+  expect(await page.getByRole('menuitemradio').evaluateAll(list => list.map(item => item.getAttribute('aria-checked'))))
+    .toEqual(['true', 'false', 'false', 'false'])
+  await page.getByRole('menuitemradio', { name: 'Bottom bar' }).click()
   expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session', 'search'], []], bottom: [[], ['settings']] })
   const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
@@ -169,7 +172,7 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   const search = top.getByRole('button', { name: /^Search/u })
   await search.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move to' }).hover()
-  await page.getByRole('menuitem', { name: 'Left bar' }).click()
+  await page.getByRole('menuitemradio', { name: 'Left bar' }).click()
   expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
   const frameVariable = (name: string) => page.locator('[data-oa-bar="top"]').evaluate(
     (bar, variable) => (bar.parentElement as HTMLElement).style.getPropertyValue(variable), name)
@@ -190,6 +193,9 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   const left = page.locator('[data-oa-bar="left"]')
   await left.waitFor()
   expect(await left.getAttribute('data-oa-peek')).toBe('true')
+  // It slides out in 160ms (S11 1.4 第 8 条).
+  expect(await left.evaluate(bar => bar.getAnimations().map(animation => (animation.effect?.getTiming().duration))))
+    .toEqual([160])
   await expect.poll(async () => {
     const box = await left.boundingBox()
     return box && { x: box.x, y: box.y, width: box.width }
@@ -231,4 +237,80 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   await expect.poll(() => barsOf(page)).toEqual({ top: [[], []] })
   await page.keyboard.press('Shift+Meta+Backslash')
   await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
+})
+
+/** The window rows the 「⋯」 menu lists: each item's first line, its name. */
+function overflowRows(page: Page) {
+  return page.getByRole('menuitem').evaluateAll((list: HTMLElement[]) => list.map(item => item.innerText.split('\n')[0]?.trim()))
+}
+
+it('folds the buttons a narrow window has no room for into the top row\'s 「⋯」, keeps 120 to drag the window, and brings them back (S11 1.9)', async () => {
+  const { page } = await openCanvas()
+  const top = page.locator('[data-oa-bar="top"]')
+  await top.getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  expect(await top.locator('[data-oa-bar-overflow]').count()).toBe(0)
+  // The canvas button holds its color, its name and a chevron (S13 一), about 120 wide.
+  await page.setViewportSize({ width: 540, height: 900 })
+  const overflow = top.locator('[data-oa-bar-overflow]')
+  await overflow.waitFor()
+  // Settings went first, then new session; the rest keep their places and the drag stretch stays at least 120.
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'search'], []] })
+  const gap = await top.evaluate((bar) => {
+    const start = bar.querySelector('[data-segment="start"]')?.getBoundingClientRect()
+    const end = bar.querySelector('[data-segment="end"]')?.getBoundingClientRect()
+    return start && end ? end.left - start.right : undefined
+  })
+  expect(gap).toBeGreaterThanOrEqual(120)
+  const overflowBox = await overflow.boundingBox()
+  expect(overflowBox && { width: overflowBox.width, height: overflowBox.height, right: overflowBox.x + overflowBox.width })
+    .toEqual({ width: 28, height: 28, right: 540 - 8 })
+  await overflow.click()
+  await page.getByRole('menuitem').first().waitFor()
+  expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
+  // Under its heading, each row with its button's icon; the faint last line says a wider window brings them back.
+  expect(await page.getByRole('menuitem').evaluateAll(list => list.map(item => item.querySelector('[data-oa-icon]')?.getAttribute('data-oa-icon'))))
+    .toEqual(['general/settings', 'session-new'])
+  const menuText = await page.getByRole('menu').innerText()
+  expect(menuText.startsWith('Buttons that do not fit')).toBe(true)
+  expect(menuText.trim().endsWith('Widen the window to bring them back')).toBe(true)
+  // The menu opens right under the top row, into the canvas.
+  const menuBox = await page.getByRole('menu').boundingBox()
+  expect(menuBox && Math.round(menuBox.y)).toBe(40)
+  await page.getByRole('menuitem', { name: /^Settings/u }).click()
+  await page.getByRole('dialog', { name: 'Settings' }).waitFor()
+  await page.keyboard.press('Escape')
+
+  // A wider window puts them back in the user's order; the layout itself never changed.
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await expect.poll(() => barsOf(page)).toEqual(DEFAULT_BARS)
+  expect(await top.locator('[data-oa-bar-overflow]').count()).toBe(0)
+})
+
+it('folds a side bar too short for its buttons into the 「⋯」 at its bottom, from the bottom up, and opens the menu beside it (S11 1.9, 图 24)', async () => {
+  const { page } = await openCanvas()
+  await page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await page.evaluate(() => {
+    window.localStorage.setItem('openatelier.shell.bar-layout', JSON.stringify({
+      top: { start: [], end: [] }, left: { start: ['sessions', 'new-session', 'search'], end: ['settings'] },
+      right: { start: [], end: [] }, bottom: { start: [], end: [] },
+    }))
+  })
+  await page.reload()
+  const left = page.locator('[data-oa-bar="left"]')
+  await left.getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await page.setViewportSize({ width: 1000, height: 150 })
+  const overflow = left.locator('[data-oa-bar-overflow]')
+  await overflow.waitFor()
+  expect(await barsOf(page)).toEqual({ top: [[], []], left: [['sessions', 'search'], []] })
+  const [bar, button] = [await left.boundingBox(), await overflow.boundingBox()]
+  // At the bottom of the bar, inside its 8 of padding.
+  expect(bar && button && Math.round(bar.y + bar.height - (button.y + button.height))).toBe(8)
+  await overflow.click()
+  await page.getByRole('menuitem').first().waitFor()
+  expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
+  expect((await page.getByRole('menu').innerText()).trim().endsWith('Make the window taller to bring them back')).toBe(true)
+  // Beside the bar, 6 past its inner edge, opening upward from the 「⋯」's bottom; the shared menu keeps 12 from the
+  // window's edge, the 「⋯」 sits 8 from it, so the menu's bottom ends 4 above the 「⋯」's.
+  const menuBox = await page.getByRole('menu').boundingBox()
+  expect(menuBox && { x: Math.round(menuBox.x), bottom: Math.round(menuBox.y + menuBox.height) }).toEqual({ x: 50, bottom: 150 - 12 })
 })

@@ -386,30 +386,30 @@ function CatalogRows({
                   )}
                 </span>
               )}
-              {isCurrent
-                ? (
-                  <span className={`${css.sidebarSpace} ${css.currentCheck}`} aria-hidden data-subagent-current>
-                    <IconCheckOutlineRegular size={16} />
-                  </span>
-                )
-                : external ? <span className={css.sidebarSpace} /> : (
-                  <Tooltip label={t('open.sidebar')} side="bottom" align="end">
-                    <button
-                      type="button"
-                      className={css.sidebarButton}
-                      aria-label={t('open.sidebar.aria', { label: primaryLabel })}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        openChildAside({ parentSessionId, childSessionId: entry.id, mode: entry.mode })
-                        closeCatalog()
-                      }}
-                      onKeyDown={(event) => { event.stopPropagation() }}
-                    >
-                      <IconChevronRightOutlineRegular />
-                    </button>
-                  </Tooltip>
-                )}
+              {isCurrent && (
+                <span className={`${css.sidebarSpace} ${css.currentCheck}`} aria-hidden data-subagent-current>
+                  <IconCheckOutlineRegular size={16} />
+                </span>
+              )}
+              {!isCurrent && external && <span className={css.sidebarSpace} />}
+              {!isCurrent && !external && (
+                <Tooltip label={t('open.sidebar')} side="bottom" align="end">
+                  <button
+                    type="button"
+                    className={css.sidebarButton}
+                    aria-label={t('open.sidebar.aria', { label: primaryLabel })}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      openChildAside({ parentSessionId, childSessionId: entry.id, mode: entry.mode })
+                      closeCatalog()
+                    }}
+                    onKeyDown={(event) => { event.stopPropagation() }}
+                  >
+                    <IconChevronRightOutlineRegular />
+                  </button>
+                </Tooltip>
+              )}
             </div>
           </div>
         )

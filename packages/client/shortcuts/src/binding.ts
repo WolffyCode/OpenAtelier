@@ -30,6 +30,8 @@ const keyNames: Readonly<Record<string, string>> = {
   Escape: 'Esc', Space: 'Space', Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
 }
+/** macOS keycaps write these keys as the symbols its own menus use. */
+const macKeyNames: Readonly<Record<string, string>> = { Backspace: '⌫' }
 const modifierOrder = ['control', 'alt', 'shift', 'meta'] as const
 
 /**
@@ -73,15 +75,16 @@ export function presentBinding(binding: NormalizedBinding | null, platform: Shor
   aria: string | undefined
 } {
   if (binding === null) return { keys: [], aria: undefined }
-  const key = keyNames[binding.code] ?? binding.code.replace(/^(Key|Digit)/u, '')
+  const keyLabel = (code: string) => (platform === 'macos' ? macKeyNames[code] : undefined)
+    ?? keyNames[code] ?? code.replace(/^(Key|Digit)/u, '')
+  const key = keyLabel(binding.code)
   const symbols = platform === 'macos'
     ? { control: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
     : { control: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
   const ariaNames = { control: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
-  const ariaKey = binding.code === 'Space' ? 'Space' : binding.code === 'Escape' ? 'Escape'
-    : binding.code.startsWith('Arrow') ? binding.code : key
-  const second = binding.secondCode === undefined ? []
-    : [keyNames[binding.secondCode] ?? binding.secondCode.replace(/^(Key|Digit)/u, '')]
+  const hasStandardAriaName = ['Space', 'Escape', 'Backspace'].includes(binding.code) || binding.code.startsWith('Arrow')
+  const ariaKey = hasStandardAriaName ? binding.code : key
+  const second = binding.secondCode === undefined ? [] : [keyLabel(binding.secondCode)]
   const keys = [...binding.modifiers.map(value => symbols[value]), key]
   return { keys: [...platform === 'windows' ? keys.flatMap((label, index) => index === 0 ? [label] : ['+', label]) : keys, ...second],
     aria: binding.secondCode === undefined ? [...binding.modifiers.map(value => ariaNames[value]), ariaKey].join('+') : undefined }

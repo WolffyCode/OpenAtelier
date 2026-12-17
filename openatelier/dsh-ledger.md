@@ -445,6 +445,15 @@
 | 0313-D100 | `scripts/product-package-policy.ts` | 声明 @openatelier/agent-contracts 是只给类型的契约包（declarations），没有运行时挂载（verify-product-use，静态检查清零） |
 | 0313-D100 | `scripts/verify-product-use.ts` | declarations 类认 packages/oa/agent-contracts 这条路径 |
 | 0313-D100 | `tsconfig.base.json` | 补 @openatelier/canvas/client/canvases-contract 的源码路径（search 引它，verify-product-use 要求有映射） |
+| 0313-D90 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 缩略图的嵌套三元拆成有名字的函数 `thumbnail()`（D57 碰过这个文件，嵌套检查按新增算） |
+| 0313-D90 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮是否被拒提成有名字的变量 `isPrimaryDenied`，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/client/ui-subagent/src/client/SubagentCatalog.tsx` | 列表的三种情况改成三个并列的 `&&` 分支，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 失败与否和提示文字提成有名字的变量，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/experimental/timeline/src/client/TaskCard.tsx` | 原文 className 提成 `rawClassName`，有无回执改成两个并列分支，进度那处改 `&&`，去掉嵌套三元（同上） |
+| 0313-D90 | `scripts/no-nested-ternary.baseline.json` | 移除上面五个文件里已消除的嵌套条件例外 |
+| 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
+| 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
+| 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
 
 ## 定制
 
@@ -604,6 +613,7 @@
 | 0313-D16 | `scripts/gen-cordis-catalog.ts` | 主机连接状态 `ctx.hostStatus` 是浏览器服务，登记由主机包 README 承担文档 |
 | 0313-D18 | `scripts/gen-cordis-catalog.ts` | 画布列表 `ctx.canvases` 是浏览器服务，登记由画布包 README 承担文档 |
 | 0313-D41 | `scripts/gen-cordis-catalog.ts` | 底部正中的提示条 `ctx.toasts`、确认框 `ctx.confirm` 是浏览器服务，登记由外壳包 README 承担文档 |
+| 0313-D85 | `scripts/gen-cordis-catalog.ts` | 栏按钮的描述 `ctx.barButtons`（栏放不下时「⋯」菜单用它的图标、键、按了干什么）是浏览器服务，登记由外壳包 README 承担文档 |
 | 0313-D43 | `tsconfig.base.json` | 品牌包的图标表按导出子路径 `@openatelier/ui-brand/client/icons` 加编译路径 |
 | 0313-D46 | `tsconfig.base.json` | 品牌包的色板按导出子路径 `@openatelier/ui-brand/client/palette` 加编译路径 |
 | 0313-D47 | `tsconfig.base.json` | 搜索插件 `@openatelier/search` 和它的 `/client`、`/client/contract` 子路径，画布的 `/client/command-keys` 子路径加编译路径 |
@@ -925,6 +935,10 @@
 | 0313-D74 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 KIND_MENU_ICON、对话插件删了自己的两个菜单图标渲染器，插槽的出处行号跟着移（C1 这一批） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
+| 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
+| 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
+| 0313-D89 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布列表契约加了起名挑色小卡的 `naming` 和命令，插槽出处行号跟着移（C7 第三合） |
+| 0313-D91 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：按名字画菜单图标的 `NamedMenuIcon` 改由外壳登记，`contextMenu.icon` 的登记方从画布换成外壳（E1 第四合） |
 
 ## 迁走
 

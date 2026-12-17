@@ -232,6 +232,21 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* 「去看看 ›」 at the end of a row (S13 §6.3): link-colored text, no fill. */
+.itemGo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .attention {
   color: var(--oa-attention);
 }

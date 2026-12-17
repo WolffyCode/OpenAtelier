@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { BAR_BUTTON_IDS, type BarButtonInfo } from '../src/contract.ts'
+import { BarButtonDescriptionStore, buttonName } from '../src/client/bar-buttons.ts'
+import { foldOrder, foldedButtons, type BarFit } from '../src/client/bar-overflow.ts'
+import { BAR_OVERFLOW_MENU_TARGET, OVERFLOW_ATTRIBUTE, registerOverflowMenu } from '../src/client/bar-menus.ts'
+import type { RegisteredBarButtons } from '../src/client/bar-layout.ts'
+import type { ShellLocaleKey } from '../src/client/locales.ts'
+
+const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
+const t = ((key: string) => key) as Translate<ShellLocaleKey>
+
+/** The default top row, with every button 28 long but search (88, with its word and keys) and zoom (48). */
+const TOP: BarFit = {
+  row: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
+  lengths: new Map([[sessions, 28], [newSession, 28], [search, 88], [notifications, 28], [settings, 28], [zoom, 48]]),
+  room: 1000,
+  gap: 2,
+  startLead: 13,
+}
+/** What the six take with their five gaps and the divider: 248 + 10 + 13. */
+const ALL_LENGTH = 271
+
+describe('folding a bar too short for its buttons', () => {
+  it('folds plugins first from the end back, then settings, new session, sessions, search, notifications and zoom last', () => {
+    expect(foldOrder({ start: ['plugin.a', sessions, search], end: [zoom, 'plugin.b', settings] }))
+      .toEqual(['plugin.b', 'plugin.a', settings, sessions, search, zoom])
+  })
+
+  it('folds nothing while they fit, and one at a time until the rest and the 「⋯」 fit', () => {
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH })).toEqual([])
+    // One short: settings gives back 30 with its gap, the 「⋯」 takes 30, so new session goes too.
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH - 1 })).toEqual([settings, newSession])
+    // A wide plugin button goes first and alone makes room for the 「⋯」.
+    const withWide: BarFit = {
+      ...TOP, row: { ...TOP.row, start: [...TOP.row.start, 'plugin.wide'] }, lengths: new Map([...TOP.lengths, ['plugin.wide', 60]]),
+    }
+    expect(foldedButtons({ ...withWide, room: ALL_LENGTH + 30 })).toEqual(['plugin.wide'])
+  })
+
+  it('drops the divider once the start end has no button left, and keeps the zoom the longest', () => {
+    expect(foldedButtons({ ...TOP, room: 28 + 2 + 48 + 2 + 28 })).toEqual([settings, newSession, sessions, search])
+    expect(foldedButtons({ ...TOP, room: 0 })).toEqual([settings, newSession, sessions, search, notifications, zoom])
+  })
+
+  it('counts a button never measured as a plain one', () => {
+    const side: BarFit = { row: { start: [sessions, 'plugin.timer'], end: [] }, lengths: new Map(), room: 60, gap: 4, startLead: 0 }
+    expect(foldedButtons(side)).toEqual([])
+    // Folding one leaves the 「⋯」 no room beside the other: both go in it.
+    expect(foldedButtons({ ...side, room: 59 })).toEqual(['plugin.timer', sessions])
+  })
+})
+
+describe('what the buttons tell the shell', () => {
+  it('keeps one description per id, the newest winning, and an older disposer leaves the newer', () => {
+    const store = new BarButtonDescriptionStore()
+    const listener = vi.fn()
+    store.subscribe(listener)
+    const first: BarButtonInfo = { id: search, icon: 'general/search', press: () => {} }
+    const second: BarButtonInfo = { id: search, icon: 'general/settings', press: () => {} }
+    const releaseFirst = store.describe(first)
+    const releaseSecond = store.describe(second)
+    releaseFirst()
+    expect(store.getSnapshot().get(search)).toBe(second)
+    releaseSecond()
+    expect(store.getSnapshot().size).toBe(0)
+    expect(listener).toHaveBeenCalledTimes(3)
+  })
+
+  it('names a built-in button in the shell\'s words and a plugin\'s by its label', () => {
+    const registered: RegisteredBarButtons = new Map([[settings, 'Gear'], ['plugin.timer', 'Timer'], ['plugin.bare', undefined]])
+    expect([settings, 'plugin.timer', 'plugin.bare'].map(id => buttonName(id, registered, t)))
+      .toEqual(['button.settings', 'Timer', 'plugin.bare'])
+  })
+})
+
+describe('the 「⋯」 menu', () => {
+  it('lists the folded buttons under its heading in folding order with their icons and keys, says a wider window brings them back, and presses them from the 「⋯」', () => {
+    let contribution: MenuContribution<typeof BAR_OVERFLOW_MENU_TARGET> | undefined
+    const menus: Pick<ContextMenus, 'register'> = {
+      register: (registered) => {
+        contribution = registered as unknown as MenuContribution<typeof BAR_OVERFLOW_MENU_TARGET>
+        return () => {}
+      },
+    }
+    const descriptions = new BarButtonDescriptionStore()
+    const pressSettings = vi.fn()
+    descriptions.describe({ id: settings, icon: 'general/settings', command: 'settings.open' as ShortcutCommandId, press: pressSettings })
+    descriptions.describe({ id: newSession, icon: 'session-new', press: () => {} })
+    const registered = { getSnapshot: (): RegisteredBarButtons => new Map(), subscribe: () => () => {} }
+    registerOverflowMenu(menus, { descriptions, registered }, t)
+    document.body.innerHTML = `<div data-oa-bar="top"><button ${OVERFLOW_ATTRIBUTE}>⋯</button></div>`
+    const items = contribution?.resolve({ edge: 'top', ids: [settings, newSession, 'plugin.quiet'] }, new AbortController().signal) as readonly MenuAction[]
+    expect(items.map(item => [item.label, item.icon?.value, item.commandId, item.disabled === true, item.hint === true]))
+      .toEqual([
+        ['button.settings', 'general/settings', 'settings.open', false, false],
+        ['button.new-session', 'session-new', undefined, false, false],
+        ['plugin.quiet', 'general/layout', undefined, true, false],
+        ['bar.overflowWider', undefined, undefined, false, true],
+      ])
+    expect(items[0]?.headingBefore).toEqual({ label: 'bar.overflow' })
+    expect(items.at(-1)?.separatorBefore).toBe(true)
+    const side = contribution?.resolve({ edge: 'left', ids: [settings] }, new AbortController().signal) as readonly MenuAction[]
+    expect(side.at(-1)?.label).toBe('bar.overflowTaller')
+    expect(contribution?.resolve({ edge: 'top', ids: [] }, new AbortController().signal)).toEqual([])
+    void items[0]?.run?.()
+    expect(pressSettings).toHaveBeenCalledWith(document.querySelector(`[${OVERFLOW_ATTRIBUTE}]`))
+  })
+})

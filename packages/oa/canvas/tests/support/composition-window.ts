@@ -32,10 +32,8 @@ function overlay(home: string, scripted: boolean) {
             {userInitiated:true,inNewCard:true}).then(result=>result.status),
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
-            switcher:ctx.canvases.switcher.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
-          confirmSwitcher:()=>ctx.canvases.confirmSwitcher(),
+            menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
           switchTo:id=>ctx.canvases.switchTo(id),
-          confirmRemoval:()=>ctx.canvases.confirmRemoval(),
           restore:id=>ctx.canvases.restore(id),
           showUndo:(text,ms)=>{window.__OA_UNDONE__=0;ctx.toasts.show({kind:'undo',text,ms,onUndo:()=>{window.__OA_UNDONE__+=1}})},
           ask:(request)=>{window.__OA_ANSWER__=null;void ctx.confirm.ask(request).then(answer=>{window.__OA_ANSWER__=answer})},
@@ -81,12 +79,12 @@ export interface CanvasListProbe {
   current: string
   list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
   trash: { id: string; name: string }[]
-  switcher: { selected: string } | null
+  menu: { via: string; page: string; selected?: string } | null
   removal: { canvasId: string; refused?: string } | null
 }
 
-/** The canvas list commands the probe sends the way the menu will; the ones about one canvas take its id. */
-export type ProbeCanvasCommand = 'confirmSwitcher' | 'confirmRemoval' | 'switchTo' | 'restore'
+/** The canvas list commands the probe sends the way the menu will, each about one canvas. */
+export type ProbeCanvasCommand = 'switchTo' | 'restore'
 
 /** What the probe plugin above puts on the page's window, for the suites to read inside `page.evaluate`. */
 interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unknown> {

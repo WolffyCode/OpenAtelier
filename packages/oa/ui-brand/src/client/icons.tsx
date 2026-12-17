@@ -3,8 +3,8 @@
  * overlays draw the same set and no package keeps its own copy. Names with a slash are IntelliJ Platform expui icons
  * (OpenIDEA's own under `oi/`, see packages/oa/NOTICE); the rest are ours, drawn on the same rules. The kind glyphs
  * `g-*` are on a 24 grid for the grid tiles and tabs; `sync-cards` and `zoom-locked` on a 12 grid; the rest on 16.
- * Icons draw in `currentColor`, except the expui status, node and file type icons and the conversation bubble, which
- * keep their own colors as S8 and S9 show them.
+ * Icons draw in `currentColor`, except the expui status, node and file type icons, the disconnected backend and the
+ * conversation bubble, which keep their own colors as S8 and S9 show them.
  * @module
  */
 import type { ReactNode, SVGProps } from 'react'
@@ -79,6 +79,17 @@ const DRAWINGS = {
   'image/fitContent': { grid: 16, root: { fill: 'none' }, body: <><rect x='11' y='7' width='1' height='4' rx='0.5' fill='currentColor' /><rect x='12' y='10' width='1' height='4' rx='0.5' transform='rotate(90 12 10)' fill='currentColor' /><rect x='4' y='5' width='1' height='4' rx='0.5' fill='currentColor' /><rect x='8' y='5' width='1' height='4' rx='0.5' transform='rotate(90 8 5)' fill='currentColor' /><rect x='1.5' y='2.5' width='13' height='11' rx='1.5' stroke='currentColor' /></> },
   'oi/general/web': { grid: 16, root: { fill: 'none' }, body: <><circle cx='8' cy='8' r='6.5' stroke='currentColor' /><ellipse cx='8' cy='8' rx='2.75' ry='6.5' stroke='currentColor' /><path d='M1.5 8H14.5M2.6 4.75H13.4M2.6 11.25H13.4' stroke='currentColor' /></> },
   'github/comment': { grid: 16, root: { fill: 'none' }, body: <><path d='M9.31235 10.6096C9.22369 10.5386 9.11354 10.5 9 10.5H4C3.17157 10.5 2.5 9.82843 2.5 9V4C2.5 3.17157 3.17157 2.5 4 2.5H12C12.8284 2.5 13.5 3.17157 13.5 4V13.9597L9.31235 10.6096Z' fill='#43454A' stroke='#CED0D6' strokeLinejoin='round' /></> },
+  'toolwindows/terminal': { grid: 16, root: { fill: 'none' }, body: <><rect x='1.5' y='2.5' width='13' height='11' rx='1.5' stroke='currentColor' /><path d='M7.5 10.5L10.5 10.5' stroke='currentColor' strokeLinecap='round' /><path d='M4.5 9.5L6.5 7.5L4.5 5.5' stroke='currentColor' strokeLinecap='round' strokeLinejoin='round' /></> },
+  'actions/checked': { grid: 16, root: { fill: 'none' }, body: <><path d='M2.5 8.25L6 11.75L13.5 4.25' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' strokeLinejoin='round' /></> },
+  'general/show': { grid: 16, root: { fill: 'none' }, body: <><circle cx='8' cy='8' r='2.5' stroke='currentColor' /><path d='M3.34803 11.4645C2.03281 10.5496 1.01443 9.31863 0.529751 8C1.01443 6.68137 2.03281 5.45039 3.34803 4.53545C4.71396 3.58524 6.36604 3 8 3C9.63396 3 11.286 3.58524 12.652 4.53545C13.9672 5.45039 14.9856 6.68137 15.4702 8C14.9856 9.31863 13.9672 10.5496 12.652 11.4645C11.286 12.4148 9.63396 13 8 13C6.36604 13 4.71396 12.4148 3.34803 11.4645Z' stroke='currentColor' /></> },
+  'general/up': { grid: 16, root: { fill: 'none' }, body: <><path fillRule='evenodd' clipRule='evenodd' d='M12.3536 6.34645C12.5488 6.54171 12.5488 6.85829 12.3536 7.05355C12.1583 7.24882 11.8417 7.24882 11.6464 7.05355L8.5 3.9071L8.5 13.5071C8.5 13.7832 8.27614 14.0071 8 14.0071C7.72386 14.0071 7.5 13.7832 7.5 13.5071L7.5 3.90711L4.35355 7.05355C4.15829 7.24882 3.84171 7.24882 3.64645 7.05355C3.45118 6.85829 3.45118 6.54171 3.64645 6.34645L7.64645 2.34644L8 1.99289L8.35355 2.34644L12.3536 6.34645Z' fill='currentColor' /></> },
+  'general/openInToolWindow': { grid: 16, root: { fill: 'none' }, body: <><path d='M9 7L5.5 10.5' stroke='currentColor' strokeLinecap='round' strokeLinejoin='round' /><path d='M8.5 10.5L5.5 10.5L5.5 7.5' stroke='currentColor' strokeLinecap='round' strokeLinejoin='round' /><rect x='2.5' y='2.5' width='11' height='11' rx='1.5' stroke='currentColor' /></> },
+  'oi/general/zoomIn': { grid: 16, root: { fill: 'none' }, body: <><circle cx='7' cy='7' r='4.5' stroke='currentColor' /><path d='M10.1992 10.2002L13.4992 13.4961' stroke='currentColor' strokeLinecap='round' /><path d='M5 7H9M7 5V9' stroke='currentColor' strokeLinecap='round' /></> },
+  'oi/general/zoomOut': { grid: 16, root: { fill: 'none' }, body: <><circle cx='7' cy='7' r='4.5' stroke='currentColor' /><path d='M10.1992 10.2002L13.4992 13.4961' stroke='currentColor' strokeLinecap='round' /><path d='M5 7H9' stroke='currentColor' strokeLinecap='round' /></> },
+  'oi/general/remote': { grid: 16, root: { fill: 'none' }, body: <><rect x='2.5' y='2.5' width='11' height='4.5' rx='1' stroke='currentColor' /><rect x='2.5' y='9' width='11' height='4.5' rx='1' stroke='currentColor' /><circle cx='5' cy='4.75' r='0.75' fill='currentColor' /><circle cx='5' cy='11.25' r='0.75' fill='currentColor' /><path d='M8 4.75H11M8 11.25H11' stroke='currentColor' strokeLinecap='round' /></> },
+  'general/chevronLeft': { grid: 16, root: { fill: 'none' }, body: <><path d='M9.5 11.5L6 8L9.5 4.5' stroke='currentColor' strokeLinecap='round' /></> },
+  'oi/database/disconnect': { grid: 16, root: { fill: 'none' }, body: <><path d='M8.5 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V3.5C2.5 2.95 2.95 2.5 3.5 2.5H12.5C13.05 2.5 13.5 2.95 13.5 3.5V8.5' stroke='#DB5C5C' /><path d='M10.5 10.5H12.5V14.5H10.5C9.95 14.5 9.5 14.05 9.5 13.5V11.5C9.5 10.95 9.95 10.5 10.5 10.5Z' stroke='#CED0D6' /><path d='M12.5 11.5H14.5M12.5 13.5H14.5M9.5 12.5H8' stroke='#CED0D6' strokeLinecap='round' /></> },
+  'lock': { grid: 16, root: { fill: 'none' }, body: <><rect x='3.5' y='7' width='9' height='6.5' rx='1.5' stroke='currentColor' /><path d='M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7' stroke='currentColor' /></> },
 } satisfies Record<string, IconDrawing>
 /* jscpd:ignore-end */
 
@@ -133,6 +144,15 @@ export function Icon({ name, size, className, label }: IconProps) {
 
 /** The context-menu icon key under which a row's icon is drawn by its name in this table, given as the icon's `value`. */
 export const NAMED_MENU_ICON = 'openatelier.brand.icon'
+
+/**
+ * A menu row's icon drawn by its name in this table.
+ * @param name - the icon's name.
+ * @returns the row's icon, for a menu action's `icon`.
+ */
+export function namedMenuIcon(name: IconName): { readonly key: typeof NAMED_MENU_ICON; readonly value: IconName } {
+  return { key: NAMED_MENU_ICON, value: name }
+}
 
 /** Menu rows draw their icons 16 square (卡片实现规格 9.1). */
 const MENU_ICON_SIZE = 16

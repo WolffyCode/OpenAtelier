@@ -9,7 +9,7 @@ import type { StageController } from '../src/client/stage.ts'
 import type { CanvasId } from '../src/types.ts'
 
 const label = () => 'label'
-const copy = { openSwitcher: label, createDefault: label, askRemove: label }
+const copy = { openSwitcher: label, createDefault: label, askRemove: label, openCreating: label }
 
 function fakeCanvases() {
   return {
@@ -17,6 +17,7 @@ function fakeCanvases() {
     openSwitcher: vi.fn(),
     createDefault: vi.fn(async () => brandString<CanvasId>('new')),
     askRemove: vi.fn(),
+    openCreating: vi.fn(),
   }
 }
 
@@ -47,7 +48,7 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
     expect(remove?.['desktop:linux']).toBeUndefined()
   })
 
-  it('only changes the canvas list: open the switcher, make a canvas, ask about the canvas shown', () => {
+  it('only changes the canvas list: open the switcher, make a canvas, ask about the canvas shown, open the naming card', () => {
     const canvases = fakeCanvases()
     const run = (id: string) => {
       const command = canvasListCommands(canvases, copy).find(candidate => candidate.id === id)
@@ -58,6 +59,11 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
     run(CANVAS_LIST_COMMANDS.openSwitcher)
     run(CANVAS_LIST_COMMANDS.createDefault)
     run(CANVAS_LIST_COMMANDS.askRemove)
+    run(CANVAS_LIST_COMMANDS.openCreating)
+    expect(canvases.openCreating).toHaveBeenCalledOnce()
+    // 「新建画布…」 has no key of its own; it is in the command list.
+    const commands = canvasListCommands(canvases as unknown as CanvasesService, copy)
+    expect(commands.find(command => command.id === CANVAS_LIST_COMMANDS.openCreating)?.defaults).toEqual({})
     expect(canvases.openSwitcher).toHaveBeenCalledOnce()
     expect(canvases.createDefault).toHaveBeenCalledOnce()
     expect(canvases.askRemove).toHaveBeenCalledWith('shown')

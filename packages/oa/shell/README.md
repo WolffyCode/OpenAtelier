@@ -21,11 +21,11 @@ This private browser plugin occupies `root`, declares the stage, and draws the f
 
 ## Use this package
 
-Register the canvas in `oa.shell.stage` and its button in `oa.shell.bar.canvas`, fixed at the start of the top row. Register a bar button in `oa.shell.bar.button` under its id: the built-in buttons use `BAR_BUTTON_IDS` and the shell's default layout places them, all on the top row; a button under any other id stays off the bars until the user puts it on one. Give it a `label`: the 「栏里放什么…」 dialog lists it under that name. Each button receives the `edge` of its bar, and `towardCanvas(edge)` gives the side its tooltip and what it opens go to. A bar carries `data-oa-bar` with its edge, so a panel can place itself against the bar its button is on.
+Register the canvas in `oa.shell.stage` and its button in `oa.shell.bar.canvas`, fixed at the start of the top row. Register a bar button in `oa.shell.bar.button` under its id: the built-in buttons use `BAR_BUTTON_IDS` and the shell's default layout places them, all on the top row; a button under any other id stays off the bars until the user puts it on one. Give it a `label`: the 「栏里放什么…」 dialog lists it under that name. Each button receives the `edge` of its bar, and `towardCanvas(edge)` gives the side its tooltip and what it opens go to. A bar carries `data-oa-bar` with its edge, so a panel can place itself against the bar its button is on. Inject `barButtons` and `describe({ id, icon, command, press })` the button too: when its bar is too short, the shell folds it into the bar's 「⋯」 and lists it there with that icon and the keys of `command`, and a pick calls `press(anchor)` with the 「⋯」 as the anchor; 「栏里放什么…」 shows the same icon.
 
 Inject `toasts` to show the one bar at the bottom centre: `show({ kind: 'undo', text, ms, onUndo })` for an undo bar with a countdown ring, or `show({ kind: 'hint', icon, text, detail, ms })` for a one-line hint. A new bar replaces the shown one; the countdown stands still while the pointer is on the bar; the returned handle takes only its own bar away. Leave `ms` out and the bar stays until `dismiss()`, without a ring, as a hint that holds while the user picks something; `nudge()` shakes it once to catch the eye, or flashes its border with reduced motion.
 
-Inject `confirm` to ask before something that cannot be undone: `ask({ title, confirmLabel, danger, anchor, align, ... })` resolves `true` on the confirm button and `false` on Cancel, Escape, a press outside or a newer question. The confirmation grows below `anchor` (above when it does not fit), lined up with its `start` or `end` edge, and keeps the keyboard on Cancel at first.
+Inject `confirm` to ask before something that cannot be undone: `ask({ title, confirmLabel, danger, anchor, align, ... })` resolves `true` on the confirm button and `false` on Cancel, Escape, a press outside or a newer question. The confirmation grows below `anchor` (above when it does not fit), lined up with its `start` or `end` edge, and keeps the keyboard on Cancel at first. Its `items` list what is still unfinished, each with where it is, its state, what happens to it, and an optional `go` link that answers no and goes to it.
 
 ## Understand the implementation
 
@@ -34,6 +34,8 @@ The frame projects the theme and the focused Session title. It provides the layo
 The user moves the buttons: dragging one past 4 pixels lifts it, the bars show where it would go in and the empty edges a dashed frame, letting go puts it there and Esc puts it back. A right click on a button moves it to another bar or takes it off; on a button or on a bar's empty space it also opens the 「栏里放什么…」 dialog, which sets every button's place at once, or restores the default layout. The canvas button keeps its own place and its own menu. The layout is kept in this device's local storage, the same on every canvas and window, and a stored value that is not a layout gives the default.
 
 ⇧⌘\\ (also the last item of both menus) hides all the bars: only the window buttons and the canvas button stay, and the edges give their room back to the canvas. The pointer resting 0.3 seconds within 6 pixels of an edge, or anywhere in the top row, brings that bar out over the cards, drawn on the card body with a shadow toward the canvas; it goes away 1 second after the pointer leaves it. The same key or item shows the bars again. Whether they are hidden is kept on the device too.
+
+A bar too short for its buttons folds them into a 「⋯」 at its end, one at a time until the rest fit: plugins' buttons first, from the end of the bar back, then settings, new session, sessions, search, notifications and zoom last. The top row always keeps 120 pixels free for dragging the window. The 「⋯」 menu opens from the bar into the canvas, under the heading 「放不下的按钮」: one row per folded button with its icon and key, and a faint last line saying a wider window (a taller one, for a side bar) brings them back; a wider or taller window brings the buttons back in their order, and the layout itself never changes.
 
 ## Model Experience
 
@@ -46,8 +48,6 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The canvas button and the bar buttons are supplied by separate plugins.
-- The button menu's move list does not mark the bar the button is on yet.
-- A bar too short for its buttons does not fold them into an overflow menu yet.
 
 ### Dev Note
 

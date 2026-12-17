@@ -9,7 +9,7 @@ const [here, there] = [brandString<CanvasId>('here'), brandString<CanvasId>('the
 const focusCard = brandString<CardId>('focus')
 
 function canvasOf(id: CanvasId, order: number, fields: Partial<CanvasRecord> = {}): CanvasRecord {
-  return { id, name: id, color: '#955ae0', order, status: 'open', ...fields }
+  return { id, name: id, color: 'purple', order, status: 'open', ...fields }
 }
 
 /** A camera store over an in-memory Host showing `here`, whose focus on each canvas the test sets. */

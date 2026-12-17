@@ -35,7 +35,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Ids of the search commands. */
 export const SEARCH_COMMANDS = {
-  toggle: SEARCH_TOGGLE_COMMAND as ShortcutCommandId,
+  toggle: SEARCH_TOGGLE_COMMAND,
   findInTab: 'search.findInTab' as ShortcutCommandId,
 } as const
 

@@ -527,9 +527,7 @@
     "a71635314dde8beaf8723cb3d0269d13f378bd8bbfb750f975105b8b453e67e8": 1
   },
   "packages/client/shortcuts/src/binding.ts": {
-    "33be0bc8da4ea9d5b47275d9d63feef7f2880d005a6ef72d09987aabc1c91dd9": 1,
-    "978acba0411334a4e5165a89e1283ebd8df502b34b3e65bdadfa82d79e207a7b": 1,
-    "ff8c87f2aced6054b11f399561ef5f7b9d527397a711e57601639f1814f45150": 1
+    "978acba0411334a4e5165a89e1283ebd8df502b34b3e65bdadfa82d79e207a7b": 1
   },
   "packages/client/shortcuts/src/client/dom.ts": {
     "1902d941e2c37ac7190e00236c042ebcc2af63a2e51b7545665eda819af38936": 1,
@@ -571,7 +569,6 @@
     "96a49a4d7d877b800c9ac1b4108af49ca775b789cdd68a98ae4ed57b65e75ceb": 1
   },
   "packages/client/ui-attachment/src/client/ComposerAttachments.tsx": {
-    "6e0db3146feb7ce204b57a1a470fc7694c831467650719d7a6447a1741b7e919": 1,
     "a5ecedc1f3890d7d4538778a68ea6306e90c4252c41d9229f6801ab0bf051d8c": 1
   },
   "packages/client/ui-attachment/src/FileCard.tsx": {
@@ -751,7 +748,6 @@
     "7289dbffba25711179d78edd1433cfcaeb2bca8fca4be1263b4d48f0fa5eceba": 1,
     "754987d41d382cec2653c9cf42985a01d3da5edfe91c716add4248ddbb6f2ada": 1,
     "985f8d8d054a547b28480e4830fa4e4eb698e8fc4cc9b19abf9e591f647ad5cc": 1,
-    "ac5a1d543a937638f8df69f94543a9c55d1bcf8a75555785d91c32900af0d8b3": 1,
     "cca3b60056ea2afe5ad6306d1a66507ac19710d2d3b15b122ec6a43e0786bc16": 1,
     "ec723db0632f6501e88c931758d45515160372f9d0ef0296fe977e3b421b647c": 1,
     "f01d09cf94f0b16a795cb1077017301fe147eea5a3636d633fa1beeb729b5ea9": 1
@@ -1413,8 +1409,7 @@
   "packages/client/ui-subagent/src/client/SubagentCatalog.tsx": {
     "70540426a759d2fd859e230916bde428389194a8312529ac9cc812121032d25b": 1,
     "894cc929cba7383f79c41a9af5181c519b485d5ef7a177ed1be4747e64848ab7": 1,
-    "8be1ebdff64458e6c1acd250f9d8971686896a478ad56d8369a10ed418306420": 1,
-    "c771a07b299622a956869f20f339e22a1d1e73fadf1d64cbb2fd5d0ed8fc9224": 1
+    "8be1ebdff64458e6c1acd250f9d8971686896a478ad56d8369a10ed418306420": 1
   },
   "packages/client/ui-subagent/src/client/SubagentHeaderLineage.tsx": {
     "f0a78f568aa41eb07392c58d7019363129f18d9c5431c38f7e30fc9e8cbdf7da": 1
@@ -1966,9 +1961,6 @@
   "packages/experimental/client-ui-office-frame-forwarding/tests/viewport-sizing.client.spec.tsx": {
     "c81646d56dfce2a9f44a5927e722120667750f79d1b7c01862b2d8e490e47586": 1
   },
-  "packages/experimental/client-ui-sidechat/src/client/views.tsx": {
-    "e4388a429e389c2bbc7a982904c0b0519d2fb9e70e9c7f30d0fceb6aa084376f": 1
-  },
   "packages/experimental/client-ui-stats/src/client/stats-event.ts": {
     "0594a9c6896503e86c4d687240f072eb91e49adc0d56c9f3d1322821d3a57132": 1
   },
@@ -2323,7 +2315,6 @@
   },
   "packages/experimental/timeline/src/client/TaskCard.tsx": {
     "3c394e61b2ff072f9cdbaa9ad397f432f8e00f252159a61f09306a4067b06c5a": 1,
-    "6c29a7a8efb34db528886a789b77893a22e8c5c36181bfd63364d143e419ceed": 1,
     "89fe0ae74247bd2cfbc90c5f5499b4966cb061eac9d33081a9bf1769407c91f1": 1,
     "bdba9e1ac33c8e49d867c1e074c1f4c9fdafb40300e69cc303cdc13c85a46642": 1
   },
