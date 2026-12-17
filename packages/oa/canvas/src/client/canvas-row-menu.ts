@@ -1,6 +1,6 @@
 /**
  * The menu of one row of the canvas menu (S13 二, 图 03、04): from its 「⋯」 or a right click, beside the canvas menu.
- * Deleting asks first and is greyed out on the default canvas. Renaming and recoloring come with the naming card.
+ * Renaming and recoloring opens the naming card; deleting asks first and is greyed out on the default canvas.
  * @module
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -40,7 +40,12 @@ export function registerCanvasRowMenu(
       const canvas = canvases.list.getSnapshot().find(summary => summary.id === canvasId)
       if (canvas === undefined) return []
       return [{
+        id: 'rename',
+        label: t('canvasMenu.rename'),
+        run: () => { canvases.openRenaming(canvasId) },
+      }, {
         id: 'delete',
+        separatorBefore: true,
         label: t('canvas.askRemove'),
         // The default canvas cannot be deleted (S13 八).
         disabled: canvas.isDefault,

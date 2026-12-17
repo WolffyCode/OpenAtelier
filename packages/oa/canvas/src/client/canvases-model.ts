@@ -11,7 +11,7 @@ import {
 } from '@openatelier/ui-brand/client/palette'
 import {
   type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
-  type CanvasArrival, type CanvasMenu, type DeletedCanvasSummary,
+  type CanvasArrival, type CanvasMenu, type CanvasNaming, type DeletedCanvasSummary,
 } from '../canvases-contract.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
@@ -44,6 +44,7 @@ export class CanvasesModel implements CanvasesService {
   readonly menu = new ValueSource<CanvasMenu | undefined>(undefined)
   readonly removal = new ValueSource<CanvasRemoval | undefined>(undefined)
   readonly arrival = new ValueSource<CanvasArrival | undefined>(undefined)
+  readonly naming = new ValueSource<CanvasNaming | undefined>(undefined)
   private readonly shown: ValueSource<CanvasId>
   /** The open canvases as last seen, so a canvas deleted elsewhere still has neighbours to fall back to. */
   private lastOpen: readonly CanvasRecord[]
@@ -126,6 +127,50 @@ export class CanvasesModel implements CanvasesService {
 
   closeMenu(): void {
     this.menu.set(undefined)
+  }
+
+  openCreating(): void {
+    // One overlay at a time: the card takes the menu's place (S11 1.5).
+    this.menu.set(undefined)
+    this.naming.set({ mode: 'create', canvasId: undefined, name: this.nextDefaultName(), color: this.nextColor(), preview: undefined })
+  }
+
+  openRenaming(id: CanvasId): void {
+    const canvas = this.records().canvases.get(id)
+    if (canvas?.status !== 'open') return
+    this.menu.set(undefined)
+    this.naming.set({ mode: 'rename', canvasId: id, name: canvas.name, color: projectColorOf(canvas.color), preview: undefined })
+  }
+
+  setNamingName(name: string): void {
+    const naming = this.naming.getSnapshot()
+    if (naming === undefined || naming.name === name) return
+    this.naming.set({ ...naming, name })
+  }
+
+  chooseNamingColor(color: ProjectColorName): void {
+    const naming = this.naming.getSnapshot()
+    if (naming === undefined || (naming.color === color && naming.preview === undefined)) return
+    this.naming.set({ ...naming, color, preview: undefined })
+  }
+
+  previewNamingColor(color: ProjectColorName | undefined): void {
+    const naming = this.naming.getSnapshot()
+    if (naming === undefined || naming.preview === color) return
+    this.naming.set({ ...naming, preview: color })
+  }
+
+  async confirmNaming(): Promise<void> {
+    const naming = this.naming.getSnapshot()
+    const name = naming?.name.trim() ?? ''
+    if (naming === undefined || name === '') return
+    this.naming.set(undefined)
+    if (naming.mode === 'create') await this.create({ name, color: naming.color })
+    else if (naming.canvasId !== undefined) await this.rename(naming.canvasId, name, naming.color)
+  }
+
+  cancelNaming(): void {
+    this.naming.set(undefined)
   }
 
   askRemove(id: CanvasId): void {

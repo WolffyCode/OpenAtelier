@@ -11,6 +11,7 @@ import type { CanvasesModel } from '../src/client/canvases-model.ts'
 import { presentCanvasRemoval, type CanvasRemovalSource } from '../src/client/canvas-removal.ts'
 import { CANVAS_ROW_MENU_TARGET, registerCanvasRowMenu } from '../src/client/canvas-row-menu.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import { deletedWhen } from '../src/client/ui/CanvasMenu.tsx'
 import type { CanvasLocaleKey } from '../src/client/locales.ts'
 import type { CanvasId } from '../src/types.ts'
 
@@ -33,6 +34,7 @@ function fakeCanvases() {
     dismissRemoval: vi.fn(() => { removal.set(undefined) }),
     closeMenu: vi.fn(),
     askRemove: vi.fn(),
+    openRenaming: vi.fn(),
   }
   return canvases
 }
@@ -125,14 +127,26 @@ describe('a row\'s menu', () => {
     return { canvases, resolve }
   }
 
-  it('greys out deleting the default canvas, and asks about another one in place of the canvas menu', () => {
+  it('renames any canvas, greys out deleting the default one, and asks about another one in place of the canvas menu', () => {
     const { canvases, resolve } = resolved()
-    expect(resolve(home).map(item => [item.label, item.disabled])).toEqual([['canvas.askRemove', true]])
-    const [remove] = resolve(other)
+    expect(resolve(home).map(item => [item.label, item.disabled ?? false, item.separatorBefore ?? false]))
+      .toEqual([['canvasMenu.rename', false, false], ['canvas.askRemove', true, true]])
+    void resolve(home)[0]?.run?.()
+    expect(canvases.openRenaming).toHaveBeenCalledWith(home)
+    const [, remove] = resolve(other)
     expect(remove?.disabled).toBe(false)
     void remove?.run?.()
     expect(canvases.closeMenu).toHaveBeenCalledOnce()
     expect(canvases.askRemove).toHaveBeenCalledWith(other)
     expect(resolve(brandString<CanvasId>('gone'))).toEqual([])
+  })
+})
+
+describe('how long ago a canvas was deleted', () => {
+  it('says today, yesterday, then n days ago by calendar days', () => {
+    const now = new Date(2026, 11, 17, 9, 30).getTime()
+    expect([
+      new Date(2026, 11, 17, 0, 5), new Date(2026, 11, 16, 23, 50), new Date(2026, 11, 14, 12, 0),
+    ].map(day => deletedWhen(day.getTime(), now, t))).toEqual(['canvasTrash.today', 'canvasTrash.yesterday', 'canvasTrash.daysAgo{"n":"3"}'])
   })
 })

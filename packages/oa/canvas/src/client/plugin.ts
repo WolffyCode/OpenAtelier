@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { BAR_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
-import { projectColorVar } from '@openatelier/ui-brand/client/palette'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
 } from '../contract.ts'
@@ -43,6 +43,7 @@ import { gridType } from './grid-kind.ts'
 import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
 import { CanvasButton, CanvasMenu } from './ui/CanvasMenu.tsx'
+import { CanvasNamingCard } from './ui/CanvasNaming.tsx'
 import { registerCanvasRowMenu, CANVAS_ROW_MENU_TARGET } from './canvas-row-menu.ts'
 import { presentCanvasRemoval } from './canvas-removal.ts'
 import { CanvasStage } from './ui/CanvasStage.tsx'
@@ -131,6 +132,14 @@ function serviceOfCanvases(canvases: CanvasesModel): CanvasesService {
     showTrash: () => { canvases.showTrash() },
     showList: () => { canvases.showList() },
     closeMenu: () => { canvases.closeMenu() },
+    naming: canvases.naming,
+    openCreating: () => { canvases.openCreating() },
+    openRenaming: (id) => { canvases.openRenaming(id) },
+    setNamingName: (name) => { canvases.setNamingName(name) },
+    chooseNamingColor: (color) => { canvases.chooseNamingColor(color) },
+    previewNamingColor: (color) => { canvases.previewNamingColor(color) },
+    confirmNaming: () => canvases.confirmNaming(),
+    cancelNaming: () => { canvases.cancelNaming() },
     askRemove: (id) => { canvases.askRemove(id) },
     confirmRemoval: () => canvases.confirmRemoval(),
     dismissRemoval: () => { canvases.dismissRemoval() },
@@ -196,10 +205,15 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
   const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
-  const canvasLabel = derived([canvases.list, canvases.current], () => {
+  const canvasLabel = derived([canvases.list, canvases.current, canvases.naming], () => {
     const shownId = canvases.current.getSnapshot()
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
-    return canvas === undefined ? undefined : { name: canvas.name, color: canvas.color }
+    if (canvas === undefined) return undefined
+    // Recoloring the canvas shown previews the color pointed at on the window's glow and the canvas button (S13 五).
+    const naming = canvases.naming.getSnapshot()
+    const isRenamingShown = naming?.mode === 'rename' && naming.canvasId === shownId
+    const preview = isRenamingShown ? naming.preview : undefined
+    return { name: canvas.name, color: preview ?? canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
   const canvasColor = derived([canvasLabel], () => {
@@ -243,6 +257,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       openSwitcher: () => t('canvas.openSwitcher'),
       createDefault: () => t('canvas.createDefault'),
       askRemove: () => t('canvas.askRemove'),
+      openCreating: () => t('canvas.openCreating'),
     }).map(command => ctx.shortcuts.register(command)),
     keepViewWhenHidden(environment.window, views),
     ctx.uiSession.surfaces.registerFocusOwner({
@@ -288,22 +303,47 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           pick: (id: CanvasId) => { canvases.pick(id) },
           pickNext: () => { canvases.pickNext() },
           pickPrevious: () => { canvases.pickPrevious() },
-          confirmPick: () => { void canvases.confirmPick() },
+          confirmPick: () => {
+            // A refused restore takes itself back in the list; the window keeps the canvas it showed.
+            canvases.confirmPick().catch((error: unknown) => { console.error('canvas: switching or restoring failed', error) })
+          },
           closeMenu: () => { canvases.closeMenu() },
           openRowMenu: (canvasId: CanvasId, point: { readonly x: number; readonly y: number }) => {
             ctx.contextMenus.open({ kind: CANVAS_ROW_MENU_TARGET, value: { canvasId } }, point)
           },
+          openCreating: () => { canvases.openCreating() },
+          showTrash: () => { canvases.showTrash() },
+          showList: () => { canvases.showList() },
         },
+        now: environment.now,
         hooks: {
           canvasMenu: canvases.menu,
           canvasList: canvases.list,
           canvasShown: canvases.current,
+          canvasTrash: canvases.trash,
           switchKeys: commandKeys(CANVAS_LIST_COMMANDS.openSwitcher),
           createKeys: commandKeys(CANVAS_LIST_COMMANDS.createDefault),
           removeKeys: commandKeys(CANVAS_LIST_COMMANDS.askRemove),
         },
       }),
     }, CanvasMenu)),
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'openatelier.canvas.canvas-naming',
+      locale: CANVAS_LOCALE,
+      inject: () => ({
+        actions: {
+          setName: (name: string) => { canvases.setNamingName(name) },
+          chooseColor: (color: ProjectColorName) => { canvases.chooseNamingColor(color) },
+          previewColor: (color: ProjectColorName | undefined) => { canvases.previewNamingColor(color) },
+          confirm: () => {
+            canvases.confirmNaming().catch((error: unknown) => { console.error('canvas: naming the canvas failed', error) })
+          },
+          cancel: () => { canvases.cancelNaming() },
+        },
+        hooks: { canvasNaming: canvases.naming, canvasList: canvases.list },
+      }),
+    }, CanvasNamingCard)),
     registerCanvasRowMenu(ctx.contextMenus, canvases, t),
     presentCanvasRemoval({
       canvases,

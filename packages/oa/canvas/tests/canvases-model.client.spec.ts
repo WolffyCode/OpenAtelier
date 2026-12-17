@@ -218,6 +218,44 @@ describe('the canvas list (C7)', () => {
     expect(model.trash.getSnapshot().map(canvas => canvas.id)).toEqual(['older'])
   })
 
+  it('names a new canvas in a card: "Canvas n" and the next color, a preview while pointed, made on confirm', async () => {
+    const { model } = listOf([home])
+    model.toggleMenu()
+    model.openCreating()
+    expect(model.menu.getSnapshot()).toBeUndefined()
+    expect(model.naming.getSnapshot()).toEqual({ mode: 'create', canvasId: undefined, name: 'Canvas 2', color: 'blue', preview: undefined })
+    model.previewNamingColor('teal')
+    expect(model.naming.getSnapshot()?.preview).toBe('teal')
+    model.previewNamingColor(undefined)
+    model.chooseNamingColor('rose')
+    model.setNamingName('   ')
+    await model.confirmNaming()
+    // A blank name makes nothing and keeps the card.
+    expect(model.list.getSnapshot()).toHaveLength(1)
+    model.setNamingName('  Release  ')
+    await model.confirmNaming()
+    expect(model.naming.getSnapshot()).toBeUndefined()
+    expect(model.list.getSnapshot().at(-1)).toMatchObject({ name: 'Release', color: 'rose' })
+    expect(model.current.getSnapshot()).toBe(model.list.getSnapshot().at(-1)?.id)
+  })
+
+  it('renames and recolors a canvas, the default one too, and Esc changes nothing', async () => {
+    const { model } = listOf([home])
+    model.openRenaming(home.id)
+    expect(model.naming.getSnapshot()).toEqual({ mode: 'rename', canvasId: 'home', name: 'Canvas 1', color: 'purple', preview: undefined })
+    model.setNamingName('Release prep')
+    model.chooseNamingColor('green')
+    model.cancelNaming()
+    expect(model.list.getSnapshot()[0]).toMatchObject({ name: 'Canvas 1', color: 'purple' })
+    model.openRenaming(home.id)
+    model.setNamingName('Release prep')
+    model.chooseNamingColor('green')
+    await model.confirmNaming()
+    expect(model.list.getSnapshot()[0]).toMatchObject({ name: 'Release prep', color: 'green', isDefault: true })
+    model.openRenaming(brandString<CanvasId>('gone'))
+    expect(model.naming.getSnapshot()).toBeUndefined()
+  })
+
   it('picks the canvas shown again when the picked one is deleted elsewhere', () => {
     const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
     const { model, memory } = listOf([home, a, b])

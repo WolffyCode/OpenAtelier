@@ -46,6 +46,21 @@ export interface CanvasMenu {
 }
 
 /**
+ * The little card that names a canvas and picks its color (S13 四.2, 五), from under the canvas button: making a
+ * canvas, or renaming and recoloring one. The color pointed at is previewed until the pointer leaves the colors.
+ */
+export interface CanvasNaming {
+  readonly mode: 'create' | 'rename'
+  /** The canvas renamed; none while making one. */
+  readonly canvasId: CanvasId | undefined
+  readonly name: string
+  /** The color chosen, saved on confirm. */
+  readonly color: ProjectColorName
+  /** The color the pointer rests on, shown instead of the chosen one meanwhile. */
+  readonly preview: ProjectColorName | undefined
+}
+
+/**
  * The canvas this window just arrived at by a key or by bringing it back (S13 一): the canvas button flashes once to say
  * where the user is now. `count` tells one arrival from the next at the same canvas.
  */
@@ -83,6 +98,8 @@ export interface CanvasesService {
   readonly removal: HostObservable<CanvasRemoval | undefined>
   /** The last canvas made by ⇧⌘E or brought back, which the canvas button flashes for. */
   readonly arrival: HostObservable<CanvasArrival | undefined>
+  /** The naming card, while it is open. */
+  readonly naming: HostObservable<CanvasNaming | undefined>
   /** ⇧⌘J: open the canvas menu with the canvas shown picked; while it is open, pick the next one. */
   openSwitcher(): void
   /** A click on the canvas button: open the menu with the canvas shown picked, or close it when open. */
@@ -104,6 +121,32 @@ export interface CanvasesService {
   showList(): void
   /** Close the menu, showing the same canvas. */
   closeMenu(): void
+  /** 「新建画布…」: open the naming card with "Canvas n" and the next unused color. */
+  openCreating(): void
+  /**
+   * 「改名字和颜色…」: open the naming card with a canvas's name and color, the default canvas too.
+   * @param id - the canvas.
+   */
+  openRenaming(id: CanvasId): void
+  /**
+   * Type the name in the naming card.
+   * @param name - the name as typed.
+   */
+  setNamingName(name: string): void
+  /**
+   * Choose a color in the naming card; it is saved on confirm.
+   * @param color - the color.
+   */
+  chooseNamingColor(color: ProjectColorName): void
+  /**
+   * Preview a color the pointer rests on, or stop previewing with undefined.
+   * @param color - the color, or none.
+   */
+  previewNamingColor(color: ProjectColorName | undefined): void
+  /** Make or rename the canvas as named; a blank name does nothing. A new canvas is shown. */
+  confirmNaming(): Promise<void>
+  /** Close the naming card, the preview gone, nothing changed. */
+  cancelNaming(): void
   /**
    * Ask before deleting a canvas (⇧⌘⌫ asks about the canvas shown).
    * @param id - the canvas.
@@ -161,6 +204,8 @@ export const CANVAS_LIST_COMMANDS = {
   openSwitcher: 'canvas.openSwitcher' as ShortcutCommandId,
   createDefault: 'canvas.createDefault' as ShortcutCommandId,
   askRemove: 'canvas.askRemove' as ShortcutCommandId,
+  /** 「新建画布…」 from the search panel's commands (S13 四.2); no key of its own. */
+  openCreating: 'canvas.openCreating' as ShortcutCommandId,
 } as const
 
 /** Service name of {@link CanvasesService}. */

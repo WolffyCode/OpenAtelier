@@ -10,7 +10,7 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
-import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary } from '../../canvases-contract.ts'
+import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary } from '../../canvases-contract.ts'
 import type { CanvasId } from '../../types.ts'
 import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
 import css from './CanvasMenu.module.css'
@@ -101,15 +101,22 @@ export type CanvasMenuInjected = {
     readonly closeMenu: () => void
     /** Open a row's menu at a point: rename and recolor, delete. */
     readonly openRowMenu: (id: CanvasId, point: { readonly x: number; readonly y: number }) => void
+    /** 「新建画布…」: the naming card. */
+    readonly openCreating: () => void
+    readonly showTrash: () => void
+    readonly showList: () => void
   }
   readonly hooks: {
     readonly canvasMenu: HostObservable<CanvasMenuState | undefined>
     readonly canvasList: HostObservable<readonly CanvasSummary[]>
     readonly canvasShown: HostObservable<CanvasId>
+    readonly canvasTrash: HostObservable<readonly DeletedCanvasSummary[]>
     readonly switchKeys: CommandKeys
     readonly createKeys: CommandKeys
     readonly removeKeys: CommandKeys
   }
+  /** The time now, to say how long ago a canvas was deleted. */
+  readonly now: () => number
 }
 
 type MenuProps = InjectFace<CanvasMenuInjected> & Copy
@@ -125,7 +132,9 @@ export function CanvasMenu(props: MenuProps) {
   return <OpenMenu {...props} menu={menu} />
 }
 
-function OpenMenu({ menu, actions, useCanvasList, useCanvasShown, useSwitchKeys, useCreateKeys, useRemoveKeys, t }: MenuProps & {
+function OpenMenu({
+  menu, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useSwitchKeys, useCreateKeys, useRemoveKeys, t,
+}: MenuProps & {
   readonly menu: CanvasMenuState
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -134,6 +143,7 @@ function OpenMenu({ menu, actions, useCanvasList, useCanvasShown, useSwitchKeys,
   const switchKeys = useSwitchKeys(keys => keys)
   const createKeys = useCreateKeys(keys => keys)
   const removeKeys = useRemoveKeys(keys => keys)
+  const trash = useCanvasTrash(list => list)
 
   useEffect(() => {
     // The menu takes the keyboard while it is open and gives it back where it was when it shuts.
@@ -159,7 +169,8 @@ function OpenMenu({ menu, actions, useCanvasList, useCanvasShown, useSwitchKeys,
       ArrowDown: actions.pickNext,
       ArrowUp: actions.pickPrevious,
       Enter: actions.confirmPick,
-      Escape: actions.closeMenu,
+      // Esc on the recently deleted page goes back to the list (S13 七).
+      Escape: menu.page === 'trash' ? actions.showList : actions.closeMenu,
     }
     const handle = handlers[event.key]
     // A row's menu open over it takes the keys first and marks them handled: Esc there closes only the row menu (S13 二).
@@ -168,7 +179,7 @@ function OpenMenu({ menu, actions, useCanvasList, useCanvasShown, useSwitchKeys,
     event.preventDefault()
     event.stopPropagation()
     handle()
-  }, [actions])
+  }, [actions, menu.page])
 
   const openRowMenu = useCallback((id: CanvasId, row: HTMLElement) => {
     const menuBox = box.current?.getBoundingClientRect()
@@ -202,24 +213,101 @@ function OpenMenu({ menu, actions, useCanvasList, useCanvasShown, useSwitchKeys,
     data-via={menu.via}
     onKeyDown={onKeyDown}
   >
-    <div className={css.head}>
-      <span>{t('canvasMenu.title')}</span>
-      <span className={css.headKeys}>{t('canvas.openSwitcher')} {switchKeys.join('')}</span>
-    </div>
-    {canvases.map(canvas => <CanvasRow
-      key={canvas.id}
-      canvas={canvas}
-      isShown={canvas.id === shown}
-      isPicked={canvas.id === menu.selected}
-      actions={actions}
-      openRowMenu={openRowMenu}
-      t={t}
-    />)}
-    <div className={css.separator} role='separator' />
-    <div className={css.foot}>
-      {menu.via === 'keys' ? keysFoot : pointerFoot}
-    </div>
+    {menu.page === 'list' ? <>
+      <div className={css.head}>
+        <span>{t('canvasMenu.title')}</span>
+        <span className={css.headKeys}>{t('canvas.openSwitcher')} {switchKeys.join('')}</span>
+      </div>
+      {canvases.map(canvas => <CanvasRow
+        key={canvas.id}
+        canvas={canvas}
+        isShown={canvas.id === shown}
+        isPicked={canvas.id === menu.selected}
+        actions={actions}
+        openRowMenu={openRowMenu}
+        t={t}
+      />)}
+      <div className={css.separator} role='separator' />
+      <div className={css.action} role='option' aria-selected={false} onClick={actions.openCreating}>
+        <Icon name='general/add' size={16} className={css.actionIcon} />
+        <span>{t('canvasMenu.new')}</span>
+        <span className={css.note}>{t('canvasMenu.newNote')}</span>
+      </div>
+      {trash.length > 0 && <div className={css.action} role='option' aria-selected={false} onClick={actions.showTrash}>
+        <Icon name='general/delete' size={16} className={css.actionIcon} />
+        <span>{t('canvasMenu.trash')}</span>
+        <span className={css.note}>{trash.length}<Icon name='general/chevronRight' size={12} /></span>
+      </div>}
+      <div className={css.foot}>{menu.via === 'keys' ? keysFoot : pointerFoot}</div>
+    </> : <TrashPage trash={trash} menu={menu} actions={actions} now={now} t={t} />}
   </MenuSurface>
+}
+
+/** The recently deleted canvases, the second page of the same menu (S13 七, 图 13): the most recent first. */
+function TrashPage({ trash, menu, actions, now, t }: {
+  readonly trash: readonly DeletedCanvasSummary[]
+  readonly menu: CanvasMenuState
+  readonly actions: CanvasMenuInjected['actions']
+  readonly now: () => number
+  readonly t: Copy['t']
+}) {
+  return <>
+    <button type='button' className={css.back} onClick={actions.showList}>
+      <Icon name='general/chevronLeft' size={14} />
+      <span>{t('canvasTrash.title')}</span>
+    </button>
+    {trash.length === 0 && <div className={css.empty}>{t('canvasTrash.empty')}</div>}
+    {trash.map(canvas => <div
+      key={canvas.id}
+      id={`oa-canvas-row-${canvas.id}`}
+      className={css.row}
+      {...{ [ROW_ATTRIBUTE]: canvas.id }}
+      data-deleted=''
+      role='option'
+      aria-selected={canvas.id === menu.selected}
+      onPointerEnter={() => { actions.pick(canvas.id) }}
+      onClick={() => {
+        actions.pick(canvas.id)
+        actions.confirmPick()
+      }}
+    >
+      <ColorSquare color={canvas.color} size='row' />
+      <span className={css.rowText}>
+        <span className={css.rowName}><span className={css.rowTitle}>{canvas.name}</span></span>
+        <small>{t('canvasTrash.meta', { cards: cardsOf(canvas.cardCount, t), when: deletedWhen(canvas.deletedAt, now(), t) })}</small>
+      </span>
+      <span className={css.rowEnd}>
+        {canvas.id === menu.selected && <span className={css.restore}>{t('canvasTrash.restore')}</span>}
+      </span>
+    </div>)}
+    <div className={css.foot}>
+      {t('canvasTrash.foot')}
+      <Keys keys={['Esc']} />{t('canvasTrash.footBack')}
+    </div>
+  </>
+}
+
+/** A day, to tell today from yesterday and the days before. */
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * How long ago a canvas was deleted, by calendar days here: today, yesterday, n days ago (S13 七).
+ * @param deletedAt - when it was deleted.
+ * @param now - the time now.
+ * @param t - the canvas's copy.
+ * @returns the words.
+ */
+export function deletedWhen(deletedAt: number, now: number, t: Copy['t']): string {
+  const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+  const days = Math.round((startOfDay(now) - startOfDay(deletedAt)) / DAY_MS)
+  if (days <= 0) return t('canvasTrash.today')
+  if (days === 1) return t('canvasTrash.yesterday')
+  return t('canvasTrash.daysAgo', { n: String(days) })
+}
+
+/** 「n 张卡」, with one card said as one. */
+function cardsOf(count: number, t: Copy['t']): string {
+  return count === 1 ? t('canvasMenu.oneCard') : t('canvasMenu.cards', { count: String(count) })
 }
 
 /** Keycaps in a thin frame, as the menu's bottom lines show them. */
@@ -238,7 +326,7 @@ function CanvasRow({ canvas, isShown, isPicked, actions, openRowMenu, t }: {
   readonly t: Copy['t']
 }) {
   const row = useRef<HTMLDivElement>(null)
-  const cards = canvas.cardCount === 1 ? t('canvasMenu.oneCard') : t('canvasMenu.cards', { count: String(canvas.cardCount) })
+  const cards = cardsOf(canvas.cardCount, t)
   const showRowMenu = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()

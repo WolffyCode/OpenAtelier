@@ -1,0 +1,171 @@
+/*
+ * The naming card (S13 四.2, 五, 演示页 .cvpop): grown from under the canvas button (x = 84, y = 44), 320 wide, on the
+ * card material; the field and the buttons as S6 draws them.
+ */
+.card {
+  position: fixed;
+  z-index: 62;
+  top: 44px;
+  left: 84px;
+  width: 320px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--oa-card-rim), var(--oa-shadow-float);
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  background: var(--oa-card-head-bg);
+  box-shadow: inset 0 -1px 0 var(--oa-border);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.square {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--dsw-alias-label-on-color);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-square-color) 85%, var(--dsw-alias-label-on-color)), var(--oa-square-color));
+  transition: background 220ms ease-out;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 4px;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.field {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: var(--oa-bg-field);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  font: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  caret-color: var(--oa-tone-primary);
+}
+
+.field:focus {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary),
+    0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 25%, transparent);
+}
+
+.duplicate {
+  margin-top: -2px;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* One color, 24 high; the chosen one ringed in its own color with a check, the pointed one ringed white 55%. */
+.swatch {
+  position: relative;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--oa-swatch-color);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-on-color) 25%, transparent);
+  cursor: pointer;
+}
+
+.swatch[data-pointed] {
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1), 0 0 0 4px color-mix(in srgb, var(--dsw-alias-label-on-color) 55%, transparent);
+}
+
+.swatch[aria-checked='true'] {
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1), 0 0 0 4px var(--oa-swatch-color);
+}
+
+.swatch[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 5px;
+  border-bottom: 2px solid var(--dsw-alias-label-on-color);
+  border-left: 2px solid var(--dsw-alias-label-on-color);
+  transform: translate(-50%, -65%) rotate(-45deg);
+}
+
+.colorName {
+  height: 16px;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  font: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary-dimmed);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.primary {
+  background: var(--dsw-alias-brand-primary);
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.primary kbd { color: color-mix(in srgb, var(--dsw-alias-label-primary-foreground) 70%, transparent); }
+
+.primary:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
