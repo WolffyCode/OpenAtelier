@@ -712,7 +712,7 @@ it('holds the undo bar while the pointer is on it, undoes once, and closes on ×
   expect(await timesUndone(page)).toBe(0)
 })
 
-it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Tab inside, and answers no on Esc or outside (G3)', async () => {
+it('grows the confirmation from its anchor with the keyboard on Cancel when it deletes, on the answer otherwise, keeps Tab inside, and answers no on Esc or outside (G3, S14 图 08)', async () => {
   const { page } = await openCanvas()
   const dialog = page.getByRole('alertdialog')
   const anchor = { x: 1200, y: 60, width: 120, height: 28 }
@@ -723,15 +723,20 @@ it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Ta
     })
   }, [at, align] as const)
   const answer = () => page.evaluate(() => window.__OA_ANSWER__)
+  // A button's own word, without the key it says.
+  const focused = () => page.evaluate(() => document.activeElement?.firstChild?.textContent)
   await ask('end')
   await dialog.waitFor()
   const box = await dialog.boundingBox()
   expect(box === null ? undefined : [Math.round(box.x + box.width), Math.round(box.y)]).toEqual([1320, 94])
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Cancel')
+  expect(await focused()).toBe('Cancel')
+  // Cancel says Esc; a delete does not say ↩, which presses Cancel.
+  expect(await dialog.getByRole('button').evaluateAll((buttons: HTMLElement[]) => buttons.map(button => button.innerText)))
+    .toEqual(['CancelEsc', 'Delete'])
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Delete')
+  expect(await focused()).toBe('Delete')
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Cancel')
+  expect(await focused()).toBe('Cancel')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await answer()).toBe(false)
@@ -744,6 +749,16 @@ it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Ta
   expect(await answer()).toBe(false)
   await ask('end')
   await dialog.getByRole('button', { name: 'Delete' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  expect(await answer()).toBe(true)
+  // A question that loses nothing gives the answer the keyboard and says ↩ on it: ↩ answers yes.
+  await page.evaluate((where) => {
+    window.__OA_PROBE__.ask({ title: 'Switch?', confirmLabel: 'Switch', danger: false, anchor: where, align: 'end' })
+  }, anchor)
+  await dialog.waitFor()
+  await expect.poll(focused).toBe('Switch')
+  expect(await dialog.getByRole('button', { name: 'Switch' }).innerText()).toBe('Switch↩')
+  await page.keyboard.press('Enter')
   await dialog.waitFor({ state: 'detached' })
   expect(await answer()).toBe(true)
 })

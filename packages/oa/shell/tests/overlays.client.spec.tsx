@@ -215,6 +215,20 @@ describe('the confirmation', () => {
     expect(view.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('gives the answer the keyboard and says ↩ on it when it loses nothing; Cancel says Esc either way (S14 图 08)', () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    act(() => { void confirm.ask({ ...question, danger: false }) })
+    const [cancel, yes] = [...view.getByRole('alertdialog').querySelectorAll('button')]
+    expect(document.activeElement).toBe(yes)
+    expect([cancel?.textContent, yes?.textContent]).toEqual(['confirm.cancelEsc', 'Delete↩'])
+    act(() => { void confirm.ask(question) })
+    const [dangerCancel, dangerYes] = [...view.getByRole('alertdialog').querySelectorAll('button')]
+    expect(document.activeElement).toBe(dangerCancel)
+    expect(dangerYes?.textContent).toBe('Delete')
+    act(() => { confirm.answer(false) })
+  })
+
   it('draws the asker\'s figure under the title, before the body (S14 图 08)', () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
@@ -224,6 +238,18 @@ describe('the confirmation', () => {
     expect(figure).not.toBeNull()
     expect(title?.compareDocumentPosition(figure as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(figure?.compareDocumentPosition(body)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    act(() => { confirm.answer(false) })
+  })
+
+  it('puts the asker\'s icon before the title, and the amber warning in its place when something is unfinished', () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    act(() => { void confirm.ask({ ...question, warning: false, titleIcon: <svg data-title-icon='' /> }) })
+    expect(view.getByRole('alertdialog').querySelector('h4 [data-title-icon]')).not.toBeNull()
+    act(() => { void confirm.ask({ ...question, titleIcon: <svg data-title-icon='' /> }) })
+    const title = view.getByRole('alertdialog').querySelector('h4')
+    expect(title?.querySelector('[data-title-icon]')).toBeNull()
+    expect(title?.querySelector('[data-oa-icon="status/warning"]')).not.toBeNull()
     act(() => { confirm.answer(false) })
   })
 

@@ -174,6 +174,12 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.titleIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--oa-tone-primary);
+}
+
 .figure { margin: 4px 0 12px; }
 
 .body {
@@ -289,7 +295,15 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
-/* The button with the keyboard: a ring in the tone's focus color (S6 4b). Cancel has it when the question opens. */
+/* The key after a button's word (S13, S14 图 08 .btn .kb). */
+.key {
+  margin-left: 6px;
+  font-family: var(--dsh-font-family-keys);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+/* The button with the keyboard: a ring in the tone's focus color (S6 4b); it has it when the question opens. */
 .button:focus {
   outline: none;
   box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-2), 0 0 0 4px color-mix(in srgb, var(--oa-focus-ring) 90%, transparent);

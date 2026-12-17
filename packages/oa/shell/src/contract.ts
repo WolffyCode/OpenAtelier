@@ -211,6 +211,11 @@ export interface ConfirmRequest {
   readonly title: string
   /** An amber warning before the title: something unfinished is listed (S13 §6.3). */
   readonly warning?: boolean
+  /**
+   * An icon before the title, in the primary tone, naming what the question is about (S14 图 08: the mode switched to).
+   * The amber warning takes its place when both are given.
+   */
+  readonly titleIcon?: ReactNode
   /** A picture under the title, before the body: what the change does, drawn by the asker (S14 图 08: now → after). */
   readonly figure?: ReactNode
   readonly body?: string
@@ -220,7 +225,11 @@ export interface ConfirmRequest {
   /** The heading over the items ("Still unfinished:"). */
   readonly itemsTitle?: string
   readonly confirmLabel: string
-  /** A destructive answer is drawn in the danger color; Cancel keeps the keyboard either way. */
+  /**
+   * Whether the answer closes, deletes or loses something (closing cards and tabs, deleting a canvas): it is drawn in
+   * the danger color and the keyboard starts on Cancel, so ↩ answers no. Otherwise the answer is solid in the primary
+   * tone, has the keyboard and says ↩ (S13 新建画布, S14 图 08). Cancel says Esc either way.
+   */
   readonly danger: boolean
   /** What it grows from, and whether it lines up with its start (left) or its end (right) edge. */
   readonly anchor: ConfirmAnchor
