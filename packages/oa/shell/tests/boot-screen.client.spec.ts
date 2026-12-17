@@ -114,7 +114,9 @@ describe('the boot screen', () => {
       BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom,
     ])
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(0)
-    expect(root()?.querySelectorAll('[data-oa-bar]')).toHaveLength(1)
+    expect(root()?.querySelectorAll('[data-oa-boot-bar]')).toHaveLength(1)
+    // Not the shell's bar attribute: what finds the shell's bars by it finds none of these.
+    expect(root()?.querySelectorAll('[data-oa-bar]')).toHaveLength(0)
     // The canvas button never drawn: its placeholder as wide as the shell draws it.
     expect(root()?.querySelector<HTMLElement>('[data-oa-canvas-placeholder]')?.style.width).toBe('')
     // The tokens ride on the root itself: nothing else has delivered them yet.
@@ -178,13 +180,14 @@ describe('the boot screen', () => {
     expect(root()).not.toBeNull()
   })
 
-  it('fades out when handed off and is gone right after; at once with reduced motion', () => {
+  it('fades out when handed off, taking no keys meanwhile, and is gone right after; at once with reduced motion', () => {
     const matchMedia = vi.fn(() => ({ matches: false }))
     vi.stubGlobal('matchMedia', matchMedia)
     const first = open()
     first.screen.hostReady()
     first.screen.handOff()
     expect(first.root()?.hasAttribute('data-leaving')).toBe(true)
+    expect(first.root()?.inert).toBe(true)
     vi.advanceTimersByTime(220)
     expect(first.root()).toBeNull()
     matchMedia.mockReturnValue({ matches: true })

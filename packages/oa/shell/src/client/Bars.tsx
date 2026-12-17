@@ -532,7 +532,7 @@ export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, 
     <div className={css.windowDrag} data-window-drag='' aria-hidden='true' />
     {drawn.map(edge => <div
       key={edge}
-      className={edge === 'top' ? css.topRow : css.bar}
+      className={edge === 'top' ? css.topRow : `${css.bar} ${css[edge]}`}
       {...{ [BAR_ATTRIBUTE]: edge }}
       data-window-drag-controls={edge === 'top' ? '' : undefined}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}

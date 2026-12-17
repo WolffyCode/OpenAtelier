@@ -217,9 +217,13 @@
   .action[data-primary]:hover { background: var(--dsw-alias-button-primary-hover); }
 }
 
-/* Handing off: the page fades out and shrinks to 98% in 160ms while the graphite gives way to the canvas in 220ms. */
+/*
+ * Handing off: the page fades out and shrinks to 98% in 160ms while the graphite gives way to the canvas in 220ms; the
+ * pointer goes through to the canvas meanwhile.
+ */
 .screen[data-leaving] {
   opacity: 0;
+  pointer-events: none;
 }
 
 .screen[data-leaving] .page {

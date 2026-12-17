@@ -36,7 +36,7 @@
   align-items: center;
 }
 
-.bar[data-oa-bar='bottom'] {
+.bar.bottom {
   left: 8px;
   right: 8px;
   bottom: 0;
@@ -44,8 +44,8 @@
   align-items: center;
 }
 
-.bar[data-oa-bar='left'],
-.bar[data-oa-bar='right'] {
+.bar.left,
+.bar.right {
   top: 40px;
   bottom: var(--oa-bar-bottom);
   width: 44px;
@@ -55,8 +55,8 @@
   padding: 4px 0 8px;
 }
 
-.bar[data-oa-bar='left'] { left: 0; }
-.bar[data-oa-bar='right'] { right: 0; }
+.bar.left { left: 0; }
+.bar.right { right: 0; }
 
 .segment {
   display: flex;
@@ -66,14 +66,14 @@
 
 .end { margin-left: auto; }
 
-.bar[data-oa-bar='left'] .segment,
-.bar[data-oa-bar='right'] .segment {
+.bar.left .segment,
+.bar.right .segment {
   flex-direction: column;
   gap: 4px;
 }
 
-.bar[data-oa-bar='left'] .end,
-.bar[data-oa-bar='right'] .end {
+.bar.left .end,
+.bar.right .end {
   margin-left: 0;
   margin-top: auto;
 }
@@ -210,19 +210,19 @@
   background: var(--dsw-alias-bg-layer-1);
 }
 
-.bar[data-oa-bar='left'][data-oa-peek] {
+.bar.left[data-oa-peek] {
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);
   /* The whole shorthand on each edge: a shorthand without a name is minified to `animation: none`, losing its 160ms. */
   animation: peekFromLeft 160ms ease-out both;
 }
 
-.bar[data-oa-bar='right'][data-oa-peek] {
+.bar.right[data-oa-peek] {
   box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px rgba(0, 0, 0, 0.7);
   animation: peekFromRight 160ms ease-out both;
 }
 
 /* The bottom bar spans the whole width when it peeks, like the side bars span their height. */
-.bar[data-oa-bar='bottom'][data-oa-peek] {
+.bar.bottom[data-oa-peek] {
   left: 0;
   right: 0;
   padding: 0 8px;
@@ -236,7 +236,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* As specific as each edge's rule, and later, so it wins. */
-  .bar[data-oa-bar][data-oa-peek] { animation: none; }
+  .bar.left[data-oa-peek],
+  .bar.right[data-oa-peek],
+  .bar.bottom[data-oa-peek] { animation: none; }
 }
 
 /* A button that needs the backend while the window is not connected to it (S16 一): 40%, its own press and tip off. */

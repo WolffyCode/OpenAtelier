@@ -55,7 +55,7 @@ interface BarBox {
 /** The boot screen's top-row buttons and the canvas button's placeholder (`canvas`), left to right. */
 function bootBoxes(page: Page): Promise<BarBox[]> {
   return page.evaluate(() => {
-    const row = document.querySelector('[data-oa-boot] [data-oa-bar="top"]')
+    const row = document.querySelector('[data-oa-boot] [data-oa-boot-bar="top"]')
     const parts = [...row?.querySelectorAll<HTMLElement>('[data-oa-canvas-placeholder], [data-oa-boot-button]') ?? []]
     return parts.map((part) => {
       const box = part.getBoundingClientRect()
@@ -78,7 +78,7 @@ function shellBoxes(page: Page): Promise<BarBox[]> {
       const left = Math.min(...boxes.map(box => box.left))
       return { id, left, width: Math.max(...boxes.map(box => box.right)) - left }
     }
-    const row = document.querySelector('[data-oa-bar="top"]:not([data-oa-boot] *)')
+    const row = document.querySelector('[data-oa-bar="top"]')
     const parts = [...row?.querySelectorAll('[data-segment] > *') ?? []]
     const canvasParts = parts.filter(part => part.closest('[data-segment="start"]') !== null
       && !part.hasAttribute('data-oa-bar-unit') && !part.hasAttribute('data-oa-bar-divider'))
@@ -121,7 +121,7 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   expect(kept.filter(([id]) => id !== 'zoom').every(([, hasIcon]) => hasIcon)).toBe(true)
   expect(kept.find(([id]) => id === 'zoom')).toEqual(['zoom', false])
   expect(await keptButtons.first().evaluate(button => getComputedStyle(button).opacity)).toBe('0.4')
-  expect(await screen.locator('[data-oa-bar="top"] [data-oa-canvas-placeholder]').count()).toBe(1)
+  expect(await screen.locator('[data-oa-boot-bar="top"] [data-oa-canvas-placeholder]').count()).toBe(1)
   // The waiting page sits in the middle of the canvas below the top row (S16 二): 340 wide.
   const box = await waiting.boundingBox()
   expect(box?.width).toBe(340)

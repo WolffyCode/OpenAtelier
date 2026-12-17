@@ -1630,6 +1630,35 @@ it('keeps a tab move made just before a reload, also while the write before it h
   expect(await order()).toEqual([two, one])
 })
 
+it('lets the first tab drag right after a reload through while the boot screen fades out: it takes no pointer and no keys', async () => {
+  const { page } = await openCanvas()
+  const cardId = await page.evaluate(() => window.__OA_PROBE__.plainTabs())
+  const tabs = page.locator(`[data-oa-card="${cardId}"] [role="tab"]`)
+  const order = () => tabs.evaluateAll(all => all.map(tab => tab.getAttribute('data-tab')))
+  await expect.poll(async () => (await order()).length).toBe(2)
+  const [one, two] = await order()
+  // The moment the boot screen starts to leave: whether it would still take the pointer or the keys.
+  await page.addInitScript(() => {
+    const seen = new MutationObserver(() => {
+      const leaving = document.querySelector<HTMLElement>('[data-oa-boot][data-leaving]')
+      if (leaving === null) return
+      seen.disconnect()
+      const hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)
+      Object.assign(window, { __oaBootLeaving: {
+        pointerEvents: getComputedStyle(leaving).pointerEvents, isInert: leaving.inert, isHit: leaving.contains(hit),
+      } })
+    })
+    seen.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-leaving'] })
+  })
+  await page.reload()
+  await page.waitForFunction('!!window.__OA_PROBE__ && window.__OA_PROBE__.ready()')
+  await expect.poll(async () => (await order()).length).toBe(2)
+  await moveFirstTabLast(page, cardId)
+  await expect.poll(order).toEqual([two, one])
+  expect(await page.evaluate(() => (window as { __oaBootLeaving?: unknown }).__oaBootLeaving))
+    .toEqual({ pointerEvents: 'none', isInert: true, isHit: false })
+})
+
 it('shows what is stored when a write reaches the Host after the next one went in without it (stale, refused)', async () => {
   const { page } = await openCanvas()
   const cardId = await page.evaluate(() => window.__OA_PROBE__.plainTabs())

@@ -22,18 +22,18 @@ it('draws the bars without a fill or a line, the buttons straight on the canvas 
 
 it('draws a bar peeking out over the cards on the card body, with an edge and a shadow toward the canvas (S11 1.4 第 8 条)', () => {
   expect(rule('.bar[data-oa-peek]')).toContain('background: var(--dsw-alias-bg-layer-1);')
-  expect(rule(".bar[data-oa-bar='left'][data-oa-peek]")).toContain('box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);')
-  expect(rule(".bar[data-oa-bar='right'][data-oa-peek]")).toContain('box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px')
+  expect(rule('.bar.left[data-oa-peek]')).toContain('box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);')
+  expect(rule('.bar.right[data-oa-peek]')).toContain('box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px')
   // Each edge names its slide with the whole shorthand: a nameless one is minified away, its 160ms with it.
-  expect(rule(".bar[data-oa-bar='left'][data-oa-peek]")).toContain('animation: peekFromLeft 160ms ease-out both;')
-  expect(rule(".bar[data-oa-bar='right'][data-oa-peek]")).toContain('animation: peekFromRight 160ms ease-out both;')
-  expect(rule(".bar[data-oa-bar='bottom'][data-oa-peek]")).toContain('animation: peekFromBottom 160ms ease-out both;')
+  expect(rule('.bar.left[data-oa-peek]')).toContain('animation: peekFromLeft 160ms ease-out both;')
+  expect(rule('.bar.right[data-oa-peek]')).toContain('animation: peekFromRight 160ms ease-out both;')
+  expect(rule('.bar.bottom[data-oa-peek]')).toContain('animation: peekFromBottom 160ms ease-out both;')
   expect(rule('.bar[data-oa-peek]')).not.toContain('animation')
 })
 
 it('makes the side bars 44 wide under the top row and the bottom bar 36 high', () => {
-  const sides = rule(".bar[data-oa-bar='left'], .bar[data-oa-bar='right']")
+  const sides = rule('.bar.left, .bar.right')
   expect(sides).toContain('width: 44px;')
   expect(sides).toContain('top: 40px;')
-  expect(rule(".bar[data-oa-bar='bottom']")).toContain('height: 36px;')
+  expect(rule('.bar.bottom')).toContain('height: 36px;')
 })

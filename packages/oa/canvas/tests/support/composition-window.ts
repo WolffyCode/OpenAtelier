@@ -164,7 +164,6 @@ export const reply = 'canvas test reply'
 export async function verifyBoot(page: Page) {
   await page.waitForFunction('!!window.__OA_PROBE__')
   await page.locator('[data-oa-canvas]').waitFor()
-  await bootScreenGone(page)
   await page.waitForFunction('window.__OA_PROBE__.ready()')
   expect(await page.evaluate(() => [document.documentElement.dataset.dsThemeSource, document.body.hasAttribute('data-ds-dark-theme')]))
     .toEqual(['dark', true])
@@ -188,14 +187,6 @@ export async function verifyBoot(page: Page) {
     expect(probe.states[name], name).toBe(2)
   }
   expect(Object.keys(probe.states).some(name => name.includes('liveshare'))).toBe(false)
-}
-
-/**
- * Wait until the boot screen has handed off: it draws bars of its own over the shell's while it fades (shell/src/boot),
- * which a test reading the bars would read too.
- */
-export async function bootScreenGone(page: Page) {
-  await page.locator('[data-oa-boot]').waitFor({ state: 'detached' })
 }
 
 async function launch(page: Page, url: string, first: boolean) {

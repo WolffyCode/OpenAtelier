@@ -20,7 +20,6 @@ import {
 import bars from '../client/Bars.module.css'
 import { dictionaries, type ShellLocaleKey } from '../client/locales.ts'
 import { OPENATELIER_THEME_TOKENS } from '../client/theme-tokens.ts'
-import { BAR_ATTRIBUTE } from '../contract.ts'
 import { readBootSnapshot, type BootButton, type BootGlyph, type BootSnapshot } from './snapshot.ts'
 import { importIcon } from './svg.ts'
 import css from './screen.module.css'
@@ -137,7 +136,10 @@ export class OpenAtelierBootScreen {
     this.render()
   }
 
-  /** The application has mounted: the screen fades out over it, or goes at once with reduced motion. */
+  /**
+   * The application has mounted: the screen fades out over it, or goes at once with reduced motion. Fading, it takes no
+   * pointer and no keys, so what the user does in those 220ms reaches the application under it.
+   */
   handOff(): void {
     this.stopTicking()
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -145,6 +147,7 @@ export class OpenAtelierBootScreen {
       this.root.remove()
       return
     }
+    this.root.inert = true
     this.root.dataset.leaving = ''
     this.leaving = setTimeout(() => { this.root.remove() }, HAND_OFF_MS)
   }
@@ -250,8 +253,9 @@ export class OpenAtelierBootScreen {
     this.root.style.setProperty('--oa-bar-top', `${String(TOP_ROW_PX)}px`)
     const drawnEdges = BAR_EDGES.filter(edge => edge === 'top' || hasButtons(layout[edge]))
     return drawnEdges.map((edge) => {
-      const bar = element('div', edge === 'top' ? bars.topRow : bars.bar)
-      bar.setAttribute(BAR_ATTRIBUTE, edge)
+      const bar = element('div', edge === 'top' ? bars.topRow : `${bars.bar} ${bars[edge]}`)
+      // Not the shell's bar attribute: whatever finds the shell's bars by it must not find these while they fade.
+      bar.dataset.oaBootBar = edge
       const start = element('span', bars.segment)
       const end = element('span', `${bars.segment} ${bars.end}`)
       const startButtons = this.buttonsOf(layout[edge].start)
