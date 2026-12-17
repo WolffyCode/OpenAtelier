@@ -773,7 +773,7 @@ export class StageController {
     this.slide(moves.map(move => move.id), 'unstack')
     await this.model.moveCards(moves.map(move => ({ ...move, isOnTop: false })))
     this.shell.toasts.show({
-      kind: 'undo', text: this.shell.stackingCopy.unstacked(moves.length), ms: UNSTACK_UNDO_MS,
+      kind: 'undo', text: this.shell.stackingCopy.unstacked(moves.length), ms: UNSTACK_UNDO_MS, undoTitle: this.shell.stackingCopy.undoTip(),
       onUndo: () => { this.undoUnstack(moves, before) },
     })
   }

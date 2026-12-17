@@ -58,8 +58,12 @@ import { presentCanvasRemoval } from './canvas-removal.ts'
 import { CanvasStage } from './ui/CanvasStage.tsx'
 import { ZoomBar, ZoomChip } from './ui/Zoom.tsx'
 import { StackChip } from './ui/StackChip.tsx'
+import { CLOSE_UNDO_MS } from './card-closing.ts'
+import { UNSTACK_UNDO_MS } from './card-stacking.ts'
 import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
+
+const MS_PER_SECOND = 1000
 
 /** The canvas's copy namespace. */
 export const CANVAS_LOCALE = 'oaCanvas'
@@ -192,6 +196,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
   const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
   const defaultName = (n: number) => t('canvas.defaultName', { n })
+  // How long an undo bar's undo works, one wording for every bar (G3): closing a card, taking stacks apart.
+  const undoValidFor = (ms: number) => t('undo.validFor', { seconds: ms / MS_PER_SECOND })
   const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now, writerId: environment.newId() }
   const connection = await connectCanvasStore(ctx.remote, store, connectionOptions).catch((error: unknown) => {
     releaseLocale()
@@ -265,11 +271,12 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       otherTabsQuestion: () => t('confirm.closeOthers'),
       closeOthers: () => t('confirm.closeOthersConfirm'),
       closed: name => t('close.closed', { name }),
-      undoTip: () => t('close.undoTip', { keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
+      undoTip: () => t('close.undoTip', { validFor: undoValidFor(CLOSE_UNDO_MS), keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
     },
     stackingCopy: {
       unstack: () => t('stack.unstack'),
       unstacked: count => t('stack.unstacked', { count }),
+      undoTip: () => undoValidFor(UNSTACK_UNDO_MS),
       restoreFirst: () => t('stack.restoreFirst'),
       nothingStacked: () => t('stack.nothingStacked'),
     },

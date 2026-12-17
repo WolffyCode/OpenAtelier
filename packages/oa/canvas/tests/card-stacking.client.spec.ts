@@ -1,8 +1,10 @@
 /** Counting stacked cards and taking them apart from the stage (S10 二、三, C6). */
 import { describe, expect, it } from 'vitest'
 import { ValueSource } from '../src/client/observable.ts'
+import { STACK_ICON, unstackItem } from '../src/client/card-stacking.ts'
 import { StageController } from '../src/client/stage.ts'
 import type { CardId } from '../src/types.ts'
+import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { recordingShell } from './support/stage-services.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -56,7 +58,7 @@ describe('stacked cards on the stage', () => {
     // Down is nearer than right: 112 against 212.
     expect(placeOf(harness, over)).toMatchObject({ x: 100, y: 212 })
     expect(harness.model.focused.getSnapshot()).toEqual(focus)
-    expect(shell.shown).toEqual([expect.objectContaining({ kind: 'undo', text: 'unstacked 1', ms: 6000 })])
+    expect(shell.shown).toEqual([expect.objectContaining({ kind: 'undo', text: 'unstacked 1', ms: 6000, undoTitle: 'works for 6 seconds' })])
   })
 
   it('puts the cards back with their height on undo, except one the user moved since', async () => {
@@ -83,5 +85,10 @@ describe('stacked cards on the stage', () => {
     stage.unstack()
     await settle()
     expect(placeOf(harness, over)).toMatchObject({ x: 100, y: 100 })
+  })
+
+  it('shows the badge\'s stack icon on the row that takes the stacks apart, in the zoom menu and the canvas menu alike', () => {
+    const row = unstackItem({ unstack: () => {}, unstackBlockedReason: () => undefined }, 'unstack')
+    expect(row.icon).toEqual(namedMenuIcon(STACK_ICON))
   })
 })

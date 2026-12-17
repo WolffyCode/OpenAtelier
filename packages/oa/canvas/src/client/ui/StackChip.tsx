@@ -9,6 +9,7 @@ import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-c
 import { towardCanvas, type BarEdge } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CardId } from '../../types.ts'
+import { STACK_ICON } from '../card-stacking.ts'
 import css from './StackChip.module.css'
 
 type Copy = PropsLocale<'oaCanvas'>
@@ -49,7 +50,7 @@ export function StackChip({
       aria-disabled={reason === undefined ? undefined : true}
       onClick={() => { unstack() }}
     >
-      <Icon name='oi/general/layers' size={13} />
+      <Icon name={STACK_ICON} size={13} />
       {isSideBar ? String(count) : t('stack.badge', { count })}
     </button>
   </Tooltip>

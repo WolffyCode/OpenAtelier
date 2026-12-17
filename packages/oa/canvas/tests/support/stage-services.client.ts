@@ -47,6 +47,7 @@ export function recordingShell(answer = true): RecordedShell {
       unstacked: count => `unstacked ${String(count)}`,
       restoreFirst: () => 'restore first',
       nothingStacked: () => 'nothing stacked',
+      undoTip: () => 'works for 6 seconds',
     },
     closeAnchorOf: () => undefined,
     isMotionReduced: () => true,
