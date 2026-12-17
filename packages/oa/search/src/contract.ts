@@ -37,6 +37,11 @@ export interface RowBadge {
   readonly label: string
   readonly tone: 'accent' | 'attention' | 'secondary' | 'muted'
   readonly icon?: IconName
+  /**
+   * How it is drawn: its words in its tone by default; `dot`, faint words after a dot in its tone, for a state (S12:
+   * 「回了话」, 「等你批准」); `tag`, a small tag, for what is current (「当前」).
+   */
+  readonly look?: 'dot' | 'tag'
 }
 
 /** How a row looks: the provider fills the parts, the host draws the frame, the selection and the matches. */
@@ -119,6 +124,8 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly candidates: (scope: SearchScope) => HostObservable<readonly Item[]>
   /** What the tab lists before anything is typed (S12 三). */
   readonly recent: (scope: SearchScope) => readonly Item[]
+  /** A faint line over that list, saying what it is (S12 图 05: 「这张画布上 · 最近用过的在前」). */
+  readonly recentHeading?: () => string
   row(this: void, item: Item): SearchRow<Item>
   /** The tabs on the canvas shown this item is open in already; with any, the host asks where to go first. */
   openTargets(this: void, item: Item): readonly FocusTarget[]
@@ -177,6 +184,8 @@ export type CommandStep = (title: string) => SearchStep
 
 /** The command id of ⇧⌘F, for whoever shows its key, as the search button does. */
 export const SEARCH_TOGGLE_COMMAND = 'search.toggle' as ShortcutCommandId
+/** The icon of ⇧⌘F, on its bar button and in the panel's commands. */
+export const SEARCH_TOGGLE_ICON: IconName = 'general/search'
 
 /** Marks what opens the panel, so a press on it toggles the panel rather than closing it first. */
 export const SEARCH_OPENER_ATTRIBUTE = 'data-oa-search-opener'

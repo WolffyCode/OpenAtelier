@@ -345,6 +345,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       createDefault: () => t('canvas.createDefault'),
       askRemove: () => t('canvas.askRemove'),
       openCreating: () => t('canvas.openCreating'),
+      openRenaming: () => t('canvas.openRenaming'),
     }).map(command => ctx.shortcuts.register(command)),
     keepViewWhenHidden(environment.window, views),
     stage.fileDrops.follow(environment.window.document),

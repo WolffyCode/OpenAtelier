@@ -9,7 +9,7 @@ import type { StageController } from '../src/client/stage.ts'
 import type { CanvasId } from '../src/types.ts'
 
 const label = () => 'label'
-const copy = { openSwitcher: label, createDefault: label, askRemove: label, openCreating: label }
+const copy = { openSwitcher: label, createDefault: label, askRemove: label, openCreating: label, openRenaming: label }
 
 function fakeCanvases() {
   return {
@@ -18,14 +18,16 @@ function fakeCanvases() {
     createDefault: vi.fn(async () => brandString<CanvasId>('new')),
     askRemove: vi.fn(),
     openCreating: vi.fn(),
+    openRenaming: vi.fn(),
   }
 }
 
 describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
+  const cameraCopy = {
+    zoomIn: label, zoomOut: label, actualSize: label, fitAll: label, revealFocused: label, maximized: label, noFocus: label,
+  }
+
   it('registers on every platform DSH runs on, next to the camera keys, with no default clashing', () => {
-    const cameraCopy = {
-      zoomIn: label, zoomOut: label, actualSize: label, fitAll: label, revealFocused: label, maximized: label, noFocus: label,
-    }
     const camera = cameraCommands({} as StageController, cameraCopy)
     for (const runtime of ['desktop', 'web'] as const) {
       for (const platform of ['macos', 'windows', 'linux'] as const) {
@@ -35,6 +37,17 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
         }
       }
     }
+  })
+
+  it('registers each canvas and camera command with its icon, for the search panel\'s commands (S12 图 06)', () => {
+    const camera = cameraCommands({} as StageController, cameraCopy)
+    const icons = Object.fromEntries([...camera, ...canvasListCommands(fakeCanvases(), copy)].map(command => [command.id, command.icon]))
+    expect(icons).toEqual({
+      'canvas.zoomIn': 'oi/general/zoomIn', 'canvas.zoomOut': 'oi/general/zoomOut', 'canvas.actualSize': 'general/refresh',
+      'canvas.fitAll': 'image/fitContent', 'canvas.revealFocused': 'general/locate',
+      'canvas.openSwitcher': 'canvas-default', 'canvas.createDefault': 'general/add', 'canvas.askRemove': 'general/delete',
+      'canvas.openCreating': 'general/add', 'canvas.openRenaming': 'general/edit',
+    })
   })
 
   it('keeps ⇧⌘J ⇧⌘E ⇧⌘⌫ on the desktop, ⌥⇧⌘⌫ on the web, and no delete key on Linux', () => {
@@ -48,7 +61,7 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
     expect(remove?.['desktop:linux']).toBeUndefined()
   })
 
-  it('only changes the canvas list: open the switcher, make a canvas, ask about the canvas shown, open the naming card', () => {
+  it('only changes the canvas list: open the switcher, make a canvas, ask about the canvas shown, open the naming card, rename the one shown', () => {
     const canvases = fakeCanvases()
     const run = (id: string) => {
       const command = canvasListCommands(canvases, copy).find(candidate => candidate.id === id)
@@ -60,7 +73,9 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
     run(CANVAS_LIST_COMMANDS.createDefault)
     run(CANVAS_LIST_COMMANDS.askRemove)
     run(CANVAS_LIST_COMMANDS.openCreating)
+    run(CANVAS_LIST_COMMANDS.openRenaming)
     expect(canvases.openCreating).toHaveBeenCalledOnce()
+    expect(canvases.openRenaming).toHaveBeenCalledWith(canvases.current.getSnapshot())
     // 「新建画布…」 has no key of its own; it is in the command list.
     const commands = canvasListCommands(canvases, copy)
     expect(commands.find(command => command.id === CANVAS_LIST_COMMANDS.openCreating)?.defaults).toEqual({})

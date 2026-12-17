@@ -148,7 +148,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
       </div>}
       {/* Card material (S12 二), not a menu: the rows are a plain list the input drives, the selected one marked current. */}
       <div className={css.results} aria-label={view.placeholder}>
-        {view.stepHeading !== undefined && <div className={css.stepHeading}>{view.stepHeading}</div>}
+        {view.heading !== undefined && <div className={css.heading} data-oa-search-heading=''>{view.heading}</div>}
         {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
         {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
         {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
@@ -321,7 +321,8 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
       <Highlighted text={item.keys.subtitle} ranges={subtitle} />
     </span>}
     <span className={css.rowRight}>
-      {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
+      {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone} data-look={badge.look}>
+        {badge.look === 'dot' && <span className={css.badgeDot} />}
         {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={MARK_ICON_PX} />}{badge.label}
       </span>)}
       {parts?.keys !== undefined && parts.keys.length > 0 && <span className={css.rowKeys}>

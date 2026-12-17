@@ -288,6 +288,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   // The small block a search step's crumb sits in (搜索.html .pq .q .crumb).
   '--oa-bg-crumb': { light: 'rgba(255, 255, 255, .06)', dark: 'rgba(255, 255, 255, .06)' },
+  // A small tag at a list row's right, as the search panel's 「当前」 (搜索.html .prow .m .cur), and on the selected row.
+  '--oa-bg-tag': { light: 'rgba(255, 255, 255, .07)', dark: 'rgba(255, 255, 255, .07)' },
+  '--oa-bg-tag-selected': { light: 'rgba(255, 255, 255, .12)', dark: 'rgba(255, 255, 255, .12)' },
   '--oa-bg-list-match': { light: '#ba9752', dark: '#ba9752' },
   '--oa-fg-list-match': { light: '#191a1c', dark: '#191a1c' },
   '--oa-separator': { light: '#3a3c41', dark: '#3a3c41' },

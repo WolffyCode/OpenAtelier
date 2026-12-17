@@ -15,6 +15,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary } from '../../canvases-contract.ts'
 import type { CanvasId } from '../../types.ts'
+import { CANVAS_LIST_COMMAND_ICONS } from '../canvas-commands.ts'
 import { MODE_NAMES } from '../canvas-modes.ts'
 import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
 import type { CanvasMenuDrag } from '../canvases-model.ts'
@@ -358,7 +359,7 @@ function OpenMenu({
       </div>}
       <div className={css.separator} role='separator' />
       <div className={css.action} role='option' aria-selected={false} onClick={actions.openCreating}>
-        <Icon name='general/add' size={16} className={css.actionIcon} />
+        <Icon name={CANVAS_LIST_COMMAND_ICONS.openCreating} size={16} className={css.actionIcon} />
         <span>{t('canvasMenu.new')}</span>
         <span className={css.note}>{t('canvasMenu.newNote')}</span>
       </div>

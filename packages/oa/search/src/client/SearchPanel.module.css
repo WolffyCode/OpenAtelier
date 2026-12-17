@@ -72,8 +72,8 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* The faint line over a step's rows (搜索.html .pgh). */
-.stepHeading {
+/* The faint line over the rows (搜索.html .pgh). */
+.heading {
   display: flex;
   align-items: center;
   height: 28px;
@@ -329,6 +329,40 @@
 
 .badge[data-tone='secondary'] {
   color: var(--oa-tone-secondary);
+}
+
+/* A state (.prow .m .dt): faint words after a 7px dot in its tone. */
+.badge[data-look='dot'] {
+  color: var(--dsw-alias-label-caption);
+}
+
+.badgeDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-unread);
+  box-shadow: 0 0 6px var(--oa-unread);
+}
+
+.badge[data-tone='attention'] > .badgeDot {
+  background: var(--oa-attention);
+  box-shadow: 0 0 6px var(--oa-attention);
+}
+
+/* What is current (.prow .m .cur): a small tag. */
+.badge[data-look='tag'] {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--oa-bg-tag);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row[data-selected] .badge[data-look='tag'] {
+  background: var(--oa-bg-tag-selected);
 }
 
 .match {

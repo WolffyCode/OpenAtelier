@@ -15,7 +15,9 @@ import { CANVAS_LIST_COMMANDS, CANVAS_MODE_COMMAND } from '@openatelier/canvas/c
 import { primaryKey, shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
 import { derived } from '@openatelier/canvas/client/observable'
 import type {} from '@openatelier/shell/client/contract'
-import { SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, type CommandStep, type FindInTab, type SearchService } from '../contract.ts'
+import {
+  SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, SEARCH_TOGGLE_ICON, type CommandStep, type FindInTab, type SearchService,
+} from '../contract.ts'
 import { dictionaries, type SearchLocaleKey } from './locales.ts'
 import { cardsTab, focusOrder } from './card-tab.ts'
 import { canvasModeStep, canvasSwitchStep } from './canvas-steps.ts'
@@ -91,7 +93,8 @@ export function apply(ctx: Context): void {
     }
     const releaseService = ctx.reflect.provide(SEARCH_SERVICE, service)
     const releaseToggle = ctx.shortcuts.register({
-      id: SEARCH_COMMANDS.toggle, label: () => t('command.toggle'), aliases: ['search', 'search everywhere'],
+      id: SEARCH_COMMANDS.toggle, icon: SEARCH_TOGGLE_ICON, label: () => t('command.toggle'),
+      aliases: ['search', 'search everywhere'],
       defaults: shiftPrimaryKey('KeyF'),
       // A global key (画布交互 §6): it opens the panel from a card's input too, and closes it from the panel's own.
       regions: ['page', 'editable', 'terminal'],

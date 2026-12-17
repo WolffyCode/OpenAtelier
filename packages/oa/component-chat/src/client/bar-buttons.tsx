@@ -7,7 +7,7 @@ import { ShortcutKeys, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/cli
 import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
 import type { SessionsPanelState } from './sessions-panel.tsx'
-import { SEARCH_OPENER_ATTRIBUTE } from '@openatelier/search/client/contract'
+import { SEARCH_OPENER_ATTRIBUTE, SEARCH_TOGGLE_ICON } from '@openatelier/search/client/contract'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import css from './BarButtons.module.css'
 
@@ -15,7 +15,7 @@ type Copy = PropsLocale<'oaChat'>
 
 /** The icons of the three buttons, on the bars and where the shell lists them (its 「⋯」 menu, 「栏里放什么…」). */
 export const BAR_BUTTON_ICONS = {
-  sessions: 'oi/toolwindows/agents', newSession: 'session-new', search: 'general/search',
+  sessions: 'oi/toolwindows/agents', newSession: 'session-new', search: SEARCH_TOGGLE_ICON,
 } as const satisfies Record<string, IconName>
 
 /** Effective keycaps of a shortcut command; empty when the command is not bound. */

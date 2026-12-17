@@ -10,7 +10,7 @@ import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import { CANVAS_MODE_COMMAND } from '../canvases-contract.ts'
 import type { CanvasMode } from '../extent.ts'
 import type { CanvasId } from '../types.ts'
-import { CAMERA_COMMANDS } from './camera-commands.ts'
+import { CAMERA_COMMAND_ICONS, CAMERA_COMMANDS } from './camera-commands.ts'
 import { CANVAS_MODES, MODE_ICONS, MODE_NAMES, MODE_REACHES, type CanvasModes } from './canvas-modes.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import type { StageController } from './stage.ts'
@@ -62,7 +62,7 @@ export function registerZoomMenu(
           id: 'fit-all',
           label: t('menu.fitAll'),
           commandId: CAMERA_COMMANDS.fitAll,
-          icon: namedMenuIcon('image/fitContent'),
+          icon: namedMenuIcon(CAMERA_COMMAND_ICONS.fitAll),
           afterContent: true,
           run: () => { stage.camera.fitAll() },
           ...noZoom,
@@ -72,7 +72,7 @@ export function registerZoomMenu(
           id: 'actual-size',
           label: t('menu.actualSize'),
           commandId: CAMERA_COMMANDS.actualSize,
-          icon: namedMenuIcon('general/refresh'),
+          icon: namedMenuIcon(CAMERA_COMMAND_ICONS.actualSize),
           afterContent: true,
           run: () => { stage.camera.actualSize() },
           ...noZoom,
@@ -89,7 +89,7 @@ function revealFocusedItem(stage: StageController, mode: CanvasMode, t: Translat
     id: 'reveal-focused',
     label: t('menu.revealFocused'),
     commandId: CAMERA_COMMANDS.revealFocused,
-    icon: namedMenuIcon('general/locate'),
+    icon: namedMenuIcon(CAMERA_COMMAND_ICONS.revealFocused),
     afterContent: true,
   } as const
   if (mode === 'fixed') return { ...item, disabled: true, disabledReason: t('mode.allInSight') }
@@ -135,6 +135,8 @@ export function chooseModeCommand(
   return {
     id: CANVAS_MODE_COMMAND,
     label: copy.label,
+    // S12 图 06 draws 「换画布模式…」 with the grow-right mode's icon, whichever mode the canvas is in.
+    icon: MODE_ICONS.right,
     aliases: ['canvas mode', 'switch canvas mode'],
     defaults: {},
     regions: ['page', 'editable', 'terminal'],

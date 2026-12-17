@@ -37,7 +37,7 @@ describe('the canvas steps', () => {
     const canvases = step.provider.candidates(scope).getSnapshot()
     expect(canvases.map(item => item.keys.title)).toEqual(['Canvas 1', '周报'])
     expect(step.provider.row(canvases[0]!)).toEqual({
-      icon: 'canvas-default', stripe: 'var(--oa-project-color-7)', right: [{ label: 'badge.current', tone: 'accent' }],
+      icon: 'canvas-default', stripe: 'var(--oa-project-color-7)', right: [{ label: 'badge.current', tone: 'muted', look: 'tag' }],
     })
     expect(step.provider.row(canvases[1]!).right).toBeUndefined()
     expect(step.provider.open(canvases[1]!, { into: 'newCard' })).toBeUndefined()

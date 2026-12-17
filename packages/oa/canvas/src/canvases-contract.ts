@@ -237,6 +237,8 @@ export const CANVAS_LIST_COMMANDS = {
   askRemove: 'canvas.askRemove' as ShortcutCommandId,
   /** 「新建画布…」 from the search panel's commands (S13 四.2); no key of its own. */
   openCreating: 'canvas.openCreating' as ShortcutCommandId,
+  /** 「改画布名字和颜色…」 for the canvas shown, from the search panel's commands (S12 图 06); no key of its own. */
+  openRenaming: 'canvas.openRenaming' as ShortcutCommandId,
 } as const
 
 /** 「换画布模式…」 (S14 三): no key of its own; from the search panel it asks which mode, from a key it opens the zoom menu. */

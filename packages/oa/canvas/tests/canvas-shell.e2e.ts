@@ -1001,7 +1001,7 @@ it('asks which mode for 换画布模式… in the panel under what the canvas is
   await page.keyboard.press('Enter')
   await expect.poll(() => panel.locator('[class*="crumb"]').first().innerText()).toBe('Change canvas mode')
   expect(await panel.locator('input').getAttribute('placeholder')).toBeNull()
-  expect(await panel.locator('[class*="stepHeading"]').innerText()).toContain('Now Infinite canvas')
+  expect(await panel.locator('[data-oa-search-heading]').innerText()).toContain('Now Infinite canvas')
   await expect.poll(() => rows.allInnerTexts()).toEqual([
     expect.stringContaining('Infinite canvas'), expect.stringContaining('Grow right'),
     expect.stringContaining('Grow down'), expect.stringContaining('One screen'),

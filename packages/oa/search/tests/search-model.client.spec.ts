@@ -126,7 +126,7 @@ describe('the search panel', () => {
     }))
     model.open()
     model.openSelected({ into: 'newCard' })
-    expect(model.view.getSnapshot()).toMatchObject({ steps: ['Change canvas mode'], stepHeading: 'Now Infinite', selected: 1 })
+    expect(model.view.getSnapshot()).toMatchObject({ steps: ['Change canvas mode'], heading: 'Now Infinite', selected: 1 })
     expect(model.selection()?.item.id).toBe('right')
   })
 

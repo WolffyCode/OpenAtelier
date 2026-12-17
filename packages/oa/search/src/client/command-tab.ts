@@ -9,7 +9,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/shell/client/contract'
 import { derived } from '@openatelier/canvas/client/observable'
-import type { IconName } from '@openatelier/ui-brand/client/icons'
+import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import { SEARCH_TOGGLE_COMMAND, type CommandStep, type SearchItem, type SearchProvider } from '../contract.ts'
 import type { SearchStorage } from './search-model.ts'
 
@@ -26,7 +26,7 @@ function crumbOf(name: string): string {
   return name.endsWith(ASKS_MORE_MARK) ? name.slice(0, -ASKS_MORE_MARK.length) : name
 }
 
-/** A command's icon on its row and before what ↩ does: commands have no icons of their own yet. */
+/** The icon of a command registered without one (S12 图 06: each command draws its own). */
 const COMMAND_ICON: IconName = 'general/command'
 
 /** The commands tab comes last (S12 三); plugin tabs sort before it. */
@@ -39,6 +39,7 @@ const REFUSAL_SHOWN_MS = 2200
 /** A command row. */
 interface CommandItem extends SearchItem {
   readonly id: ShortcutCommandId
+  readonly icon: IconName
   /** The keycaps of its binding; none while unbound. */
   readonly shortcut: readonly string[]
 }
@@ -87,7 +88,12 @@ export function commandsTab(
   const left = new Set([SEARCH_TOGGLE_COMMAND, ...ownCommands])
   const commands = derived([ctx.shortcuts.catalog], () => ctx.shortcuts.catalog.getSnapshot()
     .filter(entry => !left.has(entry.id))
-    .map((entry): CommandItem => ({ id: entry.id, shortcut: entry.keys, keys: { title: entry.label, extra: entry.aliases } })))
+    .map((entry): CommandItem => ({
+      id: entry.id,
+      icon: entry.icon === undefined ? COMMAND_ICON : iconNamed(entry.icon),
+      shortcut: entry.keys,
+      keys: { title: entry.label, extra: entry.aliases },
+    })))
   const recent = recentCommands(storage)
   const refuse = (text: string): 'stay' => {
     ctx.toasts.show({ kind: 'hint', icon: 'lock', text, ms: REFUSAL_SHOWN_MS })
@@ -105,7 +111,7 @@ export function commandsTab(
       const used = recent.read().map(id => byId.get(id)).filter(item => item !== undefined)
       return used.length > 0 ? used : all
     },
-    row: item => ({ icon: COMMAND_ICON, keys: item.shortcut }),
+    row: item => ({ icon: item.icon, keys: item.shortcut }),
     openTargets: () => [],
     open: (item) => {
       const step = stepOf(item.id)
@@ -120,7 +126,7 @@ export function commandsTab(
       recent.remember(item.id)
       return undefined
     },
-    describeOpen: item => ({ icon: COMMAND_ICON, text: t('describe.run', { name: item.keys.title }) }),
+    describeOpen: item => ({ icon: item.icon, text: t('describe.run', { name: item.keys.title }) }),
     emptyHint: () => undefined,
   }
 }

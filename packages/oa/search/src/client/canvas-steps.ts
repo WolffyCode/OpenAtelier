@@ -56,7 +56,7 @@ export function canvasSwitchStep(ctx: Context, t: TranslateNS<'oaSearch'>, title
     row: item => ({
       icon: 'canvas-default',
       stripe: projectColorVar(item.color),
-      ...item.id === ctx.canvases.current.getSnapshot() ? { right: [{ label: t('badge.current'), tone: 'accent' }] } : {},
+      ...item.id === ctx.canvases.current.getSnapshot() ? { right: [{ label: t('badge.current'), tone: 'muted', look: 'tag' }] } : {},
     }),
     openTargets: () => [],
     open: (item) => {

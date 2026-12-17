@@ -15,7 +15,9 @@ function memoryStorage() {
 
 const entry = (id: string, label: string, keys: string[] = []) => ({ id, label, aliases: [`${label} alias`], keys })
 
-function tabWith(result: ShortcutRunResult = { status: 'handled' }, extra: readonly ReturnType<typeof entry>[] = []) {
+function tabWith(
+  result: ShortcutRunResult = { status: 'handled' }, extra: readonly (ReturnType<typeof entry> & { icon?: string })[] = [],
+) {
   const run = vi.fn(() => result)
   const show = vi.fn()
   const catalog = createSnapshotStore([
@@ -70,6 +72,21 @@ describe('the commands tab', () => {
     expect(run).not.toHaveBeenCalled()
     expect(step.title).toBe('Switch canvas')
     expect(tab.recent(scope).map(item => item.id)).toEqual(['canvas.openSwitcher'])
+  })
+
+  it('draws each command\'s own icon, the warning for one this table lacks, and the command icon for one without (S12 图 06)', () => {
+    const { tab } = tabWith(undefined, [
+      { ...entry('canvas.createDefault', 'New canvas'), icon: 'general/add' },
+      { ...entry('plugin.odd', 'Odd'), icon: 'nowhere/missing' },
+    ])
+    const rowOf = (id: string) => {
+      const item = tab.candidates(scope).getSnapshot().find(each => each.id === id)
+      if (item === undefined) throw new Error('no command')
+      return { icon: tab.row(item).icon, hint: tab.describeOpen(item, []).icon }
+    }
+    expect(rowOf('canvas.createDefault')).toEqual({ icon: 'general/add', hint: 'general/add' })
+    expect(rowOf('plugin.odd')).toEqual({ icon: 'status/warning', hint: 'status/warning' })
+    expect(rowOf('session.rename')).toEqual({ icon: 'general/command', hint: 'general/command' })
   })
 
   it('leaves the 「…」 that says a command asks more off its crumb, since the step is that asking (S12 图 07)', () => {

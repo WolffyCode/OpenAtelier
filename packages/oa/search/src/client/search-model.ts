@@ -67,8 +67,8 @@ export interface SearchView {
   readonly placeholder: string
   /** The crumbs of second steps, first to last (S12 三, 命令). */
   readonly steps: readonly string[]
-  /** The faint line over the last step's rows (S12 图 07). */
-  readonly stepHeading: string | undefined
+  /** The faint line over the rows: the last step's (S12 图 07), or the tab's over what it lists before typing (图 05). */
+  readonly heading: string | undefined
   readonly rows: readonly SearchViewRow[]
   readonly selected: number
   /** The line in the middle while the tab holds nothing on this canvas (S12 三). */
@@ -96,7 +96,7 @@ interface Choice {
 }
 
 const CLOSED: SearchView = {
-  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], stepHeading: undefined, rows: [], selected: 0, emptyHint: undefined,
+  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], heading: undefined, rows: [], selected: 0, emptyHint: undefined,
   choice: undefined,
 }
 
@@ -479,6 +479,13 @@ export class SearchModel {
     this.publish()
   }
 
+  /** The faint line over the rows: a step's own, else the tab's over what it lists before anything is typed. */
+  private headingOf(provider: SearchProvider | undefined, isBlank: boolean): string | undefined {
+    const step = this.steps.at(-1)
+    if (step !== undefined) return step.heading
+    return isBlank ? provider?.recentHeading?.() : undefined
+  }
+
   /** Draw the view from what is followed now. */
   private publish(): void {
     if (!this.isOpen) return
@@ -501,7 +508,7 @@ export class SearchModel {
       text: this.text,
       placeholder: provider?.placeholder() ?? '',
       steps: this.steps.map(step => step.title),
-      stepHeading: this.steps.at(-1)?.heading,
+      heading: this.headingOf(provider, isBlank),
       rows,
       selected: this.selected,
       emptyHint: provider?.emptyHint(scope),
