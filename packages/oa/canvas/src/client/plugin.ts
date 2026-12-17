@@ -278,6 +278,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ...cameraCommands(stage, {
       zoomIn: () => t('menu.zoomIn'),
       zoomOut: () => t('menu.zoomOut'),
+      zoomInKeypad: () => t('menu.zoomInKeypad'),
+      zoomOutKeypad: () => t('menu.zoomOutKeypad'),
       actualSize: () => t('menu.actualSize'),
       fitAll: () => t('menu.fitAll'),
       revealFocused: () => t('menu.revealFocused'),

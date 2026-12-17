@@ -417,7 +417,7 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
   await expect.poll(() => tip.count()).toBe(0)
 })
 
-it('zooms the canvas with ⇧⌘+ ⇧⌘− ⇧⌘0, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
+it('zooms the canvas with ⇧⌘+ ⇧⌘− (the keypad\'s too) ⇧⌘0, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const canvas = page.locator('[data-oa-canvas]')
@@ -438,6 +438,11 @@ it('zooms the canvas with ⇧⌘+ ⇧⌘− ⇧⌘0, frames all with ⇧⌘1, br
   await page.keyboard.press('Meta+Shift+Digit0')
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
   expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
+  // The keypad's + and − with ⇧⌘ zoom too (画布交互规格 6.1, C3).
+  await page.keyboard.press('Meta+Shift+NumpadAdd')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('110%')
+  await page.keyboard.press('Meta+Shift+NumpadSubtract')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
   // Pan the card out of sight, then ⇧⌘2 brings the focused card back whole.
   const card = page.locator(cards)
   await page.keyboard.down('Meta')

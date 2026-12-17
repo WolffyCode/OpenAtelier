@@ -1,7 +1,7 @@
 /**
- * The camera's keys (spec 1-06, 2-06, 「快捷键」): ⌘= ⌘− zoom one 10% step around the middle, ⌘0 back to 100%,
- * ⇧⌘1 frames every card, ⇧⌘2 brings the focused card into view. A browser keeps ⌘= ⌘− ⌘0 for its own page zoom, so the
- * web build takes them with ⌥ added, as DSH's web build does for its keys.
+ * The camera's keys (画布交互规格 6.1): ⇧⌘+ ⇧⌘− zoom one step around the middle, the keypad's + and − with ⇧⌘ too,
+ * ⇧⌘0 back to 100%, ⇧⌘1 frames every card, ⇧⌘2 brings the focused card into view. A browser leaves ⇧⌘ keys to the
+ * page, so the web build takes the same keys.
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -12,6 +12,9 @@ import type { StageController } from './stage.ts'
 export const CAMERA_COMMANDS = {
   zoomIn: 'canvas.zoomIn' as ShortcutCommandId,
   zoomOut: 'canvas.zoomOut' as ShortcutCommandId,
+  /** The keypad's + with ⇧⌘: one binding per command, so the keypad has commands of its own (画布交互规格 6.1). */
+  zoomInKeypad: 'canvas.zoomInKeypad' as ShortcutCommandId,
+  zoomOutKeypad: 'canvas.zoomOutKeypad' as ShortcutCommandId,
   actualSize: 'canvas.actualSize' as ShortcutCommandId,
   fitAll: 'canvas.fitAll' as ShortcutCommandId,
   revealFocused: 'canvas.revealFocused' as ShortcutCommandId,
@@ -21,6 +24,8 @@ export const CAMERA_COMMANDS = {
 export interface CameraCommandCopy {
   readonly zoomIn: () => string
   readonly zoomOut: () => string
+  readonly zoomInKeypad: () => string
+  readonly zoomOutKeypad: () => string
   readonly actualSize: () => string
   readonly fitAll: () => string
   readonly revealFocused: () => string
@@ -32,7 +37,7 @@ export interface CameraCommandCopy {
 
 
 /**
- * The five camera commands.
+ * The camera commands.
  * @param stage - the canvas view controller.
  * @param copy - labels and refusal reasons.
  * @returns the commands to register with the shortcut service.
@@ -54,6 +59,8 @@ export function cameraCommands(stage: StageController, copy: CameraCommandCopy):
   return [
     command(CAMERA_COMMANDS.zoomIn, copy.zoomIn, ['zoom in'], shiftPrimaryKey('Equal'), () => { stage.camera.zoomStep(1) }),
     command(CAMERA_COMMANDS.zoomOut, copy.zoomOut, ['zoom out'], shiftPrimaryKey('Minus'), () => { stage.camera.zoomStep(-1) }),
+    command(CAMERA_COMMANDS.zoomInKeypad, copy.zoomInKeypad, ['zoom in'], shiftPrimaryKey('NumpadAdd'), () => { stage.camera.zoomStep(1) }),
+    command(CAMERA_COMMANDS.zoomOutKeypad, copy.zoomOutKeypad, ['zoom out'], shiftPrimaryKey('NumpadSubtract'), () => { stage.camera.zoomStep(-1) }),
     command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], shiftPrimaryKey('Digit0'), () => { stage.camera.actualSize() }),
     command(CAMERA_COMMANDS.fitAll, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.camera.fitAll() }),
     {
