@@ -5,6 +5,7 @@
  * @module
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import { linkLineShape } from '../../layout/link-lines.ts'
@@ -44,12 +45,23 @@ function shortened(name: string): string {
   return characters.length <= CHIP_NAME_LENGTH ? name : characters.slice(0, CHIP_NAME_LENGTH).join('') + ELLIPSIS
 }
 
-/** Where the panel grows from: the card's link button, else its head's right end; a tab's panel from the tab. */
+/** An element of the card that is laid out: a head button folded into 「⋯」 on a narrow card is not. */
+function shownIn(card: Element, selector: string): Element | null {
+  const element = card.querySelector(selector)
+  if (element === null) return null
+  const box = element.getBoundingClientRect()
+  return box.width > 0 && box.height > 0 ? element : null
+}
+
+/**
+ * Where the panel grows from: the card's link button, else the 「⋯」 it is folded into on a narrow card, else its
+ * head's right end; a tab's panel from the tab.
+ */
 function anchorOf(panel: OpenLinkPanel, document: Document): PopupAnchor | undefined {
   const card = document.querySelector(`[data-oa-card="${CSS.escape(panel.cardId)}"]`)
   if (card === null) return undefined
-  const tab = panel.componentId === undefined ? null : card.querySelector(`[data-tab="${CSS.escape(panel.componentId)}"]`)
-  const button = card.querySelector('[data-oa-link-button]')
+  const tab = panel.componentId === undefined ? null : shownIn(card, `[data-tab="${CSS.escape(panel.componentId)}"]`)
+  const button = shownIn(card, '[data-oa-link-button]') ?? shownIn(card, '[data-oa-head-more]')
   const head = card.querySelector('[data-oa-card-head]')
   const element = tab ?? button ?? head
   if (element === null) return undefined
@@ -210,7 +222,9 @@ function Choices({ feature, features, names, context }: {
         >
           <span className={css.radio} />
           {item.label}
-          {feature.factory === item.choice && <span className={css.factory} data-oa-link-factory='' title={t('link.factory')} />}
+          {feature.factory === item.choice && <Tooltip label={t('link.factory')} portal>
+            <span className={css.factory} data-oa-link-factory='' />
+          </Tooltip>}
         </button>
         {isDetailed && item.choice === 'pin' && <div className={css.state}>
           {target === undefined ? t('link.status.notYet') : <strong>{t('link.status.target', { name: target })}</strong>}
@@ -347,28 +361,70 @@ function OpenedInto({ cardId, edges, names, context }: {
   readonly names: Names
   readonly context: CardContext
 }) {
-  const { stage, t } = context
+  const { t } = context
   const sources = edges.filter(edge => edge.toCard === cardId)
   return <div className={css.footer} data-oa-link-opened-into=''>
     {t('link.openedInto')}
     {sources.length === 0 && <span>{t('link.openedIntoNone')}</span>}
-    {sources.map(edge => <button
+    {sources.map(edge => <SourceChip
       key={edge.fromComponent}
-      type='button'
-      className={css.chip}
-      data-oa-link-source={edge.fromComponent}
-      title={names.tab(edge.fromComponent)}
-      style={colorStyle(edge.scenes[0] ?? 'openatelier.core/code')}
-      onClick={() => {
-        stage.model.links.showPanel(undefined)
-        stage.model.reveal(edge.fromComponent, { userInitiated: true, focus: true }).catch(reportFailure)
-      }}
-    >
-      <i className={css.dot} />
-      <KindIcon componentId={edge.fromComponent} context={context} size={12} />
-      {shortened(names.tab(edge.fromComponent))}
-    </button>)}
+      source={edge.fromComponent}
+      scenes={edge.scenes}
+      label={shortened(names.tab(edge.fromComponent))}
+      names={names}
+      context={context}
+    />)}
   </div>
+}
+
+/** Go back to a source tab: the panel closes and the camera brings the source to the user (S9 四 跳回来源). */
+function backTo(source: ComponentId, context: CardContext): void {
+  context.stage.model.links.showPanel(undefined)
+  context.stage.model.reveal(source, { userInitiated: true, focus: true }).catch(reportFailure)
+}
+
+/** 「从『来源』打开」: a tab's panel names the tab it was opened from through a link, to go back to it (S9 四). */
+function OpenedFrom({ source, cardId, edges, names, context }: {
+  readonly source: ComponentId
+  readonly cardId: CardId
+  readonly edges: readonly LinkEdge[]
+  readonly names: Names
+  readonly context: CardContext
+}) {
+  const { t } = context
+  // The chip takes the colours of the line it came along; one that no rule sends here any more is plain.
+  const scenes = edges.find(edge => edge.fromComponent === source && edge.toCard === cardId)?.scenes ?? []
+  return <div className={css.footer} data-oa-link-opened-from=''>
+    <SourceChip
+      source={source}
+      scenes={scenes}
+      label={t('link.openedFrom', { source: shortened(names.tab(source)) })}
+      names={names}
+      context={context}
+    />
+  </div>
+}
+
+/**
+ * A source tab as a chip (S9 四): a dot for each kind of content it sends along, its icon, its name and ⌖; a click
+ * goes back to it.
+ */
+function SourceChip({ source, scenes, label, names, context }: {
+  readonly source: ComponentId
+  readonly scenes: readonly LinkFeature['scene'][]
+  readonly label: string
+  readonly names: Names
+  readonly context: CardContext
+}) {
+  const { t } = context
+  return <Tooltip label={t('link.revealSource', { source: names.tab(source) })} detail={t('link.revealDetail')} portal>
+    <button type='button' className={css.chip} data-oa-link-source={source} onClick={() => { backTo(source, context) }}>
+      {scenes.map(scene => <i key={scene} className={css.dot} style={colorStyle(scene)} />)}
+      <KindIcon componentId={source} context={context} size={12} />
+      {label}
+      <Icon name='general/locate' size={12} />
+    </button>
+  </Tooltip>
 }
 
 /**
@@ -382,6 +438,7 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
   const features = useObserved(links.features)
   const edges = useObserved(links.edges)
   const cards = useObserved(stage.model.drawn)
+  const components = useObserved(stage.model.components)
   useObserved(stage.camera.camera)
   const card = cards.find(candidate => candidate.record.id === panel.cardId)
   const root = useRef<HTMLDivElement>(null)
@@ -449,6 +506,10 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
   const style: CSSProperties = placement === undefined
     ? { visibility: 'hidden', left: 0, top: 0, width: PANEL_WIDTH }
     : { left: placement.left, top: placement.top, width: placement.width }
+  // A tab's panel offers the way back to the tab it was opened from, while that tab is still stored.
+  const shownTab = card.tabs.find(tab => tab.kind === 'component' && tab.record.id === panel.componentId)
+  const storedFrom = shownTab?.kind === 'component' ? shownTab.record.openedFrom : undefined
+  const openedFrom = components.some(component => component.id === storedFrom) ? storedFrom : undefined
   // The source the header names: the card by the tab its name comes from, or the one tab of a tab's panel.
   const sourceTab = panel.componentId ?? stage.model.cardNameOf(card.record.id)?.namedBy ?? current ?? tabIds[0]
   return <div
@@ -472,7 +533,9 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
         {panel.componentId === undefined ? names.card(card.record.id) : names.tab(sourceTab)}
       </span>}
       <span className={css.spacer} />
-      <button type='button' className={css.headerButton} data-oa-link-help='' title={t('link.help')} aria-label={t('link.help')}>?</button>
+      <Tooltip label={t('link.help')} portal>
+        <button type='button' className={css.headerButton} data-oa-link-help='' aria-label={t('link.help')}>?</button>
+      </Tooltip>
       <button
         type='button'
         className={css.headerButton}
@@ -494,6 +557,8 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
       />)}
     </div>
     {panel.componentId === undefined && <OpenedInto cardId={card.record.id} edges={edges} names={names} context={context} />}
+    {openedFrom !== undefined
+      && <OpenedFrom source={openedFrom} cardId={card.record.id} edges={edges} names={names} context={context} />}
   </div>
 }
 

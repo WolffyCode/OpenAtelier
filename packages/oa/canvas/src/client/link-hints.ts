@@ -36,7 +36,7 @@ export function followLinkPicking(links: LinkModel, toasts: ToastService, copy: 
   const releasePicking = links.picking.subscribe(() => {
     const picking = links.picking.getSnapshot()
     shown?.dismiss()
-    const hint = picking === undefined ? undefined : { kind: 'hint', text: hintText(picking, copy), detail: copy.t('link.pickCancel') } as const
+    const hint = picking === undefined ? undefined : { kind: 'hint', icon: 'link', text: hintText(picking, copy), detail: copy.t('link.pickCancel') } as const
     shown = hint === undefined ? undefined : toasts.show(hint)
   })
   const releaseNudges = links.pickNudges.subscribe(() => { shown?.nudge() })
@@ -56,4 +56,15 @@ export function followLinkPicking(links: LinkModel, toasts: ToastService, copy: 
  */
 export function followLinkLineHint(links: LinkModel, hints: GestureHints): () => void {
   return links.linesShown.subscribe(() => { hints.offer('link-lines') })
+}
+
+/**
+ * Teach ⇧ the first times the user opens something by a link rule (卡片实现规格 20 首次提示: 「⇧ 点总是新开一张」, 3
+ * times a device).
+ * @param links - the link model.
+ * @param hints - the canvas's first-time hints.
+ * @returns the disposer.
+ */
+export function followLinkOpenHint(links: LinkModel, hints: GestureHints): () => void {
+  return links.linkedOpens.subscribe(() => { hints.offer('link-always-new') })
 }

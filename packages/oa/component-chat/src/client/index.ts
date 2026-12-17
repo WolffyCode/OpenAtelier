@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Availability, CanvasComponentType, UnfinishedWork } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
@@ -18,7 +19,7 @@ import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { registerCardMenu } from './card-menu.ts'
 import { conversationsTab } from './search-provider.ts'
-import { CanvasSessions } from './sessions.ts'
+import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
 
@@ -129,6 +130,11 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     identity: state => targets.identity(state),
     accepts: {
       'openatelier.core/conversation': ({ target }) => targets.has(target.type) ? { target } : undefined,
+      // A sub-agent a conversation names by its address opens as that sub-agent's own conversation (S9 「子 agent」).
+      'openatelier.core/subagent': ({ address }) => {
+        const session = parseSubagentChatAddress(address)
+        return session === undefined ? undefined : { target: conversationTargetOf(session) }
+      },
     },
     // What a conversation opens all goes into one card of its own out of the box (S9 出厂默认, owner 2026-12-17).
     opens: [

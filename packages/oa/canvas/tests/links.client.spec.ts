@@ -325,4 +325,26 @@ describe('what the button, the lines and the close confirmation read', () => {
     links.noteLinesShown()
     expect(links.linesShown.getSnapshot()).toBe(2)
   })
+  it('counts the user\'s opens by a rule for the ⇧ hint, but not opens asked for anew, by an agent or not linked', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const from = await source()
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    await openFrom(from.componentId, address(CODE, 'b.ts'))
+    await openFrom(from.componentId, address(CODE, 'c.ts'), { alwaysNew: true })
+    await harness.model.open(address(CODE, 'd.ts'), { from: from.componentId, userInitiated: false })
+    await harness.model.open(address(CODE, 'e.ts'), { userInitiated: true })
+    expect(links.linkedOpens.getSnapshot()).toBe(2)
+  })
+
+  it('keeps the link the pointer is on, through the canvas service, until it leaves', async () => {
+    const { harness, links, source } = linkingHarness()
+    const from = await source()
+    const seen: unknown[] = []
+    links.pointed.subscribe(() => { seen.push(links.pointed.getSnapshot()) })
+    harness.model.pointLink({ from: from.componentId, scene: CODE })
+    harness.model.pointLink({ from: from.componentId, scene: CODE })
+    harness.model.pointLink({ from: from.componentId, scene: WEB })
+    harness.model.pointLink(undefined)
+    expect(seen).toEqual([{ from: from.componentId, scene: CODE }, { from: from.componentId, scene: WEB }, undefined])
+  })
 })

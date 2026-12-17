@@ -145,7 +145,11 @@ it('lays the panel out as S9 draws it: header, tab heads, choices, the together 
   expect((await sizeOf(page, '[data-oa-link-header]')).height).toBe(36)
   const help = page.locator('[data-oa-link-help]')
   expect(await help.boundingBox()).toMatchObject({ width: 22, height: 22 })
-  expect(await help.getAttribute('title')).toContain('⌥')
+  // Its keys show in the shared tooltip when the pointer rests on it.
+  await help.hover()
+  await expect.poll(() => page.getByRole('tooltip').textContent()).toContain('⌥')
+  await page.mouse.move(0, 0)
+  await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
   // The current tab's head is 30 and says 当前; it starts open.
   const head = page.locator('[data-oa-link-tab-head]').first()
   expect((await head.boundingBox())?.height).toBe(30)
@@ -159,7 +163,8 @@ it('lays the panel out as S9 draws it: header, tab heads, choices, the together 
   // Out of the box: a 6 hollow dot after 新增后固定, which is chosen, and every other scene of the tab ticked with it.
   const factory = choices.locator('[data-oa-link-choice="pin"] [data-oa-link-factory]')
   expect(await factory.boundingBox()).toMatchObject({ width: 6, height: 6 })
-  expect(await factory.getAttribute('title')).toBe('Default')
+  await factory.hover()
+  await expect.poll(() => page.getByRole('tooltip').textContent()).toBe('Default')
   const mates = choices.locator('[data-oa-link-mate]')
   expect(await mates.count()).toBe(4)
   expect(await mates.evaluateAll(items => items.map(item => item.getAttribute('aria-checked')))).toEqual(['true', 'true', 'true', 'true'])
@@ -306,6 +311,8 @@ it('draws no line unless asked: on the target\'s head, with ⌥ held, and while 
   await page.mouse.up()
   await page.mouse.move(1500, 900)
   await expect.poll(() => line.count()).toBe(0)
+  // Opening by the rule taught ⇧ first; the bar holds one hint, so the ⌥ one waits until that has gone.
+  await page.getByText('⇧-click always opens a new card').waitFor({ state: 'hidden' })
   await hoverHead(page, target)
   await expect.poll(() => line.count()).toBe(1)
   // The first time lines show, the hint teaches ⌥.
@@ -390,4 +397,77 @@ it('draws no line while a card is maximized, and previews a line to the card und
   await page.locator('[data-oa-link-pick-line]').waitFor()
   await page.keyboard.press('Escape')
   await expect.poll(() => page.locator('[data-oa-link-pick-line]').count()).toBe(0)
+})
+
+/** A tab's 联动设置…, from its menu, opened with a real right click on the tab. */
+async function openTabPanel(page: Page, card: Locator) {
+  await card.locator('[data-tab]').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Link settings…' }).click()
+  await page.locator(panel).waitFor()
+}
+
+it('leads back from a tab a link opened to the tab it came from, restoring a maximized card first (L3)', async () => {
+  const { page } = await openCanvas()
+  const { card, session, target } = await linkedPair(page)
+  const sourceId = await card.getAttribute('data-oa-card') ?? ''
+  // A second file goes into the same card, so its tabs show in a strip and each has its own menu.
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/b.ts')`)
+  await expect.poll(() => target.locator('[data-tab]').count()).toBe(2)
+  // The code tab opens nothing, yet a link opened it: its menu has 联动设置…, whose panel only leads back.
+  await target.locator('[data-oa-card-head]').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Maximize' }).click()
+  await expect.poll(() => target.getAttribute('data-maximized')).toBe('')
+  await openTabPanel(page, target)
+  expect(await page.locator('[data-oa-link-tab-head]').getAttribute('data-linking')).toBe('false')
+  expect(await page.locator('[data-oa-link-opened-into]').count()).toBe(0)
+  const chip = page.locator('[data-oa-link-opened-from] [data-oa-link-source]')
+  await expect.poll(() => chip.textContent()).toMatch(/^Opened from “.+”$/u)
+  // Its tooltip says what a click does: the camera takes the source to the middle and gives it the focus.
+  await chip.hover()
+  await expect.poll(() => page.getByRole('tooltip').textContent()).toMatch(/^Go to “.+”Centres it and gives it the focus$/u)
+  await chip.click()
+  await expect.poll(() => page.locator(panel).count()).toBe(0)
+  await expect.poll(() => target.getAttribute('data-maximized')).toBeNull()
+  await expect.poll(() => page.locator(`[data-oa-card="${sourceId}"]`).getAttribute('data-focused')).toBe('')
+  // The source in the middle of the canvas (镜头过渡规格: 跳回来源 centres it).
+  const stage = await page.locator('[data-oa-canvas]').boundingBox()
+  const box = await card.boundingBox()
+  if (stage === null || box === null) throw new Error('no boxes')
+  await expect.poll(async () => {
+    const now = await card.boundingBox()
+    return now === null ? Number.NaN : Math.round(now.x + now.width / 2 - (stage.x + stage.width / 2))
+  }).toBeCloseTo(0, -1)
+})
+
+it('opens a link asked for beside in a new card without changing the rule, and teaches ⇧ the first times (L3)', async () => {
+  const { page, sandbox } = await openCanvas()
+  const { componentId, session, targetId } = await linkedPair(page)
+  // Opening by the rule taught ⇧ once already.
+  await page.getByText('⇧-click always opens a new card').waitFor()
+  await page.evaluate(`window.__OA_PROBE__.openBeside(${JSON.stringify(session)}, '/w/b.ts')`)
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  expect(linkRulesOf(sandbox.home, componentId)).toBeUndefined()
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/c.ts')`)
+  await expect.poll(() => page.locator(`[data-oa-card="${targetId}"] [data-tab]`).count()).toBe(2)
+  expect(await page.locator(cards).count()).toBe(3)
+})
+
+it('draws the line a pointed link goes along while the pointer is on it (L3)', async () => {
+  const { page } = await openCanvas()
+  const { card, session, line } = await linkedPair(page)
+  // The code card is focused, which draws the line into it; focus the conversation and move away first.
+  await hoverHead(page, card)
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.mouse.move(1500, 900)
+  await expect.poll(() => line.count()).toBe(0)
+  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'dsh-resource://file/session/x//w/z.ts')`)
+  await expect.poll(() => line.count()).toBe(1)
+  // A web address goes along no line of this tab yet: nothing drawn.
+  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'https://example.com/')`)
+  await expect.poll(() => line.count()).toBe(0)
+  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'dsh-resource://file/session/x//w/z.ts')`)
+  await expect.poll(() => line.count()).toBe(1)
+  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, undefined)`)
+  await expect.poll(() => line.count()).toBe(0)
 })

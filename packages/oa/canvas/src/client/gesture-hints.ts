@@ -9,8 +9,11 @@ import type { ToastService } from '@openatelier/shell/client/contract'
 import type { DeviceStorage } from './device-storage.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 
-/** What a hint teaches; `link-lines` the first times linkage lines show (卡片实现规格 20 首次提示). */
-export type GestureHint = 'wheel-blank' | 'drag-blank' | 'link-lines'
+/**
+ * What a hint teaches; `link-lines` the first times linkage lines show, `link-always-new` the first times the user opens
+ * something by a link rule (卡片实现规格 20 首次提示).
+ */
+export type GestureHint = 'wheel-blank' | 'drag-blank' | 'link-lines' | 'link-always-new'
 
 const KEY_PREFIX = 'openatelier.canvas.hint.'
 /** Each kind shows this many times on a device (演示页 05-手势.js HINT_LIMIT). */
@@ -18,37 +21,54 @@ export const HINT_LIMIT = 3
 /** A hint stays this long (演示页 05-手势.js showHint). */
 export const HINT_SHOWN_MS = 2200
 
-/** What just did nothing, and the ⌘ way to do it (演示页 05-手势.js HINTS). */
+/** How a hint is said: what just did nothing and the ⌘ way to do it (a lock), or what linkage can do (a link chain). */
+interface HintCopy {
+  readonly icon: 'lock' | 'link'
+  readonly text: CanvasLocaleKey
+  readonly detail?: CanvasLocaleKey
+}
+
+/** 演示页 05-手势.js HINTS, and the linkage hints of 卡片实现规格 20. */
 const HINT_COPY = {
-  'wheel-blank': { text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail' },
-  'drag-blank': { text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
-  'link-lines': { text: 'link.hint.lines' },
-} as const satisfies Record<GestureHint, { readonly text: CanvasLocaleKey; readonly detail?: CanvasLocaleKey }>
+  'wheel-blank': { icon: 'lock', text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail' },
+  'drag-blank': { icon: 'lock', text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
+  'link-lines': { icon: 'link', text: 'link.hint.lines' },
+  'link-always-new': { icon: 'link', text: 'link.hint.alwaysNew' },
+} as const satisfies Record<GestureHint, HintCopy>
 
 /** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {
+  private lastShownAt: number | undefined
+
   /**
    * @param storage - where the counts are kept.
    * @param toasts - the shell's bar the hints show on.
    * @param t - the canvas copy.
+   * @param now - the clock, in milliseconds.
    */
   constructor(
     private readonly storage: DeviceStorage,
     private readonly toasts: ToastService,
     private readonly t: Translate<CanvasLocaleKey>,
+    private readonly now: () => number = Date.now,
   ) {}
 
   /**
-   * Show a hint unless it has shown {@link HINT_LIMIT} times on this device.
+   * Show a hint unless it has shown {@link HINT_LIMIT} times on this device, or another is still in sight.
    * @param kind - the hint.
    */
   offer(kind: GestureHint): void {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
+    // The bar holds one hint: one still in sight is not pushed away, and this one waits, uncounted, for its next turn.
+    const now = this.now()
+    const isAnotherInSight = this.lastShownAt !== undefined && now - this.lastShownAt < HINT_SHOWN_MS
+    if (isAnotherInSight) return
+    this.lastShownAt = now
     this.write(kind, shownBefore + 1)
-    const copy: { readonly text: CanvasLocaleKey; readonly detail?: CanvasLocaleKey } = HINT_COPY[kind]
+    const copy: HintCopy = HINT_COPY[kind]
     const detail = copy.detail === undefined ? {} : { detail: this.t(copy.detail) }
-    this.toasts.show({ kind: 'hint', icon: 'lock', text: this.t(copy.text), ...detail, ms: HINT_SHOWN_MS })
+    this.toasts.show({ kind: 'hint', icon: copy.icon, text: this.t(copy.text), ...detail, ms: HINT_SHOWN_MS })
   }
 
   private count(kind: GestureHint): number {

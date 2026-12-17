@@ -60,11 +60,24 @@ export function apply(ctx: Context): void {
         return
       }
       // An address goes through the canvas, which routes it by the source tab's link rule for its scene and says
-      // itself when no component shows it yet.
+      // itself when no component shows it yet. Asked for beside (⇧-click, middle click), it takes a new card whatever
+      // the rule (S9 K10).
+      const isAlwaysNew = request.options.preferNewPane === true
       ctx.canvas.open(
         { scene, target: { address: request.address } },
-        { ...componentId === undefined ? {} : { from: componentId }, userInitiated: request.trigger === 'user' },
+        {
+          ...componentId === undefined ? {} : { from: componentId },
+          userInitiated: request.trigger === 'user',
+          ...isAlwaysNew ? { alwaysNew: true } : {},
+        },
       ).catch((error: unknown) => { console.error('Canvas open failed', error) })
+    },
+    // A link pointed at in a conversation draws the line to where its rule sends it (S9 三).
+    point(request) {
+      const componentId = originComponent(ctx, request.origin)
+      const scene = request.address === undefined ? undefined : sceneOfAddress(request.address)
+      const isPointingFromTab = componentId !== undefined && scene !== undefined
+      ctx.canvas.pointLink(isPointingFromTab ? { from: componentId, scene } : undefined)
     },
   }), 'open bridge: sidebar navigation')
 }

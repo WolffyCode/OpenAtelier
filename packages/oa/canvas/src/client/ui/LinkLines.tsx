@@ -1,8 +1,9 @@
 /**
  * The linkage lines (S9 三, L2): one line from a tab to each card it opens into, in the colour of the first kind of
- * content going along it. They are not drawn unless asked for: while the pointer is on a card's link button (its lines)
- * or on a target card's head (the lines into it), while ⌥ is held (all), while a card's panel is open (all of that
- * card's, its targets outlined), and into the focused card when it is a target; never while a card is maximized.
+ * content going along it. They are not drawn unless asked for: while the pointer is on a card's link button (its lines),
+ * on a target card's head (the lines into it) or on a link in a tab (the line its kind goes along), while ⌥ is held
+ * (all), while a card's panel is open (all of that card's, its targets outlined), and into the focused card when it is a
+ * target; never while a card is maximized.
  * A line drawn can be clicked: it glows and flows, with a bar to change its rule or 断开 it. Lines are drawn on the
  * screen from the cards' records, so they keep their width at every zoom and reach cards out of sight.
  * @module
@@ -104,12 +105,14 @@ export function LinkLines({ context }: { readonly context: CardContext }) {
   const focusedCard = useObserved(stage.model.focused)?.cardId
   const panel = useObserved(links.panel)
   const selected = useObserved(links.selectedLine)
+  const pointed = useObserved(links.pointed)
   const asks = usePointerAsks()
   const panelCard = panel?.cardId
   const shown = maximized === undefined ? edges.filter((edge) => {
     const isAskedByPointer = asks.isAltDown || edge.fromCard === asks.buttonCard || edge.toCard === asks.headCard
     const isOfPanel = edge.fromCard === panelCard || edge.toCard === panelCard
-    return isAskedByPointer || isOfPanel || edge.toCard === focusedCard || isSameLine(edge, selected)
+    const isOfPointedLink = edge.fromComponent === pointed?.from && edge.scenes.includes(pointed.scene)
+    return isAskedByPointer || isOfPanel || isOfPointedLink || edge.toCard === focusedCard || isSameLine(edge, selected)
   }) : []
   // The first times lines come into sight without ⌥, the hint teaches ⌥ (卡片实现规格 20 首次提示).
   const wasShown = useRef(false)

@@ -15,7 +15,7 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { LinkOpening, SceneKind } from '../contract.ts'
+import type { LinkOpening, LinkPointing, SceneKind } from '../contract.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
 import { linkClassRank } from './link-classes.ts'
 import { derived, ValueSource } from './observable.ts'
@@ -135,6 +135,10 @@ function sameLine(left: LinkLineRef | undefined, right: LinkLineRef | undefined)
   return left?.fromComponent === right?.fromComponent && left?.toCard === right?.toCard
 }
 
+function samePointing(left: LinkPointing | undefined, right: LinkPointing | undefined): boolean {
+  return left?.from === right?.from && left?.scene === right?.scene
+}
+
 function sameEdge(left: LinkEdge, right: LinkEdge): boolean {
   return left.fromComponent === right.fromComponent && left.fromCard === right.fromCard && left.toCard === right.toCard
     && left.scenes.length === right.scenes.length && left.scenes.every((scene, index) => scene === right.scenes[index])
@@ -160,6 +164,10 @@ export class LinkModel {
   readonly selectedLine = new ValueSource<LinkLineRef | undefined>(undefined, sameLine)
   /** Counts the times lines came into sight, for the first-time hint 「按住 ⌥ 看全部联动线」. */
   readonly linesShown = new ValueSource(0)
+  /** Counts the user's opens by a rule, for the first-time hint 「⇧ 点总是新开一张」. */
+  readonly linkedOpens = new ValueSource(0)
+  /** The link the pointer is on, whose line is drawn while it stays there. */
+  readonly pointed = new ValueSource<LinkPointing | undefined>(undefined, samePointing)
 
   /** @param options - the records, the canvas shown, the kinds, and how to write. */
   constructor(private readonly options: LinkModelOptions) {
@@ -312,6 +320,19 @@ export class LinkModel {
    */
   selectLine(line: LinkLineRef | undefined): void {
     this.selectedLine.set(line)
+  }
+
+  /** The user opened something by a rule. */
+  noteLinkedOpen(): void {
+    this.linkedOpens.set(this.linkedOpens.getSnapshot() + 1)
+  }
+
+  /**
+   * The pointer came onto a link or left it.
+   * @param pointing - the tab the link is in and the scene it opens; undefined once it has left.
+   */
+  point(pointing: LinkPointing | undefined): void {
+    this.pointed.set(pointing)
   }
 
   /** Lines came into sight that were not there before. */
