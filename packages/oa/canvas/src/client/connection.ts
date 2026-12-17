@@ -7,7 +7,9 @@ import {
   RemoteSnapshotStream, RemoteStreamCarrierError, type ClientRemote,
 } from '@deepseek-ai/dsh-api-gateway/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
+import { CANVAS_STORE_FAILED } from '../error-codes.ts'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision } from '../types.ts'
 import { CanvasRecords } from './records.ts'
 
@@ -29,7 +31,7 @@ export interface CanvasConnection {
 }
 
 function valueOf<T>(result: RemoteResult<T>, what: string): T {
-  if (!result.ok) throw new Error(`canvas: ${what} failed`, { cause: result.error })
+  if (!result.ok) throw new HarnessError(`canvas: ${what} failed`, CANVAS_STORE_FAILED, { cause: result.error })
   return result.value
 }
 
@@ -40,7 +42,7 @@ function valueOf<T>(result: RemoteResult<T>, what: string): T {
  */
 export function streamEndError(accepted: boolean): Error {
   if (accepted) return new RemoteStreamCarrierError(`${STREAM_NAME} ended without a terminal result`)
-  return new Error(`${STREAM_NAME} ended before its opening snapshot`)
+  return new HarnessError(`${STREAM_NAME} ended before its opening snapshot`, CANVAS_STORE_FAILED)
 }
 
 /** What a connection needs besides the store. */

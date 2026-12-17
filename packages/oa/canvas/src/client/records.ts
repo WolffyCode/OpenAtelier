@@ -188,7 +188,8 @@ export class CanvasRecords {
     } catch (error) {
       this.forEachTable((table) => { table.revert(batch) })
       this.publish()
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      if (error instanceof Error) return Promise.reject(error)
+      return Promise.reject(/* plain-error: Wraps a thrown non-Error value, which only a defect throws. */ new Error(String(error)))
     }
     this.publish()
     const sent = this.sending.then(() => this.send(sending))

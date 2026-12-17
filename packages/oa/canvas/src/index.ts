@@ -6,8 +6,10 @@
 import { randomUUID } from 'node:crypto'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Domain, DomainChanged, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { CANVAS_STORE_UNAVAILABLE } from './error-codes.ts'
 import { canvasDomain } from './host/domain.ts'
 import { ChangeFollower } from './host/follower.ts'
 import { repairChanges } from './host/repair.ts'
@@ -145,7 +147,7 @@ export default class CanvasStore extends TypertRemoteService {
   }
 
   private requireTables(): CanvasTables {
-    if (this.tables === undefined) throw new Error('canvas: the store is not open')
+    if (this.tables === undefined) throw new HarnessError('canvas: the store is not open', CANVAS_STORE_UNAVAILABLE)
     return this.tables
   }
 

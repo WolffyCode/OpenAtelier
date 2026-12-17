@@ -14,6 +14,7 @@
  */
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -27,6 +28,7 @@ import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, Component
 import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
+import { CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
@@ -863,13 +865,13 @@ export class CanvasModel implements CanvasService {
    * @param componentId - the component.
    * @param state - the new state.
    * @returns the write.
-   * @throws when the state does not fit the kind.
+   * @throws {HarnessError} `CANVAS_INVALID_STATE` when the state does not fit the kind.
    */
   setState(componentId: ComponentId, state: unknown): Promise<void> {
     const component = this.options.records.getSnapshot().components.get(componentId)
     if (component === undefined) return NOTHING_WRITTEN
     const parsed = this.options.registry.effective(component.kind)?.parse(state)
-    if (parsed?.ok !== true) throw new Error(`canvas: state does not fit kind "${component.kind}"`)
+    if (parsed?.ok !== true) throw new HarnessError(`canvas: state does not fit kind "${component.kind}"`, CANVAS_INVALID_STATE)
     return this.write([{ type: 'component-state', id: componentId, state: jsonOf(parsed.state) }])
   }
 
@@ -1490,7 +1492,11 @@ export class CanvasModel implements CanvasService {
   /** The canvas's own grid kind; the plugin registers it before anything opens. */
   private gridType(): ErasedComponentType {
     const type = this.options.registry.effective(GRID_KIND)
-    if (type === undefined) throw new Error('canvas: the grid kind is not registered')
+    if (type === undefined) {
+      throw /* plain-error: The plugin registers the grid kind before it serves the canvas and drops it only with the plugin. */ new Error(
+        'canvas: the grid kind is not registered',
+      )
+    }
     return type
   }
 

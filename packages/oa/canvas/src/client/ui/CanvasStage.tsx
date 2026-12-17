@@ -64,7 +64,11 @@ function placeDotGrid(element: HTMLElement, camera: Camera): void {
 
 function elementOf(target: EventTarget | null): Element {
   /* v8 ignore next -- pointer and focus events inside the stage always come from an element */
-  if (!(target instanceof Element)) throw new Error('canvas: an event came from outside an element')
+  if (!(target instanceof Element)) {
+    throw /* plain-error: Pointer and focus events inside the stage always come from an element. */ new Error(
+      'canvas: an event came from outside an element',
+    )
+  }
   return target
 }
 

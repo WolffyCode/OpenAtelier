@@ -8,6 +8,7 @@
   "files": [
     "src/types.ts",
     "src/records.ts",
+    "src/error-codes.ts",
     "src/index.ts",
     "src/host/domain.ts",
     "src/host/follower.ts",
