@@ -111,6 +111,79 @@ export function barMenuPoint(anchor: HTMLElement, width?: number): { readonly x:
   return { x, y: bar.bottom - MENU_ANCHOR_GAP_PX }
 }
 
+/**
+ * Put on a bar button that is an icon alone (S11 1.2): the bar draws it 28 × 28, rounded 6, pressed while what it opened
+ * shows (`aria-pressed`), the same on all four bars; the button only gives its icon.
+ */
+export const BAR_ICON_BUTTON_ATTRIBUTE = 'data-oa-bar-icon-button'
+
+/** From a top or bottom bar, a panel keeps this far from the window edge on its button's side (S11 1.5). */
+const PANEL_EDGE_INSET = 8
+/** …and runs to this far from the opposite window edge. */
+const PANEL_FAR_INSET = 12
+/** The space between a panel and the bar it hangs off; along a side bar also at both of its ends. */
+const PANEL_BAR_GAP = 4
+
+/** A rectangle relative to the window frame. */
+export interface FrameRect {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
+
+/** Where a panel is held from the window edges. */
+export interface PanelInsets {
+  readonly left?: number
+  readonly right?: number
+  readonly top?: number
+  readonly bottom?: number
+}
+
+/**
+ * Where a panel opened from a bar button goes (S11 1.5, the Sessions panel and the notice center): from a top or bottom
+ * bar it hangs down (or up) off the bar, against the window edge on the button's side, as tall as the window allows;
+ * from a side bar it slides out beside the bar and runs its length, like a tool window.
+ * @param edge - the edge of the button's bar.
+ * @param bar - the bar, relative to the window frame.
+ * @param opener - the button, relative to the window frame.
+ * @param size - the window frame's size.
+ * @returns the panel's inset from each window edge it is held by.
+ */
+export function placeOffBar(
+  edge: BarEdge, bar: FrameRect, opener: FrameRect, size: { readonly width: number; readonly height: number },
+): PanelInsets {
+  if (edge === 'left') return { left: bar.right + PANEL_BAR_GAP, top: bar.top + PANEL_BAR_GAP, bottom: size.height - bar.bottom + PANEL_BAR_GAP }
+  if (edge === 'right') return { right: size.width - bar.left + PANEL_BAR_GAP, top: bar.top + PANEL_BAR_GAP, bottom: size.height - bar.bottom + PANEL_BAR_GAP }
+  const isOnLeftHalf = (opener.left + opener.right) / 2 < size.width / 2
+  const side = isOnLeftHalf ? { left: PANEL_EDGE_INSET } : { right: PANEL_EDGE_INSET }
+  if (edge === 'bottom') return { ...side, top: PANEL_FAR_INSET, bottom: size.height - bar.top + PANEL_BAR_GAP }
+  return { ...side, top: bar.bottom + PANEL_BAR_GAP, bottom: PANEL_FAR_INSET }
+}
+
+/**
+ * @param element - an element in the window.
+ * @param frame - the window frame's box.
+ * @returns the element's box relative to the frame.
+ */
+function frameRect(element: Element, frame: DOMRect): FrameRect {
+  const box = element.getBoundingClientRect()
+  return { left: box.left - frame.left, top: box.top - frame.top, right: box.right - frame.left, bottom: box.bottom - frame.top }
+}
+
+/**
+ * Place a panel off the bar its opener is on, from where both are drawn now; an opener on no bar counts as on the top.
+ * @param anchor - the button that opened the panel.
+ * @param panel - the panel, positioned in the window frame.
+ * @returns its insets from the window edges.
+ */
+export function placeAgainstBar(anchor: HTMLElement, panel: HTMLElement): PanelInsets {
+  const frame = panel.offsetParent?.getBoundingClientRect() ?? new DOMRect()
+  const bar = anchor.closest(`[${BAR_ATTRIBUTE}]`)
+  const edge = (bar?.getAttribute(BAR_ATTRIBUTE) ?? 'top') as BarEdge
+  return placeOffBar(edge, frameRect(bar ?? anchor, frame), frameRect(anchor, frame), { width: frame.width, height: frame.height })
+}
+
 /** The side of a button its tooltip and menus open toward: into the canvas (S11 1.3). */
 const TOWARD_CANVAS = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const satisfies Record<BarEdge, BarEdge>
 

@@ -1,6 +1,6 @@
-/** Where the Sessions panel hangs off the bar its button is on (S11 1.5, 三). */
+/** Where a panel opened from a bar button hangs off its bar (S11 1.5: the Sessions panel, the notice center). */
 import { expect, it } from 'vitest'
-import { placeOffBar } from '../src/client/sessions-panel.tsx'
+import { placeOffBar } from '../src/contract.ts'
 
 const size = { width: 1440, height: 900 }
 const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
