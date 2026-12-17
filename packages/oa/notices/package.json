@@ -1,0 +1,29 @@
+{
+  "name": "@openatelier/notices",
+  "description": "OpenAtelier notices: one way to tell the user something, and the center, rolling line and edge dots drawn from it",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "types": "lib/types/contract.d.ts",
+  "exports": {
+    "./client/contract": {
+      "types": "./lib/types/contract.d.ts",
+      "default": "./lib/types/contract.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
+    "@openatelier/canvas": "workspace:~",
+    "@openatelier/hosts": "workspace:~",
+    "@openatelier/ui-brand": "workspace:~"
+  }
+}
