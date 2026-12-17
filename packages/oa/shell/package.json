@@ -25,10 +25,12 @@
       "default": "./lib/types/command-keys.js"
     },
     "./assets/*": "./lib/assets/*",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "lib"
+    "lib",
+    "locale/*.json"
   ],
   "dsh": {
     "client": {

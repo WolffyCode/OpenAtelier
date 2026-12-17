@@ -36,6 +36,7 @@
       "types": "./lib/types/canvases-contract.d.ts",
       "default": "./lib/types/canvases-contract.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./remote": {
       "types": "./lib/typert.remote-client.d.ts",
@@ -118,6 +119,7 @@
     "lib/typert.remote-client.d.ts",
     "lib/typert.remote-client.d.ts.map",
     "lib/**/*.js.map",
-    "src"
+    "src",
+    "locale/*.json"
   ]
 }

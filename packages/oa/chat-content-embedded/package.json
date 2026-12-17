@@ -20,6 +20,7 @@
       "types": "./lib/types/session-ids.d.ts",
       "default": "./lib/types/session-ids.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
