@@ -17,6 +17,7 @@ import {
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
 import { isOverBar, peekEdgeAt, shownLayout, type BarVisibility } from './bar-visibility.ts'
 import { PLAIN_BUTTON_PX, foldedButtons } from './bar-overflow.ts'
+import { offlineReasonOf, type HostReach } from './bar-offline.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './Bars.module.css'
 
@@ -278,26 +279,55 @@ function withOverflow(end: readonly string[], overflow: ReactNode): ReactNode[] 
   return [...end.slice(0, -1), overflow, BAR_BUTTON_IDS.zoom]
 }
 
+/**
+ * A button that needs the backend while the window is not connected to it (S16 一): greyed, deaf to clicks and keys,
+ * its tip saying why. The button itself is inert, so its own tip and press never fire; the wrapper takes the pointer.
+ */
+function OfflineButton({ edge, reason, children }: { readonly edge: BarEdge; readonly reason: string; readonly children: ReactNode }) {
+  return <Tooltip label={reason} side={towardCanvas(edge)}>
+    <span className={css.offline} data-oa-offline='' aria-disabled='true'>
+      <span className={css.offlineInside} inert>{children}</span>
+    </span>
+  </Tooltip>
+}
+
+/**
+ * The canvas button while no canvas is read yet (S16 二, 图 06): a graphite square with the default canvas icon and a
+ * breathing grey bar, not pressable; the waiting page already says what is going on.
+ */
+function CanvasButtonPlaceholder() {
+  return <span className={css.canvasPlaceholder} data-oa-canvas-placeholder='' aria-hidden='true'>
+    <span className={css.canvasPlaceholderSquare}><Icon name='canvas-default' size={13} /></span>
+    <i className={css.canvasPlaceholderBar} />
+  </span>
+}
+
 /** The buttons at the two ends of one bar, without the folded ones, and its 「⋯」 when it folds any. */
-function Segments({ edge, row, before, overflow, dragged, onUnitPointerDown, menus, renderSlot }: {
+function Segments({ edge, row, before, overflow, dragged, offlineReason, onUnitPointerDown, menus, renderSlot }: {
   readonly edge: BarEdge
   readonly row: BarRow
   readonly before?: ReactNode
   readonly overflow: ReactNode
   readonly dragged: string | undefined
+  /** Why a button cannot be used now; undefined while it can. */
+  readonly offlineReason: (id: string) => string | undefined
   readonly onUnitPointerDown: (id: string) => (event: ReactPointerEvent<HTMLSpanElement>) => void
   readonly menus: ContextMenuBindings
 } & PropsRenderSlots<typeof BAR_BUTTON_SLOT>) {
-  const button = (id: string) => <span
-    key={id}
-    className={css.unit}
-    {...{ [UNIT_ATTRIBUTE]: id }}
-    data-oa-lifted={dragged === id || undefined}
-    onPointerDown={onUnitPointerDown(id)}
-    {...menuTrigger(menus, { kind: BAR_BUTTON_MENU_TARGET, value: { id } })}
-  >
-    {renderSlot(BAR_BUTTON_SLOT, { edge }, { only: id })}
-  </span>
+  const button = (id: string) => {
+    const drawing = renderSlot(BAR_BUTTON_SLOT, { edge }, { only: id })
+    const reason = offlineReason(id)
+    return <span
+      key={id}
+      className={css.unit}
+      {...{ [UNIT_ATTRIBUTE]: id }}
+      data-oa-lifted={dragged === id || undefined}
+      onPointerDown={onUnitPointerDown(id)}
+      {...menuTrigger(menus, { kind: BAR_BUTTON_MENU_TARGET, value: { id } })}
+    >
+      {reason === undefined ? drawing : <OfflineButton edge={edge} reason={reason}>{drawing}</OfflineButton>}
+    </span>
+  }
   const end = overflow === undefined ? row.end : withOverflow(row.end, overflow)
   return <>
     <span className={css.segment} data-segment='start'>{before}{row.start.map(button)}</span>
@@ -356,9 +386,13 @@ function usePeeking(placed: BarLayout, visibility: BarVisibility, actions: BarAc
  *   copy and the slot renderer.
  * @returns the bars.
  */
-export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
+export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
   readonly placed: BarLayout
   readonly visibility: BarVisibility
+  /** How the window reaches the backend. */
+  readonly reach: HostReach
+  /** Whether a plugin draws the canvas button. */
+  readonly isCanvasButtonDrawn: boolean
   readonly actions: BarActions
   readonly menus: ContextMenuBindings
   readonly t: Translate<ShellLocaleKey>
@@ -423,8 +457,11 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
     setDrag({ id, pointerId: event.pointerId, from, isMoving: false, at: from, glyph, spot: undefined })
   }, [visibility.isHidden])
   const dragged = isDragging ? drag.id : undefined
+  const offlineReason = useCallback((id: string) => offlineReasonOf(id, reach, t), [reach, t])
+  // The canvas plugin draws its button once the backend is there; until then a placeholder holds its place.
+  const isWaitingForCanvas = !isCanvasButtonDrawn && reach !== 'connected'
   const canvasFirst = <>
-    {renderSlot(BAR_CANVAS_SLOT, {})}
+    {isWaitingForCanvas ? <CanvasButtonPlaceholder /> : renderSlot(BAR_CANVAS_SLOT, {})}
     {layout.top.start.some(id => !(folded.top ?? []).includes(id)) && <span
       className={css.divider}
       {...{ [DIVIDER_ATTRIBUTE]: '' }}
@@ -448,6 +485,7 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
     {...edge === 'top' ? { before: canvasFirst } : {}}
     overflow={overflowOn(edge)}
     dragged={dragged}
+    offlineReason={offlineReason}
     onUnitPointerDown={onUnitPointerDown}
     menus={menus}
     renderSlot={renderSlot}

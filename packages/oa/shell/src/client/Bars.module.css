@@ -220,3 +220,56 @@
   /* As specific as each edge's rule, and later, so it wins. */
   .bar[data-oa-bar][data-oa-peek] { animation: none; }
 }
+
+/* A button that needs the backend while the window is not connected to it (S16 一): 40%, its own press and tip off. */
+.offline {
+  display: inline-flex;
+  flex: none;
+}
+
+.offlineInside {
+  display: inline-flex;
+  opacity: 0.4;
+}
+
+/*
+ * The canvas button before a canvas is read (S16 二, 图 06): laid out as the canvas button, a graphite square with the
+ * default icon and a 64 × 10 grey bar breathing as a card's 「内容还在读」 does.
+ */
+.canvasPlaceholder {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 6px 0 4px;
+  pointer-events: none;
+}
+
+.canvasPlaceholderSquare {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--dsw-alias-label-on-color);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-hue-graphite) 85%, var(--dsw-alias-label-on-color)), var(--oa-hue-graphite));
+}
+
+.canvasPlaceholderBar {
+  display: block;
+  width: 64px;
+  height: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  animation: canvasPlaceholderBreathe 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes canvasPlaceholderBreathe {
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvasPlaceholderBar { animation: none; }
+}

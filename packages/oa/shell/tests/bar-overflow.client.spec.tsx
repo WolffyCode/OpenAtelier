@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ContextMenus, ContextMenuTargetMap, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { BAR_BUTTON_IDS, type BarButtonInfo } from '../src/contract.ts'
 import { BarButtonDescriptionStore, buttonName } from '../src/client/bar-buttons.ts'
 import { foldOrder, foldedButtons, type BarFit } from '../src/client/bar-overflow.ts'
 import { BAR_OVERFLOW_MENU_TARGET, OVERFLOW_ATTRIBUTE, registerOverflowMenu } from '../src/client/bar-menus.ts'
 import type { RegisteredBarButtons } from '../src/client/bar-layout.ts'
+import type { HostReach } from '../src/client/bar-offline.ts'
 import type { ShellLocaleKey } from '../src/client/locales.ts'
 
 const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
@@ -98,7 +100,8 @@ describe('the 「⋯」 menu', () => {
     descriptions.describe({ id: settings, icon: 'general/settings', command: 'settings.open' as ShortcutCommandId, press: pressSettings })
     descriptions.describe({ id: newSession, icon: 'session-new', press: () => {} })
     const registered = { getSnapshot: (): RegisteredBarButtons => new Map(), subscribe: () => () => {} }
-    registerOverflowMenu(menus, { descriptions, registered }, t)
+    const hostReach = createSnapshotStore<HostReach>('connected')
+    registerOverflowMenu(menus, { descriptions, registered, hostReach }, t)
     document.body.innerHTML = `<div data-oa-bar="top"><button ${OVERFLOW_ATTRIBUTE}>⋯</button></div>`
     const items = contribution?.resolve({ edge: 'top', ids: [settings, newSession, 'plugin.quiet'] }, new AbortController().signal) as readonly MenuAction[]
     expect(items.map(item => [item.label, item.icon?.value, item.commandId, item.disabled === true, item.hint === true]))
@@ -115,5 +118,10 @@ describe('the 「⋯」 menu', () => {
     expect(contribution?.resolve({ edge: 'top', ids: [] }, new AbortController().signal)).toEqual([])
     void items[0]?.run?.()
     expect(pressSettings).toHaveBeenCalledWith(document.querySelector(`[${OVERFLOW_ATTRIBUTE}]`))
+    // Cut off from the backend, 新会话 is grey in the menu as on the bar, saying why (S16 一).
+    hostReach.set('down')
+    const offline = contribution?.resolve({ edge: 'top', ids: [settings, newSession] }, new AbortController().signal) as readonly MenuAction[]
+    expect(offline.slice(0, 2).map(item => [item.label, item.disabled === true, item.disabledReason]))
+      .toEqual([['button.settings', false, undefined], ['button.new-session', true, 'bar.offlineNewSession']])
   })
 })
