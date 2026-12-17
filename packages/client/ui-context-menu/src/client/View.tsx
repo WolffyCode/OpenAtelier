@@ -27,6 +27,7 @@ export function menuEntries(
       ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
       ...(action.disabledReason === undefined ? {} : { disabledReason: action.disabledReason }),
       ...(action.note === undefined ? {} : { note: action.note }),
+      ...(action.noteStyle === undefined ? {} : { noteStyle: action.noteStyle }),
       ...(action.danger === undefined ? {} : { danger: action.danger }),
       ...(action.checked === undefined ? {} : { checked: action.checked }),
       ...(action.icon === undefined ? {} : {

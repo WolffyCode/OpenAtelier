@@ -225,12 +225,14 @@ it('offers the chooser\'s conversations as a submenu when one decides where refe
   const b = await bench()
   const added = vi.fn(async () => {})
   const origins: SessionId[] = []
+  const files: string[] = []
   const withdraw = b.chatTargets.register({
-    choices: async (origin) => {
+    choices: async (origin, _signal, file) => {
       origins.push(origin)
+      files.push(file.label)
       return [
-        { id: 'a', label: 'Fix sign-out', add: added },
-        { id: 'busy', label: 'Sending now', disabled: true, add: added },
+        { id: 'a', label: 'Fix sign-out', headingBefore: { label: 'Add a b.md to which chat' }, note: 'Last used', noteStyle: 'tag', add: added },
+        { id: 'busy', label: 'Sending now', disabled: true, disabledReason: 'Replying', add: added },
         { id: 'new', label: 'New conversation', separatorBefore: true, icon: { key: 'reference.addToChat' }, add: added },
       ]
     },
@@ -243,6 +245,10 @@ it('offers the chooser\'s conversations as a submenu when one decides where refe
     ['Fix sign-out', false, false], ['Sending now', true, false], ['New conversation', false, true],
   ])
   expect(origins).toEqual([id])
+  // The chooser is told which file, and what it says about each choice reaches the menu.
+  expect(files).toEqual(['a b.md'])
+  expect(item?.children?.[0]).toMatchObject({ headingBefore: { label: 'Add a b.md to which chat' }, note: 'Last used', noteStyle: 'tag' })
+  expect(item?.children?.[1]).toMatchObject({ disabledReason: 'Replying' })
   menu.select(item?.children?.[0]?.id ?? '')
   await vi.waitFor(() => { expect(added).toHaveBeenCalledOnce() })
   expect(added).toHaveBeenCalledWith([{

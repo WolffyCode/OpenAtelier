@@ -35,6 +35,8 @@ export interface MenuItem {
   disabledReason?: string | undefined
   /** A short word on the row's right, such as how many it already has; it takes the place of the keys. */
   note?: string | undefined
+  /** How the note is drawn: plain words, or a small rounded tag (a mark such as 「last used」 on one choice among several). */
+  noteStyle?: 'tag' | undefined
 }
 
 /** Hairline between item groups (not selectable). */
@@ -84,6 +86,8 @@ export interface MenuItemButtonProps {
   disabledReason?: string | undefined
   /** A short word on the row's right, such as how many it already has; it takes the place of the keys. */
   note?: string | undefined
+  /** How the note is drawn: plain words, or a small rounded tag (a mark such as 「last used」 on one choice among several). */
+  noteStyle?: 'tag' | undefined
   /** Destructive row: error-colored text/icon and danger hover fill. */
   danger?: boolean
   /**
@@ -110,6 +114,7 @@ export interface MenuItemButtonProps {
  * @param props.disabled - whether the row cannot be activated.
  * @param props.disabledReason - why a disabled row cannot be activated, written on its right and read as its description.
  * @param props.note - a short word on the row's right, in place of its keys.
+ * @param props.noteStyle - the note as plain words, or as a small rounded tag.
  * @param props.danger - whether to use the destructive row colors.
  * @param props.separatorBefore - whether this row starts a new group (hairline above it).
  * @param props.onSelect - row activation callback.
@@ -149,7 +154,8 @@ function MenuEntryRow({ entry, reserveIcon, selected, selection, submenu, onSele
   }, [entry.id, hasSub, onSelect, submenu])
   return (
     <MenuRow icon={entry.icon} reserveIcon={reserveIcon}
-      disabled={entry.disabled} disabledReason={entry.disabledReason} note={entry.note} danger={entry.danger} shortcut={entry.shortcut}
+      disabled={entry.disabled} disabledReason={entry.disabledReason} note={entry.note} noteStyle={entry.noteStyle}
+      danger={entry.danger} shortcut={entry.shortcut}
       selected={selected} selection={selection} checked={entry.checked}
       aria-haspopup={hasSub ? 'menu' : undefined}
       aria-expanded={hasSub ? submenu.entry?.id === entry.id && !submenu.hidden : undefined}
