@@ -78,6 +78,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
     canOpen: () => browserAvailable,
     openContent: vi.fn<typeof runtime.ctx.sidebarRight.openContent>(),
     openResource: vi.fn<typeof runtime.ctx.sidebarRight.openResource>(),
+    pointResource: vi.fn<typeof runtime.ctx.sidebarRight.pointResource>(),
     openTab: vi.fn<(kind: string, options?: unknown) => void>(),
   }
   runtime.ctx.provide('sidebarRight', sidebarRight as never)
@@ -344,6 +345,14 @@ describe('Chat inject API', () => {
     // A line travels as the `file` type's navigation parameter, not in the address.
     await injected.openFile('src/a.ts', { line: 7 })
     expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT, params: { line: 7 } })
+
+    // ⇧-click and middle click ask for it beside; pointing at a link names the address its click would open.
+    await injected.openFile('src/a.ts', { preferNewPane: true })
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT, preferNewPane: true })
+    injected.pointFile?.('src/a.ts')
+    expect(b.sidebarRight.pointResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { origin: ROOT })
+    injected.pointFile?.(undefined)
+    expect(b.sidebarRight.pointResource).toHaveBeenLastCalledWith(undefined, { origin: ROOT })
     await b.runtime.dispose()
   })
 

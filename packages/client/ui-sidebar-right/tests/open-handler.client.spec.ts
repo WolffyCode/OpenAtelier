@@ -90,3 +90,24 @@ it('switches a live availability subscription between the registry and the exclu
   expect(seen).toEqual([false, true, false, true, false, false, true])
   expect(source.getSnapshot()).toBe(false)
 })
+
+it('hands a pointed resource link to the owner that shows where it opens, and does nothing without one', () => {
+  const { controller, handler, requests } = setup()
+  controller.pointResource(address, { origin: first })
+  const withoutPoint = controller.registerOpenHandler(handler)
+  controller.pointResource(address, { origin: first })
+  withoutPoint()
+  const points: unknown[] = []
+  const release = controller.registerOpenHandler({ ...handler, point: (request) => { points.push(request) } })
+  controller.pointResource(address, { origin: first })
+  controller.pointResource(undefined, { origin: first })
+  controller.pointResource(undefined)
+  release()
+  controller.pointResource(address, { origin: first })
+  expect(points).toEqual([
+    { origin: first, address },
+    { origin: first, address: undefined },
+    { origin: undefined, address: undefined },
+  ])
+  expect(requests).toEqual([])
+})

@@ -62,6 +62,7 @@ export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
 export type {
   ISidebarRight, PageCommandHandler, SidebarOpenTrigger, SidebarRightOpenHandler, SidebarRightOpenOrigin, SidebarRightOpenRequest,
+  SidebarRightPointRequest,
   SidebarRightOpenContentOptions, SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions,
   SidebarRightPlacement, SidebarRightCloseHandler, SurfaceActions,
 } from './service.ts'

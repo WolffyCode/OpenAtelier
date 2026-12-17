@@ -562,6 +562,23 @@
 | 0313-D60 | `tsconfig.base.json` | 画布的联动类表和地址认类 `@openatelier/canvas/client/link-classes` 按导出子路径加编译路径，打开桥认地址时复用它 |
 | 0313-D62 | `packages/client/ui-subagent/src/client/index.ts` | 导出 `parseSubagentChatAddress`：对话组件在画布上收「子 agent」这一类联动时，照子 agent 自己的地址规则解出会话，不另写一份 |
 | 0313-D62 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-subagent/client` 加编译路径，对话组件 import 上面那个导出 |
+| 0313-D63 | `packages/client/ui-sidebar-right/src/client/service.ts` | 接手打开的一方可选收 `point`；新 `pointResource(address, { origin })` 把指针指着的资源链接交给它，好让画布照联动线画出这个链接会开到哪张卡；没人接手时什么也不做 |
+| 0313-D63 | `packages/client/ui-sidebar-right/src/client/index.ts` | 导出 `SidebarRightPointRequest` 类型 |
+| 0313-D63 | `packages/client/ui-sidebar-right/tests/open-handler.client.spec.ts` | 加一条：指着的链接交给带 `point` 的接手者，没有接手者或接手者不收时什么也不做，原用例不动 |
+| 0313-D63 | `packages/client/ui-sidebar-right/README.md` | 「接手打开」一段末尾加一句 `point` / `pointResource` |
+| 0313-D63 | `packages/client/ui-sidebar-right/README.zh.md` | 同上，中文 |
+| 0313-D63 | `packages/client/ui-sidebar-right/README.i18n.yaml` | 重记中英配对 |
+| 0313-D63 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | `openFile` 的选项加 `preferNewPane`（新类型 `MarkdownOpenFileOptions`）；加可选 `pointFile`（收路径，指针离开时收 undefined） |
+| 0313-D63 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 本地文件链接 ⇧ 点、中键点给 `openFile` 带 `preferNewPane: true`（中键按下不起浏览器自动滚动）；指针进出链接、链接消失时调 `pointFile` |
+| 0313-D63 | `packages/client/ui-primitives/src/client/index.ts` | 导出 `MarkdownOpenFileOptions` 类型 |
+| 0313-D63 | `packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx` | 加两条：⇧ 点 / 中键点并排打开、指着链接的进出和消失，原用例不动 |
+| 0313-D63 | `packages/client/ui-primitives/README.md` | Markdown 导航一段加一句 ⇧ 点 / 中键点和 `pointFile` |
+| 0313-D63 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D63 | `packages/client/ui-primitives/README.i18n.yaml` | 重记中英配对 |
+| 0313-D63 | `packages/client/ui-chat/src/client/contract/slots.ts` | `OpenFileOptions` 加 `preferNewPane`；对话视图注入加可选 `pointFile` |
+| 0313-D63 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把 `pointFile` 交给 Markdown 导航 |
+| 0313-D63 | `packages/client/ui-chat/src/client/apply.ts` | `openFile` 把 `preferNewPane` 照传给 `openResource`；`pointFile` 照点击会开的同一个地址调 `pointResource` |
+| 0313-D63 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 假右栏加 `pointResource`；文件打开那条用例后面加 `preferNewPane` 和指着链接的断言，原断言保留 |
 
 ## 删除
 
