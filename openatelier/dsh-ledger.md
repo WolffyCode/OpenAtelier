@@ -445,6 +445,7 @@
 | 0313-D100 | `scripts/product-package-policy.ts` | 声明 @openatelier/agent-contracts 是只给类型的契约包（declarations），没有运行时挂载（verify-product-use，静态检查清零） |
 | 0313-D100 | `scripts/verify-product-use.ts` | declarations 类认 packages/oa/agent-contracts 这条路径 |
 | 0313-D100 | `tsconfig.base.json` | 补 @openatelier/canvas/client/canvases-contract 的源码路径（search 引它，verify-product-use 要求有映射） |
+| 0313-D101 | `.gitattributes` | 账本 openatelier/dsh-ledger.md 按 union 合并：两边加的行都留，合并不再撞账本 |
 | 0313-D90 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 缩略图的嵌套三元拆成有名字的函数 `thumbnail()`（D57 碰过这个文件，嵌套检查按新增算） |
 | 0313-D90 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮是否被拒提成有名字的变量 `isPrimaryDenied`，去掉嵌套三元（同上） |
 | 0313-D90 | `packages/client/ui-subagent/src/client/SubagentCatalog.tsx` | 列表的三种情况改成三个并列的 `&&` 分支，去掉嵌套三元（同上） |

@@ -43,3 +43,6 @@ locales.ts dsh-review-layer=test
 snapshots/** dsh-review-layer=test
 *.i18n.yaml dsh-review-layer=test
 packages/*/*/src/types.ts dsh-review-layer=interface
+
+# Ledger rows are independent lines: a merge keeps both sides' rows instead of conflicting on neighbouring ones.
+openatelier/dsh-ledger.md merge=union
