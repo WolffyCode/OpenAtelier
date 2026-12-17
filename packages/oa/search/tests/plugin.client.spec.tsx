@@ -23,7 +23,7 @@ async function mountSearch() {
   const focused = createSnapshotStore<{ cardId: string; componentId: string } | undefined>(undefined)
   ctx.provide('canvas', { focused, cards: createSnapshotStore([]), components: createSnapshotStore([]), kindOf: () => undefined } as never)
   ctx.provide('toasts', { show: () => ({ dismiss: () => {} }) } as never)
-  ctx.provide('canvases', { current: createSnapshotStore('c1'), list: createSnapshotStore([{ id: 'c1', name: 'Canvas 1', color: '#955ae0' }]) } as never)
+  ctx.provide('canvases', { current: createSnapshotStore('c1'), list: createSnapshotStore([{ id: 'c1', name: 'Canvas 1', color: 'purple' }]) } as never)
   await runtime.declare({ 'shell.overlay': { kind: 'list', scope: 'root' } })
   const plugin = await runtime.mount({ inject, apply })
   return { runtime, commands, focused, search: ctx.get('search') as SearchService, plugin }

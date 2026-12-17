@@ -165,8 +165,14 @@ describe('physical key registry', () => {
   })
 })
 
-it.each(['Space', 'Escape', 'ArrowUp'])('uses standard ARIA names for %s', (code) => {
+it.each(['Space', 'Escape', 'Backspace', 'ArrowUp'])('uses standard ARIA names for %s', (code) => {
   expect(presentBinding(normalizeBinding({ code, modifiers: [] }, 'windows'), 'windows').aria).toBe(code)
+})
+
+it('writes Backspace as ⌫ on macOS keycaps and by name elsewhere, reading it out as Backspace', () => {
+  const binding = { code: 'Backspace', modifiers: ['alt', 'shift', 'primary'] } as const
+  expect(presentBinding(normalizeBinding(binding, 'macos'), 'macos')).toEqual({ keys: ['⌥', '⇧', '⌘', '⌫'], aria: 'Alt+Shift+Meta+Backspace' })
+  expect(presentBinding(normalizeBinding(binding, 'windows'), 'windows').keys).toEqual(['Ctrl', '+', 'Alt', '+', 'Shift', '+', 'Backspace'])
 })
 
 

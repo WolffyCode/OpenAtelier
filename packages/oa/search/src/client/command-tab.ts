@@ -13,6 +13,7 @@ import type { CanvasId } from '@openatelier/canvas/types'
 import { derived } from '@openatelier/canvas/client/observable'
 import { SEARCH_TOGGLE_COMMAND, searchStep, type SearchItem, type SearchProvider, type SearchStep } from '../contract.ts'
 import type { SearchStorage } from './search-model.ts'
+import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 
 /** The commands tab comes last (S12 三); plugin tabs sort before it. */
 export const COMMANDS_TAB_ORDER = 900
@@ -80,7 +81,7 @@ function canvasStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: string): Se
     recent: () => canvases.getSnapshot(),
     row: item => ({
       icon: 'canvas-default',
-      stripe: item.color,
+      stripe: projectColorVar(item.color),
       ...item.id === ctx.canvases.current.getSnapshot() ? { right: [{ label: t('badge.current'), tone: 'accent' }] } : {},
     }),
     openTargets: () => [],

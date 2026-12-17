@@ -1,6 +1,8 @@
 /** OpenAtelier supplies the dark canvas colors and the default stacks behind user font choices. */
 import type { ThemeTokenOverrides } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { PALETTE_NAMES, paletteToken, paletteVar, type PaletteName } from '@openatelier/ui-brand/client/palette'
+import {
+  PALETTE_NAMES, PROJECT_COLOR_NAMES, paletteToken, paletteVar, projectColorToken, type PaletteName, type ProjectColorName,
+} from '@openatelier/ui-brand/client/palette'
 
 /** Override-layer source; one layer per source, so re-registering replaces it. */
 export const THEME_SOURCE = '@openatelier/shell'
@@ -23,6 +25,26 @@ const PALETTE_VALUES: Record<PaletteName, string> = {
 /** @returns the palette's variables, named by the palette itself. */
 function paletteTokens(): ThemeTokenOverrides {
   return Object.fromEntries(PALETTE_NAMES.map(name => [paletteToken(name), { light: PALETTE_VALUES[name], dark: PALETTE_VALUES[name] }]))
+}
+
+/** The canvas colors' values: openIdea's nine project colors (令牌.css --project-color-1～9, owner 12-16). */
+const PROJECT_COLOR_VALUES: Record<ProjectColorName, string> = {
+  orange: '#e08855',
+  gold: '#b08b14',
+  olive: '#a1a359',
+  lake: '#3b92b8',
+  blue: '#3574f0',
+  rose: '#c84d8f',
+  purple: '#955ae0',
+  teal: '#24a394',
+  green: '#5fad65',
+}
+
+/** @returns the canvas colors' variables, named by the color set itself. */
+function projectColorTokens(): ThemeTokenOverrides {
+  return Object.fromEntries(PROJECT_COLOR_NAMES.map(name => [
+    projectColorToken(name), { light: PROJECT_COLOR_VALUES[name], dark: PROJECT_COLOR_VALUES[name] },
+  ]))
 }
 
 export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
@@ -213,17 +235,8 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-shadow-drag-chip': { light: '0 10px 26px rgba(0, 0, 0, .6)', dark: '0 10px 26px rgba(0, 0, 0, .6)' },
   '--oa-bg-ghost': { light: 'rgba(255, 255, 255, .018)', dark: 'rgba(255, 255, 255, .018)' },
   '--oa-scrim': { light: 'rgba(10, 11, 13, .35)', dark: 'rgba(10, 11, 13, .35)' },
-  // Canvas colors: openIdea's nine project colors, and the glow of the shown canvas's color from the window's
-  // top-left corner (owner 12-17).
-  '--oa-project-color-1': { light: '#e08855', dark: '#e08855' },
-  '--oa-project-color-2': { light: '#b08b14', dark: '#b08b14' },
-  '--oa-project-color-3': { light: '#a1a359', dark: '#a1a359' },
-  '--oa-project-color-4': { light: '#3b92b8', dark: '#3b92b8' },
-  '--oa-project-color-5': { light: '#3574f0', dark: '#3574f0' },
-  '--oa-project-color-6': { light: '#c84d8f', dark: '#c84d8f' },
-  '--oa-project-color-7': { light: '#955ae0', dark: '#955ae0' },
-  '--oa-project-color-8': { light: '#24a394', dark: '#24a394' },
-  '--oa-project-color-9': { light: '#5fad65', dark: '#5fad65' },
+  // The glow of the shown canvas's color from the window's top-left corner (owner 12-17).
+  ...projectColorTokens(),
   '--oa-canvas-glow-angle': { light: '135deg', dark: '135deg' },
   '--oa-canvas-glow-strength': { light: '18%', dark: '18%' },
   '--oa-canvas-glow-reach': { light: '70%', dark: '70%' },

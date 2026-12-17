@@ -65,9 +65,11 @@ export function SidechatTab({ useResource, useTabInfo, SessionProvider, renderSl
   const { tab } = useTabInfo()
   const resource = useResource<'sidechat'>(tab.contentId)
   const onScreen = useValueSource(tab.visible)
+  const hasFailed = resource.status === 'failed'
+  const notice = <p className={css.notice} role={hasFailed ? 'alert' : 'status'}>{t(hasFailed ? 'openFailed' : 'loading')}</p>
   return <div className={css.root} data-sidechat="" data-sidebar-chat="">
     {resource.value === undefined
-      ? <p className={css.notice} role={resource.status === 'failed' ? 'alert' : 'status'}>{t(resource.status === 'failed' ? 'openFailed' : 'loading')}</p>
+      ? notice
       : <SessionProvider session={resource.value}>{renderSlot('sidechat.conversation', { onScreen })}</SessionProvider>}
   </div>
 }

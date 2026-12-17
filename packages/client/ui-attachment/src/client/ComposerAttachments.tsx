@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   ComposerAttachment, ComposerAttachmentsProps, ComposerImageAttachment,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -69,46 +69,51 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
   const refusal = upload?.status === 'error' && upload.reason !== undefined
     ? uploadFailureText(upload.reason)
     : undefined
+  const thumbnail = (): ReactNode => {
+    if (refusal !== undefined) {
+      return (
+        <Tooltip label={refusal} side="top" portal openOnClick>
+          <button
+            type="button"
+            className={`${css.thumbnail} ${css.thumbnailFailed} ${css.thumbnailRefused}`}
+            aria-label={refusal}
+          >
+            <img src={attachment.previewUrl} alt="" />
+            <span className={css.failureGlyph} aria-hidden><IconWarningOutlineRegular size={16} /></span>
+          </button>
+        </Tooltip>
+      )
+    }
+    if (upload?.status === 'error') {
+      return (
+        <Tooltip label={t('file.uploadFailed')} side="top" portal>
+          <button
+            type="button"
+            className={`${css.thumbnail} ${css.thumbnailFailed}`}
+            aria-label={t('file.retry', { name })}
+            onClick={() => { onRetry(attachment.id) }}
+          >
+            <img src={attachment.previewUrl} alt="" />
+            <span className={css.failureGlyph} aria-hidden><IconRefreshOutlineRegular size={16} /></span>
+          </button>
+        </Tooltip>
+      )
+    }
+    return (
+      <button
+        type="button"
+        className={css.thumbnail}
+        title={t('image.openOriginal')}
+        aria-busy={upload?.status === 'uploading'}
+        onClick={() => { onOpenPreview(attachment) }}
+      >
+        <img src={attachment.previewUrl} alt={name} />
+      </button>
+    )
+  }
   return (
     <div className={css.imageItem}>
-      {refusal !== undefined
-        ? (
-          <Tooltip label={refusal} side="top" portal openOnClick>
-            <button
-              type="button"
-              className={`${css.thumbnail} ${css.thumbnailFailed} ${css.thumbnailRefused}`}
-              aria-label={refusal}
-            >
-              <img src={attachment.previewUrl} alt="" />
-              <span className={css.failureGlyph} aria-hidden><IconWarningOutlineRegular size={16} /></span>
-            </button>
-          </Tooltip>
-        )
-        : upload?.status === 'error'
-          ? (
-            <Tooltip label={t('file.uploadFailed')} side="top" portal>
-              <button
-                type="button"
-                className={`${css.thumbnail} ${css.thumbnailFailed}`}
-                aria-label={t('file.retry', { name })}
-                onClick={() => { onRetry(attachment.id) }}
-              >
-                <img src={attachment.previewUrl} alt="" />
-                <span className={css.failureGlyph} aria-hidden><IconRefreshOutlineRegular size={16} /></span>
-              </button>
-            </Tooltip>
-          )
-          : (
-            <button
-              type="button"
-              className={css.thumbnail}
-              title={t('image.openOriginal')}
-              aria-busy={upload?.status === 'uploading'}
-              onClick={() => { onOpenPreview(attachment) }}
-            >
-              <img src={attachment.previewUrl} alt={name} />
-            </button>
-          )}
+      {thumbnail()}
       {upload?.status === 'uploading' && (
         <span className={css.progressTrack} aria-hidden>
           <span
