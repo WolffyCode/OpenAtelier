@@ -53,6 +53,7 @@ const PROJECT_COLOR_NUMBERS: Readonly<Record<ProjectColorName, number>> = {
 }
 
 /**
+ * The canvas color a stored name stands for; a record from before the names, or a bad one, reads as the default.
  * @param name - a stored name, which may be anything.
  * @returns the name when it is one of the canvas colors, else the default.
  */
