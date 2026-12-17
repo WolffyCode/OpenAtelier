@@ -842,6 +842,7 @@
 | 0313-D125 | `packages/client/shortcuts/README.zh.md` | 同上，中文；也去掉已拿掉的分栏 Mod+Backslash、全屏 Mod+Alt+Enter 两处说法 |
 | 0313-D125 | `packages/client/shortcuts/README.i18n.yaml` | 重记中英配对 |
 | 0313-D125 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键速查里固定键也按绑定的键名（修饰键 + 键名，如 meta+Enter）可搜：Mac 上 Enter 写成 ↩ 以后搜「Enter」照样找得到 |
+| 0313-D125 | `packages/client/shortcuts/package.json` | 开发依赖加 `@deepseek-ai/dsh-client-ui-slots`：client 入口要登记命名空间 `shortcuts-keys` 的类型（只用类型，不进运行时依赖） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 画布交互规格 6.5：搜会话（⌘K）、加工作区（⌘O）两条命令不再登记（会话从 ⇧⌘F 搜；OpenAtelier 还没有目录选择器，等有了再从 ⇧⌘F 加回来）；只给加工作区用的 addReason 删掉 |
 | 0313-D127 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉找这两条命令键帽的查找和 aria-keyshortcuts（命令不在了） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/locales.ts` | 删只有 addReason 用的 shortcut.noPicker、shortcut.directoryBusy（八语） |
@@ -1001,6 +1002,7 @@
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
 | 0313-D103 | `pnpm-lock.yaml` | 画布、对话、卡内正文、搜索加 dsh-error 依赖（预料中的失败改用 HarnessError，静态检查清零） |
 | 0313-D105 | `pnpm-lock.yaml` | ui-reference、ui-session、ui-sidebar-right、ui-theme、ui-workspace 加 dsh-error 依赖（D104） |
+| 0313-D125 | `pnpm-lock.yaml` | 快捷键服务多一个开发依赖 dsh-client-ui-slots |
 | 0313-D106 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：卡内对话正文 body.tsx 多了两行 import（HarnessError 和错误码），插槽出处行号跟着移（静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
