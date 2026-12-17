@@ -24,7 +24,7 @@ import type {
 } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
-import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
+import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
@@ -141,6 +141,8 @@ interface Placement {
   /** The user's pointer: the header's centre goes there, over other cards. */
   readonly pointer?: { readonly x: number; readonly y: number } | undefined
   readonly at?: { readonly x: number; readonly y: number } | undefined
+  /** In the middle of the view, over any card there, when no `nearCard` is given. */
+  readonly isInViewCentre?: boolean | undefined
   readonly nearCard?: CardId | undefined
 }
 
@@ -885,7 +887,9 @@ export class CanvasModel implements CanvasService {
     if (options.inNewCard === true) {
       // Asked for a second card of what is open already (S12 5.1): no pick, no link, no reveal of the one open.
       if (options.userInitiated) this.openChoice.set(undefined)
-      return this.placeAnew(acceptor.type, parsed.state, hostId, { placement: { nearCard } }, options.userInitiated)
+      // Beside the focused card, or in the middle of the view when none has the focus (S12 一).
+      const placement: Placement = nearCard === undefined ? { isInViewCentre: true } : { nearCard }
+      return this.placeAnew(acceptor.type, parsed.state, hostId, { placement }, options.userInitiated)
     }
     // A newer open of the user's makes a waiting pick stale. Only the user is asked: a background open (an agent's)
     // reveals one of the cards as before and moves nothing.
@@ -1586,6 +1590,7 @@ export class CanvasModel implements CanvasService {
     const { camera } = this.options
     const view = camera.camera.getSnapshot()
     const viewport = camera.viewport()
+    if (placement.isInViewCentre === true) return placeInViewCentre(size, viewport)
     // placeInView already adds one world-space gap around its search area.
     const inset = Math.max(0, DEFAULT_CARD_TOP_PX / view.zoom - CARD_GAP)
     return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others)

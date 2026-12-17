@@ -141,7 +141,8 @@ export interface OpenOptions {
   readonly near?: CardId
   /**
    * Open in a new card even when this canvas already shows the same content (S12 5.1 「新建卡片打开」): it then shows in
-   * both cards, kept in step by its kind (K12). `card` and links do not apply.
+   * both cards, kept in step by its kind (K12). The card goes beside `near` (or the card of `from`), or in the middle
+   * of the view, over any card there, when neither is given (S12 一). `card` and links do not apply.
    */
   readonly inNewCard?: boolean
   readonly userInitiated: boolean

@@ -803,6 +803,8 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await newChat(page)
   await say(page, 'choose me')
   await page.locator('p').filter({ hasText: reply }).waitFor()
+  // Cards are told apart by id: their order in the page is not their order on the canvas.
+  const firstCard = await page.locator(cards).first().getAttribute('data-oa-card')
   const panel = page.locator('[data-oa-search]')
   const chooser = page.locator('[data-oa-search-chooser]')
   const places = chooser.locator('[data-oa-search-choice]')
@@ -834,12 +836,13 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await page.keyboard.press('Digit2')
   await panel.waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards).count()).toBe(2)
-  const firstCard = await page.locator(cards).first().getAttribute('data-oa-card')
   // The new card opens right of the focused one, top edges aligned, 12 apart (K10).
-  const [left, right] = await page.locator(cards).evaluateAll(list => list.map((card) => {
+  const placed = await page.locator(cards).evaluateAll(list => list.map((card) => {
     const element = card as HTMLElement
-    return { x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth }
+    return { id: element.dataset.oaCard, x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth }
   }))
+  const left = placed.find(card => card.id === firstCard)
+  const right = placed.find(card => card.id !== firstCard)
   expect(right === undefined || left === undefined ? undefined : [right.x - left.x - left.w, right.y - left.y]).toEqual([12, 0])
   await page.keyboard.press('Meta+Shift+KeyF')
   await panel.waitFor()
@@ -850,6 +853,29 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await page.locator('[data-oa-search-choice="0"]').click()
   await panel.waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstCard)
+  // With no card focused, the new card opens in the middle of the view (S12 一).
+  const stage = await page.locator('[data-oa-canvas]').boundingBox()
+  if (stage === null) throw new Error('no canvas')
+  await page.mouse.click(stage.x + 40, stage.y + stage.height - 60)
+  await expect.poll(() => page.locator(cards + '[data-focused]').count()).toBe(0)
+  const shown = new Set(await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard)))
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => places.count()).toBe(3)
+  await page.keyboard.press('Digit3')
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  const added = await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard))
+  const newCard = page.locator(`[data-oa-card="${String(added.find(id => !shown.has(id)))}"]`)
+  await expect.poll(async () => {
+    const box = await newCard.boundingBox()
+    // How far the card's middle is from the view's, in whole pixels either way.
+    return box === null ? undefined : [
+      Math.abs(Math.round(box.x + box.width / 2 - stage.x - stage.width / 2)),
+      Math.abs(Math.round(box.y + box.height / 2 - stage.y - stage.height / 2)),
+    ]
+  }).toEqual([0, 0])
 })
 
 it('hands ⌘F to the focused tab that takes it, and opens no panel for it (E4 第三合, S12 一.3)', async () => {
