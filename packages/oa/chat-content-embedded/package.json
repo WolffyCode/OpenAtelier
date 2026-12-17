@@ -20,6 +20,7 @@
       "types": "./lib/types/session-ids.d.ts",
       "default": "./lib/types/session-ids.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -65,7 +66,8 @@
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-config": "workspace:*",
-    "@deepseek-ai/dsh-client-locale": "workspace:*"
+    "@deepseek-ai/dsh-client-locale": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*"
   },
   "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*"

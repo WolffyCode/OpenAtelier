@@ -73,11 +73,17 @@ export interface SearchStep {
  * @returns the step.
  */
 export function searchStep<Item extends SearchItem>(title: string, provider: SearchProvider<Item>): SearchStep {
-  // The panel hands a step's provider back only items it got from that provider's own candidates and recent rows.
-  return { title, provider: provider as unknown as SearchProvider }
+  return { title, provider }
 }
 
-/** One tab of the panel. */
+/**
+ * One tab of the panel, or the list of a second step.
+ *
+ * The members that take an item are methods, so a provider of its own item type stands in a list of providers of any
+ * item; they take no `this`, so the panel calls them detached. What keeps that safe is the panel's rule: it hands an
+ * item only back to the provider whose own candidates, recent rows or row children it came from, never to another tab
+ * or step.
+ */
 export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly id: string
   /** The tab's name, as「对话」. */
@@ -92,24 +98,24 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly candidates: (scope: SearchScope) => HostObservable<readonly Item[]>
   /** What the tab lists before anything is typed (S12 三). */
   readonly recent: (scope: SearchScope) => readonly Item[]
-  readonly row: (item: Item) => SearchRow<Item>
+  row(this: void, item: Item): SearchRow<Item>
   /** The tabs on the canvas shown this item is open in already; with any, the host asks where to go first. */
-  readonly openTargets: (item: Item) => readonly FocusTarget[]
+  openTargets(this: void, item: Item): readonly FocusTarget[]
   /**
    * Open the item, or ask a second choice in the panel.
    * @returns the next step; `'stay'` when the item could not open and the panel stays as it is, as a command refused;
    * undefined when the item is done and the panel closes.
    */
-  readonly open: (item: Item, how: SearchOpenHow) => SearchStep | 'stay' | undefined
+  open(this: void, item: Item, how: SearchOpenHow): SearchStep | 'stay' | undefined
   /** What ↩ does for the item, written at the right of the footer, as「↩ 没开着，新建卡片打开」. */
-  readonly describeOpen: (item: Item, targets: readonly FocusTarget[]) => string
+  describeOpen(this: void, item: Item, targets: readonly FocusTarget[]): string
   /**
    * The head of the「已经开着」chooser for the item, as a conversation's「去哪一张？」; the host's own when left out.
    * @param item - what opens.
    * @param count - how many tabs show it on the canvas shown.
    * @returns the head and the line at its right.
    */
-  readonly chooserCopy?: (item: Item, count: number) => { readonly head: string; readonly sub: string }
+  chooserCopy?(this: void, item: Item, count: number): { readonly head: string; readonly sub: string }
   /** The line in the middle while the tab holds nothing on this canvas; undefined while it does (S12 三). */
   readonly emptyHint: (scope: SearchScope) => string | undefined
 }

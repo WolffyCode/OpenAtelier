@@ -45,6 +45,14 @@ test('checks both cumulative changes and transient commits after the snapshot me
   put(ledger, text)
   const good = commit('feat: identity 0307-P1')
   verify()
+  // A union merge can keep one row twice; the second copy is named with its line.
+  const lockRow = '| 0307-P1 | `pnpm-lock.yaml` | identity |\n'
+  put(ledger, text + lockRow)
+  commit('feat: identity again 0307-P1')
+  const lockLine = String((text + lockRow).split('\n').length - 1)
+  assert.throws(verify, new RegExp(`Duplicate ledger row at line ${lockLine} \\(first at line ${String(Number(lockLine) - 1)}\\)`, 'u'))
+  run('update-ref', 'HEAD', good)
+  put(ledger, text)
   const source = 'packages/client/ui-layout/src/client/theme-presenter.ts'
   const config = JSON.parse(run('show', 'HEAD:.jscpd.json')) as { ignore: string[] }
   const customization = text + '## 定制\n| 0310-D6 | `.jscpd.json` | theme |\n'

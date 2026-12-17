@@ -14,6 +14,7 @@ import ConfigEditor from '../../../packages/boot/config-editor/src/index.ts'
 import SettingsForms from '../../../packages/settings/settings/src/index.ts'
 import SystemPrompt, { renderPrompt } from '../../../packages/core/system-prompt/src/index.ts'
 import * as UiTheme from '../../../packages/client/ui-theme/src/index.ts'
+import { offeredPreferences } from '../../../packages/client/ui-theme/src/theme-settings.ts'
 import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
 import { validateDesktopBundles } from '../src/desktop-bundles.ts'
 import { desktopProfileOptions } from '../src/index.ts'
@@ -167,7 +168,7 @@ function themeReadout(ctx: Context) {
   ctx.emit('webserver/index-inject', table, PAGE_PEER)
   const script = table.find(row => row.kind === 'script' && row.text.includes('const preference'))
   const bootPreference = script?.kind === 'script' ? /const preference = "(\w+)"/u.exec(script.text)?.[1] : undefined
-  return { offered: UiTheme.offeredPreferences(descriptor?.base), stored: descriptor?.value, bootPreference }
+  return { offered: offeredPreferences(descriptor?.base), stored: descriptor?.value, bootPreference }
 }
 
 it.each(['dark', 'light'])('offers only dark over a user layer that stores the whole theme row (stored %s), through a font save and restart',

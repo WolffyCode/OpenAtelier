@@ -14,6 +14,7 @@ import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
 import type { GestureHints } from '../gesture-hints.ts'
 import type { CardSlots, HeadKeys } from './CardContent.tsx'
+import { worldLayerTransform } from '../../layout/camera.ts'
 import { REDUCED_MOTION_FADE_MS } from '../../layout/camera-flight.ts'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
 import css from './Canvas.module.css'
@@ -48,10 +49,6 @@ const CANVAS_SWITCH_FADE_MS = 160
 /** With reduced motion the canvas fades in from this after a jump (镜头过渡 演示页 startFlight). */
 const REDUCED_MOTION_FROM_OPACITY = 0.4
 
-function worldTransformOf(camera: Camera): string {
-  return `translate(${String(-camera.x * camera.zoom)}px, ${String(-camera.y * camera.zoom)}px) scale(${String(camera.zoom)})`
-}
-
 /** World pixels between two dots of the canvas grid (令牌.css --canvas-dot, 整窗画布.html .canvas). */
 const DOT_SPACING = 20
 
@@ -64,7 +61,11 @@ function placeDotGrid(element: HTMLElement, camera: Camera): void {
 
 function elementOf(target: EventTarget | null): Element {
   /* v8 ignore next -- pointer and focus events inside the stage always come from an element */
-  if (!(target instanceof Element)) throw new Error('canvas: an event came from outside an element')
+  if (!(target instanceof Element)) {
+    throw /* plain-error: Pointer and focus events inside the stage always come from an element. */ new Error(
+      'canvas: an event came from outside an element',
+    )
+  }
   return target
 }
 
@@ -118,7 +119,7 @@ export function CanvasStage({
     // Every camera move is drawn as it comes: flights set the camera frame by frame (S3), the hand's moves at once.
     const place = (): void => {
       const current = camera.getSnapshot()
-      layer.style.transform = worldTransformOf(current)
+      layer.style.transform = worldLayerTransform(current)
       placeDotGrid(element, current)
     }
     place()

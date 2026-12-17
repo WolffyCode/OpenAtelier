@@ -28,6 +28,8 @@ import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { RecentSessionViews } from './recent-views.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { WORKSPACE_NAVIGATION_UNAVAILABLE } from './error-codes.ts'
 
 interface MainSelection {
   readonly sessionId?: SessionId
@@ -373,7 +375,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   registerNavigationOwner(owner: WorkspaceNavigationOwner): () => void {
     if (!this.config.hostNavigation.get() || this.owner || this.lifetime.signal.aborted) {
-      throw new Error('Workspace navigation requires hostNavigation and a single live owner')
+      throw new HarnessError('Workspace navigation requires hostNavigation and a single live owner', WORKSPACE_NAVIGATION_UNAVAILABLE)
     }
     this.owner = owner
     this.flushNavigation()

@@ -8,12 +8,15 @@
   "files": [
     "src/types.ts",
     "src/records.ts",
+    "src/error-codes.ts",
+    "src/extent.ts",
     "src/index.ts",
     "src/host/domain.ts",
     "src/host/follower.ts",
     "src/host/repair.ts",
     "src/layout/world.ts",
     "src/layout/camera.ts",
+    "src/layout/camera-flight.ts",
     "src/layout/placement.ts",
     "src/layout/snap.ts"
   ],

@@ -28,13 +28,16 @@ export interface CanvasListCommandCopy {
   readonly openCreating: () => string
 }
 
+/** What the commands use of the canvas list: the canvas shown, and the things the commands do. */
+export type CanvasListCommandTarget = Pick<CanvasesService, 'current' | 'openSwitcher' | 'createDefault' | 'askRemove' | 'openCreating'>
+
 /**
  * The canvas list commands.
  * @param canvases - the canvas list of this window.
  * @param copy - labels.
  * @returns the commands to register with the shortcut service.
  */
-export function canvasListCommands(canvases: CanvasesService, copy: CanvasListCommandCopy): ShortcutCommand[] {
+export function canvasListCommands(canvases: CanvasListCommandTarget, copy: CanvasListCommandCopy): ShortcutCommand[] {
   const command = (
     id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
   ): ShortcutCommand => ({

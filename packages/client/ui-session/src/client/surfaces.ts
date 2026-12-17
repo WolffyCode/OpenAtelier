@@ -10,6 +10,8 @@
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { UI_SESSION_FOCUS_OWNER_ALREADY_EXISTS } from './error-codes.ts'
 
 /** One mounted Conversation. */
 export interface SessionSurfaceRegistration {
@@ -146,7 +148,9 @@ export class SessionSurfaceRegistry implements SessionSurfaces {
   }
 
   registerFocusOwner(owner: SessionFocusOwner): () => void {
-    if (this.focusOwner !== undefined) throw new Error('uiSession.surfaces: a focus owner is already registered')
+    if (this.focusOwner !== undefined) {
+      throw new HarnessError('uiSession.surfaces: a focus owner is already registered', UI_SESSION_FOCUS_OWNER_ALREADY_EXISTS)
+    }
     this.focusOwner = owner
     const unsubscribe = owner.commandInstance.subscribe(() => { this.publish() })
     this.publish()

@@ -1,6 +1,7 @@
 /** Unit-test access to the in-memory canvas, with the unsupported-kind notice recorded. */
 import { vi, type Mock } from 'vitest'
 import type { AreaSize } from '../../src/layout/world.ts'
+import type { CanvasExtent } from '../../src/extent.ts'
 import type { CanvasSnapshot } from '../../src/types.ts'
 import { memoryCanvas, type MemoryCanvasOptions } from './memory-canvas.client.ts'
 
@@ -12,6 +13,8 @@ export interface HarnessOptions {
   readonly startingViews?: readonly string[]
   readonly area?: AreaSize
   readonly decidePlacement?: MemoryCanvasOptions['decidePlacement']
+  /** The canvas range; the unlimited canvas when not given. */
+  readonly extent?: CanvasExtent
 }
 
 /**

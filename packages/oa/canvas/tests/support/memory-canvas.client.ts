@@ -7,6 +7,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import { CameraController, type CameraMotion } from '../../src/client/camera-controller.ts'
 import { CanvasModel, type CanvasModelOptions } from '../../src/client/canvas-model.ts'
 import { ValueSource } from '../../src/client/observable.ts'
+import { FREE_EXTENT, type CanvasExtent } from '../../src/extent.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
 import { gridType } from '../../src/client/grid-kind.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
@@ -53,6 +54,8 @@ export interface MemoryCanvasOptions {
   readonly motion?: CameraMotion
   readonly notifyUnsupported: () => void
   readonly decidePlacement?: CanvasModelOptions['decidePlacement']
+  /** The canvas range; the unlimited canvas when not given. */
+  readonly extent?: CanvasExtent
 }
 
 /**
@@ -115,6 +118,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     motion: options.motion ?? INSTANT_MOTION,
   })
   const shownCanvas = new ValueSource<CanvasId>(CANVAS_ID)
+  const extent = new ValueSource<CanvasExtent>(options.extent ?? FREE_EXTENT)
   const startingViews = new Set(options.startingViews ?? [])
   let next = 0
   const model: CanvasModel = new CanvasModel({
@@ -123,13 +127,16 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     registry,
     localHost: LOCAL_HOST,
     camera: cameraControl,
+    extent,
     hasStartingView: implementation => startingViews.has(implementation),
     notifyUnsupported: options.notifyUnsupported,
     cardNameCopy: TEST_CARD_NAME_COPY,
     newId: () => `id-${String(++next)}`,
     ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
   })
-  return { model, records, registry, camera, cameraControl, area, shownCanvas, sent, failures, external: commit, externalWrite, echoes }
+  return {
+    model, records, registry, camera, cameraControl, area, shownCanvas, extent, sent, failures, external: commit, externalWrite, echoes,
+  }
 }
 
 /**

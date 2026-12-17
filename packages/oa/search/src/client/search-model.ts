@@ -4,6 +4,7 @@
  * keys; providers only hand over candidates. The tab used last and each tab's last text stay on this device.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -11,6 +12,7 @@ import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
 import type { SearchItem, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
 import { matchItems, type MatchedItem } from './matching.ts'
+import { OA_SEARCH_TAB_ALREADY_EXISTS } from './error-codes.ts'
 
 /** Where the panel keeps what it remembers on this device. */
 export interface SearchStorage {
@@ -18,8 +20,9 @@ export interface SearchStorage {
   setItem(key: string, value: string): void
 }
 
-const TAB_KEY = 'openatelier.search.tab'
-const TEXT_KEY_PREFIX = 'openatelier.search.text.'
+const TAB_STORAGE_KEY = 'openatelier.search.tab'
+/** Each tab keeps what was typed in it under this prefix and its id. */
+const QUERY_STORAGE_PREFIX = 'openatelier.search.text.'
 /** Tabs without an order of their own come before the commands tab (S12 三). */
 export const PLUGIN_TAB_ORDER = 500
 
@@ -162,7 +165,7 @@ export class SearchModel {
 
   /** @param options - the canvas shown and where to remember. */
   constructor(private readonly options: SearchModelOptions) {
-    this.tabId = this.read(TAB_KEY) ?? undefined
+    this.tabId = this.read(TAB_STORAGE_KEY) ?? undefined
   }
 
   /**
@@ -171,9 +174,10 @@ export class SearchModel {
    * @returns take it away again.
    */
   register<Item extends SearchItem>(provider: SearchProvider<Item>): () => void {
-    if (this.providers.has(provider.id)) throw new Error(`search: a tab ${provider.id} is already registered`)
-    // The model hands a tab back only items it got from that tab's own candidates and recent rows.
-    const tab = provider as unknown as SearchProvider
+    if (this.providers.has(provider.id)) {
+      throw new HarnessError(`search: a tab ${provider.id} is already registered`, OA_SEARCH_TAB_ALREADY_EXISTS)
+    }
+    const tab: SearchProvider = provider
     this.providers.set(tab.id, tab)
     this.refresh()
     return () => {
@@ -220,7 +224,7 @@ export class SearchModel {
     this.selected = 0
     this.choice = undefined
     const tab = this.currentTab()
-    if (tab !== undefined && this.steps.length === 0) this.write(TEXT_KEY_PREFIX + tab.id, text)
+    if (tab !== undefined && this.steps.length === 0) this.write(QUERY_STORAGE_PREFIX + tab.id, text)
     this.publish()
   }
 
@@ -245,8 +249,8 @@ export class SearchModel {
     this.steps = []
     this.selected = 0
     this.choice = undefined
-    this.write(TAB_KEY, tabId)
-    this.write(TEXT_KEY_PREFIX + tabId, this.text)
+    this.write(TAB_STORAGE_KEY, tabId)
+    this.write(QUERY_STORAGE_PREFIX + tabId, this.text)
     this.refresh()
   }
 
@@ -496,7 +500,7 @@ export class SearchModel {
   }
 
   private textOf(tabId: string | undefined): string {
-    return tabId === undefined ? '' : this.read(TEXT_KEY_PREFIX + tabId) ?? ''
+    return tabId === undefined ? '' : this.read(QUERY_STORAGE_PREFIX + tabId) ?? ''
   }
 
   private read(key: string): string | null {

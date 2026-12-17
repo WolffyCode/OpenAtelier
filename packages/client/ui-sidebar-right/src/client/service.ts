@@ -49,6 +49,8 @@ import { canCloseTab, findHostContentTab, type SidebarRightState, type SurfaceSt
 import type { createSidebarRightStore } from './stores.ts'
 import { TabDomain, type PinResource } from './tab-domain.ts'
 import { SidebarTabInventory } from './tab-inventory.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { SIDEBAR_RIGHT_HANDLER_ALREADY_EXISTS } from './error-codes.ts'
 
 /** The seat's bound action set. */
 export type SurfaceActions = BoundActions<ReturnType<typeof createSidebarRightStore>>
@@ -408,7 +410,7 @@ export class SidebarRightController implements ISidebarRight {
 
   registerOpenHandler(handler: SidebarRightOpenHandler): () => void {
     if (this.openOwner.getSnapshot() !== undefined) {
-      throw new Error('sidebarRight: open handler already registered')
+      throw new HarnessError('sidebarRight: open handler already registered', SIDEBAR_RIGHT_HANDLER_ALREADY_EXISTS)
     }
     const owner = { handler }
     this.openOwner.set(owner)
@@ -452,7 +454,9 @@ export class SidebarRightController implements ISidebarRight {
   private pageOwner?: { handler: PageCommandHandler }
 
   registerPageCommandHandler(handler: PageCommandHandler): () => void {
-    if (this.pageOwner) throw new Error('sidebarRight: page command handler already registered')
+    if (this.pageOwner) {
+      throw new HarnessError('sidebarRight: page command handler already registered', SIDEBAR_RIGHT_HANDLER_ALREADY_EXISTS)
+    }
     const owner = { handler }
     this.pageOwner = owner
     return () => {

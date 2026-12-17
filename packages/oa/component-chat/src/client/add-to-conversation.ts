@@ -7,6 +7,7 @@
  * beside the focused one first.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -14,6 +15,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CanvasId, ComponentId } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { ChatContentProvider } from '../contract.ts'
+import { OA_CHAT_NOT_FOUND, OA_CHAT_UNSUPPORTED_ATTACH } from './error-codes.ts'
 import type { CanvasSessions, ConversationTab } from './sessions.ts'
 import { claimantOf } from './starting.tsx'
 
@@ -129,9 +131,9 @@ export class AddToConversation {
    */
   async add(componentId: ComponentId, references: readonly ReferenceInsert[]): Promise<void> {
     const tab = this.sessions.conversationTabs().find(candidate => candidate.componentId === componentId)
-    if (tab === undefined) throw new Error('The conversation is gone')
+    if (tab === undefined) throw new HarnessError('The conversation is gone', OA_CHAT_NOT_FOUND)
     const provider = await claimantOf(this.providers.getSnapshot(), tab.target, tab.hostId, AbortSignal.timeout(CLAIM_WAIT_MS))
-    if (provider?.attach?.(tab.target, tab.hostId, references) !== true) throw new Error('The conversation would not take the file')
+    if (provider?.attach?.(tab.target, tab.hostId, references) !== true) throw new HarnessError('The conversation would not take the file', OA_CHAT_UNSUPPORTED_ATTACH)
     this.lastUsed.set(this.ctx.canvas.currentCanvas.getSnapshot(), componentId)
     await this.ctx.canvas.reveal(componentId, { userInitiated: true, focus: true })
   }
@@ -142,7 +144,9 @@ export class AddToConversation {
    * @param files - the files.
    */
   async addFiles(componentId: ComponentId, files: readonly File[]): Promise<void> {
-    if (!await this.ctx.canvas.dropFiles(componentId, files)) throw new Error('The conversation would not take the files')
+    if (!await this.ctx.canvas.dropFiles(componentId, files)) {
+      throw new HarnessError('The conversation would not take the files', OA_CHAT_UNSUPPORTED_ATTACH)
+    }
     this.lastUsed.set(this.ctx.canvas.currentCanvas.getSnapshot(), componentId)
   }
 
@@ -159,7 +163,7 @@ export class AddToConversation {
     const session = await this.sessions.createBlank(near ?? focusedSession)
     if (session === undefined) return
     const tab = this.sessions.conversationTabs().find(candidate => toDshSessionId(candidate.target.session) === session)
-    if (tab === undefined) throw new Error('The new conversation is gone')
+    if (tab === undefined) throw new HarnessError('The new conversation is gone', OA_CHAT_NOT_FOUND)
     await put(tab.componentId)
   }
 }
