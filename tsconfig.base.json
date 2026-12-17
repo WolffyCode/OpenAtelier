@@ -32,6 +32,7 @@
       "@openatelier/ui-brand/client": ["./packages/oa/ui-brand/src/client"],
       "@openatelier/ui-brand/client/icons": ["./packages/oa/ui-brand/src/client/icons.tsx"],
       "@openatelier/ui-brand/client/palette": ["./packages/oa/ui-brand/src/client/palette.ts"],
+      "@openatelier/notices/client/contract": ["./packages/oa/notices/src/contract.ts"],
       "@openatelier/search": ["./packages/oa/search/src/index.ts"],
       "@openatelier/search/client": ["./packages/oa/search/src/client/index.ts"],
       "@openatelier/search/client/contract": ["./packages/oa/search/src/contract.ts"],

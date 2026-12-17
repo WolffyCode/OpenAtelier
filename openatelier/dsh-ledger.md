@@ -474,6 +474,8 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D163 | `tsconfig.base.json` | 加 `@openatelier/notices/client/contract` 的源码路径（E6 通知包） |
+| 0313-D163 | `tsconfig.client.json` | 引新包 `packages/oa/notices` |
 
 ## 定制
 
