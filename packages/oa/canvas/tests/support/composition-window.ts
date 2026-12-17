@@ -124,6 +124,8 @@ declare global {
     __OA_FOUND__?: number
     /** The lengths of the slides the canvas list's rows play while one is dragged, as a test watches them. */
     __slides?: number[]
+    /** The durations of the long animation frames a test watches for. */
+    __longFrames?: number[]
   }
 }
 

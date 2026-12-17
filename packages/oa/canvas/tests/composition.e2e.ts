@@ -64,6 +64,19 @@ it('opens an untitled chat at 440 by 360 without showing its workspace name', as
   await expect.poll(() => head.innerText(), { timeout: 15_000 }).toContain('canvas test reply')
 })
 
+/** The thumb of a card's content: the l2 scrollbar colour while shown, none at rest. */
+const SHOWN_THUMB = 'rgba(255, 255, 255, 0.18)'
+const HIDDEN_THUMB = 'rgba(0, 0, 0, 0)'
+/** The thumb's hover colour. Chromium's computed style matches the thumb's :hover against the scroller's own hover, so
+    a pointer anywhere over the scroller reads it; the thumb is painted in it only under the pointer. */
+const SHOWN_THUMB_HOVER = 'rgba(255, 255, 255, 0.34)'
+/** A chat long enough that restyling all of it shows: 80 messages. */
+const LONG_CHAT_TURNS = 40
+/** How many times the pointer goes over the chat and away. */
+const HOVER_CROSSINGS = 4
+/** A frame this long is a long animation frame (the browser's own threshold). */
+const LONG_FRAME_MS = 50
+
 it('fades only the scrollable edges of a long chat and hides its idle thumb', async () => {
   const { page } = await openCanvas()
   await newChat(page)
@@ -82,11 +95,49 @@ it('fades only the scrollable edges of a long chat and hides its idle thumb', as
   await page.mouse.wheel(0, 100)
   await expect.poll(edges).toEqual(['18px', '18px'])
   await page.mouse.move(800, 500)
-  const thumb = () => port.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-scrollbar-thumb').trim())
-  await expect.poll(thumb).toBe('rgba(255, 255, 255, 0.18)')
-  await expect.poll(thumb).toBe('rgba(0, 0, 0, 0)')
+  const thumb = () => port.evaluate(element => getComputedStyle(element, '::-webkit-scrollbar-thumb').backgroundColor)
+  await expect.poll(thumb).toBe(SHOWN_THUMB)
+  await expect.poll(thumb).toBe(HIDDEN_THUMB)
   await port.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect.poll(edges).toEqual(['18px', '0px'])
+})
+
+it('shows a long chat\'s thumb while the pointer is over its content and hides it when the pointer leaves, restyling nothing inside', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  for (let turn = 0; turn < LONG_CHAT_TURNS; turn += 1) {
+    await say(page, 'A long conversation, turn ' + String(turn))
+    await page.locator('p').filter({ hasText: reply }).nth(turn).waitFor()
+  }
+  const body = await page.locator('[data-oa-card-body]').boundingBox()
+  if (!body) throw new Error('No card body')
+  const port = page.locator('[data-conversation-scroll]').first()
+  const thumb = () => port.evaluate(element => getComputedStyle(element, '::-webkit-scrollbar-thumb').backgroundColor)
+  // The thumb's colour, read deep inside the content: a rebinding of the inherited variable on the content (how the
+  // thumb used to show) would change it there, and restyle every element of the chat each time the pointer crossed.
+  const innerThumb = () => page.locator('p').filter({ hasText: reply }).last()
+    .evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-scrollbar-thumb').trim())
+  const away = { x: body.x - 80, y: body.y + body.height / 2 }
+  const over = { x: body.x + body.width / 2, y: body.y + body.height / 2 }
+  await page.mouse.move(away.x, away.y)
+  await expect.poll(thumb).toBe(HIDDEN_THUMB)
+  const innerAtRest = await innerThumb()
+  await page.evaluate(() => {
+    const frames: number[] = []
+    window.__longFrames = frames
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) frames.push(entry.duration)
+    }).observe({ type: 'long-animation-frame' })
+  })
+  for (let crossing = 0; crossing < HOVER_CROSSINGS; crossing += 1) {
+    await page.mouse.move(over.x, over.y, { steps: 4 })
+    await expect.poll(thumb).toBeOneOf([SHOWN_THUMB, SHOWN_THUMB_HOVER])
+    expect(await innerThumb()).toBe(innerAtRest)
+    await page.mouse.move(away.x, away.y, { steps: 4 })
+    await expect.poll(thumb).toBe(HIDDEN_THUMB)
+  }
+  const longFrames = await page.evaluate(() => window.__longFrames ?? [])
+  expect(longFrames.filter(duration => duration > LONG_FRAME_MS)).toEqual([])
 })
 
 it('keeps the header buttons in one fixed order, 24 square and 2 apart, with one tab or several (K3)', async () => {
