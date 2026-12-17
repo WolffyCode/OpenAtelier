@@ -57,9 +57,12 @@ function memoryStorage(): DeviceStorage {
 }
 
 /** The canvas's copy in Chinese, as the window would say it. */
-function translate(key: string, params: Readonly<Record<string, string | number>> = {}): string {
+function translate(key: string, params: Record<string, unknown> = {}): string {
   const text = (zh as Readonly<Record<string, string>>)[key] ?? key
-  return text.replace(/\{(\w+)\}/gu, (whole, name: string) => String(params[name] ?? whole))
+  return text.replace(/\{(\w+)\}/gu, (whole, name: string) => {
+    const value = params[name]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : whole
+  })
 }
 
 /** ↩ in a body's input and clicks on its send and approve buttons: what an offline card must not let through. */

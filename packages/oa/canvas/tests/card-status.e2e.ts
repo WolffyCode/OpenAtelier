@@ -108,7 +108,7 @@ beforeEach(async () => {
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', (line) => { if (line.type() === 'error') errors.push(line.text()) })
   await page.setContent(html)
-  await page.waitForFunction(() => window.oaStatusFixture !== undefined)
+  await page.waitForFunction('window.oaStatusFixture !== undefined')
   return async () => {
     await context.close()
     expect(errors.filter(error => !error.includes('fixture: not made'))).toEqual([])
