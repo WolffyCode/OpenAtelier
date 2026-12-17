@@ -69,6 +69,28 @@
   background: var(--oa-separator);
 }
 
+/* A bar's 「⋯」 (S11 1.9): a bar button like the others, 28 × 28, rounded 6. */
+.overflow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-menu-icon);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .overflow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+.overflow:active { background: var(--dsw-alias-interactive-bg-active); }
+
 /* One button on a bar: layout-neutral, so the bar lays out the button itself. */
 .unit { display: contents; }
 
@@ -168,17 +190,17 @@
  */
 .bar[data-oa-peek] {
   background: var(--dsw-alias-bg-layer-1);
-  animation: 160ms ease-out both;
 }
 
 .bar[data-oa-bar='left'][data-oa-peek] {
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);
-  animation-name: peekFromLeft;
+  /* The whole shorthand on each edge: a shorthand without a name is minified to `animation: none`, losing its 160ms. */
+  animation: peekFromLeft 160ms ease-out both;
 }
 
 .bar[data-oa-bar='right'][data-oa-peek] {
   box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px rgba(0, 0, 0, 0.7);
-  animation-name: peekFromRight;
+  animation: peekFromRight 160ms ease-out both;
 }
 
 /* The bottom bar spans the whole width when it peeks, like the side bars span their height. */
@@ -187,7 +209,7 @@
   right: 0;
   padding: 0 8px;
   box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5), 0 -18px 40px -12px rgba(0, 0, 0, 0.7);
-  animation-name: peekFromBottom;
+  animation: peekFromBottom 160ms ease-out both;
 }
 
 @keyframes peekFromLeft { from { transform: translateX(-100%); } }
@@ -195,5 +217,6 @@
 @keyframes peekFromBottom { from { transform: translateY(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .bar[data-oa-peek] { animation: none; }
+  /* As specific as each edge's rule, and later, so it wins. */
+  .bar[data-oa-bar][data-oa-peek] { animation: none; }
 }

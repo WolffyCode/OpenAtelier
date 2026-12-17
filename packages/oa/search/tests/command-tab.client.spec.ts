@@ -27,7 +27,7 @@ function tabWith(result: ShortcutRunResult = { status: 'handled' }) {
     shortcuts: { catalog, run },
     toasts: { show },
     canvases: {
-      list: createSnapshotStore([{ id: 'c1' as CanvasId, name: 'Canvas 1', color: '#955ae0' }, { id: 'c2' as CanvasId, name: '周报', color: '#3fb6c1' }]),
+      list: createSnapshotStore([{ id: 'c1' as CanvasId, name: 'Canvas 1', color: 'purple' }, { id: 'c2' as CanvasId, name: '周报', color: 'teal' }]),
       current: createSnapshotStore('c1' as CanvasId),
       switchTo,
     },
@@ -77,7 +77,7 @@ describe('the commands tab', () => {
     const canvases = step.provider.candidates(scope).getSnapshot()
     expect(canvases.map(item => item.keys.title)).toEqual(['Canvas 1', '周报'])
     expect(step.provider.row(canvases[0]!)).toEqual({
-      icon: 'canvas-default', stripe: '#955ae0', right: [{ label: 'badge.current', tone: 'accent' }],
+      icon: 'canvas-default', stripe: 'var(--oa-project-color-7)', right: [{ label: 'badge.current', tone: 'accent' }],
     })
     expect(step.provider.row(canvases[1]!).right).toBeUndefined()
     expect(step.provider.open(canvases[1]!, { into: 'newCard' })).toBeUndefined()

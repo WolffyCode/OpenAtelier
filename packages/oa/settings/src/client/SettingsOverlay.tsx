@@ -7,7 +7,7 @@ import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import css from './SettingsOverlay.module.css'
 
 /** The command that opens the panel; the gear's tooltip shows its effective keys. */
@@ -46,6 +46,9 @@ export type GearInjected = {
   readonly hooks: { readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]> }
 }
 
+/** The gear's icon, on its bar and where the shell lists it (its 「⋯」 menu, 「栏里放什么…」). */
+export const GEAR_ICON: IconName = 'general/settings'
+
 /** Render the settings button on its bar (S11 1.1).
  * @param props - The bar's edge, the settings action, the shortcut catalog and localized labels.
  * @returns Settings button with its name and keys in a tooltip.
@@ -53,7 +56,7 @@ export type GearInjected = {
 export function Gear({ edge, open, useShortcutCatalog, t }: BarButtonProps & PropsLocale<'settings'> & InjectFace<GearInjected>) {
   const keys = useShortcutCatalog(entries => entries.find(entry => entry.id === SETTINGS_OPEN_COMMAND)?.keys ?? NO_KEYS)
   return <Tooltip label={t('title')} shortcutKeys={keys} side={towardCanvas(edge)}>
-    <button type="button" className={css.gear} aria-label={t('title')} onClick={() => { open() }}><Icon name='general/settings' /></button>
+    <button type="button" className={css.gear} aria-label={t('title')} onClick={() => { open() }}><Icon name={GEAR_ICON} /></button>
   </Tooltip>
 }
 

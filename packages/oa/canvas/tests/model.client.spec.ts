@@ -298,7 +298,7 @@ describe('open a scene', () => {
     const leftThere = sameNoteCard('left-there', 'm', { canvasId: other })
     const closed = sameNoteCard('closed', 'n', { canvasId: brandString<CanvasId>('canvas-3'), status: 'closed' })
     const viewOn = (id: CanvasId, focusCardId: CardId) => ({
-      id, name: id, color: '#955ae0', order: 0, status: 'open' as const, view: { camera: { x: 0, y: 0, zoom: 1 }, focusCardId },
+      id, name: id, color: 'purple', order: 0, status: 'open' as const, view: { camera: { x: 0, y: 0, zoom: 1 }, focusCardId },
     })
     const harness = noteHarness({
       snapshot: {

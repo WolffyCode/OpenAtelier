@@ -24,9 +24,9 @@ kind: "package-reference"
 
 构建时设置 `DSH_CLIENT_PRODUCT_NAME`。桌面组合加载这个插件并停用官方图案。本地构建和官方构建使用相同的插槽。
 
-界面图标一律用 `@openatelier/ui-brand/client/icons` 的 `Icon` 画：`<Icon name='general/pin' />` 取 S8 里的图标名，`size` 可选（不给就按它自己的网格），旁边没有文字说明它做什么时给 `label`。所有包都从这一张表取；缺的图标加进这张表，不在别处另存一份。插件给的图标名先过 `iconNamed(name)`：表里没有的给 `status/warning`，一个坏名字不会弄坏画它的地方。菜单行按名字画表里的图标，用右键菜单图标 `{ key: NAMED_MENU_ICON, value: '<名字>' }`；它的画法是 `NamedMenuIcon`，整个软件只登记一次。
+界面图标一律用 `@openatelier/ui-brand/client/icons` 的 `Icon` 画：`<Icon name='general/pin' />` 取 S8 里的图标名，`size` 可选（不给就按它自己的网格），旁边没有文字说明它做什么时给 `label`。所有包都从这一张表取；缺的图标加进这张表，不在别处另存一份。插件给的图标名先过 `iconNamed(name)`：表里没有的给 `status/warning`，一个坏名字不会弄坏画它的地方。菜单行按名字画表里的图标，用 `namedMenuIcon('<名字>')`，即右键菜单图标 `{ key: NAMED_MENU_ICON, value: '<名字>' }`；它的画法 `NamedMenuIcon` 由外壳登记一次，所有菜单共用。
 
-颜色一律从 `@openatelier/ui-brand/client/palette` 的色板取名：`PALETTE_NAMES` 列出十种色（`sky`、`lime`、`apricot` 和它们的深浅档，`orchid`、`paper`、`graphite`），`paletteVar(name)` 给出画的时候用的 CSS 值；色板以外的名字画成石墨色。外壳的主题按 `paletteToken(name)` 给的变量名定义每一种色。
+颜色一律从 `@openatelier/ui-brand/client/palette` 的色板取名：`PALETTE_NAMES` 列出十种色（`sky`、`lime`、`apricot` 和它们的深浅档，`orchid`、`paper`、`graphite`），`paletteVar(name)` 给出画的时候用的 CSS 值；色板以外的名字画成石墨色。外壳的主题按 `paletteToken(name)` 给的变量名定义每一种色。画布另有九种色，是 openIdea 的项目色：`PROJECT_COLOR_NAMES` 按新画布取色的顺序列出（`purple` 在最前），`projectColorVar(name)` 画其中一种；不在这九种里的名字画成紫色。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

@@ -239,7 +239,7 @@ describe('moving a tab (merging cards, spec 4-09)', () => {
 
 describe('canvases: create, rename, move, delete into recently deleted, restore', () => {
   const canvasOf = (name: string, order: number, fields: Partial<CanvasRecord> = {}): CanvasRecord => ({
-    id: brandString<CanvasId>(name), name, color: '#955ae0', order, status: 'open', ...fields,
+    id: brandString<CanvasId>(name), name, color: 'purple', order, status: 'open', ...fields,
   })
   const home = canvasOf('home', 0, { isDefault: true })
   const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
@@ -251,15 +251,15 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
   }
 
   it('puts a new canvas after the last open one, never as the default, and refuses an id that exists', () => {
-    const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'Canvas 4', color: '#3574f0' }], canvasesOf(home, a, b))
-    expect(made).toEqual({ id: 'new', name: 'Canvas 4', color: '#3574f0', order: 3, status: 'open' })
+    const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'Canvas 4', color: 'blue' }], canvasesOf(home, a, b))
+    expect(made).toEqual({ id: 'new', name: 'Canvas 4', color: 'blue', order: 3, status: 'open' })
     expect(() => settle([{ type: 'create-canvas', id: a.id, name: 'x', color: 'c' }], canvasesOf(home, a))).toThrow(/already exists/)
     expect(() => settle([{ type: 'create-canvas', id: brandString<CanvasId>('n'), name: ' ', color: 'c' }], canvasesOf(home))).toThrow(/needs a name/)
   })
 
   it('renames and recolors only what was sent, keeps a name, and lets the default canvas be renamed', () => {
     expect(only([{ type: 'canvas-patch', id: home.id, fields: { name: 'Release' } }], canvasesOf(home))).toEqual({ ...home, name: 'Release' })
-    expect(only([{ type: 'canvas-patch', id: a.id, fields: { color: '#24a394' } }], canvasesOf(a))).toEqual({ ...a, color: '#24a394' })
+    expect(only([{ type: 'canvas-patch', id: a.id, fields: { color: 'teal' } }], canvasesOf(a))).toEqual({ ...a, color: 'teal' })
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { name: '' } }], canvasesOf(a))).toThrow(/needs a name/)
     const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { name: 'x' } }], canvasesOf(gone))).toThrow(/is deleted/)
