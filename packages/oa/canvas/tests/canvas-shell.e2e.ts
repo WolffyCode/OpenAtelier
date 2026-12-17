@@ -809,6 +809,7 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await page.keyboard.press('Meta+Shift+KeyF')
   await panel.waitFor()
   await expect.poll(() => panel.locator('[data-oa-search-row]').count()).toBe(1)
+  expect(await panel.locator('[class*="footerAction"]').innerText()).toBe('↩ Already open — choose where')
   await page.keyboard.press('Enter')
   await chooser.waitFor()
   for (const element of [panel, chooser]) {
@@ -819,8 +820,12 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   expect(chooserBox === null || panelBox === null ? undefined : [
     Math.round(chooserBox.x - panelBox.x - panelBox.width), Math.round(chooserBox.y), Math.round(chooserBox.width),
   ]).toEqual([12, 52, 340])
+  expect(await chooser.evaluate(node => getComputedStyle(node).borderTopLeftRadius)).toBe('8px')
   expect(await places.count()).toBe(2)
+  expect((await places.first().boundingBox())?.height).toBe(40)
   expect(await places.first().innerText()).toContain('In sight')
+  expect(await places.last().innerText()).toContain('Open in a new card')
+  expect(await places.last().innerText()).toContain('Beside the focused card')
   await page.keyboard.press('Escape')
   await chooser.waitFor({ state: 'detached' })
   expect(await panel.count()).toBe(1)
@@ -830,14 +835,31 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await panel.waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const firstCard = await page.locator(cards).first().getAttribute('data-oa-card')
+  // The new card opens right of the focused one, top edges aligned, 12 apart (K10).
+  const [left, right] = await page.locator(cards).evaluateAll(list => list.map((card) => {
+    const element = card as HTMLElement
+    return { x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth }
+  }))
+  expect(right === undefined || left === undefined ? undefined : [right.x - left.x - left.w, right.y - left.y]).toEqual([12, 0])
   await page.keyboard.press('Meta+Shift+KeyF')
   await panel.waitFor()
+  expect(await panel.locator('[class*="footerAction"]').innerText()).toBe('↩ 2 on this canvas — choose where')
   await page.keyboard.press('Enter')
   await expect.poll(() => places.count()).toBe(3)
   expect(await chooser.innerText()).toContain('Cards open here: 2')
   await page.locator('[data-oa-search-choice="0"]').click()
   await panel.waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstCard)
+})
+
+it('hands ⌘F to the focused tab that takes it, and opens no panel for it (E4 第三合, S12 一.3)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await page.evaluate(() => { (window as unknown as { __OA_PROBE__: { findInFocused(): void } }).__OA_PROBE__.findInFocused() })
+  // ⌘F on the desktop is ⌥⌘F on the web.
+  await page.keyboard.press('Meta+Alt+KeyF')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __OA_FOUND__: number }).__OA_FOUND__)).toBe(1)
+  expect(await page.locator('[data-oa-search]').count()).toBe(0)
 })
 
 it('runs a command from the commands tab, and asks which canvas for 切换画布 in the panel (E4 第二合)', async () => {
