@@ -85,12 +85,13 @@
   line-height: 14px;
 }
 
+/* Open, a button stays pressed under the pointer too: the hover fill is only for a shut one. */
 @media (hover: hover) {
-  .iconButton:hover {
+  .iconButton:not([aria-pressed='true']):hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 
-  .search:hover {
+  .search:not([aria-pressed='true']):hover {
     background: var(--dsw-alias-interactive-bg-hover);
     color: var(--dsw-alias-label-secondary);
   }

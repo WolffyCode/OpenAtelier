@@ -16,7 +16,7 @@ import {
 import { FileDrops } from './file-drop.ts'
 import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
-import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
+import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit } from '../layout/placement.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
@@ -468,11 +468,15 @@ export class StageController {
   }
 
   /**
-   * Open the zoom chip's menu.
-   * @param point - where, in viewport pixels.
+   * Open the zoom menu from the zoom chip, or shut it when the chip opened it (S11 1.6).
+   * @param point - where it opens, in viewport pixels.
    */
-  openZoomMenu(point: Point): void {
-    this.openMenu({ kind: CANVAS_ZOOM_MENU_TARGET, value: { canvasId: this.canvasId } }, point)
+  toggleZoomMenu(point: Point): void {
+    if (this.menus.opener.getSnapshot() === ZOOM_CHIP_OPENER) {
+      this.menus.close()
+      return
+    }
+    this.menus.open({ kind: CANVAS_ZOOM_MENU_TARGET, value: { canvasId: this.canvasId } }, point, { opener: ZOOM_CHIP_OPENER })
   }
 
   /**

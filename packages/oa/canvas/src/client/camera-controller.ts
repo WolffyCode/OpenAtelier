@@ -11,7 +11,8 @@ import {
 } from '../layout/camera.ts'
 import { cameraCentering, isWithinSnap, planFlight, type CameraFlight } from '../layout/camera-flight.ts'
 import {
-  ACTUAL_SIZE, pannedCamera, viewportOf, worldPointAt, type AreaSize, type Camera, type Point, type WorldRect,
+  ACTUAL_SIZE, cameraInsideInsets, cameraOutsideInsets, pannedCamera, usableAreaOf, viewportOf, worldPointAt,
+  type AreaInsets, type AreaSize, type Camera, type Point, type WorldRect,
 } from '../layout/world.ts'
 import type { CardId } from '../types.ts'
 import { ValueSource } from './observable.ts'
@@ -55,6 +56,8 @@ export interface CameraControllerOptions {
   readonly camera: ValueSource<Camera>
   /** The size of the canvas area. */
   readonly area: ValueSource<AreaSize>
+  /** What the shell's bars take of each edge of the area; framing and revealing keep inside the rest. */
+  readonly insets: () => AreaInsets
   /** A maximized card covers the canvas; the camera under it stays put (spec 4-11). */
   readonly isLocked: () => boolean
   /** The cards in the world, pinned ones left out: what framing all cards frames. */
@@ -219,12 +222,20 @@ export class CameraController {
     this.flyAroundCenter(ACTUAL_SIZE)
   }
 
-  /** Frame every card in the world; with none, nothing moves. */
+  /** @returns the world rectangle in sight outside the bars: what a card shown to the user must be inside. */
+  usableViewport(): WorldRect {
+    const insets = this.options.insets()
+    return viewportOf(cameraInsideInsets(this.camera.getSnapshot(), insets), usableAreaOf(this.area.getSnapshot(), insets))
+  }
+
+  /** Frame every card in the world outside the bars; with none, nothing moves. */
   fitAll(): void {
-    const fitted = cameraFitting(this.options.worldCards(), this.area.getSnapshot())
-    if (fitted === undefined) return
-    const area = this.area.getSnapshot()
-    this.fly(fitted, worldPointAt(fitted, { x: area.width / 2, y: area.height / 2 }), undefined)
+    const insets = this.options.insets()
+    const usable = usableAreaOf(this.area.getSnapshot(), insets)
+    const fittedInside = cameraFitting(this.options.worldCards(), usable)
+    if (fittedInside === undefined) return
+    const middle = worldPointAt(fittedInside, { x: usable.width / 2, y: usable.height / 2 })
+    this.fly(cameraOutsideInsets(fittedInside, insets), middle, undefined)
   }
 
   /**
@@ -236,8 +247,12 @@ export class CameraController {
   reveal(target: RevealTarget, options: CameraRevealOptions): void {
     if (!options.userInitiated || target.isPinned) return
     const from = this.camera.getSnapshot()
-    const area = this.area.getSnapshot()
-    const to = options.center ? cameraCentering(from, target.rect, area) : cameraRevealing(from, target.rect, area)
+    // Shown outside the bars: the middle and the margins are those of the part the bars leave free.
+    const insets = this.options.insets()
+    const usable = usableAreaOf(this.area.getSnapshot(), insets)
+    const inside = cameraInsideInsets(from, insets)
+    const toInside = options.center ? cameraCentering(inside, target.rect, usable) : cameraRevealing(inside, target.rect, usable)
+    const to = toInside === inside ? from : cameraOutsideInsets(toInside, insets)
     const isNearlyThere = options.center && isWithinSnap(from, to)
     if (to === from || isNearlyThere) return
     const anchor = { x: target.rect.x + target.rect.w / 2, y: target.rect.y + target.rect.h / 2 }
