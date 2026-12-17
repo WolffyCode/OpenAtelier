@@ -3,7 +3,8 @@ import {
   cameraFitting, cameraRevealing, nextZoomStep, READABLE_ZOOM, visibleShareOf, wheelZoomedCamera, zoomAroundCenter,
 } from '../src/layout/camera.ts'
 import {
-  clampIntoBounds, isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, planFitInto, slideRightToClear,
+  boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, isClearSpot, placeBeside,
+  placeHeadAt, placeInView, placeNear, planFitInto, slideRightToClear,
 } from '../src/layout/placement.ts'
 import { FREE_EXTENT } from '../src/extent.ts'
 import {
@@ -194,6 +195,24 @@ describe('placement inside the canvas range (S14 七)', () => {
     expect(placeInView(SIZE, { x: 0, y: 0, w: 1000, h: 800 }, [], { left: 300 })).toEqual({ x: 300, y: CARD_GAP, ...SIZE })
     expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 780 }, { top: 0, bottom: 800 })).toEqual({ x: 760, y: 440, w: 480, h: 360 })
     expect(placeNear(SIZE, { x: 950, y: 10 }, [], { right: 1000 })).toEqual({ x: 800, y: 10, ...SIZE })
+  })
+})
+
+describe('a drag stopped at the range (S14 五, 图 11)', () => {
+  const screen = { left: 0, top: 0, right: 1000, bottom: 800 }
+
+  it('keeps the far side of a resize on the edge and the near side where it was', () => {
+    expect(clampResizeIntoBounds({ x: -50, y: 100, w: 400, h: 900 }, screen)).toEqual({ x: 0, y: 100, w: 350, h: 700 })
+  })
+
+  it('lights the sides a card was stopped at, along the card, and none inside or on the unlimited canvas', () => {
+    const wanted = { x: -40, y: 750, ...SIZE }
+    expect(boundsHitsOf(wanted, clampIntoBounds(wanted, screen), screen)).toEqual([
+      { side: 'left', at: 0, from: 700, to: 800 },
+      { side: 'bottom', at: 800, from: 0, to: 200 },
+    ])
+    expect(boundsHitsOf({ x: 10, y: 10, ...SIZE }, { x: 10, y: 10, ...SIZE }, screen)).toEqual([])
+    expect(boundsHitsOf(wanted, wanted, FREE)).toEqual([])
   })
 })
 

@@ -1679,8 +1679,11 @@ export class CanvasModel implements CanvasService {
     return { ...rest, ...spot, status: 'open', z: this.topZ() + 1 }
   }
 
-  /** The shown canvas's range. */
-  private bounds(): CanvasBounds {
+  /**
+   * The shown canvas's range (S14): where cards are placed, moved and resized.
+   * @returns its bounds; none on the unlimited canvas.
+   */
+  bounds(): CanvasBounds {
     return this.options.extent.getSnapshot().bounds
   }
 

@@ -43,6 +43,49 @@ export function clampIntoBounds(rect: WorldRect, bounds: CanvasBounds): WorldRec
 }
 
 /**
+ * A resized rectangle stopped at the range: a side the drag takes past the range's edge stays on that edge, the
+ * opposite side where it is (S14 五, 图 11).
+ * @param rect - where the drag puts it.
+ * @param bounds - the canvas range.
+ * @returns the rectangle inside the range.
+ */
+export function clampResizeIntoBounds(rect: WorldRect, bounds: CanvasBounds): WorldRect {
+  const left = bounds.left === undefined ? rect.x : Math.max(rect.x, bounds.left)
+  const top = bounds.top === undefined ? rect.y : Math.max(rect.y, bounds.top)
+  const right = bounds.right === undefined ? rect.x + rect.w : Math.min(rect.x + rect.w, bounds.right)
+  const bottom = bounds.bottom === undefined ? rect.y + rect.h : Math.min(rect.y + rect.h, bounds.bottom)
+  return { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/** A side of the range a moved or resized card was stopped at, and the stretch of it the card lies along. */
+export interface BoundsHit {
+  readonly side: 'left' | 'top' | 'right' | 'bottom'
+  /** The edge's world coordinate: x for left and right, y for top and bottom. */
+  readonly at: number
+  /** Where the card lies along the edge, in world coordinates. */
+  readonly from: number
+  readonly to: number
+}
+
+/**
+ * The sides of the range a drag was stopped at: where the drag wanted the card past an edge and it was kept on it.
+ * @param wanted - where the drag would put the card.
+ * @param kept - where the range let it go.
+ * @param bounds - the canvas range.
+ * @returns one hit for each side it was stopped at, none while it is inside.
+ */
+export function boundsHitsOf(wanted: WorldRect, kept: WorldRect, bounds: CanvasBounds): BoundsHit[] {
+  const across = { from: kept.y, to: kept.y + kept.h }
+  const down = { from: kept.x, to: kept.x + kept.w }
+  const hits: BoundsHit[] = []
+  if (bounds.left !== undefined && wanted.x < bounds.left) hits.push({ side: 'left', at: bounds.left, ...across })
+  if (bounds.right !== undefined && wanted.x + wanted.w > bounds.right) hits.push({ side: 'right', at: bounds.right, ...across })
+  if (bounds.top !== undefined && wanted.y < bounds.top) hits.push({ side: 'top', at: bounds.top, ...down })
+  if (bounds.bottom !== undefined && wanted.y + wanted.h > bounds.bottom) hits.push({ side: 'bottom', at: bounds.bottom, ...down })
+  return hits
+}
+
+/**
  * Whether a rectangle lies inside the range.
  * @param rect - the rectangle.
  * @param bounds - the canvas range.

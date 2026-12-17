@@ -18,6 +18,7 @@ import type { CardId, CardPatchFields } from '../../src/types.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
+import type { CanvasExtent } from '../../src/extent.ts'
 
 declare global {
   // The e2e test owns the shape it reads (card-pointer.e2e.ts, CanvasFixture).
@@ -71,7 +72,7 @@ async function start(): Promise<void> {
   // The stage sits under the shell's dark tokens, as in the window, so what the canvas draws from them shows here too.
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
   const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
-  const { model, registry, camera, cameraControl, area, records, echoes, externalWrite, failures } = world
+  const { model, registry, camera, cameraControl, area, records, echoes, externalWrite, failures, extent } = world
   // Tabs are titled by their note, so one card can carry a title far longer than its header.
   model.registerType(testNoteType({ title: ref => ({ getSnapshot: () => ref.state.note, subscribe: () => () => {} }) }))
   const note = (text: string) => ({ kind: TEST_NOTE_KIND, mode: 'state', state: { note: text } }) as const
@@ -110,6 +111,7 @@ async function start(): Promise<void> {
     holdEchoes: () => { echoes.hold() },
     refuseNextWrite: () => { failures.push(new Error('fixture: the Host refused this write')) },
     releaseEchoes: () => { echoes.release() },
+    setExtent: (next: CanvasExtent) => { extent.set(next) },
     camera: () => camera.getSnapshot(),
     linkClicks: () => linkClicks,
     menus,
