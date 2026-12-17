@@ -203,6 +203,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   // A card's depth (S2 edge light, strong): its header lit from above, the rim drawn on top of it, and the shadows of
   // a dragged, pinned and maximized card.
+  // A card's corners, wherever a card is drawn: the card, its header and body, a tab dragged off it, the ghost of a
+  // moved one (令牌.css --radius-island).
+  '--oa-radius-island': { light: '10px', dark: '10px' },
   '--oa-card-head-bg': {
     light: 'linear-gradient(180deg, #2e2f36 0%, #1b1c1f 100%)',
     dark: 'linear-gradient(180deg, #2e2f36 0%, #1b1c1f 100%)',

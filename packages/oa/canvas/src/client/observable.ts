@@ -99,6 +99,18 @@ export function sameItems<T>(left: readonly T[], right: readonly T[]): boolean {
 }
 
 /**
+ * Element-wise equality of two arrays by an equality of their elements.
+ * @param equals - when two elements are the same.
+ * @returns the equality of two arrays: as long, the same elements in the same order.
+ */
+export function sameItemsBy<T>(equals: (left: T, right: T) => boolean): (left: readonly T[], right: readonly T[]) => boolean {
+  return (left, right) => left.length === right.length && left.every((item, index) => {
+    const other = right[index]
+    return other !== undefined && equals(item, other)
+  })
+}
+
+/**
  * Equality of two sets by what they hold.
  * @param left - one set.
  * @param right - the other.
