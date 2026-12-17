@@ -527,9 +527,7 @@
     "a71635314dde8beaf8723cb3d0269d13f378bd8bbfb750f975105b8b453e67e8": 1
   },
   "packages/client/shortcuts/src/binding.ts": {
-    "33be0bc8da4ea9d5b47275d9d63feef7f2880d005a6ef72d09987aabc1c91dd9": 1,
-    "978acba0411334a4e5165a89e1283ebd8df502b34b3e65bdadfa82d79e207a7b": 1,
-    "ff8c87f2aced6054b11f399561ef5f7b9d527397a711e57601639f1814f45150": 1
+    "978acba0411334a4e5165a89e1283ebd8df502b34b3e65bdadfa82d79e207a7b": 1
   },
   "packages/client/shortcuts/src/client/dom.ts": {
     "1902d941e2c37ac7190e00236c042ebcc2af63a2e51b7545665eda819af38936": 1,

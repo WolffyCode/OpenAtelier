@@ -416,6 +416,9 @@
 | 0313-D90 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 失败与否和提示文字提成有名字的变量，去掉嵌套三元（同上） |
 | 0313-D90 | `packages/experimental/timeline/src/client/TaskCard.tsx` | 原文 className 提成 `rawClassName`，有无回执改成两个并列分支，进度那处改 `&&`，去掉嵌套三元（同上） |
 | 0313-D90 | `scripts/no-nested-ternary.baseline.json` | 移除上面五个文件里已消除的嵌套条件例外 |
+| 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
+| 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
+| 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
 
 ## 定制
 
