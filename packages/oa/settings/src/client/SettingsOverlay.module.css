@@ -49,16 +49,24 @@
 
 .panel nav button,
 .close,
+/* A bar button like the others (S11 1.2): 28 × 28, rounded 6, the icon in the bar buttons' color. */
 .gear {
   display: inline-flex;
+  flex: none;
   align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 0;
+  border-radius: 6px;
   background: transparent;
-  border-radius: var(--dsw-radius-md);
-  color: inherit;
-  font: inherit;
-  padding: 8px;
+  color: var(--dsw-alias-menu-icon);
   cursor: pointer;
+}
+
+.gear:active {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .panel nav button {

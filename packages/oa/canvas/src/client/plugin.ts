@@ -1,6 +1,6 @@
 /**
  * The canvas plugin's browser half once its Remote is mounted: connect to `canvasStore`, provide `ctx.canvas`, draw
- * the canvas in the shell's stage and the canvas name in the island, register the menus, and hold the focus for the
+ * the canvas in the shell's stage and the canvas button at the start of the top row, register the menus, and hold the focus for the
  * Session surfaces (G1: the command target follows the focused component). ⌘W and ⌘R ask the canvas first (G6): they
  * close the focused tab and never fall through to closing the window.
  * @module
@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
-import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
+import { BAR_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService, type CardId,
 } from '../contract.ts'
@@ -264,8 +264,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         hints,
       }),
     }, CanvasStage)),
-    ctx.slots.inject(ISLAND_CANVAS_SLOT, () => ctx.slots.register({
-      name: ISLAND_CANVAS_SLOT,
+    ctx.slots.inject(BAR_CANVAS_SLOT, () => ctx.slots.register({
+      name: BAR_CANVAS_SLOT,
       inject: () => ({ hooks: { canvasLabel } }),
     }, CanvasName)),
   ]

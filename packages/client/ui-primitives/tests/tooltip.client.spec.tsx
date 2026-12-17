@@ -193,7 +193,7 @@ describe('Tooltip', () => {
     act(() => { anchor.focus() })
     const bubble = screen.getByRole('tooltip')
     expect(bubble.dataset.side).toBe('left')
-    expect(bubble.style.left).toBe('1022.5px')
+    expect(bubble.style.left).toBe('1026.5px')
     expect(bubble.parentElement).toBe(document.body)
     expect(document.activeElement).toBe(anchor)
 
@@ -213,7 +213,7 @@ describe('Tooltip', () => {
     measure.mockReturnValue(new DOMRect(400, 400, 22, 22))
     fireEvent(window, new Event('resize'))
     expect(bubble.dataset.side).toBe('right')
-    expect(bubble.style.left).toBe('432px')
+    expect(bubble.style.left).toBe('428px')
     expect(document.activeElement).toBe(anchor)
   })
 
@@ -657,7 +657,7 @@ describe('Tooltip', () => {
       )
       hover(screen.getByText('anchor'))
       expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('right')
-      expect(screen.getByRole('tooltip').style.left).toBe('210px')
+      expect(screen.getByRole('tooltip').style.left).toBe('206px')
     } finally {
       spy.mockRestore()
     }

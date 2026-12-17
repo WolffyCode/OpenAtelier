@@ -193,6 +193,11 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: '0 30px 72px rgba(0, 0, 0, .62), 0 12px 32px rgba(0, 0, 0, .35)',
     dark: '0 30px 72px rgba(0, 0, 0, .62), 0 12px 32px rgba(0, 0, 0, .35)',
   },
+  // What floats on the canvas in a card's material: the panels off the bars, the minimap (令牌.css --shadow-float).
+  '--oa-shadow-float': {
+    light: '0 0 0 1px rgba(0, 0, 0, .45), 0 1px 0 #111214, 0 2px 6px rgba(0, 0, 0, .30), 0 12px 24px -6px rgba(0, 0, 0, .50), 0 32px 64px -14px rgba(0, 0, 0, .72)',
+    dark: '0 0 0 1px rgba(0, 0, 0, .45), 0 1px 0 #111214, 0 2px 6px rgba(0, 0, 0, .30), 0 12px 24px -6px rgba(0, 0, 0, .50), 0 32px 64px -14px rgba(0, 0, 0, .72)',
+  },
   '--oa-shadow-drag-chip': { light: '0 10px 26px rgba(0, 0, 0, .6)', dark: '0 10px 26px rgba(0, 0, 0, .6)' },
   '--oa-bg-ghost': { light: 'rgba(255, 255, 255, .018)', dark: 'rgba(255, 255, 255, .018)' },
   '--oa-scrim': { light: 'rgba(10, 11, 13, .35)', dark: 'rgba(10, 11, 13, .35)' },

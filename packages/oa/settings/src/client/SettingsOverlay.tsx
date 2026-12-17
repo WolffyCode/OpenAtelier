@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { IconCloseOutlineRegular, Tooltip, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -45,13 +46,13 @@ export type GearInjected = {
   readonly hooks: { readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]> }
 }
 
-/** Render the settings launcher in the island.
- * @param props - Application settings action, the shortcut catalog and localized labels.
+/** Render the settings button on its bar (S11 1.1).
+ * @param props - The bar's edge, the settings action, the shortcut catalog and localized labels.
  * @returns Settings button with its name and keys in a tooltip.
  */
-export function Gear({ open, useShortcutCatalog, t }: PropsLocale<'settings'> & InjectFace<GearInjected>) {
+export function Gear({ edge, open, useShortcutCatalog, t }: BarButtonProps & PropsLocale<'settings'> & InjectFace<GearInjected>) {
   const keys = useShortcutCatalog(entries => entries.find(entry => entry.id === SETTINGS_OPEN_COMMAND)?.keys ?? NO_KEYS)
-  return <Tooltip label={t('title')} shortcutKeys={keys}>
+  return <Tooltip label={t('title')} shortcutKeys={keys} side={towardCanvas(edge)}>
     <button type="button" className={css.gear} aria-label={t('title')} onClick={() => { open() }}><Icon name='general/settings' /></button>
   </Tooltip>
 }

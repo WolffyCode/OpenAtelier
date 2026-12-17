@@ -1,17 +1,30 @@
-/* Floats on the canvas under the island (演示页 .panel): no scrim, the window stays as it was. */
+/*
+ * Hangs off the Sessions button's bar (S11 三), placed by script; no scrim, the window stays as it was. The material
+ * of a card, as the notification centre: card fill, head and rim, the floating shadow.
+ */
 .panel {
   position: absolute;
-  top: 52px;
-  left: 84px;
   display: flex;
   flex-direction: column;
-  width: 324px;
-  max-height: min(600px, calc(100% - 64px));
+  box-sizing: border-box;
+  width: 392px;
   border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--oa-shadow-float);
   color: var(--dsw-alias-label-primary-dimmed);
   font-size: var(--oa-shell-font-size);
+}
+
+.panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: var(--oa-card-rim);
+  pointer-events: none;
 }
 
 .head {
@@ -21,6 +34,8 @@
   gap: 2px;
   height: 40px;
   padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--oa-border);
+  background: var(--oa-card-head-bg);
 }
 
 .title {

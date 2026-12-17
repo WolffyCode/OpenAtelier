@@ -1,0 +1,208 @@
+/* 「栏里放什么…」 (S11 1.4, 演示页 .r2modal): a card-material dialog 820 wide over a dimmed window. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+}
+
+.mask {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-bg-mask-1);
+}
+
+.panel {
+  position: absolute;
+  top: 80px;
+  left: 50%;
+  width: min(820px, calc(100vw - 48px));
+  border-radius: 12px;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-shadow-dialog);
+  color: var(--dsw-alias-label-primary-dimmed);
+  font-size: var(--oa-shell-font-size);
+  transform: translateX(-50%);
+}
+
+.panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: var(--oa-card-rim);
+  pointer-events: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--oa-border);
+  background: var(--oa-card-head-bg);
+}
+
+.title {
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.sub {
+  margin-left: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-menu-icon);
+  cursor: pointer;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 1fr 250px;
+  gap: 18px;
+  padding: 12px 16px 14px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  height: 46px;
+  border-bottom: 1px solid var(--oa-border);
+}
+
+.rowIcon { color: var(--dsw-alias-menu-icon); }
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+.way {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Five places in one segmented control: top, left, right, bottom, off. */
+.places {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+}
+
+.place {
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.place[aria-checked='true'] {
+  background: var(--dsw-alias-bg-multi-select);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.sec {
+  padding: 10px 0 2px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+}
+
+.previewBox {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The window in small: its bars and a dot per button. */
+.preview {
+  position: relative;
+  height: 160px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup);
+}
+
+.miniBar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.miniBar i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--oa-tone-primary) 60%, transparent);
+}
+
+.miniBar i.miniCanvas {
+  width: 14px;
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.miniGap { flex: 1; }
+
+.miniBar[data-edge='top'] { top: 4px; left: 14px; right: 6px; height: 8px; }
+.miniBar[data-edge='bottom'] { bottom: 3px; left: 6px; right: 6px; height: 8px; }
+
+.miniBar[data-edge='left'],
+.miniBar[data-edge='right'] {
+  top: 18px;
+  bottom: 6px;
+  width: 8px;
+  flex-direction: column;
+}
+
+.miniBar[data-edge='left'] { left: 3px; }
+.miniBar[data-edge='right'] { right: 3px; }
+
+.place:active { background: var(--dsw-alias-interactive-bg-active); }
+
+@media (hover: hover) {
+  .close:hover,
+  .place:not([aria-checked='true']):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
