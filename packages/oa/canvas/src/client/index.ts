@@ -12,7 +12,10 @@ import { windowCameraMotion } from './camera-controller.ts'
 import { installCanvas } from './plugin.ts'
 
 /** Browser services the canvas uses. */
-export const inject = ['remote', 'slots', 'contextMenus', 'hosts', 'hostStatus', 'uiSession', 'sidebarRight', 'locale', 'shortcuts', 'toasts', 'confirm']
+export const inject = [
+  'remote', 'slots', 'contextMenus', 'hosts', 'hostStatus', 'uiSession', 'sidebarRight', 'locale', 'shortcuts', 'toasts', 'confirm',
+  'barInsets', 'barButtons',
+]
 
 /**
  * Mount the Remote and the canvas.

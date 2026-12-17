@@ -65,12 +65,13 @@ async function addNote(canvas: CanvasService, note: string, userInitiated = true
 
 describe('canvas plugin', () => {
   it('creates the first canvas, names it on the canvas button, and draws nothing else yet', async () => {
-    const { store, canvasButton, stage } = await mountWithNotes()
+    const { store, canvasButton, stage, zoomChip } = await mountWithNotes()
     expect(store.snapshot.canvases).toHaveLength(1)
     expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: 'purple' })
     expect(canvasButton.container.textContent).toBe('Canvas 1')
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
-    expect(stage.container.textContent).toContain('100%')
+    expect(stage.container.textContent).not.toContain('100%')
+    expect(zoomChip.container.textContent).toBe('100%')
   })
 
   it('opens a grid card from the empty-canvas menu, its first icon taking the keyboard, and turns it into the picked kind', async () => {
@@ -632,8 +633,8 @@ describe('camera', () => {
       view: { camera: { x: 5, y: 6, zoom: 0.5 } },
     }
     const store = new MemoryCanvasStore({ canvases: [left], cards: [], components: [] })
-    const { stage } = await mountWithNotes({ store })
+    const { stage, zoomChip } = await mountWithNotes({ store })
     expect(stage.container.querySelector('[data-oa-world]')?.getAttribute('style')).toContain('scale(0.5)')
-    expect(stage.container.textContent).toContain('50%')
+    expect(zoomChip.container.textContent).toBe('50%')
   })
 })

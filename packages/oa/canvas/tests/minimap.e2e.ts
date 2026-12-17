@@ -1,7 +1,7 @@
 /**
  * The minimap (开发员丙, C4, S11 1.7): it comes up while the canvas is dragged with ⌘ or a card is moved, maps every
- * card and the view, fitted into 220 × 140 with 8 around, in the corner nearest the zoom control and 12 past it; a
- * second after the move stops it fades away.
+ * card and the view, fitted into 220 × 140 with 8 around, in the corner nearest the zoom chip on its bar, 12 in from
+ * the bars; a second after the move stops it fades away.
  */
 import type { Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -9,7 +9,7 @@ import { addSecondCard, headerPoint, newChat, openCanvas } from './support/compo
 
 const minimap = (page: Page) => page.locator('[data-oa-minimap]')
 
-it('comes up while the canvas is dragged with ⌘, maps both cards in the zoom control\'s corner, and fades a second after', async () => {
+it('comes up while the canvas is dragged with ⌘, maps both cards in the zoom chip\'s corner, and fades a second after', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await addSecondCard(page)
@@ -22,15 +22,15 @@ it('comes up while the canvas is dragged with ⌘, maps both cards in the zoom c
   expect(await minimap(page).locator('[data-oa-minimap-card]').count()).toBe(2)
   expect(await minimap(page).locator('[data-oa-minimap-card="focused"]').count()).toBe(1)
   const box = await minimap(page).boundingBox()
-  const chip = await page.locator('[data-oa-zoom-chip]').boundingBox()
-  if (box === null || chip === null) throw new Error('not drawn')
+  if (box === null) throw new Error('not drawn')
   // Fitted into 220 × 140 with 8 around; one side fills the box.
   expect(box.width).toBeLessThanOrEqual(236.5)
   expect(box.height).toBeLessThanOrEqual(156.5)
   expect(box.width > 235 || box.height > 155).toBe(true)
-  // The zoom chip holds the bottom-right corner: the minimap sits 12 above it, its right edge in line.
-  expect(chip.y - (box.y + box.height)).toBeCloseTo(12, 0)
-  expect(box.x + box.width).toBeCloseTo(chip.x + chip.width, 0)
+  // The zoom chip ends the top row's right end: the minimap takes the top-right corner, 12 under the top row and 12 in
+  // from the window's right edge, where no side bar is (C2: the shell's bar insets).
+  expect(box.y).toBeCloseTo(40 + 12, 0)
+  expect(box.x + box.width).toBeCloseTo((page.viewportSize()?.width ?? 0) - 12, 0)
   await page.mouse.up()
   await page.keyboard.up('Meta')
   expect(await minimap(page).getAttribute('data-oa-minimap')).toBe('shown')

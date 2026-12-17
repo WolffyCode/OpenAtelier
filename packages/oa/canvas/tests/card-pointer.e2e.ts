@@ -33,7 +33,6 @@ export interface CanvasFixture {
   readonly camera: () => { readonly x: number; readonly y: number; readonly zoom: number }
   /** Clicks the link in a card body received. */
   readonly linkClicks: () => number
-  readonly menus: string[]
   /** Another window writing to the same Host. */
   readonly elsewhere: {
     readonly move: (id: string, fields: { readonly x?: number; readonly y?: number; readonly w?: number; readonly h?: number }) => void
@@ -203,11 +202,6 @@ describe('clicks land where the pointer is', () => {
     await expect.poll(async () => (await fixture(canvas => canvas.cards())).length).toBe(cardCount + 1)
     expect((await cardOf(c))?.selected).toBe(before?.selected)
     expect((await cardOf(c))?.y).toBe(before?.y)
-  })
-
-  it('opens the zoom menu from the zoom chip', async () => {
-    await page.locator('[data-oa-canvas-control] button').click()
-    expect(await fixture(canvas => canvas.menus)).toEqual(['canvas-zoom'])
   })
 })
 
@@ -939,6 +933,62 @@ describe('a tab dragged along its strip, off its card or onto another card (卡�
     const grabbedAt = { x: from.x - (source?.x ?? 0), y: from.y - (source?.y ?? 0) }
     expect(added?.x).toBeCloseTo(from.x - 200 - grabbedAt.x, 0)
     expect(added?.y).toBeCloseTo(from.y + 400 - grabbedAt.y, 0)
+  })
+
+  // The card a tab is dragged out as shows a still picture of the tab's content, fading in as it opens (卡片实现规格
+  // 11.3 脱出, D12); the content itself mounts once, when the tab is dropped.
+  const picture = () => page.locator('[data-oa-detached-tab] [inert]')
+  const dragTabOut = async (id: string) => {
+    const from = await tabCenter(id, 1)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 200, from.y + 300, { steps: 8 })
+    await page.locator('[data-oa-detached-tab]').waitFor()
+  }
+
+  it('shows a still picture of the dragged tab\'s content in the card it becomes, fading in as the card opens', async () => {
+    const { c } = await ids()
+    // What would load or play in a copy keeps only its box (负责人 12-17: iframe、video 先留底色).
+    await page.locator(`[data-oa-card="${c}"] [data-fixture-body]`).evaluate((body) => {
+      const frame = document.createElement('iframe')
+      frame.srcdoc = '<p>live</p>'
+      body.append(frame)
+    })
+    await dragTabOut(c)
+    await picture().waitFor({ state: 'attached' })
+    expect(await picture().getAttribute('aria-hidden')).toBe('true')
+    expect(await picture().locator('[data-fixture-body]').textContent()).toContain('body text to press on')
+    // A picture only: none of the canvas's marks, so nothing finds a second card body in it.
+    expect(await picture().evaluate(copy => [copy, ...copy.querySelectorAll('*')]
+      .flatMap(part => part.getAttributeNames().filter(name => name.startsWith('data-oa-'))))).toEqual([])
+    expect(await page.locator('[data-oa-card-body]').count()).toBe((await cards()).filter(card => card.status === 'open').length)
+    expect(await picture().locator('iframe').evaluate(frame => [frame.getAttribute('srcdoc'), frame.getAttribute('src')])).toEqual([null, null])
+    const fade = await picture().evaluate(copy => copy.getAnimations().map(animation => animation.effect?.getTiming().duration))
+    expect(fade).toEqual([180])
+    await expect.poll(() => picture().evaluate(copy => copy.getAnimations().length)).toBe(0)
+    expect(await picture().evaluate(copy => getComputedStyle(copy).opacity)).toBe('1')
+    // The picture is laid out at the body's size, cut by the card as it opens.
+    const sourceBody = await page.locator(`[data-oa-card="${c}"] [data-oa-card-body]`).boundingBox()
+    const shown = await picture().boundingBox()
+    expect(shown?.width).toBeCloseTo(sourceBody?.width ?? 0, 0)
+    expect(shown?.height).toBeCloseTo(sourceBody?.height ?? 0, 0)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await page.locator('[data-oa-detached-tab]').count()).toBe(0)
+  })
+
+  it('shows the picture at once with reduced motion', async () => {
+    const { c } = await ids()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    try {
+      await dragTabOut(c)
+      await picture().waitFor({ state: 'attached' })
+      expect(await picture().evaluate(copy => [copy.getAnimations().length, getComputedStyle(copy).opacity])).toEqual([0, '1'])
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
   })
 
   it('puts a tab dragged onto another card\'s header into that card, shown and focused', async () => {

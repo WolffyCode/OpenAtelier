@@ -238,29 +238,26 @@ describe('cards on screen', () => {
     expect(store.snapshot.cards).toEqual([])
   })
 
-  it('runs the zoom chip menu: fit all, zoom in, zoom out, 100%', async () => {
-    const { canvas, stage, menus } = await withNotes()
+  it('runs the zoom menu from the chip on the bar: fit all, aim at the focused card, 100%, under the zoom bar', async () => {
+    const { canvas, stage, zoomChip, menus } = await withNotes()
     await settled(() => canvas.createCard({ at: { x: 2000, y: 2000 }, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'far' } }, userInitiated: false }))
-    fireEvent.click(stage.view.getByRole('button', { name: /100%/u }))
+    fireEvent.click(zoomChip.view.getByRole('button', { name: /100%/u }))
     const [zoom] = menus.opened
     expect(zoom?.target.kind).toBe('canvas-zoom')
     if (zoom === undefined) return
     const items = await menus.actions(zoom.target)
-    expect(items.map(item => item.id)).toEqual(['fit-all', 'zoom-in', 'zoom-out', 'actual-size'])
+    expect(items.map(item => [item.id, item.icon?.value, item.afterContent])).toEqual([
+      ['fit-all', 'image/fitContent', true], ['reveal-focused', 'general/locate', true], ['actual-size', 'general/refresh', true],
+    ])
     const world = stage.container.querySelector('[data-oa-world]')
     if (!(world instanceof HTMLElement)) throw new Error('no world')
-    act(() => { void items[1]?.run?.() })
-    expect(world.style.transform).toContain('scale(1.1)')
-    act(() => { void items[2]?.run?.() })
-    act(() => { void items[2]?.run?.() })
-    expect(world.style.transform).toContain('scale(0.9)')
-    act(() => { void items[3]?.run?.() })
-    expect(world.style.transform).toContain('scale(1)')
     act(() => { void items[0]?.run?.() })
     expect(world.style.transform).not.toBe('translate(0px, 0px) scale(1)')
+    act(() => { void items[2]?.run?.() })
+    expect(world.style.transform).toContain('scale(1)')
   })
 
-  it('follows keyboard focus into a card and ignores the zoom chip for focus', async () => {
+  it('follows keyboard focus into a card', async () => {
     const { canvas, stage } = await withNotes()
     let grid: { readonly cardId: CardId; readonly componentId: ComponentId } | undefined
     await settled(async () => {
@@ -269,9 +266,6 @@ describe('cards on screen', () => {
     })
     const cardId = grid?.cardId
     await settled(() => canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: true }))
-    const focusedBefore = canvas.focused.getSnapshot()
-    fireEvent.pointerDown(stage.view.getByRole('button', { name: /100%/u }))
-    expect(canvas.focused.getSnapshot()).toEqual(focusedBefore)
     const gridButton = stage.view.getByRole('button', { name: /^Note$/u })
     fireEvent.focus(gridButton)
     expect(canvas.focused.getSnapshot()).toEqual(grid)

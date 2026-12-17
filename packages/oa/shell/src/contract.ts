@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 
 /** The stage the shell declares; the canvas registers its single occupant. */
@@ -61,6 +61,55 @@ export interface BarButtonsService {
 
 /** The service name of {@link BarButtonsService}. */
 export const BAR_BUTTONS_SERVICE = 'barButtons'
+
+/**
+ * How many pixels of each window edge the bars take from the canvas (S11 1.3), as the window lays them out now: the
+ * top row always, a side or the bottom bar only while it has buttons. With all the bars hidden only the top row
+ * counts; a bar peeking out over the cards takes nothing. The canvas keeps what it frames inside the rest.
+ */
+export interface BarInsets {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
+/** The service name of `ctx.barInsets`, a `HostObservable<BarInsets>`. */
+export const BAR_INSETS_SERVICE = 'barInsets'
+
+/** How far past a side bar's inner edge a menu from one of its buttons opens (S11 图 24: left = 栏宽 + 6). */
+const SIDE_MENU_GAP_PX = 6
+/**
+ * The shared menu keeps this far from the point it opens at, below it or, flipped, above it (ui-primitives
+ * Menu.module.css `anchor(bottom) + 4px`); the point is set off by it so the menu lands on the line.
+ */
+const MENU_ANCHOR_GAP_PX = 4
+/** The end segment of a bar: its right end, or a side bar's bottom (S11 1.4). */
+const END_SEGMENT = '[data-segment="end"]'
+
+/**
+ * Where a menu opened from a bar button goes (S11 1.5): from the bar's inner edge into the canvas, lined up with the
+ * button. On the top or bottom bar it starts at the button's left, or, given its width, ends at the right of a button
+ * in the right segment; beside a side bar it starts level with the button's top, or, for a button in the bottom
+ * segment, ends level with its bottom. Outside a bar it opens under the button.
+ * @param anchor - the button, or the 「⋯」 holding it.
+ * @param width - the menu's width, to line its right edge up with a button in the right segment.
+ * @returns the point to open the shared menu at, in viewport pixels.
+ */
+export function barMenuPoint(anchor: HTMLElement, width?: number): { readonly x: number; readonly y: number } {
+  const button = anchor.getBoundingClientRect()
+  const barElement = anchor.closest<HTMLElement>(`[${BAR_ATTRIBUTE}]`)
+  const bar = barElement?.getBoundingClientRect() ?? button
+  const edge = barElement?.getAttribute(BAR_ATTRIBUTE) ?? 'top'
+  const isAtEnd = anchor.closest(END_SEGMENT) !== null
+  const x = isAtEnd && width !== undefined ? button.right - width : button.left
+  // The menu keeps its distance below the point, or flips above it where it has no room: its bottom meets the point.
+  const y = isAtEnd ? button.bottom + MENU_ANCHOR_GAP_PX : button.top - MENU_ANCHOR_GAP_PX
+  if (edge === 'bottom') return { x, y: bar.top + MENU_ANCHOR_GAP_PX }
+  if (edge === 'left') return { x: bar.right + SIDE_MENU_GAP_PX, y }
+  if (edge === 'right') return { x: bar.left - SIDE_MENU_GAP_PX - (width ?? 0), y }
+  return { x, y: bar.bottom - MENU_ANCHOR_GAP_PX }
+}
 
 /** The side of a button its tooltip and menus open toward: into the canvas (S11 1.3). */
 const TOWARD_CANVAS = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const satisfies Record<BarEdge, BarEdge>
@@ -202,5 +251,7 @@ declare module '@deepseek-ai/cordis' {
     confirm: ConfirmService
     /** How the bar buttons describe themselves, provided by `@openatelier/shell`. */
     barButtons: BarButtonsService
+    /** What the bars take of each window edge, provided by `@openatelier/shell`. */
+    barInsets: HostObservable<BarInsets>
   }
 }

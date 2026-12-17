@@ -11,9 +11,11 @@ import {
 } from '../layout/camera.ts'
 import { cameraCentering, isWithinSnap, planFlight, type CameraFlight } from '../layout/camera-flight.ts'
 import {
-  ACTUAL_SIZE, pannedCamera, viewportOf, worldPointAt, type AreaSize, type Camera, type Point, type WorldRect,
+  ACTUAL_SIZE, cameraInsideInsets, cameraOutsideInsets, pannedCamera, usableAreaOf, viewportOf, worldPointAt,
+  type AreaInsets, type AreaSize, type Camera, type Point, type WorldRect,
 } from '../layout/world.ts'
-import type { CardId } from '../types.ts'
+import { cameraInExtent, type CanvasExtent } from '../extent.ts'
+import type { CardId, ScreenRect } from '../types.ts'
 import { ValueSource } from './observable.ts'
 
 /** The zoom chip shows whole percents. */
@@ -55,12 +57,23 @@ export interface CameraControllerOptions {
   readonly camera: ValueSource<Camera>
   /** The size of the canvas area. */
   readonly area: ValueSource<AreaSize>
+  /** What the shell's bars take of each edge of the area; framing and revealing keep inside the rest. */
+  readonly insets: () => AreaInsets
+  /** The canvas's range: a bounded canvas holds the camera at 100% and on its range (S14 四、五). */
+  readonly extent: () => CanvasExtent
+  /** The card area the range is laid on, on the screen. */
+  readonly cardArea: () => ScreenRect
+  /** A zoom, or a pan on a fixed canvas, that the canvas's mode refuses: the window says why (S14 四). */
+  readonly onLocked: (refused: LockedGesture) => void
   /** A maximized card covers the canvas; the camera under it stays put (spec 4-11). */
   readonly isLocked: () => boolean
   /** The cards in the world, pinned ones left out: what framing all cards frames. */
   readonly worldCards: () => readonly WorldRect[]
   readonly motion: CameraMotion
 }
+
+/** What a bounded canvas refuses: zooming, or on a fixed canvas also panning. */
+export type LockedGesture = 'zoom' | 'pan'
 
 /** The card a reveal brings to the user. */
 export interface RevealTarget {
@@ -166,9 +179,15 @@ export class CameraController {
    */
   panBy(delta: Point): void {
     if (this.options.isLocked()) return
+    const extent = this.options.extent()
+    if (extent.mode === 'fixed') {
+      this.options.onLocked('pan')
+      return
+    }
     this.cancelFlight()
     this.landingZoom = undefined
-    this.camera.set(pannedCamera(this.camera.getSnapshot(), delta))
+    // A growing canvas pans only the way it grows, and not back past where its range starts (S14 五).
+    this.camera.set(cameraInExtent(pannedCamera(this.camera.getSnapshot(), delta), extent, this.options.cardArea()))
   }
 
   /**
@@ -177,7 +196,7 @@ export class CameraController {
    * @param anchor - the pointer relative to the canvas area.
    */
   wheelZoom(wheel: WheelDelta, anchor: Point): void {
-    if (this.options.isLocked()) return
+    if (this.options.isLocked() || this.refusesZoom()) return
     this.cancelFlight()
     this.landingZoom = undefined
     const current = this.camera.getSnapshot()
@@ -207,6 +226,7 @@ export class CameraController {
    * @param direction - 1 in, -1 out.
    */
   zoomStep(direction: 1 | -1): void {
+    if (this.refusesZoom()) return
     // Steps add up: a key pressed while the last step flies goes on from where that one was going, so two quick ⌥⌘−
     // from 40% reach 20%. Resting, a step goes from the zoom the chip shows (100.4% steps as 100%).
     const shown = Math.round(this.camera.getSnapshot().zoom * SHOWN_ZOOM_PER_UNIT) / SHOWN_ZOOM_PER_UNIT
@@ -216,15 +236,25 @@ export class CameraController {
 
   /** Back to 100% around the middle of the canvas area. */
   actualSize(): void {
+    if (this.refusesZoom()) return
     this.flyAroundCenter(ACTUAL_SIZE)
   }
 
-  /** Frame every card in the world; with none, nothing moves. */
+  /** @returns the world rectangle in sight outside the bars: what a card shown to the user must be inside. */
+  usableViewport(): WorldRect {
+    const insets = this.options.insets()
+    return viewportOf(cameraInsideInsets(this.camera.getSnapshot(), insets), usableAreaOf(this.area.getSnapshot(), insets))
+  }
+
+  /** Frame every card in the world outside the bars; with none, nothing moves. */
   fitAll(): void {
-    const fitted = cameraFitting(this.options.worldCards(), this.area.getSnapshot())
-    if (fitted === undefined) return
-    const area = this.area.getSnapshot()
-    this.fly(fitted, worldPointAt(fitted, { x: area.width / 2, y: area.height / 2 }), undefined)
+    if (this.refusesZoom()) return
+    const insets = this.options.insets()
+    const usable = usableAreaOf(this.area.getSnapshot(), insets)
+    const fittedInside = cameraFitting(this.options.worldCards(), usable)
+    if (fittedInside === undefined) return
+    const middle = worldPointAt(fittedInside, { x: usable.width / 2, y: usable.height / 2 })
+    this.fly(cameraOutsideInsets(fittedInside, insets), middle, undefined)
   }
 
   /**
@@ -236,8 +266,14 @@ export class CameraController {
   reveal(target: RevealTarget, options: CameraRevealOptions): void {
     if (!options.userInitiated || target.isPinned) return
     const from = this.camera.getSnapshot()
-    const area = this.area.getSnapshot()
-    const to = options.center ? cameraCentering(from, target.rect, area) : cameraRevealing(from, target.rect, area)
+    // Shown outside the bars: the middle and the margins are those of the part the bars leave free.
+    const insets = this.options.insets()
+    const usable = usableAreaOf(this.area.getSnapshot(), insets)
+    const inside = cameraInsideInsets(from, insets)
+    const toInside = options.center ? cameraCentering(inside, target.rect, usable) : cameraRevealing(inside, target.rect, usable)
+    // A bounded canvas moves only the way it can: a fixed one not at all, the card just takes the focus (S14 六).
+    const bounded = (camera: Camera) => cameraInExtent(camera, this.options.extent(), this.options.cardArea())
+    const to = toInside === inside ? from : bounded(cameraOutsideInsets(toInside, insets))
     const isNearlyThere = options.center && isWithinSnap(from, to)
     if (to === from || isNearlyThere) return
     const anchor = { x: target.rect.x + target.rect.w / 2, y: target.rect.y + target.rect.h / 2 }
@@ -253,6 +289,32 @@ export class CameraController {
     this.landingZoom = playing.to.zoom
     this.flight.set(undefined)
     this.updateTier()
+  }
+
+  /** @returns whether the canvas's mode refuses zooming; it says so to the window then. */
+  private refusesZoom(): boolean {
+    if (this.options.extent().mode === 'free') return false
+    this.options.onLocked('zoom')
+    return true
+  }
+
+  /** Put the camera on the range again: the range, the card area or the canvas shown changed (S14 二). */
+  keepInExtent(): void {
+    const camera = this.camera.getSnapshot()
+    const held = cameraInExtent(camera, this.options.extent(), this.options.cardArea())
+    if (held === camera) return
+    this.jumpTo(held)
+  }
+
+  /**
+   * Put the camera somewhere at once, not by the hand or a flight (switching the canvas mode, S14 三): a flight under
+   * way is dropped with where it was going, so the next zoom step starts from here.
+   * @param camera - where the camera goes.
+   */
+  jumpTo(camera: Camera): void {
+    this.cancelFlight()
+    this.landingZoom = undefined
+    this.camera.set(camera)
   }
 
   private flyAroundCenter(zoom: number): void {
@@ -276,7 +338,8 @@ export class CameraController {
       this.jumps.set(this.jumps.getSnapshot() + 1)
       return
     }
-    const flight = planFlight({ from, to, anchor, area: this.area.getSnapshot(), toCard: targetCardId !== undefined })
+    const panOnly = this.options.extent().mode !== 'free'
+    const flight = planFlight({ from, to, anchor, area: this.area.getSnapshot(), toCard: targetCardId !== undefined, panOnly })
     const path = Array.from({ length: FLIGHT_PATH_STEPS + 1 }, (_, step) => flight.at(step / FLIGHT_PATH_STEPS))
     const playing: Playing = {
       flight, path, startedAt: this.options.motion.now(), targetCardId, to, cancelFrame: () => {}, hasChangedTier: false,

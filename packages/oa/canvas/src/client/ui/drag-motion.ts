@@ -92,6 +92,21 @@ export function screenBoxOf(element: Element): ScreenBox {
   return { left: box.left, top: box.top, width: box.width, height: box.height }
 }
 
+/** The marks by which the canvas finds its parts. */
+const CANVAS_MARK_PREFIX = 'data-oa-'
+
+/**
+ * Makes a copied element only a picture of the one it copies. Nothing that finds the canvas's parts by their marks may
+ * find it, and no id may be in the page twice. A copied radio button that keeps its group's name would take the checked
+ * state from the one it copies.
+ * @param part - an element of the copy.
+ */
+function keepOnlyThePicture(part: Element): void {
+  for (const name of part.getAttributeNames()) if (name.startsWith(CANVAS_MARK_PREFIX)) part.removeAttribute(name)
+  part.removeAttribute('id')
+  part.removeAttribute('name')
+}
+
 /**
  * A copy of an element over everything, at the same place on the screen, for a flight that outlives the element.
  * @param element - the element.
@@ -100,10 +115,7 @@ export function screenBoxOf(element: Element): ScreenBox {
 function flyingCopyOf(element: HTMLElement): HTMLElement {
   const from = screenBoxOf(element)
   const copy = element.cloneNode(true) as HTMLElement
-  // A copy is only a picture: nothing that finds the canvas's parts by their marks may find it.
-  for (const part of [copy, ...copy.querySelectorAll('*')]) {
-    for (const name of part.getAttributeNames()) if (name.startsWith('data-oa-')) part.removeAttribute(name)
-  }
+  for (const part of [copy, ...copy.querySelectorAll('*')]) keepOnlyThePicture(part)
   Object.assign(copy.style, {
     position: 'fixed', left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(from.width)}px`,
     height: `${String(from.height)}px`, margin: '0', transform: 'none', zIndex: '2147483647', pointerEvents: 'none',
@@ -259,6 +271,102 @@ export function openTabCard(card: HTMLElement, chip: { readonly width: number; r
     { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
     { width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px` },
   ], { duration: DRAG_MS.expand, easing: DRAG_EASE })
+}
+
+/**
+ * Elements whose copy would load or play what they show. The picture keeps their box and shows the card's ground there
+ * (负责人 12-17: iframe、video 先留底色，松手换成真内容).
+ */
+const LOADING_TAGS = new Set(['IFRAME', 'VIDEO', 'AUDIO', 'EMBED', 'OBJECT', 'CANVAS'])
+/** The attributes by which those elements load. */
+const LOADING_ATTRIBUTES = ['src', 'srcdoc', 'srcset', 'data', 'poster'] as const
+
+/** What a still picture of a card's body is built from, read once from the page. */
+interface PictureSource {
+  /** The body's box on the screen: what lies outside it is not seen. */
+  readonly seen: DOMRect
+  /** Screen pixels per layout pixel: the world is drawn zoomed. */
+  readonly zoom: number
+  /** The copies that are scrolled, with the scroll of the element each copies; set once the picture is in the page. */
+  readonly scrolled: Array<readonly [HTMLElement, number, number]>
+}
+
+/**
+ * An empty box as large as an element, in its place: what is not seen keeps the layout of what is, at a fraction of the
+ * cost (C11 bench: a chat of 200 messages is 5567 elements, 33 to 41 ms to style and lay out in full, 6 ms this way).
+ * @param original - the element.
+ * @param box - its box on the screen.
+ * @param zoom - screen pixels per layout pixel.
+ * @returns the box.
+ */
+function shellOf(original: Element, box: DOMRect, zoom: number): Element {
+  const shell = original.cloneNode(false) as Element
+  keepOnlyThePicture(shell)
+  for (const name of LOADING_ATTRIBUTES) shell.removeAttribute(name)
+  if (!(shell instanceof HTMLElement)) return shell
+  Object.assign(shell.style, {
+    boxSizing: 'border-box', width: `${String(box.width / zoom)}px`, height: `${String(box.height / zoom)}px`,
+    minWidth: '0', minHeight: '0', overflow: 'hidden',
+  })
+  // An empty box would match the rules for empty things (a chat hides an empty flow item), and lose its place.
+  shell.append(original.ownerDocument.createElement('i'))
+  return shell
+}
+
+/**
+ * A copy of an element and of what is seen of it, as deep as it is seen.
+ * @param original - the element.
+ * @param source - what the picture is built from.
+ * @returns the copy.
+ */
+function seenCopyOf(original: Element, source: PictureSource): Element {
+  const copy = original.cloneNode(false) as Element
+  keepOnlyThePicture(copy)
+  const isScrolled = original.scrollTop !== 0 || original.scrollLeft !== 0
+  if (isScrolled && copy instanceof HTMLElement) source.scrolled.push([copy, original.scrollTop, original.scrollLeft])
+  for (const child of original.childNodes) {
+    if (!(child instanceof Element)) {
+      copy.append(child.cloneNode(false))
+      continue
+    }
+    const box = child.getBoundingClientRect()
+    // A box of no size draws nothing of its own (display: contents, a slot): what it holds is looked at one by one.
+    const hasNoBox = box.width === 0 && box.height === 0
+    const isSeen = box.right > source.seen.left && box.left < source.seen.right
+      && box.bottom > source.seen.top && box.top < source.seen.bottom
+    const isLoading = LOADING_TAGS.has(child.tagName)
+    if (isLoading || !(hasNoBox || isSeen)) copy.append(shellOf(child, box, source.zoom))
+    else copy.append(seenCopyOf(child, source))
+  }
+  return copy
+}
+
+/**
+ * A card dragged out of a tab shows a still picture of that tab's content, fading in as the card opens (卡片实现规格
+ * 11.3 脱出, D12). The content itself stays mounted in the card the tab leaves (C11); a second live mount would run the
+ * component twice in one window and cost a whole plugin mount on the frame the tab comes out (200 to 300 ms for a long
+ * chat), so the card shows a copy, and the real content mounts once, when the tab is dropped.
+ * @param holder - where the picture goes: the part of the dragged-out card under its header.
+ * @param body - the body of the card the tab leaves, showing the tab.
+ */
+export function showContentPicture(holder: HTMLElement, body: HTMLElement): void {
+  const seen = body.getBoundingClientRect()
+  const zoom = body.offsetWidth === 0 ? 1 : seen.width / body.offsetWidth
+  const source: PictureSource = { seen, zoom, scrolled: [] }
+  const picture = seenCopyOf(body, source) as HTMLElement
+  picture.inert = true
+  picture.setAttribute('aria-hidden', 'true')
+  // A picture of a fixed size, laid out once: the card opening around it does not lay it out again each frame.
+  Object.assign(picture.style, {
+    width: `${String(body.offsetWidth)}px`, height: `${String(body.offsetHeight)}px`, flex: 'none', contain: 'strict',
+  })
+  holder.append(picture)
+  for (const [copy, top, left] of source.scrolled) {
+    copy.scrollTop = top
+    copy.scrollLeft = left
+  }
+  if (isMotionReduced(holder.ownerDocument.defaultView)) return
+  picture.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DRAG_MS.expand, easing: DRAG_EASE })
 }
 
 /**
