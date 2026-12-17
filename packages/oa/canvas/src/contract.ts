@@ -36,15 +36,38 @@ export type ComponentKind = Extract<keyof CanvasComponentStateMap, string>
 /** The state of kind `K`; `unknown` when `K` is not a merged kind (the canvas implementation passes `string`). */
 export type ComponentStateOf<K extends string> = K extends ComponentKind ? CanvasComponentStateMap[K] : unknown
 
+/** What a tab names when it opens a file, a web page or a sub-agent: its path or address, as its links and tools say it. */
+export interface AddressTarget {
+  readonly address: string
+}
+
 /**
  * Scene to target. Cross-plugin scenes are defined by the canvas under `openatelier.core/`. A scene is also a kind of
- * content a tab can open through its card's links (卡片实现规格 20: `opens` / `accepts`).
+ * content a tab opens through its links (S9 联动的类): which card it goes into is the tab's rule for that scene.
  */
 export interface CanvasSceneMap {
+  /** A conversation, as a conversation list opens it (S9 「对话」). */
   'openatelier.core/conversation': { readonly target: ConversationTarget }
-  /** Something named by an address: a file path or a web address, as the conversation's links and tools name them. */
-  'openatelier.core/resource': { readonly address: string }
+  /** A file of code (S9 「代码文件」). */
+  'openatelier.core/code': AddressTarget
+  /** A document: Markdown, plain text, PDF (S9 「文档」). */
+  'openatelier.core/document': AddressTarget
+  /** A picture (S9 「图片」). */
+  'openatelier.core/image': AddressTarget
+  /** A web address (S9 「网页地址」). */
+  'openatelier.core/web': AddressTarget
+  /** A sub-agent a conversation started, by the address its conversation names it with (S9 「子 agent」). */
+  'openatelier.core/subagent': AddressTarget
 }
+/**
+ * How a kind's tabs open one scene out of the box (S9 出厂默认; 1.x: only these two, the user alone picks a card):
+ * `new` a new card each time; `pin` one card for every scene the tab pins, beside the tab the first time.
+ */
+export interface LinkOpening {
+  readonly scene: SceneKind
+  readonly rule: 'new' | 'pin'
+}
+
 /** A merged scene kind. */
 export type SceneKind = Extract<keyof CanvasSceneMap, string>
 
@@ -115,10 +138,11 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
     readonly [S in SceneKind]?: (target: CanvasSceneMap[S], host: HostId | undefined) => CanvasComponentStateMap[K] | undefined
   }
   /**
-   * The scenes this kind's tabs open through their card's links: opening one with `from` set to such a tab goes into
-   * the card the source card links to (a new card beside it the first time), not wherever it is already shown.
+   * The scenes this kind's tabs open through their links, each with how a tab opens it until the user changes it in the
+   * linkage panel (S9): opening one with `from` set to such a tab goes where the tab's rule for it says, not wherever
+   * it is already shown. Their order is the panel's.
    */
-  readonly opens?: readonly SceneKind[]
+  readonly opens?: readonly LinkOpening[]
   readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
   /**
    * What a tab has not finished (a file edited and not written, a process still running): deleting a canvas lists it
@@ -144,6 +168,8 @@ export interface OpenOptions {
    * both cards, kept in step by its kind (K12). `card` and links do not apply.
    */
   readonly inNewCard?: boolean
+  /** Open a linked scene in a new card this once, whatever the tab's rule (S9: ⇧ 点、中键点), without changing it. */
+  readonly alwaysNew?: boolean
   readonly userInitiated: boolean
 }
 
@@ -223,8 +249,6 @@ export interface CardSummary {
   readonly componentIds: readonly ComponentId[]
   readonly selected: ComponentId | undefined
   readonly placed: boolean
-  /** Where what this card's tabs open goes: link group to card, on this canvas. */
-  readonly links: { readonly [group: string]: CardId }
 }
 
 /** A component as the canvas publishes it. */

@@ -74,21 +74,32 @@ describe('read-time repair', () => {
 })
 
 describe('read-time repair of links', () => {
-  const target = brandString<CardId>('target')
+  const CODE = 'openatelier.core/code'
+  const WEB = 'openatelier.core/web'
+  const DOCUMENT = 'openatelier.core/document'
 
-  it('drops link groups naming a card that is gone, on another canvas or about to go, and keeps the live ones', () => {
+  it('drops a tab\'s pick of a card that is gone, on another canvas or about to go, and keeps its other rules', () => {
     const elsewhere = card('elsewhere', { canvasId: brandString<CanvasId>('other') })
-    const links = { all: target, files: elsewhere.id, gone: brandString<CardId>('gone') }
-    const source = card('source', { selected: brandString<ComponentId>('a'), links })
-    const changes = repairChanges({
-      canvases: [canvas], cards: [source, card('target', { selected: brandString<ComponentId>('b') }), elsewhere],
-      components: [component('a', 'source', 0), component('b', 'target', 0)],
-    }, mint)
-    expect(changes).toEqual([{ type: 'card', value: { ...source, links: { all: target } } }])
     const empty = card('empty-pending', { status: 'pending' })
-    const onlyGone = card('only', { selected: brandString<ComponentId>('a'), links: { all: empty.id } })
-    const dropped = repairChanges({ canvases: [canvas], cards: [onlyGone, empty], components: [component('a', 'only', 0)] }, mint)
-    expect(dropped).toContainEqual({ type: 'card', value: card('only', { selected: brandString<ComponentId>('a') }) })
+    const linkRules = {
+      [CODE]: { choice: 'existing' as const, cardId: brandString<CardId>('target') },
+      [WEB]: { choice: 'existing' as const, cardId: elsewhere.id },
+      [DOCUMENT]: { choice: 'existing' as const, cardId: empty.id },
+      'openatelier.core/image': { choice: 'new' as const },
+    }
+    const opener = { ...component('a', 'source', 0), linkRules }
+    const changes = repairChanges({
+      canvases: [canvas],
+      cards: [card('source', { selected: opener.id }), card('target', { selected: brandString<ComponentId>('b') }), elsewhere, empty],
+      components: [opener, component('b', 'target', 0)],
+    }, mint)
+    expect(changes).toContainEqual({ type: 'component', value: {
+      ...component('a', 'source', 0),
+      linkRules: { [CODE]: linkRules[CODE], 'openatelier.core/image': { choice: 'new' } },
+    } })
+    const onlyGone = { ...component('c', 'only', 0), linkRules: { [CODE]: { choice: 'existing' as const, cardId: brandString<CardId>('gone') } } }
+    const dropped = repairChanges({ canvases: [canvas], cards: [card('only', { selected: onlyGone.id })], components: [onlyGone] }, mint)
+    expect(dropped).toEqual([{ type: 'component', value: component('c', 'only', 0) }])
   })
 
   it('drops where a tab was opened from when that tab is gone, also for a tab gathered from a lost card', () => {

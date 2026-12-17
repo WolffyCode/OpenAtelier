@@ -7965,7 +7965,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasChange',
-    declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'component-alias\';\n    readonly id: ComponentId;\n    readonly alias: string | null;\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'release-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'move-tab\';\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly before: ComponentId | null;\n} | {\n    readonly type: \'create-canvas\';\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n} | {\n    readonly type: \'canvas-patch\';\n    readonly id: CanvasId;\n    readonly fields: CanvasPatchFields;\n} | {\n    readonly type: \'move-canvas\';\n    readonly id: CanvasId;\n    readonly before: CanvasId | null;\n} | {\n    readonly type: \'delete-canvas\';\n    readonly id: CanvasId;\n} | {\n    readonly type: \'restore-canvas\';\n    readonly id: CanvasId;\n};',
+    declaration: 'export type CanvasChange = {\n    readonly type: \'card\';\n    readonly value: CardRecord;\n} | {\n    readonly type: \'card-patch\';\n    readonly id: CardId;\n    readonly fields: CardPatchFields;\n} | {\n    readonly type: \'component\';\n    readonly value: ComponentRecord;\n} | {\n    readonly type: \'component-state\';\n    readonly id: ComponentId;\n    readonly state: JsonValue;\n} | {\n    readonly type: \'component-alias\';\n    readonly id: ComponentId;\n    readonly alias: string | null;\n} | {\n    readonly type: \'component-links\';\n    readonly id: ComponentId;\n    readonly rules: {\n        readonly [scene: string]: LinkRule | null;\n    };\n} | {\n    readonly type: \'close-tab\';\n    readonly id: ComponentId;\n    readonly keepsCard: boolean;\n} | {\n    readonly type: \'close-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'release-card\';\n    readonly id: CardId;\n} | {\n    readonly type: \'move-tab\';\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly before: ComponentId | null;\n} | {\n    readonly type: \'create-canvas\';\n    readonly id: CanvasId;\n    readonly name: string;\n    readonly color: string;\n} | {\n    readonly type: \'canvas-patch\';\n    readonly id: CanvasId;\n    readonly fields: CanvasPatchFields;\n} | {\n    readonly type: \'move-canvas\';\n    readonly id: CanvasId;\n    readonly before: CanvasId | null;\n} | {\n    readonly type: \'delete-canvas\';\n    readonly id: CanvasId;\n} | {\n    readonly type: \'restore-canvas\';\n    readonly id: CanvasId;\n};',
   },
   {
     name: 'CanvasFollowFrame',
@@ -8004,16 +8004,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CardId = Branded<\'openatelier.cardId\'>;',
   },
   {
-    name: 'CardLinks',
-    declaration: 'export type CardLinks = {\n    readonly [group: string]: CardId;\n};',
-  },
-  {
     name: 'CardPatchFields',
-    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: PinnedPlace | null;\n    readonly links?: {\n        readonly [group: string]: CardId | null;\n    };\n}',
+    declaration: 'export interface CardPatchFields {\n    readonly x?: number;\n    readonly y?: number;\n    readonly w?: number;\n    readonly h?: number;\n    readonly z?: number;\n    readonly selected?: ComponentId | null;\n    readonly status?: CardRecord[\'status\'];\n    readonly closedAt?: number | null;\n    readonly pinned?: PinnedPlace | null;\n}',
   },
   {
     name: 'CardRecord',
-    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: PinnedPlace;\n    readonly links?: CardLinks;\n}',
+    declaration: 'export interface CardRecord {\n    readonly id: CardId;\n    readonly canvasId: CanvasId;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly z: number;\n    readonly selected?: ComponentId;\n    readonly status: \'pending\' | \'open\' | \'closed\';\n    readonly closedAt?: number;\n    readonly pinned?: PinnedPlace;\n    readonly linkGroups?: readonly string[];\n}',
   },
   {
     name: 'ChangeRequestActivity',
@@ -8273,7 +8269,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComponentRecord',
-    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n    readonly openedFrom?: ComponentId;\n}',
+    declaration: 'export interface ComponentRecord {\n    readonly id: ComponentId;\n    readonly cardId: CardId;\n    readonly order: number;\n    readonly kind: string;\n    readonly hostId?: HostId;\n    readonly state: JsonValue;\n    readonly alias?: string;\n    readonly release: \'none\' | \'releasing\' | \'released\';\n    readonly releaseIdentity?: string;\n    readonly openedFrom?: ComponentId;\n    readonly linkRules?: LinkRules;\n}',
   },
   {
     name: 'CompositionRowEnablement',
@@ -10350,6 +10346,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'KvUnitDescriptor',
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
+  },
+  {
+    name: 'LinkRule',
+    declaration: 'export type LinkRule = {\n    readonly choice: \'new\';\n} | {\n    readonly choice: \'pin\';\n    readonly group: string;\n} | {\n    readonly choice: \'existing\';\n    readonly cardId: CardId;\n};',
+  },
+  {
+    name: 'LinkRules',
+    declaration: 'export type LinkRules = {\n    readonly [scene: string]: LinkRule;\n};',
   },
   {
     name: 'ListBundlesOptions',

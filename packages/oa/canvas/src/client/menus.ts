@@ -15,9 +15,13 @@ import type { StageController } from './stage.ts'
 
 /** The card menu opens with Maximize (spec 4-12), below the chat card's workspace line (order 0). */
 const MAXIMIZE_ORDER = 5
+/** 卡片实现规格 9.2 卡片公共: 卡片联动… after pinning, before 新增页签. */
+const LINK_CARD_ORDER = 7
 const NEW_CARD_ORDER = 10
 const CLOSE_ORDER = 90
 const TAB_ORDER = 10
+/** 联动设置… comes before the tab's common actions (卡片实现规格 9.2 页签特有). */
+const LINK_TAB_ORDER = 9
 /** How a question asked from a menu grows: from the point the menu opened at. */
 const POINT_SIZE = 1
 
@@ -128,6 +132,24 @@ export function registerCanvasMenus(
         if (stage.isMaximized()) return [maximize]
         const pinLabel = stage.isPinned(target.cardId) ? t('card.unpin') : t('card.pin')
         return [maximize, { id: 'pin', label: pinLabel, run: () => { stage.togglePin(target.cardId) } }]
+      },
+    }),
+    menus.register({
+      id: 'openatelier.canvas.link-card',
+      target: CANVAS_CARD_MENU_TARGET,
+      order: LINK_CARD_ORDER,
+      resolve: target => [{ id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId: target.cardId }) } }],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.link-tab',
+      target: CANVAS_TAB_MENU_TARGET,
+      order: LINK_TAB_ORDER,
+      // A tab that opens nothing has no settings; the card's panel shows it as 「不联动」.
+      resolve: (target) => {
+        const opens = stage.model.links.featuresOf(target.tabId).getSnapshot().length > 0
+        if (!opens) return []
+        const panel = { cardId: target.cardId, componentId: target.tabId }
+        return [{ id: 'link-tab', label: t('link.menuTab'), run: () => { stage.model.links.showPanel(panel) } }]
       },
     }),
     menus.register({

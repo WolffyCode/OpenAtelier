@@ -7,8 +7,8 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/types'
 import type {
-  CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardLinks, CardPatchFields, CardRecord,
-  ComponentId, ComponentRecord, StoredChange,
+  CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord,
+  ComponentId, ComponentRecord, LinkRule, LinkRules, StoredChange,
 } from './types.ts'
 
 const canvasId = z.string().min(1).transform(brandString<CanvasId>)
@@ -47,8 +47,14 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   status: z.enum(['pending', 'open', 'closed']),
   closedAt: z.number().exactOptional(),
   pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict().exactOptional(),
-  links: z.record(z.string().min(1), cardId).exactOptional(),
+  linkGroups: z.array(z.string().min(1)).min(1).exactOptional(),
 }).strict()
+
+const linkRuleSchema: z.ZodType<LinkRule> = z.discriminatedUnion('choice', [
+  z.object({ choice: z.literal('new') }).strict(),
+  z.object({ choice: z.literal('pin'), group: z.string().min(1) }).strict(),
+  z.object({ choice: z.literal('existing'), cardId }).strict(),
+])
 
 /** Validates a stored component; `release` is required, so a record without it is invalid and set aside. */
 export const componentRecordSchema: z.ZodType<ComponentRecord> = z.object({
@@ -62,6 +68,7 @@ export const componentRecordSchema: z.ZodType<ComponentRecord> = z.object({
   release: z.enum(['none', 'releasing', 'released']),
   releaseIdentity: z.string().exactOptional(),
   openedFrom: componentId.exactOptional(),
+  linkRules: z.record(z.string().min(1), linkRuleSchema).exactOptional(),
 }).strict()
 
 /**
@@ -75,7 +82,7 @@ export function newComponentRecord(fields: Omit<ComponentRecord, 'release' | 'al
 
 /** The card fields a patch can carry, in a fixed order. */
 const PATCHABLE_CARD_FIELDS = [
-  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned', 'links',
+  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned',
 ] as const satisfies readonly (keyof CardPatchFields)[]
 
 /**
@@ -97,33 +104,9 @@ export function isPinned(card: CardRecord): boolean {
 export function cardPatchOf(seen: CardRecord, next: CardRecord): CardPatchFields {
   const fields: Record<string, unknown> = {}
   for (const key of PATCHABLE_CARD_FIELDS) {
-    if (key === 'links') continue
     if (seen[key] !== next[key]) fields[key] = next[key] ?? null
   }
-  const links = linksPatchOf(seen.links, next.links)
-  if (links !== undefined) fields.links = links
   return fields
-}
-
-/** The link groups that differ, each set to its new card or `null` when gone; undefined when none differ. */
-function linksPatchOf(seen: CardLinks | undefined, next: CardLinks | undefined): CardPatchFields['links'] {
-  const groups = new Set([...Object.keys(seen ?? {}), ...Object.keys(next ?? {})])
-  const changed: Record<string, CardId | null> = {}
-  for (const group of groups) {
-    const nextCard = next?.[group]
-    if (seen?.[group] !== nextCard) changed[group] = nextCard ?? null
-  }
-  return Object.keys(changed).length === 0 ? undefined : changed
-}
-
-/** Link groups with a patch's groups laid over them; undefined when no group is left. */
-function patchedLinks(current: CardLinks | undefined, patch: NonNullable<CardPatchFields['links']>): CardLinks | undefined {
-  const merged: Record<string, CardId> = { ...current }
-  for (const [group, cardId] of Object.entries(patch)) {
-    if (cardId === null) Reflect.deleteProperty(merged, group)
-    else merged[group] = cardId
-  }
-  return Object.keys(merged).length === 0 ? undefined : merged
 }
 
 /**
@@ -133,15 +116,30 @@ function patchedLinks(current: CardLinks | undefined, patch: NonNullable<CardPat
  * @returns the checked card.
  */
 export function patchedCard(current: CardRecord, fields: CardPatchFields): CardRecord {
-  const { links, ...plain } = fields
   const merged: Record<string, unknown> = { ...current }
-  for (const [key, value] of Object.entries(plain)) {
+  for (const [key, value] of Object.entries(fields)) {
     if (value === null) Reflect.deleteProperty(merged, key)
     else merged[key] = value
   }
-  if (links !== undefined) merged.links = patchedLinks(current.links, links)
-  if (merged.links === undefined) Reflect.deleteProperty(merged, 'links')
   return cardRecordSchema.parse(merged)
+}
+
+/**
+ * A tab's link rules with some set and some taken back to its kind's.
+ * @param current - the rules now.
+ * @param changes - by scene, the new rule or `null`.
+ * @returns the rules; undefined when none is left.
+ */
+export function patchedLinkRules(
+  current: LinkRules | undefined,
+  changes: { readonly [scene: string]: LinkRule | null },
+): LinkRules | undefined {
+  const merged: Record<string, LinkRule> = { ...current }
+  for (const [scene, rule] of Object.entries(changes)) {
+    if (rule === null) Reflect.deleteProperty(merged, scene)
+    else merged[scene] = rule
+  }
+  return Object.keys(merged).length === 0 ? undefined : merged
 }
 
 /**
@@ -235,7 +233,9 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing;
  * - moving a tab needs the tab in an open card and an open card to go to, and a `before` that is another tab of that
  *   card; it goes between its new neighbours without renumbering them, the card it leaves moves `selected` off it, and
- *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09);
+ *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09), and the card it went to takes
+ *   its link groups;
+ * - setting link rules needs the tab, and a picked card must be a card of the tab's canvas;
  * - a new canvas must be new and named, and goes after the last open canvas; renaming and recoloring need it open and
  *   keep a name, where it was left needs it there, deleted or not; moving one needs it open and a `before` that is
  *   another open canvas;
@@ -271,6 +271,8 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
     }
     case 'component-alias':
       return [{ type: 'component', value: settledAlias(change.id, change.alias, records) }]
+    case 'component-links':
+      return [{ type: 'component', value: settledLinkRules(change.id, change.rules, records) }]
     case 'close-tab':
       return settledTabClose(change.id, change.keepsCard, records, now)
     case 'close-card':
@@ -352,13 +354,25 @@ function settledPatch(id: CardId, fields: CardPatchFields, records: SettlingReco
   if (current.status === 'closed' && !isReopening) throw new Error(`canvas: card ${id} is closed`)
   const isForeignSelection = typeof fields.selected === 'string' && records.component(fields.selected)?.cardId !== id
   if (isForeignSelection) throw new Error(`canvas: card ${id} has no tab ${String(fields.selected)}`)
-  // Linkage stays inside one canvas (owner 2026-12-17): a card's tabs open things only into a card beside it.
-  for (const target of Object.values(fields.links ?? {})) {
-    if (target === null) continue
-    const isOnThisCanvas = records.card(target)?.canvasId === current.canvasId
-    if (!isOnThisCanvas) throw new Error(`canvas: card ${id} cannot link to ${target}, not a card of its canvas`)
-  }
   return patchedCard(current, fields)
+}
+
+function settledLinkRules(
+  id: ComponentId,
+  changes: { readonly [scene: string]: LinkRule | null },
+  records: SettlingRecords,
+): ComponentRecord {
+  const component = records.component(id)
+  if (component === undefined) throw new Error(`canvas: component ${id} is gone`)
+  const canvasId = records.card(component.cardId)?.canvasId
+  // Linkage stays inside one canvas (owner 2026-12-17): a tab picks only a card of its own canvas.
+  for (const rule of Object.values(changes)) {
+    const isPickedElsewhere = rule?.choice === 'existing' && records.card(rule.cardId)?.canvasId !== canvasId
+    if (isPickedElsewhere) throw new Error(`canvas: component ${id} cannot open into ${rule.cardId}, not a card of its canvas`)
+  }
+  const { linkRules: _linkRules, ...rest } = component
+  const linkRules = patchedLinkRules(component.linkRules, changes)
+  return componentRecordSchema.parse(linkRules === undefined ? rest : { ...rest, linkRules })
 }
 
 function unclosedCard(id: CardId, records: SettlingRecords): CardRecord {
@@ -409,6 +423,16 @@ function settledTabClose(id: ComponentId, keepsCard: boolean, records: SettlingR
   return [deleted, { type: 'card', value: patchedCard(card, { selected: next }) }]
 }
 
+/**
+ * A card merged away leaves no card for its link groups: the card its last tab went into takes them, so what those
+ * groups open keeps going where the user put it.
+ */
+function linkGroupsHandedOver(source: CardRecord, target: CardRecord): StoredChange[] {
+  if (source.linkGroups === undefined) return []
+  const linkGroups = [...new Set([...target.linkGroups ?? [], ...source.linkGroups])]
+  return [{ type: 'card', value: { ...target, linkGroups } }]
+}
+
 function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | null, records: SettlingRecords): StoredChange[] {
   const component = records.component(id)
   if (component === undefined) throw new Error(`canvas: component ${id} is gone`)
@@ -420,7 +444,7 @@ function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | n
   const moved: StoredChange = { type: 'component', value: { ...component, cardId: target.id, order: orderBetween(neighbours, beforeIndex) } }
   if (source.id === target.id) return [moved]
   const left = records.componentsOf(source.id)
-  if (left.length === 1) return [moved, { type: 'delete', table: 'cards', id: source.id }]
+  if (left.length === 1) return [moved, ...linkGroupsHandedOver(source, target), { type: 'delete', table: 'cards', id: source.id }]
   if (source.selected !== id) return [moved]
   const next = selectionAfterClosing(left, id) ?? null
   return [moved, { type: 'card', value: patchedCard(source, { selected: next }) }]

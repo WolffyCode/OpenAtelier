@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
+import { sceneOfAddress } from '@openatelier/canvas/client/link-classes'
 import { CHAT_KIND } from '@openatelier/component-chat/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
@@ -53,14 +54,15 @@ export function apply(ctx: Context): void {
       const canvasId = ctx.canvas.currentCanvas.getSnapshot()
       const componentId = originComponent(ctx, request.origin)
       console.debug('Canvas open', { canvasId, componentId, entry: request.entry, trigger: request.trigger })
-      if (request.entry !== 'resource') {
+      const scene = request.entry === 'resource' ? sceneOfAddress(request.address) : undefined
+      if (request.entry !== 'resource' || scene === undefined) {
         ctx.contextMenus.notify(t('notYet'), false)
         return
       }
-      // An address goes through the canvas, which routes it along the source card's links and says itself when no
-      // component shows it yet.
+      // An address goes through the canvas, which routes it by the source tab's link rule for its scene and says
+      // itself when no component shows it yet.
       ctx.canvas.open(
-        { scene: 'openatelier.core/resource', target: { address: request.address } },
+        { scene, target: { address: request.address } },
         { ...componentId === undefined ? {} : { from: componentId }, userInitiated: request.trigger === 'user' },
       ).catch((error: unknown) => { console.error('Canvas open failed', error) })
     },

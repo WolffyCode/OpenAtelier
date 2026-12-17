@@ -7,7 +7,7 @@ import { cardsTab, focusOrder } from '../src/client/card-tab.ts'
 const t = ((key: string, values?: Record<string, unknown>) => values === undefined ? key : `${key} ${JSON.stringify(values)}`) as never
 
 const card = (id: string, componentIds: string[], status: 'open' | 'closed' = 'open', selected = componentIds[0]) => ({
-  id, canvasId: 'c1', status, rect: { x: 0, y: 0, w: 100, h: 100 }, componentIds, selected, placed: true, links: {},
+  id, canvasId: 'c1', status, rect: { x: 0, y: 0, w: 100, h: 100 }, componentIds, selected, placed: true,
 })
 const component = (id: string, cardId: string, kind: string, title: string) => ({
   id, cardId, kind, hostId: undefined, state: {}, title, status: 'open', openedFrom: undefined,

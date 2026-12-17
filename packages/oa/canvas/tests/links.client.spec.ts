@@ -1,23 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { OpenResult, SceneRequest } from '../src/contract.ts'
+import type { OpenResult, SceneKind, SceneRequest } from '../src/contract.ts'
 import { CARD_GAP } from '../src/layout/world.ts'
 import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
 
-/** A note that opens addresses through its card's links and shows one per tab. */
+const CODE: SceneKind = 'openatelier.core/code'
+const WEB: SceneKind = 'openatelier.core/web'
+const DOCUMENT: SceneKind = 'openatelier.core/document'
+const IMAGE: SceneKind = 'openatelier.core/image'
+
+/**
+ * A note that shows code, web addresses and documents, one per tab, and opens them through its links: code and web
+ * pinned together out of the box, documents in a new card each time, images too though nothing shows them.
+ */
 const linkingNote = testNoteType({
   accepts: {
     'openatelier.core/conversation': target => ({ note: target.target.session }),
-    'openatelier.core/resource': target => ({ note: target.address }),
+    'openatelier.core/code': target => ({ note: target.address }),
+    'openatelier.core/web': target => ({ note: target.address }),
+    'openatelier.core/document': target => ({ note: target.address }),
   },
-  opens: ['openatelier.core/resource'],
+  opens: [{ scene: CODE, rule: 'pin' }, { scene: WEB, rule: 'pin' }, { scene: DOCUMENT, rule: 'new' }, { scene: IMAGE, rule: 'pin' }],
 })
 
-function resource(address: string): SceneRequest {
-  return { scene: 'openatelier.core/resource', target: { address } }
+function address(scene: SceneKind, value: string): SceneRequest {
+  return { scene, target: { address: value } } as SceneRequest
 }
 
 function conversation(session: string): SceneRequest {
@@ -32,90 +42,257 @@ function opened(result: OpenResult): { readonly cardId: CardId; readonly compone
 function linkingHarness() {
   const harness = canvasHarness()
   harness.model.registerType(linkingNote)
+  const links = harness.model.links
   const cardOf = (cardId: CardId): CardRecord | undefined => harness.records.getSnapshot().cards.get(cardId)
   const tabsOf = (cardId: CardId) => [...harness.records.getSnapshot().components.values()].filter(tab => tab.cardId === cardId)
-  const source = async () => opened(await harness.model.open(conversation('source'), { userInitiated: true }))
-  return { harness, cardOf, tabsOf, source }
+  const rulesOf = (componentId: ComponentId) => harness.records.getSnapshot().components.get(componentId)?.linkRules
+  const featureOf = (componentId: ComponentId, scene: SceneKind) => links.features.getSnapshot()
+    .find(feature => feature.componentId === componentId && feature.scene === scene)
+  const source = async (session = 'source') => opened(await harness.model.open(conversation(session), { userInitiated: true }))
+  const openFrom = async (from: ComponentId, request: SceneRequest, extra: { alwaysNew?: boolean } = {}) =>
+    opened(await harness.model.open(request, { from, userInitiated: true, ...extra }))
+  return { harness, links, cardOf, tabsOf, rulesOf, featureOf, source, openFrom }
 }
 
-describe('linkage: what a tab opens goes into the card its card links to (卡片实现规格 20, owner 2026-12-17)', () => {
-  it('opens the first one in a new card right of the source, top edges aligned, and links the source card to it', async () => {
-    const { harness, cardOf, source } = linkingHarness()
+describe('linkage out of the box: what a tab pins goes into one card of its own (S9, owner 2026-12-17)', () => {
+  it('opens the first one in a new card right of the source, top edges aligned, which becomes the tab group\'s card', async () => {
+    const { harness, cardOf, source, openFrom } = linkingHarness()
     const from = await source()
     const sent = harness.sent.length
-    const first = opened(await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true }))
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
     await settle()
     expect(first.cardId).not.toBe(from.cardId)
     const sourceCard = cardOf(from.cardId)
-    expect(sourceCard?.links).toEqual({ all: first.cardId })
     const besideSource = (sourceCard?.x ?? 0) + (sourceCard?.w ?? 0) + CARD_GAP
-    expect(cardOf(first.cardId)).toMatchObject({ x: besideSource, y: sourceCard?.y, status: 'open' })
+    expect(cardOf(first.cardId)).toMatchObject({ x: besideSource, y: sourceCard?.y, status: 'open', linkGroups: [`${from.componentId}#all`] })
     expect(harness.records.getSnapshot().components.get(first.componentId)?.openedFrom).toBe(from.componentId)
-    // One write: the new card, its tab and the link, so no window ever sees the link without the card.
+    // One write: the new card with its group and its tab, so no window ever sees the group without the card.
     expect(harness.sent.length).toBe(sent + 1)
+    expect(sourceCard).not.toHaveProperty('linkGroups')
   })
 
-  it('opens everything after that into the same card, as new tabs, and shows again what is already there', async () => {
-    const { harness, tabsOf, source } = linkingHarness()
+  it('opens every pinned scene after that into the same card, and shows again what is already there', async () => {
+    const { tabsOf, source, openFrom } = linkingHarness()
     const from = await source()
-    const first = opened(await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true }))
-    const second = opened(await harness.model.open(resource('https://example.com'), { from: from.componentId, userInitiated: true }))
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    const second = await openFrom(from.componentId, address(WEB, 'https://example.com'))
     expect(second.cardId).toBe(first.cardId)
     expect(tabsOf(first.cardId).map(tab => tab.state)).toEqual([{ note: 'a.ts' }, { note: 'https://example.com' }])
-    const again = await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true })
-    expect(again).toEqual({ status: 'revealed', cardId: first.cardId, componentId: first.componentId })
+    const again = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(again).toEqual({ cardId: first.cardId, componentId: first.componentId, status: 'revealed' })
     expect(tabsOf(first.cardId)).toHaveLength(2)
   })
 
   it('looks for the same content only in the linked card: shown in another card, it still opens there', async () => {
-    const { harness, tabsOf, source } = linkingHarness()
-    const elsewhere = opened(await harness.model.open(resource('a.ts'), { userInitiated: true }))
+    const { harness, tabsOf, source, openFrom } = linkingHarness()
+    const elsewhere = opened(await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true }))
     const from = await source()
-    const linked = opened(await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true }))
+    const linked = await openFrom(from.componentId, address(CODE, 'a.ts'))
     expect(linked.cardId).not.toBe(elsewhere.cardId)
-    expect(linked.componentId).not.toBe(elsewhere.componentId)
     expect(tabsOf(elsewhere.cardId)).toHaveLength(1)
   })
 
-  it('treats a closed linked card as not wanted: a new card beside the source takes the link, and says so (owner 2026-12-17)', async () => {
-    const { harness, cardOf, tabsOf, source } = linkingHarness()
-    const retargets: unknown[] = []
-    harness.model.onLinkRetargeted((retarget) => { retargets.push(retarget) })
-    const from = await source()
-    const first = opened(await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true }))
-    await harness.model.close(first.cardId)
-    const next = opened(await harness.model.open(resource('b.ts'), { from: from.componentId, userInitiated: true }))
-    expect(next.cardId).not.toBe(first.cardId)
-    expect(cardOf(first.cardId)?.status).toBe('closed')
-    expect(tabsOf(first.cardId)).toHaveLength(1)
-    const sourceCard = cardOf(from.cardId)
-    expect(sourceCard?.links).toEqual({ all: next.cardId })
-    expect(cardOf(next.cardId)).toMatchObject({ x: (sourceCard?.x ?? 0) + (sourceCard?.w ?? 0) + CARD_GAP, y: sourceCard?.y })
-    expect(retargets).toEqual([{ sourceCardId: from.cardId, group: 'all', previous: first.cardId, next: next.cardId }])
+  it('gives each tab its own card: two conversations in one card open into two cards', async () => {
+    const { harness, source, openFrom } = linkingHarness()
+    const first = await source('one')
+    const second = await source('two')
+    await harness.model.mergeCard(second.cardId, first.cardId)
+    const fromFirst = await openFrom(first.componentId, address(CODE, 'a.ts'))
+    const fromSecond = await openFrom(second.componentId, address(CODE, 'b.ts'))
+    expect(fromSecond.cardId).not.toBe(fromFirst.cardId)
   })
 
-  it('opens a new card and links to it when the linked card is gone', async () => {
-    const { harness, cardOf, source } = linkingHarness()
+  it('opens a new card each time for a scene the kind does not pin, and stores nothing for it', async () => {
+    const { cardOf, rulesOf, source, openFrom } = linkingHarness()
     const from = await source()
-    const first = opened(await harness.model.open(resource('a.ts'), { from: from.componentId, userInitiated: true }))
-    // The linked card's only tab goes into the source card, so the linked card goes and the link names no card.
-    await harness.model.mergeTab(first.componentId, from.cardId)
+    const first = await openFrom(from.componentId, address(DOCUMENT, 'a.md'))
+    const second = await openFrom(from.componentId, address(DOCUMENT, 'b.md'))
+    expect(second.cardId).not.toBe(first.cardId)
+    expect(cardOf(first.cardId)).not.toHaveProperty('linkGroups')
+    expect(rulesOf(from.componentId)).toBeUndefined()
+  })
+
+  it('treats a closed group card as not wanted: a new card beside the source takes the group, the closed one keeps it', async () => {
+    const { harness, cardOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    await harness.model.close(first.cardId)
+    const next = await openFrom(from.componentId, address(CODE, 'b.ts'))
+    expect(next.cardId).not.toBe(first.cardId)
+    expect(cardOf(first.cardId)).toMatchObject({ status: 'closed', linkGroups: [`${from.componentId}#all`] })
+    const sourceCard = cardOf(from.cardId)
+    expect(cardOf(next.cardId)).toMatchObject({ x: (sourceCard?.x ?? 0) + (sourceCard?.w ?? 0) + CARD_GAP, y: sourceCard?.y })
+  })
+
+  it('hands a group to the card its card was merged into, and opens beside the source when that is the source itself', async () => {
+    const { harness, cardOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const other = await source('other')
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    await harness.model.mergeTab(first.componentId, other.cardId)
     await settle()
     expect(cardOf(first.cardId)).toBeUndefined()
-    const next = opened(await harness.model.open(resource('b.ts'), { from: from.componentId, userInitiated: true }))
-    expect(next.cardId).not.toBe(first.cardId)
+    expect(cardOf(other.cardId)?.linkGroups).toEqual([`${from.componentId}#all`])
+    expect((await openFrom(from.componentId, address(CODE, 'b.ts'))).cardId).toBe(other.cardId)
+    await harness.model.mergeCard(other.cardId, from.cardId)
+    await settle()
+    const next = await openFrom(from.componentId, address(CODE, 'c.ts'))
     expect(next.cardId).not.toBe(from.cardId)
-    expect(cardOf(from.cardId)?.links).toEqual({ all: next.cardId })
   })
 
-  it('leaves opens that are not linked as they were: no source, a kind that does not open the scene, or a card named', async () => {
-    const { harness, cardOf, source } = linkingHarness()
-    const shown = opened(await harness.model.open(resource('a.ts'), { userInitiated: true }))
+  it('opens in a new card when asked to this once (⇧ 点), leaving the rule as it was', async () => {
+    const { rulesOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const pinned = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    const once = await openFrom(from.componentId, address(CODE, 'b.ts'), { alwaysNew: true })
+    expect(once.cardId).not.toBe(pinned.cardId)
+    expect((await openFrom(from.componentId, address(CODE, 'c.ts'))).cardId).toBe(pinned.cardId)
+    expect(rulesOf(from.componentId)).toBeUndefined()
+  })
+
+  it('leaves opens that are not linked as they were: no source, a scene the kind does not open, or a card named', async () => {
+    const { harness, cardOf, source, openFrom } = linkingHarness()
+    const shown = opened(await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true }))
     const from = await source()
     const conversationAgain = await harness.model.open(conversation('source'), { from: from.componentId, userInitiated: true })
     expect(conversationAgain).toEqual({ status: 'revealed', cardId: from.cardId, componentId: from.componentId })
-    const named = opened(await harness.model.open(resource('b.ts'), { from: from.componentId, card: shown.cardId, userInitiated: true }))
+    const named = opened(await harness.model.open(address(CODE, 'b.ts'), { from: from.componentId, card: shown.cardId, userInitiated: true }))
     expect(named.cardId).toBe(shown.cardId)
-    expect(cardOf(from.cardId)?.links).toBeUndefined()
+    expect(cardOf(shown.cardId)).not.toHaveProperty('linkGroups')
+    expect(harness.model.links.edges.getSnapshot()).toEqual([])
+    await openFrom(from.componentId, address(CODE, 'c.ts'))
+  })
+})
+
+describe('linkage rules a tab changes (S9 面板)', () => {
+  it('reads what applies to each scene: choice, out of the box, group mates, receivers', async () => {
+    const { featureOf, source } = linkingHarness()
+    const from = await source()
+    const group = `${from.componentId}#all`
+    expect(featureOf(from.componentId, CODE)).toMatchObject({ choice: 'pin', factory: 'pin', isChanged: false, group, hasReceiver: true })
+    expect(featureOf(from.componentId, CODE)?.mates).toEqual([
+      { componentId: from.componentId, scene: WEB },
+      { componentId: from.componentId, scene: IMAGE },
+    ])
+    expect(featureOf(from.componentId, DOCUMENT)).toMatchObject({ choice: 'new', factory: 'new', group: undefined, mates: [] })
+    expect(featureOf(from.componentId, IMAGE)?.hasReceiver).toBe(false)
+  })
+
+  it('stores only what differs from the kind: back to the kind\'s choice, the rule goes', async () => {
+    const { links, rulesOf, featureOf, source } = linkingHarness()
+    const from = await source()
+    const code = { componentId: from.componentId, scene: CODE }
+    await links.choose(code, 'new')
+    expect(rulesOf(from.componentId)).toEqual({ [CODE]: { choice: 'new' } })
+    expect(featureOf(from.componentId, CODE)).toMatchObject({ choice: 'new', isChanged: true })
+    await links.choose(code, 'pin')
+    expect(rulesOf(from.componentId)).toBeUndefined()
+  })
+
+  it('takes a scene out of the tab group into a card of its own, and puts it back', async () => {
+    const { links, source, openFrom } = linkingHarness()
+    const from = await source()
+    const code = { componentId: from.componentId, scene: CODE }
+    const web = { componentId: from.componentId, scene: WEB }
+    await links.setTogether(code, web, false)
+    const codeCard = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    const webCard = await openFrom(from.componentId, address(WEB, 'https://example.com'))
+    expect(webCard.cardId).not.toBe(codeCard.cardId)
+    await links.setTogether(code, web, true)
+    expect((await openFrom(from.componentId, address(WEB, 'https://example.org'))).cardId).toBe(codeCard.cardId)
+  })
+
+  it('joins a scene of another card\'s tab into a group (别的卡 n 项), so both open into one card', async () => {
+    const { links, source, openFrom } = linkingHarness()
+    const first = await source('one')
+    const second = await source('two')
+    await links.setTogether({ componentId: first.componentId, scene: CODE }, { componentId: second.componentId, scene: CODE }, true)
+    const fromFirst = await openFrom(first.componentId, address(CODE, 'a.ts'))
+    const fromSecond = await openFrom(second.componentId, address(CODE, 'b.ts'))
+    expect(fromSecond.cardId).toBe(fromFirst.cardId)
+  })
+
+  it('opens into a picked card; once it is closed, opens pinned alone and says so until acknowledged', async () => {
+    const { harness, links, rulesOf, featureOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const picked = await source('picked')
+    const code = { componentId: from.componentId, scene: CODE }
+    await links.pickCard(code, picked.cardId)
+    expect(featureOf(from.componentId, CODE)).toMatchObject({ choice: 'existing', targetCardId: picked.cardId })
+    expect((await openFrom(from.componentId, address(CODE, 'a.ts'))).cardId).toBe(picked.cardId)
+    await harness.model.close(picked.cardId)
+    expect(featureOf(from.componentId, CODE)).toMatchObject({ choice: 'pin', closedPick: picked.cardId, targetCardId: undefined })
+    const alone = await openFrom(from.componentId, address(CODE, 'b.ts'))
+    expect(alone.cardId).not.toBe(picked.cardId)
+    expect((await openFrom(from.componentId, address(WEB, 'https://example.com'))).cardId).not.toBe(alone.cardId)
+    await links.acknowledgeClosedPick(code)
+    expect(rulesOf(from.componentId)).toEqual({ [CODE]: { choice: 'pin', group: `${from.componentId}#${CODE}` } })
+    expect(featureOf(from.componentId, CODE)).toMatchObject({ closedPick: undefined, targetCardId: alone.cardId })
+  })
+
+  it('takes every scene of one tab back to its kind\'s (恢复默认), leaving other tabs alone', async () => {
+    const { links, rulesOf, source } = linkingHarness()
+    const first = await source('one')
+    const second = await source('two')
+    await links.choose({ componentId: first.componentId, scene: CODE }, 'new')
+    await links.choose({ componentId: first.componentId, scene: DOCUMENT }, 'pin')
+    await links.choose({ componentId: second.componentId, scene: CODE }, 'new')
+    await links.resetTab(first.componentId)
+    expect(rulesOf(first.componentId)).toBeUndefined()
+    expect(rulesOf(second.componentId)).toEqual({ [CODE]: { choice: 'new' } })
+  })
+
+  it('keeps a tab\'s rules and group card when the tab goes to another card', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const from = await source()
+    const host = await source('host')
+    await links.choose({ componentId: from.componentId, scene: CODE }, 'new')
+    const first = await openFrom(from.componentId, address(WEB, 'https://example.com'))
+    await harness.model.mergeTab(from.componentId, host.cardId)
+    await settle()
+    expect((await openFrom(from.componentId, address(WEB, 'https://example.org'))).cardId).toBe(first.cardId)
+    const code = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(code.cardId).not.toBe(first.cardId)
+  })
+
+  it('refuses a pick of a card on another canvas: linkage stays inside one canvas', async () => {
+    const { harness, rulesOf, source } = linkingHarness()
+    const from = await source()
+    const write = harness.records.write([{
+      type: 'component-links', id: from.componentId, rules: { [CODE]: { choice: 'existing', cardId: brandString<CardId>('elsewhere') } },
+    }])
+    await expect(write).rejects.toThrow(/not a card of its canvas/u)
+    expect(rulesOf(from.componentId)).toBeUndefined()
+  })
+})
+
+describe('what the button, the lines and the close confirmation read', () => {
+  it('lists each tab-to-card link once with its scenes in S9 order, and counts the cards a card is linked with', async () => {
+    const { links, source, openFrom } = linkingHarness()
+    const from = await source()
+    const other = await source('other')
+    const target = await openFrom(from.componentId, address(WEB, 'https://example.com'))
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(links.edges.getSnapshot()).toEqual([
+      { fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId, scenes: [CODE, IMAGE, WEB] },
+    ])
+    await links.setTogether({ componentId: other.componentId, scene: CODE }, { componentId: other.componentId, scene: WEB }, false)
+    await openFrom(other.componentId, address(WEB, 'https://example.org'))
+    expect(links.linkedCardCount(from.cardId).getSnapshot()).toBe(1)
+    expect(links.linkedCardCount(target.cardId).getSnapshot()).toBe(1)
+    expect(links.linkedCardCount(other.cardId).getSnapshot()).toBe(1)
+  })
+
+  it('keeps which panel is open and which scene is picking a card in the model, and goes back to the panel after a pick', async () => {
+    const { links, featureOf, source } = linkingHarness()
+    const from = await source()
+    const picked = await source('picked')
+    links.showPanel({ cardId: from.cardId })
+    links.startPicking({ componentId: from.componentId, scene: CODE })
+    expect(links.panel.getSnapshot()).toBeUndefined()
+    await links.finishPicking(picked.cardId)
+    expect(links.picking.getSnapshot()).toBeUndefined()
+    expect(links.panel.getSnapshot()).toEqual({ cardId: from.cardId })
+    expect(featureOf(from.componentId, CODE)?.targetCardId).toBe(picked.cardId)
   })
 })
