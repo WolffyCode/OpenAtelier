@@ -9,12 +9,16 @@ import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { SnapGuide } from '../../layout/snap.ts'
 import { CARD_GAP, type Camera } from '../../layout/world.ts'
-import type { ComponentId } from '../../types.ts'
+import type { CardId, ComponentId } from '../../types.ts'
 import { cardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard } from '../canvas-model.ts'
-import type { DetachedTab } from '../stage.ts'
+import type { DetachedTab, MoveGhost } from '../stage.ts'
 import type { CardContext } from './CardContent.tsx'
 import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
+import {
+  cardElementIn, DRAG_EASE, DRAG_MS, growChipInto, isMotionReduced, landChip, MERGE_CHIP, openTabCard, screenBoxOf, shrinkIntoChip,
+  tabElementIn,
+} from './drag-motion.ts'
 import { LinkLines } from './LinkLines.tsx'
 import { LinkPanelLayer, LinkPickLayer } from './LinkPanel.tsx'
 import type { StageInjected } from './CanvasStage.tsx'
@@ -42,46 +46,66 @@ export type CardLayerProps = Pick<
 const MAXIMIZED_Z = 2147483646
 const SHADE_Z = MAXIMIZED_Z - 1
 
-/** Where the merge chip sits from the pointer (演示页 05-手势.js showMergePreview). */
-const MERGE_CHIP_OFFSET = { x: 14, y: 12 }
-
 /**
- * The chip a moved card turns into while a release merges it into another card (spec 4-09). It follows the pointer
- * outside React, as the world follows the camera.
- * @param props - the moved card and the card context.
+ * The chip a moved card turns into while a release merges it into another card (卡片实现规格 11.1, 11.2 待并): 196 by 36
+ * on the screen at any zoom, grabbed 28 from its left and halfway down, showing the card's first tab and how many more
+ * come with it. The card shrinks into it as it shows; when it goes it lands in the header merged into, or grows back
+ * into the card. It follows the pointer outside React, as the world follows the camera.
+ * @param props - the moved card, the tab dragged out of it if only one is, where that tab was drawn, and the context.
  * @returns the chip.
  */
-function MergeChip({ card, tabId, context }: {
+function MergeChip({ card, tabId, targetId, context }: {
   readonly card: DrawnCard
   /** The one tab dragged out of `card`; undefined when the whole card is moved. */
   readonly tabId: ComponentId | undefined
+  readonly targetId: CardId
   readonly context: CardContext
 }) {
   const chip = useRef<HTMLDivElement>(null)
-  const { stage, t } = context
+  const { stage } = context
   useLayoutEffect(() => {
     const element = chip.current
     /* v8 ignore next -- the effect runs after the chip mounted */
     if (element === null) return undefined
     const place = (): void => {
       const pointer = stage.mergePointer.getSnapshot()
-      element.style.left = `${String(pointer.x + MERGE_CHIP_OFFSET.x)}px`
-      element.style.top = `${String(pointer.y + MERGE_CHIP_OFFSET.y)}px`
+      element.style.left = `${String(pointer.x - MERGE_CHIP.grabX)}px`
+      element.style.top = `${String(pointer.y - MERGE_CHIP.height / 2)}px`
     }
     place()
-    return stage.mergePointer.subscribe(place)
-  }, [stage])
-  const shown = card.tabs.find(tab => tabIdOf(tab) === (tabId ?? card.selected))
-  return <div ref={chip} className={css.mergeChip} data-oa-merge-chip=''>
-    {shown !== undefined && <TabLabel tab={shown} context={context} />}
-    <em>{t('merge.release')}</em>
+    // A moved card is still drawn (faded out) where it is; a dragged-out tab's card has just gone, and said where it was.
+    const sourceOf = (): Element | undefined => (tabId === undefined ? cardElementIn(element.ownerDocument, card.record.id) : undefined)
+    const source = sourceOf()
+    const from = source === undefined ? stage.lastDetachedBox : screenBoxOf(source)
+    if (from !== undefined) shrinkIntoChip(element, from)
+    const release = stage.mergePointer.subscribe(place)
+    return () => {
+      release()
+      const landing = stage.takeLanding()
+      if (landing?.targetId === targetId && landing.line !== undefined) {
+        landChip(element, landing.line)
+        return
+      }
+      // Off the header, or the move was cancelled: the chip grows back into the card where it is drawn now.
+      const back = sourceOf()
+      const into = back === undefined ? stage.lastDetachedBox : screenBoxOf(back)
+      if (into !== undefined) growChipInto(element, into, DRAG_MS.shrink)
+    }
+  }, [stage, card.record.id, tabId, targetId])
+  const tabs = tabId === undefined ? card.tabs : card.tabs.filter(tab => tabIdOf(tab) === tabId)
+  const [first] = tabs
+  const more = tabs.length - 1
+  return <div ref={chip} className={css.mergeChip} data-oa-merge-chip='' style={{ width: MERGE_CHIP.width, height: MERGE_CHIP.height }}>
+    {first !== undefined && <TabLabel tab={first} context={context} />}
+    {more > 0 && <span className={css.mergeChipCount} data-oa-merge-chip-count=''>{`+${String(more)}`}</span>}
   </div>
 }
 
 /**
  * A tab dragged off its card, drawn where the card it becomes lands on release: as large as its card, with the tab's
- * title in its header (卡片设计稿 动画二). It lies in the world, so it pans and zooms with the cards. It is drawn above
- * every card, as the card it becomes will be, so it is not hidden under the card it leaves.
+ * title in its header (卡片设计稿 动画二). It opens from a chip the tab's width as it shows, and says where it was when it
+ * goes, for the chip it may turn into. It lies in the world, so it pans and zooms with the cards. It is drawn above every
+ * card, as the card it becomes will be, so it is not hidden under the card it leaves.
  * @param props - the card the tab comes from, the dragged tab, its stacking order and the card context.
  * @returns the card it becomes.
  */
@@ -91,11 +115,51 @@ function DetachedTabCard({ card, detached, zIndex, context }: {
   readonly zIndex: number
   readonly context: CardContext
 }) {
+  const element = useRef<HTMLDivElement>(null)
+  const { stage } = context
   const tab = card.tabs.find(candidate => tabIdOf(candidate) === detached.tabId)
+  useLayoutEffect(() => {
+    const drawn = element.current
+    /* v8 ignore next -- the effect runs after the card mounted */
+    if (drawn === null) return undefined
+    const sourceCard = cardElementIn(drawn.ownerDocument, detached.cardId)
+    const source = sourceCard === undefined ? undefined : tabElementIn(sourceCard, detached.tabId)
+    const tabWidth = source?.offsetWidth ?? 0
+    openTabCard(drawn, { width: tabWidth + DETACHED_CHIP_EXTRA, height: DETACHED_CHIP_HEIGHT })
+    return () => { stage.lastDetachedBox = screenBoxOf(drawn) }
+  }, [stage, detached.cardId, detached.tabId])
   const { x, y, w, h } = detached.rect
-  return <div className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h, zIndex }}>
+  return <div ref={element} className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h, zIndex }}>
     <div className={css.head}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
   </div>
+}
+
+/** The chip a dragged-out tab opens from: the tab's width and 12 more, a header high (卡片实现规格 11.3 脱出). */
+const DETACHED_CHIP_EXTRA = 12
+const DETACHED_CHIP_HEIGHT = 36
+
+/**
+ * The dashed ghost at the place a moved card left (卡片实现规格 11.1): it goes at once when the card is dropped, and
+ * fades when the card merged into another.
+ * @param props - the ghost and the stage.
+ * @returns the ghost.
+ */
+function MoveGhostMark({ ghost, context }: { readonly ghost: MoveGhost; readonly context: CardContext }) {
+  const element = useRef<HTMLDivElement>(null)
+  const { stage } = context
+  useLayoutEffect(() => {
+    const drawn = element.current
+    /* v8 ignore next -- the effect runs after the ghost mounted */
+    if (drawn === null || !ghost.isFading) return
+    const clear = (): void => { if (stage.moveGhost.getSnapshot() === ghost) stage.moveGhost.set(undefined) }
+    if (isMotionReduced(drawn.ownerDocument.defaultView)) {
+      clear()
+      return
+    }
+    drawn.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DRAG_MS.ghost, easing: DRAG_EASE, fill: 'forwards' }).onfinish = clear
+  }, [stage, ghost])
+  const { x, y, w, h } = ghost.rect
+  return <div ref={element} className={css.ghost} data-oa-move-ghost='' style={{ left: x, top: y, width: w, height: h }} />
 }
 
 function guideKey(guide: SnapGuide): string {
@@ -177,6 +241,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
     })
   }, [stage, world])
   const detachedTab = useObserved(stage.detachedTab)
+  const ghost = useObserved(stage.moveGhost)
   const detachedFrom = cards.find(card => card.record.id === detachedTab?.cardId)
   const aboveEveryCard = Math.max(0, ...cards.map(card => card.record.z)) + 1
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
@@ -187,6 +252,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
     : screenPlacement(maximizedView, { x: 0, y: 0, w: area.width, h: area.height }, SHADE_Z)
   return <>
     {shade !== undefined && <div className={css.shade} data-oa-shade='' style={placementStyle(shade)} />}
+    {ghost !== undefined && <MoveGhostMark ghost={ghost} context={context} />}
     {cards.map(card => <MemoCardFrame
       key={card.record.id}
       card={card}
@@ -218,7 +284,8 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
     {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
-    {mergeSource !== undefined && <MergeChip card={mergeSource} tabId={mergePreview?.tabId} context={context} />}
+    {mergeSource !== undefined && mergePreview !== undefined
+      && <MergeChip card={mergeSource} tabId={mergePreview.tabId} targetId={mergePreview.targetId} context={context} />}
     <LinkLines context={context} />
     <LinkPanelLayer context={context} />
     <LinkPickLayer context={context} />
