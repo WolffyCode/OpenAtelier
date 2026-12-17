@@ -55,7 +55,11 @@ export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => st
         id: `addToChat:${choice.id}`, label: choice.label, failureLabel: item.failureLabel,
         ...choice.icon === undefined ? {} : { icon: choice.icon },
         ...choice.separatorBefore === true ? { separatorBefore: true } : {},
+        ...choice.headingBefore === undefined ? {} : { headingBefore: choice.headingBefore },
         ...choice.disabled === true ? { disabled: true } : {},
+        ...choice.disabledReason === undefined ? {} : { disabledReason: choice.disabledReason },
+        ...choice.note === undefined ? {} : { note: choice.note },
+        ...choice.noteStyle === undefined ? {} : { noteStyle: choice.noteStyle },
         run: () => {
           if (reference === undefined) throw new Error('File reference insertion unavailable')
           return choice.add([reference])
@@ -63,7 +67,7 @@ export function registerReferenceMenu(ctx: Context, t: (key: ReferenceKey) => st
       })
       const chooser = chatTargets.current
       if (chooser === undefined) return intoOwnSession()
-      return chooser.choices(target.sessionId, signal).then((choices) => {
+      return chooser.choices(target.sessionId, signal, { label: workspaceTitleOf(path) }).then((choices) => {
         if (choices === undefined) return intoOwnSession()
         return [{ ...item, label: t('menu.addToChatChoose'), disabled: reference === undefined, children: choices.map(intoChoice) }]
       })

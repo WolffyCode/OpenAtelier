@@ -10,8 +10,6 @@ import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { ErasedComponentType, TypeRegistry } from '../registry.ts'
 import css from './Canvas.module.css'
 
-/** The menu icon key the canvas draws a kind's glyph under; the icon's `value` names the kind. */
-export const KIND_MENU_ICON = 'openatelier.canvas.kind'
 /** The menu icon key for a kind's glyph in the color of the heading it stands before; `value` names the kind. */
 export const KIND_HEADING_ICON = 'openatelier.canvas.kind-heading'
 

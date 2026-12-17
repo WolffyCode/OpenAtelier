@@ -29,6 +29,7 @@ import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 import { useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
+import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
@@ -408,6 +409,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // Files dragged in from the system light only the card they would go into, saying where (S9 L6).
   const fileDrop = useObserved(stage.fileDrops.target)
   const fileDropLabel = fileDrop?.cardId === cardId ? fileDrop.label : undefined
+  // From far away a card is drawn by the camera's tier (画布交互规格 2, C1, C5); a pinned or maximized card stays as it is.
+  const cameraTier = useObserved(stage.camera.tier)
+  const tier = pinned === undefined && !isMaximized ? cameraTier : 'normal'
+  const faceTier = tier === 'summary' || tier === 'block' ? tier : undefined
+  const isViewOnly = tier === 'view'
+  // A face stands for the whole card: its content is not drawn behind it.
+  const contentTab = faceTier === undefined ? shown : undefined
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
   // world itself does (CanvasStage), drawn at the zoom it was pinned at and kept inside the canvas area.
@@ -766,6 +774,24 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   }
   // The header's blank right-clicked opens 「卡片公共」 at the pointer (卡片实现规格 9.2 D6, 第 18 节). The keyboard menu
   // keys keep the menu service's own placement.
+  // A card seen from far away is moved, focused and opened from anywhere on it; a double click flies back to 100% with it
+  // in the middle (画布交互规格 2, C1, C5).
+  const farGestures: FaceGestures = {
+    onPointerDown: onHeadPointerDown,
+    onClick: () => {
+      if (suppressClick.current) {
+        suppressClick.current = false
+        return
+      }
+      stage.focusCard(cardId, false)
+    },
+    onDoubleClick: () => { stage.revealCard(cardId) },
+    onContextMenu: (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      stage.openCardMenu(cardId, { x: event.clientX, y: event.clientY })
+    },
+  }
   const headMenu = menus.getTriggerProps({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: stage.canvasId, cardId } }, {
     onContextMenu: (event) => {
       event.preventDefault()
@@ -785,12 +811,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-merge-source={isMergeSource ? '' : undefined}
     data-merge-target={isMergeTarget ? '' : undefined}
     data-file-drop-target={fileDropLabel === undefined ? undefined : ''}
+    data-oa-face={tier === 'normal' ? undefined : tier}
     style={cardStyle}
   >
+    {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
     <div
       ref={head}
       className={css.head}
-      data-oa-card-head=''
+      data-oa-card-head={faceTier === undefined ? '' : undefined}
       data-title-line={hasTabStrip ? undefined : ''}
       data-scrolled={isBodyScrolled ? '' : undefined}
       onPointerDown={onHeadPointerDown}
@@ -899,13 +927,24 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         </HeadButton>
       </div>
     </div>
-    {shown?.kind === 'component' && shown.record.kind === GRID_KIND && <GridContent key={shown.record.id} record={shown.record} context={context} />}
-    {shown?.kind === 'component' && shown.record.kind !== GRID_KIND && <ComponentContent key={shown.record.id} record={shown.record} context={context} />}
-    {shown?.kind === 'placeholder' && <PlaceholderContent
-      key={shown.placeholder.id}
-      placeholder={shown.placeholder}
-      failed={shown.failed}
-      context={context}
+    {/* The content stays mounted while the card is view only, so nothing half typed is lost; it takes no input then. */}
+    <div className={css.contentSlot} inert={isViewOnly}>
+      {contentTab?.kind === 'component' && contentTab.record.kind === GRID_KIND && <GridContent key={contentTab.record.id} record={contentTab.record} context={context} />}
+      {contentTab?.kind === 'component' && contentTab.record.kind !== GRID_KIND && <ComponentContent key={contentTab.record.id} record={contentTab.record} context={context} />}
+      {contentTab?.kind === 'placeholder' && <PlaceholderContent
+        key={contentTab.placeholder.id}
+        placeholder={contentTab.placeholder}
+        failed={contentTab.failed}
+        context={context}
+      />}
+    </div>
+    {isViewOnly && <div
+      className={css.viewCover}
+      data-oa-view-cover=''
+      onPointerDown={farGestures.onPointerDown}
+      onClick={farGestures.onClick}
+      onDoubleClick={farGestures.onDoubleClick}
+      onContextMenu={farGestures.onContextMenu}
     />}
     {fileDropLabel !== undefined && <span className={css.fileDropLabel} data-oa-file-drop-label=''>
       <Icon name='general/add' size={14} />
@@ -914,7 +953,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     {resizedSize !== undefined && <div className={css.sizeBadge} data-oa-size-badge=''>
       {`${String(Math.round(resizedSize.w))} × ${String(Math.round(resizedSize.h))}`}
     </div>}
-    {!isMaximized && EDGES.map(edge => (
+    {!isMaximized && faceTier === undefined && EDGES.map(edge => (
       <div key={edge} className={css.resize} data-edge={edge} onPointerDown={onResizePointerDown(edge)} />
     ))}
   </div>

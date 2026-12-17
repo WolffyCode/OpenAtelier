@@ -29,6 +29,44 @@ export interface ConversationChoice {
   readonly canTake: boolean
 }
 
+/** What a conversation's row says besides its title. */
+export interface ChoiceWords {
+  /** The title of the choices, above the first: which file goes where. */
+  readonly heading: string
+  readonly lastUsed: string
+  readonly viewing: string
+  /** Why a conversation cannot take the file now. */
+  readonly cannotTake: string
+}
+
+/** How a conversation's row reads in the chooser (S9 七): its tag, or why it is greyed. */
+export interface ChoiceLook {
+  readonly headingBefore?: { readonly label: string }
+  readonly note?: string
+  readonly noteStyle?: 'tag'
+  readonly disabled?: true
+  readonly disabledReason?: string
+}
+
+/**
+ * How a conversation's row reads: the first one carries the heading; 「上次用的」 or else 「正在看」 as a tag; one that
+ * cannot take the file is greyed with why.
+ * @param choice - the conversation.
+ * @param isFirst - it is the first row.
+ * @param words - the words.
+ * @returns the row's look.
+ */
+export function choiceLook(choice: ConversationChoice, isFirst: boolean, words: ChoiceWords): ChoiceLook {
+  let note: string | undefined
+  if (choice.isLastUsed) note = words.lastUsed
+  else if (choice.isViewing) note = words.viewing
+  return {
+    ...isFirst ? { headingBefore: { label: words.heading } } : {},
+    ...note === undefined ? {} : { note, noteStyle: 'tag' },
+    ...choice.canTake ? {} : { disabled: true, disabledReason: words.cannotTake },
+  }
+}
+
 /** Picks the conversation a file goes into, and puts it there. */
 export class AddToConversation {
   private readonly lastUsed = new Map<CanvasId, ComponentId>()

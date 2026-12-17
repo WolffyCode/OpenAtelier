@@ -5,7 +5,7 @@
  * conversation it offers.
  * @module
  */
-import type { ContextMenuIcon } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenuIcon, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
@@ -16,8 +16,15 @@ export interface ReferenceChatChoice {
   readonly icon?: ContextMenuIcon | undefined
   /** Start a new group with this choice (the last one, 「a new conversation」, usually). */
   readonly separatorBefore?: boolean | undefined
+  /** The title of the choices this one starts, such as which file goes where (the first choice, usually). */
+  readonly headingBefore?: MenuActionView['headingBefore'] | undefined
   /** It cannot take a reference now; it stays listed. */
   readonly disabled?: boolean | undefined
+  /** Why it cannot take a reference now, written on its right. */
+  readonly disabledReason?: string | undefined
+  /** A short word on its right, such as that it took a file last; with `noteStyle: 'tag'` drawn as a small tag. */
+  readonly note?: string | undefined
+  readonly noteStyle?: 'tag' | undefined
   /**
    * Put the references into this conversation's draft, unsent, and hand it the keyboard.
    * @param references - the captured file, as a reference chip.
@@ -26,15 +33,22 @@ export interface ReferenceChatChoice {
   add(references: readonly ReferenceInsert[]): Promise<void>
 }
 
+/** The file a chooser is asked about. */
+export interface ReferenceChatFile {
+  /** Its name as the menu shows it. */
+  readonly label: string
+}
+
 /** The surface that decides where a reference goes. */
 export interface ReferenceChatChooser {
   /**
    * The conversations a file of this Session can go into.
    * @param origin - the Session the file belongs to.
    * @param signal - aborted when the menu goes away.
+   * @param file - the file right-clicked.
    * @returns the choices in order; undefined leaves the item adding to the file's own Session.
    */
-  choices(origin: SessionId, signal: AbortSignal): Promise<readonly ReferenceChatChoice[] | undefined>
+  choices(origin: SessionId, signal: AbortSignal, file: ReferenceChatFile): Promise<readonly ReferenceChatChoice[] | undefined>
 }
 
 /** `ctx.referenceChatTargets`: holds the one chooser, if any. */

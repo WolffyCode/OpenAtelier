@@ -434,7 +434,7 @@ it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with 
   }
   expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
   await page.keyboard.press('Meta+Alt+Minus')
-  await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('thumb')
+  await expect.poll(() => canvas.getAttribute('data-oa-tier')).toBe('view')
   // Below 50% what was half typed stops taking keys.
   expect(await page.locator(focus).count()).toBe(0)
   for (let step = 0; step < 2; step += 1) await page.keyboard.press('Meta+Alt+Minus')
