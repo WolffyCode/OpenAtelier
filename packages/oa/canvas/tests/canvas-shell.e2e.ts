@@ -50,7 +50,7 @@ async function cameraOf(page: Page) {
 }
 
 it('boots the complete graph, sends on the focused card and restores it after restart', async () => {
-  const { page, restart } = await openCanvas()
+  const { page, restart, sandbox } = await openCanvas()
   await newChat(page)
   const initial = await firstCardPosition(page.locator(cards))
   expect(initial.overlaps, JSON.stringify(initial)).toBe(false)
@@ -68,6 +68,10 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await page.keyboard.insertText('草稿一')
   await expect.poll(() => first.locator(editor).textContent()).toContain('草稿一')
   expect(await second.locator(editor).textContent()).toContain('草稿二')
+  // Showing the new card outside the bars moved the camera; where the canvas was left reaches the Host before the
+  // reload, as the camera rests a second first (C2).
+  const shown = (await canvasList(page)).current
+  await expect.poll(() => storedRecord(sandbox.home, shown)?.view?.camera, { timeout: VIEW_SAVED_TIMEOUT_MS }).toBeDefined()
   await page.reload()
   await verifyBoot(page)
   await page.locator(cards).nth(1).waitFor()
@@ -1427,4 +1431,40 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   await page.keyboard.press('Alt+ArrowUp')
   await expect.poll(names).toEqual(['Canvas 2', 'Canvas 3', 'Canvas 1'])
   expect(await menu.count()).toBe(1)
+})
+
+it('opens the zoom menu from the chip on the top row: under it, its right edge on the chip\'s, the zoom bar first; a second press shuts it (C2, S11 1.6)', async () => {
+  const { page } = await openCanvas()
+  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  await chip.waitFor()
+  expect(await chip.innerText()).toBe('100%')
+  await chip.click()
+  const menu = page.getByRole('menu')
+  await menu.waitFor()
+  expect(await chip.getAttribute('aria-expanded')).toBe('true')
+  await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  // Right below the top row, ending at the chip's right edge as far as the shared menu goes: it keeps 12 from the
+  // window's edge, the chip sits 8 from it. At least 248 wide (S14 图 07); the English words make it wider.
+  const [chipBox, menuBox] = [await chip.boundingBox(), await menu.boundingBox()]
+  const windowWidth = page.viewportSize()?.width ?? 0
+  expect(chipBox && Math.round(chipBox.x + chipBox.width)).toBe(windowWidth - 8)
+  expect(menuBox && { right: Math.round(menuBox.x + menuBox.width), top: Math.round(menuBox.y) })
+    .toEqual({ right: windowWidth - 12, top: 40 })
+  expect(menuBox?.width).toBeGreaterThanOrEqual(248)
+  // The zoom bar comes first, then the three items with their keys.
+  const bar = menu.locator('[data-oa-zoom-bar]')
+  expect(await bar.innerText()).toBe('100%')
+  expect(await menu.getByRole('menuitem').evaluateAll((items: HTMLElement[]) => items.map(item => item.innerText.split('\n')[0]?.trim())))
+    .toEqual(['Fit all cards', 'Reveal focused card', 'Zoom to 100%'])
+  // A press on the bar's zoom in steps 10% and keeps the menu open.
+  await bar.getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(() => chip.innerText()).toBe('110%')
+  expect(await bar.innerText()).toBe('110%')
+  expect(await menu.count()).toBe(1)
+  // The chip shuts what it opened.
+  await chip.click()
+  await menu.waitFor({ state: 'detached' })
+  expect(await chip.getAttribute('aria-expanded')).toBe('false')
+  await page.keyboard.press('Meta+Shift+Digit0')
+  await expect.poll(() => chip.innerText()).toBe('100%')
 })
