@@ -127,14 +127,16 @@ describe('a row\'s menu', () => {
     return { canvases, resolve }
   }
 
-  it('renames any canvas, greys out deleting the default one, and asks about another one in place of the canvas menu', () => {
+  it('renames any canvas, greys out deleting the default one with the reason, and asks about another one in place of the canvas menu', () => {
     const { canvases, resolve } = resolved()
-    expect(resolve(home).map(item => [item.label, item.disabled ?? false, item.separatorBefore ?? false]))
-      .toEqual([['canvasMenu.rename', false, false], ['canvas.askRemove', true, true]])
+    expect(resolve(home).map(item => [item.label, item.icon?.value, item.disabled ?? false, item.separatorBefore ?? false]))
+      .toEqual([['canvasMenu.rename', 'general/edit', false, false], ['canvas.askRemove', 'general/delete', true, true]])
+    expect(resolve(home)[1]?.disabledReason).toBe('canvasMenu.defaultStays')
     void resolve(home)[0]?.run?.()
     expect(canvases.openRenaming).toHaveBeenCalledWith(home)
     const [, remove] = resolve(other)
-    expect(remove?.disabled).toBe(false)
+    expect(remove?.disabled).toBeUndefined()
+    expect(remove?.note).toBe('canvasMenu.asksFirst')
     void remove?.run?.()
     expect(canvases.closeMenu).toHaveBeenCalledOnce()
     expect(canvases.askRemove).toHaveBeenCalledWith(other)

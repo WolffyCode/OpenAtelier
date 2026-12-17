@@ -368,7 +368,7 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
   const names = layout.parts.map(part => part.decoration ? '|' : part.name)
-  expect(names).toEqual(['CCanvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
+  expect(names).toEqual(['Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
   const [, divider, sessions, newSession, search, gear] = layout.parts
   expect([divider?.width, divider?.height]).toEqual([1, 16])
   for (const button of [sessions, newSession, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
@@ -1214,6 +1214,7 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
     && { x: Math.round(rowMenuBox.x - (menuBox.x + menuBox.width)), y: Math.round(rowMenuBox.y - rowBox.y) }
   expect(rowMenuAt).toEqual({ x: 4, y: 0 })
   expect(await deleteItem.isDisabled()).toBe(true)
+  expect(await deleteItem.innerText()).toContain('Default canvas stays')
   await page.keyboard.press('Escape')
   await page.getByRole('menu').waitFor({ state: 'detached' })
 
@@ -1221,6 +1222,7 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
   await menu.waitFor()
   await rows.nth(1).hover()
   await rows.nth(1).getByRole('button', { name: /^More for/u }).click()
+  expect(await page.getByRole('menuitem', { name: /^Delete canvas/u }).innerText()).toContain('Asks first')
   await page.getByRole('menuitem', { name: /^Delete canvas/u }).click()
   const confirm = page.locator('[data-oa-confirm]')
   await confirm.waitFor()
