@@ -293,33 +293,39 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
   })
 })
 
-describe('links: where a card opens what its tabs open', () => {
+describe('linkage: a tab\'s rules and the cards of its groups (S9)', () => {
   const target = brandString<CardId>('target')
   const other = brandString<CardId>('other')
   const linkedTo = (cardId: CardId): CardRecord => ({ ...card, id: cardId })
+  const CODE = 'openatelier.core/code'
+  const WEB = 'openatelier.core/web'
 
-  it('sets and removes link groups one by one, keeping the groups a patch does not name', () => {
-    const records = stored([card, linkedTo(target), linkedTo(other)])
-    const [first] = settle([{ type: 'card-patch', id, fields: { links: { all: target } } }], records)
-    expect(first).toEqual({ type: 'card', value: { ...card, links: { all: target } } })
-    const linked = { ...card, links: { all: target, files: other } }
-    const [second] = settle([{ type: 'card-patch', id, fields: { links: { files: null } } }], stored([linked, linkedTo(target)]))
-    expect(second).toEqual({ type: 'card', value: { ...card, links: { all: target } } })
-    const [last] = settle([{ type: 'card-patch', id, fields: { links: { all: null } } }], stored([{ ...card, links: { all: target } }]))
-    expect(last?.type === 'card' && Object.hasOwn(last.value, 'links')).toBe(false)
+  it('sets and takes back a tab\'s rules scene by scene, keeping the scenes a change does not name', () => {
+    const [first] = settle([{ type: 'component-links', id: x.id, rules: { [CODE]: { choice: 'new' } } }], stored([card], [x]))
+    expect(first).toEqual({ type: 'component', value: { ...x, linkRules: { [CODE]: { choice: 'new' } } } })
+    const ruled = { ...x, linkRules: { [CODE]: { choice: 'new' as const }, [WEB]: { choice: 'pin' as const, group: 'g' } } }
+    const [second] = settle([{ type: 'component-links', id: x.id, rules: { [WEB]: null } }], stored([card], [ruled]))
+    expect(second).toEqual({ type: 'component', value: { ...x, linkRules: { [CODE]: { choice: 'new' } } } })
+    const [last] = settle([{ type: 'component-links', id: x.id, rules: { [CODE]: null, [WEB]: null } }], stored([card], [ruled]))
+    expect(last?.type === 'component' && Object.hasOwn(last.value, 'linkRules')).toBe(false)
   })
 
-  it('sends only the groups that changed, so two windows setting different groups do not undo each other', () => {
-    const seen = { ...card, links: { all: target } }
-    expect(cardPatchOf(seen, { ...seen, links: { all: target, files: other } })).toEqual({ links: { files: other } })
-    expect(cardPatchOf(seen, card)).toEqual({ links: { all: null } })
-    expect(cardPatchOf(seen, { ...seen, links: { all: target } })).toEqual({})
-  })
-
-  it('refuses a link to a card that is gone or on another canvas', () => {
+  it('refuses a pick of a card that is gone or on another canvas, and rules of a tab that is gone', () => {
     const elsewhere = { ...linkedTo(other), canvasId: brandString<CanvasId>('elsewhere') }
-    expect(() => settle([{ type: 'card-patch', id, fields: { links: { all: target } } }], stored([card]))).toThrow('cannot link')
-    expect(() => settle([{ type: 'card-patch', id, fields: { links: { all: other } } }], stored([card, elsewhere]))).toThrow('cannot link')
+    const pick = (cardId: CardId): CanvasChange => ({ type: 'component-links', id: x.id, rules: { [CODE]: { choice: 'existing', cardId } } })
+    expect(() => settle([pick(target)], stored([card], [x]))).toThrow('not a card of its canvas')
+    expect(() => settle([pick(other)], stored([card, elsewhere], [x]))).toThrow('not a card of its canvas')
+    expect(settle([pick(target)], stored([card, linkedTo(target)], [x]))).toHaveLength(1)
+    expect(() => settle([{ type: 'component-links', id: y.id, rules: {} }], stored([card]))).toThrow('is gone')
+  })
+
+  it('hands the link groups of a card its last tab leaves to the card the tab goes to', () => {
+    const groupCard = { ...linkedTo(other), linkGroups: ['g1', 'shared'] }
+    const host = { ...linkedTo(target), linkGroups: ['shared'] }
+    const last = tab('last', 0, other)
+    const changes = settle([{ type: 'move-tab', id: last.id, cardId: target, before: null }], stored([groupCard, host], [last]))
+    expect(changes).toContainEqual({ type: 'card', value: { ...host, linkGroups: ['shared', 'g1'] } })
+    expect(changes.at(-1)).toEqual({ type: 'delete', table: 'cards', id: other })
   })
 
   it('keeps where a tab was opened from when the tab moves to another card', () => {

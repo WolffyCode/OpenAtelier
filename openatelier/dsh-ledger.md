@@ -575,6 +575,7 @@
 | 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
+| 0313-D60 | `tsconfig.base.json` | 画布的联动类表和地址认类 `@openatelier/canvas/client/link-classes` 按导出子路径加编译路径，打开桥认地址时复用它 |
 
 ## 删除
 
@@ -688,6 +689,8 @@
 | 0313-D27 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：菜单图标多了 value、画布登记了按种类画的菜单图标，画布契约加了「⌄ n」菜单目标 canvas-card-tabs，画布插槽的出处行号跟着移 |
 | 0313-D28 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「⋯」菜单目标 canvas-card-more，画布插槽的出处行号跟着移 |
 | 0313-D28 | `pnpm-lock.yaml` | 画布包多了开发依赖 dsh-client-ui-primitives（卡头按钮用 DSH 共用的 Tooltip） |
+| 0313-D61 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动场景、opens 的形状，插槽的出处行号跟着移（L1） |
+| 0313-D61 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储删了卡级 links、加了页签的 linkRules、去处卡的 linkGroups 和 component-links 改动（L1） |
 
 ## 迁走
 

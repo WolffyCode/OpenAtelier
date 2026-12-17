@@ -4,8 +4,8 @@
  * - a `pending` card with no component is deleted; with components it becomes `open`;
  * - components whose card is gone are gathered into a new card, so nothing the user had is dropped;
  * - a `selected` that names no component of its card falls back to the lowest `order`;
- * - a link group naming a card that is gone (or not on the card's canvas) is dropped, and so is a tab's `openedFrom`
- *   naming a tab that is gone.
+ * - a tab's `openedFrom` naming a tab that is gone is dropped, and so is a link rule that picked a card that is gone
+ *   (or not on the tab's canvas): the tab opens that kind as its kind does again.
  * @module
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -43,15 +43,6 @@ function canvasForRecovered(canvases: readonly CanvasRecord[]): CanvasRecord | u
   return canvases.find(canvas => canvas.isDefault === true) ?? openCanvasesInOrder(canvases)[0]
 }
 
-/** The card with only the link groups that name a card kept on its own canvas; the same object when all do. */
-function withLiveLinks(card: CardRecord, kept: ReadonlyMap<string, CardRecord>): CardRecord {
-  if (card.links === undefined) return card
-  const live = Object.entries(card.links).filter(([, target]) => kept.get(target)?.canvasId === card.canvasId)
-  if (live.length === Object.keys(card.links).length) return card
-  const { links: _links, ...rest } = card
-  return live.length === 0 ? rest : { ...rest, links: Object.fromEntries(live) }
-}
-
 /** The component without an `openedFrom` that names a tab no longer stored; the same object otherwise. */
 function withLiveOrigin(component: ComponentRecord, componentIds: ReadonlySet<string>): ComponentRecord {
   if (component.openedFrom === undefined || componentIds.has(component.openedFrom)) return component
@@ -59,17 +50,25 @@ function withLiveOrigin(component: ComponentRecord, componentIds: ReadonlySet<st
   return rest
 }
 
-function repairCard(
-  card: CardRecord, components: CardComponents | undefined, kept: ReadonlyMap<string, CardRecord>,
-): StoredChange | undefined {
+/** The component without the link rules that picked a card gone or on another canvas; the same object otherwise. */
+function withLivePicks(component: ComponentRecord, kept: ReadonlyMap<string, CardRecord>): ComponentRecord {
+  if (component.linkRules === undefined) return component
+  const canvasId = kept.get(component.cardId)?.canvasId
+  const live = Object.entries(component.linkRules)
+    .filter(([, rule]) => rule.choice !== 'existing' || kept.get(rule.cardId)?.canvasId === canvasId)
+  if (live.length === Object.keys(component.linkRules).length) return component
+  const { linkRules: _linkRules, ...rest } = component
+  return live.length === 0 ? rest : { ...rest, linkRules: Object.fromEntries(live) }
+}
+
+function repairCard(card: CardRecord, components: CardComponents | undefined): StoredChange | undefined {
   if (components === undefined && card.status === 'pending') return { type: 'delete', table: 'cards', id: card.id }
-  const linked = withLiveLinks(card, kept)
-  if (components === undefined) return linked === card ? undefined : { type: 'card', value: linked }
+  if (components === undefined) return undefined
   const selected = components.all.find(component => component.id === card.selected)?.id ?? components.first.id
-  const isRepaired = card.status !== 'pending' && selected === card.selected && linked === card
+  const isRepaired = card.status !== 'pending' && selected === card.selected
   if (isRepaired) return undefined
   const status = card.status === 'pending' ? 'open' : card.status
-  return { type: 'card', value: { ...linked, status, selected } }
+  return { type: 'card', value: { ...card, status, selected } }
 }
 
 /**
@@ -81,20 +80,20 @@ function repairCard(
  */
 export function repairChanges(snapshot: CanvasSnapshot, newCardId: () => CardId = () => brandString<CardId>(randomUUID())): StoredChange[] {
   const grouped = componentsByCard(snapshot.components)
-  // A pending card without a tab is deleted below, so a link to it is no link.
+  // A pending card without a tab is deleted below, so a pick of it is no pick.
   const kept = new Map<string, CardRecord>(snapshot.cards
     .filter(card => card.status !== 'pending' || grouped.has(card.id))
     .map(card => [card.id, card]))
   const changes: StoredChange[] = []
   for (const card of snapshot.cards) {
-    const change = repairCard(card, grouped.get(card.id), kept)
+    const change = repairCard(card, grouped.get(card.id))
     if (change !== undefined) changes.push(change)
   }
   const cardIds = new Set<string>(snapshot.cards.map(card => card.id))
   const componentIds = new Set<string>(snapshot.components.map(component => component.id))
   for (const component of snapshot.components) {
     if (!cardIds.has(component.cardId)) continue
-    const live = withLiveOrigin(component, componentIds)
+    const live = withLivePicks(withLiveOrigin(component, componentIds), kept)
     if (live !== component) changes.push({ type: 'component', value: live })
   }
   const orphanGroups = [...grouped.entries()].filter(([cardId]) => !cardIds.has(cardId))

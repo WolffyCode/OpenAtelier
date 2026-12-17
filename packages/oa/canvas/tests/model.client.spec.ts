@@ -30,6 +30,7 @@ function sentLabel(change: CanvasChange): string {
     case 'component':
     case 'component-state':
     case 'component-alias':
+    case 'component-links':
     case 'close-tab':
     case 'close-card':
     case 'release-card':
@@ -871,7 +872,7 @@ describe('published views', () => {
     const harness = canvasHarness({ snapshot: { canvases: [], cards: [card, otherCanvas], components: [orphan] } })
     expect(harness.model.cards.getSnapshot()).toEqual([{
       id: card.id, canvasId: CANVAS_ID, status: 'open', rect: { x: 0, y: 0, w: 10, h: 10 },
-      componentIds: [orphan.id], selected: orphan.id, placed: true, links: {},
+      componentIds: [orphan.id], selected: orphan.id, placed: true,
     }])
     expect(harness.model.components.getSnapshot()).toEqual([{
       id: orphan.id, cardId: card.id, kind: 'unknown.kind', hostId: undefined, state: null, title: 'unknown.kind', status: 'open',

@@ -71,11 +71,17 @@ export interface PinnedPlace extends ScreenRect {
 }
 
 /**
- * Where a card's tabs open what they open (linkage, 卡片实现规格 20): link group to the card it goes into, on the same
- * canvas. The owner's default puts everything a card opens into one card, so there is one group; a group per kind of
- * content keeps this shape.
+ * How one tab opens one kind of content it opens (S9, as 1.x's jump rules): a new card each time; the card of a group,
+ * opened beside the tab the first time and kept for the group (「新增后固定」, the group may hold kinds of several tabs);
+ * or a card the user picked (「选择已有」).
  */
-export type CardLinks = { readonly [group: string]: CardId }
+export type LinkRule =
+  | { readonly choice: 'new' }
+  | { readonly choice: 'pin'; readonly group: string }
+  | { readonly choice: 'existing'; readonly cardId: CardId }
+
+/** A tab's own link rules, by scene: only those that differ from what its kind opens them with. */
+export type LinkRules = { readonly [scene: string]: LinkRule }
 
 /** A stored card: world rectangle, stacking order, selected tab and lifecycle. */
 export interface CardRecord {
@@ -91,8 +97,12 @@ export interface CardRecord {
   readonly closedAt?: number
   /** Pinned to the screen: drawn here whatever the camera does; the world rectangle is not used meanwhile. */
   readonly pinned?: PinnedPlace
-  /** Where what this card's tabs open goes; absent until one of them opened something. */
-  readonly links?: CardLinks
+  /**
+   * The link groups this card is the card of (「新增后固定」): what a tab opens through one of them goes here while the
+   * card is open. Written with the card when a group first opens one; a card closed is a card not wanted, so the group
+   * opens a new one next time, and reopening the card brings the group back.
+   */
+  readonly linkGroups?: readonly string[]
 }
 
 /** A stored component, one tab of a card. Only the layout fields are checked here; the kind's own schema checks `state`. */
@@ -109,6 +119,8 @@ export interface ComponentRecord {
   readonly releaseIdentity?: string
   /** The tab that opened this one through a link; going back to it (spec 6-04) starts here. */
   readonly openedFrom?: ComponentId
+  /** How this tab opens what it opens, where the user changed it; the tab takes them along to another card. */
+  readonly linkRules?: LinkRules
 }
 
 /** The table names of the domain. */
@@ -136,8 +148,6 @@ export interface CardPatchFields {
   readonly status?: CardRecord['status']
   readonly closedAt?: number | null
   readonly pinned?: PinnedPlace | null
-  /** Link groups to set; `null` removes a group. Groups not named are kept, so two windows can set different ones. */
-  readonly links?: { readonly [group: string]: CardId | null }
 }
 
 /**
@@ -160,6 +170,8 @@ export type CanvasChange =
   | { readonly type: 'component'; readonly value: ComponentRecord }
   | { readonly type: 'component-state'; readonly id: ComponentId; readonly state: JsonValue }
   | { readonly type: 'component-alias'; readonly id: ComponentId; readonly alias: string | null }
+  /** Set a tab's link rules by scene; `null` takes one back to its kind's. Scenes not named are kept. */
+  | { readonly type: 'component-links'; readonly id: ComponentId; readonly rules: { readonly [scene: string]: LinkRule | null } }
   | { readonly type: 'close-tab'; readonly id: ComponentId; readonly keepsCard: boolean }
   | { readonly type: 'close-card'; readonly id: CardId }
   | { readonly type: 'release-card'; readonly id: CardId }
