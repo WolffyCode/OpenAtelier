@@ -1,8 +1,8 @@
 /**
- * The search panel's conversations tab (E4, S12 三, 对话, 图 01、02): the Sessions open in cards on the canvas shown.
- * 2.0 has no conversation tree card yet; the Sessions it lists join this tab when it comes. A row shows whether the
- * Session runs or has replied, and how many cards show it here; ↩ goes to a card it is open in, or opens a new card
- * beside the focused one.
+ * The search panel's conversations tab (E4, S12 三, 对话, 图 01、02): the Sessions open in cards on the canvas shown,
+ * a new one nothing was sent in yet too, each named as its card's tab names it. 2.0 has no conversation tree card yet;
+ * the Sessions it lists join this tab when it comes. A row shows whether the Session runs or has replied, and how many
+ * cards show it here; ↩ goes to a card it is open in, or opens a new card beside the focused one.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -35,19 +35,31 @@ function attentionRank(item: ConversationItem): number {
  * The conversations tab.
  * @param ctx - the plugin context with the canvas.
  * @param t - the conversation copy.
- * @param sessions - the Sessions the canvas holds, which say what a Session opens as.
- * @param rows - every Session, the latest first, with its state and whether this canvas shows it.
+ * @param sessions - the Sessions in open cards on the canvas, and what a Session opens as.
+ * @param rows - every Session with messages, the latest first, with its state and workspace.
  * @returns the provider.
  */
 export function conversationsTab(
   ctx: Context, t: TranslateNS<'oaChat'>, sessions: CanvasSessions, rows: HostObservable<readonly SessionRow[]>,
 ): SearchProvider<ConversationItem> {
-  const items = observe([rows], () => rows.getSnapshot()
-    .filter(row => row.present)
-    .map((row): ConversationItem => ({
-      id: row.id, running: row.running, unread: row.unread,
-      keys: { title: row.title, subtitle: workspaceDisplayTitle(row.workspace, t('defaultWorkspace')) },
-    })))
+  const items = observe([sessions.openSessions, rows], () => {
+    const rowOf = new Map(rows.getSnapshot().map(row => [row.id, row]))
+    const open = [...sessions.openSessions.getSnapshot()]
+    // A Session nothing was sent in yet has no row and is the newest, so it leads; the rest go by their rows' order.
+    const rank = (id: SessionId): number => {
+      const row = rowOf.get(id)
+      return row === undefined ? Infinity : row.updatedAt
+    }
+    return open.toSorted(([left], [right]) => rank(right) - rank(left)).map(([id, componentId]): ConversationItem => {
+      const row = rowOf.get(id)
+      const title = ctx.canvas.titleOf(componentId)?.getSnapshot() || row?.title || t('newSession')
+      const workspace = row === undefined ? undefined : workspaceDisplayTitle(row.workspace, t('defaultWorkspace'))
+      return {
+        id, running: row?.running ?? false, unread: row?.unread ?? false,
+        keys: workspace === undefined ? { title } : { title, subtitle: workspace },
+      }
+    })
+  })
   const placesHere = (item: ConversationItem): readonly FocusTarget[] => {
     const canvasId = ctx.canvas.currentCanvas.getSnapshot()
     return ctx.canvas.placesOf(sessions.sceneOf(item.id)).getSnapshot()

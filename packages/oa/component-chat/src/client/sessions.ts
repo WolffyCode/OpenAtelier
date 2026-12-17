@@ -38,6 +38,8 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   private readonly lifetime = new AbortController()
   readonly sessionsOnCanvas
   readonly locations
+  /** The Sessions in open cards on the canvas shown, blank new ones too, each with one of its tabs (S12 三, 对话). */
+  readonly openSessions
 
   constructor(private readonly ctx: Context, private readonly targets: Targets, private readonly starting: StartingDrafts) {
     this.locations = observe([ctx.canvas.components], () => {
@@ -46,6 +48,13 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       return locations
     })
     this.sessionsOnCanvas = observe([this.locations], () => new Set(this.locations.getSnapshot().keys()))
+    this.openSessions = observe([ctx.canvas.components], () => {
+      const open = new Map<SessionId, ComponentId>()
+      for (const { item, target } of this.entries()) {
+        if (item.status === 'open' && !open.has(toDshSessionId(target.session))) open.set(toDshSessionId(target.session), item.id)
+      }
+      return open
+    })
   }
 
   private *entries() {

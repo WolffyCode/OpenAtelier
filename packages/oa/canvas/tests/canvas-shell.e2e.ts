@@ -783,9 +783,9 @@ it('lists the open Sessions and the cards, focused last first, and goes to the c
   await page.keyboard.press('Meta+Shift+KeyF')
   await panel.waitFor()
   expect(await panel.getByRole('tab').allInnerTexts()).toEqual(['Chat', 'Cards', 'Commands'])
-  // Only the Session that has messages is one yet; the new card's blank one is not listed.
+  // Every open conversation card's Session is listed, the new one nothing was sent in yet too, named as its tab is.
   await expect.poll(() => shownTab.innerText()).toBe('Chat')
-  await expect.poll(() => rows.count()).toBe(1)
+  await expect.poll(() => rows.allInnerTexts()).toEqual([expect.stringContaining('New session'), expect.stringContaining(reply)])
   await page.keyboard.press('Tab')
   await expect.poll(() => shownTab.innerText()).toBe('Cards')
   const [firstId, secondId] = [await first.getAttribute('data-oa-card'), await second.getAttribute('data-oa-card')]
