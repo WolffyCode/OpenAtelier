@@ -983,6 +983,29 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   expect(await input.inputValue()).toBe('switch canvas')
 })
 
+it('asks which mode for 换画布模式… in the panel, the current one marked, and switches; bound to no key (C8, S14 三)', async () => {
+  const { page } = await openCanvas()
+  const panel = page.locator('[data-oa-search]')
+  const rows = panel.locator('[data-oa-search-row]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await panel.getByRole('tab', { name: 'Commands', exact: true }).click()
+  await panel.locator('input').fill('change canvas mode')
+  await expect.poll(() => rows.first().innerText()).toContain('Change canvas mode…')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => panel.locator('[class*="crumb"]').first().innerText()).toBe('Change canvas mode…')
+  await expect.poll(() => rows.allInnerTexts()).toEqual([
+    expect.stringContaining('Infinite canvas'), expect.stringContaining('Grow right'),
+    expect.stringContaining('Grow down'), expect.stringContaining('One screen'),
+  ])
+  expect(await rows.first().innerText()).toContain('Current')
+  expect(await rows.nth(1).innerText()).toContain('As tall as the window')
+  await rows.nth(3).click()
+  await panel.waitFor({ state: 'detached' })
+  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom fixed at 100%')
+})
+
 it('opens the Sessions panel off the top row against the left edge, in a card\'s material, with the cursor in the filter, and closes it on Esc, × or outside (E2)', async () => {
   const { page } = await openCanvas()
   await newChat(page)

@@ -141,7 +141,18 @@ export interface SearchService {
    * @returns stop taking it.
    */
   registerFind(componentId: FocusTarget['componentId'], find: FindInTab): () => void
+  /**
+   * Make a command ask one more thing in the panel before it does anything (S12 三, 图 07: 「切换画布」 asks which
+   * canvas, 「换画布模式…」 which mode): picked from the commands tab it opens this step instead of running.
+   * @param command - the command.
+   * @param step - the step, made each time the command is picked, from the command's name for the crumb.
+   * @returns take the step away again.
+   */
+  registerCommandStep(command: ShortcutCommandId, step: CommandStep): () => void
 }
+
+/** The second step of a command, made from the command's name. */
+export type CommandStep = (title: string) => SearchStep
 
 /** The command id of ⇧⌘F, for whoever shows its key, as the search button does. */
 export const SEARCH_TOGGLE_COMMAND = 'search.toggle' as ShortcutCommandId

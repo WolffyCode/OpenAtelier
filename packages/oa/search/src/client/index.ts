@@ -11,13 +11,14 @@ import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/canvas/client/contract'
-import type {} from '@openatelier/canvas/client/canvases-contract'
+import { CANVAS_LIST_COMMANDS, CANVAS_MODE_COMMAND } from '@openatelier/canvas/client/canvases-contract'
 import { primaryKey, shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
 import { derived } from '@openatelier/canvas/client/observable'
 import type {} from '@openatelier/shell/client/contract'
-import { SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, type FindInTab, type SearchService } from '../contract.ts'
+import { SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, type CommandStep, type FindInTab, type SearchService } from '../contract.ts'
 import { dictionaries, type SearchLocaleKey } from './locales.ts'
 import { cardsTab, focusOrder } from './card-tab.ts'
+import { canvasModeStep, canvasSwitchStep } from './canvas-steps.ts'
 import { commandsTab } from './command-tab.ts'
 import { placeDescriber } from './places.ts'
 import { SearchModel } from './search-model.ts'
@@ -71,6 +72,7 @@ export function apply(ctx: Context): void {
       chooserCopy: (item, count) => ({ head: t('choice.head'), sub: t('choice.sub', { name: item.keys.title, count }) }),
     })
     const finds = new Map<string, FindInTab>()
+    const commandSteps = new Map<string, CommandStep>()
     const canvasLabel = canvasLabelOf(ctx)
     const service: SearchService = {
       register: provider => model.register(provider),
@@ -81,6 +83,10 @@ export function apply(ctx: Context): void {
       registerFind: (componentId, find) => {
         finds.set(componentId, find)
         return () => { if (finds.get(componentId) === find) finds.delete(componentId) }
+      },
+      registerCommandStep: (command, step) => {
+        commandSteps.set(command, step)
+        return () => { if (commandSteps.get(command) === step) commandSteps.delete(command) }
       },
     }
     const releaseService = ctx.reflect.provide(SEARCH_SERVICE, service)
@@ -106,13 +112,20 @@ export function apply(ctx: Context): void {
     })
     const focus = focusOrder(ctx)
     const releaseCards = model.register(cardsTab(ctx, t, focus.order))
-    const releaseCommands = model.register(commandsTab(ctx, t, storage, [SEARCH_COMMANDS.findInTab]))
+    const stepOf = (command: ShortcutCommandId) => commandSteps.get(command)
+    const releaseCommands = model.register(commandsTab(ctx, t, storage, [SEARCH_COMMANDS.findInTab], stepOf))
+    // The canvas's two commands that ask in the panel; the canvas words their choices (search → canvas, never back).
+    const releaseSteps = [
+      service.registerCommandStep(CANVAS_LIST_COMMANDS.openSwitcher, title => canvasSwitchStep(ctx, t, title)),
+      service.registerCommandStep(CANVAS_MODE_COMMAND, title => canvasModeStep(ctx, t, title)),
+    ]
     const releasePanel = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'search.panel', locale: SEARCH_LOCALE,
       inject: () => ({ model, hooks: { view: model.view, canvasLabel } }),
     }, SearchPanel))
     return async () => {
       releasePanel()
+      for (const release of releaseSteps) release()
       releaseCommands()
       releaseCards()
       focus.dispose()

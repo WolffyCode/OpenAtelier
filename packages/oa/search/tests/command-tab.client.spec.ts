@@ -1,9 +1,10 @@
-/** The commands tab (E4, S12 三, 命令): every command but the panel's own, run as a menu would, 「切换画布」 as a step. */
+/** The commands tab (E4, S12 三, 命令): every command but the panel's own, run as a menu would, or asking its step first. */
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ShortcutRunResult } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { CanvasId } from '@openatelier/canvas/types'
 import { commandsTab } from '../src/client/command-tab.ts'
+import type { SearchStep } from '../src/contract.ts'
 
 const t = ((key: string, values?: Record<string, unknown>) => values === undefined ? key : `${key} ${JSON.stringify(values)}`) as never
 
@@ -17,24 +18,17 @@ const entry = (id: string, label: string, keys: string[] = []) => ({ id, label, 
 function tabWith(result: ShortcutRunResult = { status: 'handled' }) {
   const run = vi.fn(() => result)
   const show = vi.fn()
-  const switchTo = vi.fn()
   const catalog = createSnapshotStore([
     entry('search.toggle', 'Search', ['⇧', '⌘', 'F']), entry('search.findInTab', 'Find in tab'),
     entry('canvas.zoomIn', 'Zoom in', ['⌘', '=']), entry('canvas.openSwitcher', 'Switch canvas', ['⇧', '⌘', 'J']),
     entry('session.rename', 'Rename session'),
   ])
-  const ctx = {
-    shortcuts: { catalog, run },
-    toasts: { show },
-    canvases: {
-      list: createSnapshotStore([{ id: 'c1' as CanvasId, name: 'Canvas 1', color: 'purple' }, { id: 'c2' as CanvasId, name: '周报', color: 'teal' }]),
-      current: createSnapshotStore('c1' as CanvasId),
-      switchTo,
-    },
-  }
+  const ctx = { shortcuts: { catalog, run }, toasts: { show } }
   const storage = memoryStorage()
-  const tab = commandsTab(ctx as never, t, storage, ['search.findInTab'])
-  return { tab, run, show, switchTo, storage }
+  const step: SearchStep = { title: 'step', provider: {} as never }
+  const stepOf = vi.fn((command: string) => command === 'canvas.openSwitcher' ? (title: string) => ({ ...step, title }) : undefined)
+  const tab = commandsTab(ctx as never, t, storage, ['search.findInTab'], stepOf)
+  return { tab, run, show, storage }
 }
 
 const scope = { canvasId: 'c1' as CanvasId }
@@ -68,20 +62,13 @@ describe('the commands tab', () => {
     expect(storage.values.size).toBe(0)
   })
 
-  it('asks which canvas for 「切换画布」 in the panel, the one shown marked, and shows the one chosen', () => {
-    const { tab, run, switchTo } = tabWith()
+  it('asks a command\'s registered step in the panel instead of running it, its name the crumb, and remembers it', () => {
+    const { tab, run } = tabWith()
     const step = tab.open(tab.candidates(scope).getSnapshot()[1]!, { into: 'newCard' })
     if (step === undefined || step === 'stay') throw new Error('no step')
     expect(run).not.toHaveBeenCalled()
     expect(step.title).toBe('Switch canvas')
-    const canvases = step.provider.candidates(scope).getSnapshot()
-    expect(canvases.map(item => item.keys.title)).toEqual(['Canvas 1', '周报'])
-    expect(step.provider.row(canvases[0]!)).toEqual({
-      icon: 'canvas-default', stripe: 'var(--oa-project-color-7)', right: [{ label: 'badge.current', tone: 'accent' }],
-    })
-    expect(step.provider.row(canvases[1]!).right).toBeUndefined()
-    expect(step.provider.open(canvases[1]!, { into: 'newCard' })).toBeUndefined()
-    expect(switchTo).toHaveBeenCalledWith('c2')
+    expect(tab.recent(scope).map(item => item.id)).toEqual(['canvas.openSwitcher'])
   })
 
   it('falls back to every command when the recent list is unreadable', () => {

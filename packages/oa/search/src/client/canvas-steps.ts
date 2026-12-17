@@ -1,0 +1,114 @@
+/**
+ * The second steps of the canvas's commands in the search panel (S12 三, 图 07): 「切换画布」 asks which canvas,
+ * 「换画布模式…」 which mode. The canvas words its canvases and its modes; the panel only lists them and sends the
+ * choice back.
+ * @module
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasModeChoice } from '@openatelier/canvas/client/canvases-contract'
+import type { CanvasId } from '@openatelier/canvas/types'
+import { derived } from '@openatelier/canvas/client/observable'
+import type { ConfirmAnchor } from '@openatelier/shell/client/contract'
+import { projectColorVar } from '@openatelier/ui-brand/client/palette'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
+import { searchStep, type RowBadge, type SearchItem, type SearchProvider, type SearchStep } from '../contract.ts'
+
+/** A canvas of the 「切换画布」 step. */
+interface CanvasItem extends SearchItem {
+  readonly id: CanvasId
+  readonly color: string
+}
+
+/** A mode of the 「换画布模式…」 step. */
+interface ModeItem extends SearchItem {
+  readonly id: CanvasModeChoice['mode']
+  readonly icon: IconName
+  readonly reach?: string
+  readonly isCurrent: boolean
+}
+
+/** The panel's mark (SearchPanel.tsx). */
+const PANEL_SELECTOR = '[data-oa-search]'
+
+/** Where the panel was is where the mode question opens (S14 三: 从 ⇧⌘F 换，开在搜索面板的位置). */
+function panelAnchor(): ConfirmAnchor | undefined {
+  const panel = document.querySelector(PANEL_SELECTOR)?.getBoundingClientRect()
+  if (panel === undefined) return undefined
+  return { x: panel.left, y: panel.top, width: panel.width, height: 0 }
+}
+
+/**
+ * The 「切换画布」 step: the canvases, the one shown marked; ↩ shows the canvas chosen.
+ * @param ctx - the plugin context with the canvas list.
+ * @param t - the panel's copy.
+ * @param title - the command's name, the step's crumb.
+ * @returns the step.
+ */
+export function canvasSwitchStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: string): SearchStep {
+  const canvases = derived([ctx.canvases.list], () => ctx.canvases.list.getSnapshot()
+    .map((canvas): CanvasItem => ({ id: canvas.id, color: canvas.color, keys: { title: canvas.name } })))
+  const provider: SearchProvider<CanvasItem> = {
+    id: 'canvases',
+    tab: () => title,
+    placeholder: () => t('placeholder.canvases'),
+    candidates: () => canvases,
+    recent: () => canvases.getSnapshot(),
+    row: item => ({
+      icon: 'canvas-default',
+      stripe: projectColorVar(item.color),
+      ...item.id === ctx.canvases.current.getSnapshot() ? { right: [{ label: t('badge.current'), tone: 'accent' }] } : {},
+    }),
+    openTargets: () => [],
+    open: (item) => {
+      ctx.canvases.switchTo(item.id)
+      return undefined
+    },
+    describeOpen: item => t('describe.switchTo', { name: item.keys.title }),
+    emptyHint: () => undefined,
+  }
+  return searchStep(title, provider)
+}
+
+/**
+ * The 「换画布模式…」 step: the four modes as the canvas words them, how far each reaches, the canvas shown's marked;
+ * ↩ switches, asking first where the panel was when cards would move.
+ * @param ctx - the plugin context with the canvas list.
+ * @param t - the panel's copy.
+ * @param title - the command's name, the step's crumb.
+ * @returns the step.
+ */
+export function canvasModeStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: string): SearchStep {
+  const modes = derived([ctx.canvases.modeChoices], () => ctx.canvases.modeChoices.getSnapshot().map((choice): ModeItem => ({
+    id: choice.mode,
+    icon: choice.icon,
+    isCurrent: choice.isCurrent,
+    keys: { title: choice.name },
+    ...choice.reach === undefined ? {} : { reach: choice.reach },
+  })))
+  const current: RowBadge = { label: t('badge.current'), tone: 'accent' }
+  const provider: SearchProvider<ModeItem> = {
+    id: 'canvas-modes',
+    tab: () => title,
+    placeholder: () => t('placeholder.modes'),
+    candidates: () => modes,
+    recent: () => modes.getSnapshot(),
+    row: (item) => {
+      const reach: RowBadge | undefined = item.reach === undefined ? undefined : { label: item.reach, tone: 'muted' }
+      const badges = item.isCurrent ? [current] : [reach].filter(badge => badge !== undefined)
+      return { icon: item.icon, right: badges }
+    },
+    openTargets: () => [],
+    open: (item) => {
+      const anchor = panelAnchor()
+      const from = anchor === undefined ? undefined : { anchor, align: 'start' as const }
+      ctx.canvases.setMode(item.id, from).catch((error: unknown) => {
+        console.error('search: switching the canvas mode failed', error)
+      })
+      return undefined
+    },
+    describeOpen: item => t('describe.setMode', { name: item.keys.title }),
+    emptyHint: () => undefined,
+  }
+  return searchStep(title, provider)
+}

@@ -1,19 +1,16 @@
 /**
  * The commands tab (E4, S12 三, 命令): every command the shortcut service lists, with its keys, run as its menu item
- * would. A command that cannot run now keeps the panel open and says why. 「切换画布」 does not open the canvas list's
- * own switcher from here: it asks which canvas as a second step in the panel (图 07).
+ * would. A command that cannot run now keeps the panel open and says why; one with a step registered asks it in the
+ * panel instead of running (图 07).
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/shell/client/contract'
-import { CANVAS_LIST_COMMANDS } from '@openatelier/canvas/client/canvases-contract'
-import type { CanvasId } from '@openatelier/canvas/types'
 import { derived } from '@openatelier/canvas/client/observable'
-import { SEARCH_TOGGLE_COMMAND, searchStep, type SearchItem, type SearchProvider, type SearchStep } from '../contract.ts'
+import { SEARCH_TOGGLE_COMMAND, type CommandStep, type SearchItem, type SearchProvider } from '../contract.ts'
 import type { SearchStorage } from './search-model.ts'
-import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 
 /** The commands tab comes last (S12 三); plugin tabs sort before it. */
 export const COMMANDS_TAB_ORDER = 900
@@ -27,12 +24,6 @@ interface CommandItem extends SearchItem {
   readonly id: ShortcutCommandId
   /** The keycaps of its binding; none while unbound. */
   readonly shortcut: readonly string[]
-}
-
-/** A canvas of the 「切换画布」 step. */
-interface CanvasItem extends SearchItem {
-  readonly id: CanvasId
-  readonly color: string
 }
 
 /**
@@ -64,47 +55,17 @@ function recentCommands(storage: SearchStorage) {
 }
 
 /**
- * The 「切换画布」 step: the canvases, the one shown marked; ↩ shows the canvas chosen.
- * @param ctx - the plugin context with the canvas list.
- * @param t - the panel's copy.
- * @param title - the command's name, the step's crumb.
- * @returns the step.
- */
-function canvasStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: string): SearchStep {
-  const canvases = derived([ctx.canvases.list], () => ctx.canvases.list.getSnapshot()
-    .map((canvas): CanvasItem => ({ id: canvas.id, color: canvas.color, keys: { title: canvas.name } })))
-  const provider: SearchProvider<CanvasItem> = {
-    id: 'canvases',
-    tab: () => title,
-    placeholder: () => t('placeholder.canvases'),
-    candidates: () => canvases,
-    recent: () => canvases.getSnapshot(),
-    row: item => ({
-      icon: 'canvas-default',
-      stripe: projectColorVar(item.color),
-      ...item.id === ctx.canvases.current.getSnapshot() ? { right: [{ label: t('badge.current'), tone: 'accent' }] } : {},
-    }),
-    openTargets: () => [],
-    open: (item) => {
-      ctx.canvases.switchTo(item.id)
-      return undefined
-    },
-    describeOpen: item => t('describe.switchTo', { name: item.keys.title }),
-    emptyHint: () => undefined,
-  }
-  return searchStep(title, provider)
-}
-
-/**
  * The commands tab.
  * @param ctx - the plugin context with the shortcut service, the canvas list and the toasts.
  * @param t - the panel's copy.
  * @param storage - where the panel remembers the commands run from it.
  * @param ownCommands - the panel's own commands, which the tab leaves out.
+ * @param stepOf - the step a command asks first, if it has one.
  * @returns the provider.
  */
 export function commandsTab(
   ctx: Context, t: TranslateNS<'oaSearch'>, storage: SearchStorage, ownCommands: readonly string[],
+  stepOf: (command: ShortcutCommandId) => CommandStep | undefined,
 ): SearchProvider<CommandItem> {
   const left = new Set([SEARCH_TOGGLE_COMMAND, ...ownCommands])
   const commands = derived([ctx.shortcuts.catalog], () => ctx.shortcuts.catalog.getSnapshot()
@@ -130,9 +91,10 @@ export function commandsTab(
     row: item => ({ icon: 'general/command', keys: item.shortcut }),
     openTargets: () => [],
     open: (item) => {
-      if (item.id === CANVAS_LIST_COMMANDS.openSwitcher) {
+      const step = stepOf(item.id)
+      if (step !== undefined) {
         recent.remember(item.id)
-        return canvasStep(ctx, t, item.keys.title)
+        return step(item.keys.title)
       }
       // The panel stands in for a menu: the command resolves its own target, as from its menu item.
       const result = ctx.shortcuts.run(item.id, { region: 'page', modal: null, target: null })
