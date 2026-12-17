@@ -17,8 +17,8 @@ import type { DetachedTab, MoveGhost } from '../stage.ts'
 import type { CardContext } from './CardContent.tsx'
 import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
 import {
-  cardElementIn, DRAG_EASE, DRAG_MS, growChipInto, isMotionReduced, landChip, MERGE_CHIP, openTabCard, screenBoxOf, shrinkIntoChip,
-  tabElementIn,
+  cardElementIn, DRAG_EASE, DRAG_MS, growChipInto, isMotionReduced, landChip, MERGE_CHIP, openTabCard, screenBoxOf,
+  showContentPicture, shrinkIntoChip, tabElementIn,
 } from './drag-motion.ts'
 import { LinkLines } from './LinkLines.tsx'
 import { LinkPanelLayer, LinkPickLayer } from './LinkPanel.tsx'
@@ -104,9 +104,10 @@ function MergeChip({ card, tabId, targetId, context }: {
 
 /**
  * A tab dragged off its card, drawn where the card it becomes lands on release: as large as its card, with the tab's
- * title in its header (卡片设计稿 动画二). It opens from a chip the tab's width as it shows, and says where it was when it
- * goes, for the chip it may turn into. It lies in the world, so it pans and zooms with the cards. It is drawn above every
- * card, as the card it becomes will be, so it is not hidden under the card it leaves.
+ * title in its header and a still picture of the tab's content under it (卡片设计稿 动画二). It opens from a chip the
+ * tab's width as it shows, the picture fading in, and says where it was when it goes, for the chip it may turn into.
+ * It lies in the world, so it pans and zooms with the cards. It is drawn above every card, as the card it becomes will
+ * be, so it is not hidden under the card it leaves.
  * @param props - the card the tab comes from, the dragged tab, its stacking order and the card context.
  * @returns the card it becomes.
  */
@@ -117,21 +118,28 @@ function DetachedTabCard({ card, detached, zIndex, context }: {
   readonly context: CardContext
 }) {
   const element = useRef<HTMLDivElement>(null)
+  // Its children are the picture, put there once; React draws none, so the redraw on each pointer move leaves it be.
+  const pictureHolder = useRef<HTMLDivElement>(null)
   const { stage } = context
   const tab = card.tabs.find(candidate => tabIdOf(candidate) === detached.tabId)
   useLayoutEffect(() => {
     const drawn = element.current
+    const holder = pictureHolder.current
     /* v8 ignore next -- the effect runs after the card mounted */
-    if (drawn === null) return undefined
+    if (drawn === null || holder === null) return undefined
     const sourceCard = cardElementIn(drawn.ownerDocument, detached.cardId)
     const source = sourceCard === undefined ? undefined : tabElementIn(sourceCard, detached.tabId)
     const tabWidth = source?.offsetWidth ?? 0
+    // The card the tab leaves still shows it (the press selected it); at a zoom that draws no body, there is no picture.
+    const body = sourceCard?.querySelector<HTMLElement>('[data-oa-card-body]')
+    if (body !== null && body !== undefined) showContentPicture(holder, body)
     openTabCard(drawn, { width: tabWidth + DETACHED_CHIP_EXTRA, height: DETACHED_CHIP_HEIGHT })
     return () => { stage.lastDetachedBox = screenBoxOf(drawn) }
   }, [stage, detached.cardId, detached.tabId])
   const { x, y, w, h } = detached.rect
   return <div ref={element} className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h, zIndex }}>
     <div className={css.head}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
+    <div ref={pictureHolder} className={css.detachedBody} />
   </div>
 }
 

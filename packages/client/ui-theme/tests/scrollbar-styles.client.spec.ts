@@ -41,6 +41,20 @@ const ELEVATED_REBIND = new Map([
   ['--dsh-scrollbar-thumb', '--dsw-alias-scrollbar-bg-l2'],
   ['--dsh-scrollbar-thumb-hover', '--dsw-alias-scrollbar-hover-l2'],
 ].map(([property, token]) => [property!, `var(${token!})`]))
+/**
+ * The WebKit thumb coloured on the pseudo-element itself, the other way a surface states its elevation. A rebinding of
+ * the inherited indirection on a container restyles every element in it when the rebinding switches (OpenAtelier's
+ * cards show the thumb only while the pointer is over their content: on a long chat that was 25 to 33 ms each time the
+ * pointer crossed its edge); a colour on the thumb restyles the thumb alone.
+ */
+const THUMB_PSEUDO = '::-webkit-scrollbar-thumb'
+/** The property the thumb is coloured by when coloured directly. */
+const THUMB_COLOUR_PROPERTY = 'background-color'
+/** The direct colouring, spelled per state: the resting thumb, and the thumb under the pointer. */
+const ELEVATED_THUMB_COLOUR = {
+  resting: ELEVATED_REBIND.get(`${INDIRECTION_PREFIX}thumb`),
+  hovered: ELEVATED_REBIND.get(`${INDIRECTION_PREFIX}thumb-hover`),
+}
 
 /**
  * Tokens a stylesheet reads through its rendering declarations, following its
@@ -110,6 +124,8 @@ const allTokens = new Set([...lightTokens, ...darkTokens])
 const referencedTokens = new Map<string, string[]>()
 /** Every indirection property any package stylesheet outside ui-theme declares, mapped to its declaring rules. */
 const rebindRules: { file: string; rule: CssRule }[] = []
+/** Every rule outside ui-theme that colours the WebKit thumb itself. */
+const thumbColourRules: { file: string; rule: CssRule }[] = []
 /**
  * What one stylesheet contributes to the elevated-surface question: which
  * elevated surfaces it paints, whether any rule scrolls, and whether it
@@ -123,7 +139,8 @@ interface SheetSurfaces {
   /** True when some rule declares `overflow*: auto|scroll`. */
   scrolls: boolean
   /**
-   * True when some rule rebinds the indirection to an ELEVATION. A rule that
+   * True when some rule rebinds the indirection to an ELEVATION, or colours
+   * the thumb itself with one. A rule that
    * only hides the bar (`transparent`) does not count: it states no elevation,
    * so a sheet that hides its bars and also scrolls on an elevated surface
    * still owes the l2 pair for whatever draws a thumb there.
@@ -207,6 +224,12 @@ for (const file of packageStylesheets()) {
     }
     for (const token of ruleSurfaces) {
       if (elevatedSurfaces.has(token)) surfaces.elevated.add(token)
+    }
+    const coloursThumb = file !== SCROLLBAR_SHEET && rule.selectors.some(selector => selector.includes(THUMB_PSEUDO))
+      && rule.declarations.some(([property, value]) => property === THUMB_COLOUR_PROPERTY && value !== HIDDEN_THUMB)
+    if (coloursThumb) {
+      thumbColourRules.push({ file, rule })
+      rebindsElevation = true
     }
     if (rebinds) rebindRules.push({ file, rule })
     if (rebindsElevation) surfaces.rebindsElevation = true
@@ -484,6 +507,21 @@ describe('elevated surface rebinds', () => {
       expect(rebinds.some(([, value]) => value === HIDDEN_THUMB), `${where}: mixes ${HIDDEN_THUMB} with an elevation`).toBe(false)
       for (const [property, value] of rebinds) {
         expect(value, `${where}: ${property}`).toBe(ELEVATED_REBIND.get(property))
+      }
+    }
+  })
+
+  it('colours a thumb directly only with the l2 elevation pair, the hover token on :hover', () => {
+    // The same contract as a rebinding, on the pseudo-element: a colour of its
+    // own would leave the palette's elevation step, and a crossed pair would
+    // light the thumb with the hover colour before the pointer reaches it.
+    expect(thumbColourRules.length).toBeGreaterThan(0)
+    for (const { file, rule } of thumbColourRules) {
+      const [, colour] = rule.declarations.find(([property]) => property === THUMB_COLOUR_PROPERTY) ?? []
+      for (const selector of rule.selectors) {
+        const isHovered = selector.trimEnd().endsWith(`${THUMB_PSEUDO}:hover`)
+        const expected = isHovered ? ELEVATED_THUMB_COLOUR.hovered : ELEVATED_THUMB_COLOUR.resting
+        expect(colour, `${file} ${selector}`).toBe(expected)
       }
     }
   })

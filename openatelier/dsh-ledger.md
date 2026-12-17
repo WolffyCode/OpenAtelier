@@ -831,6 +831,7 @@
 | 0313-D75 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
 | 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
+| 0313-D122 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 我们的规矩优先：直接给 `::-webkit-scrollbar-thumb` 上 l2 那一对颜色（`background-color`，`:hover` 用 hover 那一档）也算这张表面重绑过滚动条，新加一条检查颜色只能是这一对。画布的卡在 hover 时改会继承的变量，长对话卡每次进出要整卡重算 25～33ms，所以改成直接给伪元素上色 |
 
 ## 删除
 
