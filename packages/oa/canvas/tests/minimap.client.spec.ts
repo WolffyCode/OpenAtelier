@@ -5,24 +5,22 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { FocusTarget } from '../src/contract.ts'
-import type { DrawnCard } from '../src/client/canvas-model.ts'
-import { MINIMAP_FADE_MS, MINIMAP_LINGER_MS, MinimapModel } from '../src/client/minimap.ts'
+import { MINIMAP_FADE_MS, MINIMAP_LINGER_MS, MinimapModel, type MappedCard, type MappedKinds } from '../src/client/minimap.ts'
 import { ValueSource } from '../src/client/observable.ts'
-import type { TypeRegistry } from '../src/client/registry.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 
-function card(id: string, kind: string, options: { readonly pinned?: boolean } = {}): DrawnCard {
+function card(id: string, kind: string, options: { readonly pinned?: boolean } = {}): MappedCard {
   const tabId = brandString<ComponentId>(`${id}-tab`)
   const pinned = options.pinned === true ? { x: 0, y: 0, w: 300, h: 200, scale: 1 } : undefined
-  const record = { id: brandString<CardId>(id), x: 10, y: 20, w: 400, h: 300, z: 1, pinned }
-  return { record, tabs: [{ kind: 'component', record: { id: tabId, kind } }], selected: tabId } as unknown as DrawnCard
+  const record = { id: brandString<CardId>(id), x: 10, y: 20, w: 400, h: 300, pinned }
+  return { record, tabs: [{ kind: 'component', record: { id: tabId, kind } }], selected: tabId }
 }
 
-function modelWith(cards: readonly DrawnCard[]) {
-  const registry = {
+function modelWith(cards: readonly MappedCard[]) {
+  const registry: MappedKinds = {
     revision: new ValueSource(0),
     effective: (kind: string) => (kind === 'chat' ? { color: 'sky' } : undefined),
-  } as unknown as TypeRegistry
+  }
   let now = 0
   const waits: { at: number; run: () => void }[] = []
   const after = (ms: number, run: () => void): (() => void) => {
@@ -38,7 +36,7 @@ function modelWith(cards: readonly DrawnCard[]) {
     }
   }
   const sources = {
-    drawn: new ValueSource<readonly DrawnCard[]>(cards),
+    drawn: new ValueSource<readonly MappedCard[]>(cards),
     focused: new ValueSource<FocusTarget | undefined>(undefined),
     maximized: new ValueSource<CardId | undefined>(undefined),
     registry,

@@ -7,11 +7,9 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { WorldRect } from '../layout/world.ts'
-import type { CardId } from '../types.ts'
+import type { CardId, CardRecord, ComponentId } from '../types.ts'
 import type { FocusTarget } from '../contract.ts'
-import type { DrawnCard } from './canvas-model.ts'
 import { derived, sameItemsBy, ValueSource } from './observable.ts'
-import type { TypeRegistry } from './registry.ts'
 
 /** After a move stops the minimap stays this long, then fades over {@link MINIMAP_FADE_MS} (S11 1.7). */
 export const MINIMAP_LINGER_MS = 1000
@@ -29,12 +27,30 @@ export interface MinimapCard {
   readonly isFocused: boolean
 }
 
+/** A tab as far as the minimap reads it: which component it is and of what kind. */
+export type MappedTab =
+  | { readonly kind: 'component'; readonly record: { readonly id: ComponentId; readonly kind: string } }
+  | { readonly kind: 'placeholder'; readonly placeholder: { readonly id: ComponentId; readonly type: { readonly kind: string } } }
+
+/** A card as far as the minimap reads it: where it is, its tabs and the one shown. */
+export interface MappedCard {
+  readonly record: Pick<CardRecord, 'id' | 'x' | 'y' | 'w' | 'h' | 'pinned'>
+  readonly tabs: readonly MappedTab[]
+  readonly selected: ComponentId | undefined
+}
+
+/** The kinds as far as the minimap reads them: the color of each. */
+export interface MappedKinds {
+  readonly revision: HostObservable<number>
+  effective(kind: string): { readonly color: PaletteName } | undefined
+}
+
 /** What the minimap is worked out from. */
 export interface MinimapSources {
-  readonly drawn: HostObservable<readonly DrawnCard[]>
+  readonly drawn: HostObservable<readonly MappedCard[]>
   readonly focused: HostObservable<FocusTarget | undefined>
   readonly maximized: HostObservable<CardId | undefined>
-  readonly registry: TypeRegistry
+  readonly registry: MappedKinds
   /** The clock the fade waits on; the system one when not given. */
   readonly after?: (ms: number, run: () => void) => () => void
 }
