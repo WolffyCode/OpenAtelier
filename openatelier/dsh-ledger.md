@@ -375,6 +375,12 @@
 | 0313-D29 | `packages/client/ui-context-menu/README.md` | checked 说明读屏读得出 |
 | 0313-D29 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D29 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D90 | `packages/client/ui-attachment/src/client/ComposerAttachments.tsx` | 缩略图的嵌套三元拆成有名字的函数 `thumbnail()`（D57 碰过这个文件，嵌套检查按新增算） |
+| 0313-D90 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮是否被拒提成有名字的变量 `isPrimaryDenied`，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/client/ui-subagent/src/client/SubagentCatalog.tsx` | 列表的三种情况改成三个并列的 `&&` 分支，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/experimental/client-ui-sidechat/src/client/views.tsx` | 失败与否和提示文字提成有名字的变量，去掉嵌套三元（同上） |
+| 0313-D90 | `packages/experimental/timeline/src/client/TaskCard.tsx` | 原文 className 提成 `rawClassName`，有无回执改成两个并列分支，进度那处改 `&&`，去掉嵌套三元（同上） |
+| 0313-D90 | `scripts/no-nested-ternary.baseline.json` | 移除上面五个文件里已消除的嵌套条件例外 |
 
 ## 定制
 
