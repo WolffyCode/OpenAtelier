@@ -151,6 +151,11 @@
   z-index: 4;
 }
 
+/* A press on the top row while a question is open answers no, as anywhere else, instead of moving the window (S15 一). */
+:global(html[data-platform='darwin']) .backdrop {
+  -webkit-app-region: no-drag;
+}
+
 .confirm {
   position: fixed;
   z-index: 5;
