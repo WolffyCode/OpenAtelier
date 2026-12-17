@@ -46,6 +46,15 @@ export interface CanvasMenu {
 }
 
 /**
+ * The canvas this window just arrived at by a key or by bringing it back (S13 一): the canvas button flashes once to say
+ * where the user is now. `count` tells one arrival from the next at the same canvas.
+ */
+export interface CanvasArrival {
+  readonly canvasId: CanvasId
+  readonly count: number
+}
+
+/**
  * A delete waiting for the user: the confirmation asks about `canvasId`; for the default canvas nothing is asked, a
  * hint says it cannot be deleted (S13 §6, §8).
  */
@@ -72,6 +81,8 @@ export interface CanvasesService {
   readonly menu: HostObservable<CanvasMenu | undefined>
   /** A delete waiting for the user's answer. */
   readonly removal: HostObservable<CanvasRemoval | undefined>
+  /** The last canvas made by ⇧⌘E or brought back, which the canvas button flashes for. */
+  readonly arrival: HostObservable<CanvasArrival | undefined>
   /** ⇧⌘J: open the canvas menu with the canvas shown picked; while it is open, pick the next one. */
   openSwitcher(): void
   /** A click on the canvas button: open the menu with the canvas shown picked, or close it when open. */

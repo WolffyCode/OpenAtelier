@@ -35,7 +35,7 @@ function canvasList(page: Page) {
 }
 
 /** Send a canvas list command the menu will send once it is drawn (S13, 乙 item 8). */
-function canvasCommand(page: Page, name: 'confirmPick' | 'confirmRemoval' | 'switchTo' | 'restore', id?: string) {
+function canvasCommand(page: Page, name: 'switchTo' | 'restore', id?: string) {
   return page.evaluate(([command, canvasId]) => {
     const probe = (window as unknown as { __OA_PROBE__: Record<string, (id?: string) => unknown> }).__OA_PROBE__
     return probe[command]!(canvasId)
@@ -119,16 +119,21 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await expect.poll(() => storedRecord(sandbox.home, home)?.view?.camera, { timeout: VIEW_SAVED_TIMEOUT_MS }).toBeDefined()
   expect(storedRecord(sandbox.home, home)?.view?.focusCardId).toBe(focusedCard)
 
-  // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes.
+  // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes, and Esc says no.
+  const confirm = page.locator('[data-oa-confirm]')
   await page.keyboard.press('Alt+Shift+Meta+Backspace')
   await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
+  await expect.poll(() => confirm.locator('h4').textContent()).toBe('Delete the canvas "Canvas 2"?')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => confirm.count()).toBe(0)
+  expect((await canvasList(page)).removal).toBeNull()
   expect((await canvasList(page)).list).toHaveLength(2)
-  // ⇧⌘J opens the switcher on the canvas shown; a second press picks the next, going round.
+  // ⇧⌘J opens the canvas menu on the canvas shown; a second press picks the next, going round; ↩ switches.
   await page.keyboard.press('Shift+Meta+KeyJ')
   await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: second })
   await page.keyboard.press('Shift+Meta+KeyJ')
   await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: home })
-  await canvasCommand(page, 'confirmPick')
+  await page.keyboard.press('Enter')
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   await page.locator(cards + '[data-focused]').waitFor()
   expect(await cameraOf(page)).toEqual(panned)
@@ -143,18 +148,21 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await canvasCommand(page, 'switchTo', second)
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
   await page.keyboard.press('Alt+Shift+Meta+Backspace')
-  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
-  await canvasCommand(page, 'confirmRemoval')
+  await confirm.getByRole('button', { name: 'Delete' }).click()
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   expect((await canvasList(page)).trash.map(canvas => canvas.name)).toEqual(['Canvas 2'])
   await canvasCommand(page, 'restore', second)
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
   expect((await canvasList(page)).list.map(canvas => canvas.name)).toEqual(['Canvas 1', 'Canvas 2'])
 
-  // The default canvas is never deleted: ⇧⌘⌫ there only says so.
+  // The default canvas is never deleted: ⇧⌘⌫ there asks nothing, a hint says so for 2.2 seconds (S13 八).
   await canvasCommand(page, 'switchTo', home)
   await page.keyboard.press('Alt+Shift+Meta+Backspace')
-  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: home, refused: 'default' })
+  const hint = page.locator('[data-oa-toast="hint"]')
+  await expect.poll(() => hint.textContent()).toContain('"Canvas 1" is the default canvas and cannot be deleted')
+  expect(await confirm.count()).toBe(0)
+  expect((await canvasList(page)).removal).toBeNull()
+  expect((await canvasList(page)).list).toHaveLength(2)
 })
 
 it('keeps the active tab when closing settings', async () => {
@@ -1162,4 +1170,90 @@ it('pans with ⌘ + left drag across a real chat card and from inside it', async
   const crossed = await offset()
   expect({ dx: crossed.x - fromInside.x, dy: crossed.y - fromInside.y }).toEqual({ dx: -Math.round(moved.width + 80), dy: 20 })
   expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+})
+
+it('opens the canvas menu from the canvas button: 40-high rows, the shown one checked, the default tagged; a row switches, its 「⋯」 deletes (C7, S13 一、二)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.mouse.move(900, 600)
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  // Made by a key: the button flashes once, 600ms (S13 一).
+  expect(await button.locator('[data-oa-flash]').evaluate(flash => flash.getAnimations().map(animation => animation.effect?.getTiming().duration)))
+    .toEqual([600])
+
+  await button.click()
+  const menu = page.locator('[data-oa-canvas-menu]')
+  await menu.waitFor()
+  expect(await button.getAttribute('aria-expanded')).toBe('true')
+  const menuBox = await menu.boundingBox()
+  expect(menuBox && { x: menuBox.x, y: menuBox.y, width: menuBox.width }).toEqual({ x: 84, y: 40, width: 316 })
+  const rows = menu.locator('[data-oa-canvas-row]')
+  const rowsOf = () => rows.evaluateAll(list => list.map(row => ({
+    text: (row as HTMLElement).innerText.split('\n').map(line => line.trim()).filter(Boolean),
+    shown: row.hasAttribute('data-shown'),
+    picked: row.getAttribute('aria-selected'),
+    height: row.getBoundingClientRect().height,
+  })))
+  expect(await rowsOf()).toEqual([
+    { text: ['Canvas 1', 'Default', '0 cards'], shown: false, picked: 'false', height: 40 },
+    { text: ['Canvas 2', '0 cards'], shown: true, picked: 'true', height: 40 },
+  ])
+  expect(await menu.innerText()).toContain('makes one at once')
+
+  // The default canvas's 「⋯」: its menu opens beside the canvas menu, level with the row, delete greyed out.
+  const first = rows.nth(0)
+  await first.hover()
+  expect((await rowsOf())[0]?.picked).toBe('true')
+  await first.getByRole('button', { name: /^More for/u }).click()
+  const deleteItem = page.getByRole('menuitem', { name: /^Delete canvas/u })
+  await deleteItem.waitFor()
+  const [rowBox, rowMenuBox] = [await first.boundingBox(), await page.getByRole('menu').boundingBox()]
+  const rowMenuAt = rowMenuBox && rowBox && menuBox
+    && { x: Math.round(rowMenuBox.x - (menuBox.x + menuBox.width)), y: Math.round(rowMenuBox.y - rowBox.y) }
+  expect(rowMenuAt).toEqual({ x: 4, y: 0 })
+  expect(await deleteItem.isDisabled()).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+
+  // Another canvas's 「⋯」 asks before deleting, growing from the canvas button; the canvas menu goes.
+  await menu.waitFor()
+  await rows.nth(1).hover()
+  await rows.nth(1).getByRole('button', { name: /^More for/u }).click()
+  await page.getByRole('menuitem', { name: /^Delete canvas/u }).click()
+  const confirm = page.locator('[data-oa-confirm]')
+  await confirm.waitFor()
+  expect(await menu.count()).toBe(0)
+  const [confirmBox, buttonBox] = [await confirm.boundingBox(), await button.boundingBox()]
+  expect(confirmBox && buttonBox && Math.round(confirmBox.x - buttonBox.x)).toBe(0)
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await confirm.waitFor({ state: 'detached' })
+
+  // A click on a row switches and closes the menu, the new canvas fading in over 160ms (S13 三); a press outside
+  // closes it without switching.
+  await page.evaluate(() => {
+    const world = document.querySelector('[data-oa-world]') as HTMLElement & { fades?: unknown[] }
+    const animate = world.animate.bind(world)
+    world.fades = []
+    world.animate = (keyframes, options) => {
+      world.fades?.push(typeof options === 'object' ? options.duration : options)
+      return animate(keyframes, options)
+    }
+  })
+  await button.click()
+  await rows.nth(0).click()
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  expect(await page.locator('[data-oa-world]').evaluate(world => (world as HTMLElement & { fades?: unknown[] }).fades)).toEqual([160])
+  expect(await menu.count()).toBe(0)
+  await button.click()
+  await menu.waitFor()
+  await page.mouse.click(900, 600)
+  await menu.waitFor({ state: 'detached' })
+  expect(await button.textContent()).toBe('Canvas 1')
+  // A right click on the button opens it too; Esc closes it.
+  await button.click({ button: 'right' })
+  await menu.waitFor()
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
 })

@@ -150,6 +150,11 @@ export interface ConfirmItem {
   readonly tone: 'attention' | 'muted'
   /** What happens to it afterwards ("kept, back on restore"). */
   readonly after?: string
+  /**
+   * A link at the end of the row to go and look at it ("Go see ›", S13 §6.3): a press answers no, closing the
+   * confirmation, and then runs `run`.
+   */
+  readonly go?: { readonly label: string; readonly run: () => void }
 }
 
 /** A question before something the user may not mean (S6 §4b, S13 §6, 卡片实现规格 8.1). */

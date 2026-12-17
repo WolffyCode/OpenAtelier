@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+/** The canvas list's questions and row menu (C7, S13 二、六、八): what is asked, what is said, what each answer does. */
+import { describe, expect, it, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ConfirmRequest } from '@openatelier/shell/client/contract'
+import type { CanvasRemoval, CanvasSummary } from '../src/canvases-contract.ts'
+import type { CardId, ComponentId, UnfinishedTab } from '../src/contract.ts'
+import type { CanvasesModel } from '../src/client/canvases-model.ts'
+import { presentCanvasRemoval, type CanvasRemovalSource } from '../src/client/canvas-removal.ts'
+import { CANVAS_ROW_MENU_TARGET, registerCanvasRowMenu } from '../src/client/canvas-row-menu.ts'
+import { ValueSource } from '../src/client/observable.ts'
+import type { CanvasLocaleKey } from '../src/client/locales.ts'
+import type { CanvasId } from '../src/types.ts'
+
+/** The copy as its keys and values, so the tests read which text each part shows. */
+const t = ((key: string, vars?: Record<string, string>) => vars === undefined ? key : `${key}${JSON.stringify(vars)}`) as Translate<CanvasLocaleKey>
+
+const home = brandString<CanvasId>('home')
+const other = brandString<CanvasId>('other')
+const LIST: readonly CanvasSummary[] = [
+  { id: home, name: 'Canvas 1', color: 'purple', isDefault: true, cardCount: 1 },
+  { id: other, name: 'Old try', color: 'blue', isDefault: false, cardCount: 6 },
+]
+
+function fakeCanvases() {
+  const removal = new ValueSource<CanvasRemoval | undefined>(undefined)
+  const canvases = {
+    list: { getSnapshot: () => LIST, subscribe: () => () => {} },
+    removal,
+    confirmRemoval: vi.fn(async () => { removal.set(undefined) }),
+    dismissRemoval: vi.fn(() => { removal.set(undefined) }),
+    closeMenu: vi.fn(),
+    askRemove: vi.fn(),
+  }
+  return canvases
+}
+
+function source(canvases: ReturnType<typeof fakeCanvases>, unfinished: readonly UnfinishedTab[] = []): CanvasRemovalSource {
+  return {
+    canvases: canvases as unknown as CanvasesModel,
+    unfinishedOn: () => unfinished,
+    tabNameOf: tabId => `tab ${tabId}`,
+    cardNameOf: cardId => `card ${cardId}`,
+    typeOf: () => undefined,
+    goTo: vi.fn(),
+  }
+}
+
+describe('asking before a canvas is deleted', () => {
+  it('asks from the canvas button, without saying it is gone for good, and deletes only on yes', async () => {
+    const canvases = fakeCanvases()
+    const asked: ConfirmRequest[] = []
+    const answers = [false, true]
+    const confirm = { ask: vi.fn(async (request: ConfirmRequest) => { asked.push(request); return answers.shift() ?? false }) }
+    const toasts = { show: vi.fn() }
+    presentCanvasRemoval(source(canvases), { confirm, toasts, t })
+    canvases.removal.set({ canvasId: other })
+    await vi.waitFor(() => { expect(canvases.dismissRemoval).toHaveBeenCalledOnce() })
+    expect(asked[0]).toMatchObject({
+      title: 'canvasRemove.title{"name":"Old try"}',
+      body: 'canvasRemove.body',
+      note: 'canvasRemove.note{"count":"6"}',
+      warning: false,
+      confirmLabel: 'canvasRemove.confirm',
+      danger: true,
+      align: 'start',
+      width: 420,
+    })
+    expect(asked[0]?.items).toBeUndefined()
+    canvases.removal.set({ canvasId: other })
+    await vi.waitFor(() => { expect(canvases.confirmRemoval).toHaveBeenCalledOnce() })
+    expect(toasts.show).not.toHaveBeenCalled()
+  })
+
+  it('lists what is unfinished: not saved in amber and kept, running stops; 「去看看」 flies to the tab', async () => {
+    const canvases = fakeCanvases()
+    const asked: ConfirmRequest[] = []
+    const confirm = { ask: vi.fn(async (request: ConfirmRequest) => { asked.push(request); return false }) }
+    const unfinished: UnfinishedTab[] = [
+      { cardId: brandString<CardId>('c1'), componentId: brandString<ComponentId>('t1'), work: { kind: 'unsaved', detail: '3 changes' } },
+      { cardId: brandString<CardId>('c2'), componentId: brandString<ComponentId>('t2'), work: { kind: 'running', detail: 'pnpm dev' } },
+    ]
+    const from = source(canvases, unfinished)
+    presentCanvasRemoval(from, { confirm, toasts: { show: vi.fn() }, t })
+    canvases.removal.set({ canvasId: other })
+    await vi.waitFor(() => { expect(asked).toHaveLength(1) })
+    expect(asked[0]?.warning).toBe(true)
+    expect(asked[0]?.itemsTitle).toBe('canvasRemove.itemsTitle')
+    expect(asked[0]?.items?.map(item => [item.label, item.where, item.state, item.tone, item.after, item.go?.label])).toEqual([
+      ['tab t1', 'canvasRemove.inCard{"card":"card c1"}', 'canvasRemove.unsaved{"detail":"3 changes"}', 'attention', 'canvasRemove.unsavedAfter', 'canvasRemove.go'],
+      ['tab t2', 'canvasRemove.inCard{"card":"card c2"}', 'canvasRemove.running{"detail":"pnpm dev"}', 'muted', 'canvasRemove.runningAfter', 'canvasRemove.go'],
+    ])
+    asked[0]?.items?.[1]?.go?.run()
+    expect(from.goTo).toHaveBeenCalledWith(other, 't2')
+  })
+
+  it('asks nothing about the default canvas: a hint says so for 2.2 seconds', () => {
+    const canvases = fakeCanvases()
+    const confirm = { ask: vi.fn(async () => false) }
+    const toasts = { show: vi.fn() }
+    presentCanvasRemoval(source(canvases), { confirm, toasts, t })
+    canvases.removal.set({ canvasId: home, refused: 'default' })
+    expect(confirm.ask).not.toHaveBeenCalled()
+    expect(toasts.show).toHaveBeenCalledWith({
+      kind: 'hint', icon: 'lock', text: 'canvasRemove.defaultText{"name":"Canvas 1"}', detail: 'canvasRemove.defaultDetail', ms: 2200,
+    })
+    expect(canvases.dismissRemoval).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a row\'s menu', () => {
+  function resolved() {
+    let contribution: MenuContribution<typeof CANVAS_ROW_MENU_TARGET> | undefined
+    const menus: Pick<ContextMenus, 'register'> = {
+      register: (registered) => {
+        contribution = registered as unknown as MenuContribution<typeof CANVAS_ROW_MENU_TARGET>
+        return () => {}
+      },
+    }
+    const canvases = fakeCanvases()
+    registerCanvasRowMenu(menus, canvases as unknown as CanvasesModel, t)
+    const resolve = (canvasId: CanvasId) => contribution?.resolve({ canvasId }, new AbortController().signal) as readonly MenuAction[]
+    return { canvases, resolve }
+  }
+
+  it('greys out deleting the default canvas, and asks about another one in place of the canvas menu', () => {
+    const { canvases, resolve } = resolved()
+    expect(resolve(home).map(item => [item.label, item.disabled])).toEqual([['canvas.askRemove', true]])
+    const [remove] = resolve(other)
+    expect(remove?.disabled).toBe(false)
+    void remove?.run?.()
+    expect(canvases.closeMenu).toHaveBeenCalledOnce()
+    expect(canvases.askRemove).toHaveBeenCalledWith(other)
+    expect(resolve(brandString<CanvasId>('gone'))).toEqual([])
+  })
+})

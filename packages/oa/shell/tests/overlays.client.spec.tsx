@@ -215,6 +215,19 @@ describe('the confirmation', () => {
     expect(view.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('goes to an item from its link: the question is answered no and closes first (S13 §6.3)', async () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    const run = vi.fn(() => { expect(view.queryByRole('alertdialog')).not.toBeNull() })
+    let answer: Promise<boolean> = Promise.resolve(true)
+    const item = { label: 'session.ts', state: 'not saved', tone: 'attention' as const, go: { label: 'Go see', run } }
+    act(() => { answer = confirm.ask({ ...question, items: [item] }) })
+    act(() => { fireEvent.click(view.getByRole('button', { name: 'Go see' })) })
+    await expect(answer).resolves.toBe(false)
+    expect(run).toHaveBeenCalledOnce()
+    expect(view.queryByRole('alertdialog')).toBeNull()
+  })
+
   it.each([
     ['Escape', (view: ReturnType<typeof render>) => { fireEvent.keyDown(view.getByRole('alertdialog'), { key: 'Escape' }) }],
     ['a press outside', (view: ReturnType<typeof render>) => {

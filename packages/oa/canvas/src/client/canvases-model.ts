@@ -11,7 +11,7 @@ import {
 } from '@openatelier/ui-brand/client/palette'
 import {
   type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
-  type CanvasMenu, type DeletedCanvasSummary,
+  type CanvasArrival, type CanvasMenu, type DeletedCanvasSummary,
 } from '../canvases-contract.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
@@ -43,6 +43,7 @@ export class CanvasesModel implements CanvasesService {
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
   readonly menu = new ValueSource<CanvasMenu | undefined>(undefined)
   readonly removal = new ValueSource<CanvasRemoval | undefined>(undefined)
+  readonly arrival = new ValueSource<CanvasArrival | undefined>(undefined)
   private readonly shown: ValueSource<CanvasId>
   /** The open canvases as last seen, so a canvas deleted elsewhere still has neighbours to fall back to. */
   private lastOpen: readonly CanvasRecord[]
@@ -145,15 +146,12 @@ export class CanvasesModel implements CanvasesService {
   }
 
   async createDefault(): Promise<CanvasId> {
-    return this.create({ name: this.nextDefaultName(), color: this.nextColor() })
+    // Made without a dialog, so the canvas button flashes to say where the user is now (S13 四.1).
+    return this.make({ name: this.nextDefaultName(), color: this.nextColor() }, { isAnnounced: true })
   }
 
   async create(fields: { readonly name: string; readonly color: ProjectColorName }): Promise<CanvasId> {
-    const id = brandString<CanvasId>(this.options.newId())
-    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color }])
-    // The write shows at once, so the new canvas is in the list before the Host answers.
-    await this.showWhile(id, written)
-    return id
+    return this.make(fields, { isAnnounced: false })
   }
 
   async rename(id: CanvasId, name: string, color: ProjectColorName): Promise<void> {
@@ -177,7 +175,7 @@ export class CanvasesModel implements CanvasesService {
 
   async restore(id: CanvasId): Promise<void> {
     const written = this.options.records.write([{ type: 'restore-canvas', id }])
-    await this.showWhile(id, written)
+    await this.showWhile(id, written, { isAnnounced: true })
   }
 
   async move(id: CanvasId, index: number): Promise<void> {
@@ -186,14 +184,26 @@ export class CanvasesModel implements CanvasesService {
     await this.options.records.write([{ type: 'move-canvas', id, before }])
   }
 
+  private async make(
+    fields: { readonly name: string; readonly color: ProjectColorName }, arrival: { readonly isAnnounced: boolean },
+  ): Promise<CanvasId> {
+    const id = brandString<CanvasId>(this.options.newId())
+    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color }])
+    // The write shows at once, so the new canvas is in the list before the Host answers.
+    await this.showWhile(id, written, arrival)
+    return id
+  }
+
   /**
    * Show a canvas a write made or brought back; when the Host refuses the write, show again the canvas shown before.
    * @param id - the canvas.
    * @param written - the write, already shown.
+   * @param arrival - whether the canvas button flashes for it.
    */
-  private async showWhile(id: CanvasId, written: Promise<void>): Promise<void> {
+  private async showWhile(id: CanvasId, written: Promise<void>, arrival: { readonly isAnnounced: boolean }): Promise<void> {
     const previous = this.shown.getSnapshot()
     this.shown.set(id)
+    if (arrival.isAnnounced) this.arrival.set({ canvasId: id, count: (this.arrival.getSnapshot()?.count ?? 0) + 1 })
     try {
       await written
     } catch (error) {

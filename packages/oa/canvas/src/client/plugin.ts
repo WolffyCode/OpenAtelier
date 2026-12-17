@@ -18,8 +18,9 @@ import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
-import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
+import { CANVASES_SERVICE, CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
 import { isPinned } from '../records.ts'
+import type { CanvasId } from '../types.ts'
 import { CameraController, type CameraMotion } from './camera-controller.ts'
 import { CameraStore } from './camera-store.ts'
 import type { DeviceStorage } from './device-storage.ts'
@@ -41,7 +42,9 @@ import { componentInfoFactory, componentStartingFactory } from './occurrences.ts
 import { gridType } from './grid-kind.ts'
 import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
-import { CanvasName } from './ui/CanvasName.tsx'
+import { CanvasButton, CanvasMenu } from './ui/CanvasMenu.tsx'
+import { registerCanvasRowMenu, CANVAS_ROW_MENU_TARGET } from './canvas-row-menu.ts'
+import { presentCanvasRemoval } from './canvas-removal.ts'
 import { CanvasStage } from './ui/CanvasStage.tsx'
 import { KIND_MENU_ICON, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
@@ -118,6 +121,7 @@ function serviceOfCanvases(canvases: CanvasesModel): CanvasesService {
     trash: canvases.trash,
     menu: canvases.menu,
     removal: canvases.removal,
+    arrival: canvases.arrival,
     openSwitcher: () => { canvases.openSwitcher() },
     toggleMenu: () => { canvases.toggleMenu() },
     pickNext: () => { canvases.pickNext() },
@@ -205,6 +209,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const keysOf = (command: ShortcutCommandId): readonly string[] => ctx.shortcuts.catalog.getSnapshot()
     .find(entry => entry.id === command)?.keys ?? []
   const headKeys = derived([ctx.shortcuts.catalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
+  const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
+  const commandKeys = (command: ShortcutCommandId) => derived([ctx.shortcuts.catalog], () => keysOf(command), isSameKeys)
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -267,8 +273,52 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     }, KindMenuIcon)),
     ctx.slots.inject(BAR_CANVAS_SLOT, () => ctx.slots.register({
       name: BAR_CANVAS_SLOT,
-      inject: () => ({ hooks: { canvasLabel } }),
-    }, CanvasName)),
+      locale: CANVAS_LOCALE,
+      inject: () => ({
+        toggleMenu: () => { canvases.toggleMenu() },
+        hooks: { canvasLabel, canvasMenu: canvases.menu, canvasArrival: canvases.arrival },
+      }),
+    }, CanvasButton)),
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'openatelier.canvas.canvas-menu',
+      locale: CANVAS_LOCALE,
+      inject: () => ({
+        actions: {
+          pick: (id: CanvasId) => { canvases.pick(id) },
+          pickNext: () => { canvases.pickNext() },
+          pickPrevious: () => { canvases.pickPrevious() },
+          confirmPick: () => { void canvases.confirmPick() },
+          closeMenu: () => { canvases.closeMenu() },
+          openRowMenu: (canvasId: CanvasId, point: { readonly x: number; readonly y: number }) => {
+            ctx.contextMenus.open({ kind: CANVAS_ROW_MENU_TARGET, value: { canvasId } }, point)
+          },
+        },
+        hooks: {
+          canvasMenu: canvases.menu,
+          canvasList: canvases.list,
+          canvasShown: canvases.current,
+          switchKeys: commandKeys(CANVAS_LIST_COMMANDS.openSwitcher),
+          createKeys: commandKeys(CANVAS_LIST_COMMANDS.createDefault),
+          removeKeys: commandKeys(CANVAS_LIST_COMMANDS.askRemove),
+        },
+      }),
+    }, CanvasMenu)),
+    registerCanvasRowMenu(ctx.contextMenus, canvases, t),
+    presentCanvasRemoval({
+      canvases,
+      unfinishedOn: canvasId => model.unfinishedOn(canvasId),
+      tabNameOf: tabId => stage.tabNameOf(tabId),
+      cardNameOf: cardId => model.cardNameOf(cardId)?.name,
+      typeOf: (tabId) => {
+        const tab = model.component(tabId)
+        return tab === undefined ? undefined : registry.effective(tab.kind)
+      },
+      goTo: (canvasId, tabId) => {
+        canvases.switchTo(canvasId)
+        void model.reveal(tabId, { userInitiated: true, focus: true })
+      },
+    }, { confirm: ctx.confirm, toasts: ctx.toasts, t }),
   ]
   return async () => {
     for (const release of releases.toReversed()) release()

@@ -193,6 +193,10 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
             <span className={item.tone === 'attention' ? css.attention : css.muted}>{item.state}</span>
             {item.after !== undefined && <small>{item.after}</small>}
           </span>
+          {item.go !== undefined && <button type='button' className={css.itemGo} onClick={() => {
+            confirm.answer(false)
+            item.go?.run()
+          }}>{item.go.label}<Icon name='general/chevronRight' size={12} /></button>}
         </div>)}
       </div>}
       {request.note !== undefined && <p className={css.note}>{request.note}</p>}

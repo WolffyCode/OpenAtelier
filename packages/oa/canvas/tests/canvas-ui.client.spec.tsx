@@ -64,7 +64,7 @@ describe('canvas plugin', () => {
     const { store, canvasButton, stage } = await mountWithNotes()
     expect(store.snapshot.canvases).toHaveLength(1)
     expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: 'purple' })
-    expect(canvasButton.container.textContent).toBe('CCanvas 1')
+    expect(canvasButton.container.textContent).toBe('Canvas 1')
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
     expect(stage.container.textContent).toContain('100%')
   })
