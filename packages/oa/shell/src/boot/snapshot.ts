@@ -26,6 +26,8 @@ export interface BootSnapshot {
   readonly language: string
   /** Each bar button as last drawn, by the button's registration id. */
   readonly buttons: Readonly<Record<string, BootButton>>
+  /** How wide the canvas button was last drawn, the canvas's name in it; undefined before it ever was. */
+  readonly canvasWidth?: number
   /** The other icons, as SVG markup. */
   readonly glyphs: Readonly<Partial<Record<BootGlyph, string>>>
 }
@@ -55,9 +57,12 @@ function isButtonRecord(value: unknown): value is Record<string, BootButton> {
  */
 function snapshotOf(value: unknown): BootSnapshot | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const { language, buttons, glyphs } = value as Record<string, unknown>
-  const isSnapshot = typeof language === 'string' && isButtonRecord(buttons) && isStringRecord(glyphs)
-  return isSnapshot ? { language, buttons, glyphs } : undefined
+  const { language, buttons, canvasWidth, glyphs } = value as Record<string, unknown>
+  const hasCanvasWidth = typeof canvasWidth === 'number'
+  const isCanvasWidthValid = canvasWidth === undefined || hasCanvasWidth
+  const isSnapshot = typeof language === 'string' && isButtonRecord(buttons) && isCanvasWidthValid && isStringRecord(glyphs)
+  if (!isSnapshot) return undefined
+  return hasCanvasWidth ? { language, buttons, canvasWidth, glyphs } : { language, buttons, glyphs }
 }
 
 /**

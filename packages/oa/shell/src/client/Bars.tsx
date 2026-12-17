@@ -36,6 +36,10 @@ const UNPEEK_DELAY_MS = 1000
 export const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
 /** Attribute on the divider after the canvas button. */
 const DIVIDER_ATTRIBUTE = 'data-oa-bar-divider'
+/** Attribute on the canvas button's placeholder, drawn until the canvas plugin draws its button. */
+const CANVAS_PLACEHOLDER_ATTRIBUTE = 'data-oa-canvas-placeholder'
+/** Attribute on the two ends of a bar, valued `start` or `end`. */
+const SEGMENT_ATTRIBUTE = 'data-segment'
 /** The empty stretch the top row always keeps for dragging the window, however narrow it gets (S11 1.9, S15). */
 const DRAG_ROOM_PX = 120
 /** The divider after the canvas button: 1 wide with 6 on either side (Bars.module.css .divider). */
@@ -122,8 +126,10 @@ export function spotOnBar(
 /**
  * Where a button is drawn. Its wrapper and the slot anchor inside it are `display: contents` and have no box of their
  * own, so the box is the one around what they hold.
+ * @param unit - an element carrying {@link UNIT_ATTRIBUTE}.
+ * @returns its button's box.
  */
-function unitBox(unit: Element): DOMRect {
+export function unitBox(unit: Element): DOMRect {
   return boxAround([...unit.children]) ?? unit.getBoundingClientRect()
 }
 
@@ -146,7 +152,7 @@ function boxAround(elements: readonly Element[]): DOMRect | undefined {
 function middlesOn(edge: BarEdge, dragged: string): Record<BarSegment, number[]> {
   const bar = document.querySelector(`[${BAR_ATTRIBUTE}="${edge}"]`)
   const isCrossBar = edge === 'top' || edge === 'bottom'
-  const read = (segment: BarSegment) => [...bar?.querySelectorAll(`[data-segment="${segment}"] > [${UNIT_ATTRIBUTE}]`) ?? []]
+  const read = (segment: BarSegment) => [...bar?.querySelectorAll(`[${SEGMENT_ATTRIBUTE}="${segment}"] > [${UNIT_ATTRIBUTE}]`) ?? []]
     .filter(unit => unit.getAttribute(UNIT_ATTRIBUTE) !== dragged)
     .map((unit) => {
       const box = unitBox(unit)
@@ -158,7 +164,7 @@ function middlesOn(edge: BarEdge, dragged: string): Record<BarSegment, number[]>
 /** The insertion line before the button at `spot`, or after the last one, in window pixels. */
 function insertionAt(spot: BarSpot, dragged: string): { readonly x: number; readonly y: number } | undefined {
   const bar = document.querySelector(`[${BAR_ATTRIBUTE}="${spot.edge}"]`)
-  const segment = bar?.querySelector(`[data-segment="${spot.segment}"]`)
+  const segment = bar?.querySelector(`[${SEGMENT_ATTRIBUTE}="${spot.segment}"]`)
   if (!segment) return undefined
   const boxes = [...segment.querySelectorAll(`:scope > [${UNIT_ATTRIBUTE}]`)]
     .filter(unit => unit.getAttribute(UNIT_ATTRIBUTE) !== dragged)
@@ -192,11 +198,40 @@ function roomOn(edge: BarEdge, bar: Element): number | undefined {
     : bar.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
   if (!(inside > 0)) return undefined
   if (edge !== 'top') return inside
-  const start = bar.querySelector('[data-segment="start"]')
+  const canvasLength = canvasPartsBox(bar)?.width ?? 0
+  return inside - canvasLength - DRAG_ROOM_PX
+}
+
+/** The box of what stands before the top row's buttons: the canvas button or its placeholder; undefined around none. */
+function canvasPartsBox(topRow: Element): DOMRect | undefined {
+  const start = topRow.querySelector(`[${SEGMENT_ATTRIBUTE}="start"]`)
   const canvasParts = [...start?.children ?? []]
     .filter(part => !part.hasAttribute(UNIT_ATTRIBUTE) && !part.hasAttribute(DIVIDER_ATTRIBUTE))
-  const canvasLength = boxAround(canvasParts)?.width ?? 0
-  return inside - canvasLength - DRAG_ROOM_PX
+  return boxAround(canvasParts)
+}
+
+/**
+ * @param frame - where the bars are drawn.
+ * @returns the width of the canvas button as the canvas plugin draws it; undefined while its placeholder or nothing
+ *   stands there.
+ */
+export function drawnCanvasButtonWidth(frame: ParentNode): number | undefined {
+  const topRow = frame.querySelector(`[${BAR_ATTRIBUTE}="top"]`)
+  if (topRow === null || topRow.querySelector(`[${CANVAS_PLACEHOLDER_ATTRIBUTE}]`) !== null) return undefined
+  return canvasPartsBox(topRow)?.width
+}
+
+/**
+ * Hear the bars' buttons drawn at another size: a canvas renamed, a button that draws wider. Each end of a bar is as
+ * long as what it holds, so its size changes with any of them.
+ * @param frame - where the bars are drawn.
+ * @param onResize - called once the ends are seen first, and on every change after.
+ * @returns the disposer.
+ */
+export function watchBarSizes(frame: ParentNode, onResize: () => void): () => void {
+  const observer = new ResizeObserver(onResize)
+  for (const segment of frame.querySelectorAll(`[${SEGMENT_ATTRIBUTE}]`)) observer.observe(segment)
+  return () => { observer.disconnect() }
 }
 
 /** Each bar's folded buttons, in folding order; a bar with none is left out. */
@@ -297,7 +332,7 @@ function OfflineButton({ edge, reason, children }: { readonly edge: BarEdge; rea
  * breathing grey bar, not pressable; the waiting page already says what is going on.
  */
 function CanvasButtonPlaceholder() {
-  return <span className={css.canvasPlaceholder} data-oa-canvas-placeholder='' aria-hidden='true'>
+  return <span className={css.canvasPlaceholder} {...{ [CANVAS_PLACEHOLDER_ATTRIBUTE]: '' }} aria-hidden='true'>
     <span className={css.canvasPlaceholderSquare}><Icon name='canvas-default' size={13} /></span>
     <i className={css.canvasPlaceholderBar} />
   </span>
@@ -331,8 +366,8 @@ function Segments({ edge, row, before, overflow, dragged, offlineReason, onUnitP
   }
   const end = overflow === undefined ? row.end : withOverflow(row.end, overflow)
   return <>
-    <span className={css.segment} data-segment='start'>{before}{row.start.map(button)}</span>
-    <span className={`${css.segment} ${css.end}`} data-segment='end'>
+    <span className={css.segment} {...{ [SEGMENT_ATTRIBUTE]: 'start' }}>{before}{row.start.map(button)}</span>
+    <span className={`${css.segment} ${css.end}`} {...{ [SEGMENT_ATTRIBUTE]: 'end' }}>
       {end.map(part => typeof part === 'string' ? button(part) : part)}
     </span>
   </>

@@ -14,6 +14,7 @@ const SNAPSHOT: BootSnapshot = {
     [BAR_BUTTON_IDS.search]: { width: 96, icon: ICON }, [BAR_BUTTON_IDS.settings]: { width: 28, icon: ICON },
     [BAR_BUTTON_IDS.zoom]: { width: 52 },
   },
+  canvasWidth: 91.75,
   glyphs: { warning: ICON, canvas: ICON },
 }
 
@@ -58,6 +59,12 @@ describe('the snapshot the shell keeps', () => {
     const storage = deviceStorage()
     keepBootSnapshot(storage, SNAPSHOT)
     expect(readBootSnapshot(storage)).toEqual(SNAPSHOT)
+    // Before the canvas button was ever drawn there is no width of it; one that is not a number is no snapshot.
+    const withoutCanvas: BootSnapshot = { language: SNAPSHOT.language, buttons: SNAPSHOT.buttons, glyphs: SNAPSHOT.glyphs }
+    keepBootSnapshot(storage, withoutCanvas)
+    expect(readBootSnapshot(storage)).toEqual(withoutCanvas)
+    keepBootSnapshot(storage, { ...SNAPSHOT, canvasWidth: '92' } as unknown as BootSnapshot)
+    expect(readBootSnapshot(storage)).toBeUndefined()
     const broken = deviceStorage({ 'openatelier.shell.boot-snapshot': '{"language":"zh","buttons":[1]}' })
     expect(readBootSnapshot(broken)).toBeUndefined()
     // The shape of an earlier build (icons only) is no snapshot: grey blocks, no migration.
@@ -108,11 +115,13 @@ describe('the boot screen', () => {
     ])
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(0)
     expect(root()?.querySelectorAll('[data-oa-bar]')).toHaveLength(1)
+    // The canvas button never drawn: its placeholder as wide as the shell draws it.
+    expect(root()?.querySelector<HTMLElement>('[data-oa-canvas-placeholder]')?.style.width).toBe('')
     // The tokens ride on the root itself: nothing else has delivered them yet.
     expect(root()?.style.getPropertyValue('--oa-tone-primary')).toBe('#9b7cff')
   })
 
-  it('draws the buttons it kept as wide as they were drawn, a block for one without an icon, in the kept language', () => {
+  it('draws the buttons it kept as wide as they were drawn, the canvas button\'s placeholder too, a block for one without an icon, in the kept language', () => {
     const { root, page } = open({ snapshot: { ...SNAPSHOT, language: 'en' } })
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []]
     expect(drawn.map(button => [button.dataset.oaBootButton, button.style.width, button.hasAttribute('data-wide')])).toEqual([
@@ -120,6 +129,8 @@ describe('the boot screen', () => {
     ])
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(2)
     expect(drawn[2]?.firstElementChild?.getAttribute('style')).toBe('width: 16px;')
+    // The canvas button's placeholder as wide as the canvas button was, so the buttons after it do not move.
+    expect(root()?.querySelector<HTMLElement>('[data-oa-canvas-placeholder]')?.style.width).toBe('91.75px')
     expect(page()?.textContent).toContain('Connecting to the backend')
   })
 

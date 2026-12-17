@@ -36,6 +36,9 @@ describe('how the window reaches the backend', () => {
 
 /** The shell, mounted with a link to the backend the test sets. */
 async function mountShell(link: HostLinkStatus) {
+  // jsdom lays nothing out and has no ResizeObserver; the bars hear their sizes through one (watchBarSizes).
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  onTestFinished(() => { vi.unstubAllGlobals() })
   window.localStorage.clear()
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
@@ -89,7 +92,7 @@ describe('the bars without the backend', () => {
 })
 
 describe('the snapshot for the boot screen', () => {
-  it('keeps each drawn bar button\'s width and icon as SVG, the two glyphs and the language, and writes only when it changed', async () => {
+  it('keeps each drawn bar button\'s width and icon as SVG, the canvas button\'s width, the two glyphs and the language, and writes only when it changed', async () => {
     const { runtime } = await mountShell({ state: 'connected', since: 0 })
     const snapshot = readBootSnapshot(window.localStorage)
     expect(Object.keys(snapshot?.buttons ?? {})).toEqual([
@@ -99,8 +102,12 @@ describe('the snapshot for the boot screen', () => {
     expect(typeof snapshot?.buttons[BAR_BUTTON_IDS.search]?.width).toBe('number')
     expect(Object.keys(snapshot?.glyphs ?? {}).toSorted()).toEqual(['canvas', 'warning'])
     expect(snapshot?.language).toBe(runtime.ctx.locale.getSnapshot().active)
-    const write = vi.spyOn(Storage.prototype, 'setItem')
+    expect(snapshot?.canvasWidth).toBeUndefined()
+    // The canvas button drawn: its width is kept too, the placeholder's never.
     await act(async () => { runtime.slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>) })
+    expect(typeof readBootSnapshot(window.localStorage)?.canvasWidth).toBe('number')
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    await act(async () => { runtime.slots.register({ name: 'shell.overlay', id: 'test.over' }, () => <p>over</p>) })
     expect(write).not.toHaveBeenCalledWith('openatelier.shell.boot-snapshot', expect.anything())
   })
 })

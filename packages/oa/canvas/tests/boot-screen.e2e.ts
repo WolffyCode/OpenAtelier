@@ -4,12 +4,14 @@
  *   canvas the waiting page; past 15 seconds it says how long, at 60 the failed page with 「重试」 only (a browser has
  *   nothing to restart the backend with); 「重试」 waits again, the second attempt; once the backend is there the
  *   screen hands off to the canvas. The desktop shell's wait for its backend is played by holding the page's boot gate.
+ * - Handing off, nothing on the bars moves: each kept button and the canvas button's placeholder stand where the shell
+ *   then draws them, as wide.
  * - In use, cut off: only 新会话 is grey and says why; it comes back with the backend.
  * With `OA_BOOT_SHOTS` set to a folder, the boot screen's pictures land there at 1440 × 900, twice the pixels, dark.
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from 'playwright'
+import type { BrowserContext, Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { cards, openCanvas } from './support/composition-window.ts'
 
@@ -32,6 +34,59 @@ const HOLD_BOOT_GATE = `(() => {
   globalThis.__oaReleaseBoot = release
 })()`
 
+/** A Chinese user's window at the pictures' size, over the same Host as the page opened first. */
+async function chineseWindow(opened: Page, storageState?: Awaited<ReturnType<BrowserContext['storageState']>>) {
+  const browser = opened.context().browser()
+  if (browser === null) throw new Error('the window has no browser')
+  const context = await browser.newContext({
+    storageState, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'zh-CN',
+  })
+  onTestFinished(() => context.close())
+  return context
+}
+
+/** One thing drawn on a bar, by the boot screen or by the shell: where it starts and how wide it is. */
+interface BarBox {
+  readonly id: string
+  readonly left: number
+  readonly width: number
+}
+
+/** The boot screen's top-row buttons and the canvas button's placeholder (`canvas`), left to right. */
+function bootBoxes(page: Page): Promise<BarBox[]> {
+  return page.evaluate(() => {
+    const row = document.querySelector('[data-oa-boot] [data-oa-bar="top"]')
+    const parts = [...row?.querySelectorAll<HTMLElement>('[data-oa-canvas-placeholder], [data-oa-boot-button]') ?? []]
+    return parts.map((part) => {
+      const box = part.getBoundingClientRect()
+      return { id: part.dataset.oaBootButton ?? 'canvas', left: box.left, width: box.width }
+    })
+  })
+}
+
+/**
+ * The shell's top-row buttons and the canvas button (`canvas`), left to right. The wrappers are `display: contents`,
+ * so each box is the one around the laid-out elements inside.
+ */
+function shellBoxes(page: Page): Promise<BarBox[]> {
+  return page.evaluate(() => {
+    const laidOut = (element: Element): Element[] => getComputedStyle(element).display === 'contents'
+      ? [...element.children].flatMap(laidOut)
+      : [element]
+    const around = (id: string, elements: readonly Element[]) => {
+      const boxes = elements.flatMap(laidOut).map(element => element.getBoundingClientRect())
+      const left = Math.min(...boxes.map(box => box.left))
+      return { id, left, width: Math.max(...boxes.map(box => box.right)) - left }
+    }
+    const row = document.querySelector('[data-oa-bar="top"]:not([data-oa-boot] *)')
+    const parts = [...row?.querySelectorAll('[data-segment] > *') ?? []]
+    const canvasParts = parts.filter(part => part.closest('[data-segment="start"]') !== null
+      && !part.hasAttribute('data-oa-bar-unit') && !part.hasAttribute('data-oa-bar-divider'))
+    const units = parts.filter(part => part.hasAttribute('data-oa-bar-unit'))
+    return [around('canvas', canvasParts), ...units.map(unit => around(unit.getAttribute('data-oa-bar-unit') ?? '', [unit]))]
+  })
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return
   mkdirSync(SHOTS, { recursive: true })
@@ -47,12 +102,7 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   for (const item of storage.origins.flatMap(origin => origin.localStorage)) {
     if (item.name === SNAPSHOT_KEY) item.value = JSON.stringify({ ...JSON.parse(item.value) as object, language: 'zh' })
   }
-  const browser = page.context().browser()
-  if (browser === null) throw new Error('the window has no browser')
-  const context = await browser.newContext({
-    storageState: storage, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark', locale: 'zh-CN',
-  })
-  onTestFinished(() => context.close())
+  const context = await chineseWindow(page, storage)
   const boot = await context.newPage()
   await boot.clock.install()
   await boot.addInitScript(HOLD_BOOT_GATE)
@@ -99,6 +149,39 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   await boot.locator('[data-oa-world]').waitFor({ state: 'attached' })
   await boot.locator('[data-oa-bar="top"] [data-oa-bar-unit]').first().waitFor()
   await shot(boot, '07-handed-off')
+})
+
+it('hands off to the shell without moving anything on the top row, the canvas button included', async () => {
+  const { page } = await openCanvas()
+  // The window opened once in Chinese, past the first start's notice, so the snapshot holds what the shell drew then.
+  const storage = await page.context().storageState()
+  for (const origin of storage.origins) origin.localStorage = origin.localStorage.filter(item => item.name !== SNAPSHOT_KEY)
+  const context = await chineseWindow(page, storage)
+  const first = await context.newPage()
+  await first.goto(page.url())
+  await first.locator('[data-oa-canvas-name]').waitFor()
+  await expect.poll(() => first.evaluate((key) => {
+    const kept = localStorage.getItem(key)
+    return kept === null ? undefined : (JSON.parse(kept) as { canvasWidth?: number }).canvasWidth
+  }, SNAPSHOT_KEY)).toBeGreaterThan(0)
+  const drawn = await shellBoxes(first)
+  await first.close()
+
+  const boot = await context.newPage()
+  await boot.addInitScript(HOLD_BOOT_GATE)
+  await boot.goto(page.url())
+  await boot.locator('[data-oa-boot-phase="waiting"]').waitFor()
+  const waited = await bootBoxes(boot)
+  await boot.evaluate(() => { (globalThis as { __oaReleaseBoot?: () => void }).__oaReleaseBoot?.() })
+  await boot.locator('[data-oa-canvas-name]').waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
+  const handedOff = await shellBoxes(boot)
+  // The shell draws as it did the first time, and the boot screen drew each part where it then stands.
+  expect(handedOff.map(part => part.id)).toEqual(drawn.map(part => part.id))
+  expect(waited.map(part => part.id)).toEqual(handedOff.map(part => part.id))
+  for (const [index, part] of handedOff.entries()) {
+    expect(waited[index]?.left, `${part.id} starts where the shell draws it`).toBeCloseTo(part.left, 0)
+    expect(waited[index]?.width, `${part.id} is as wide`).toBeCloseTo(part.width, 0)
+  }
 })
 
 it('greys only 新会话 while the backend is down in use, says why when pointed at, and gives it back once the backend is back', async () => {

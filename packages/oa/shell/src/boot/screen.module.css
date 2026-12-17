@@ -47,6 +47,12 @@
   padding-left: 6px;
 }
 
+/* The canvas button's placeholder as wide as the canvas button last was, its padding inside; its grey bar gives way. */
+.keptWidth {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
 /* A bar button whose icon was never kept (the first start), or that draws none (the zoom chip): a grey block. */
 .block {
   width: 16px;

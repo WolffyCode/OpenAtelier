@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { openCanvas } from './support/composition-window.ts'
+import { bootScreenGone, openCanvas } from './support/composition-window.ts'
 
 /** The registration ids of each drawn bar's buttons, by end. */
 function barsOf(page: Page) {
@@ -296,6 +296,7 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
     }))
   })
   await page.reload()
+  await bootScreenGone(page)
   const left = page.locator('[data-oa-bar="left"]')
   await left.getByRole('button', { name: 'Settings', exact: true }).waitFor()
   await page.setViewportSize({ width: 1000, height: 150 })

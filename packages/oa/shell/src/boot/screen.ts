@@ -295,10 +295,18 @@ export class OpenAtelierBootScreen {
     return button
   }
 
-  /** The canvas button before a canvas is read, as the shell draws it then (Bars.module.css .canvasPlaceholder). */
+  /**
+   * The canvas button before a canvas is read, as the shell draws it then (Bars.module.css .canvasPlaceholder), as wide
+   * as the canvas button was last drawn so the buttons after it stand where the shell then draws them.
+   */
   private canvasPlaceholder(): HTMLElement {
     const placeholder = element('span', bars.canvasPlaceholder)
     placeholder.dataset.oaCanvasPlaceholder = ''
+    const keptWidth = this.snapshot?.canvasWidth ?? 0
+    if (keptWidth > 0) {
+      placeholder.classList.add(css.keptWidth)
+      placeholder.style.width = `${String(keptWidth)}px`
+    }
     const square = element('span', bars.canvasPlaceholderSquare)
     const icon = this.glyph('canvas')
     if (icon !== undefined) square.append(icon)
