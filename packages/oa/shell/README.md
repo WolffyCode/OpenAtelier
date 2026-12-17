@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin occupies `root`, declares the stage, and draws the four bars along the window's edges. `./client/contract` holds the slot names, the ids of the built-in bar buttons and the bar edges; `./client/command-keys` builds the default keys of every OpenAtelier command (⌘ + a key, with ⌥ added on the web; ⇧⌘ + a key, the same everywhere).
+This private browser plugin occupies `root`, declares the stage, and draws the four bars along the window's edges. `./client/contract` holds the slot names, the ids of the built-in bar buttons and the bar edges; `./client/command-keys` builds the default keys of every OpenAtelier command (⌘ + a key, with ⌥ added on the web; ⇧⌘ + a key, the same everywhere). `./client/relative-time` tells how long ago a past moment was and whether it was today, without words; the Sessions panel and the notice center each word it.
 
 ## Table of Contents
 

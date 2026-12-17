@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有浏览器插件占用 `root`，声明舞台，沿窗口四边画四条栏。`./client/contract` 放插槽名、内置栏按钮的 id 和栏所在的边；`./client/command-keys` 造 OpenAtelier 所有命令的默认键（⌘ + 键，网页上再加 ⌥；⇧⌘ + 键，到处一样）。
+这个私有浏览器插件占用 `root`，声明舞台，沿窗口四边画四条栏。`./client/contract` 放插槽名、内置栏按钮的 id 和栏所在的边；`./client/command-keys` 造 OpenAtelier 所有命令的默认键（⌘ + 键，网页上再加 ⌥；⇧⌘ + 键，到处一样）。`./client/relative-time` 判一个过去的时刻隔了多久、是不是今天，不带字，会话面板和通知中心各自配字。
 
 ## 目录
 

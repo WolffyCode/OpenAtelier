@@ -14,9 +14,9 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { relativeTime } from '@openatelier/shell/client/relative-time'
 import type { CanvasSessions } from './sessions.ts'
 import { observe } from './targets.ts'
-import { sessionTime } from './session-time.ts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { ChatIcon } from './icons.tsx'
 import css from './Recent.module.css'
@@ -150,7 +150,7 @@ function twoDigits(value: number): string {
 /** The row's trailing text: "running" while busy, otherwise when it last changed. */
 function rowTime(t: Copy['t'], row: SessionRow, now: number): string {
   if (row.running) return t('state.running')
-  const time = sessionTime(row.updatedAt, now)
+  const time = relativeTime(row.updatedAt, now)
   switch (time.kind) {
     case 'now': return t('time.now')
     case 'minutes': return t('time.minutes', { n: time.n })
