@@ -1,0 +1,265 @@
+/**
+ * The motion of moving a card into another as tabs and of dragging a tab off its card (K5, 卡片实现规格 11, S5 动画一、
+ * 二): the times, the chip's sizes and the animations themselves. The sizes are screen pixels, the same at any zoom;
+ * with reduced motion every animation ends at once, as the camera's do (S3 2.10).
+ * @module
+ */
+
+/** The easing of every drag animation (`--ease`). */
+export const DRAG_EASE = 'cubic-bezier(.2, 0, 0, 1)'
+
+/** How long each part takes, in milliseconds (卡片实现规格 11.1). */
+export const DRAG_MS = {
+  /** A card shrinks to its chip, or grows back. */
+  shrink: 180,
+  /** The chip flies into the header it merges into. */
+  fly: 160,
+  /** A tab that arrives opens to its width… */
+  tabIn: 200,
+  /** …starting this long after the release… */
+  tabInDelay: 110,
+  /** …each next one this much later. */
+  tabStagger: 30,
+  /** The merge tint of the header merged into fades, after {@link DRAG_MS.tabInDelay}. */
+  tint: 220,
+  /** The ghost at the place the card left fades. */
+  ghost: 180,
+  /** A cancelled move flies back. */
+  back: 220,
+  /** A tab dragged out leaves its strip. */
+  collapse: 180,
+  /** The chip a tab is dragged out as opens into a card. */
+  expand: 180,
+} as const
+
+/** The chip a card shrinks to over a header, grabbed 28 from its left and halfway down (卡片实现规格 11.1). */
+export const MERGE_CHIP = { width: 196, height: 36, grabX: 28 } as const
+/** The chip as it lands in the header it merges into. */
+const LANDING_CHIP = { width: 150, height: 26 } as const
+/** The chip a tab put back flies home as, and how faint it ends. */
+const RETURNING_CHIP = { width: 140, height: 26, opacity: 0.2 } as const
+/** A tab put back opens again in its strip once the flight home is this far through (132 of 220). */
+const RETURN_OPENS_AT = 0.6
+/** The landing chip fades over the last quarter of its flight. */
+const LANDING_FADES_FROM = 0.75
+
+/** A box in viewport pixels. */
+export interface ScreenBox {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * A card drawn on the page, found by its id.
+ * @param root - where to look.
+ * @param cardId - the card.
+ * @returns its element; undefined while it is not drawn.
+ */
+export function cardElementIn(root: ParentNode, cardId: string): HTMLElement | undefined {
+  return [...root.querySelectorAll<HTMLElement>('[data-oa-card]')].find(element => element.dataset.oaCard === cardId)
+}
+
+/**
+ * A tab drawn in a card's strip, found by its id.
+ * @param card - the card.
+ * @param tabId - the tab.
+ * @returns its element; undefined while it is not drawn.
+ */
+export function tabElementIn(card: ParentNode, tabId: string): HTMLElement | undefined {
+  return [...card.querySelectorAll<HTMLElement>('[role="tab"]')].find(element => element.dataset.tab === tabId)
+}
+
+/**
+ * Whether the user asked for less motion.
+ * @param view - the window.
+ * @returns whether animations should end at once.
+ */
+export function isMotionReduced(view: Window | null): boolean {
+  // A window that cannot say (a test page without media queries) gets no animation.
+  if (typeof view?.matchMedia !== 'function') return true
+  return view.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * The box of an element in viewport pixels.
+ * @param element - the element.
+ * @returns its box.
+ */
+export function screenBoxOf(element: Element): ScreenBox {
+  const box = element.getBoundingClientRect()
+  return { left: box.left, top: box.top, width: box.width, height: box.height }
+}
+
+/**
+ * A copy of an element over everything, at the same place on the screen, for a flight that outlives the element.
+ * @param element - the element.
+ * @returns the copy, already in the page; remove it when its flight ends.
+ */
+function flyingCopyOf(element: HTMLElement): HTMLElement {
+  const from = screenBoxOf(element)
+  const copy = element.cloneNode(true) as HTMLElement
+  // A copy is only a picture: nothing that finds the canvas's parts by their marks may find it.
+  for (const part of [copy, ...copy.querySelectorAll('*')]) {
+    for (const name of part.getAttributeNames()) if (name.startsWith('data-oa-')) part.removeAttribute(name)
+  }
+  Object.assign(copy.style, {
+    position: 'fixed', left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(from.width)}px`,
+    height: `${String(from.height)}px`, margin: '0', transform: 'none', zIndex: '2147483647', pointerEvents: 'none',
+  })
+  element.ownerDocument.body.append(copy)
+  return copy
+}
+
+/**
+ * The chip flies to the insertion line of the header it merges into, shrinking and fading over its last quarter.
+ * @param chip - the chip.
+ * @param line - where the tabs go: the insertion line's box.
+ */
+export function landChip(chip: HTMLElement, line: ScreenBox): void {
+  if (isMotionReduced(chip.ownerDocument.defaultView)) return
+  const copy = flyingCopyOf(chip)
+  const from = screenBoxOf(copy)
+  const to = { left: line.left, top: line.top + (line.height - LANDING_CHIP.height) / 2 }
+  copy.animate([
+    { left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(from.width)}px`, height: `${String(from.height)}px`, opacity: 1 },
+    {
+      left: `${String(to.left)}px`, top: `${String(to.top)}px`, width: `${String(LANDING_CHIP.width)}px`,
+      height: `${String(LANDING_CHIP.height)}px`, opacity: 1, offset: LANDING_FADES_FROM,
+    },
+    { left: `${String(to.left)}px`, top: `${String(to.top)}px`, width: `${String(LANDING_CHIP.width)}px`, height: `${String(LANDING_CHIP.height)}px`, opacity: 0 },
+  ], { duration: DRAG_MS.fly, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { copy.remove() }
+}
+
+/**
+ * A chip grows back into the card it stands for: over a header it is no longer over, or after a cancel.
+ * @param chip - the chip.
+ * @param card - where the card is drawn now, in viewport pixels.
+ * @param duration - how long it takes.
+ */
+export function growChipInto(chip: HTMLElement, card: ScreenBox, duration: number): void {
+  if (isMotionReduced(chip.ownerDocument.defaultView)) return
+  const copy = flyingCopyOf(chip)
+  const from = screenBoxOf(copy)
+  copy.animate([
+    { left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(from.width)}px`, height: `${String(from.height)}px`, opacity: 1 },
+    { left: `${String(card.left)}px`, top: `${String(card.top)}px`, width: `${String(card.width)}px`, height: `${String(card.height)}px`, opacity: 0 },
+  ], { duration, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { copy.remove() }
+}
+
+/**
+ * The chip shows up from the card it stands for: the card shrinks into it.
+ * @param chip - the chip, just drawn.
+ * @param card - where the card was, in viewport pixels.
+ */
+export function shrinkIntoChip(chip: HTMLElement, card: ScreenBox): void {
+  if (isMotionReduced(chip.ownerDocument.defaultView)) return
+  const to = screenBoxOf(chip)
+  chip.animate([
+    {
+      transform: `translate(${String(card.left - to.left)}px, ${String(card.top - to.top)}px)`,
+      width: `${String(card.width)}px`, height: `${String(card.height)}px`,
+    },
+    { transform: 'none', width: `${String(to.width)}px`, height: `${String(to.height)}px` },
+  ], { duration: DRAG_MS.shrink, easing: DRAG_EASE })
+}
+
+/**
+ * A tab dragged out flies home as a faint chip to the place it goes back to (动画二「放回」).
+ * @param card - the card it was dragged out as.
+ * @param home - the place in the strip, in viewport pixels.
+ */
+export function returnTabCard(card: HTMLElement, home: ScreenBox): void {
+  if (isMotionReduced(card.ownerDocument.defaultView)) return
+  const copy = flyingCopyOf(card)
+  const from = screenBoxOf(copy)
+  copy.animate([
+    { left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(from.width)}px`, height: `${String(from.height)}px`, opacity: 1 },
+    {
+      left: `${String(home.left)}px`, top: `${String(home.top)}px`, width: `${String(RETURNING_CHIP.width)}px`,
+      height: `${String(RETURNING_CHIP.height)}px`, opacity: RETURNING_CHIP.opacity,
+    },
+  ], { duration: DRAG_MS.back, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { copy.remove() }
+}
+
+/** How long after a tab starts home it opens again in its strip. */
+export const RETURN_OPEN_DELAY_MS = DRAG_MS.back * RETURN_OPENS_AT
+
+/**
+ * A tab that arrives in a strip opens to its width (并入, 放回).
+ * @param tab - the tab, just drawn at its full width.
+ * @param delay - how long it waits closed first.
+ */
+export function openTab(tab: HTMLElement, delay: number): void {
+  if (isMotionReduced(tab.ownerDocument.defaultView)) return
+  const width = tab.offsetWidth
+  tab.animate([
+    { maxWidth: '0px', minWidth: '0px', paddingLeft: '0px', paddingRight: '0px', opacity: 0 },
+    { maxWidth: `${String(width)}px`, minWidth: `${String(width)}px`, opacity: 1 },
+  ], { duration: DRAG_MS.tabIn, delay, easing: DRAG_EASE, fill: 'backwards' })
+}
+
+/**
+ * A tab dragged out of its strip closes, and the tabs to its right take its place (动画二「脱出」). It stays closed
+ * until the animation is cancelled: when the tab comes back, or the card it left stays as it was.
+ * @param tab - the tab.
+ * @returns the animation; undefined with reduced motion.
+ */
+export function closeTab(tab: HTMLElement): Animation | undefined {
+  if (isMotionReduced(tab.ownerDocument.defaultView)) return undefined
+  const width = tab.offsetWidth
+  // What the tab holds stays inside it while it closes, so the strip does not grow and scroll with it.
+  tab.style.overflow = 'hidden'
+  const closing = tab.animate([
+    { maxWidth: `${String(width)}px`, minWidth: `${String(width)}px`, opacity: 1 },
+    { maxWidth: '0px', minWidth: '0px', paddingLeft: '0px', paddingRight: '0px', opacity: 0 },
+  ], { duration: DRAG_MS.collapse, easing: DRAG_EASE, fill: 'forwards' })
+  closing.oncancel = () => { tab.style.overflow = '' }
+  return closing
+}
+
+/** How long the tab left alone in a strip takes to lose its tab look (卡片实现规格 4.2: 200ms 褪掉). */
+const TITLE_LINE_MS = 200
+
+/**
+ * The one tab left in a strip loses its fill and outline, as a title line has none (动画二「脱出」: 180 ms later, 200 ms).
+ * @param tab - the tab left.
+ * @returns the animation; undefined with reduced motion.
+ */
+export function fadeToTitleLine(tab: HTMLElement): Animation | undefined {
+  if (isMotionReduced(tab.ownerDocument.defaultView)) return undefined
+  return tab.animate([{}, { background: 'transparent', boxShadow: 'inset 0 0 0 1px transparent' }], {
+    duration: TITLE_LINE_MS, delay: DRAG_MS.collapse, easing: DRAG_EASE, fill: 'forwards',
+  })
+}
+
+/**
+ * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」).
+ * @param card - the card, just drawn at its full size.
+ * @param chip - the chip's size, in the card's own (world) pixels.
+ * @param chip.width - its width.
+ * @param chip.height - its height.
+ */
+export function openTabCard(card: HTMLElement, chip: { readonly width: number; readonly height: number }): void {
+  if (isMotionReduced(card.ownerDocument.defaultView)) return
+  card.animate([
+    { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
+    { width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px` },
+  ], { duration: DRAG_MS.expand, easing: DRAG_EASE })
+}
+
+/**
+ * A card moved by its header flies back to where the move began (Esc).
+ * @param card - the card.
+ * @param from - where it is drawn now, in its own (world) pixels.
+ * @param from.left - its left.
+ * @param from.top - its top.
+ */
+export function flyCardBack(card: HTMLElement, from: { readonly left: number; readonly top: number }): void {
+  if (isMotionReduced(card.ownerDocument.defaultView)) return
+  card.animate([
+    { left: `${String(from.left)}px`, top: `${String(from.top)}px` },
+    { left: card.style.left, top: card.style.top },
+  ], { duration: DRAG_MS.back, easing: DRAG_EASE })
+}
