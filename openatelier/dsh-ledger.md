@@ -423,6 +423,7 @@
 | 0313-D32 | `packages/client/ui-primitives/README.md` | 说明图标栏按整块对齐 |
 | 0313-D32 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
 | 0313-D32 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D101 | `.gitattributes` | 账本 openatelier/dsh-ledger.md 按 union 合并：两边加的行都留，合并不再撞账本 |
 
 ## 定制
 
