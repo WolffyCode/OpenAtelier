@@ -676,6 +676,8 @@
 | 0313-D25 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了页签菜单目标 canvas-tab，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 CanvasChange 加了 component-alias（页签名），说明跟着改 |
 | 0313-D27 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：菜单图标多了 value、画布登记了按种类画的菜单图标，画布契约加了「⌄ n」菜单目标 canvas-card-tabs，画布插槽的出处行号跟着移 |
+| 0313-D28 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「⋯」菜单目标 canvas-card-more，画布插槽的出处行号跟着移 |
+| 0313-D28 | `pnpm-lock.yaml` | 画布包多了开发依赖 dsh-client-ui-primitives（卡头按钮用 DSH 共用的 Tooltip） |
 
 ## 迁走
 
