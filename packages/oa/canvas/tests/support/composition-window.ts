@@ -33,6 +33,7 @@ function overlay(home: string, scripted: boolean) {
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
             menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
+          cardName:id=>ctx.canvas.cardNameOf(id)?.name,
           switchTo:id=>ctx.canvases.switchTo(id),
           restore:id=>ctx.canvases.restore(id),
           setMode:mode=>ctx.canvases.setMode(mode),
@@ -110,6 +111,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   openAgain(session: string): Promise<string>
   hostLink(): string
   canvases(): CanvasListProbe
+  /** A card's name as the card head, the menus and the link panel write it (卡片实现规格 8.1). */
+  cardName(cardId: string): string | undefined
   /** Switch the canvas shown's mode the way the zoom menu will (S14 三); resolves once switched or answered no. */
   setMode(mode: 'free' | 'right' | 'down' | 'fixed'): Promise<void>
   showUndo(text: string, ms: number): void
