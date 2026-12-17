@@ -18,7 +18,7 @@ import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
 import { LinkLines } from './LinkLines.tsx'
 import { LinkPanelLayer, LinkPickLayer } from './LinkPanel.tsx'
 import type { StageInjected } from './CanvasStage.tsx'
-import { placementStyle, screenPlacement } from './screen-placement.ts'
+import { maximizedStyle, placementStyle, screenPlacement } from './screen-placement.ts'
 import css from './Canvas.module.css'
 import { useObserved } from './use-observed.ts'
 
@@ -32,8 +32,6 @@ export type CardLayerProps = Pick<
   readonly world: RefObject<HTMLDivElement | null>
 }
 
-/** Where a maximized card sits in the canvas area (演示页 05-手势.js maxArea): clear of the island above it. */
-const MAXIMIZED_INSET = { top: 52, side: 12, bottom: 12 }
 /** A maximized card and its shade stay above every card the records raise (CSS z-index limit). */
 const MAXIMIZED_Z = 2147483646
 const SHADE_Z = MAXIMIZED_Z - 1
@@ -172,12 +170,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
   const aboveEveryCard = Math.max(0, ...cards.map(card => card.record.z)) + 1
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
   const maximizedView = isMaximizedDrawn ? maximizedCamera : undefined
-  const maximized = maximizedView === undefined ? undefined : screenPlacement(maximizedView, {
-    x: MAXIMIZED_INSET.side,
-    y: MAXIMIZED_INSET.top,
-    w: area.width - 2 * MAXIMIZED_INSET.side,
-    h: area.height - MAXIMIZED_INSET.top - MAXIMIZED_INSET.bottom,
-  }, MAXIMIZED_Z)
+  const maximized = maximizedView === undefined ? undefined : maximizedStyle(maximizedView, area, MAXIMIZED_Z)
   const shade = maximizedView === undefined
     ? undefined
     : screenPlacement(maximizedView, { x: 0, y: 0, w: area.width, h: area.height }, SHADE_Z)

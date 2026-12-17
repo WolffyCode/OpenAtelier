@@ -808,7 +808,17 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   const stage = await page.locator('[data-oa-canvas]').boundingBox()
   if (!placed || !stage) throw new Error('No card or canvas')
   const isMaximized = () => card.evaluate(element => element.hasAttribute('data-maximized'))
-  const filled = { x: stage.x + 12, y: stage.y + 52, width: stage.width - 24, height: stage.height - 64 }
+  // 10 clear of each edge and of the bars the shell has buttons on (卡片实现规格 7); these stand in for the shell's.
+  const bars = { top: 40, right: 44, bottom: 0, left: 0 }
+  await page.locator('[data-oa-canvas]').evaluate((element: HTMLElement, insets) => {
+    for (const [side, inset] of Object.entries(insets)) element.style.setProperty(`--oa-bar-${side}`, `${String(inset)}px`)
+  }, bars)
+  const filled = {
+    x: stage.x + bars.left + 10,
+    y: stage.y + bars.top + 10,
+    width: stage.width - bars.left - bars.right - 20,
+    height: stage.height - bars.top - bars.bottom - 20,
+  }
   const box = async () => {
     const current = await card.boundingBox()
     if (!current) throw new Error('No card box')
@@ -817,6 +827,13 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   await card.getByRole('button', { name: 'Maximize' }).click()
   await expect.poll(isMaximized).toBe(true)
   expect(await box()).toEqual(filled)
+  // Buttons moved onto the left bar push the card in at once, with nothing to tell the canvas.
+  const setLeftBar = (inset: string) => page.locator('[data-oa-canvas]').evaluate((element: HTMLElement, value) => {
+    element.style.setProperty('--oa-bar-left', value)
+  }, inset)
+  await setLeftBar('44px')
+  expect(await box()).toEqual({ ...filled, x: filled.x + 44, width: filled.width - 44 })
+  await setLeftBar('0px')
   expect(await page.locator('[data-oa-shade]').count()).toBe(1)
   // Neither pan nor zoom moves the canvas under a maximized card.
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)

@@ -23,7 +23,7 @@ import { GRID_KIND } from '../grid-kind.ts'
 import { ComponentContent, GridContent, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
-import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
+import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
 import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
@@ -310,8 +310,8 @@ function otherHeaderCardAt(canvas: HTMLElement, ownId: CardId, client: Point): s
 export function CardFrame({ card, isFocused, maximized, flight, menus, context }: {
   readonly card: DrawnCard
   readonly isFocused: boolean
-  /** Where the card fills the canvas while it is maximized (spec 4-11). */
-  readonly maximized: ScreenPlacement | undefined
+  /** The style that fills the canvas with the card while it is maximized (卡片实现规格 7). */
+  readonly maximized: CSSProperties | undefined
   /** Its part in a camera flight (C9, S3), drawn by the stylesheet. */
   readonly flight: CardFlightRole | undefined
   readonly menus: ContextMenuBindings
@@ -339,7 +339,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // A maximized card fills the canvas; a pinned card's place is written outside React (below), and React leaves those
   // properties alone; any other card sits at its place in the world.
   let cardStyle: CSSProperties | undefined = placedStyle
-  if (maximized !== undefined) cardStyle = placementStyle(maximized)
+  if (maximized !== undefined) cardStyle = maximized
   else if (pinned !== undefined) cardStyle = undefined
   // While a pinned card is dragged on the screen, where it is drawn before the write lands.
   const pinnedDrag = useRef<PinnedPlace | undefined>(undefined)
