@@ -16,6 +16,8 @@ export interface ShortcutContext {
 export type ShortcutResolution = { status: 'handled'; run(): void }
   | { status: 'blocked'; reason: string }
   | { status: 'pass' }
+/** What running a command by id came to: it ran, its owner refused with a reason, or nothing took it. */
+export type ShortcutRunResult = { status: 'handled' } | { status: 'blocked'; reason: string } | { status: 'pass' }
 /** One command's labels, defaults, input ownership, and target resolver. */
 export interface ShortcutCommand {
   readonly id: ShortcutCommandId
@@ -139,4 +141,11 @@ export interface Shortcuts {
    * @returns disposer removing the binding and catalog entry.
    */
   register(command: ShortcutCommand): () => void
+  /**
+   * Run a registered command by id, as its native menu item does, so a command list can offer every command.
+   * @param id - registered command.
+   * @param context - the caller's input owner and modal; the command resolves it as a menu selection.
+   * @returns handled after it ran, the owner's reason when blocked, or pass when unknown, outside its modals, or passed.
+   */
+  run(id: ShortcutCommandId, context: ShortcutContext): ShortcutRunResult
 }

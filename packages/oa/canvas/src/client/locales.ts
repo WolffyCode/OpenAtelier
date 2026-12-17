@@ -105,6 +105,8 @@ export const zh = {
   'link.menuCard': '卡片联动…',
   'link.menuTab': '联动设置…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} 等 {count} 个',
+  'card.nameBlank': '空白卡 {n}',
 } satisfies Record<string, string>
 
 /** Keys of the `oaCanvas` namespace. */
@@ -215,6 +217,8 @@ export const en = {
   'link.menuCard': 'Card links…',
   'link.menuTab': 'Link settings…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} and {count} tabs',
+  'card.nameBlank': 'Blank card {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Japanese dictionary. */
@@ -322,6 +326,8 @@ export const ja = {
   'link.menuCard': 'カード連動…',
   'link.menuTab': '連動設定…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} ほか計 {count} 個',
+  'card.nameBlank': '空のカード {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Spanish dictionary. */
@@ -429,6 +435,8 @@ export const es = {
   'link.menuCard': 'Enlaces de la tarjeta…',
   'link.menuTab': 'Ajustes de enlaces…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} y {count} pestañas',
+  'card.nameBlank': 'Tarjeta vacía {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** French dictionary. */
@@ -536,6 +544,8 @@ export const fr = {
   'link.menuCard': 'Liens de la carte…',
   'link.menuTab': 'Réglages des liens…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} et {count} onglets',
+  'card.nameBlank': 'Carte vide {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** German dictionary. */
@@ -643,6 +653,8 @@ export const de = {
   'link.menuCard': 'Kartenverknüpfung…',
   'link.menuTab': 'Verknüpfungseinstellungen…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} und {count} Tabs',
+  'card.nameBlank': 'Leere Karte {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Russian dictionary. */
@@ -750,6 +762,8 @@ export const ru = {
   'link.menuCard': 'Связи карточки…',
   'link.menuTab': 'Настройки связей…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} и ещё, всего {count}',
+  'card.nameBlank': 'Пустая карточка {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Portuguese dictionary. */
@@ -857,6 +871,8 @@ export const pt = {
   'link.menuCard': 'Vínculos do cartão…',
   'link.menuTab': 'Configurar vínculos…',
   'link.dotTip': '{name} / {state}',
+  'card.nameMany': '{name} e {count} abas',
+  'card.nameBlank': 'Cartão vazio {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** All dictionaries, registered under `oaCanvas`. */

@@ -95,12 +95,14 @@ export function pinyinInitialsRange(text: string, query: string): MatchRange | u
 
 /**
  * Where the words of a query show in a text, as the user sees it: each word's first case-insensitive occurrence, or
- * else its letters in order, so a fuzzy match still shows why it matched.
+ * its pinyin first letters, or else, for a title, which matches fuzzily, its letters in order, so a fuzzy match still
+ * shows why it matched.
  * @param text - the text shown.
  * @param query - what was typed.
+ * @param how - `'fuzzy'` for a title; `'substring'` for a subtitle, which never matches letter by letter.
  * @returns the ranges, in order and not overlapping.
  */
-export function matchedRanges(text: string, query: string): readonly MatchRange[] {
+export function matchedRanges(text: string, query: string, how: 'fuzzy' | 'substring' = 'fuzzy'): readonly MatchRange[] {
   const lower = text.toLowerCase()
   const ranges: MatchRange[] = []
   for (const word of query.toLowerCase().split(/\s+/u).filter(part => part !== '')) {
@@ -114,6 +116,7 @@ export function matchedRanges(text: string, query: string): readonly MatchRange[
       ranges.push(pinyin)
       continue
     }
+    if (how === 'substring') continue
     let from = 0
     for (const letter of word) {
       const found = lower.indexOf(letter, from)
@@ -155,6 +158,6 @@ export function matchItems<T extends SearchItem>(items: readonly T[], query: str
   return new TextSearchIndex(items, keysOf).search(typed).map(item => ({
     item,
     title: matchedRanges(item.keys.title, typed),
-    subtitle: item.keys.subtitle === undefined ? [] : matchedRanges(item.keys.subtitle, typed),
+    subtitle: item.keys.subtitle === undefined ? [] : matchedRanges(item.keys.subtitle, typed, 'substring'),
   }))
 }

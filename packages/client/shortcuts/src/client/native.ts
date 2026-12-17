@@ -25,7 +25,7 @@ export function installNativeKeyboard(window: Window, keyboard: DesktopKeyboardA
     const region = target?.closest('.xterm') ? 'terminal' as const
       : target?.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]') ? 'editable' as const : 'page' as const
     const context = { target, region, modal: top?.dataset.shortcutModal ?? (top === undefined ? null : 'other') }
-    if (input.kind === 'menu') { registry.invoke(input.commandId, context); return }
+    if (input.kind === 'menu') { registry.run(input.commandId, context); return }
     if (input.kind === 'keyboard') {
       registry.dispatch({ ...input, composing: false, defaultPrevented: false }, context, () => {})
       return

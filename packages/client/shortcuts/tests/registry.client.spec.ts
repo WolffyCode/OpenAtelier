@@ -50,10 +50,22 @@ it('dispatches a Windows Web terminal binding with Control, Meta, and Shift', ()
 
 it.each(['pass', 'blocked'] as const)('does not execute a menu command whose owner returns %s', (status) => {
   const registry = new ShortcutRegistry('desktop', 'macos')
-  const resolve = vi.fn<ShortcutCommand['resolve']>(() => status === 'pass' ? { status } : { status, reason: 'unavailable' })
+  const resolution = status === 'pass' ? { status } : { status, reason: 'unavailable' }
+  const resolve = vi.fn<ShortcutCommand['resolve']>(() => resolution)
   registry.register(command({ resolve }))
-  registry.invoke('test.toggle' as ShortcutCommandId, context)
+  expect(registry.run('test.toggle' as ShortcutCommandId, context)).toEqual(resolution)
   expect(resolve).toHaveBeenCalledWith({ ...context, source: 'menu' })
+})
+
+it('runs a command by id and says it ran, and passes on unknown ids and commands outside their modals', () => {
+  const registry = new ShortcutRegistry('desktop', 'macos')
+  const run = vi.fn()
+  registry.register(command({ resolve: () => ({ status: 'handled', run }) }))
+  expect(registry.run('test.toggle' as ShortcutCommandId, context)).toEqual({ status: 'handled' })
+  expect(run).toHaveBeenCalledOnce()
+  expect(registry.run('test.missing' as ShortcutCommandId, context)).toEqual({ status: 'pass' })
+  expect(registry.run('test.toggle' as ShortcutCommandId, { ...context, modal: 'settings' })).toEqual({ status: 'pass' })
+  expect(run).toHaveBeenCalledOnce()
 })
 const gesture: ShortcutGesture = { code: 'KeyB', control: false, alt: false, shift: false, meta: true,
   repeat: false, composing: false, defaultPrevented: false }

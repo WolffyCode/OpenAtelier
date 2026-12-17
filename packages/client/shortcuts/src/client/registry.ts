@@ -3,7 +3,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindingIssue, bindingKey, effectiveShortcuts, initialShortcutConfig, isWebBindingAllowed, normalizeBinding, overlappingBindings, presentBinding, resolveShortcutDefault } from '../protocol.ts'
 import type { ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture,
-  ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
+  ShortcutFixedCommand, ShortcutFixedCatalogEntry, ShortcutRunResult } from './types.ts'
 
 /** Dispatch consumption is independent of later business-operation success. */
 type ShortcutDispatch = { status: 'handled'; commandId: ShortcutCommandId }
@@ -133,15 +133,18 @@ export class ShortcutRegistry {
   }
 
   /**
-   * Invoke a native menu selection independently of its optional key binding.
+   * Run a command by id, as a native menu selection or a command list does, independently of its optional key binding.
    * @param id - registered product command.
    * @param context - live input owner and modal state.
+   * @returns handled after it ran, the owner's reason when blocked, or pass when unknown, outside its modals, or passed.
    */
-  invoke(id: ShortcutCommandId, context: ShortcutContext): void {
+  run(id: ShortcutCommandId, context: ShortcutContext): ShortcutRunResult {
     const command = this.commands.get(id)
-    if (command === undefined || (context.modal !== null && !command.modals.includes(context.modal))) return
+    if (command === undefined || (context.modal !== null && !command.modals.includes(context.modal))) return { status: 'pass' }
     const result = command.resolve({ ...context, source: 'menu' })
-    if (result.status === 'handled') result.run()
+    if (result.status !== 'handled') return result
+    result.run()
+    return { status: 'handled' }
   }
 
   /**

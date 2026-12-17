@@ -24,6 +24,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/observable": {
+      "types": "./lib/types/client/observable.d.ts",
+      "default": "./lib/types/client/observable.js"
+    },
     "./client/command-keys": {
       "types": "./lib/types/client/command-keys.d.ts",
       "default": "./lib/types/client/command-keys.js"
