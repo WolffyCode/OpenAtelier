@@ -663,6 +663,8 @@
 | 0313-D52 | `tsconfig.base.json` | 画布的可观察值小工具 `derived`、`ValueSource` 按导出子路径 `@openatelier/canvas/client/observable` 加编译路径，搜索面板的页签复用它 |
 | 0313-D40 | `docs/subsystems/storage.md` | 生成画布存储 `ensureCanvas` 的新说明：找默认画布，没有就建一张放最前 |
 | 0313-D40 | `docs/subsystems/storage.zh.md` | 同步画布存储 `ensureCanvas` 新说明的中文页目录 |
+| 0313-D39 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：带上 `WriteTicket`，按号落盘 |
+| 0313-D39 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |
@@ -971,6 +973,7 @@
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
 | 0313-D89 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布列表契约加了起名挑色小卡的 `naming` 和命令，插槽出处行号跟着移（C7 第三合） |
 | 0313-D91 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：按名字画菜单图标的 `NamedMenuIcon` 改由外壳登记，`contextMenu.icon` 的登记方从画布换成外壳（E1 第四合） |
+| 0313-D39 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 多一个参数 `WriteTicket`（窗口写入的编号，Host 按号落盘） |
 
 ## 迁走
 
