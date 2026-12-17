@@ -34,16 +34,25 @@ export function menuEntries(
       }),
       ...(action.children === undefined ? {} : { submenu: menuEntries(action.children, catalog, renderSlot) }),
     }
-    const heading = action.headingBefore
-    const headings: MenuEntry[] = heading === undefined ? [] : [{
-      type: 'label', id: `${action.id}:heading`, text: heading.label,
-      ...(heading.detail === undefined ? {} : { detail: heading.detail }),
-      ...(heading.icon === undefined ? {} : {
-        icon: renderSlot('contextMenu.icon', { icon: heading.icon }, { entryKey: heading.icon.key }),
-      }),
-    }]
-    return [...separator, ...headings, item]
+    return [...separator, ...headingEntries(action, renderSlot), item]
   })
+}
+
+/**
+ * The heading an action starts its group with: its name, the glyph before it and what the group is for.
+ * @param action - the action.
+ * @param renderSlot - owner-authorized keyed icon renderer.
+ * @returns the heading entry, or none.
+ */
+function headingEntries(action: MenuActionView, renderSlot: PropsRenderSlots<'contextMenu.icon'>['renderSlot']): MenuEntry[] {
+  const heading = action.headingBefore
+  if (heading === undefined) return []
+  const icon = heading.icon
+  return [{
+    type: 'label', id: `${action.id}:heading`, text: heading.label,
+    ...(heading.detail === undefined ? {} : { detail: heading.detail }),
+    ...(icon === undefined ? {} : { icon: renderSlot('contextMenu.icon', { icon }, { entryKey: icon.key }) }),
+  }]
 }
 
 /** Shared overlay callbacks. */

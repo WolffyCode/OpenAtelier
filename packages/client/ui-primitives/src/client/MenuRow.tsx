@@ -72,27 +72,16 @@ export function MenuRow({ children, icon, shortcut, current, disabled = false, d
   </div>
 }
 
-/** Mark icon columns within each separator-delimited data group.
+/** Mark the rows that keep an icon column: in a context menu every row of an area keeps one once any row there has an
+ * icon, so the words of all its rows line up whatever group they are in (OA 卡片实现规格 9.1).
  * @param entries - entries in one menu area.
- * @param contextual - whether to align grouped context-menu icons.
+ * @param contextual - whether to align context-menu icons.
  * @returns entries that reserve a leading icon column.
  */
 export function menuIconColumns(entries: readonly MenuEntry[], contextual: boolean): ReadonlySet<MenuEntry> {
-  const aligned = new Set<MenuEntry>()
-  if (!contextual) return aligned
-  let group: MenuEntry[] = []
-  const finish = (): void => {
-    if (group.some(entry => !('type' in entry) && entry.icon !== undefined)) {
-      for (const entry of group) aligned.add(entry)
-    }
-    group = []
-  }
-  for (const entry of entries) {
-    if ('type' in entry && entry.type === 'separator') finish()
-    else group.push(entry)
-  }
-  finish()
-  return aligned
+  const hasIcon = entries.some(entry => !('type' in entry) && entry.icon !== undefined)
+  if (!contextual || !hasIcon) return new Set()
+  return new Set(entries)
 }
 
 /** Render a separator, group heading or hint outside the keyboard walk.

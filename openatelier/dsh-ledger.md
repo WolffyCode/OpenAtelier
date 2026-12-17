@@ -402,6 +402,14 @@
 | 0313-D30 | `docs/web-styling.md` | 发丝线规矩补一句：画整像素线的主题可以加粗菜单分隔线、给菜单自己的外框 |
 | 0313-D30 | `docs/web-styling.zh.md` | 同上，中文 |
 | 0313-D30 | `docs/web-styling.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D32 | `packages/client/ui-context-menu/src/client/View.tsx` | 小标题那一项改成独立的函数，去掉嵌套三元（verify-no-nested-ternary） |
+| 0313-D32 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 图标栏按整块对齐：一块里只要有一行带图标，每一行都留图标栏，字都对齐（原来按分隔线分组算；卡片实现规格 9.1） |
+| 0313-D32 | `packages/client/ui-primitives/src/client/SubmenuPanel.tsx` | 子菜单的行照传 checked、disabledReason、note，跟一级菜单一个样子（D29 漏了 checked，乙二任 12-17 报的） |
+| 0313-D32 | `packages/client/ui-primitives/tests/atoms.client.spec.tsx` | 子菜单的行：选项打勾、灰着写原因、note |
+| 0313-D32 | `packages/client/ui-primitives/tests/context-menu.client.spec.tsx` | 图标栏按整块对齐：别的组、子菜单的行也留图标栏 |
+| 0313-D32 | `packages/client/ui-primitives/README.md` | 说明图标栏按整块对齐 |
+| 0313-D32 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D32 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 

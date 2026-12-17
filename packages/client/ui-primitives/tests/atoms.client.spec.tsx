@@ -646,6 +646,33 @@ describe('Menu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Sub' })).toBeNull()
   })
 
+  it('draws a submenu\'s rows as its parent draws its own: choices checked, greyed with why, a note', () => {
+    render(
+      <Menu
+        open
+        anchor={<span>trigger</span>}
+        items={[{
+          id: 'move',
+          label: 'Move to',
+          submenu: [
+            { id: 'top', label: 'Top bar', checked: true },
+            { id: 'left', label: 'Left bar', checked: false },
+            { id: 'bottom', label: 'Bottom bar', disabled: true, disabledReason: 'Full' },
+            { id: 'right', label: 'Right bar', note: '2 buttons' },
+          ],
+        }]}
+        onSelect={() => {}}
+        onClose={() => {}}
+      />)
+    const parent = screen.getByRole('menuitem', { name: 'Move to' })
+    fireEvent.focus(parent)
+    fireEvent.pointerEnter(parent.parentElement as HTMLElement)
+    expect(screen.getByRole('menuitemradio', { name: 'Top bar' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menuitemradio', { name: 'Left bar' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('menuitem', { name: 'Bottom bar' }).textContent).toBe('Bottom barFull')
+    expect(screen.getByRole('menuitem', { name: /Right bar/u }).textContent).toBe('Right bar2 buttons')
+  })
+
   it('opens a submenu on hover and selects a nested item', () => {
     const onSelect = vi.fn()
     render(
