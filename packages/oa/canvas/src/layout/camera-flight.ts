@@ -12,6 +12,8 @@ import { ACTUAL_SIZE, type AreaSize, type Camera, type Point, type WorldRect } f
 export const CAMERA_NEAR_MS = [240, 480] as const
 /** How long a far flight lasts, at least and at most (S3 3). */
 export const CAMERA_FAR_MS = [500, 800] as const
+/** A bounded canvas pans straight even to a far card, 240 + 0.12 ms a screen pixel, within this (S14 六). */
+export const CAMERA_PAN_MS = [240, 600] as const
 /** A target further than this many window widths from the middle of the view is far (S3 3). */
 export const FAR_SCREENS = 1.2
 /** A far flight zooms out no further than this, so cards keep their tier (S3 3). */
@@ -192,6 +194,8 @@ export interface FlightRequest {
   readonly area: AreaSize
   /** Whether the flight may take the far path: only towards a card (S3 3). */
   readonly toCard: boolean
+  /** A canvas that does not zoom (S14 六): the flight only pans, a far one straight and dimming the others. */
+  readonly panOnly?: boolean
 }
 
 /**
@@ -207,5 +211,23 @@ export function planFlight(request: FlightRequest): CameraFlight {
   // An area not laid out yet has no width to fly a far path in.
   const hasArea = area.width > 0 && area.height > 0
   const isFar = toCard && hasArea && from.zoom >= MIN_ZOOM_IN_FLIGHT && offMiddle > FAR_SCREENS * area.width
+  if (request.panOnly === true) return isFar ? farPanFlight(from, to, anchor) : nearFlight(from, to, anchor)
   return isFar ? farFlight(from, to, area) : nearFlight(from, to, anchor)
+}
+
+/**
+ * The far flight of a canvas that does not zoom (S14 六): the near path's straight line, as long as the pixels it pans
+ * ask, with the others dimmed and the focus frame coming at 75%, as on a far path.
+ */
+function farPanFlight(from: Camera, to: Camera, anchor: Point): CameraFlight {
+  const start = screenOf(from, anchor)
+  const end = screenOf(to, anchor)
+  const pixels = Math.hypot(end.x - start.x, end.y - start.y)
+  return {
+    ...nearFlight(from, to, anchor),
+    kind: 'far',
+    durationMs: clamp(NEAR_BASE_MS + NEAR_MS_PER_PIXEL * pixels, CAMERA_PAN_MS),
+    focusAt: FAR_FOCUS_AT,
+    dimsOthers: true,
+  }
 }

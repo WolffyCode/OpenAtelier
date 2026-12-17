@@ -1,7 +1,9 @@
 /** The camera's flights (C9, S3): played frame by frame, held tiers, interruptions, the focus moment and reduced motion. */
 import { describe, expect, it } from 'vitest'
-import { CameraController, cardFlightRole, type CameraMotion } from '../src/client/camera-controller.ts'
+import { CameraController, cardFlightRole, type CameraMotion, type LockedGesture } from '../src/client/camera-controller.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import { FREE_EXTENT, extentOf, type CanvasExtent } from '../src/extent.ts'
+import { cardAreaOf } from '../src/layout/card-area.ts'
 import { NO_INSETS, type AreaInsets, type Camera, type WorldRect } from '../src/layout/world.ts'
 import type { CardId } from '../src/types.ts'
 
@@ -26,13 +28,18 @@ function manualMotion(isReduced = false) {
   return { motion, advance, isWaiting: () => pending !== undefined }
 }
 
-function controllerWith(motion: CameraMotion, cards: readonly WorldRect[] = [], insets: AreaInsets = NO_INSETS) {
+function controllerWith(
+  motion: CameraMotion, cards: readonly WorldRect[] = [], insets: AreaInsets = NO_INSETS, extent: CanvasExtent = FREE_EXTENT,
+) {
   const camera = new ValueSource<Camera>({ x: 0, y: 0, zoom: 1 })
+  const area = { width: 1440, height: 900 }
+  const refused: LockedGesture[] = []
   const controller = new CameraController({
-    camera, area: new ValueSource({ width: 1440, height: 900 }), insets: () => insets, isLocked: () => false,
+    camera, area: new ValueSource(area), insets: () => insets, isLocked: () => false,
+    extent: () => extent, cardArea: () => cardAreaOf(area, insets), onLocked: (gesture) => { refused.push(gesture) },
     worldCards: () => cards, motion,
   })
-  return { camera, controller }
+  return { camera, controller, refused }
 }
 
 const card = (id: string, rect: WorldRect, isPinned = false) => ({ cardId: id as CardId, rect, isPinned })
@@ -178,6 +185,80 @@ describe('camera flights', () => {
     expect(camera.getSnapshot()).toEqual({ x: 380, y: 200, zoom: 1 })
     expect(controller.jumps.getSnapshot()).toBe(1)
   })
+})
+
+describe('a bounded canvas (S14 四、五)', () => {
+  const right = extentOf({ mode: 'right', base: { left: 0, top: 0, bottom: 842 } }, { w: 1416, h: 842 })
+  const fixed = extentOf({ mode: 'fixed', base: { left: 0, top: 0, right: 1416, bottom: 842 } }, { w: 1416, h: 842 })
+  const atRest = { x: -12, y: -46, zoom: 1 }
+
+  it('refuses every zoom at a fixed 100% and says so each time', () => {
+    const { camera, controller, refused } = controllerWith(manualMotion().motion, [], NO_INSETS, right)
+    camera.set(atRest)
+    controller.wheelZoom({ deltaY: -40, deltaMode: 0 }, { x: 700, y: 400 })
+    controller.zoomStep(1)
+    controller.actualSize()
+    controller.fitAll()
+    expect(camera.getSnapshot()).toBe(atRest)
+    expect(controller.flight.getSnapshot()).toBeUndefined()
+    expect(refused).toEqual(['zoom', 'zoom', 'zoom', 'zoom'])
+  })
+
+  it('pans a growing canvas only the way it grows and not back past its start, unsaid', () => {
+    const { camera, controller, refused } = controllerWith(manualMotion().motion, [], NO_INSETS, right)
+    camera.set(atRest)
+    controller.panBy({ x: -300, y: -80 })
+    expect(camera.getSnapshot()).toEqual({ x: 288, y: -46, zoom: 1 })
+    controller.panBy({ x: 900, y: 0 })
+    expect(camera.getSnapshot()).toEqual(atRest)
+    expect(refused).toEqual([])
+  })
+
+  it('does not pan a fixed canvas at all, and says so', () => {
+    const { camera, controller, refused } = controllerWith(manualMotion().motion, [], NO_INSETS, fixed)
+    camera.set(atRest)
+    controller.panBy({ x: -300, y: -80 })
+    expect(camera.getSnapshot()).toBe(atRest)
+    expect(refused).toEqual(['pan'])
+  })
+
+  it('aims along the way it grows without zooming, and on a fixed canvas not at all', () => {
+    const clock = manualMotion()
+    const growing = controllerWith(clock.motion, [], NO_INSETS, right)
+    growing.camera.set(atRest)
+    growing.controller.reveal(card('far', { x: 4000, y: 300, w: 480, h: 360 }), aimed)
+    const path = growing.controller.flight.getSnapshot()?.path ?? []
+    expect(path.length).toBeGreaterThan(0)
+    expect(path.every(step => step.zoom === 1 && step.y === -46)).toBe(true)
+    clock.advance(600)
+    expect(growing.camera.getSnapshot()).toEqual({ x: 3520, y: -46, zoom: 1 })
+    const still = controllerWith(clock.motion, [], NO_INSETS, fixed)
+    still.camera.set(atRest)
+    still.controller.reveal(card('far', { x: 4000, y: 300, w: 480, h: 360 }), aimed)
+    expect(still.controller.flight.getSnapshot()).toBeUndefined()
+    expect(still.camera.getSnapshot()).toBe(atRest)
+  })
+
+  it('puts the camera back on the range when the range changes', () => {
+    const { camera, controller } = controllerWith(manualMotion().motion, [], NO_INSETS, fixed)
+    camera.set({ x: 500, y: 300, zoom: 0.5 })
+    controller.keepInExtent()
+    expect(camera.getSnapshot()).toEqual(atRest)
+    controller.keepInExtent()
+    expect(camera.getSnapshot()).toEqual(atRest)
+  })
+})
+
+it('steps a zoom from where a jump put the camera, not from where a flight it dropped was going', () => {
+  const clock = manualMotion()
+  const { camera, controller } = controllerWith(clock.motion)
+  controller.zoomStep(1)
+  clock.advance(50)
+  controller.jumpTo({ x: 0, y: 0, zoom: 1 })
+  expect(controller.flight.getSnapshot()).toBeUndefined()
+  controller.zoomStep(1)
+  clock.advance(1000)
+  expect(camera.getSnapshot().zoom).toBeCloseTo(1.1)
 })
 
 it('gives each card its part in a flight: the target arriving then focused, the others flying or dimmed', () => {

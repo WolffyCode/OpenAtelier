@@ -6,14 +6,17 @@
  */
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToastService } from '@openatelier/shell/client/contract'
+import type { CanvasMode } from '../extent.ts'
+import type { LockedGesture } from './camera-controller.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 
 /**
  * What a hint teaches; `link-lines` the first times linkage lines show, `link-always-new` the first times the user opens
- * something by a link rule (卡片实现规格 20 首次提示).
+ * something by a link rule (卡片实现规格 20 首次提示); `zoom-right`, `zoom-down` and `fixed-locked` what a bounded
+ * canvas does not do (S14 五).
  */
-export type GestureHint = 'wheel-blank' | 'drag-blank' | 'link-lines' | 'link-always-new'
+export type GestureHint = 'wheel-blank' | 'drag-blank' | 'link-lines' | 'link-always-new' | 'zoom-right' | 'zoom-down' | 'fixed-locked'
 
 const KEY_PREFIX = 'openatelier.canvas.hint.'
 /** Each kind shows this many times on a device (演示页 05-手势.js HINT_LIMIT). */
@@ -38,7 +41,25 @@ const HINT_COPY = {
   'drag-blank': { icon: 'lock', text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
   'link-lines': { icon: 'link', text: 'link.hint.lines', isPassive: true },
   'link-always-new': { icon: 'link', text: 'link.hint.alwaysNew' },
+  'zoom-right': { icon: 'lock', text: 'hint.zoomRight', detail: 'hint.zoomBoundedDetail' },
+  'zoom-down': { icon: 'lock', text: 'hint.zoomDown', detail: 'hint.zoomBoundedDetail' },
+  'fixed-locked': { icon: 'lock', text: 'hint.zoomFixed', detail: 'hint.zoomFixedDetail' },
 } as const satisfies Record<GestureHint, HintCopy>
+
+/**
+ * The hint for a gesture a bounded canvas refused (S14 五): a growing canvas only refuses zooming, a fixed one any pan
+ * or zoom; panning the way a growing canvas does not grow just stops, unsaid.
+ * @param mode - the mode of the canvas shown.
+ * @param refused - what was refused.
+ * @returns the hint, or nothing to say.
+ */
+export function lockedHint(mode: CanvasMode, refused: LockedGesture): GestureHint | undefined {
+  if (mode === 'fixed') return 'fixed-locked'
+  if (refused !== 'zoom') return undefined
+  if (mode === 'right') return 'zoom-right'
+  if (mode === 'down') return 'zoom-down'
+  return undefined
+}
 
 /** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {

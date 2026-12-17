@@ -17,6 +17,7 @@
     "src/layout/world.ts",
     "src/layout/camera.ts",
     "src/layout/camera-flight.ts",
+    "src/layout/card-area.ts",
     "src/layout/placement.ts",
     "src/layout/snap.ts"
   ],

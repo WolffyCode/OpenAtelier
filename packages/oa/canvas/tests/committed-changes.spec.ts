@@ -265,6 +265,17 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { name: 'x' } }], canvasesOf(gone))).toThrow(/is deleted/)
   })
 
+  it('sets a bounded mode with the range it was switched to, takes it back with null, and only on an open canvas (S14)', () => {
+    const fixed = { mode: 'fixed' as const, base: { left: 0, top: 6, right: 1376, bottom: 842 } }
+    const bounded = only([{ type: 'canvas-patch', id: a.id, fields: { extent: fixed } }], canvasesOf(a))
+    expect(bounded).toEqual({ ...a, extent: fixed })
+    expect(only([{ type: 'canvas-patch', id: a.id, fields: { extent: null } }], canvasesOf(bounded))).toEqual(a)
+    // A bounded range keeps the sides it has; another kind of side is not a range.
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { extent: { mode: 'free' as never, base: {} } } }], canvasesOf(a))).toThrow()
+    const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { extent: fixed } }], canvasesOf(gone))).toThrow(/is deleted/)
+  })
+
   it('moves one canvas between its new neighbours without renumbering the others, the default canvas too', () => {
     expect(only([{ type: 'move-canvas', id: b.id, before: a.id }], canvasesOf(home, a, b)).order).toBe(0.5)
     expect(only([{ type: 'move-canvas', id: home.id, before: null }], canvasesOf(home, a, b))).toEqual({ ...home, order: 3 })

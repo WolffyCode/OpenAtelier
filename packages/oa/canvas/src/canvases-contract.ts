@@ -7,6 +7,7 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import type { CanvasMode } from './extent.ts'
 import type { CanvasId } from './types.ts'
 
 /** An open canvas as the list shows it. */
@@ -197,6 +198,12 @@ export interface CanvasesService {
    * @param index - its place in the list afterwards.
    */
   move(id: CanvasId, index: number): Promise<void>
+  /**
+   * Switch the canvas shown to a mode (S14 三): to a bounded one the camera goes back to 100% and the range is taken from
+   * what is in sight; cards outside it are moved in once the user says yes. Back to the unlimited canvas no card moves.
+   * @param mode - the mode.
+   */
+  setMode(mode: CanvasMode): Promise<void>
 }
 
 /** Ids of the canvas list commands; the search panel's commands tab asks which canvas for the switcher in the panel. */
