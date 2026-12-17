@@ -1651,6 +1651,7 @@ export class CanvasModel implements CanvasService {
         componentIds: this.componentsOf(card.id).map(component => component.id),
         selected: this.selectedOf(card),
         placed: true,
+        z: card.z,
       }))
   }
 
@@ -1731,7 +1732,7 @@ function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {
 }
 
 function sameCardSummary(left: CardSummary, right: CardSummary): boolean {
-  return left.id === right.id && left.status === right.status && left.selected === right.selected
+  return left.id === right.id && left.status === right.status && left.selected === right.selected && left.z === right.z
     && left.rect.x === right.rect.x && left.rect.y === right.rect.y && left.rect.w === right.rect.w && left.rect.h === right.rect.h
     && sameItems(left.componentIds, right.componentIds)
 }

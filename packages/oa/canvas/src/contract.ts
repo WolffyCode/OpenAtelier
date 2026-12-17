@@ -250,6 +250,8 @@ export interface CardSummary {
   readonly componentIds: readonly ComponentId[]
   readonly selected: ComponentId | undefined
   readonly placed: boolean
+  /** Its place in the stack: a card with a larger `z` is drawn over one with a smaller (the last one raised is on top). */
+  readonly z: number
 }
 
 /** A component as the canvas publishes it. */

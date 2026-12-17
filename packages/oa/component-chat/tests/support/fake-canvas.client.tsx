@@ -142,7 +142,7 @@ export class FakeCanvas implements CanvasService {
   private async inNewCard(add: (cardId: CardId) => Promise<OpenResult>): Promise<OpenResult> {
     const id = brandString<CardId>('card-' + String(++this.sequence))
     this.cards.set([...this.cards.getSnapshot(), {
-      id, canvasId: this.currentCanvas.getSnapshot(), status: 'open', placed: true,
+      id, canvasId: this.currentCanvas.getSnapshot(), status: 'open', placed: true, z: this.cards.getSnapshot().length,
       rect: { x: 0, y: 0, ...this.type.defaultSize }, componentIds: [], selected: undefined,
     }])
     try {

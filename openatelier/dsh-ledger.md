@@ -790,6 +790,7 @@
 | 0313-D45 | `pnpm-lock.yaml` | 设置插件加品牌包 ui-brand 依赖（浮岛的设置齿轮从图标表取） |
 | 0313-D49 | `pnpm-lock.yaml` | 新的搜索插件和它的依赖（pinyin-pro 3.29.5、dsh-util-text-search 等），对话插件加搜索插件依赖 |
 | 0313-D64 | `pnpm-lock.yaml` | 对话插件加子 agent 插件 ui-subagent 依赖（对话组件收「子 agent」这一类联动，照它导出的地址规则解出会话） |
+| 0313-D67 | `pnpm-lock.yaml` | 对话插件加 ui-reference 依赖（文件菜单「添加到对话…」由画布上的对话插件选进哪个对话） |
 | 0313-D49 | `docs/config-catalog.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
 | 0313-D49 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 生成：无配置插件表加搜索插件 |
 | 0313-D49 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加搜索插件 |

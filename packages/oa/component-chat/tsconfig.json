@@ -61,6 +61,12 @@
       "path": "../../client/ui-subagent"
     },
     {
+      "path": "../../client/ui-reference"
+    },
+    {
+      "path": "../../client/ui-conversation/tsconfig.client.json"
+    },
+    {
       "path": "../../api/session-controller/tsconfig.client.json"
     },
     {

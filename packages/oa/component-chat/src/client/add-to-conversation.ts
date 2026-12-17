@@ -1,0 +1,117 @@
+/**
+ * 「添加到对话…」 (S9 七, L4): a file goes into the conversation the user picks, not into the one it was right-clicked in.
+ * The choices are the conversations open on the canvas shown: the one that took a file this way last (「上次用的」, in
+ * this window, not stored), the one the focused card shows (「正在看」; a maximized card is the focused one), then the
+ * rest from the card drawn on top down; each conversation once. The file goes into the picked conversation's draft,
+ * unsent, and the canvas brings its tab to the user with the keyboard in its input; 「新开一个对话」 opens a new card
+ * beside the focused one first.
+ * @module
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { CanvasId, ComponentId } from '@openatelier/canvas/client/contract'
+import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import type { ChatContentProvider } from '../contract.ts'
+import type { CanvasSessions, ConversationTab } from './sessions.ts'
+import { claimantOf } from './starting.tsx'
+
+/** A conversation a file can go into, as the chooser lists it. */
+export interface ConversationChoice {
+  readonly componentId: ComponentId
+  readonly title: string
+  /** It took a file through 「添加到对话…」 last, on this canvas, in this window. */
+  readonly isLastUsed: boolean
+  /** The focused card shows it. */
+  readonly isViewing: boolean
+  /** Its draft takes a file now (not while it is sending). */
+  readonly canTake: boolean
+}
+
+/** Picks the conversation a file goes into, and puts it there. */
+export class AddToConversation {
+  private readonly lastUsed = new Map<CanvasId, ComponentId>()
+
+  /**
+   * @param ctx - the plugin's context: the canvas and the Sessions.
+   * @param sessions - the conversation tabs and how a new one is made.
+   * @param providers - the content providers, one of which shows each conversation.
+   * @param untitled - what a conversation without a title is called.
+   */
+  constructor(
+    private readonly ctx: Context,
+    private readonly sessions: CanvasSessions,
+    private readonly providers: HostObservable<readonly ChatContentProvider[]>,
+    private readonly untitled: () => string,
+  ) {}
+
+  /**
+   * The conversations open on the canvas shown, in the order the chooser lists them.
+   * @param signal - aborted when the chooser goes away.
+   * @returns the choices; empty when no conversation is open here.
+   */
+  async choices(signal: AbortSignal): Promise<readonly ConversationChoice[]> {
+    const canvasId = this.ctx.canvas.currentCanvas.getSnapshot()
+    const cards = this.ctx.canvas.cards.getSnapshot().filter(card => card.canvasId === canvasId && card.status === 'open')
+    const zOf = new Map(cards.map(card => [card.id, card.z]))
+    const focused = this.ctx.canvas.focused.getSnapshot()?.componentId
+    const lastUsed = this.lastUsed.get(canvasId)
+    const viewing = this.sessions.conversationTabs().find(tab => tab.componentId === focused)?.target.session
+    const rank = (tab: ConversationTab): number => {
+      if (tab.componentId === lastUsed) return 0
+      if (tab.target.session === viewing) return 1
+      return 2
+    }
+    const ordered = this.sessions.conversationTabs()
+      .filter(tab => tab.isOpen && zOf.has(tab.cardId))
+      .sort((left, right) => rank(left) - rank(right) || (zOf.get(right.cardId) ?? 0) - (zOf.get(left.cardId) ?? 0))
+    const shown = new Set<string>()
+    const once = ordered.filter((tab) => {
+      const isFirst = !shown.has(tab.target.session)
+      shown.add(tab.target.session)
+      return isFirst
+    })
+    return Promise.all(once.map(async (tab) => {
+      const provider = await claimantOf(this.providers.getSnapshot(), tab.target, tab.hostId, signal)
+      return {
+        componentId: tab.componentId,
+        title: this.ctx.canvas.titleOf(tab.componentId)?.getSnapshot() ?? this.untitled(),
+        isLastUsed: tab.componentId === lastUsed,
+        isViewing: tab.target.session === viewing,
+        canTake: provider?.canAttach?.(tab.target, tab.hostId) ?? false,
+      }
+    }))
+  }
+
+  /**
+   * Put references into a conversation's draft and bring its tab to the user with the keyboard in its input.
+   * @param componentId - the conversation's tab.
+   * @param references - what goes in.
+   */
+  async add(componentId: ComponentId, references: readonly ReferenceInsert[]): Promise<void> {
+    const tab = this.sessions.conversationTabs().find(candidate => candidate.componentId === componentId)
+    if (tab === undefined) throw new Error('The conversation is gone')
+    const provider = await claimantOf(this.providers.getSnapshot(), tab.target, tab.hostId, AbortSignal.timeout(CLAIM_WAIT_MS))
+    if (provider?.attach?.(tab.target, tab.hostId, references) !== true) throw new Error('The conversation would not take the file')
+    this.lastUsed.set(this.ctx.canvas.currentCanvas.getSnapshot(), componentId)
+    await this.ctx.canvas.reveal(componentId, { userInitiated: true, focus: true })
+  }
+
+  /**
+   * Open a new conversation beside the focused card, in the workspace of the conversation the file came from, and put
+   * the references into its draft once its Session exists.
+   * @param origin - the Session the file belongs to.
+   * @param references - what goes in.
+   */
+  async addToNew(origin: SessionId, references: readonly ReferenceInsert[]): Promise<void> {
+    const session = await this.sessions.createBlank(origin)
+    if (session === undefined) return
+    const tab = this.sessions.conversationTabs().find(candidate => toDshSessionId(candidate.target.session) === session)
+    if (tab === undefined) throw new Error('The new conversation is gone')
+    await this.add(tab.componentId, references)
+  }
+}
+
+/** How long a provider may take to say it shows a conversation before the file is refused. */
+const CLAIM_WAIT_MS = 5000

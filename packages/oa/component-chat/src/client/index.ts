@@ -7,6 +7,7 @@ import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
 import type { Availability, CanvasComponentType, UnfinishedWork } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
@@ -19,6 +20,10 @@ import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { registerCardMenu } from './card-menu.ts'
 import { conversationsTab } from './search-provider.ts'
+import { AddToConversation } from './add-to-conversation.ts'
+import {
+  CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, ConversationMenuIcon, NEW_CONVERSATION_MENU_ICON, NewConversationMenuIcon,
+} from './menu-icons.tsx'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
@@ -46,6 +51,7 @@ const en = {
   'search.empty': 'No conversation tree card and no open session on this canvas yet',
   'unfinished.running': 'Still running',
   'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
+  'addTo.new': 'New conversation',
 }
 const zh = {
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
@@ -68,6 +74,7 @@ const zh = {
   'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
   'unfinished.running': '还在跑',
   'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
+  'addTo.new': '新开一个对话',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -102,6 +109,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const providers = createSnapshotStore<readonly ChatContentProvider[]>([])
   const starting = new StartingDrafts(providers)
   const sessions = new CanvasSessions(ctx, targets, starting)
+  const addTo = new AddToConversation(ctx, sessions, providers, () => t('newSession'))
   const recent = recentSessions(ctx, sessions)
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
@@ -122,7 +130,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {
-    kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: 'g-chat', color: 'sky', order: 10,
+    kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: CHAT_GLYPH, color: CHAT_COLOR, order: 10,
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
     host: 'per-host', multiple: true,
     start: context => sessions.start(context),
@@ -207,6 +215,26 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     name: ISLAND_ITEM_SLOT, id: 'component-chat.new', order: ISLAND_ORDER.newSession, locale,
     inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),
   }, NewSession)), 'component-chat: new session')
+  ctx.effect(() => ctx.slots.inject('contextMenu.icon', function* () {
+    yield ctx.slots.register({ name: 'contextMenu.icon', key: CONVERSATION_MENU_ICON }, ConversationMenuIcon)
+    yield ctx.slots.register({ name: 'contextMenu.icon', key: NEW_CONVERSATION_MENU_ICON }, NewConversationMenuIcon)
+  }), 'component-chat: menu icons')
+  // A file's 「添加到对话…」 lists the conversations on this canvas, the canvas being where they are all seen (S9 七).
+  ctx.inject(['referenceChatTargets'], (chooserCtx) => {
+    const chooser: ReferenceChatChooser = {
+      choices: async (origin, signal) => [
+        ...(await addTo.choices(signal)).map((choice): ReferenceChatChoice => ({
+          id: choice.componentId, label: choice.title, icon: { key: CONVERSATION_MENU_ICON }, disabled: !choice.canTake,
+          add: references => addTo.add(choice.componentId, references),
+        })),
+        {
+          id: 'new', label: t('addTo.new'), icon: { key: NEW_CONVERSATION_MENU_ICON }, separatorBefore: true,
+          add: references => addTo.addToNew(origin, references),
+        },
+      ],
+    }
+    chooserCtx.effect(() => chooserCtx.referenceChatTargets.register(chooser), 'component-chat: add to conversation')
+  })
   ctx.effect(() => ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
     name: ISLAND_ITEM_SLOT, id: 'component-chat.search', order: ISLAND_ORDER.search, locale,
     inject: () => ({

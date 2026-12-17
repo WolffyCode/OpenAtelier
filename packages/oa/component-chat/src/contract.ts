@@ -3,6 +3,7 @@
  * contract; this module holds only what the chat component itself owns.
  * @module @openatelier/component-chat/client/contract
  */
+import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
@@ -54,6 +55,16 @@ export interface ChatContentProvider {
    * own body shows; without it that text is dropped.
    */
   adoptDraft?(target: ConversationTarget, host: HostId | undefined, text: string): void
+  /**
+   * Whether the conversation's draft takes references now (「添加到对话…」, S9 七): not while it is sending, nor before
+   * its conversation exists. Without it, the conversation is not offered.
+   */
+  canAttach?(target: ConversationTarget, host: HostId | undefined): boolean
+  /**
+   * Put references into the conversation's draft, unsent, after what is there (「添加到对话…」).
+   * @returns whether the draft took them.
+   */
+  attach?(target: ConversationTarget, host: HostId | undefined, references: readonly ReferenceInsert[]): boolean
 }
 
 /** `ctx.chatComponent`. */
