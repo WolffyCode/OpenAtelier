@@ -560,6 +560,8 @@
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 | 0313-D60 | `tsconfig.base.json` | 画布的联动类表和地址认类 `@openatelier/canvas/client/link-classes` 按导出子路径加编译路径，打开桥认地址时复用它 |
+| 0313-D62 | `packages/client/ui-subagent/src/client/index.ts` | 导出 `parseSubagentChatAddress`：对话组件在画布上收「子 agent」这一类联动时，照子 agent 自己的地址规则解出会话，不另写一份 |
+| 0313-D62 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-subagent/client` 加编译路径，对话组件 import 上面那个导出 |
 
 ## 删除
 
