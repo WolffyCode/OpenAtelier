@@ -769,6 +769,24 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
     expect(await marked(b, 'merge-target')).toBe(0)
   })
 
+  it('fades nothing with reduced motion: the header merged into loses its tint at once (K5, S3 2.10)', async () => {
+    const { a, b } = await ids()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    try {
+      await dragOntoHeader(a, b)
+      await chip().waitFor()
+      await page.mouse.up()
+      const landing = page.locator(`[data-oa-card="${b}"][data-merge-landing]`)
+      expect(await landing.count()).toBe(1)
+      const durations = await landing.evaluate(card => [card, card.querySelector('[data-oa-card-head]')]
+        .map(element => (element === null ? '' : getComputedStyle(element).transitionDuration)))
+      expect(durations).toEqual(['0s', '0s'])
+      await expect.poll(async () => (await cardOf(b))?.tabs).toBe(2)
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+    }
+  })
+
   it('leaves the dragged card as it was, focused, when the Host refuses the merge', async () => {
     const { a, b } = await ids()
     const before = await drawnRectOf(a)

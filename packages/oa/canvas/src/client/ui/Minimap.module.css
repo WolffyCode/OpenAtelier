@@ -1,0 +1,69 @@
+/*
+ * The minimap (S11 1.7, S6 6 .mmstrip): the card material (--bg-card 94%, --shadow-float, --card-rim), radius 8; cards in
+ * their kind's color at 45%, the focused one at 75% with a 1 px primary frame (S6 6 小地图); the view framed 1.2 px in the primary tone over 12% of it. It
+ * fades in over 120 ms when a move begins, and out over 300 ms a second after it stops (the model says when).
+ */
+.minimap {
+  position: absolute;
+  z-index: 3;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, transparent);
+  box-shadow: var(--oa-shadow-float);
+  pointer-events: none;
+  animation: minimapIn 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.minimap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--oa-card-rim);
+  pointer-events: none;
+}
+
+.minimap[data-oa-minimap='fading'] {
+  opacity: 0;
+  transition: opacity 300ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes minimapIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.card {
+  fill: var(--dsw-alias-label-caption);
+  fill-opacity: 0.45;
+  rx: var(--oa-minimap-radius);
+}
+
+.card[data-oa-minimap-card='focused'] {
+  fill-opacity: 0.75;
+  stroke: var(--oa-tone-primary);
+  stroke-width: 1px;
+}
+
+.view {
+  fill: color-mix(in srgb, var(--oa-tone-primary) 12%, transparent);
+  stroke: var(--oa-tone-primary);
+  stroke-width: 1.2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minimap {
+    animation: none;
+  }
+
+  .minimap[data-oa-minimap='fading'] {
+    transition: none;
+  }
+}

@@ -1213,7 +1213,7 @@ it('leaves no card focused and the keyboard in no card after a click on the empt
   expect(keyboardCard).toBeNull()
 })
 
-it('moves a chat tab along its strip on the real Host and keeps the order after restart', async () => {
+it('moves a chat tab along its strip on the real Host, also pressed while the tab merged in still opens, and keeps the order after restart', async () => {
   const { page, restart, sandbox } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
@@ -1226,11 +1226,19 @@ it('moves a chat tab along its strip on the real Host and keeps the order after 
   const from = await strip().nth(0).boundingBox()
   const list = await page.locator('[data-oa-card="' + secondId + '"] [role="tablist"]').boundingBox()
   if (!from || !list) throw new Error('No strip')
-  // Press the visible start of the first tab (the strip shows the selected second one) and take it past the second.
+  // The person takes the first tab the moment the merge lands, while the tab merged in still opens (卡片实现规格 11.2
+  // 并入: 110 ms, then 200 ms; on the Mac mini this press always falls inside it). The strip takes the drag at once.
   const pressX = Math.max(from.x, list.x) + 6
-  await page.mouse.move(pressX, from.y + from.height / 2)
+  const y = from.y + from.height / 2
+  await page.mouse.move(pressX, y)
   await page.mouse.down()
-  await page.mouse.move(list.x + list.width - 4, from.y + from.height / 2, { steps: 10 })
+  await page.mouse.move(pressX + 12, y, { steps: 2 })
+  await expect.poll(() => page.locator('[data-oa-card="' + secondId + '"] [data-oa-tab-insert]').count()).toBe(1)
+  // They take it past the second tab where they see it, once it has opened: measured before, it was still closed.
+  await expect.poll(() => strip().evaluateAll(tabs => tabs.every(tab => tab.getAnimations().length === 0))).toBe(true)
+  const past = await strip().nth(1).boundingBox()
+  if (!past) throw new Error('No second tab')
+  await page.mouse.move(past.x + past.width - 4, y, { steps: 8 })
   await page.mouse.up()
   await expect.poll(tabIds).toEqual([trailing, leading])
   // Restart only once the Host stored the new order.
