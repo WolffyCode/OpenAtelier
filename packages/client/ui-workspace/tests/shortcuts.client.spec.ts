@@ -118,8 +118,8 @@ describe('workspace shortcut ownership', () => {
       'Alt+Meta+U',
     ])
     // Archive and reading are ⌥⌘ on the desktop too (OpenAtelier 画布交互规格 6.3); Linux keeps ⇧Ctrl+A for archive.
-    const ariaOf = (bench: Awaited<ReturnType<typeof bench>>, id: string) =>
-      bench.registry.catalog.getSnapshot().find(row => row.id === id)?.aria
+    const ariaOf = (rig: Awaited<ReturnType<typeof bench>>, id: string) =>
+      rig.registry.catalog.getSnapshot().find(row => row.id === id)?.aria
     expect([ariaOf(b, 'session.archive'), ariaOf(b, 'session.toggleRead')]).toEqual(['Alt+Meta+A', 'Alt+Meta+U'])
     expect(ariaOf(await bench('desktop', 'linux'), 'session.archive')).toBe('Control+Shift+A')
     await b.fiber.dispose()
