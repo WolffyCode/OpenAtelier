@@ -1,0 +1,61 @@
+/**
+ * Where a file reference goes when another surface knows the conversations better (`ctx.referenceChatTargets`). The
+ * file menu's 「Add to chat」 puts the file into the draft of the Session the file belongs to; a surface that shows
+ * several conversations at once registers a chooser, and the item becomes 「Add to chat…」 with one choice per
+ * conversation it offers.
+ * @module
+ */
+import type { ContextMenuIcon } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+
+/** One conversation a reference can go into, as the chooser names it. */
+export interface ReferenceChatChoice {
+  readonly id: string
+  readonly label: string
+  readonly icon?: ContextMenuIcon | undefined
+  /** Start a new group with this choice (the last one, 「a new conversation」, usually). */
+  readonly separatorBefore?: boolean | undefined
+  /** It cannot take a reference now; it stays listed. */
+  readonly disabled?: boolean | undefined
+  /**
+   * Put the references into this conversation's draft, unsent, and hand it the keyboard.
+   * @param references - the captured file, as a reference chip.
+   * @returns settles when it is in; rejects when the draft would not take it.
+   */
+  add(references: readonly ReferenceInsert[]): Promise<void>
+}
+
+/** The surface that decides where a reference goes. */
+export interface ReferenceChatChooser {
+  /**
+   * The conversations a file of this Session can go into.
+   * @param origin - the Session the file belongs to.
+   * @param signal - aborted when the menu goes away.
+   * @returns the choices in order; undefined leaves the item adding to the file's own Session.
+   */
+  choices(origin: SessionId, signal: AbortSignal): Promise<readonly ReferenceChatChoice[] | undefined>
+}
+
+/** `ctx.referenceChatTargets`: holds the one chooser, if any. */
+export class ReferenceChatTargets {
+  private chooser: ReferenceChatChooser | undefined
+
+  /**
+   * Decide where file references go from now on.
+   * @param chooser - the only chooser; a second registration throws.
+   * @returns the disposer of this registration.
+   */
+  register(chooser: ReferenceChatChooser): () => void {
+    if (this.chooser !== undefined) throw new Error('referenceChatTargets: a chooser is already registered')
+    this.chooser = chooser
+    return () => {
+      if (this.chooser === chooser) this.chooser = undefined
+    }
+  }
+
+  /** The chooser registered now. */
+  get current(): ReferenceChatChooser | undefined {
+    return this.chooser
+  }
+}

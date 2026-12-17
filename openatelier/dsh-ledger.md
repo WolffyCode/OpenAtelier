@@ -680,6 +680,16 @@
 | 0313-D63 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把 `pointFile` 交给 Markdown 导航 |
 | 0313-D63 | `packages/client/ui-chat/src/client/apply.ts` | `openFile` 把 `preferNewPane` 照传给 `openResource`；`pointFile` 照点击会开的同一个地址调 `pointResource` |
 | 0313-D63 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 假右栏加 `pointResource`；文件打开那条用例后面加 `preferNewPane` 和指着链接的断言，原断言保留 |
+| 0313-D66 | `packages/client/ui-reference/src/client/chat-targets.ts` | 新文件：`ctx.referenceChatTargets`，宿主登记一个「选对话的人」，文件菜单的「添加到对话」照它列出可选的对话 |
+| 0313-D66 | `packages/client/ui-reference/src/client/context-menu.ts` | 有选对话的人登记时这一项写「添加到对话…」带子菜单（它给的各个对话），选了交给那一项的 add；没人登记时照原样（仍同步给出） |
+| 0313-D66 | `packages/client/ui-reference/src/client/index.ts` | 提供 `referenceChatTargets` 服务、声明到 Context、导出它的类型，传给文件菜单 |
+| 0313-D66 | `packages/client/ui-reference/src/client/locales.ts` | 八种语言各加 `menu.addToChatChoose`（「添加到对话…」） |
+| 0313-D66 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 夹具多传一个 ReferenceChatTargets；加一条：登记后出子菜单、选了交给那一项、撤销后回原样；原用例不动 |
+| 0313-D66 | `packages/client/ui-reference/README.md` | 文件菜单一段后加一段「选对话的人」 |
+| 0313-D66 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
+| 0313-D66 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
+| 0313-D66 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-reference/client` 加编译路径，宿主 import 选对话那一套的类型 |
+| 0313-D66 | `scripts/gen-cordis-catalog.ts` | SERVICE_WALK_EXEMPTIONS 加 `referenceChatTargets`，API 归 ui-reference 的 README |
 
 ## 删除
 
