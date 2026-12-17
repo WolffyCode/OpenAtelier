@@ -13,6 +13,18 @@ export const zh = {
   'footer.back': '上一步',
   'footer.turnTabs': '换页签',
   'results.none': '没找到',
+  'tab.cards': '卡片',
+  'placeholder.cards': '搜卡片和页签',
+  'tab.commands': '命令',
+  'placeholder.commands': '搜命令',
+  'placeholder.canvases': '搜画布',
+  'badge.current': '当前',
+  'cards.empty': '这张画布上还没有卡',
+  'card.tabCount': '{kind} · {count} 个页签',
+  'describe.reveal': '↩ 对准「{name}」',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ 换到「{name}」',
+  'command.refused': '现在做不了',
 } satisfies Record<string, string>
 
 /** Keys of the `oaSearch` namespace. */
@@ -31,6 +43,18 @@ export const en = {
   'footer.back': 'back',
   'footer.turnTabs': 'switch tabs',
   'results.none': 'Nothing found',
+  'tab.cards': 'Cards',
+  'placeholder.cards': 'Search cards and tabs',
+  'tab.commands': 'Commands',
+  'placeholder.commands': 'Search commands',
+  'placeholder.canvases': 'Search canvases',
+  'badge.current': 'Current',
+  'cards.empty': 'No cards on this canvas yet',
+  'card.tabCount': '{kind} · {count} tabs',
+  'describe.reveal': '↩ Go to “{name}”',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ Switch to “{name}”',
+  'command.refused': 'Can’t do that right now',
 } satisfies Record<SearchLocaleKey, string>
 
 export const ja = {
@@ -46,6 +70,18 @@ export const ja = {
   'footer.back': '戻る',
   'footer.turnTabs': 'タブを切り替え',
   'results.none': '見つかりません',
+  'tab.cards': 'カード',
+  'placeholder.cards': 'カードとタブを検索',
+  'tab.commands': 'コマンド',
+  'placeholder.commands': 'コマンドを検索',
+  'placeholder.canvases': 'キャンバスを検索',
+  'badge.current': '現在',
+  'cards.empty': 'このキャンバスにはまだカードがありません',
+  'card.tabCount': '{kind} · タブ {count} 個',
+  'describe.reveal': '↩「{name}」へ移動',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩「{name}」に切り替え',
+  'command.refused': '今は実行できません',
 } satisfies Record<SearchLocaleKey, string>
 
 export const es = {
@@ -61,6 +97,18 @@ export const es = {
   'footer.back': 'atrás',
   'footer.turnTabs': 'cambiar de pestaña',
   'results.none': 'No se encontró nada',
+  'tab.cards': 'Tarjetas',
+  'placeholder.cards': 'Buscar tarjetas y pestañas',
+  'tab.commands': 'Comandos',
+  'placeholder.commands': 'Buscar comandos',
+  'placeholder.canvases': 'Buscar lienzos',
+  'badge.current': 'Actual',
+  'cards.empty': 'Aún no hay tarjetas en este lienzo',
+  'card.tabCount': '{kind} · {count} pestañas',
+  'describe.reveal': '↩ Ir a «{name}»',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ Cambiar a «{name}»',
+  'command.refused': 'Ahora no se puede',
 } satisfies Record<SearchLocaleKey, string>
 
 export const fr = {
@@ -76,6 +124,18 @@ export const fr = {
   'footer.back': 'retour',
   'footer.turnTabs': 'changer d’onglet',
   'results.none': 'Aucun résultat',
+  'tab.cards': 'Cartes',
+  'placeholder.cards': 'Rechercher cartes et onglets',
+  'tab.commands': 'Commandes',
+  'placeholder.commands': 'Rechercher des commandes',
+  'placeholder.canvases': 'Rechercher des canevas',
+  'badge.current': 'Actuelle',
+  'cards.empty': 'Aucune carte sur ce canevas pour l’instant',
+  'card.tabCount': '{kind} · {count} onglets',
+  'describe.reveal': '↩ Aller à « {name} »',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ Passer à « {name} »',
+  'command.refused': 'Impossible pour le moment',
 } satisfies Record<SearchLocaleKey, string>
 
 export const de = {
@@ -91,6 +151,18 @@ export const de = {
   'footer.back': 'zurück',
   'footer.turnTabs': 'Tab wechseln',
   'results.none': 'Nichts gefunden',
+  'tab.cards': 'Karten',
+  'placeholder.cards': 'Karten und Tabs suchen',
+  'tab.commands': 'Befehle',
+  'placeholder.commands': 'Befehle suchen',
+  'placeholder.canvases': 'Leinwände suchen',
+  'badge.current': 'Aktuell',
+  'cards.empty': 'Noch keine Karten auf dieser Leinwand',
+  'card.tabCount': '{kind} · {count} Tabs',
+  'describe.reveal': '↩ Zu „{name}“',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ Zu „{name}“ wechseln',
+  'command.refused': 'Gerade nicht möglich',
 } satisfies Record<SearchLocaleKey, string>
 
 export const ru = {
@@ -106,6 +178,18 @@ export const ru = {
   'footer.back': 'назад',
   'footer.turnTabs': 'сменить вкладку',
   'results.none': 'Ничего не найдено',
+  'tab.cards': 'Карточки',
+  'placeholder.cards': 'Искать карточки и вкладки',
+  'tab.commands': 'Команды',
+  'placeholder.commands': 'Искать команды',
+  'placeholder.canvases': 'Искать холсты',
+  'badge.current': 'Текущая',
+  'cards.empty': 'На этом холсте пока нет карточек',
+  'card.tabCount': '{kind} · вкладок: {count}',
+  'describe.reveal': '↩ Перейти к «{name}»',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ Перейти на «{name}»',
+  'command.refused': 'Сейчас это недоступно',
 } satisfies Record<SearchLocaleKey, string>
 
 export const pt = {
@@ -121,6 +205,18 @@ export const pt = {
   'footer.back': 'voltar',
   'footer.turnTabs': 'trocar de aba',
   'results.none': 'Nada encontrado',
+  'tab.cards': 'Cartões',
+  'placeholder.cards': 'Buscar cartões e abas',
+  'tab.commands': 'Comandos',
+  'placeholder.commands': 'Buscar comandos',
+  'placeholder.canvases': 'Buscar telas',
+  'badge.current': 'Atual',
+  'cards.empty': 'Ainda não há cartões nesta tela',
+  'card.tabCount': '{kind} · {count} abas',
+  'describe.reveal': '↩ Ir para “{name}”',
+  'describe.run': '↩ {name}',
+  'describe.switchTo': '↩ Mudar para “{name}”',
+  'command.refused': 'Não é possível agora',
 } satisfies Record<SearchLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

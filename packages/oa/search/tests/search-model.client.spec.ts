@@ -18,7 +18,7 @@ function provider(
   const candidates = createSnapshotStore(items)
   return {
     id, ...order === undefined ? {} : { order }, tab: () => id, placeholder: () => `search ${id}`,
-    candidates: () => candidates, recent: () => items.slice(0, 1), row: () => ({ icon: null }),
+    candidates: () => candidates, recent: () => items.slice(0, 1), row: () => ({ icon: 'g-note' }),
     openTargets: () => [], open: vi.fn(() => undefined), describeOpen: () => 'open', emptyHint: () => undefined,
     ...extra,
   }
@@ -115,5 +115,47 @@ describe('the search panel', () => {
     expect(model.view.getSnapshot().tabs.map(tab => tab.id)).toEqual(['cards'])
     model.toggle()
     expect(model.view.getSnapshot().isOpen).toBe(false)
+  })
+})
+
+describe('rows under rows (S12 三, 卡片)', () => {
+  const cardA = item('a', 'Plan')
+  const tabsOfA = [item('a1', '登录页'), item('a2', 'Notes')]
+  const cardB = item('b', 'Archive')
+  const withTabs = () => provider('cards', 400, [cardA, cardB], {
+    recent: () => [cardA, cardB],
+    row: card => ({ icon: 'general/layout', ...card === cardA ? { children: tabsOfA } : {} }),
+  })
+
+  it('lists every child under its item while nothing is typed, and selects children too', () => {
+    const { model } = modelWith()
+    model.register(withTabs())
+    model.open()
+    const rows = () => model.view.getSnapshot().rows.map(row => [row.item.id, row.depth])
+    expect(rows()).toEqual([['a', 0], ['a1', 1], ['a2', 1], ['b', 0]])
+    model.moveSelection(2)
+    expect(model.selection()?.item.id).toBe('a2')
+  })
+
+  it('brings an item in for a child that matched, under it only the children that matched; an item that matched brings all', () => {
+    const { model } = modelWith()
+    model.register(withTabs())
+    model.open()
+    model.setText('dl')
+    expect(model.view.getSnapshot().rows.map(row => [row.item.id, row.depth, row.title])).toEqual([
+      ['a', 0, []], ['a1', 1, [{ start: 0, end: 2 }]],
+    ])
+    model.setText('plan')
+    expect(model.view.getSnapshot().rows.map(row => row.item.id)).toEqual(['a', 'a1', 'a2'])
+  })
+
+  it('keeps the panel as it is when a row could not open', () => {
+    const { model } = modelWith()
+    const open = vi.fn(() => 'stay' as const)
+    model.register(provider('commands', 900, [item('c1', 'Close card')], { open }))
+    model.open()
+    model.activate()
+    expect(open).toHaveBeenCalledOnce()
+    expect(model.view.getSnapshot().isOpen).toBe(true)
   })
 })

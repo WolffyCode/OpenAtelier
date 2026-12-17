@@ -4,10 +4,10 @@
  * the canvas shown, how a row looks and how a row opens.
  * @module
  */
-import type { ReactNode } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 
 /** What a tab searches over: only the canvas shown (S12 四). */
 export interface SearchScope {
@@ -35,15 +35,24 @@ export interface SearchItem {
 export interface RowBadge {
   readonly label: string
   readonly tone: 'accent' | 'attention' | 'secondary' | 'muted'
-  readonly icon?: ReactNode
+  readonly icon?: IconName
 }
 
 /** How a row looks: the provider fills the parts, the host draws the frame, the selection and the matches. */
-export interface SearchRow {
-  readonly icon: ReactNode
+export interface SearchRow<Item extends SearchItem = SearchItem> {
+  readonly icon: IconName
+  /** Draw the icon in the accent color, as a conversation's spinner while it runs. */
+  readonly isIconAccent?: boolean
+  /** A CSS color for the 3 × 18 stripe before the icon, as a card's kind color. */
+  readonly stripe?: string
+  /** Key caps at the right, as a command's shortcut. */
+  readonly keys?: readonly string[]
   readonly right?: readonly RowBadge[]
-  /** Rows indented under this one, as a card's tabs under the card. */
-  readonly children?: readonly SearchItem[]
+  /**
+   * Rows indented under this one, as a card's tabs under the card. Each is matched and selectable like a row of its
+   * own, and its id must not repeat another row's.
+   */
+  readonly children?: readonly Item[]
 }
 
 /** Where an item opens: into a tab it is already open in, or into a new card (S12 五). */
@@ -54,6 +63,17 @@ export interface SearchStep {
   /** The crumb shown before the input. */
   readonly title: string
   readonly provider: SearchProvider
+}
+
+/**
+ * A second step over a provider of its own items.
+ * @param title - the crumb.
+ * @param provider - what the step lists and how its rows open.
+ * @returns the step.
+ */
+export function searchStep<Item extends SearchItem>(title: string, provider: SearchProvider<Item>): SearchStep {
+  // The panel hands a step's provider back only items it got from that provider's own candidates and recent rows.
+  return { title, provider: provider as unknown as SearchProvider }
 }
 
 /** One tab of the panel. */
@@ -71,14 +91,15 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly candidates: (scope: SearchScope) => HostObservable<readonly Item[]>
   /** What the tab lists before anything is typed (S12 三). */
   readonly recent: (scope: SearchScope) => readonly Item[]
-  readonly row: (item: Item) => SearchRow
+  readonly row: (item: Item) => SearchRow<Item>
   /** The tabs on the canvas shown this item is open in already; with any, the host asks where to go first. */
   readonly openTargets: (item: Item) => readonly FocusTarget[]
   /**
    * Open the item, or ask a second choice in the panel.
-   * @returns the next step, or undefined when the item is done.
+   * @returns the next step; `'stay'` when the item could not open and the panel stays as it is, as a command refused;
+   * undefined when the item is done and the panel closes.
    */
-  readonly open: (item: Item, how: SearchOpenHow) => SearchStep | undefined
+  readonly open: (item: Item, how: SearchOpenHow) => SearchStep | 'stay' | undefined
   /** What ↩ does for the item, written at the right of the footer, as「↩ 没开着，新建卡片打开」. */
   readonly describeOpen: (item: Item, targets: readonly FocusTarget[]) => string
   /** The line in the middle while the tab holds nothing on this canvas; undefined while it does (S12 三). */

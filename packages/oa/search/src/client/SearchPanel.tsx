@@ -146,6 +146,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
         item={row.item}
         title={row.title}
         subtitle={row.subtitle}
+        isChild={row.depth === 1}
         isSelected={index === view.selected}
       />)}
     </div>
@@ -161,44 +162,51 @@ function OpenPanel({ model, view, canvasLabel, t }: {
 }
 
 /**
- * One row: the provider's parts in the host's frame, the matched runs painted. Pointing at it selects it; a click
- * opens it as ↩ does.
+ * One row: the provider's parts in the host's frame, the matched runs painted; a child row sits indented under its
+ * item. Pointing at it selects it; a click opens it as ↩ does.
  * @param props - the model, the row and where it is, and whether it is selected.
- * @returns the row and the rows indented under it.
+ * @returns the row.
  */
-function ResultRow({ model, index, item, title, subtitle, isSelected }: {
+function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }: {
   readonly model: SearchModel
   readonly index: number
   readonly item: SearchItem
   readonly title: readonly MatchRange[]
   readonly subtitle: readonly MatchRange[]
+  readonly isChild: boolean
   readonly isSelected: boolean
 }) {
   const parts = model.rowOf(item)
-  return <>
-    <div
-      className={css.row}
-      aria-current={isSelected ? 'true' : undefined}
-      data-selected={isSelected ? '' : undefined}
-      data-oa-search-row={item.id}
-      onPointerMove={isSelected ? undefined : () => { model.select(index) }}
-      onPointerDown={(event) => { event.preventDefault() }}
-      onClick={() => { model.activate() }}
+  return <div
+    className={isChild ? css.childRow : css.row}
+    aria-current={isSelected ? 'true' : undefined}
+    data-selected={isSelected ? '' : undefined}
+    data-oa-search-row={item.id}
+    onPointerMove={isSelected ? undefined : () => { model.select(index) }}
+    onPointerDown={(event) => { event.preventDefault() }}
+    onClick={() => { model.activate() }}
+  >
+    {parts?.stripe !== undefined && <span className={css.stripe} style={{ background: parts.stripe }} />}
+    {parts !== undefined && <span
+      className={css.rowIcon}
+      data-accent={parts.isIconAccent === true ? '' : undefined}
+      data-spinning={parts.icon === 'spinner' ? '' : undefined}
     >
-      <span className={css.rowIcon}>{parts?.icon}</span>
-      <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
-      {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
-        <Highlighted text={item.keys.subtitle} ranges={subtitle} />
+      <Icon name={parts.icon} size={14} />
+    </span>}
+    <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
+    {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
+      <Highlighted text={item.keys.subtitle} ranges={subtitle} />
+    </span>}
+    <span className={css.rowRight}>
+      {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
+        {badge.icon !== undefined && <Icon name={badge.icon} size={11} />}{badge.label}
+      </span>)}
+      {parts?.keys !== undefined && parts.keys.length > 0 && <span className={css.rowKeys}>
+        {parts.keys.map(key => <Key key={key}>{key}</Key>)}
       </span>}
-      <span className={css.rowRight}>{parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
-        {badge.icon}{badge.label}
-      </span>)}</span>
-    </div>
-    {parts?.children?.map(child => <div key={child.id} className={css.childRow} role='presentation'>
-      <span className={css.rowTitle}>{child.keys.title}</span>
-      {child.keys.subtitle !== undefined && <span className={css.rowSubtitle}>{child.keys.subtitle}</span>}
-    </div>)}
-  </>
+    </span>
+  </div>
 }
 
 /**

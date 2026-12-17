@@ -29,6 +29,11 @@ export interface SearchTab {
   readonly fromPlugin: boolean
 }
 
+/** One row of the list: a top-level item, or one indented under the row before it (S12 三, 卡片). */
+export interface SearchViewRow extends MatchedItem<SearchItem> {
+  readonly depth: 0 | 1
+}
+
 /** What the panel shows now. */
 export interface SearchView {
   readonly isOpen: boolean
@@ -38,7 +43,7 @@ export interface SearchView {
   readonly placeholder: string
   /** The crumbs of second steps, first to last (S12 三, 命令). */
   readonly steps: readonly string[]
-  readonly rows: readonly MatchedItem<SearchItem>[]
+  readonly rows: readonly SearchViewRow[]
   readonly selected: number
   /** The line in the middle while the tab holds nothing on this canvas (S12 三). */
   readonly emptyHint: string | undefined
@@ -53,6 +58,44 @@ export interface SearchModelOptions {
 
 const CLOSED: SearchView = {
   isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], rows: [], selected: 0, emptyHint: undefined,
+}
+
+const UNMATCHED = { title: [], subtitle: [] } as const
+
+/**
+ * The rows of a tab: its items with the rows indented under them. Blank text lists every item with all its
+ * children. Typed text keeps an item when it or one of its children matches, ordered by its best match; under an item
+ * that matched itself come all its children, under one kept for a child only the children that matched.
+ * @param provider - the tab, which says each item's children.
+ * @param items - what to list.
+ * @param text - what was typed.
+ * @returns the rows in order.
+ */
+function rowsOf(provider: SearchProvider, items: readonly SearchItem[], text: string): readonly SearchViewRow[] {
+  const childrenOf = new Map(items.map(item => [item, provider.row(item).children ?? []]))
+  const rows: SearchViewRow[] = []
+  if (text.trim() === '') {
+    for (const [item, children] of childrenOf) {
+      rows.push({ item, ...UNMATCHED, depth: 0 })
+      for (const child of children) rows.push({ item: child, ...UNMATCHED, depth: 1 })
+    }
+    return rows
+  }
+  const parentOf = new Map<SearchItem, SearchItem>()
+  for (const [item, children] of childrenOf) for (const child of children) parentOf.set(child, item)
+  const matches = matchItems([...childrenOf.keys(), ...parentOf.keys()], text)
+  const matchOf = new Map(matches.map(match => [match.item, match]))
+  const listed = new Set<SearchItem>()
+  for (const match of matches) {
+    const item = parentOf.get(match.item) ?? match.item
+    if (listed.has(item)) continue
+    listed.add(item)
+    rows.push({ ...matchOf.get(item) ?? { item, ...UNMATCHED }, depth: 0 })
+    const children = childrenOf.get(item) ?? []
+    const shown = matchOf.has(item) ? children : children.filter(child => matchOf.has(child))
+    for (const child of shown) rows.push({ ...matchOf.get(child) ?? { item: child, ...UNMATCHED }, depth: 1 })
+  }
+  return rows
 }
 
 /** The search panel of one window. */
@@ -81,7 +124,7 @@ export class SearchModel {
    */
   register<Item extends SearchItem>(provider: SearchProvider<Item>): () => void {
     if (this.providers.has(provider.id)) throw new Error(`search: a tab ${provider.id} is already registered`)
-    // The model hands a provider back only items it got from that provider's own candidates and recent rows.
+    // The model hands a tab back only items it got from that tab's own candidates and recent rows.
     const tab = provider as unknown as SearchProvider
     this.providers.set(tab.id, tab)
     this.refresh()
@@ -212,6 +255,7 @@ export class SearchModel {
     const item = this.view.getSnapshot().rows[this.selected]?.item
     if (provider === undefined || item === undefined) return
     const step = provider.open(item, how)
+    if (step === 'stay') return
     if (step === undefined) {
       this.close()
       return
@@ -297,9 +341,7 @@ export class SearchModel {
     const tabs = this.orderedTabs().map(tab => ({ id: tab.id, label: tab.tab(), fromPlugin: tab.fromPlugin === true }))
     const scope = this.scope()
     const isBlank = this.text.trim() === ''
-    const rows = provider === undefined
-      ? []
-      : isBlank ? matchItems(provider.recent(scope), '') : matchItems(candidates, this.text)
+    const rows = provider === undefined ? [] : rowsOf(provider, isBlank ? provider.recent(scope) : candidates, this.text)
     this.selected = Math.min(this.selected, Math.max(0, rows.length - 1))
     this.view.set({
       isOpen: true,
