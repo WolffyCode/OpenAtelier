@@ -775,7 +775,8 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
     await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const box = await menu.boundingBox()
     const rows = await menu.locator('[role="menuitem"], [role="menuitemradio"]').allInnerTexts()
-    const headings = await menu.locator('[role="presentation"]').allInnerTexts()
+    // Headings are the presentation rows that hold no menu row (the list's own wrapper holds them all).
+    const headings = await menu.locator('[role="presentation"]:not(:has([role="menuitem"], [role="menuitemradio"]))').allInnerTexts()
     return { box, rows: rows.map(row => row.split('\n').map(part => part.trim()).filter(part => part !== '')), headings }
   }
   // The header's blank: 「卡片公共」 alone under its heading (卡片实现规格 9.2 D6), 2 below the pointer (第 18 节).
@@ -800,7 +801,7 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   expect(Math.round(tabMenu.box?.width ?? 0)).toBeGreaterThanOrEqual(264)
   expect(tabMenu.headings.filter(text => text.trim() !== '')).toEqual(['This tab', 'Whole card'])
   expect(tabMenu.rows.map(row => row[0])).toEqual([
-    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session',
+    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
     'Rename tab…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
     'Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card',
   ])
@@ -814,6 +815,51 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   await name.fill('菜单 改名')
   await name.press('Enter')
   await expect.poll(() => head.innerText()).toContain('菜单 改名')
+})
+
+it('folds a card\'s strip and names the card from the header\'s blank, opens it again from 「⌄ n」, and outlines a tab right-clicked (K4, S7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const head = card.locator('[data-oa-card-head]')
+  for (let added = 0; added < 2; added += 1) await head.locator('[data-oa-add-tab]').click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  const blankAt = async () => {
+    const box = await head.locator('[data-oa-head-blank]').boundingBox()
+    if (!box) throw new Error('No header blank')
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  // A tab right-clicked is outlined while its menu is open.
+  const first = head.getByRole('tab').first()
+  await first.click({ button: 'right' })
+  await page.getByRole('menu').waitFor()
+  expect(await first.getAttribute('data-menu-open')).toBe('')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => first.getAttribute('data-menu-open')).toBeNull()
+  // Fold: only the tab shown stays, and 「⌄ n」 counts the other two.
+  let blank = await blankAt()
+  await page.mouse.click(blank.x, blank.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Collapse tab strip' }).click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(1)
+  expect(await head.getByRole('tab').getAttribute('aria-selected')).toBe('true')
+  const more = head.locator('[data-oa-tabs-more]')
+  expect(await more.getAttribute('data-oa-tabs-more')).toBe('2')
+  // 「⌄ n」's last row opens it again.
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Expand tab strip' }).click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  // Name the card over its strip: 「Card name」 before the field, the name its tabs give after it.
+  blank = await blankAt()
+  await page.mouse.click(blank.x, blank.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename card…' }).click()
+  const field = head.locator('[data-oa-card-name-field] input')
+  await field.waitFor()
+  await expect.poll(() => field.evaluate(element => element === document.activeElement)).toBe(true)
+  expect(await head.locator('[data-oa-card-name-default]').innerText()).toContain('and 3 tabs')
+  await page.keyboard.type('Plan')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  expect(await head.locator('[data-oa-card-name-field]').count()).toBe(0)
 })
 
 it('maximizes a chat card over the canvas and restores it, keeping its draft and its editor', async () => {

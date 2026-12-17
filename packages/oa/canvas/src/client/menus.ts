@@ -146,7 +146,8 @@ async function tabPart(
       run: afterMenuGivesBackKeyboard(() => { stage.startRename(tabId) }),
     },
     {
-      id: 'duplicate-tab', label: t('menu.duplicateTab'), icon: iconOf('general/copy'), disabled: !stage.canDuplicate(tabId),
+      id: 'duplicate-tab', label: t('menu.duplicateTab'), icon: iconOf('general/copy'),
+      ...greyedFor(stage.canDuplicate(tabId) ? undefined : t('menu.cannotDuplicate')),
       run: afterMenuGivesBackKeyboard(() => { stage.duplicateTab(tabId) }),
     },
     {
