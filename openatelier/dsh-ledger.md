@@ -849,6 +849,13 @@
 | 0313-D125 | `packages/client/shortcuts/README.i18n.yaml` | 重记中英配对 |
 | 0313-D125 | `packages/client/ui-shortcuts/src/client/Reference.tsx` | 快捷键速查里固定键也按绑定的键名（修饰键 + 键名，如 meta+Enter）可搜：Mac 上 Enter 写成 ↩ 以后搜「Enter」照样找得到 |
 | 0313-D125 | `packages/client/shortcuts/package.json` | 开发依赖加 `@deepseek-ai/dsh-client-ui-slots`：client 入口要登记命名空间 `shortcuts-keys` 的类型（只用类型，不进运行时依赖） |
+| 0313-D131 | `packages/client/ui-shortcuts/src/client/fixed.ts` | 菜单的固定键「选择菜单项」键帽从绑定算（`describeBinding`），Mac 上单个 Enter 写 ↩，跟带修饰键的 ⌘↩ ⇧↩ 一致；`fixedCommands` 多收 `describeBinding` |
+| 0313-D131 | `packages/client/ui-shortcuts/src/client/index.ts` | 把 `describeBinding` 交给 `fixedCommands` |
+| 0313-D131 | `packages/client/ui-shortcuts/tests/reference.client.spec.tsx` | 加：菜单的固定 Enter 在 Mac 上写 ↩、Windows 上写 Enter；`fixedCommands` 调用带上 `describeBinding` |
+| 0313-D131 | `packages/client/ui-shortcuts/tests/editor.client.spec.tsx` | `fixedCommands` 调用带上 `describeBinding` |
+| 0313-D131 | `packages/client/ui-approval/src/client/index.ts` | 固定键「允许」的键帽从绑定算，Mac 上写 ↩ |
+| 0313-D131 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 假快捷键服务补 `describeBinding` |
+| 0313-D131 | `packages/client/ui-conversation/src/client/apply.ts` | 固定键「发送消息」的键帽从绑定算，Mac 上写 ↩（换行 ⇧↩、⌘↩ 原来就这样算） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 画布交互规格 6.5：搜会话（⌘K）、加工作区（⌘O）两条命令不再登记（会话从 ⇧⌘F 搜；OpenAtelier 还没有目录选择器，等有了再从 ⇧⌘F 加回来）；只给加工作区用的 addReason 删掉 |
 | 0313-D127 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉找这两条命令键帽的查找和 aria-keyshortcuts（命令不在了） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/locales.ts` | 删只有 addReason 用的 shortcut.noPicker、shortcut.directoryBusy（八语） |
