@@ -620,6 +620,8 @@ export class StageController {
   readonly guides = new ValueSource<readonly SnapGuide[]>([])
   /** The range's sides a moved or resized card is stopped at now: each lights along the card (S14 五, 图 11). */
   readonly boundsHits = new ValueSource<readonly BoundsHit[]>([])
+  /** The range's edges the arrow keys' move of the canvas is stopped at now: each lights as long as it shows (C3b). */
+  readonly keyPanEdges = new ValueSource<readonly BoundsHit[]>([])
 
   /** The tab whose name is being typed in, in this window. */
   readonly renaming = new ValueSource<ComponentId | undefined>(undefined)

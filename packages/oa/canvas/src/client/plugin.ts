@@ -34,6 +34,7 @@ import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
 import { newCardCommand } from './new-card-command.ts'
 import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
+import { KeyPanModel } from './key-pan.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
 import { dropIntoContent } from './file-drop.ts'
@@ -241,6 +242,17 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
   const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
+  const keyPan = new KeyPanModel({
+    motion: environment.motion,
+    camera: cameraSource,
+    panBy: (pointerMove) => { camera.panBy(pointerMove) },
+    extent: () => range.extent.getSnapshot(),
+    cardArea: () => range.cardArea(),
+    showEdges: (edges) => { stage.keyPanEdges.set(edges) },
+    reportArranging: (isArranging) => { stage.minimap.reportArranging(isArranging) },
+    keyboard: environment.window,
+    isKeyUpSent: ctx.shortcuts.platform !== 'macos',
+  })
   const modes = new CanvasModes({
     range,
     records,
@@ -293,13 +305,14 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkOpenHint(model.links, hints),
     registerZoomMenu(ctx.contextMenus, stage, t),
     camera.followZoomTier(),
+    () => { keyPan.stop() },
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
     range.extent.subscribe(() => { camera.keepInExtent() }),
     model.view.follow(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('command.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
-    ...cameraCommands(stage, {
+    ...cameraCommands(stage, keyPan, {
       // The commands list names what they zoom, beside 放大卡片 (画布交互规格 6.1); the zoom chip's buttons keep 放大 / 缩小.
       zoomIn: () => t('command.zoomIn'),
       zoomOut: () => t('command.zoomOut'),
@@ -308,6 +321,12 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       actualSize: () => t('menu.actualSize'),
       fitAll: () => t('menu.fitAll'),
       revealFocused: () => t('menu.revealFocused'),
+      pan: {
+        left: () => t('command.panLeft'),
+        right: () => t('command.panRight'),
+        up: () => t('command.panUp'),
+        down: () => t('command.panDown'),
+      },
       maximized: () => t('command.maximized'),
       noFocus: reasons.noFocus,
     }).map(command => ctx.shortcuts.register(command)),

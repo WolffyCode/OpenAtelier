@@ -1,11 +1,12 @@
 /**
  * The camera's keys (画布交互规格 6.1): ⇧⌘+ ⇧⌘− zoom one step around the middle, the keypad's + and − with ⇧⌘ too,
- * ⇧⌘0 back to 100%, ⇧⌘1 frames every card, ⇧⌘2 brings the focused card into view. A browser leaves ⇧⌘ keys to the
- * page, so the web build takes the same keys.
+ * ⇧⌘0 back to 100%, ⇧⌘1 frames every card, ⇧⌘2 brings the focused card into view, ⇧⌘ and an arrow moves the canvas.
+ * A browser leaves ⇧⌘ keys to the page, so the web build takes the same keys.
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
+import type { KeyPanModel, PanDirection } from './key-pan.ts'
 import type { StageController } from './stage.ts'
 
 /** Ids of the camera commands; menus show their live bindings. */
@@ -18,7 +19,23 @@ export const CAMERA_COMMANDS = {
   actualSize: 'canvas.actualSize' as ShortcutCommandId,
   fitAll: 'canvas.fitAll' as ShortcutCommandId,
   revealFocused: 'canvas.revealFocused' as ShortcutCommandId,
+  panLeft: 'canvas.panLeft' as ShortcutCommandId,
+  panRight: 'canvas.panRight' as ShortcutCommandId,
+  panUp: 'canvas.panUp' as ShortcutCommandId,
+  panDown: 'canvas.panDown' as ShortcutCommandId,
 } as const
+
+/** The arrow keys and the way each moves the canvas. */
+const PAN_KEYS: readonly { readonly direction: PanDirection; readonly code: string }[] = [
+  { direction: 'left', code: 'ArrowLeft' },
+  { direction: 'right', code: 'ArrowRight' },
+  { direction: 'up', code: 'ArrowUp' },
+  { direction: 'down', code: 'ArrowDown' },
+]
+
+const PAN_COMMAND_OF: Readonly<Record<PanDirection, ShortcutCommandId>> = {
+  left: CAMERA_COMMANDS.panLeft, right: CAMERA_COMMANDS.panRight, up: CAMERA_COMMANDS.panUp, down: CAMERA_COMMANDS.panDown,
+}
 
 /** The copy each command needs. */
 export interface CameraCommandCopy {
@@ -29,6 +46,8 @@ export interface CameraCommandCopy {
   readonly actualSize: () => string
   readonly fitAll: () => string
   readonly revealFocused: () => string
+  /** 向左移动画布 and the others, by direction. */
+  readonly pan: Readonly<Record<PanDirection, () => string>>
   /** Why the camera stays put while a card is maximized. */
   readonly maximized: () => string
   /** Why ⇧⌘2 does nothing without a focused card. */
@@ -37,12 +56,24 @@ export interface CameraCommandCopy {
 
 
 /**
+ * ⇧⌘ and an arrow (⇧Ctrl elsewhere). Linux keeps Ctrl with the arrows for the desktop's own moves, so there the
+ * command has no default and can be bound by hand.
+ * @param code - the arrow's physical key.
+ * @returns the defaults.
+ */
+function panKeys(code: string): CommandDefaults {
+  const binding = { code, modifiers: ['primary', 'shift'] } as const
+  return { 'desktop:macos': binding, 'desktop:windows': binding, 'web:macos': binding, 'web:windows': binding }
+}
+
+/**
  * The camera commands.
  * @param stage - the canvas view controller.
+ * @param keyPan - the move of the canvas by the arrow keys.
  * @param copy - labels and refusal reasons.
  * @returns the commands to register with the shortcut service.
  */
-export function cameraCommands(stage: StageController, copy: CameraCommandCopy): ShortcutCommand[] {
+export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel, 'press'>, copy: CameraCommandCopy): ShortcutCommand[] {
   const command = (
     id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
   ): ShortcutCommand => ({
@@ -63,6 +94,11 @@ export function cameraCommands(stage: StageController, copy: CameraCommandCopy):
     command(CAMERA_COMMANDS.zoomOutKeypad, copy.zoomOutKeypad, ['zoom out'], shiftPrimaryKey('NumpadSubtract'), () => { stage.camera.zoomStep(-1) }),
     command(CAMERA_COMMANDS.actualSize, copy.actualSize, ['actual size', 'reset zoom'], shiftPrimaryKey('Digit0'), () => { stage.camera.actualSize() }),
     command(CAMERA_COMMANDS.fitAll, copy.fitAll, ['fit all', 'show all cards'], shiftPrimaryKey('Digit1'), () => { stage.camera.fitAll() }),
+    ...PAN_KEYS.map(({ direction, code }): ShortcutCommand => ({
+      ...command(PAN_COMMAND_OF[direction], copy.pan[direction], ['move canvas', 'pan'], panKeys(code), () => { keyPan.press(direction) }),
+      // While typing, ⇧⌘ and an arrow selects to the line's or the text's end; the tab keeps it (画布交互规格 5、6.1).
+      regions: ['page'],
+    })),
     {
       id: CAMERA_COMMANDS.revealFocused,
       label: copy.revealFocused,
