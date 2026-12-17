@@ -483,102 +483,17 @@ describe('sidebar keyboard commands', () => {
     pending.run()
     expect(closeWindow).toHaveBeenCalledOnce()
   })
-  it.each(['macos', 'windows'] as const)('uses the effective %s binding, blocks collapsed splits and consumes repeats', (platform) => {
-    const h = harness()
-    const registry = new ShortcutRegistry('desktop', platform)
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
-      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
-    const consume = vi.fn()
-    const gesture = { code: 'KeyB', meta: platform === 'macos', control: platform === 'windows', alt: true,
-      shift: false, repeat: false, composing: false, defaultPrevented: false }
-    const context = { target: null, region: 'editable' as const, modal: null }
-    expect(registry.dispatch(gesture, context, consume).status).toBe('handled')
-    expect(h.layout().expanded).toBe(false)
-    expect(registry.dispatch({ ...gesture, code: 'Backslash', alt: false }, context, consume).status).toBe('blocked')
-    expect(registry.dispatch({ ...gesture, repeat: true }, context, consume).status).toBe('handled')
-    expect(h.layout().expanded).toBe(false)
-    registry.dispatch(gesture, context, consume)
-    expect(h.layout().expanded).toBe(true)
-    expect(registry.dispatch({ ...gesture, code: 'Enter' }, context, consume).status).toBe('blocked')
-    expect(h.layout().mode).toBe('push')
-    const focused = { ...context, target: h.paneElement() }
-    registry.dispatch({ ...gesture, code: 'Enter' }, focused, consume)
-    expect(h.layout().mode).toBe('fullscreen')
-    registry.dispatch({ ...gesture, code: 'Enter' }, { ...focused, modal: 'settings' }, consume)
-    expect(h.layout().mode).toBe('push')
-    registry.dispatch({ ...gesture, code: 'Enter', composing: true }, focused, consume)
-    expect(h.layout().mode).toBe('push')
-    registry.dispatch({ ...gesture, code: 'Enter' }, focused, consume)
-    expect(h.layout().mode).toBe('fullscreen')
-  })
-
-  it('toggles the current Session while a collapsed pane still owns DOM focus', () => {
-    const h = harness()
-    const registry = new ShortcutRegistry('desktop', 'windows')
-    releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
-      runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
-    const pane = h.paneElement()
-    pane.focus()
-    const context = { target: pane, region: 'page' as const, modal: null }
-    const gesture = { code: 'KeyB', control: true, meta: false, alt: true, shift: false,
-      repeat: false, composing: false, defaultPrevented: false }
-    expect(registry.dispatch(gesture, context, vi.fn()).status).toBe('handled')
-    expect(h.layout().expanded).toBe(false)
-    expect(document.activeElement).toBe(pane)
-    expect(registry.dispatch(gesture, context, vi.fn()).status).toBe('handled')
-    expect(h.layout().expanded).toBe(true)
-  })
-
-  it('refuses commands without a current eligible pane and captured commands after Session replacement', () => {
-    const h = harness()
-    const commands = new Map<string, ShortcutCommand>()
-    releases.push(registerSidebarShortcuts({ runtime: 'desktop', register: (command) => {
-      commands.set(command.id, command)
-      return () => { commands.delete(command.id) }
-    } }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
-    const split = commands.get('pane.split')!
-    const fullscreen = commands.get('pane.fullscreen.toggle')!
-    const toggle = commands.get('sidebar.right.toggle')!
-    const pane = h.paneElement()
-    pane.focus()
-    const context = { target: pane, region: 'page' as const, modal: null }
-    h.room.allowed = false
-    expect(split.resolve(context)).toMatchObject({ status: 'blocked', reason: en['command.width'] })
-    h.room.allowed = true
-    const pendingSplit = split.resolve(context)
-    const pendingFullscreen = fullscreen.resolve(context)
-    const pendingToggle = toggle.resolve(context)
-    releases.push(h.show('missing-session' as SessionId))
-    for (const pending of [pendingSplit, pendingFullscreen, pendingToggle]) {
-      expect(pending.status).toBe('handled')
-      if (pending.status === 'handled') pending.run()
-    }
-    expect(h.layout().mode).toBe('push')
-    expect(h.layout().expanded).toBe(true)
-    expect(toggle.resolve(context).status).toBe('blocked')
-    releases.push(h.show())
-    const splitNow = split.resolve(context)
-    if (splitNow.status === 'handled') splitNow.run()
-    expect(h.controller.splitBlock(h.controller.commandTarget(null)!)).toBe('budget')
-    h.controller.openTab('files')
-    const files = h.controller.active()!.id
-    h.controller.float(files)
-    const floated = h.tabElement(files)
-    floated.focus()
-    expect(fullscreen.resolve({ ...context, target: floated })).toMatchObject({ status: 'blocked', reason: en['command.float'] })
-  })
-
   it.each([
-    { platform: 'macos', keys: ['Shift+Meta+B', 'Meta+\\', 'Alt+Meta+Enter', 'Alt+Meta+W', undefined] },
-    { platform: 'windows', keys: ['Control+Shift+B', 'Control+\\', 'Control+Alt+Enter', 'Control+Alt+W', 'Control+Alt+R'] },
-    { platform: 'linux', keys: [undefined, undefined, undefined, undefined, undefined] },
+    { platform: 'macos', keys: ['Alt+Meta+W', undefined] },
+    { platform: 'windows', keys: ['Control+Alt+W', 'Control+Alt+R'] },
+    { platform: 'linux', keys: [undefined, undefined] },
   ] as const)('publishes the Web defaults and unbound commands on $platform', ({ platform, keys }) => {
     const h = harness()
     const registry = new ShortcutRegistry('web', platform)
     releases.push(registerSidebarShortcuts({ register: command => registry.register(command),
       runtime: registry.runtime }, h.controller, makeTranslate(en), vi.fn(), desktopPolicy))
     expect(registry.catalog.getSnapshot().map(row => row.id)).toEqual([
-      'sidebar.right.toggle', 'pane.split', 'pane.fullscreen.toggle', 'page.close', 'page.refresh',
+      'page.close', 'page.refresh',
     ])
     expect(registry.catalog.getSnapshot().map(row => row.aria)).toEqual(keys)
   })

@@ -185,6 +185,53 @@ it('writes Backspace as ⌫ on macOS keycaps and by name elsewhere, reading it o
 })
 
 
+it('writes Delete as ⌦ on macOS keycaps and by name elsewhere, reading it out as Delete', () => {
+  const binding = { code: 'Delete', modifiers: ['alt', 'shift', 'primary'] } as const
+  expect(presentBinding(normalizeBinding(binding, 'macos'), 'macos')).toEqual({ keys: ['⌥', '⇧', '⌘', '⌦'], aria: 'Alt+Shift+Meta+Delete' })
+  expect(presentBinding(normalizeBinding(binding, 'windows'), 'windows').keys).toEqual(['Ctrl', '+', 'Alt', '+', 'Shift', '+', 'Delete'])
+})
+
+it('writes Enter as ↩ on macOS keycaps and by name elsewhere, reading it out as Enter', () => {
+  const binding = { code: 'Enter', modifiers: ['alt', 'primary'] } as const
+  expect(presentBinding(normalizeBinding(binding, 'macos'), 'macos')).toEqual({ keys: ['⌥', '⌘', '↩'], aria: 'Alt+Meta+Enter' })
+  expect(presentBinding(normalizeBinding(binding, 'windows'), 'windows').keys).toEqual(['Ctrl', '+', 'Alt', '+', 'Enter'])
+})
+
+it('writes Shift and = as ⇧ and +, as a shifted = types +, and reads it out as Plus; = alone stays =', () => {
+  const plus = { code: 'Equal', modifiers: ['shift', 'primary'] } as const
+  expect(presentBinding(normalizeBinding(plus, 'macos'), 'macos')).toEqual({ keys: ['⇧', '⌘', '+'], aria: 'Shift+Meta+Plus' })
+  expect(presentBinding(normalizeBinding({ code: 'Equal', modifiers: ['primary'] }, 'macos'), 'macos').keys).toEqual(['⌘', '='])
+})
+
+it('writes the minus key as a minus sign and reads it out as the hyphen it types', () => {
+  const minus = { code: 'Minus', modifiers: ['shift', 'primary'] } as const
+  expect(presentBinding(normalizeBinding(minus, 'macos'), 'macos')).toEqual({ keys: ['⇧', '⌘', '−'], aria: 'Shift+Meta+-' })
+})
+
+it('takes the keypad + and − as keys of their own, written as + and −', () => {
+  const add = normalizeBinding({ code: 'NumpadAdd', modifiers: ['shift', 'primary'] }, 'macos')
+  const subtract = normalizeBinding({ code: 'NumpadSubtract', modifiers: ['shift', 'primary'] }, 'macos')
+  expect(presentBinding(add, 'macos')).toEqual({ keys: ['⇧', '⌘', '+'], aria: 'Shift+Meta+Plus' })
+  expect(presentBinding(subtract, 'macos')).toEqual({ keys: ['⇧', '⌘', '−'], aria: 'Shift+Meta+-' })
+  expect(bindingKey(add)).not.toBe(bindingKey(normalizeBinding({ code: 'Equal', modifiers: ['shift', 'primary'] }, 'macos')))
+})
+
+it('writes a key named by a word in the reader\'s language, still reading it out by its standard name', () => {
+  const space = normalizeBinding({ code: 'Space', modifiers: ['shift', 'primary'] }, 'macos')
+  expect(presentBinding(space, 'macos', { Space: '空格' })).toEqual({ keys: ['⇧', '⌘', '空格'], aria: 'Shift+Meta+Space' })
+  expect(presentBinding(space, 'macos').keys).toEqual(['⇧', '⌘', 'Space'])
+})
+
+it('shows the catalog\'s keycaps in the language its key names give, read again at each refresh', () => {
+  let names: Record<string, string> = { Space: 'Space' }
+  const registry = new ShortcutRegistry('desktop', 'macos', undefined, () => names)
+  registry.register(command({ defaults: { 'desktop:macos': { code: 'Space', modifiers: ['shift', 'primary'] } } }))
+  expect(registry.catalog.getSnapshot()[0]?.keys).toEqual(['⇧', '⌘', 'Space'])
+  names = { Space: '空格' }
+  registry.refreshLabels()
+  expect(registry.catalog.getSnapshot()[0]?.keys).toEqual(['⇧', '⌘', '空格'])
+})
+
 it('keeps commands disabled during startup and publishes config/catalog together before dispatch changes', () => {
   const config = initialShortcutConfig()
   const registry = new ShortcutRegistry('desktop', 'macos', config)
