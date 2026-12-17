@@ -48,7 +48,6 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The canvas button and the bar buttons are supplied by separate plugins.
-- The button menu's move list does not mark the bar the button is on yet.
 - The 「⋯」 menu does not show its heading, the buttons' icons and the closing line yet.
 
 ### Dev Note

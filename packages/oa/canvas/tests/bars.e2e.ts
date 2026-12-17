@@ -33,7 +33,7 @@ async function lift(page: Page, button: Locator, to: { readonly x: number; reado
 
 /** Each open menu's own items, the first menu first; a submenu's items are its own. */
 function openMenus(page: Page) {
-  return page.getByRole('menu').evaluateAll(list => list.map(menu => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  return page.getByRole('menu').evaluateAll(list => list.map(menu => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')]
     .filter(item => item.closest('[role="menu"]') === menu)
     .map(item => item.innerText.trim())))
 }
@@ -115,7 +115,10 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   expect((await openMenus(page))[0]?.[4]).toMatch(/^Hide all bars\s*⇧\s*⌘\s*\\$/u)
   await items.filter({ hasText: 'Move to' }).hover()
   await expect.poll(async () => (await openMenus(page))[1]).toEqual(['Top bar', 'Left bar', 'Right bar', 'Bottom bar'])
-  await page.getByRole('menuitem', { name: 'Bottom bar' }).click()
+  // The bar the button is on now is checked, and read out as checked.
+  expect(await page.getByRole('menuitemradio').evaluateAll(list => list.map(item => item.getAttribute('aria-checked'))))
+    .toEqual(['true', 'false', 'false', 'false'])
+  await page.getByRole('menuitemradio', { name: 'Bottom bar' }).click()
   expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session', 'search'], []], bottom: [[], ['settings']] })
   const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
@@ -169,7 +172,7 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   const search = top.getByRole('button', { name: /^Search/u })
   await search.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move to' }).hover()
-  await page.getByRole('menuitem', { name: 'Left bar' }).click()
+  await page.getByRole('menuitemradio', { name: 'Left bar' }).click()
   expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
   const frameVariable = (name: string) => page.locator('[data-oa-bar="top"]').evaluate(
     (bar, variable) => (bar.parentElement as HTMLElement).style.getPropertyValue(variable), name)

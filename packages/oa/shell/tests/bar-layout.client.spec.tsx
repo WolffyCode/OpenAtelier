@@ -182,6 +182,8 @@ describe('the bar menus', () => {
     ])
     // The item shows its key from the shell's command.
     expect(items[4]?.commandId).toBe(TOGGLE_BARS_COMMAND)
+    // The bar the button is on now is the checked one of the four.
+    expect(items[0]?.children?.map(child => child.checked)).toEqual([true, false, false, false])
     void items[0]?.children?.[1]?.run?.()
     expect(store.getSnapshot().left.start).toEqual([search])
     void resolve(BAR_BUTTON_MENU_TARGET, { id: search })[1]?.run?.()

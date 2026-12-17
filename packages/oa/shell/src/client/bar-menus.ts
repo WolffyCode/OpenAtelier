@@ -10,7 +10,7 @@ import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots
 import type { BarEdge } from '../contract.ts'
 import { buttonName, type BarButtonDescriptions } from './bar-buttons.ts'
 import type { RegisteredBarButtons } from './bar-layout.ts'
-import { BAR_EDGES, type BarLayoutStore } from './bar-layout.ts'
+import { BAR_EDGES, spotOf, type BarLayoutStore } from './bar-layout.ts'
 import { TOGGLE_BARS_COMMAND, type BarVisibilityStore } from './bar-visibility.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
@@ -69,9 +69,12 @@ export function registerBarMenus(
     order: BAR_MENU_ORDER,
     observe: () => [layout, visibility],
     resolve: ({ id }) => {
+      const current = spotOf(layout.getSnapshot(), id)?.edge
+      // One choice among the four: the bar the button is on now is checked (S11 1.4 第 2 条).
       const moves: MenuAction[] = BAR_EDGES.map(edge => ({
         id: `move-${edge}`,
         label: t(`bar.edge.${edge}`),
+        checked: edge === current,
         run: () => { layout.moveToEdge(id, edge) },
       }))
       return [
