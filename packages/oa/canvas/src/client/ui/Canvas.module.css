@@ -289,9 +289,11 @@
   font-weight: 400;
 }
 
+/* The selected tab's least is a plain 112: a share of the strip would count as nothing while the strip sizes itself to
+   its tabs, and leave it a little too narrow for them. */
 .tab[aria-selected='true'] {
   flex-shrink: 0;
-  min-width: min(112px, 100%);
+  min-width: 112px;
   max-width: min(220px, 100%);
 }
 
@@ -308,6 +310,7 @@
   }
 
   .tab[aria-selected='true'] {
+    min-width: 0;
     max-width: min(150px, 100%);
   }
 }

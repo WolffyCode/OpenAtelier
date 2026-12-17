@@ -394,6 +394,8 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   await resizeCardTo(page, card, 1000)
   await expect.poll(() => more.count()).toBe(0)
   expect(await strip.getAttribute('data-fade')).toBeNull()
+  // The strip takes all its tabs, a selected one held to 112 included: nothing to scroll.
+  expect(await strip.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
   // A narrow card: the other tabs show their icons alone, the selected one stays in sight with nothing faded over it.
   await resizeCardTo(page, card, 340)
   const narrow = await head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
