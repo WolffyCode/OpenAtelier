@@ -58,8 +58,8 @@
     "@deepseek-ai/dsh-client-ui-layout": "workspace:*",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
-    "@openatelier/shell": "workspace:*",
-    "@openatelier/ui-brand": "workspace:*",
+    "@openatelier/shell": "workspace:~",
+    "@openatelier/ui-brand": "workspace:~",
     "react": "^19.3.1",
     "@testing-library/react": "^16.3.3"
   }
