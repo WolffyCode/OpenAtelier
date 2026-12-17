@@ -4,7 +4,7 @@
  * close it (S12 一.2).
  * @module
  */
-import { Component, Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Component, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
@@ -44,6 +44,11 @@ function Highlighted({ text, ranges }: { readonly text: string; readonly ranges:
   if (at < text.length) parts.push(text.slice(at))
   return <>{parts}</>
 }
+
+/** A row's icon (搜索.html .prow .ic). */
+const ROW_ICON_PX = 16
+/** The icon of a mark at a row's right and of what ↩ does in the footer (.prow .m .ic, .pfoot .hint .ic). */
+const MARK_ICON_PX = 13
 
 /** One key cap of the hints. */
 function Key({ children }: { readonly children: string }) {
@@ -110,15 +115,16 @@ function OpenPanel({ model, view, canvasLabel, t }: {
     <div className={css.panel} role='dialog' aria-label={t('panel.label')} data-oa-search=''>
       <div className={css.field}>
         <Icon name='general/search' size={16} className={css.fieldIcon} />
-        {view.steps.map(step => <Fragment key={step}>
-          <span className={css.crumb}>{step}</span>
-          <span className={css.crumbArrow}>›</span>
-        </Fragment>)}
+        {view.steps.map(step => <span key={step} className={css.crumb}>
+          <Icon name='general/layout' size={12} />
+          {step}
+        </span>)}
         <input
           ref={input}
           className={css.input}
           value={view.text}
-          placeholder={view.placeholder}
+          // In a step the crumb says what is chosen (S12 图 07); the placeholder stays the list's name.
+          placeholder={isInStep ? undefined : view.placeholder}
           spellCheck={false}
           onChange={(event) => { model.setText(event.currentTarget.value) }}
           onKeyDown={onKeyDown}
@@ -142,6 +148,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
       </div>}
       {/* Card material (S12 二), not a menu: the rows are a plain list the input drives, the selected one marked current. */}
       <div className={css.results} aria-label={view.placeholder}>
+        {view.heading !== undefined && <div className={css.heading} data-oa-search-heading=''>{view.heading}</div>}
         {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
         {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
         {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
@@ -162,7 +169,10 @@ function OpenPanel({ model, view, canvasLabel, t }: {
           <Key>↩</Key>{isInStep ? t('footer.choose') : t('footer.open')}
           {isInStep ? <><Key>⌫</Key>{t('footer.back')}</> : <><Key>{t('key.tab')}</Key>{t('footer.turnTabs')}</>}
         </span>
-        {selection !== undefined && <span className={css.footerAction}>{selection.describe}</span>}
+        {selection?.describe !== undefined && <span className={css.footerAction}>
+          <Icon name={iconNamed(selection.describe.icon)} size={MARK_ICON_PX} className={css.actionIcon} />
+          {selection.describe.text}
+        </span>}
       </div>
     </div>
     {view.choice !== undefined && <Chooser model={model} choice={view.choice} canvasLabel={canvasLabel} t={t} />}
@@ -267,7 +277,7 @@ class RowBoundary extends Component<{ readonly title: string; readonly children:
   override render(): ReactNode {
     if (!this.state.hasFailed) return this.props.children
     return <div className={css.row} data-oa-search-row-failed=''>
-      <span className={css.rowIcon}><Icon name='status/warning' size={14} /></span>
+      <span className={css.rowIcon}><Icon name='status/warning' size={ROW_ICON_PX} /></span>
       <span className={css.rowTitle}>{this.props.title}</span>
     </div>
   }
@@ -304,15 +314,16 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
       data-accent={parts.isIconAccent === true ? '' : undefined}
       data-spinning={parts.icon === 'spinner' ? '' : undefined}
     >
-      <Icon name={iconNamed(parts.icon)} size={14} />
+      <Icon name={iconNamed(parts.icon)} size={ROW_ICON_PX} />
     </span>}
     <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
     {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
       <Highlighted text={item.keys.subtitle} ranges={subtitle} />
     </span>}
     <span className={css.rowRight}>
-      {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
-        {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={11} />}{badge.label}
+      {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone} data-look={badge.look}>
+        {badge.look === 'dot' && <span className={css.badgeDot} />}
+        {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={MARK_ICON_PX} />}{badge.label}
       </span>)}
       {parts?.keys !== undefined && parts.keys.length > 0 && <span className={css.rowKeys}>
         {parts.keys.map(key => <Key key={key}>{key}</Key>)}

@@ -5,10 +5,13 @@
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { StageController } from './stage.ts'
 
 /** The command id; the empty canvas's menu shows its live binding next to 新增卡片. */
 export const NEW_CARD_COMMAND = 'canvas.newCard' as ShortcutCommandId
+/** The command's icon (S8): a plus, in the search panel's commands and the canvas menu alike. */
+export const NEW_CARD_ICON: IconName = 'general/add'
 
 /**
  * The new-card command.
@@ -20,6 +23,7 @@ export function newCardCommand(stage: StageController, label: () => string): Sho
   return {
     id: NEW_CARD_COMMAND,
     label,
+    icon: NEW_CARD_ICON,
     aliases: ['new card', 'add card'],
     defaults: shiftPrimaryKey('KeyD'),
     // A global key (画布交互规格 6.1): it works while typing in a card too.

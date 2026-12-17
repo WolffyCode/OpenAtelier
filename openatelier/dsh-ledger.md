@@ -482,6 +482,12 @@
 | 0313-D112 | `packages/client/ui-schedule/tests/host-task-editor.client.spec.tsx` | 跟 D30 改：灰着的菜单行把原因写在右边、不再出提示气泡——菜单行按名字核（名字不含原因），「立即运行」核行内原因、不再悬停找气泡；时钟少了悬停那 0.5 秒，推到间隔结束改成 29_999 + 1；去掉只为气泡用的 matchMedia 替身 |
 | 0313-D112 | `packages/experimental/liveshare/tests/viewer-session-row.client.spec.tsx` | 跟 D57 改：悬停用假时钟推 0.5 秒（`HOVER_REST_MS`）再读提示 |
 | 0313-D112 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | `connectWorkspace` 的期望签名跟 0310-D2 改成 `options?: ConnectionOptions`（目录本身按生成器 `--check` 已是最新，只是用例里手抄的期望没跟上） |
+| 0313-D96 | `packages/client/shortcuts/src/client/types.ts` | 命令可带 `icon?`（宿主图标表里的名字），目录行跟着带 `icon?`：搜索面板命令页签每条命令画自己的图标（S12 图 06，E4 补二） |
+| 0313-D96 | `packages/client/shortcuts/src/client/registry.ts` | 目录行带上命令登记时的 icon，没有就不带这个字段 |
+| 0313-D96 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 新用例：图标进目录行，没登记图标的行没有这个字段 |
+| 0313-D96 | `packages/client/shortcuts/README.md` | 说明命令可带 icon |
+| 0313-D96 | `packages/client/shortcuts/README.zh.md` | 说明命令可带 icon |
+| 0313-D96 | `packages/client/shortcuts/README.i18n.yaml` | 同步 icon 说明的翻译记录 |
 
 ## 定制
 
@@ -1038,6 +1044,7 @@
 | 0313-D108 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 的说明带上迟到的写入被拒 |
 | 0313-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊前面的插槽 `oa.canvas.zoom.leading`，「叠着 N」放在那里（C6） |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
+| 0313-D161 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 TabStatus 加了 `connecting`（K9 补），插槽的出处行号跟着移 |
 
 ## 迁走
 

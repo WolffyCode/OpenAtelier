@@ -1,0 +1,71 @@
+/* The now → after sketch in a mode switch's question (S14 图 08, 画布模式.html moveSchem): two 168 wide sketches on
+   the canvas color with a chevron between; the cards outside the range framed in the primary tone, the outside of the
+   range darkened after. */
+.sketches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sketch {
+  flex: none;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup);
+}
+
+.arrow { flex: none; color: var(--dsw-alias-label-tertiary); }
+
+.card {
+  fill: var(--dsw-alias-bg-layer-1);
+  stroke: var(--oa-border-strong);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.head { fill: var(--oa-card-head-bg); }
+
+[data-moved] > .card {
+  stroke: var(--oa-tone-primary);
+  stroke-width: 2px;
+}
+
+.range {
+  fill: none;
+  stroke: var(--dsw-alias-label-secondary);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.window {
+  fill: none;
+  stroke: var(--dsw-alias-label-tertiary);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.outside { fill: var(--oa-scrim); }
+
+.edge {
+  fill: none;
+  stroke: var(--dsw-alias-label-tertiary);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.ghost {
+  fill: none;
+  stroke: var(--dsw-alias-label-tertiary);
+  stroke-dasharray: 3 3;
+  stroke-width: 1.2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.path {
+  stroke: var(--dsw-alias-label-secondary);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.arrowHead { fill: var(--dsw-alias-label-secondary); }

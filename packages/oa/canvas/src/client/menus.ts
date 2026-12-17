@@ -14,10 +14,10 @@ import {
 } from '../contract.ts'
 import type { CardId } from '../types.ts'
 import { CAMERA_COMMANDS } from './camera-commands.ts'
-import { CLOSE_CARD_COMMAND } from './close-card-command.ts'
+import { CLOSE_CARD_COMMAND, CLOSE_CARD_ICON } from './close-card-command.ts'
 import type { CanvasLocaleKey } from './locales.ts'
-import { MAXIMIZE_COMMAND } from './maximize-command.ts'
-import { NEW_CARD_COMMAND } from './new-card-command.ts'
+import { MAXIMIZE_COMMAND, MAXIMIZE_ICON } from './maximize-command.ts'
+import { NEW_CARD_COMMAND, NEW_CARD_ICON } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
 import { statusWordOf } from './ui/CardStatus.tsx'
 import { KIND_HEADING_ICON } from './ui/KindGlyph.tsx'
@@ -174,7 +174,7 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
     { id: 'add-tab', label: t('card.add'), icon: namedMenuIcon('general/add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) },
     {
       id: 'maximize', label: isMaximized ? t('card.restore') : t('card.maximize'),
-      icon: namedMenuIcon(isMaximized ? 'restore-arrows' : 'max-arrows'), commandId: MAXIMIZE_COMMAND,
+      icon: namedMenuIcon(isMaximized ? 'restore-arrows' : MAXIMIZE_ICON), commandId: MAXIMIZE_COMMAND,
       run: () => { stage.toggleMaximize(cardId) },
     },
     {
@@ -193,7 +193,7 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
     )
   }
   rows.push({
-    id: 'close-card', label: t('card.close'), icon: namedMenuIcon('general/close'), commandId: CLOSE_CARD_COMMAND, separatorBefore: true,
+    id: 'close-card', label: t('card.close'), icon: namedMenuIcon(CLOSE_CARD_ICON), commandId: CLOSE_CARD_COMMAND, separatorBefore: true,
     run: () => { stage.closeCard(cardId) },
   })
   return rows
@@ -259,7 +259,7 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       target: CANVAS_MENU_TARGET,
       order: NEW_CARD_ORDER,
       resolve: target => [{
-        id: 'new-card', label: t('menu.newCard'), icon: namedMenuIcon('general/add'), commandId: NEW_CARD_COMMAND,
+        id: 'new-card', label: t('menu.newCard'), icon: namedMenuIcon(NEW_CARD_ICON), commandId: NEW_CARD_COMMAND,
         run: () => { stage.newCardAt(target.at) },
       }],
     }),

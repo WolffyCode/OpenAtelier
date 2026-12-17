@@ -186,6 +186,38 @@ export interface ConfirmAnchor {
   readonly height: number
 }
 
+/** A run of a confirmation's text: plain, or strong for what the question is about (S14 图 08: the cards and their count). */
+export interface ConfirmTextPart {
+  readonly text: string
+  readonly isStrong?: boolean
+}
+
+/** A paragraph of a confirmation's text, in runs; the shell alone decides how a strong run looks. */
+export type ConfirmParagraph = readonly ConfirmTextPart[]
+
+/** The pattern of a named value in a translated template (「有 {count}在范围外：{names}」). */
+const TEMPLATE_VALUE = /\{(\w+)\}/gu
+
+/**
+ * A translated template as a paragraph whose filled-in values are strong, so a translation keeps its own word order.
+ * @param template - the template as translated, its values still named (`t(key)` with no values).
+ * @param values - what each named value is; a name not given stays as written.
+ * @returns the paragraph.
+ */
+export function strongValues(template: string, values: Readonly<Record<string, string>>): ConfirmParagraph {
+  const parts: ConfirmTextPart[] = []
+  let plainFrom = 0
+  for (const match of template.matchAll(TEMPLATE_VALUE)) {
+    const value = values[match[1] ?? '']
+    if (value === undefined) continue
+    if (match.index > plainFrom) parts.push({ text: template.slice(plainFrom, match.index) })
+    parts.push({ text: value, isStrong: true })
+    plainFrom = match.index + match[0].length
+  }
+  if (plainFrom < template.length) parts.push({ text: template.slice(plainFrom) })
+  return parts
+}
+
 /** One thing the confirmation lists: what it is, where, what is going on, and what happens to it. */
 export interface ConfirmItem {
   /** Its kind's icon, drawn at 14px. */
@@ -211,14 +243,26 @@ export interface ConfirmRequest {
   readonly title: string
   /** An amber warning before the title: something unfinished is listed (S13 §6.3). */
   readonly warning?: boolean
-  readonly body?: string
+  /**
+   * An icon before the title, in the primary tone, naming what the question is about (S14 图 08: the mode switched to).
+   * The amber warning takes its place when both are given.
+   */
+  readonly titleIcon?: ReactNode
+  /** A picture under the title, before the body: what the change does, drawn by the asker (S14 图 08: now → after). */
+  readonly figure?: ReactNode
+  /** The text under the title: one paragraph, or several with strong runs (S14 图 08). */
+  readonly body?: string | readonly ConfirmParagraph[]
   /** A fainter paragraph under the body. */
   readonly note?: string
   readonly items?: readonly ConfirmItem[]
   /** The heading over the items ("Still unfinished:"). */
   readonly itemsTitle?: string
   readonly confirmLabel: string
-  /** A destructive answer is drawn in the danger color; Cancel keeps the keyboard either way. */
+  /**
+   * Whether the answer closes, deletes or loses something (closing cards and tabs, deleting a canvas): it is drawn in
+   * the danger color and the keyboard starts on Cancel, so ↩ answers no. Otherwise the answer is solid in the primary
+   * tone, has the keyboard and says ↩ (S13 新建画布, S14 图 08). Cancel says Esc either way.
+   */
   readonly danger: boolean
   /** What it grows from, and whether it lines up with its start (left) or its end (right) edge. */
   readonly anchor: ConfirmAnchor

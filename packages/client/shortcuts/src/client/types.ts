@@ -23,6 +23,8 @@ export interface ShortcutCommand {
   readonly id: ShortcutCommandId
   readonly label: () => string
   readonly aliases: readonly string[]
+  /** Its icon by name in the host's icon table, for lists of commands such as a command palette; none by default. */
+  readonly icon?: string
   readonly defaults: Readonly<Partial<Record<ShortcutProfile, ShortcutBinding>>>
   readonly regions: readonly ShortcutRegion[]
   /**
@@ -37,6 +39,8 @@ export interface ShortcutCatalogEntry {
   readonly id: ShortcutCommandId
   readonly label: string
   readonly aliases: readonly string[]
+  /** The icon its command was registered with, if any. */
+  readonly icon?: string
   readonly keys: readonly string[]
   readonly aria: string | undefined
   readonly binding: NormalizedBinding | null

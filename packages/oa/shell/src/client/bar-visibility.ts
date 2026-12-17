@@ -6,6 +6,7 @@
  */
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { BarEdge } from '../contract.ts'
 import {
   BOTTOM_BAR_PX, EMPTY_ROW, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type DeviceStorage,
@@ -13,6 +14,8 @@ import {
 
 /** The shell's command that hides and shows all the bars. */
 export const TOGGLE_BARS_COMMAND = 'openatelier.shell.bars.toggle-hidden' as ShortcutCommandId
+/** The command's icon (S8), in the search panel's commands. */
+export const TOGGLE_BARS_ICON: IconName = 'general/hide'
 
 /** Whether the bars are hidden, and which edge's bar peeks out while they are. */
 export interface BarVisibility {

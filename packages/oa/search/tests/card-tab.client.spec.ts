@@ -1,4 +1,7 @@
-/** The cards tab (E4, S12 三, 卡片): open cards, focused last first; a card's tabs under it; ↩ goes to the card or tab. */
+/**
+ * The cards tab (E4, S12 三, 卡片, 图 05): open cards, focused last first, under a heading; where each is and its state; a
+ * card's tabs under it with theirs; ↩ goes to the card or tab.
+ */
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { CanvasId } from '@openatelier/canvas/types'
@@ -32,7 +35,20 @@ function tabWith() {
     a: { name: 'canvas test reply', namedBy: 'a1' }, b: { name: 'Plan 等 2 个', namedBy: 'b1' },
   }
   const cardNameOf = (id: string) => names[id]
-  const ctx = { canvas: { focused, cards, components, kindOf: (kind: string) => looks[kind], titleOf, cardNameOf, reveal } }
+  // Card a is off to the left; b is up on the right, its chat tab replied and its note not saved.
+  const sides: Record<string, { side: string; isOnScreen: boolean }> = {
+    a: { side: 'left', isOnScreen: false }, b: { side: 'top-right', isOnScreen: true },
+  }
+  const statuses = new Map([['b', createSnapshotStore<unknown>({ status: { kind: 'replied' }, componentId: 'b2' })]])
+  const statusOf = (id: string) => statuses.get(id) ?? createSnapshotStore<unknown>(undefined)
+  const unfinishedOf = (id: string) => id === 'b1' ? { kind: 'unsaved', detail: '' } : undefined
+  const view = { visible: createSnapshotStore(new Set(['b'])), seen: createSnapshotStore(new Set()) }
+  const ctx = {
+    canvas: {
+      focused, cards, components, kindOf: (kind: string) => looks[kind], titleOf, cardNameOf, reveal,
+      sightOf: (id: string) => sides[id], statusOf, unfinishedOf, view,
+    },
+  }
   const focus = focusOrder(ctx as never)
   return { tab: cardsTab(ctx as never, t, focus.order), focused, cards, reveal, focus }
 }
@@ -40,17 +56,20 @@ function tabWith() {
 const scope = { canvasId: 'c1' as CanvasId }
 
 describe('the cards tab', () => {
-  it('lists the open cards under their names, with the kind of the tab that names them, a card\'s tabs under it', () => {
+  it('lists the open cards under their names with the kind, where each is and how many tabs, a card\'s tabs under it with their state', () => {
     const { tab } = tabWith()
+    expect(tab.recentHeading?.()).toBe('cards.heading')
     const items = tab.candidates(scope).getSnapshot()
     expect(items.map(item => item.keys)).toEqual([
-      { title: 'canvas test reply', subtitle: 'Chat' },
-      { title: 'Plan 等 2 个', subtitle: 'Note' },
+      { title: 'canvas test reply', subtitle: 'card.where {"kind":"Chat","side":"place.side.left"}' },
+      { title: 'Plan 等 2 个', subtitle: 'card.whereTabs {"kind":"Note","side":"place.side.topRight","count":2}' },
     ])
+    // The card replied: a dot, in the accent (S12 图 05).
+    expect(tab.row(items[1]!).right).toEqual([{ label: 'card.replied', tone: 'accent', look: 'dot' }])
     const tabs = tab.row(items[1]!).children ?? []
-    expect(tabs.map(item => item.keys)).toEqual([{ title: 'Plan', subtitle: 'Note' }, { title: '补测试', subtitle: 'Chat' }])
-    expect(tab.row(tabs[1]!)).toEqual({ icon: 'g-chat', right: [{ label: 'badge.current', tone: 'muted' }] })
-    expect(tab.row(tabs[0]!)).toEqual({ icon: 'g-note' })
+    expect(tabs.map(item => item.keys)).toEqual([{ title: 'Plan' }, { title: '补测试' }])
+    expect(tab.row(tabs[1]!)).toEqual({ icon: 'g-chat', right: [{ label: 'card.shownTab', tone: 'muted' }] })
+    expect(tab.row(tabs[0]!)).toEqual({ icon: 'g-note', right: [{ label: 'card.unsaved', tone: 'muted' }] })
   })
 
   it('puts the card focused last first and marks the focused one current', () => {
@@ -60,7 +79,10 @@ describe('the cards tab', () => {
     focused.set({ cardId: 'b', componentId: 'b1' })
     const items = tab.recent(scope)
     expect(items.map(item => item.id)).toEqual(['card:b', 'card:a'])
-    expect(tab.row(items[0]!)).toMatchObject({ icon: 'g-note', stripe: 'var(--oa-hue-apricot)', right: [{ label: 'badge.current', tone: 'accent' }] })
+    expect(tab.row(items[0]!)).toMatchObject({
+      icon: 'g-note', stripe: 'var(--oa-hue-apricot)',
+      right: [{ label: 'badge.current', tone: 'muted', look: 'tag' }, { label: 'card.replied', tone: 'accent', look: 'dot' }],
+    })
     expect(tab.row(items[1]!).right).toBeUndefined()
   })
 
@@ -71,7 +93,7 @@ describe('the cards tab', () => {
     expect(reveal).toHaveBeenLastCalledWith('a', { userInitiated: true, focus: true })
     tab.open(tab.row(second!).children![0]!, { into: 'newCard' })
     expect(reveal).toHaveBeenLastCalledWith('b1', { userInitiated: true, focus: true })
-    expect(tab.describeOpen(first!, [])).toBe('describe.reveal {"name":"canvas test reply"}')
+    expect(tab.describeOpen(first!, [])).toEqual({ icon: 'general/locate', text: 'describe.reveal {"name":"canvas test reply"}' })
   })
 
   it('says the canvas has no cards only while none is open', () => {

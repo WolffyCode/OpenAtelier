@@ -7,6 +7,8 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import type { ConfirmAnchor } from '@openatelier/shell/client/contract'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { CanvasMode } from './extent.ts'
 import type { CanvasId } from './types.ts'
 
@@ -20,6 +22,8 @@ export interface CanvasSummary {
   readonly isDefault: boolean
   /** Its open cards. */
   readonly cardCount: number
+  /** How far it reaches (S14): the second line of its row in the canvas menu says so. */
+  readonly mode: CanvasMode
 }
 
 /** A canvas in the recently deleted canvases. */
@@ -81,6 +85,23 @@ export interface CanvasRemoval {
 
 /** The outcome of deleting a canvas: the default canvas is never deleted. */
 export type CanvasRemoveResult = { readonly status: 'removed' } | { readonly status: 'refused'; readonly reason: 'default' }
+
+/** A mode to choose, worded by the canvas: its name, icon and how far it reaches. */
+export interface CanvasModeChoice {
+  readonly mode: CanvasMode
+  readonly name: string
+  readonly icon: IconName
+  /** What the mode does, in a few words (S12 图 07: 「只往右长，上下到窗口为止」). */
+  readonly description: string
+  /** The mode of the canvas shown. */
+  readonly isCurrent: boolean
+}
+
+/** Where the question before a mode switch grows from (S14 三: from ⇧⌘F it opens where the search panel was). */
+export interface CanvasModeQuestionPlace {
+  readonly anchor: ConfirmAnchor
+  readonly align: 'start' | 'end'
+}
 
 /**
  * `ctx.canvases`: the canvas list of this Host, shared by every window, and the canvas this window shows. Each command
@@ -202,8 +223,11 @@ export interface CanvasesService {
    * Switch the canvas shown to a mode (S14 三): to a bounded one the camera goes back to 100% and the range is taken from
    * what is in sight; cards outside it are moved in once the user says yes. Back to the unlimited canvas no card moves.
    * @param mode - the mode.
+   * @param from - where the question grows from; under the zoom chip, its right edge on the chip's, when not given.
    */
-  setMode(mode: CanvasMode): Promise<void>
+  setMode(mode: CanvasMode, from?: CanvasModeQuestionPlace): Promise<void>
+  /** The four modes as the canvas words them, in the zoom menu's order, the canvas shown's marked (S14 三). */
+  readonly modeChoices: HostObservable<readonly CanvasModeChoice[]>
 }
 
 /** Ids of the canvas list commands; the search panel's commands tab asks which canvas for the switcher in the panel. */
@@ -213,7 +237,12 @@ export const CANVAS_LIST_COMMANDS = {
   askRemove: 'canvas.askRemove' as ShortcutCommandId,
   /** 「新建画布…」 from the search panel's commands (S13 四.2); no key of its own. */
   openCreating: 'canvas.openCreating' as ShortcutCommandId,
+  /** 「改画布名字和颜色…」 for the canvas shown, from the search panel's commands (S12 图 06); no key of its own. */
+  openRenaming: 'canvas.openRenaming' as ShortcutCommandId,
 } as const
+
+/** 「换画布模式…」 (S14 三): no key of its own; from the search panel it asks which mode, from a key it opens the zoom menu. */
+export const CANVAS_MODE_COMMAND = 'canvas.chooseMode' as ShortcutCommandId
 
 /** Service name of {@link CanvasesService}. */
 export const CANVASES_SERVICE = 'canvases'
