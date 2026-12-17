@@ -23,7 +23,7 @@ This private browser plugin replaces the blank conversation artwork. It register
 
 Set `DSH_CLIENT_PRODUCT_NAME` at build time. The desktop profile loads this plugin and disables the official artwork. Both local and official builds use the same slots.
 
-Draw interface icons with `Icon` from `@openatelier/ui-brand/client/icons`: `<Icon name='general/pin' />` takes an icon's S8 name, an optional `size` (its own grid when left out) and a `label` when nothing beside it says what it does. Every package draws from this one table; add a missing icon here rather than keeping a copy.
+Draw interface icons with `Icon` from `@openatelier/ui-brand/client/icons`: `<Icon name='general/pin' />` takes an icon's S8 name, an optional `size` (its own grid when left out) and a `label` when nothing beside it says what it does. Every package draws from this one table; add a missing icon here rather than keeping a copy. A name that comes from a plugin goes through `iconNamed(name)`, which gives `status/warning` for a name the table lacks, so one bad name never breaks what draws it.
 
 Name colors from the palette in `@openatelier/ui-brand/client/palette`: `PALETTE_NAMES` lists its ten hues (`sky`, `lime` and `apricot` with their shades, `orchid`, `paper`, `graphite`), and `paletteVar(name)` gives the CSS value to draw with; a name outside the palette draws in graphite. The shell's theme defines each hue under the variable `paletteToken(name)` names.
 

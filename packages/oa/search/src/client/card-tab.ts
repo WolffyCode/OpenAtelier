@@ -1,7 +1,7 @@
 /**
- * The cards tab (E4, S12 三, 卡片, 图 05): the open cards on the canvas shown, the card focused last first; a card with
- * several tabs lists them indented under it. A card row goes to the card, a tab row goes to the card and shows that
- * tab. The order of focus lives in this window only.
+ * The cards tab (E4, S12 三, 卡片, 图 05): the open cards on the canvas shown under their names (卡片实现规格 8.1),
+ * the card focused last first; a card with several tabs lists them indented under it. A card row goes to the card, a
+ * tab row goes to the card and shows that tab. The order of focus lives in this window only.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -81,13 +81,14 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
           .map(id => components.find(component => component.id === id))
           .filter(component => component !== undefined)
         const shown = inCard.find(component => component.id === card.selected) ?? inCard[0]
-        if (shown === undefined) return []
-        const hasTabs = inCard.length > 1
-        const kind = kindLabel(shown.kind)
+        const name = ctx.canvas.cardNameOf(card.id)
+        if (shown === undefined || name === undefined) return []
+        // The card takes its name, glyph and kind from the tab that names it; a card of grids only from the tab shown.
+        const namer = inCard.find(component => component.id === name.namedBy) ?? shown
         return [{
-          id: `card:${card.id}`, cardId: card.id, kind: shown.kind,
-          tabs: hasTabs ? inCard.map(component => tabOf(component, shown.id)) : [],
-          keys: { title: titleOf(shown), subtitle: hasTabs ? t('card.tabCount', { kind, count: inCard.length }) : kind },
+          id: `card:${card.id}`, cardId: card.id, kind: namer.kind,
+          tabs: inCard.length > 1 ? inCard.map(component => tabOf(component, shown.id)) : [],
+          keys: { title: name.name, subtitle: kindLabel(namer.kind) },
         }]
       })
   })

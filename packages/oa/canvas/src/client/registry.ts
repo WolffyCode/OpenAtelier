@@ -6,7 +6,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import { ICON_NAMES, type IconName } from '@openatelier/ui-brand/client/icons'
+import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type {
   Availability, CanvasComponentType, CanvasSceneMap, ComponentCreateContext, ComponentKind, ComponentRef, ComponentStateOf,
@@ -64,13 +64,6 @@ export interface ErasedComponentType {
 const DEFAULT_PRIORITY = 'builtin'
 /** Where a kind sits in a grid when its type says nothing (卡片实现规格 3.1). */
 const DEFAULT_GRID_ORDER = 1000
-/** What a kind naming a drawing outside the icon table shows. */
-const UNKNOWN_GLYPH: IconName = 'status/warning'
-
-/** The drawing a kind names, checked at run time: a plugin built against another table may name one this one lacks. */
-function glyphOf(name: string): IconName {
-  return ICON_NAMES.find(known => known === name) ?? UNKNOWN_GLYPH
-}
 
 function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedComponentType {
   const parse = (state: unknown): ReturnType<typeof type.state.safeParse> => type.state.safeParse(state)
@@ -87,7 +80,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     kind: type.kind,
     priority: type.priority ?? DEFAULT_PRIORITY,
     label: type.label,
-    glyph: glyphOf(type.glyph),
+    glyph: iconNamed(type.glyph),
     color: type.color,
     order: type.order ?? DEFAULT_GRID_ORDER,
     isInGrid: type.start !== undefined && type.inGrid !== false,

@@ -50,6 +50,8 @@ export const zh = {
   'hint.wheelBlankDetail': '⌘ + 拖动 平移 · ⌘ + 滚轮 缩放',
   'hint.dragBlank': '拖空白处不平移',
   'hint.dragBlankDetail': '按住 ⌘ 再拖',
+  'card.nameMany': '{name} 等 {count} 个',
+  'card.nameBlank': '空白卡 {n}',
 } satisfies Record<string, string>
 
 /** Keys of the `oaCanvas` namespace. */
@@ -105,6 +107,8 @@ export const en = {
   'hint.wheelBlankDetail': '⌘ + drag to pan · ⌘ + scroll to zoom',
   'hint.dragBlank': 'Dragging empty canvas does not pan',
   'hint.dragBlankDetail': 'Hold ⌘ and drag',
+  'card.nameMany': '{name} and {count} tabs',
+  'card.nameBlank': 'Blank card {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Japanese dictionary. */
@@ -157,6 +161,8 @@ export const ja = {
   'hint.wheelBlankDetail': '⌘ + ドラッグでパン · ⌘ + スクロールでズーム',
   'hint.dragBlank': '空白をドラッグしてもパンしません',
   'hint.dragBlankDetail': '⌘ を押しながらドラッグ',
+  'card.nameMany': '{name} ほか計 {count} 個',
+  'card.nameBlank': '空のカード {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Spanish dictionary. */
@@ -209,6 +215,8 @@ export const es = {
   'hint.wheelBlankDetail': '⌘ + arrastrar para desplazar · ⌘ + rueda para hacer zoom',
   'hint.dragBlank': 'Arrastrar el lienzo vacío no lo desplaza',
   'hint.dragBlankDetail': 'Mantenga ⌘ y arrastre',
+  'card.nameMany': '{name} y {count} pestañas',
+  'card.nameBlank': 'Tarjeta vacía {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** French dictionary. */
@@ -261,6 +269,8 @@ export const fr = {
   'hint.wheelBlankDetail': '⌘ + glisser pour déplacer · ⌘ + molette pour zoomer',
   'hint.dragBlank': 'Glisser sur le canevas vide ne le déplace pas',
   'hint.dragBlankDetail': 'Maintenez ⌘ puis glissez',
+  'card.nameMany': '{name} et {count} onglets',
+  'card.nameBlank': 'Carte vide {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** German dictionary. */
@@ -313,6 +323,8 @@ export const de = {
   'hint.wheelBlankDetail': '⌘ + ziehen zum Verschieben · ⌘ + scrollen zum Zoomen',
   'hint.dragBlank': 'Ziehen auf leerer Leinwand verschiebt nicht',
   'hint.dragBlankDetail': 'Halten Sie ⌘ und ziehen',
+  'card.nameMany': '{name} und {count} Tabs',
+  'card.nameBlank': 'Leere Karte {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Russian dictionary. */
@@ -365,6 +377,8 @@ export const ru = {
   'hint.wheelBlankDetail': '⌘ + перетаскивание — сдвиг · ⌘ + прокрутка — масштаб',
   'hint.dragBlank': 'Перетаскивание пустого холста не сдвигает его',
   'hint.dragBlankDetail': 'Удерживайте ⌘ и тяните',
+  'card.nameMany': '{name} и ещё, всего {count}',
+  'card.nameBlank': 'Пустая карточка {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Portuguese dictionary. */
@@ -417,6 +431,8 @@ export const pt = {
   'hint.wheelBlankDetail': '⌘ + arrastar para mover · ⌘ + rolar para ampliar',
   'hint.dragBlank': 'Arrastar a tela vazia não a move',
   'hint.dragBlankDetail': 'Segure ⌘ e arraste',
+  'card.nameMany': '{name} e {count} abas',
+  'card.nameBlank': 'Cartão vazio {n}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** All dictionaries, registered under `oaCanvas`. */

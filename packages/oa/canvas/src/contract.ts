@@ -248,6 +248,12 @@ export interface ComponentKindLook {
   readonly color: PaletteName
 }
 
+/** A card's name and the tab it comes from: its first tab that is not a grid, none for a card of grids only. */
+export interface CardName {
+  readonly name: string
+  readonly namedBy: ComponentId | undefined
+}
+
 /** `ctx.canvas`. */
 export interface CanvasService {
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void
@@ -279,6 +285,13 @@ export interface CanvasService {
    * @returns the title; undefined while the tab is gone or its kind gives none, when the tab shows its kind's name.
    */
   titleOf(componentId: ComponentId): HostObservable<string> | undefined
+  /**
+   * A card's name (卡片实现规格 8.1): its first tab that is not a grid,「名字 等 N 个」with more tabs,「空白卡 N」with
+   * only grids.
+   * @param cardId - a card on the canvas shown.
+   * @returns the name and the tab it comes from; undefined while it is not a card here.
+   */
+  cardNameOf(cardId: CardId): CardName | undefined
 }
 
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */

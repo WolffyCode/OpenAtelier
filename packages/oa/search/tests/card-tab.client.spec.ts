@@ -27,7 +27,12 @@ function tabWith() {
   const reveal = vi.fn(() => Promise.resolve({ status: 'revealed' }))
   // A conversation's tab shows its Session's title; a kind without one shows its name (the summary's title).
   const titleOf = (id: string) => id === 'a1' ? createSnapshotStore('canvas test reply') : undefined
-  const ctx = { canvas: { focused, cards, components, kindOf: (kind: string) => looks[kind], titleOf, reveal } }
+  // The canvas names a card by its first tab that is not a grid (卡片实现规格 8.1).
+  const names: Record<string, { name: string; namedBy: string }> = {
+    a: { name: 'canvas test reply', namedBy: 'a1' }, b: { name: 'Plan 等 2 个', namedBy: 'b1' },
+  }
+  const cardNameOf = (id: string) => names[id]
+  const ctx = { canvas: { focused, cards, components, kindOf: (kind: string) => looks[kind], titleOf, cardNameOf, reveal } }
   const focus = focusOrder(ctx as never)
   return { tab: cardsTab(ctx as never, t, focus.order), focused, cards, reveal, focus }
 }
@@ -35,12 +40,12 @@ function tabWith() {
 const scope = { canvasId: 'c1' as CanvasId }
 
 describe('the cards tab', () => {
-  it('lists the open cards by their shown tab, the tabs of a card with several under it', () => {
+  it('lists the open cards under their names, with the kind of the tab that names them, a card\'s tabs under it', () => {
     const { tab } = tabWith()
     const items = tab.candidates(scope).getSnapshot()
     expect(items.map(item => item.keys)).toEqual([
       { title: 'canvas test reply', subtitle: 'Chat' },
-      { title: '补测试', subtitle: 'card.tabCount {"kind":"Chat","count":2}' },
+      { title: 'Plan 等 2 个', subtitle: 'Note' },
     ])
     const tabs = tab.row(items[1]!).children ?? []
     expect(tabs.map(item => item.keys)).toEqual([{ title: 'Plan', subtitle: 'Note' }, { title: '补测试', subtitle: 'Chat' }])
@@ -55,7 +60,7 @@ describe('the cards tab', () => {
     focused.set({ cardId: 'b', componentId: 'b1' })
     const items = tab.recent(scope)
     expect(items.map(item => item.id)).toEqual(['card:b', 'card:a'])
-    expect(tab.row(items[0]!)).toMatchObject({ icon: 'g-chat', stripe: 'var(--oa-hue-sky)', right: [{ label: 'badge.current', tone: 'accent' }] })
+    expect(tab.row(items[0]!)).toMatchObject({ icon: 'g-note', stripe: 'var(--oa-hue-apricot)', right: [{ label: 'badge.current', tone: 'accent' }] })
     expect(tab.row(items[1]!).right).toBeUndefined()
   })
 

@@ -80,6 +80,19 @@ export type IconName = keyof typeof DRAWINGS
 /** Every icon name, in the S8 table's order. */
 export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[]
 
+/** What a name outside the table shows. */
+const UNKNOWN_ICON: IconName = 'status/warning'
+
+/**
+ * The drawing a name stands for, checked at run time: a plugin built against another table may name one this one
+ * lacks, and draws the warning there instead of breaking what shows it.
+ * @param name - an icon name from outside this package.
+ * @returns the name when the table has it, else `status/warning`.
+ */
+export function iconNamed(name: string): IconName {
+  return ICON_NAMES.find(known => known === name) ?? UNKNOWN_ICON
+}
+
 /** What to draw. */
 export interface IconProps {
   readonly name: IconName

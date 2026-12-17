@@ -663,6 +663,7 @@
 | 0313-D49 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加搜索插件 |
 | 0313-D50 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳浮层插槽多了搜索面板 `search.panel` |
 | 0313-D53 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 kindOf、titleOf 和 ComponentKindLook，画布插槽的出处行号跟着下移 |
+| 0313-D54 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 cardNameOf 和 CardName，画布插槽的出处行号跟着下移 |
 | 0313-D22 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了「建会话中」的插槽 `canvas.component.starting`、打开的 inNewCard 和 placesOf，画布插槽的出处行号跟着移 |
 | 0313-D9 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约删了创建界面和图标两个插槽（宫格页签替掉了），组件登记换成 glyph、color、order、inGrid、start，画布插槽的出处行号跟着移 |
 | 0313-D24 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约的 glyph 回到 IconName、新卡加了 pointer 落点，画布插槽的出处行号跟着移 |

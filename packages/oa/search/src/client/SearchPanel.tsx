@@ -4,9 +4,9 @@
  * close it (S12 一.2).
  * @module
  */
-import { Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Component, Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
 import type { SearchModel, SearchView } from './search-model.ts'
@@ -139,16 +139,17 @@ function OpenPanel({ model, view, canvasLabel, t }: {
     <div className={css.results} aria-label={view.placeholder}>
       {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
       {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
-      {view.emptyHint === undefined && view.rows.map((row, index) => <ResultRow
-        key={row.item.id}
-        model={model}
-        index={index}
-        item={row.item}
-        title={row.title}
-        subtitle={row.subtitle}
-        isChild={row.depth === 1}
-        isSelected={index === view.selected}
-      />)}
+      {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>
+        <ResultRow
+          model={model}
+          index={index}
+          item={row.item}
+          title={row.title}
+          subtitle={row.subtitle}
+          isChild={row.depth === 1}
+          isSelected={index === view.selected}
+        />
+      </RowBoundary>)}
     </div>
     <div className={css.footer}>
       <span className={css.footerKeys}>
@@ -159,6 +160,30 @@ function OpenPanel({ model, view, canvasLabel, t }: {
       {selection !== undefined && <span className={css.footerAction}>{selection.describe}</span>}
     </div>
   </div>
+}
+
+/**
+ * One row's guard: a plugin's row that throws while it draws shows the warning in its place, and only that row breaks;
+ * the panel and the other tabs go on (as the canvas draws a kind it cannot).
+ */
+class RowBoundary extends Component<{ readonly title: string; readonly children: ReactNode }, { readonly hasFailed: boolean }> {
+  override state = { hasFailed: false }
+
+  static getDerivedStateFromError(): { readonly hasFailed: boolean } {
+    return { hasFailed: true }
+  }
+
+  override componentDidCatch(error: unknown): void {
+    console.error('search: a row could not draw', error)
+  }
+
+  override render(): ReactNode {
+    if (!this.state.hasFailed) return this.props.children
+    return <div className={css.row} data-oa-search-row-failed=''>
+      <span className={css.rowIcon}><Icon name='status/warning' size={14} /></span>
+      <span className={css.rowTitle}>{this.props.title}</span>
+    </div>
+  }
 }
 
 /**
@@ -192,7 +217,7 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
       data-accent={parts.isIconAccent === true ? '' : undefined}
       data-spinning={parts.icon === 'spinner' ? '' : undefined}
     >
-      <Icon name={parts.icon} size={14} />
+      <Icon name={iconNamed(parts.icon)} size={14} />
     </span>}
     <span className={css.rowTitle}><Highlighted text={item.keys.title} ranges={title} /></span>
     {item.keys.subtitle !== undefined && <span className={css.rowSubtitle}>
@@ -200,7 +225,7 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
     </span>}
     <span className={css.rowRight}>
       {parts?.right?.map(badge => <span key={badge.label} className={css.badge} data-tone={badge.tone}>
-        {badge.icon !== undefined && <Icon name={badge.icon} size={11} />}{badge.label}
+        {badge.icon !== undefined && <Icon name={iconNamed(badge.icon)} size={11} />}{badge.label}
       </span>)}
       {parts?.keys !== undefined && parts.keys.length > 0 && <span className={css.rowKeys}>
         {parts.keys.map(key => <Key key={key}>{key}</Key>)}

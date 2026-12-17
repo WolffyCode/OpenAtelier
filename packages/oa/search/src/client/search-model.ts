@@ -72,7 +72,7 @@ const UNMATCHED = { title: [], subtitle: [] } as const
  * @returns the rows in order.
  */
 function rowsOf(provider: SearchProvider, items: readonly SearchItem[], text: string): readonly SearchViewRow[] {
-  const childrenOf = new Map(items.map(item => [item, provider.row(item).children ?? []]))
+  const childrenOf = new Map(items.map(item => [item, childrenUnder(provider, item)]))
   const rows: SearchViewRow[] = []
   if (text.trim() === '') {
     for (const [item, children] of childrenOf) {
@@ -96,6 +96,16 @@ function rowsOf(provider: SearchProvider, items: readonly SearchItem[], text: st
     for (const child of shown) rows.push({ ...matchOf.get(child) ?? { item: child, ...UNMATCHED }, depth: 1 })
   }
   return rows
+}
+
+/** The rows under an item; a row the plugin cannot give keeps none, and only that row breaks (drawn as a warning). */
+function childrenUnder(provider: SearchProvider, item: SearchItem): readonly SearchItem[] {
+  try {
+    return provider.row(item).children ?? []
+  } catch (error) {
+    console.error('search: a tab could not give a row', provider.id, error)
+    return []
+  }
 }
 
 /** The search panel of one window. */
@@ -233,8 +243,14 @@ export class SearchModel {
     const provider = this.activeProvider()
     const item = this.view.getSnapshot().rows[this.selected]?.item
     if (provider === undefined || item === undefined) return undefined
-    const targets = provider.openTargets(item)
-    return { item, targets, describe: provider.describeOpen(item, targets) }
+    try {
+      const targets = provider.openTargets(item)
+      return { item, targets, describe: provider.describeOpen(item, targets) }
+    } catch (error) {
+      // The footer stays empty and ↩ opens a new card; the rest of the panel does not depend on this row.
+      console.error('search: a tab could not say where a row is open', provider.id, error)
+      return { item, targets: [], describe: '' }
+    }
   }
 
   /**
