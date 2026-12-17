@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
-import type { CanvasId } from '@openatelier/canvas/types'
+import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
 import type { SearchItem, SearchProvider } from '../src/contract.ts'
 import { SearchModel } from '../src/client/search-model.ts'
 
@@ -165,7 +165,7 @@ describe('rows under rows (S12 三, 卡片)', () => {
 })
 
 describe('the「已经开着」chooser (S12 5.1)', () => {
-  const place = (id: string) => ({ cardId: `card-${id}`, componentId: id }) as unknown as FocusTarget
+  const place = (id: string): FocusTarget => ({ cardId: `card-${id}` as CardId, componentId: id as ComponentId })
   const openIn = [place('p1'), place('p2')]
   const rows = [item('s1', '修登录'), item('s2', 'Notes')]
   const withPlaces = (open = vi.fn(() => undefined)) => provider('chat', 100, rows, {

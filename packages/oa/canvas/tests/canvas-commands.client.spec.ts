@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ShortcutContext } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ShortcutRegistry } from '@deepseek-ai/dsh-client-shortcuts/src/client/registry.ts'
-import type { CanvasesService } from '../src/canvases-contract.ts'
 import { cameraCommands } from '../src/client/camera-commands.ts'
 import { CANVAS_LIST_COMMANDS } from '../src/canvases-contract.ts'
 import { canvasListCommands } from '../src/client/canvas-commands.ts'
@@ -30,7 +29,7 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
     for (const runtime of ['desktop', 'web'] as const) {
       for (const platform of ['macos', 'windows', 'linux'] as const) {
         const registry = new ShortcutRegistry(runtime, platform)
-        for (const command of [...camera, ...canvasListCommands(fakeCanvases() as unknown as CanvasesService, copy)]) {
+        for (const command of [...camera, ...canvasListCommands(fakeCanvases(), copy)]) {
           expect(() => registry.register(command)).not.toThrow()
         }
       }
@@ -38,7 +37,7 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
   })
 
   it('keeps ⇧⌘J ⇧⌘E ⇧⌘⌫ on the desktop, ⌥⇧⌘⌫ on the web, and no delete key on Linux', () => {
-    const commands = canvasListCommands(fakeCanvases() as unknown as CanvasesService, copy)
+    const commands = canvasListCommands(fakeCanvases(), copy)
     const defaultsOf = (id: string) => commands.find(command => command.id === id)?.defaults
     expect(defaultsOf(CANVAS_LIST_COMMANDS.openSwitcher)?.['web:macos']).toEqual({ code: 'KeyJ', modifiers: ['primary', 'shift'] })
     expect(defaultsOf(CANVAS_LIST_COMMANDS.createDefault)?.['desktop:macos']).toEqual({ code: 'KeyE', modifiers: ['primary', 'shift'] })
@@ -51,7 +50,7 @@ describe('the canvas list keys (C7, spec 画布交互 §6.1)', () => {
   it('only changes the canvas list: open the switcher, make a canvas, ask about the canvas shown', () => {
     const canvases = fakeCanvases()
     const run = (id: string) => {
-      const command = canvasListCommands(canvases as unknown as CanvasesService, copy).find(candidate => candidate.id === id)
+      const command = canvasListCommands(canvases, copy).find(candidate => candidate.id === id)
       const resolved = command?.resolve({} as ShortcutContext)
       if (resolved?.status !== 'handled') throw new Error('not handled')
       resolved.run()

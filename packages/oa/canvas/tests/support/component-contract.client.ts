@@ -34,7 +34,8 @@ export interface ComponentContractFixtures<K extends ComponentKind> {
 const UNSTORABLE = [/dsh-resource:\/\//u, /\bblob:/u]
 
 function roundTrip(state: unknown): unknown {
-  return JSON.parse(JSON.stringify(state)) as unknown
+  const stored: unknown = JSON.parse(JSON.stringify(state))
+  return stored
 }
 
 /** JSON with object keys sorted, so two states compare by content and not by key order. */

@@ -76,13 +76,54 @@ function overlay(home: string, scripted: boolean) {
 /** The probe plugin's overlay, for scripts that start the window themselves (screenshots). */
 export { overlay as probeOverlay }
 
-interface Probe {
+/** The canvas list as the probe reads it from the window's model. */
+export interface CanvasListProbe {
+  current: string
+  list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
+  trash: { id: string; name: string }[]
+  switcher: { selected: string } | null
+  removal: { canvasId: string; refused?: string } | null
+}
+
+/** The canvas list commands the probe sends the way the menu will; the ones about one canvas take its id. */
+export type ProbeCanvasCommand = 'confirmSwitcher' | 'confirmRemoval' | 'switchTo' | 'restore'
+
+/** What the probe plugin above puts on the page's window, for the suites to read inside `page.evaluate`. */
+interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unknown> {
+  required: string[]
+  ready(): boolean
+  sessions(): [string, string | undefined][]
+  openAgain(session: string): Promise<string>
+  hostLink(): string
+  canvases(): CanvasListProbe
+  showUndo(text: string, ms: number): void
+  ask(request: unknown): void
+  searchTab(id: string, titles: readonly string[]): void
+  findInFocused(): void
+  codeViewer(): void
+  openIn(origin: string, address: string): void
+  openBeside(origin: string, address: string): void
+  pointAt(origin: string, address: string | undefined): void
+  addresses(origin: string): void
   states: Record<string, number>
   root: string[]
   content: boolean
   children: number[]
-  required: string[]
 }
+
+declare global {
+  // The probe script above writes these; declaring them once here keeps every suite reading the same shape.
+  interface Window {
+    __OA_PROBE__: OaProbe
+    __OA_UNDONE__?: number
+    __OA_ANSWER__?: boolean | null
+    __OA_OPENED__?: [string, string][]
+    __OA_FOUND__?: number
+  }
+}
+
+/** What the boot check reads of the probe: plain values, which survive the trip out of the page. */
+type ProbeFacts = Pick<OaProbe, 'states' | 'root' | 'content' | 'children' | 'required'>
 
 export const cards = '[data-oa-card]'
 export const editor = '[data-composer-input][contenteditable=true]'
@@ -95,7 +136,7 @@ export async function verifyBoot(page: Page) {
   await page.waitForFunction('window.__OA_PROBE__.ready()')
   expect(await page.evaluate(() => [document.documentElement.dataset.dsThemeSource, document.body.hasAttribute('data-ds-dark-theme')]))
     .toEqual(['dark', true])
-  const probe = await page.evaluate<Probe>('window.__OA_PROBE__')
+  const probe = await page.evaluate<ProbeFacts>('window.__OA_PROBE__')
   const inactive = disabled.map(id => '@deepseek-ai/dsh-client-' + id.replace(/^client-/u, '').replace(/^entry-/u, 'ui-entry-'))
   for (const name of inactive) expect(probe.states[name], name).toBeUndefined()
   for (const name of [...additions.map(row => row.name), '@openatelier/ui-brand']) {

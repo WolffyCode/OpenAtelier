@@ -56,7 +56,11 @@ it('allows only PATH from a parent containing credentials, proxies and unrelated
 it('requires the keyed overlay to resolve an explicit loopback endpoint', () => {
   const patches = loadOverlayPatches('web', join(import.meta.dirname, 'keyed-model.patch.yml'))
   const config: unknown = patches.find(row => row.id === 'llm-deepseek')?.config
-  const resolveConfig = (url?: string) => interpolate({ process: { env: { OA_TEST_MESSAGES_URL: url } } }, config) as unknown
+  const resolveConfig = (url?: string) => {
+    // The loader's interpolate returns any; the test only compares what it resolved.
+    const resolved: unknown = interpolate({ process: { env: { OA_TEST_MESSAGES_URL: url } } }, config)
+    return resolved
+  }
   expect(() => resolveConfig()).toThrow('OA_TEST_MESSAGES_URL')
   expect(() => resolveConfig('https://example.invalid/v1')).toThrow('OA_TEST_MESSAGES_URL')
   const loopback = 'http://127.0.0.1:8123/v1'

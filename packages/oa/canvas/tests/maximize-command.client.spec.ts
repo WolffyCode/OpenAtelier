@@ -2,21 +2,23 @@
 import { describe, expect, it } from 'vitest'
 import { ShortcutRegistry } from '../../../client/shortcuts/src/client/registry.ts'
 import { initialShortcutConfig } from '../../../client/shortcuts/src/persistence.ts'
-import { maximizeCommand, MAXIMIZE_COMMAND } from '../src/client/maximize-command.ts'
-import type { StageController } from '../src/client/stage.ts'
-import type { CardId } from '../src/types.ts'
+import { maximizeCommand, MAXIMIZE_COMMAND, type MaximizeStage } from '../src/client/maximize-command.ts'
+import { ValueSource } from '../src/client/observable.ts'
+import type { FocusTarget } from '../src/contract.ts'
+import type { CardId, ComponentId } from '../src/types.ts'
 
 /** The part of the stage the command reads, with the card in sight set by each test. */
 function stageWith(maximized: string | undefined, focused: string | undefined) {
   const toggled: string[] = []
-  const stage = {
+  const focusedTarget = focused === undefined ? undefined : { cardId: focused as CardId, componentId: 'tab' as ComponentId }
+  const stage: MaximizeStage = {
     model: {
-      maximized: { getSnapshot: () => maximized },
-      focused: { getSnapshot: () => focused === undefined ? undefined : { cardId: focused, componentId: 'tab' } },
+      maximized: new ValueSource<CardId | undefined>(maximized as CardId | undefined),
+      focused: new ValueSource<FocusTarget | undefined>(focusedTarget),
     },
     toggleMaximize: (cardId: CardId) => { toggled.push(cardId) },
   }
-  return { stage: stage as unknown as StageController, toggled }
+  return { stage, toggled }
 }
 
 describe('⇧⌘Space maximize command', () => {

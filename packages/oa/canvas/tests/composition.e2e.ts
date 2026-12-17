@@ -693,8 +693,7 @@ async function openSessionAgain(page: Page) {
   const [opened] = await page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')
   const session = opened?.[1]
   if (session === undefined) throw new Error('no chat on the canvas')
-  const status = await page.evaluate((id: string) => (window as unknown as { __OA_PROBE__: { openAgain(id: string): Promise<string> } })
-    .__OA_PROBE__.openAgain(id), session)
+  const status = await page.evaluate((id: string) => window.__OA_PROBE__.openAgain(id), session)
   expect(status).toBe('opened')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const first = page.locator('[data-oa-card="' + firstId + '"]')

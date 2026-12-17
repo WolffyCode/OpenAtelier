@@ -158,8 +158,10 @@ it('passes the actual instance and visibility to the factory and keeps the hero 
     useSessions: () => true,
   }
   render(<ConversationPanel {...props as Parameters<typeof ConversationPanel>[0]} />)
+  // Vitest types its matchers as any; held as unknown it stays a matcher without an assertion.
+  const anyFunction: unknown = expect.any(Function)
   expect(renderFactorySlot).toHaveBeenCalledWith('conversation.content', {
     variant: 'embedded', hero: true, phase: 'hero', onWorkspaceSelected: select,
     surface: { instance: 'tab', onScreen: info.component.visible, viewed: info.component.viewed },
-  }, { slots: { views: expect.any(Function) as unknown } })
+  }, { slots: { views: anyFunction } })
 })
