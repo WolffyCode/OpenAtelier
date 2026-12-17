@@ -542,6 +542,7 @@
 | 0313-D51 | `packages/client/shortcuts/README.zh.md` | 说明 `run(id, context)` |
 | 0313-D51 | `packages/client/shortcuts/README.i18n.yaml` | 同步 `run` 说明的翻译记录 |
 | 0313-D51 | `packages/client/ui-sidebar-right/tests/focus.client.spec.ts` | 菜单执行改调 `registry.run` |
+| 0313-D52 | `tsconfig.base.json` | 画布的可观察值小工具 `derived`、`ValueSource` 按导出子路径 `@openatelier/canvas/client/observable` 加编译路径，搜索面板的页签复用它 |
 | 0313-D40 | `docs/subsystems/storage.md` | 生成画布存储 `ensureCanvas` 的新说明：找默认画布，没有就建一张放最前 |
 | 0313-D40 | `docs/subsystems/storage.zh.md` | 同步画布存储 `ensureCanvas` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
