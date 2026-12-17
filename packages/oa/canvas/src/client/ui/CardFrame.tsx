@@ -421,6 +421,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // The focused tab's content is open here too (S12 6.1): a dashed ring says the two cards are one.
   const isPaired = useObserved(stage.model.pairedCards).has(cardId)
   const isClosing = useObserved(stage.closingCards).has(cardId)
+  const isSliding = useObserved(stage.slidingCards).has(cardId)
   const merge = useObserved(stage.mergePreview)
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
@@ -898,6 +899,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-oa-closing={isClosing ? '' : undefined}
     // A card on its way out takes no keyboard, pointer or reader any more (卡片实现规格 8.1 第 4 条).
     inert={isClosing}
+    data-oa-sliding={isSliding ? '' : undefined}
     data-oa-paired={isPaired ? '' : undefined}
     data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}

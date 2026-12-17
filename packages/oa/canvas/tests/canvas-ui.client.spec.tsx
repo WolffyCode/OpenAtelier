@@ -79,8 +79,9 @@ describe('canvas plugin', () => {
     expect(menu?.target).toMatchObject({ kind: 'canvas', value: { at: { x: 300, y: 200 } } })
     if (menu === undefined) return
     const items = await menus.actions(menu.target)
-    // The empty canvas offers 新增卡片 alone (卡片实现规格 9.4).
-    expect(items.map(item => item.id)).toEqual(['new-card'])
+    // The empty canvas offers 新增卡片 (卡片实现规格 9.4) and taking stacked cards apart, greyed with nothing stacked (S10 三).
+    expect(items.map(item => item.id)).toEqual(['new-card', 'unstack'])
+    expect(items[1]).toMatchObject({ disabled: true, disabledReason: 'No cards are stacked' })
     await act(async () => { await items[0]?.run?.() })
     await act(async () => { await runtime.flush() })
     const tile = stage.view.getByRole('button', { name: /^Note$/u })

@@ -1,5 +1,5 @@
 /**
- * The canvas's own menu items (0310 §6.2): on the empty canvas only 新增卡片 (卡片实现规格 9.4); on a tab its two parts,
+ * The canvas's own menu items (0310 §6.2): on the empty canvas 新增卡片 (卡片实现规格 9.4) and 解开叠住的卡 (S10 三); on a tab its two parts,
  * 「页签特有」 (the kind's own items, then the tab's own actions) over 「卡片公共」 (9.2); on a card header's blank
  * 「卡片公共」 alone (D6), which has no extension point (3.3 D7); in a card's 「⌄ n」 its tabs (4.3) and folding the strip
  * (21); in a narrow card's 「⋯」 the header buttons folded into it (5.1). The zoom chip's menu is in `zoom-menu.ts`.
@@ -20,8 +20,11 @@ import { MAXIMIZE_COMMAND } from './maximize-command.ts'
 import { NEW_CARD_COMMAND } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
 import { KIND_HEADING_ICON } from './ui/KindGlyph.tsx'
+import { unstackItem } from './card-stacking.ts'
 
 const NEW_CARD_ORDER = 10
+// Under 新增卡片 on the empty canvas (S10 三).
+const UNSTACK_ORDER = 15
 const TAB_ORDER = 10
 /** 「卡片公共」 goes under 「页签特有」 on a tab (卡片实现规格 9.2 D5). */
 const CARD_COMMON_ORDER = 50
@@ -250,6 +253,12 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
         id: 'new-card', label: t('menu.newCard'), icon: namedMenuIcon('general/add'), commandId: NEW_CARD_COMMAND,
         run: () => { stage.newCardAt(target.at) },
       }],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.unstack',
+      target: CANVAS_MENU_TARGET,
+      order: UNSTACK_ORDER,
+      resolve: () => [unstackItem(stage, t('stack.unstack'))],
     }),
     menus.register({
       id: 'openatelier.canvas.tab',

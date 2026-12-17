@@ -20,6 +20,7 @@ import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit } from '../layout/placement.ts'
+import type { UnstackMove } from '../layout/unstack.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
@@ -27,10 +28,12 @@ import { rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } 
 import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
-import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
+import type { CanvasModel, CardPlace, DrawnCard, DrawnTab } from './canvas-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 import { KindGlyph } from './ui/KindGlyph.tsx'
-import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CardClosingServices, type CloseOrigin } from './card-closing.ts'
+import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CloseOrigin } from './card-closing.ts'
+import type { StageShellServices } from './stage-services.ts'
+import { UNSTACK_SLIDE_MS, UNSTACK_UNDO_MS } from './card-stacking.ts'
 import type { PageCommandTarget } from './page-commands.ts'
 
 /** A pointer has to move this far before a press becomes a drag (spec「平移」). */
@@ -226,7 +229,7 @@ export class StageController {
     readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
     private readonly menus: StageMenus,
-    private readonly closing: CardClosingServices,
+    private readonly shell: StageShellServices,
   ) {
     const held = derived([model.focused, this.renamingCard, this.renaming, this.detachedTab, model.links.panel], () => {
       const renamedTab = this.renaming.getSnapshot()
@@ -468,7 +471,7 @@ export class StageController {
     const cardId = this.model.component(tabId)?.cardId
     const unfinished = this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId && tab.componentId !== tabId)
     if (unfinished.length > 0) {
-      const { copy } = this.closing
+      const copy = this.shell.closingCopy
       const point = this.tabMenuPoint
       const anchor = { x: point.x, y: point.y, width: MENU_POINT_SIZE, height: MENU_POINT_SIZE }
       const question: CloseQuestion = { title: copy.otherTabsQuestion(), confirmLabel: copy.closeOthers(), unfinished, anchor, align: 'start' }
@@ -656,7 +659,7 @@ export class StageController {
     }
     const work = this.model.unfinishedOf(tabId)
     if (work !== undefined && cardId !== undefined) {
-      const title = this.closing.copy.tabQuestion(this.tabNameOf(tabId))
+      const title = this.shell.closingCopy.tabQuestion(this.tabNameOf(tabId))
       const isSure = await this.askToClose(this.closeButtonQuestion(title, [{ cardId, componentId: tabId, work }], { cardId, tabId }))
       if (!isSure) return
     }
@@ -667,14 +670,14 @@ export class StageController {
     const name = this.cardNameOf(cardId)
     const unfinished = this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId)
     if (unfinished.length > 0) {
-      const isSure = await this.askToClose(this.closeButtonQuestion(this.closing.copy.cardQuestion(name), unfinished, { cardId }))
+      const isSure = await this.askToClose(this.closeButtonQuestion(this.shell.closingCopy.cardQuestion(name), unfinished, { cardId }))
       if (!isSure) return
     }
     await this.fadeOut(cardId)
     const isClosed = await this.model.close(cardId)
     if (!isClosed) return
-    const { copy } = this.closing
-    this.closing.toasts.show({
+    const copy = this.shell.closingCopy
+    this.shell.toasts.show({
       kind: 'undo', text: copy.closed(name), ms: CLOSE_UNDO_MS, undoTitle: copy.undoTip(), onUndo: () => { this.reopenCard(cardId) },
     })
   }
@@ -684,8 +687,8 @@ export class StageController {
    * its glyph, its name and 「没保存」 or 「进程在跑」, under 「下面这些会一起关掉：」.
    */
   private askToClose(question: CloseQuestion): Promise<boolean> {
-    const { copy } = this.closing
-    return this.closing.confirm.ask({
+    const copy = this.shell.closingCopy
+    return this.shell.confirm.ask({
       title: question.title,
       warning: true,
       itemsTitle: copy.goingWith(),
@@ -706,13 +709,13 @@ export class StageController {
   private closeButtonQuestion(title: string, unfinished: readonly UnfinishedTab[], origin: CloseOrigin): CloseQuestion {
     const area = this.camera.area.getSnapshot()
     // A card off the screen has no button to grow from: the question opens at the top right of the canvas.
-    const anchor = this.closing.closeAnchorOf(origin) ?? { x: area.width, y: 0, width: 0, height: 0 }
-    return { title, confirmLabel: this.closing.copy.close(), unfinished, anchor, align: 'end' }
+    const anchor = this.shell.closeAnchorOf(origin) ?? { x: area.width, y: 0, width: 0, height: 0 }
+    return { title, confirmLabel: this.shell.closingCopy.close(), unfinished, anchor, align: 'end' }
   }
 
   /** Let a card fade out before it closes; with reduced motion it goes at once. */
   private async fadeOut(cardId: CardId): Promise<void> {
-    if (this.closing.isMotionReduced()) return
+    if (this.shell.isMotionReduced()) return
     this.closingCards.set(new Set([...this.closingCards.getSnapshot(), cardId]))
     await new Promise<void>((resolve) => { setTimeout(resolve, CARD_CLOSE_MS) })
     this.closingCards.set(new Set([...this.closingCards.getSnapshot()].filter(closing => closing !== cardId)))
@@ -726,6 +729,70 @@ export class StageController {
   tabTypeOf(tabId: ComponentId): ErasedComponentType | undefined {
     const tab = this.model.component(tabId)
     return tab === undefined ? undefined : this.registry.effective(tab.kind)
+  }
+
+  /** Cards sliding to where taking stacks apart, or its undo, puts them (S10 三): drawn with their place eased. */
+  readonly slidingCards = new ValueSource<ReadonlySet<CardId>>(new Set(), sameSet)
+
+  /**
+   * Why the stacks cannot be taken apart now, for the 「叠着 N」 badge and the menu rows (S10 固定、放大着).
+   * @returns the reason; undefined when they can.
+   */
+  unstackBlockedReason(): string | undefined {
+    const copy = this.shell.stackingCopy
+    if (this.isMaximized()) return copy.restoreFirst()
+    if (this.model.stackedCount.getSnapshot() === 0) return copy.nothingStacked()
+    return undefined
+  }
+
+  /**
+   * Take the shown canvas's stacks apart (S10 三): the badge, the zoom menu and the empty canvas's menu. The cards
+   * lying over others slide to free spots in one write; the camera and the focus stay; a bar offers to undo it.
+   */
+  unstack(): void {
+    this.unstackAll().catch(reportFailure)
+  }
+
+  private async unstackAll(): Promise<void> {
+    if (this.unstackBlockedReason() !== undefined) return
+    const moves = this.model.unstackPlan()
+    if (moves.length === 0) return
+    const before = moves.map(move => this.placeOf(move.id)).filter(place => place !== undefined)
+    this.slide(moves.map(move => move.id))
+    await this.model.moveCards(moves.map(move => ({ ...move, isOnTop: false })))
+    this.shell.toasts.show({
+      kind: 'undo', text: this.shell.stackingCopy.unstacked(moves.length), ms: UNSTACK_UNDO_MS,
+      onUndo: () => { this.undoUnstack(moves, before) },
+    })
+  }
+
+  /** Put the cards taken apart back, all but the ones the user has moved since: those stay where they put them. */
+  private undoUnstack(moves: readonly UnstackMove<CardId>[], before: readonly CardPlace[]): void {
+    const isStillWhereMoved = (place: CardPlace): boolean => {
+      const moved = moves.find(move => move.id === place.id)
+      const now = this.placeOf(place.id)
+      return moved !== undefined && now !== undefined && now.x === moved.rect.x && now.y === moved.rect.y
+    }
+    const untouched = before.filter(isStillWhereMoved)
+    if (untouched.length === 0) return
+    this.slide(untouched.map(place => place.id))
+    this.model.restoreCards(untouched).catch(reportFailure)
+  }
+
+  /** Let cards ease to their new place; with reduced motion they jump. */
+  private slide(cardIds: readonly CardId[]): void {
+    if (this.shell.isMotionReduced()) return
+    this.slidingCards.set(new Set([...this.slidingCards.getSnapshot(), ...cardIds]))
+    setTimeout(() => {
+      this.slidingCards.set(new Set([...this.slidingCards.getSnapshot()].filter(sliding => !cardIds.includes(sliding))))
+    }, UNSTACK_SLIDE_MS)
+  }
+
+  /** Where an open card of the shown canvas lies and how high. */
+  private placeOf(cardId: CardId): CardPlace | undefined {
+    const record = this.model.drawn.getSnapshot().find(card => card.record.id === cardId)?.record
+    if (record === undefined) return undefined
+    return { id: record.id, x: record.x, y: record.y, z: record.z }
   }
 
   /** The card a tab being made is shown in: a placeholder has no stored record yet. */

@@ -1588,3 +1588,41 @@ it('shows what is stored when a write reaches the Host after the next one went i
   await expect.poll(async () => (await order()).length).toBe(2)
   expect(await order()).toEqual(stored)
 })
+
+it('stacks a card dropped on another\'s body, shows 「叠着 1」 before the zoom chip, takes it apart and undoes it (C6, S10)', async () => {
+  const { page, sandbox } = await openCanvas()
+  await page.evaluate(() => window.__OA_PROBE__.createCards([{ x: 100, y: 100 }, { x: 700, y: 100 }]))
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const placed = await page.locator(cards).evaluateAll(list => list.map(card => ({
+    id: String((card as HTMLElement).dataset.oaCard), x: (card as HTMLElement).offsetLeft,
+  })))
+  const [lowerId, upperId] = placed.toSorted((first, second) => first.x - second.x).map(card => card.id)
+  const lower = page.locator(`[data-oa-card="${String(lowerId)}"]`)
+  const upper = page.locator(`[data-oa-card="${String(upperId)}"]`)
+  const chip = page.locator('[data-oa-stack-chip]')
+  expect(await chip.count()).toBe(0)
+  // Dropped on the body, not the header: stacked, not merged (S10 一).
+  const stored = () => storedRecord(sandbox.home, String(upperId))
+  await expect.poll(() => stored()?.x).toBeDefined()
+  const opened = { x: stored()?.x, y: stored()?.y }
+  const from = await headerPoint(upper)
+  const body = await lower.boundingBox()
+  if (body === null) throw new Error('no card')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2, { steps: 12 })
+  await page.mouse.up()
+  await expect.poll(() => chip.innerText()).toBe('1 stacked')
+  expect(await page.locator(cards).count()).toBe(2)
+  await expect.poll(() => ({ x: stored()?.x, y: stored()?.y })).not.toEqual(opened)
+  const dropped = { x: stored()?.x, y: stored()?.y }
+  // Taking it apart: the card on top slides off, a bar offers to undo it, and the badge goes.
+  await chip.click()
+  await expect.poll(() => chip.count()).toBe(0)
+  await expect.poll(() => ({ x: stored()?.x, y: stored()?.y })).not.toEqual(dropped)
+  const bar = page.locator('[data-oa-toast="undo"]')
+  await expect.poll(() => bar.innerText()).toContain('Unstacked 1')
+  await bar.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => ({ x: stored()?.x, y: stored()?.y })).toEqual(dropped)
+  await expect.poll(() => chip.innerText()).toBe('1 stacked')
+})

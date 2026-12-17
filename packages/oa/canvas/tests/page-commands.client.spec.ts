@@ -3,7 +3,7 @@ import { resolvePageCommand } from '../src/client/page-commands.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { StageController } from '../src/client/stage.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
-import { recordingClosing } from './support/card-closing.client.ts'
+import { recordingShell } from './support/stage-services.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const reasons = { noFocus: () => 'no focus', closing: () => 'closing', noRefresh: () => 'no refresh' }
@@ -11,7 +11,7 @@ const reasons = { noFocus: () => 'no focus', closing: () => 'closing', noRefresh
 /** ⌘W's target as the plugin hands it over: the stage's, closing the way a tab's × does. */
 function pageTargetOf(harness: ReturnType<typeof canvasHarness>) {
   const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
-  const closing = recordingClosing().services
+  const closing = recordingShell().services
   const stage = new StageController(harness.model, harness.registry, harness.cameraControl, new ValueSource(true), menus, closing)
   return stage.pageCommandTarget()
 }

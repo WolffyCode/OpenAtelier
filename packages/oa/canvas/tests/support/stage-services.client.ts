@@ -1,23 +1,23 @@
-/** A stage's hold on the shell for closing, recording what it asks and shows (卡片实现规格 8.1, 8.2). */
+/** A stage's hold on the shell, recording what it asks and shows (卡片实现规格 8.1, 8.2; S10 三). */
 import type { ConfirmRequest, ToastRequest } from '@openatelier/shell/client/contract'
-import type { CardClosingServices } from '../../src/client/card-closing.ts'
+import type { StageShellServices } from '../../src/client/stage-services.ts'
 
 /** What a test reads back: the questions asked, the bars shown. */
-export interface RecordedClosing {
-  readonly services: CardClosingServices
+export interface RecordedShell {
+  readonly services: StageShellServices
   readonly asked: ConfirmRequest[]
   readonly shown: ToastRequest[]
 }
 
 /**
- * Closing services that answer every question the same way and close at once, as with reduced motion.
+ * Shell services that answer every question the same way, with reduced motion so cards close and slide at once.
  * @param answer - what every question is answered.
  * @returns the services and what they recorded.
  */
-export function recordingClosing(answer = true): RecordedClosing {
+export function recordingShell(answer = true): RecordedShell {
   const asked: ConfirmRequest[] = []
   const shown: ToastRequest[] = []
-  const services: CardClosingServices = {
+  const services: StageShellServices = {
     confirm: {
       ask: (question) => {
         asked.push(question)
@@ -30,7 +30,7 @@ export function recordingClosing(answer = true): RecordedClosing {
         return { dismiss: () => {}, nudge: () => {} }
       },
     },
-    copy: {
+    closingCopy: {
       cardQuestion: name => `close card ${name}?`,
       tabQuestion: name => `close tab ${name}?`,
       goingWith: () => 'going with it:',
@@ -41,6 +41,12 @@ export function recordingClosing(answer = true): RecordedClosing {
       closeOthers: () => 'close others',
       closed: name => `closed ${name}`,
       undoTip: () => 'undo for 6 seconds',
+    },
+    stackingCopy: {
+      unstack: () => 'unstack',
+      unstacked: count => `unstacked ${String(count)}`,
+      restoreFirst: () => 'restore first',
+      nothingStacked: () => 'nothing stacked',
     },
     closeAnchorOf: () => undefined,
     isMotionReduced: () => true,
