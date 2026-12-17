@@ -19,8 +19,8 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult,
-  RevealOptions, SceneRequest, UnfinishedTab, UnfinishedWork,
+  ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
+  OpenResult, RevealOptions, SceneRequest, UnfinishedTab, UnfinishedWork,
 } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
@@ -273,6 +273,10 @@ export class CanvasModel implements CanvasService {
   sightOf(cardId: CardId): CardSight | undefined {
     const card = this.cards.getSnapshot().find(summary => summary.id === cardId && summary.status === 'open')
     return card === undefined ? undefined : sightOf(card.rect, this.options.camera.viewport())
+  }
+
+  pointLink(pointing: LinkPointing | undefined): void {
+    this.links.point(pointing)
   }
 
   cardNameOf(cardId: CardId): CardName | undefined {
@@ -868,9 +872,13 @@ export class CanvasModel implements CanvasService {
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
     const from = explicit === undefined ? options.from : undefined
     const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, options.alwaysNew === true)
-    if (linked !== undefined) return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
-    const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
-    return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
+    if (linked === undefined) {
+      const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
+      return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
+    }
+    // The user opening by a rule is shown, the first times, that ⇧ opens a new card instead (卡片实现规格 20).
+    if (options.userInitiated && options.alwaysNew !== true) this.links.noteLinkedOpen()
+    return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
   }
 
   /** Several open cards show what the user opened: keep the pick for the selector, move nothing. */

@@ -25,7 +25,7 @@ The plugin registers one open handler with `ctx.sidebarRight`. Disposing it rest
 
 ## Understand the implementation
 
-The handler captures the current canvas and the chat component matching the initiating Session. It logs those IDs, the entry kind and the trigger to the browser console without logging addresses or content. An address goes to the canvas from that chat component as the scene the canvas's `sceneOfAddress` names (a code file, a document, an image, a web address or a sub-agent), so it follows the chat tab's link rule for it, and the canvas reports when nothing can show it. A harness resource that is none of these gets the same notice as content and tab requests. Content and tab requests get a localized notice through the shared notification service.
+The handler captures the current canvas and the chat component matching the initiating Session. It logs those IDs, the entry kind and the trigger to the browser console without logging addresses or content. An address goes to the canvas from that chat component as the scene the canvas's `sceneOfAddress` names (a code file, a document, an image, a web address or a sub-agent), so it follows the chat tab's link rule for it, and the canvas reports when nothing can show it. A link asked for beside (⇧-click or middle click, which DSH sends as `preferNewPane`) opens with `alwaysNew`, a new card whatever the rule. A link the pointer is on reaches the canvas's `pointLink` as the chat tab and the link's scene, so the canvas draws its line, and `undefined` when the pointer leaves. A harness resource that is none of these gets the same notice as content and tab requests. Content and tab requests get a localized notice through the shared notification service.
 
 ## Model Experience
 

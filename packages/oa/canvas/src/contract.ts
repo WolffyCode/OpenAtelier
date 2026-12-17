@@ -335,6 +335,17 @@ export interface CanvasService {
    * @returns the work; undefined when it has none or is gone.
    */
   unfinishedOf(componentId: ComponentId): UnfinishedWork | undefined
+  /**
+   * Draw where a link the pointer is on would open (S9 三: a source link pointed at draws its line), until it leaves.
+   * @param pointing - the tab the link is in and the scene it opens; undefined once the pointer has left it.
+   */
+  pointLink(pointing: LinkPointing | undefined): void
+}
+
+/** A link the pointer is on: the tab it is in, and the scene it opens. */
+export interface LinkPointing {
+  readonly from: ComponentId
+  readonly scene: SceneKind
 }
 
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */

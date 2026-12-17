@@ -69,3 +69,47 @@ it('captures the initiating chat, routes an address through the canvas, and hand
   expect(available.getSnapshot()).toBe(true)
   expect(() => { controller.openTab('browser') }).toThrow('no session surface')
 })
+
+it('opens a link asked for beside in a new card, and hands a pointed link to the canvas as its tab and scene', async () => {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  const { controller } = createSidebarRightController(new SidebarRightTabRegistry(ctx), vi.fn(), {
+    autoFullscreen: () => false,
+    openWithFocus: (_id, run) => { run() },
+    closeWithFocus: (_id, _pane, run) => { run() },
+  })
+  onTestFinished(() => { controller.tabDomain.dispose() })
+  const source = brandString<SessionId>('source')
+  const open = vi.fn(() => Promise.resolve({ status: 'rejected', reason: 'no-acceptor' }))
+  const pointLink = vi.fn()
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+  onTestFinished(() => { debug.mockRestore() })
+  ctx.provide('locale', new LocaleRuntime(ctx))
+  ctx.provide('sidebarRight', controller)
+  ctx.provide('contextMenus', { notify: vi.fn() } as never)
+  ctx.provide('canvas', {
+    currentCanvas: { getSnapshot: () => 'first' },
+    components: { getSnapshot: () => [{ id: 'source-chat', kind: CHAT_KIND, state: { target: { type: 'session', session: source } } }] },
+    open,
+    pointLink,
+  } as never)
+  const owner = ctx.plugin({ apply, inject })
+  await owner.await()
+  const file = 'dsh-resource://file/session/source//proj/src/a.ts'
+  controller.openResource(file, { origin: source, preferNewPane: true })
+  expect(open).toHaveBeenLastCalledWith(
+    { scene: 'openatelier.core/code', target: { address: file } },
+    { from: 'source-chat', userInitiated: true, alwaysNew: true },
+  )
+  controller.pointResource(file, { origin: source })
+  controller.pointResource('dsh-resource://elsewhere/x', { origin: source })
+  controller.pointResource(file)
+  controller.pointResource(undefined, { origin: source })
+  expect(pointLink.mock.calls).toEqual([
+    [{ from: 'source-chat', scene: 'openatelier.core/code' }],
+    [undefined],
+    [undefined],
+    [undefined],
+  ])
+  await owner.dispose()
+})

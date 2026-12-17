@@ -292,8 +292,14 @@ export function apply(ctx: Context): void {
             ctx.sidebarRight.openResource(url, {
               origin: sessionId,
               ...(options?.line === undefined ? {} : { params: { line: options.line } }),
+              ...(options?.preferNewPane === true ? { preferNewPane: true } : {}),
             })
             await Promise.resolve()
+          },
+          // Pointing at a file link names the same address its click would open.
+          pointFile: (path) => {
+            const url = path === undefined ? undefined : fileAddressFor(sessionId, sessionDirectory(ctx.sessions, sessionId), path)
+            ctx.sidebarRight.pointResource(url, { origin: sessionId })
           },
           resolveFilePath: sessionFilePath(ctx, sessionId),
           openExternalLink: (url) => {

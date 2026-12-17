@@ -208,6 +208,18 @@ export interface SidebarRightOpenHandler {
    * @param request - Captured source, destination and options.
    */
   open(request: SidebarRightOpenRequest): void
+  /**
+   * Show where a resource the pointer is on would open, as a surface that routes opens by their source can; an
+   * owner that shows nothing leaves it out.
+   * @param request - The initiating Session and the address pointed at, or `undefined` once the pointer has left it.
+   */
+  readonly point?: ((request: SidebarRightPointRequest) => void) | undefined
+}
+
+/** A resource link the pointer is on, captured like an open: its Session and address. */
+export interface SidebarRightPointRequest {
+  readonly origin: SessionId | undefined
+  readonly address: string | undefined
 }
 
 /** How a caller wants a resource opened. */
@@ -309,6 +321,13 @@ export interface ISidebarRight {
    * @param options - placement or an explicit host, the opening type, and navigation parameters.
    */
   openResource(address: string, options?: SidebarRightOpenResourceOptions): void
+  /**
+   * Tell the open owner which resource link the pointer is on, so it can show where that link would open. The
+   * docked Sidebar has no such preview: without an owner this does nothing.
+   * @param address - The `dsh-resource://` address pointed at, or `undefined` once the pointer has left it.
+   * @param options - The initiating Session.
+   */
+  pointResource(address: string | undefined, options?: Pick<SidebarRightOpenOrigin, 'origin'>): void
   /**
    * Open transient content with its registered tab kind. The visited body stays mounted across Session switches. Reload closes its tab.
    * @param kind - tab kind declaring the content in SidebarRightTabParamsMap.
@@ -521,6 +540,10 @@ export class SidebarRightController implements ISidebarRight {
    */
   tabsIn(sessionId: SessionId): readonly TabRecord[] {
     return Object.values(this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]?.layout.tabs ?? {})
+  }
+
+  pointResource(address: string | undefined, options: Pick<SidebarRightOpenOrigin, 'origin'> = {}): void {
+    this.openOwner.getSnapshot()?.handler.point?.({ origin: options.origin, address })
   }
 
   /**

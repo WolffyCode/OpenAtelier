@@ -226,6 +226,16 @@ describe('conversation card', () => {
     expect(canvas.type.accepts!['openatelier.core/conversation']!(parsed, undefined)).toBeUndefined()
   })
 
+  it('opens a sub-agent a conversation links to as that sub-agent\'s own conversation, under its parent', async () => {
+    const { canvas } = await bench()
+    const accept = canvas.type.accepts!['openatelier.core/subagent']!
+    const child = accept({ address: 'dsh-resource://subagentchat/session/child?parent=a&mode=one-shot' }, undefined)
+    expect(child).toEqual({ target: { type: 'session', session: 'child', parent: 'a' } })
+    expect(canvas.type.identity!(child!)).toBe(canvas.type.identity!(state('child')))
+    expect(accept({ address: 'dsh-resource://subagentchat/session/root' }, undefined)).toEqual({ target: { type: 'session', session: 'root' } })
+    expect(accept({ address: 'dsh-resource://file/session/a//proj/x.ts' }, undefined)).toBeUndefined()
+  })
+
   it('makes a blank Session for the grid\'s chat icon, leaving out the Sessions already on the canvas', async () => {
     const { canvas, count, connect } = await bench()
     await expect(canvas.startInGrid()).resolves.toMatchObject({ status: 'opened' })
