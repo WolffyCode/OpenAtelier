@@ -344,8 +344,13 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
   await top.locator('[data-oa-canvas-name]').waitFor()
   const layout = await top.evaluate((element) => {
     const box = element.getBoundingClientRect()
-    // Slots render inside layout-neutral anchors; the parts are what the flex rows actually lay out.
-    const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' ? [...node.children].flatMap(laidOut) : [node]
+    // Slots render inside layout-neutral anchors; the parts are what the flex rows actually lay out. The zoom chip comes
+    // in one unit with what the canvas puts before it (「叠着 N」, S10 二), so the unit is read by its parts and the chip
+    // is the button itself.
+    const isZoomUnit = (node: Element): boolean => !node.hasAttribute('data-oa-zoom-chip') && node.querySelector('[data-oa-zoom-chip]') !== null
+    const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' || isZoomUnit(node)
+      ? [...node.children].flatMap(laidOut)
+      : [node]
     const parts = [...element.children].flatMap(segment => [...segment.children].flatMap(laidOut))
     const style = getComputedStyle(element)
     return {
@@ -1502,11 +1507,15 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
   expect(menuBox && { right: Math.round(menuBox.x + menuBox.width), top: Math.round(menuBox.y) })
     .toEqual({ right: windowWidth - 12, top: 40 })
   expect(menuBox?.width).toBeGreaterThanOrEqual(248)
-  // The zoom bar comes first, then the three items with their keys.
+  // The zoom bar comes first, then the three items with their keys, then taking stacks apart: there with nothing
+  // stacked too, greyed with why (S10 规则「解开」).
   const bar = menu.locator('[data-oa-zoom-bar]')
   expect(await bar.innerText()).toBe('100%')
   expect(await menu.getByRole('menuitem').evaluateAll((items: HTMLElement[]) => items.map(item => item.innerText.split('\n')[0]?.trim())))
-    .toEqual(['Fit all', 'Reveal focused card', 'Back to 100%'])
+    .toEqual(['Fit all', 'Reveal focused card', 'Back to 100%', expect.stringMatching(/^Unstack cards/u)])
+  const unstackRow = menu.getByRole('menuitem').last()
+  expect(await unstackRow.getAttribute('aria-disabled')).toBe('true')
+  expect(await unstackRow.innerText()).toContain('No cards are stacked')
   // A press on the bar's zoom in steps 10% and keeps the menu open.
   await bar.getByRole('button', { name: 'Zoom in' }).click()
   await expect.poll(() => chip.innerText()).toBe('110%')

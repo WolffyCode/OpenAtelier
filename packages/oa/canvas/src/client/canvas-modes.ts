@@ -14,7 +14,7 @@ import { cardAreaOf } from '../layout/card-area.ts'
 import { zoomAroundCenter } from '../layout/camera.ts'
 import type { FitMove } from '../layout/placement.ts'
 import { ACTUAL_SIZE, viewportOf, type AreaInsets, type AreaSize, type WorldRect } from '../layout/world.ts'
-import type { CanvasId, CardId, ScreenRect } from '../types.ts'
+import type { CanvasChange, CanvasId, CardId, ScreenRect } from '../types.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasModeChoice, CanvasModeQuestionPlace } from '../canvases-contract.ts'
 import type { CanvasLocaleKey } from './locales.ts'
@@ -107,6 +107,8 @@ export interface CanvasModesOptions {
   /** The cards on the canvas shown, pinned ones left out: a growing range reaches back to them. */
   readonly cards: () => readonly CanvasCard[]
   readonly planFitInto: (bounds: CanvasExtent['bounds']) => FitMove<CardId>[]
+  /** The card writes that keep the cards where they are drawn when the range they are scaled from goes (C8b). */
+  readonly drawnPlaceChanges: () => CanvasChange[]
   readonly moveCards: (moves: readonly FitMove<CardId>[]) => Promise<void>
   readonly cardNameOf: (cardId: CardId) => string | undefined
   readonly confirm: ConfirmService
@@ -150,7 +152,7 @@ export class CanvasModes {
     const record = records.getSnapshot().canvases.get(canvasId)
     if (record === undefined || (record.extent?.mode ?? 'free') === mode) return
     if (mode === 'free') {
-      await records.write([{ type: 'canvas-patch', id: canvasId, fields: { extent: null } }])
+      await records.write([...this.options.drawnPlaceChanges(), { type: 'canvas-patch', id: canvasId, fields: { extent: null } }])
       return
     }
     const cardArea = range.cardArea()
@@ -162,7 +164,7 @@ export class CanvasModes {
     const place = from ?? { anchor: zoomChipBox(), align: 'end' }
     if (moves.length > 0 && !(await this.ask(mode, record.name, moves, sketch, place))) return
     camera.jumpTo(cameraInExtent(atActualSize, extent, cardArea))
-    await records.write([{ type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
+    await records.write([...this.options.drawnPlaceChanges(), { type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
     if (moves.length > 0) await this.options.moveCards(moves)
   }
 

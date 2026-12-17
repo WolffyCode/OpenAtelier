@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ComponentCreateContext, ConversationTarget, OpenResult, SceneRequest } from '../src/contract.ts'
+import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
 import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
 import { MEMORY_NOW, memoryStoredRecords } from './support/memory-canvas.client.ts'
@@ -383,6 +384,42 @@ describe('cards inside the canvas range (S14, C8)', () => {
     await harness.model.moveCards(cramped)
     expect(harness.sent.length - sentBefore).toBe(1)
     expect(cardOf(harness, outside.cardId)).toMatchObject({ x: 900 - GRID_CARD_SIZE.w, y: 0, z: topBefore + 1 })
+  })
+})
+
+describe('cards on a range that follows the window, drawn to scale (S14 五, C8b)', () => {
+  const base = { left: 0, top: 0, right: 1000, bottom: 800 }
+  const fixedTo = (right: number, bottom: number) => ({ mode: 'fixed', bounds: { left: 0, top: 0, right, bottom }, base }) as const
+  const drawnOf = (harness: ReturnType<typeof canvasHarness>, cardId: CardId) =>
+    harness.model.drawn.getSnapshot().find(card => card.record.id === cardId)?.rect
+
+  it('draws the cards scaled as the window shrinks, never under the least card, and as stored once it is back', async () => {
+    const harness = noteHarness({ extent: fixedTo(1000, 800) })
+    const far = placeOf(await harness.model.createCard({ at: { x: 500, y: 400 }, userInitiated: false }))
+    const stored = cardOf(harness, far.cardId)
+    expect(drawnOf(harness, far.cardId)).toEqual({ x: 500, y: 400, ...GRID_CARD_SIZE })
+    harness.extent.set(fixedTo(600, 480))
+    expect(drawnOf(harness, far.cardId)).toEqual({ x: 300, y: 240, w: GRID_CARD_SIZE.w * 0.6, h: GRID_CARD_SIZE.h * 0.6 })
+    expect(harness.model.cards.getSnapshot()[0]?.rect).toEqual(drawnOf(harness, far.cardId))
+    harness.extent.set(fixedTo(400, 320))
+    expect(drawnOf(harness, far.cardId)).toEqual({ x: 200, y: 160, ...DEFAULT_MIN_SIZE })
+    // Only drawn so: the record never changes, and the window dragged back draws it as stored again.
+    expect(cardOf(harness, far.cardId)).toBe(stored)
+    harness.extent.set(fixedTo(1000, 800))
+    expect(drawnOf(harness, far.cardId)).toEqual({ x: 500, y: 400, ...GRID_CARD_SIZE })
+  })
+
+  it('stores a drag, a resize and a new card made on a scaled range back from the scale', async () => {
+    const harness = noteHarness({ extent: fixedTo(500, 400) })
+    const card = placeOf(await harness.model.createCard({ pointer: { x: 250, y: 20 }, userInitiated: true }))
+    // A new card is drawn at its own size where the user clicked; stored for the range it was laid out in.
+    expect(drawnOf(harness, card.cardId)).toEqual({ x: 250 - GRID_CARD_SIZE.w / 2, y: 2, ...GRID_CARD_SIZE })
+    expect(cardOf(harness, card.cardId)).toMatchObject({ x: 20, y: 4, w: GRID_CARD_SIZE.w * 2, h: GRID_CARD_SIZE.h * 2 })
+    await harness.model.moveCard(card.cardId, { x: 20, y: 30 })
+    expect(cardOf(harness, card.cardId)).toMatchObject({ x: 40, y: 60, w: GRID_CARD_SIZE.w * 2 })
+    await harness.model.moveCard(card.cardId, { w: 300 })
+    expect(cardOf(harness, card.cardId)).toMatchObject({ x: 40, w: 600 })
+    expect(drawnOf(harness, card.cardId)).toMatchObject({ x: 20, y: 30, w: 300 })
   })
 })
 

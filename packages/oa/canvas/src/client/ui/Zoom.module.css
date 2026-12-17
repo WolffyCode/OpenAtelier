@@ -1,3 +1,14 @@
+/* The zoom chip and what goes before it (S10 二: 「叠着 N」), 4 apart; down a side bar, one over the other. */
+.unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.unit[data-vertical] {
+  flex-direction: column;
+}
+
 /* The zoom chip (S11 1.2, 全局入口.html .zpill): 24 high, at least 40 wide, radius 6, 11.5px tabular digits in --fg, a 1px
    frame in --border-strong; pressed fill and an accent frame while its menu is open. */
 .chip {

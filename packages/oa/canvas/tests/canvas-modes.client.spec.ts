@@ -41,8 +41,9 @@ async function modesWith(answer: boolean) {
     records: harness.records,
     canvas: harness.shownCanvas,
     camera: harness.cameraControl,
-    cards: () => harness.model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),
+    cards: () => harness.model.drawn.getSnapshot().filter(card => !isPinned(card.record)).map(card => card.rect),
     planFitInto: bounds => harness.model.planFitInto(bounds),
+    drawnPlaceChanges: () => harness.model.drawnPlaceChanges(),
     moveCards: moves => harness.model.moveCards(moves),
     cardNameOf: cardId => harness.model.cardNameOf(cardId)?.name,
     confirm: { ask },
@@ -57,6 +58,40 @@ async function modesWith(answer: boolean) {
 }
 
 describe('switching the canvas mode (S14 三)', () => {
+  it('keeps the cards where a window that shrank draws them when the canvas goes back to unlimited: in whole pixels, a card held at its least size at that size (C8b)', async () => {
+    const { harness, modes, open } = await modesWith(true)
+    await modes.setMode('fixed')
+    const near = await open(500, 450)
+    const far = await open(1000, 450)
+    const drawnOf = (cardId: CardId) => harness.model.drawn.getSnapshot().find(card => card.record.id === cardId)?.rect
+    // The window shrinks: the cards are drawn to scale, the far one held at the least card.
+    harness.area.set({ width: 700, height: 560 })
+    const nearDrawn = drawnOf(near)
+    const farDrawn = drawnOf(far)
+    if (nearDrawn === undefined || farDrawn === undefined) throw new Error('the cards are not drawn')
+    expect(nearDrawn.w).toBeLessThan(480)
+    harness.area.set({ width: 400, height: 320 })
+    const heldDrawn = drawnOf(far)
+    expect(heldDrawn).toMatchObject({ w: 260, h: 180 })
+    await modes.setMode('free')
+    expect(harness.records.getSnapshot().canvases.get(CANVAS_ID)?.extent).toBeUndefined()
+    // Stored where they were drawn, in whole pixels, in the one write with the mode; drawn there now without a scale.
+    const stored = harness.records.getSnapshot().cards.get(far)
+    expect(stored).toMatchObject({ w: 260, h: 180, x: Math.round(heldDrawn?.x ?? 0), y: Math.round(heldDrawn?.y ?? 0) })
+    expect(drawnOf(far)).toEqual({ x: stored?.x, y: stored?.y, w: stored?.w, h: stored?.h })
+    for (const value of [stored?.x, stored?.y, harness.records.getSnapshot().cards.get(near)?.x]) expect(Number.isInteger(value)).toBe(true)
+  })
+
+  it('writes nothing more when the cards are drawn as stored (C8b)', async () => {
+    const { harness, modes, open } = await modesWith(true)
+    await modes.setMode('fixed')
+    await open(500, 450)
+    const sentBefore = harness.sent.length
+    await modes.setMode('free')
+    expect(harness.sent.length - sentBefore).toBe(1)
+    expect(harness.model.drawnPlaceChanges()).toEqual([])
+  })
+
   it('switches at once when every card is in the new range, back at 100% with the range from what is in sight', async () => {
     const { harness, range, modes, asked, open } = await modesWith(true)
     await open(600, 500)

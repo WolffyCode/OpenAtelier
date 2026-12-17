@@ -1,10 +1,9 @@
 /**
  * What closing a card or a tab asks and offers (卡片实现规格 8.1, 8.2): the shell's question when a tab has not finished
- * something, the card fading out, and the bar that undoes a card close. The stage runs the flow; this is what it is
- * given to run it with.
+ * something, the card fading out, and the bar that undoes a card close. The stage runs the flow with its shell
+ * services (stage-services.ts).
  * @module
  */
-import type { ConfirmAnchor, ConfirmService, ToastService } from '@openatelier/shell/client/contract'
 import type { CardId, ComponentId } from '../types.ts'
 
 /** A card fades out and shrinks a little this long before it closes (8.1 第 4 条). */
@@ -40,18 +39,4 @@ export interface CardClosingCopy {
 export interface CloseOrigin {
   readonly cardId: CardId
   readonly tabId?: ComponentId
-}
-
-/** The stage's hold on the shell and the screen while it closes a card or a tab. */
-export interface CardClosingServices {
-  readonly confirm: ConfirmService
-  readonly toasts: ToastService
-  readonly copy: CardClosingCopy
-  /**
-   * The close button a question grows from (8.1 第 3 条, 第 18 节): the card's, or the tab's ×.
-   * @returns its screen rectangle; undefined while it is not drawn.
-   */
-  readonly closeAnchorOf: (origin: CloseOrigin) => ConfirmAnchor | undefined
-  /** `prefers-reduced-motion: reduce`: the card goes at once instead of fading out. */
-  readonly isMotionReduced: () => boolean
 }

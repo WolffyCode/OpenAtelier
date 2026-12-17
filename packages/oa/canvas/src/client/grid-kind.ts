@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import type { CanvasComponentType } from '../contract.ts'
-import { DEFAULT_MIN_SIZE } from './stage.ts'
+import { DEFAULT_MIN_SIZE } from './canvas-model.ts'
 
 /** The kind of a grid tab. */
 export const GRID_KIND = 'openatelier.canvas/grid'

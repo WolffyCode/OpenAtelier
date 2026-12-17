@@ -202,17 +202,11 @@ async function launch(page: Page, url: string, first: boolean) {
   }
 }
 
-export async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark') {
-  const sandbox = isolatedEnvironment()
-  const probe = overlay(sandbox.home, mode === 'script')
-  const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
-  if (model) onTestFinished(model.stop)
-  const options = model ? { probe, model } : { probe, scripted: mode === 'script' }
-  let web = await startCanvasWeb(sandbox, options)
-  onTestFinished(() => web.stop())
-  const browser = await chromium.launch({ headless: true })
-  onTestFinished(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme })
+/**
+ * Make a test window fail its test on a page error, a boot warning or a request off this machine, which it blocks.
+ * @param page - the window, before it loads the canvas.
+ */
+async function watchWindow(page: Page): Promise<void> {
   page.setDefaultTimeout(8000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -227,6 +221,39 @@ export async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', c
   onTestFinished(() => {
     expect(errors).toEqual([])
   })
+}
+
+/**
+ * Another window on the canvas a test opened, the way a second browser tab shows it: the same Host, its own size.
+ * @param page - the test's first window.
+ * @param viewport - the new window's size.
+ * @returns the new window, booted.
+ */
+export async function openAnotherWindow(page: Page, viewport: { readonly width: number; readonly height: number }): Promise<Page> {
+  const browser = page.context().browser()
+  if (browser === null) throw new Error('the first window has no browser')
+  // Signed in as the first window is, the way a second tab of one browser is; a page made by browser.newPage takes no
+  // second page, so the new window gets a context of its own with the same sign-in.
+  const context = await browser.newContext({ storageState: await page.context().storageState(), viewport, locale: 'en-US', colorScheme: 'dark' })
+  onTestFinished(() => context.close())
+  const other = await context.newPage()
+  await watchWindow(other)
+  await launch(other, page.url(), false)
+  return other
+}
+
+export async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark') {
+  const sandbox = isolatedEnvironment()
+  const probe = overlay(sandbox.home, mode === 'script')
+  const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
+  if (model) onTestFinished(model.stop)
+  const options = model ? { probe, model } : { probe, scripted: mode === 'script' }
+  let web = await startCanvasWeb(sandbox, options)
+  onTestFinished(() => web.stop())
+  const browser = await chromium.launch({ headless: true })
+  onTestFinished(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme })
+  await watchWindow(page)
   await launch(page, web.url, true)
   const stopHost = () => web.stop()
   const startHost = async () => {
