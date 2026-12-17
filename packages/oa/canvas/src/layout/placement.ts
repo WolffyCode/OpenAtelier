@@ -143,6 +143,40 @@ export function slideDownToClear(start: WorldRect, others: readonly WorldRect[])
   return candidate
 }
 
+/**
+ * Slide leftwards from `start` until the spot is free, jumping past the blocking cards each time: one of the four ways
+ * a card taken off a stack looks for room (S10 三).
+ * @param start - the first spot tried.
+ * @param others - the cards already there.
+ * @returns the first free spot to the left.
+ */
+export function slideLeftToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
+  let candidate = start
+  let blockers = blockersOf(candidate, others)
+  while (blockers.length > 0) {
+    candidate = { ...candidate, x: Math.min(...blockers.map(blocker => blocker.x)) - CARD_GAP - candidate.w }
+    blockers = blockersOf(candidate, others)
+  }
+  return candidate
+}
+
+/**
+ * Slide upwards from `start` until the spot is free, jumping past the blocking cards each time: one of the four ways
+ * a card taken off a stack looks for room (S10 三).
+ * @param start - the first spot tried.
+ * @param others - the cards already there.
+ * @returns the first free spot above.
+ */
+export function slideUpToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
+  let candidate = start
+  let blockers = blockersOf(candidate, others)
+  while (blockers.length > 0) {
+    candidate = { ...candidate, y: Math.min(...blockers.map(blocker => blocker.y)) - CARD_GAP - candidate.h }
+    blockers = blockersOf(candidate, others)
+  }
+  return candidate
+}
+
 /** Candidate left or top edges from `origin` on: the origin and one gap past every card, ascending. */
 function candidateEdges(origin: number, others: readonly WorldRect[], axis: 'x' | 'y'): number[] {
   const edges = others.map(other => axis === 'x' ? other.x + other.w + CARD_GAP : other.y + other.h + CARD_GAP)

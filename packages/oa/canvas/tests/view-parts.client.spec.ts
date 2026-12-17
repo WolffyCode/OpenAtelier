@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
 import {
-  DEFAULT_MIN_SIZE, EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, MERGE_DELAY_MS, resizedFields, resizedRect, StageController,
+  EDGE_PAN_MAX_STEP_PX, EDGE_PAN_ZONE_PX, edgePanStep, MERGE_DELAY_MS, resizedFields, resizedRect, StageController,
 } from '../src/client/stage.ts'
 import { bodyOccurrence } from '../src/client/occurrences.ts'
 import { SEEN_AFTER_MS, SEEN_SHARE } from '../src/client/card-view.ts'
@@ -12,7 +13,7 @@ import { componentSignals, windowForeground } from '../src/client/view-signals.t
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
-import { recordingClosing } from './support/card-closing.client.ts'
+import { recordingShell } from './support/stage-services.client.ts'
 
 const START = { x: 100, y: 100, w: 300, h: 200 }
 const MIN = { w: 120, h: 80 }
@@ -86,7 +87,7 @@ function stageOf(harness: ReturnType<typeof canvasHarness>) {
     open: (target) => { opened.push(target) },
     close: () => {},
     opener: new ValueSource<string | null>(null),
-  }, recordingClosing().services)
+  }, recordingShell().services)
   return { stage, area: harness.area, opened }
 }
 
@@ -126,11 +127,11 @@ describe('stage controller', () => {
     const empty = await harness.model.createCard({ userInitiated: false })
     const [card] = harness.model.drawn.getSnapshot()
     if (card === undefined || empty.status !== 'opened') throw new Error('no card')
-    expect(stage.minSizeOf(card)).toEqual(DEFAULT_MIN_SIZE)
+    expect(card.minSize).toEqual(DEFAULT_MIN_SIZE)
     await harness.model.addComponent(empty.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, { userInitiated: false })
     const [withNote] = harness.model.drawn.getSnapshot()
     if (withNote === undefined) throw new Error('no card')
-    expect(stage.minSizeOf(withNote)).toEqual(DEFAULT_MIN_SIZE)
+    expect(withNote.minSize).toEqual(DEFAULT_MIN_SIZE)
   })
 
   it('focuses a card on its shown tab and raises it, opens menus and reports failed card changes', async () => {

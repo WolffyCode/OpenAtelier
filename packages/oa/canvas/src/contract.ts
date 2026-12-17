@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
+import type { BarEdge } from '@openatelier/shell/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId, CardId, ComponentId } from './types.ts'
@@ -560,6 +561,8 @@ export const CANVAS_CARD_MORE_MENU_TARGET = 'canvas-card-more'
 export const KIND_MENU_ICON = 'openatelier.canvas.kind'
 /** Context menu target of files let go on the empty canvas. */
 export const CANVAS_FILES_MENU_TARGET = 'canvas-files'
+/** The place at the start of the zoom chip (S10 二): the canvas puts 「叠着 N」 there; left empty, the chip is as it is. */
+export const ZOOM_CHIP_LEADING_SLOT = 'oa.canvas.zoom.leading'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -590,6 +593,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       hookContext: HostObservable<ComponentStartingInfo>
       inject: { hooks: { componentStarting: SlotHookFactory<'canvas.component.starting', UseComponentStarting> } }
     }
+    /** What goes before the zoom chip, on the bar the chip is on (S10 二): it gets that bar's edge. */
+    'oa.canvas.zoom.leading': { kind: 'single'; scope: 'root'; owner: { readonly edge: BarEdge } }
   }
 }
 

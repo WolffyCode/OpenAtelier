@@ -6,7 +6,7 @@ import { StageController } from '../src/client/stage.ts'
 import type { UnfinishedWork } from '../src/contract.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
-import { recordingClosing } from './support/card-closing.client.ts'
+import { recordingShell } from './support/stage-services.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const UNSAVED: UnfinishedWork = { kind: 'unsaved', detail: '3 changes' }
@@ -19,7 +19,7 @@ const unsaved: HostObservable<UnfinishedWork | undefined> = { getSnapshot: () =>
 function closingStage(answer = true) {
   const harness = canvasHarness()
   harness.model.registerType(testNoteType({ unfinished: ref => (ref.state.note === DIRTY_NOTE ? unsaved : nothingUnfinished) }))
-  const closing = recordingClosing(answer)
+  const closing = recordingShell(answer)
   const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
   const stage = new StageController(harness.model, harness.registry, harness.cameraControl, new ValueSource(true), menus, closing.services)
   return { harness, stage, closing }

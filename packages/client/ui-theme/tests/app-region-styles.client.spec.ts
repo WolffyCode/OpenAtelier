@@ -118,6 +118,13 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',
     height: ['height', '48px'],
   },
+  {
+    // OpenAtelier's top row: one band across the window, its buttons a controls scope after it (S15).
+    file: 'oa/shell/src/client/Bars.module.css',
+    selector: '.windowDrag',
+    markup: 'oa/shell/src/client/Bars.tsx',
+    height: ['height', '40px'],
+  },
 ]
 
 /**

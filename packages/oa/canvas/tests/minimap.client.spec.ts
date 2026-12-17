@@ -11,9 +11,10 @@ import type { CardId, ComponentId } from '../src/types.ts'
 
 function card(id: string, kind: string, options: { readonly pinned?: boolean } = {}): MappedCard {
   const tabId = brandString<ComponentId>(`${id}-tab`)
-  const place = { id: brandString<CardId>(id), x: 10, y: 20, w: 400, h: 300 }
+  const place = { id: brandString<CardId>(id) }
   const record = options.pinned === true ? { ...place, pinned: { x: 0, y: 0, w: 300, h: 200, scale: 1 } } : place
-  return { record, tabs: [{ kind: 'component', record: { id: tabId, kind } }], selected: tabId }
+  const rect = { x: 10, y: 20, w: 400, h: 300 }
+  return { record, rect, tabs: [{ kind: 'component', record: { id: tabId, kind } }], selected: tabId }
 }
 
 function modelWith(cards: readonly MappedCard[]) {

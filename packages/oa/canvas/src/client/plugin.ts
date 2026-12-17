@@ -17,7 +17,8 @@ import {
 } from '@openatelier/shell/client/contract'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
-  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService, type CardId,
+  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, ZOOM_CHIP_LEADING_SLOT, type CanvasService,
+  type CardId,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
@@ -32,7 +33,7 @@ import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
 import { REOPEN_CARD_COMMAND, reopenCardCommand } from './reopen-card-command.ts'
-import type { CardClosingServices } from './card-closing.ts'
+import type { StageShellServices } from './stage-services.ts'
 import { closeAnchorIn } from './ui/close-anchor.ts'
 import { newCardCommand } from './new-card-command.ts'
 import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
@@ -57,8 +58,13 @@ import { registerCanvasRowMenu, CANVAS_ROW_MENU_TARGET } from './canvas-row-menu
 import { presentCanvasRemoval } from './canvas-removal.ts'
 import { CanvasStage } from './ui/CanvasStage.tsx'
 import { ZoomBar, ZoomChip } from './ui/Zoom.tsx'
+import { StackChip } from './ui/StackChip.tsx'
+import { CLOSE_UNDO_MS } from './card-closing.ts'
+import { UNSTACK_UNDO_MS } from './card-stacking.ts'
 import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
+
+const MS_PER_SECOND = 1000
 
 /** The canvas's copy namespace. */
 export const CANVAS_LOCALE = 'oaCanvas'
@@ -193,6 +199,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
   const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
   const defaultName = (n: number) => t('canvas.defaultName', { n })
+  // How long an undo bar's undo works, one wording for every bar (G3): closing a card, taking stacks apart.
+  const undoValidFor = (ms: number) => t('undo.validFor', { seconds: ms / MS_PER_SECOND })
   const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now, writerId: environment.newId() }
   const connection = await connectCanvasStore(ctx.remote, store, connectionOptions).catch((error: unknown) => {
     releaseLocale()
@@ -209,8 +217,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const registry = new TypeRegistry()
   // The canvas shown's mode and range (S14): the camera and the cards keep inside it.
   const range = new CanvasRange({ records, canvas: canvases.current, area, insets: ctx.barInsets })
-  // The cards that sit on the world, pinned ones left out; read only once the model below is made.
-  const unpinnedCards = () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card))
+  // Where the cards that sit on the world are drawn, pinned ones left out; read only once the model below is made.
+  const unpinnedCards = () => model.drawn.getSnapshot().filter(card => !isPinned(card.record)).map(card => card.rect)
   // The camera reads the model only when it moves, after both are made.
   const camera: CameraController = new CameraController({
     camera: cameraSource,
@@ -254,10 +262,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const headKeys = derived([shortcutCatalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
   const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
   const commandKeys = (command: ShortcutCommandId) => derived([shortcutCatalog], () => keysOf(command), isSameKeys)
-  const closing: CardClosingServices = {
+  const shell: StageShellServices = {
     confirm: ctx.confirm,
     toasts: ctx.toasts,
-    copy: {
+    closingCopy: {
       cardQuestion: name => t('close.cardQuestion', { name }),
       tabQuestion: name => t('close.tabQuestion', { name }),
       goingWith: () => t('close.goingWith'),
@@ -267,12 +275,19 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       otherTabsQuestion: () => t('confirm.closeOthers'),
       closeOthers: () => t('confirm.closeOthersConfirm'),
       closed: name => t('close.closed', { name }),
-      undoTip: () => t('close.undoTip', { keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
+      undoTip: () => t('close.undoTip', { validFor: undoValidFor(CLOSE_UNDO_MS), keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
+    },
+    stackingCopy: {
+      unstack: () => t('stack.unstack'),
+      unstacked: count => t('stack.unstacked', { count }),
+      undoTip: () => undoValidFor(UNSTACK_UNDO_MS),
+      restoreFirst: () => t('stack.restoreFirst'),
+      nothingStacked: () => t('stack.nothingStacked'),
     },
     closeAnchorOf: origin => closeAnchorIn(environment.window.document, origin),
     isMotionReduced: () => environment.motion.isReduced(),
   }
-  const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus, closing)
+  const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus, shell)
   const pageTarget = stage.pageCommandTarget()
   const keyPan = new KeyPanModel({
     motion: environment.motion,
@@ -292,7 +307,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera,
     cards: unpinnedCards,
     planFitInto: bounds => model.planFitInto(bounds),
-    moveCards: moves => model.moveCards(moves),
+    drawnPlaceChanges: () => model.drawnPlaceChanges(),
+    moveCards: moves => stage.moveCardsIn(moves),
     cardNameOf: cardId => model.cardNameOf(cardId)?.name,
     confirm: ctx.confirm,
     t,
@@ -404,7 +420,18 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       id: BAR_BUTTON_IDS.zoom,
       locale: CANVAS_LOCALE,
       inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, isZoomMenuOpen } }),
+      children: { [ZOOM_CHIP_LEADING_SLOT]: { kind: 'single', scope: 'root' } },
     }, ZoomChip)),
+    // 「叠着 N」 before the zoom chip, wherever the chip is (S10 二).
+    ctx.slots.inject(ZOOM_CHIP_LEADING_SLOT, () => ctx.slots.register({
+      name: ZOOM_CHIP_LEADING_SLOT,
+      locale: CANVAS_LOCALE,
+      inject: () => ({
+        unstack: () => { stage.unstack() },
+        blockedReason: () => stage.unstackBlockedReason(),
+        hooks: { stackedCount: model.stackedCount, maximized: model.maximized },
+      }),
+    }, StackChip)),
     ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: 'oi/general/zoomIn', press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
