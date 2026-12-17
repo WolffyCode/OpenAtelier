@@ -62,3 +62,9 @@
 .overlay > * {
   pointer-events: auto;
 }
+
+/* What opens over the top row (the sessions panel, the search, the canvas list) takes its clicks there, not the window
+   drag under it (S15 一): Electron hit-tests app-regions by geometry in document order, so each one subtracts its box. */
+:global(html[data-platform='darwin']) .overlay > * {
+  -webkit-app-region: no-drag;
+}
