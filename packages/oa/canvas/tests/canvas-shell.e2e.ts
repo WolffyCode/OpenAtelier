@@ -1419,6 +1419,12 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
   const menu = page.getByRole('menu')
   await menu.waitFor()
   expect(await chip.getAttribute('aria-expanded')).toBe('true')
+  // Open, the chip keeps its pressed fill with the pointer still on it, the same as away from it.
+  const fill = () => chip.evaluate(element => getComputedStyle(element).backgroundColor)
+  const pressedUnderPointer = await fill()
+  await page.mouse.move(800, 600)
+  expect(await fill()).toBe(pressedUnderPointer)
+  expect(pressedUnderPointer).not.toBe('rgba(0, 0, 0, 0)')
   await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
   // Right below the top row, ending at the chip's right edge as far as the shared menu goes: it keeps 12 from the
   // window's edge, the chip sits 8 from it. At least 248 wide (S14 图 07); the English words make it wider.
