@@ -299,7 +299,10 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
   const guides = useGuides(drawn => drawn)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
   const guideCamera = useCamera(camera => guides.length === 0 ? undefined : camera)
-  const boundsHits = useObserved(stage.boundsHits)
+  const cardHits = useObserved(stage.boundsHits)
+  const keyPanHits = useObserved(stage.keyPanEdges)
+  // A card stopped at an edge and the arrow keys' move stopped at one light the same way (S14 五).
+  const boundsHits = [...cardHits, ...keyPanHits]
   const boundsCamera = useCamera(camera => boundsHits.length === 0 ? undefined : camera)
   const mergePreview = useObserved(stage.mergePreview)
   const cards = useDrawn(drawn => drawn)
@@ -308,8 +311,8 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
     {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
-    {boundsCamera !== undefined && boundsHits.map(hit => <span
-      key={hit.side}
+    {boundsCamera !== undefined && boundsHits.map((hit, index) => <span
+      key={`${hit.side}-${index}`}
       className={css.boundsEdge}
       data-oa-bounds-edge={hit.side}
       style={boundsEdgeStyle(hit, boundsCamera)}

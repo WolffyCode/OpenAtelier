@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { allowAllAccess } from '@deepseek-ai/dsh-client-test-runtime'
 import { ExpandButton } from '../src/client/shell/ExpandButton.tsx'
@@ -37,13 +36,12 @@ function hookOf<T>(inst: { subscribe: (fn: () => void) => () => void; getSnapsho
   }
 }
 
-/** Mount the button over its real store and an empty shortcut catalog. */
-function mountButton(shortcuts: readonly ShortcutCatalogEntry[] = [], mobile = false) {
+/** Mount the button over its real store. */
+function mountButton(mobile = false) {
   const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'Start' })).create()
   const props: ExpandButtonProps = {
     ...standard,
     ...responsiveHooks({ mobile }), ...themeHooks(),
-    useShortcuts: <T,>(selector: (entries: readonly ShortcutCatalogEntry[]) => T): T => selector(shortcuts),
     sessionId: SESSION,
     useStore: hookOf(instance),
     actions: instance.actions,
@@ -56,17 +54,6 @@ function mountButton(shortcuts: readonly ShortcutCatalogEntry[] = [], mobile = f
 }
 
 describe('ExpandButton', () => {
-  it('advertises the configured expand binding', async () => {
-    const { instance, control, view } = mountButton([{ id: 'sidebar.right.toggle' as never, label: 'Toggle', aliases: [],
-      binding: null, keys: ['Ctrl', 'B'], aria: 'Control+B', modified: true, conflicts: [], issue: null }], true)
-    expect(control()?.getAttribute('aria-keyshortcuts')).toBe('Control+B')
-    fireEvent.pointerEnter(control()!)
-    const tooltip = await view.findByRole('tooltip')
-    expect(tooltip.textContent).toContain('chrome.expand')
-    expect(Array.from(tooltip.querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'B'])
-    act(() => { instance.actions.setExpanded(SESSION, true) })
-    expect(view.queryByRole('tooltip')).toBeNull()
-  })
   it('offers the way in while the session has no surface yet, and asks the panel to expand', () => {
     const { instance, control } = mountButton()
     const button = control()
@@ -80,7 +67,7 @@ describe('ExpandButton', () => {
   })
 
   it.each(['push', 'fullscreen'] as const)('retains the disabled control through mobile %s panel opening and closing', (mode) => {
-    const { instance, control } = mountButton([], true)
+    const { instance, control } = mountButton(true)
     const button = control()
     if (button === null) throw new Error('expected the expand control')
     act(() => {

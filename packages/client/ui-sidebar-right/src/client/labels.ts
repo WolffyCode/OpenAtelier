@@ -15,16 +15,13 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
  * Called during render, so a language change reaches the kit with the next one —
  * the kit caches no copy to invalidate.
  * @param t - namespace-bound translate.
- * @param split - effective split binding, when available.
  * @param close - effective page-close binding, when available.
  * @returns every string the kit renders.
  */
-export function dockLabels(t: TranslateNS<'sidebarRight'>, split?: ShortcutCatalogEntry, close?: ShortcutCatalogEntry): DockLabels {
+export function dockLabels(t: TranslateNS<'sidebarRight'>, close?: ShortcutCatalogEntry): DockLabels {
   return {
     emptyPane: t('dock.emptyPane'),
     splitPane: t('dock.splitPane'),
-    splitPaneShortcut: split?.aria,
-    splitPaneKeys: split?.keys,
     splitPaneDisabled: t('dock.splitPaneDisabled'),
     splitPaneNarrow: t('dock.splitPaneNarrow'),
     closeTab: t('dock.closeTab'),

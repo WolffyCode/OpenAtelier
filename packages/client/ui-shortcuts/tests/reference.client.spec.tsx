@@ -65,7 +65,7 @@ it.each(['macos', 'windows'] as const)('shows the reference, filters labels and 
     return { ...describeBinding(binding), keys: presentBinding(normalized, platform).keys }
   }
   const registry = new ShortcutRegistry('web', platform)
-  for (const command of fixedCommands(makeTranslate(en))) registry.registerFixed(command)
+  for (const command of fixedCommands(makeTranslate(en), describe)) registry.registerFixed(command)
   registry.registerFixed({ id: 'composer.alternate' as ShortcutCommandId, label: () => 'Alternate delivery',
     keys: describe({ code: 'Enter', modifiers: ['primary'] }).keys,
     bindings: [{ code: 'Enter', modifiers: ['primary'] }], group: 'input' })
@@ -177,13 +177,11 @@ it('keeps core actions in product order across registration, remount and label c
   const template = catalog.getSnapshot()[0]!
   const core = [
     ['shortcuts.open', 'Keyboard shortcuts'], ['session.new', 'New session'],
-    ['sidebar.left.toggle', 'Toggle left sidebar'], ['session.search', 'Search sessions'],
-    ['workspace.add', 'Add workspace'], ['session.rename', 'Rename session'],
+    ['sidebar.left.toggle', 'Toggle left sidebar'], ['session.rename', 'Rename session'],
     ['session.fork', 'Fork session'], ['session.archive', 'Archive session'],
     ['settings.open', 'Open settings'], ['workspace.openLocal', 'Open workspace locally'],
-    ['sidebar.right.toggle', 'Toggle right sidebar'], ['workspace.files', 'Workspace files'],
-    ['browser.new', 'Browser'], ['terminal.new', 'New terminal'], ['pane.split', 'Split pane'],
-    ['pane.fullscreen.toggle', 'Toggle fullscreen'], ['page.refresh', 'Refresh page'], ['page.close', 'Close page'],
+    ['workspace.files', 'Workspace files'], ['browser.new', 'Browser'], ['terminal.new', 'New terminal'],
+    ['page.refresh', 'Refresh page'], ['page.close', 'Close page'],
   ] as const
   const commands = core.map(([id, label]) => ({ ...template, id: id as ShortcutCommandId, label }))
   const extensions = ([['extension.alpha', 'Zulu extension'], ['extension.zulu', 'Alpha extension']] as const).map(([id, label]) => ({
@@ -582,4 +580,13 @@ it('preserves a failed draft when its status text is clicked, then retries after
   await act(async () => { within(editor).getByRole('button', { name: en['retry-save'] }).click() })
   expect(f.edit).toHaveBeenLastCalledWith({ type: 'set', id: 'settings.open', binding: { code: 'Period', modifiers: ['shift', 'meta'] } }, f.config.getSnapshot().revision)
   expect(screen.queryByRole('group', { name: 'Open settings' })).toBeNull()
+})
+
+it.each([['macos', ['↩']], ['windows', ['Enter']]] as const)('writes the menus\' fixed Enter as the platform writes it (%s)', (platform, keys) => {
+  const describe: Parameters<typeof ShortcutReference>[0]['describeBinding'] = (binding) => {
+    const normalized = binding === null ? null : normalizeBinding(binding, platform)
+    return { binding: normalized, keys: presentBinding(normalized, platform).keys, issue: null, conflicts: [] }
+  }
+  const select = fixedCommands(makeTranslate(en), describe).find(command => command.id === 'fixed.select')
+  expect(select?.keys).toEqual(keys)
 })

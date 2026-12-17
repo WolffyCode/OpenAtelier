@@ -419,7 +419,7 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
   await expect.poll(() => tip.count()).toBe(0)
 })
 
-it('zooms the canvas with ⇧⌘+ ⇧⌘− ⇧⌘0, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
+it('zooms the canvas with ⇧⌘+ ⇧⌘− (the keypad\'s too) ⇧⌘0, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const canvas = page.locator('[data-oa-canvas]')
@@ -440,6 +440,11 @@ it('zooms the canvas with ⇧⌘+ ⇧⌘− ⇧⌘0, frames all with ⇧⌘1, br
   await page.keyboard.press('Meta+Shift+Digit0')
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
   expect(await canvas.getAttribute('data-oa-tier')).toBe('normal')
+  // The keypad's + and − with ⇧⌘ zoom too (画布交互规格 6.1, C3).
+  await page.keyboard.press('Meta+Shift+NumpadAdd')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('110%')
+  await page.keyboard.press('Meta+Shift+NumpadSubtract')
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
   // Pan the card out of sight, then ⇧⌘2 brings the focused card back whole.
   const card = page.locator(cards)
   await page.keyboard.down('Meta')
@@ -951,8 +956,8 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   await page.keyboard.press('Meta+Shift+KeyF')
   await panel.waitFor()
   await panel.getByRole('tab', { name: 'Commands', exact: true }).click()
-  await input.fill('zoom in')
-  await expect.poll(() => rows.first().innerText()).toContain('Zoom in')
+  await input.fill('zoom canvas in')
+  await expect.poll(() => rows.first().innerText()).toContain('Zoom canvas in')
   const before = await cameraOf(page)
   await page.keyboard.press('Enter')
   await panel.waitFor({ state: 'detached' })
@@ -960,7 +965,7 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   await page.keyboard.press('Meta+Shift+KeyF')
   await panel.waitFor()
   // The panel opens on the tab used last, with its text.
-  expect(await input.inputValue()).toBe('zoom in')
+  expect(await input.inputValue()).toBe('zoom canvas in')
   await input.fill('switch canvas')
   await expect.poll(() => rows.first().innerText()).toContain('Switch canvas')
   await page.keyboard.press('Enter')
@@ -970,6 +975,23 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   await page.keyboard.press('Backspace')
   await expect.poll(() => panel.getByRole('tab').count()).toBe(3)
   expect(await input.inputValue()).toBe('switch canvas')
+})
+
+it('lists no command the canvas has no use for in the commands tab, and 在本地打开 there without a key (画布交互规格 6.5, C3)', async () => {
+  const { page } = await openCanvas()
+  const panel = page.locator('[data-oa-search]')
+  const rows = panel.locator('[data-oa-search-row]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await panel.getByRole('tab', { name: 'Commands', exact: true }).click()
+  await expect.poll(() => rows.count()).toBeGreaterThan(10)
+  const listed = await rows.evaluateAll(items => items.map(item => item.getAttribute('data-oa-search-row')))
+  // Gone with the DSH sidebar, panes and directory picker the canvas has none of: not listed, not even greyed out.
+  for (const gone of ['session.search', 'workspace.add', 'sidebar.right.toggle', 'pane.split', 'pane.fullscreen.toggle']) {
+    expect(listed).not.toContain(gone)
+  }
+  expect(listed).toContain('workspace.openLocal')
+  expect(await panel.locator('[data-oa-search-row="workspace.openLocal"] kbd').count()).toBe(0)
 })
 
 it('opens the Sessions panel off the top row against the left edge, in a card\'s material, with the cursor in the filter, and closes it on Esc, × or outside (E2)', async () => {
