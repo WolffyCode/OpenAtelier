@@ -38,7 +38,7 @@ const HINT_COPY = {
 
 /** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {
-  private lastShownAt: number | undefined
+  private linkShownAt: number | undefined
 
   /**
    * @param storage - where the counts are kept.
@@ -54,19 +54,22 @@ export class GestureHints {
   ) {}
 
   /**
-   * Show a hint unless it has shown {@link HINT_LIMIT} times on this device, or another is still in sight.
+   * Show a hint unless it has shown {@link HINT_LIMIT} times on this device, or it teaches linkage while another such
+   * hint is still in sight.
    * @param kind - the hint.
    */
   offer(kind: GestureHint): void {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
-    // The bar holds one hint: one still in sight is not pushed away, and this one waits, uncounted, for its next turn.
-    const now = this.now()
-    const isAnotherInSight = this.lastShownAt !== undefined && now - this.lastShownAt < HINT_SHOWN_MS
-    if (isAnotherInSight) return
-    this.lastShownAt = now
-    this.write(kind, shownBefore + 1)
     const copy: HintCopy = HINT_COPY[kind]
+    // One opening by a link can bring both linkage hints (the open teaches ⇧, the card it focuses draws lines): the bar
+    // holds one, so the second waits, uncounted, for its next turn. A ⌘ hint answers what the user just did and shows.
+    const now = this.now()
+    const isLinkHint = copy.icon === 'link'
+    const isLinkHintInSight = this.linkShownAt !== undefined && now - this.linkShownAt < HINT_SHOWN_MS
+    if (isLinkHint && isLinkHintInSight) return
+    if (isLinkHint) this.linkShownAt = now
+    this.write(kind, shownBefore + 1)
     const detail = copy.detail === undefined ? {} : { detail: this.t(copy.detail) }
     this.toasts.show({ kind: 'hint', icon: copy.icon, text: this.t(copy.text), ...detail, ms: HINT_SHOWN_MS })
   }

@@ -19,9 +19,7 @@ describe('gesture hints', () => {
   it('shows each kind the first 3 times, counted apart and kept for the next start', () => {
     const storage = memoryStorage()
     const { shown, toasts } = toastsSeen()
-    let time = 0
-    const later = () => (time += HINT_SHOWN_MS)
-    const hints = new GestureHints(storage, toasts, copyKey, later)
+    const hints = new GestureHints(storage, toasts, copyKey)
     for (let offered = 0; offered <= HINT_LIMIT; offered += 1) hints.offer('wheel-blank')
     expect(shown).toHaveLength(HINT_LIMIT)
     expect(shown[0]).toEqual({
@@ -29,12 +27,12 @@ describe('gesture hints', () => {
     })
     hints.offer('drag-blank')
     expect(shown.at(-1)?.text).toBe('hint.dragBlank')
-    const nextStart = new GestureHints(storage, toasts, copyKey, later)
+    const nextStart = new GestureHints(storage, toasts, copyKey)
     nextStart.offer('wheel-blank')
     expect(shown).toHaveLength(HINT_LIMIT + 1)
   })
 
-  it('leaves a hint in sight alone: the next waits, uncounted, until it has gone; linkage hints show a link chain', () => {
+  it('leaves a linkage hint in sight alone: the next waits, uncounted, until it has gone; a ⌘ hint still shows', () => {
     const storage = memoryStorage()
     const { shown, toasts } = toastsSeen()
     let time = 0
@@ -49,6 +47,8 @@ describe('gesture hints', () => {
       ['link', 'link.hint.alwaysNew'], ['link', 'link.hint.lines'],
     ])
     expect(storage.getItem('openatelier.canvas.hint.link-lines')).toBe('1')
+    hints.offer('drag-blank')
+    expect(shown.at(-1)).toMatchObject({ icon: 'lock', text: 'hint.dragBlank' })
   })
 
   it('still shows a hint when the count cannot be saved', () => {
