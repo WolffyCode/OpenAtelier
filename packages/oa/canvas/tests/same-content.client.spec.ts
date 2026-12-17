@@ -92,7 +92,7 @@ describe('one content open in several cards (K12, S12 6.1)', () => {
   })
 })
 
-describe('a tab whose content is still being made (K12: ⌥⌘N)', () => {
+describe('a tab whose content is still being made (K12: ⇧⌘N)', () => {
   it('asks the starting view of a tab the user started for the keyboard, and passes the keyboard on to the made tab', async () => {
     const harness = canvasHarness({ startingViews: [sessionNote.implementation] })
     harness.model.registerType(sessionNote)

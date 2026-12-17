@@ -1,19 +1,19 @@
 /**
- * The canvas name in the floating island (spec 3-01, `ISLAND_CANVAS_SLOT`): a badge in the canvas color with its
- * first letter, then the name. 1a has one canvas, so it is only shown; switching comes with multiple canvases.
+ * The canvas button at the start of the top row (S11 1.1, `BAR_CANVAS_SLOT`): a badge in the canvas color with its
+ * first letter, then the name. It is only shown for now; the canvas dropdown comes with C7's second part.
  * @module
  */
 import type { CSSProperties } from 'react'
 import type { HostObservable, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './Canvas.module.css'
 
-/** What the island item injects: the shown canvas's name and color. */
+/** What the canvas button injects: the shown canvas's name and color. */
 export type CanvasNameInjected = {
   readonly hooks: { readonly canvasLabel: HostObservable<{ readonly name: string; readonly color: string } | undefined> }
 }
 
 /**
- * The island item.
+ * The canvas button.
  * @param props - the canvas label hook.
  * @returns the badge and the name.
  */

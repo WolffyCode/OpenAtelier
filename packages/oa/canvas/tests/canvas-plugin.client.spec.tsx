@@ -411,8 +411,8 @@ describe('header gestures that do nothing', () => {
   it('shows no canvas name until the canvas record arrives', async () => {
     const store = new MemoryCanvasStore()
     store.ensureCanvas = async () => ({ ok: true, value: brandString<CanvasId>('elsewhere') })
-    const { island, canvas, runtime } = await mountCanvasUi({ store })
-    expect(island.container.textContent).toBe('')
+    const { canvasButton, canvas, runtime } = await mountCanvasUi({ store })
+    expect(canvasButton.container.textContent).toBe('')
     act(() => { canvas.registerType(testNoteType()) })
     await settled(() => runtime.flush())
   })

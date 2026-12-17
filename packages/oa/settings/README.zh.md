@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包提供浏览器服务 `ctx.settingsPanel`。注入 `settingsPanel` 后调用 `open('models')` 可直接配置模型。浮岛齿轮和 `settings.open` 命令打开本窗口上次查看的分区，首次打开「常规」。服务、命令和齿轮都需要 `settings/describe` 权限。
+本包提供浏览器服务 `ctx.settingsPanel`。注入 `settingsPanel` 后调用 `open('models')` 可直接配置模型。栏上的齿轮和 `settings.open` 命令打开本窗口上次查看的分区，首次打开「常规」。服务、命令和齿轮都需要 `settings/describe` 权限。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

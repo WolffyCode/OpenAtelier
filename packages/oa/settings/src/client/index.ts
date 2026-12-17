@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { resolveSlotLabel, type HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { ISLAND_ITEM_SLOT, ISLAND_ORDER } from '@openatelier/shell/client/contract'
+import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import { Gear, SETTINGS_OPEN_COMMAND, SettingsOverlay, type PanelState, type Row } from './SettingsOverlay.tsx'
 
 declare module '@deepseek-ai/cordis' {
@@ -64,7 +64,7 @@ const registrationId = 'openatelier.settings'
 const modalName = 'settings'
 const generalSection = 'general'
 
-/** Bind the island, application command and settings dialog to one panel state.
+/** Bind the settings button, application command and settings dialog to one panel state.
  * @param ctx - Browser services and the active access grant.
  */
 export function apply(ctx: Context): void {
@@ -83,8 +83,8 @@ export function apply(ctx: Context): void {
         hooks: { panel, sections, steps, commandTarget: ctx.uiSession.surfaces.commandTarget },
       }),
     }, SettingsOverlay))
-    yield ctx.slots.inject(ISLAND_ITEM_SLOT, () => ctx.slots.register({
-      name: ISLAND_ITEM_SLOT, id: registrationId, order: ISLAND_ORDER.settings, locale: modalName,
+    yield ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
+      name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings, locale: modalName,
       inject: () => ({ open, hooks: { shortcutCatalog: ctx.shortcuts.catalog } }),
     }, Gear))
     yield ctx.shortcuts.register({

@@ -50,7 +50,7 @@ export interface ChatContentProvider {
   claimNow?(target: ConversationTarget, host: HostId | undefined): 'mine' | 'not-mine'
   /**
    * Take the text the user typed into a chat card while its conversation was still being made, as its draft (K12:
-   * ⌥⌘N shows an input at once). Called once the conversation exists, then again with each change until the card's
+   * ⇧⌘N shows an input at once). Called once the conversation exists, then again with each change until the card's
    * own body shows; without it that text is dropped.
    */
   adoptDraft?(target: ConversationTarget, host: HostId | undefined, text: string): void

@@ -379,7 +379,7 @@ it.skipIf(mode === 'record').each([
         return event.defaultPrevented
       })).toBe(true)
     } else {
-      await page.keyboard.press(`${primary}+Alt+N`)
+      await page.keyboard.press(`${primary}+Alt+Shift+N`)
     }
     await page.getByText('DONE', { exact: true }).waitFor({ state: 'hidden' })
     await expect.poll(() => page.getByRole('treeitem', { selected: true }).count()).toBe(0)

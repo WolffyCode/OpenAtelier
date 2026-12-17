@@ -24,7 +24,7 @@ describe('tooltip placement', () => {
     expect(result).toMatchInlineSnapshot(`
       {
         "height": 26,
-        "left": 1022.5,
+        "left": 1024.5,
         "overflow": false,
         "side": "left",
         "top": 734.08,
@@ -35,8 +35,8 @@ describe('tooltip placement', () => {
   })
 
   it.each([
-    ['right', 432, 398], ['left', 272, 398], ['bottom', 352, 430], ['top', 352, 366],
-  ] as const)('preserves normal %s coordinates and default gaps', (side, left, top) => {
+    ['right', 430, 398], ['left', 274, 398], ['bottom', 352, 430], ['top', 352, 366],
+  ] as const)('keeps the gap on the %s side', (side, left, top) => {
     const options = { ...input, side }
     const result = placeTooltip(options)
     expect(result).toMatchObject({ side, left, top, overflow: false })
@@ -73,7 +73,7 @@ describe('tooltip placement', () => {
   it('slides a horizontal bubble vertically without losing its trigger gap', () => {
     const options = { ...input, anchor: { left: 400, right: 422, top: 2, bottom: 24 } }
     const result = placeTooltip(options)
-    expect(result).toMatchObject({ left: 432, top: 12, side: 'right' })
+    expect(result).toMatchObject({ left: 430, top: 12, side: 'right' })
     expectSeparated(options, result)
   })
 

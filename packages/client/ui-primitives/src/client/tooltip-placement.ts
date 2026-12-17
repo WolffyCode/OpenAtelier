@@ -27,7 +27,7 @@ const opposite: Record<TooltipSide, TooltipSide> = { right: 'left', left: 'right
 
 /**
  * Prefer the requested side, its opposite, then perpendicular sides without covering the anchor.
- * @param input - Observed dimensions, anchor edges, viewport and requested placement; horizontal gaps remain 10px.
+ * @param input - Observed dimensions, anchor edges, viewport, requested placement and the gap kept on every side.
  * @returns Border-box coordinates and the selected side; if no side fits, a viewport-bounded fallback.
  */
 export function placeTooltip(input: PlacementInput): TooltipPlacement {
@@ -43,8 +43,8 @@ export function placeTooltip(input: PlacementInput): TooltipPlacement {
   const horizontal = side === 'right' || side === 'left'
   const candidates: TooltipSide[] = [side, opposite[side], ...horizontal ? ['bottom', 'top'] as const : ['right', 'left'] as const]
   const positions = {
-    right: { left: anchor.right + 10, top: clampY((anchor.top + anchor.bottom - height) / 2) },
-    left: { left: anchor.left - 10 - width, top: clampY((anchor.top + anchor.bottom - height) / 2) },
+    right: { left: anchor.right + gap, top: clampY((anchor.top + anchor.bottom - height) / 2) },
+    left: { left: anchor.left - gap - width, top: clampY((anchor.top + anchor.bottom - height) / 2) },
     bottom: { left: clampX(align === 'end' ? anchor.right - width : (anchor.left + anchor.right - width) / 2), top: anchor.bottom + gap },
     top: { left: clampX(align === 'end' ? anchor.right - width : (anchor.left + anchor.right - width) / 2), top: anchor.top - gap - height },
   }

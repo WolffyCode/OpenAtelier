@@ -1,4 +1,4 @@
-/* Island items (演示页 .ibtn.s28, .count, .searchbtn): 28 high on the 36 high island the shell draws. */
+/* Bar buttons (S11 1.2, 演示页 .ibtn, .searchbtn): 28 × 28, rounded 6, the same on all four bars. */
 .iconButton {
   position: relative;
   display: inline-flex;
@@ -19,29 +19,32 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
-/* Pressed while the panel it opened is showing (冻结稿 3-11). */
+/* Open while the panel it opened shows: pressed, ringed in the accent (S11 1.2, 演示页 .ibtn.hl). */
 .iconButton[aria-pressed='true'] {
-  background: var(--dsw-alias-bg-multi-select);
+  background: var(--dsw-alias-interactive-bg-active);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
 }
 
-/* The unread count sits on the icon's top-right corner, cut out from the island by a ring of its surface. */
-.count {
+/* While a Session runs, an arc in the primary tone turns around the Sessions icon (S11 1.1); it never shows a count. */
+.iconButton[data-oa-running]::after {
+  content: '';
   position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary-foreground);
-  font-size: 10px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 14px;
-  text-align: center;
+  inset: 2px;
+  border: 1.5px solid transparent;
+  border-top-color: var(--oa-tone-primary);
+  border-right-color: color-mix(in srgb, var(--oa-tone-primary) 40%, transparent);
+  border-radius: 50%;
+  corner-shape: round;
+  animation: running-arc 1.2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes running-arc {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iconButton[data-oa-running]::after { animation: none; }
 }
 
 .search {
@@ -70,7 +73,7 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
-/* The whole combination sits in one box on the island (演示页 kbd), unlike the plain keys ShortcutKeys draws. */
+/* The whole combination sits in one box on the bar (演示页 kbd), unlike the plain keys ShortcutKeys draws. */
 .keys {
   gap: 1px;
   padding: 1px 5px;
