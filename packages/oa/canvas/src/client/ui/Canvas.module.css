@@ -283,8 +283,9 @@
 }
 
 .tab .title {
-  /* The title takes the room a shrunk or widened tab has, so its × always sits at the tab's end. */
-  flex: 1 1 auto;
+  /* The name's box is as wide as its words, so 「⌄ n」 counts what is drawn, not the room around it (卡片实现规格 4.3);
+     the × keeps to the tab's end by itself. */
+  flex: 0 1 auto;
   color: inherit;
   font-weight: 400;
 }
@@ -369,6 +370,7 @@
 
 .tabClose {
   flex: none;
+  margin-left: auto;
   width: 16px;
   height: 16px;
   padding: 0;

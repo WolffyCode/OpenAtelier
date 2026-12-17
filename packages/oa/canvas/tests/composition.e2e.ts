@@ -346,14 +346,24 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   const head = card.locator('[data-oa-card-head]')
   const strip = head.getByRole('tablist')
   const more = head.locator('[data-oa-tabs-more]')
-  // The other tabs whose icon or name is cut by the strip or lies under a fade (20 on the left, 28 on the right).
+  // The other tabs whose drawn icon or words are cut by the strip or lie under a fade (20 on the left, 28 on the right):
+  // the words as drawn (their text's box, inside the name's own), not the room around them; a tab fully drawn in sight
+  // is not counted (卡片实现规格 4.3).
   const unseenOnScreen = () => strip.evaluate((element) => {
     const box = element.getBoundingClientRect()
     const fade = element.dataset.fade ?? ''
     const from = box.left + (fade === 'left' || fade === 'both' ? 20 : 0) - 0.5
     const to = box.right - (fade === 'right' || fade === 'both' ? 28 : 0) + 0.5
+    const drawnOf = (part: Element) => {
+      const own = part.getBoundingClientRect()
+      if (part.textContent === '' || part.querySelector('svg') !== null) return own
+      const range = document.createRange()
+      range.selectNodeContents(part)
+      const words = range.getBoundingClientRect()
+      return { left: Math.max(words.left, own.left), right: Math.min(words.right, own.right) }
+    }
     return [...element.querySelectorAll('[role="tab"][aria-selected="false"]')].filter((tab) => {
-      const parts = [...tab.children].filter(part => part.tagName !== 'BUTTON').map(part => part.getBoundingClientRect())
+      const parts = [...tab.children].filter(part => part.tagName !== 'BUTTON').map(drawnOf)
       return parts.some(part => part.left < from || part.right > to)
     }).length
   })
@@ -371,14 +381,25 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   // A vertical wheel over the strip scrolls it sideways: both ends fade.
   await head.getByRole('tab').first().click()
   await expect.poll(() => strip.getAttribute('data-fade')).toBe('right')
+  // A tab drawn whole in sight is not counted: the count goes by the drawn words, and a name's box ends where its words
+  // do, never stretched toward the × into the fade (测试员 12-17, 02a).
+  await expect.poll(async () => Number(await more.getAttribute('data-oa-tabs-more'))).toBe(await unseenOnScreen())
+  const nameOverhangs = await strip.evaluate(element => [...element.querySelectorAll('[role="tab"] [class*="title"]')].map((name) => {
+    const range = document.createRange()
+    range.selectNodeContents(name)
+    return Math.round(name.getBoundingClientRect().right - range.getBoundingClientRect().right)
+  }))
+  expect(nameOverhangs.every(overhang => overhang <= 0)).toBe(true)
   await strip.hover()
   await page.mouse.wheel(0, 120)
   await expect.poll(() => strip.getAttribute('data-fade')).toBe('both')
   const counted = await more.getAttribute('data-oa-tabs-more')
   expect(Number(counted)).toBe(await unseenOnScreen())
-  // Pointing at a tab shows its × but does not change the count.
+  // Pointing at a tab shows its × but does not change the count, also once it has been measured again.
   await head.getByRole('tab').nth(1).hover()
+  await page.waitForTimeout(200)
   expect(await more.getAttribute('data-oa-tabs-more')).toBe(counted)
+  expect(Number(counted)).toBe(await unseenOnScreen())
   // 「⌄ n」 lists all six under its title, the shown one checked; picking the last shows it and scrolls it into sight.
   await more.click()
   await page.getByText('This card’s 6 tabs', { exact: true }).waitFor()
