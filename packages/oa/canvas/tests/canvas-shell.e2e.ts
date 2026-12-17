@@ -1321,12 +1321,12 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   expect(await names()).toEqual(['Canvas 1', 'Canvas 2', 'Canvas 3'])
   // Every slide a row plays, by its length, seen each frame.
   await page.evaluate(() => {
-    const record = window as unknown as { __slides: number[] }
-    record.__slides = []
+    const slides: number[] = []
+    window.__slides = slides
     const watch = () => {
       for (const animation of document.getAnimations()) {
         const effect = animation.effect instanceof KeyframeEffect ? animation.effect : undefined
-        if (effect?.target?.hasAttribute('data-oa-canvas-row') === true) record.__slides.push(Number(effect.getTiming().duration))
+        if (effect?.target?.hasAttribute('data-oa-canvas-row') === true) slides.push(Number(effect.getTiming().duration))
       }
       requestAnimationFrame(watch)
     }
@@ -1370,7 +1370,7 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   expect(await line.count()).toBe(0)
   expect(await menu.count()).toBe(1)
   expect(await button.innerText()).toContain('Canvas 3')
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __slides: number[] }).__slides)).toContain(160)
+  await expect.poll(() => page.evaluate(() => window.__slides)).toContain(160)
 
   // Esc while dragging puts the row back and keeps the menu.
   const top = await rowBox(0)

@@ -330,6 +330,7 @@ function OpenMenu({
     aria-activedescendant={menu.selected === undefined ? undefined : `oa-canvas-row-${menu.selected}`}
     tabIndex={-1}
     data-via={menu.via}
+    data-row-lifted={dragged === undefined ? undefined : ''}
     onKeyDown={onKeyDown}
   >
     {menu.page === 'list' ? <>

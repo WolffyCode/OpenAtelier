@@ -119,6 +119,8 @@ declare global {
     __OA_ANSWER__?: boolean | null
     __OA_OPENED__?: [string, string][]
     __OA_FOUND__?: number
+    /** The lengths of the slides the canvas list's rows play while one is dragged, as a test watches them. */
+    __slides?: number[]
   }
 }
 
