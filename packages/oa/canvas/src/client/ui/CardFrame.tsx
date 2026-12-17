@@ -386,7 +386,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     }
   }, [stage, pinned, record.z])
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
-  const maximizeKeys = useObserved(context.maximizeKeys)
+  const headKeys = useObserved(context.headKeys)
+  const maximizeKeys = headKeys.maximize
   // Pinned stays what the card is while it is maximized; the button is greyed then (卡片实现规格 6).
   const isPinned = record.pinned !== undefined
   const pinDetail = pinDetailOf(isPinned, isMaximized, maximizeKeys, t)
@@ -823,7 +824,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         <HeadButton label={maximizeLabel} keys={maximizeKeys} onPress={toggleMaximize}>
           <Icon name={isMaximized ? 'restore-arrows' : 'max-arrows'} size={16} />
         </HeadButton>
-        <HeadButton label={t('card.close')} onPress={closeCard}>
+        <HeadButton label={t('card.close')} keys={headKeys.close} onPress={closeCard}>
           <Icon name='general/close' size={16} />
         </HeadButton>
       </div>

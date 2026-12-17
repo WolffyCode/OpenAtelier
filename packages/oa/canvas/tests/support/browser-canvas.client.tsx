@@ -130,7 +130,7 @@ async function start(): Promise<void> {
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, (key: string) => key),
     // No shortcut service here: the header tips show no keys.
-    maximizeKeys: new ValueSource<readonly string[]>([]),
+    headKeys: new ValueSource({ maximize: [], close: [] }),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')

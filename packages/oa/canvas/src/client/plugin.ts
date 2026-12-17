@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
@@ -25,6 +25,7 @@ import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
+import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
 import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
@@ -192,8 +193,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
   const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
-  const maximizeKeys = derived([ctx.shortcuts.catalog], () => ctx.shortcuts.catalog.getSnapshot()
-    .find(entry => entry.id === MAXIMIZE_COMMAND)?.keys ?? [])
+  const keysOf = (command: ShortcutCommandId): readonly string[] => ctx.shortcuts.catalog.getSnapshot()
+    .find(entry => entry.id === command)?.keys ?? []
+  const headKeys = derived([ctx.shortcuts.catalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -210,6 +212,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
+    ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ...cameraCommands(stage, {
       zoomIn: () => t('menu.zoomIn'),
       zoomOut: () => t('menu.zoomOut'),
@@ -243,7 +246,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         },
         stage,
         hints,
-        maximizeKeys,
+        headKeys,
       }),
     }, CanvasStage)),
     ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({

@@ -457,6 +457,9 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   // The pin's tip says on a second line what pinning does (卡片实现规格 5.2).
   await head.getByRole('button', { name: 'Pin to screen', exact: true }).hover()
   await expect.poll(() => tip.innerText()).toMatch(/Pin to screen[\s\S]*Stays on the screen, not panned or zoomed with the canvas/u)
+  // The close button's tip has its keys, ⇧⌘W (卡片实现规格 5.2).
+  await head.getByRole('button', { name: 'Close card', exact: true }).hover()
+  await expect.poll(() => tip.innerText()).toMatch(/Close card\s*⇧\s*⌘\s*W/u)
   await page.mouse.move(10, 10)
   // A strip: the line under the header, tabs 26 high, 8 and 4 inside, rounded 6, at 13.
   await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
