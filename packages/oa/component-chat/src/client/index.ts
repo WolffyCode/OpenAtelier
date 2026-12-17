@@ -4,12 +4,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context } from '@deepseek-ai/cordis'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
-import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType } from '@openatelier/canvas/client/contract'
+import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
@@ -27,6 +28,7 @@ import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
+import { SessionStatusModel } from './session-status.ts'
 
 const implementation = '@openatelier/component-chat#chat'
 const locale = 'oaChat'
@@ -99,6 +101,9 @@ function commandKeys(ctx: Context, id: string): CommandKeys {
   return observe([catalog], () => catalog.getSnapshot().find(entry => entry.id === id)?.keys ?? [])
 }
 
+/** What a conversation of a kind without a Session reports: nothing. */
+const IDLE: HostObservable<TabActivity | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
+
 /** Services required to present conversations and handle workspace navigation. */
 export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
 
@@ -113,6 +118,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const sessions = new CanvasSessions(ctx, targets, starting)
   const addTo = new AddToConversation(ctx, sessions, providers, () => t('newSession'))
   const recent = recentSessions(ctx, sessions)
+  // One table of what each conversation is doing: its tabs (K9) and the chat notices (E6) read it.
+  const sessionStatuses = new SessionStatusModel(ctx.uiSession.sessionStatus, () => Date.now())
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
     registerTargetType: definition => targets.register(definition),
@@ -164,6 +171,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       if (target.type !== 'session') return t('chat')
       return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.title?.trim() || t('newSession')
     }),
+    // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+    status: ({ state: { target } }) => target.type === 'session' ? sessionStatuses.statusOf(target.session) : IDLE,
     availability: ({ state: { target } }) => observe<Availability>(
       [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {
         if (!targets.has(target.type)) return { kind: 'needs-plugin', label: () => target.type }
@@ -179,6 +188,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       },
     ),
   }
+  ctx.effect(() => sessionStatuses.follow(), 'component-chat: session status')
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat: kind')
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')

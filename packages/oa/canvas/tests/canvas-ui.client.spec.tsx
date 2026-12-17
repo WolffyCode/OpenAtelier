@@ -4,7 +4,8 @@ import { useSyncExternalStore } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasService, OpenResult } from '../src/contract.ts'
+import type { Availability, CanvasService, OpenResult, TabActivity } from '../src/contract.ts'
+import { ValueSource } from '../src/client/observable.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CanvasId, CanvasRecord, CardId } from '../src/types.ts'
 import { cardFadedOut, mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
@@ -54,6 +55,9 @@ function headOf(card: HTMLElement): HTMLElement {
   if (!(head instanceof HTMLElement)) throw new Error('no header')
   return head
 }
+
+/** What an idle note reports: nothing. */
+const IDLE_ACTIVITY = new ValueSource<TabActivity | undefined>(undefined)
 
 async function addNote(canvas: CanvasService, note: string, userInitiated = true) {
   return opened(canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note } }, userInitiated }))
@@ -533,29 +537,100 @@ describe('tab actions (K11)', () => {
 })
 
 describe('tabs that cannot open', () => {
-  it('says so for a missing plugin, a broken state, missing content and an archived one', async () => {
-    const restore = vi.fn(async () => {})
-    const states = new Map<string, { kind: 'ok' } | { kind: 'missing' } | { kind: 'archived'; restore: () => Promise<void> } | { kind: 'needs-plugin'; label: () => string }>([
-      ['gone', { kind: 'missing' }],
-      ['old', { kind: 'archived', restore }],
-      ['cli', { kind: 'needs-plugin', label: () => 'needs the CLI plugin' }],
+  it('says why on a plate for a missing plugin, missing content and a kind\'s own reason, each closing its card', async () => {
+    const recover = vi.fn()
+    const states = new Map<string, Availability>([
+      ['gone', { kind: 'missing', recover: { label: () => 'Find it', run: recover } }],
+      ['cli', { kind: 'needs-plugin', label: () => 'CLI' }],
     ])
-    const { canvas, stage, runtime } = await mountCanvasUi()
+    const { canvas, stage } = await mountCanvasUi()
     act(() => {
       canvas.registerType(testNoteType({
         availability: ref => ({ getSnapshot: () => states.get(ref.state.note) ?? { kind: 'ok' }, subscribe: () => () => {} }),
         state: z.object({ note: z.string().min(1) }),
       }))
     })
-    await addNote(canvas, 'gone', false)
-    await addNote(canvas, 'old', false)
-    await addNote(canvas, 'cli', false)
-    expect(stage.container.textContent).toContain('This content can no longer be found')
-    expect(stage.container.textContent).toContain('needs the CLI plugin')
-    expect(stage.container.textContent).toContain('This component cannot be drawn in this version yet')
+    const gone = await addNote(canvas, 'gone', false)
+    const cli = await addNote(canvas, 'cli', false)
+    const goneCard = cardElement(stage.container, gone.cardId)
+    expect(goneCard.querySelector('[data-oa-cannot-open]')?.getAttribute('data-oa-cannot-open')).toBe('missing')
+    expect(goneCard.textContent).toContain('This Note can’t be found')
+    expect(goneCard.querySelector('[data-oa-status-chip]')?.textContent).toBe('Can’t open')
+    fireEvent.click(stage.view.getByRole('button', { name: 'Find it' }))
+    expect(recover).toHaveBeenCalledOnce()
+    expect(cardElement(stage.container, cli.cardId).textContent).toContain('The CLI plugin was removed')
+    // A one-tab card closes its card from the plate.
+    expect(goneCard.querySelector('[data-oa-cannot-open] button:last-child')?.textContent).toBe('Close card')
+  })
+
+  it('keeps an archived tab readable under a strip that unarchives it', async () => {
+    const restore = vi.fn(async () => {})
+    const { canvas, stage, runtime } = await mountWithNotes()
+    act(() => {
+      canvas.registerType(testNoteType({
+        priority: 'extension',
+        availability: () => ({ getSnapshot: () => ({ kind: 'archived', restore }), subscribe: () => () => {} }),
+      }))
+    })
+    const old = await addNote(canvas, 'old', false)
+    const card = cardElement(stage.container, old.cardId)
+    expect(card.getAttribute('data-oa-status')).toBe('archived')
+    expect(card.querySelector('[data-testid="note-body"]')).not.toBeNull()
+    expect(card.querySelector('[data-oa-status-strip="archived"]')?.textContent).toContain('Archived, read only')
     fireEvent.click(stage.view.getByRole('button', { name: 'Unarchive' }))
     await act(async () => { await runtime.flush() })
     expect(restore).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the card\'s state (K9, S16)', () => {
+  it('writes each tab\'s state in 「⌄ n」, a multi-tab card having no chip', async () => {
+    const waiting = new ValueSource<TabActivity | undefined>({ kind: 'approval' })
+    const { canvas, stage, menus, store } = await mountWithNotes()
+    act(() => { canvas.registerType(testNoteType({ priority: 'extension', status: ref => ref.state.note === 'b' ? waiting : IDLE_ACTIVITY })) })
+    const note = await addNote(canvas, 'a', false)
+    await opened(canvas.addComponent(note.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
+    const card = cardElement(stage.container, note.cardId)
+    expect(card.getAttribute('data-oa-status')).toBe('approval')
+    expect(card.querySelector('[data-oa-status-chip]')).toBeNull()
+    expect(card.querySelectorAll('[data-oa-tab-mark="approval"]')).toHaveLength(1)
+    const target = { kind: 'canvas-card-tabs', value: { canvasId: store.snapshot.canvases[0]?.id, cardId: note.cardId } }
+    const items = await menus.actions(target as never)
+    expect(items.slice(0, 2).map(item => [item.note, item.noteStyle])).toEqual([[undefined, undefined], ['Needs approval', 'tag']])
+  })
+
+  it('lights the frame by the tab\'s state, and while the host is offline greys it, keeps the body and takes its actions', async () => {
+    const activity = new ValueSource<TabActivity | undefined>(undefined)
+    const { canvas, stage, hostLink, reconnect } = await mountWithNotes()
+    act(() => { canvas.registerType(testNoteType({ priority: 'extension', status: () => activity })) })
+    const note = await addNote(canvas, 'a', false)
+    const card = cardElement(stage.container, note.cardId)
+    expect(card.hasAttribute('data-oa-status')).toBe(false)
+    act(() => { activity.set({ kind: 'approval' }) })
+    expect([card.getAttribute('data-oa-status'), card.getAttribute('data-oa-status-light')]).toEqual(['approval', 'glow'])
+    expect(card.querySelector('[data-oa-status-chip]')?.textContent).toBe('Needs approval')
+    act(() => { activity.set({ kind: 'running', since: Date.now() }) })
+    expect(card.querySelector('[data-oa-status-flow]')).not.toBeNull()
+    expect(card.querySelector('[data-oa-status-time]')?.textContent).toBe('0:00')
+    const body = card.querySelector('[data-testid="note-body"]')
+    act(() => { hostLink.set({ state: 'reconnecting', since: 1 }) })
+    expect(card.getAttribute('data-oa-status')).toBe('offline')
+    expect(card.querySelector('[data-oa-status-chip]')?.textContent).toBe('Offline')
+    // The same body stays, dimmed, under the strip that stands for its input.
+    expect(card.querySelector('[data-testid="note-body"]')).toBe(body)
+    expect(card.querySelector('[data-oa-status-strip="offline"]')?.textContent).toBe('Backend offline · reconnecting')
+    const input = stage.view.getByTestId('note-input')
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    input.dispatchEvent(enter)
+    expect(enter.defaultPrevented).toBe(true)
+    fireEvent.click(stage.view.getByRole('button', { name: 'edit' }))
+    expect(stage.view.getByTestId('note-body').textContent).toContain('note:a')
+    act(() => { hostLink.set({ state: 'failed', since: 1, atStart: false }) })
+    fireEvent.click(stage.view.getByRole('button', { name: 'Retry' }))
+    expect(reconnect).toHaveBeenCalledOnce()
+    act(() => { hostLink.set({ state: 'connected', since: 2 }) })
+    expect(card.getAttribute('data-oa-status')).toBe('running')
+    expect(card.querySelector('[data-oa-status-strip]')).toBeNull()
   })
 })
 

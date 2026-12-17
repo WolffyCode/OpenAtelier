@@ -10,7 +10,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
-  KIND_MENU_ICON, type CanvasTabMenuItem, type CanvasTabMenuTarget,
+  KIND_MENU_ICON, type CanvasTabMenuItem, type CanvasTabMenuTarget, type TabStatus,
 } from '../contract.ts'
 import type { CardId } from '../types.ts'
 import { CAMERA_COMMANDS } from './camera-commands.ts'
@@ -19,6 +19,7 @@ import type { CanvasLocaleKey } from './locales.ts'
 import { MAXIMIZE_COMMAND } from './maximize-command.ts'
 import { NEW_CARD_COMMAND } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
+import { statusWordOf } from './ui/CardStatus.tsx'
 import { KIND_HEADING_ICON } from './ui/KindGlyph.tsx'
 import { unstackItem } from './card-stacking.ts'
 
@@ -206,14 +207,22 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
  * @param t - the canvas's copy.
  * @returns the items.
  */
+function statusNoteOf(status: TabStatus | undefined, t: Translate<CanvasLocaleKey>): Pick<MenuAction, 'note' | 'noteStyle'> {
+  const word = statusWordOf(status, t)
+  return word === undefined ? {} : { note: word, noteStyle: 'tag' }
+}
+
 function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
   const tabs = stage.tabListOf(cardId)
   const heading = { label: t('tabs.list', { count: tabs.length }) }
+  const statuses = stage.model.statuses.tabs.getSnapshot()
   const rows: MenuAction[] = tabs.map((tab, index) => ({
     id: tab.tabId,
     label: tab.name,
     icon: { key: KIND_MENU_ICON, value: tab.kind },
     checked: tab.isShown,
+    // A multi-tab card's header has no chip: each tab's state is written here (S7 四).
+    ...statusNoteOf(statuses.get(tab.tabId), t),
     ...index === 0 ? { headingBefore: heading } : {},
     run: afterMenuGivesBackKeyboard(() => { stage.pickTab(cardId, tab.tabId) }),
   }))

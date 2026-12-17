@@ -1,0 +1,423 @@
+/**
+ * How a card shows its state (K9, K7; S7 第八节, S16 三): the chip on a one-tab card's header, the mark on each tab,
+ * the dot on 「⌄ n」, the light on the frame, and what stands in for the content when it cannot be shown live — the
+ * strip at the foot of an offline or archived tab, the plate of one that cannot open, the skeleton of content still
+ * loading. Every piece reads the canvas model's states (`CardStatusModel`), never a mounted body.
+ * @module
+ */
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import type { CannotOpen, CardStatus, TabStatus } from '../../contract.ts'
+import type { CardId, ComponentId } from '../../types.ts'
+import { mostUrgent } from '../card-status.ts'
+import type { CanvasLocaleKey } from '../locales.ts'
+import type { StageController } from '../stage.ts'
+import css from './Canvas.module.css'
+import type { CardContext } from './CardContent.tsx'
+import { useObserved } from './use-observed.ts'
+
+/**
+ * The light a state puts on its card (S7 甲 · 光边): `glow` lights the ring and adds an outer glow (it wants the user's
+ * hands), `flow` lights it with a run of light going round (running), `lit` only lights it, `quiet` leaves it grey.
+ */
+type StatusLight = 'glow' | 'flow' | 'lit' | 'quiet'
+
+/** A state that has a chip, and how it shows. */
+type ShownKind = Exclude<TabStatus['kind'], 'loading'>
+
+const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readonly light: StatusLight }>> = {
+  error: { word: 'status.error', light: 'glow' },
+  failed: { word: 'status.failed', light: 'glow' },
+  approval: { word: 'status.approval', light: 'glow' },
+  replied: { word: 'status.replied', light: 'lit' },
+  running: { word: 'status.running', light: 'flow' },
+  creating: { word: 'status.creating', light: 'flow' },
+  'cannot-open': { word: 'status.cannotOpen', light: 'quiet' },
+  offline: { word: 'status.offline', light: 'quiet' },
+  archived: { word: 'status.archived', light: 'quiet' },
+}
+
+/**
+ * A tab's state in words, as its chip writes it: on a multi-tab card the words go in 「⌄ n」's list and the marks' tips
+ * (S7 四).
+ * @param status - the tab's state.
+ * @param t - the canvas's copy.
+ * @returns the words; undefined while it has none to show.
+ */
+export function statusWordOf(status: TabStatus | undefined, t: CardContext['t']): string | undefined {
+  if (status === undefined || status.kind === 'loading') return undefined
+  return t(LOOKS[status.kind].word)
+}
+
+/** The run of light goes round once in this long (S7 二). */
+const FLOW_ROUND_MS = 4800
+/** Content still loading shows its skeleton only once it has taken this long (S7, 主人 12-17: 快的一闪都不出). */
+const LOADING_SKELETON_AFTER_MS = 300
+const SECOND_MS = 1000
+const SECONDS_PER_MINUTE = 60
+const MINUTES_PER_HOUR = 60
+
+/**
+ * A tab's state.
+ * @param stage - the canvas stage.
+ * @param componentId - the tab.
+ * @returns its state.
+ */
+export function useTabStatus(stage: StageController, componentId: ComponentId): TabStatus | undefined {
+  const source = useMemo(() => stage.model.statuses.tabStatusOf(componentId), [stage, componentId])
+  return useObserved(source)
+}
+
+/**
+ * A card's state: its most urgent tab's.
+ * @param stage - the canvas stage.
+ * @param cardId - the card.
+ * @returns its state.
+ */
+export function useCardStatus(stage: StageController, cardId: CardId): CardStatus | undefined {
+  const source = useMemo(() => stage.model.statuses.statusOf(cardId), [stage, cardId])
+  return useObserved(source)
+}
+
+/**
+ * What the card frame says of its state, for its stylesheet: the state, and the light it puts on the frame.
+ * @param status - the card's state.
+ * @returns the frame's data attributes.
+ */
+export function frameStatusAttributes(status: CardStatus | undefined): Record<string, string | undefined> {
+  const kind = status?.status.kind
+  if (kind === undefined || kind === 'loading') return {}
+  return { 'data-oa-status': kind, 'data-oa-status-light': LOOKS[kind].light }
+}
+
+/**
+ * Where in its round the frame's run of light starts, by the card: cards running side by side do not go round together.
+ * @param cardId - the card.
+ * @returns the delay, negative, in milliseconds.
+ */
+function flowDelayOf(cardId: CardId): number {
+  let hash = 0
+  for (const character of cardId) hash = (hash * 31 + character.charCodeAt(0)) % FLOW_ROUND_MS
+  return -hash
+}
+
+/**
+ * The run of light going round a running card's edge (S7 二, 4.8 s a round); still with reduced motion.
+ * @param props - the card and its state.
+ * @returns the light, or nothing while the card is not running.
+ */
+export function StatusFlow({ cardId, status }: { readonly cardId: CardId; readonly status: CardStatus | undefined }) {
+  const kind = status?.status.kind
+  if (kind === undefined || kind === 'loading' || LOOKS[kind].light !== 'flow') return null
+  return <span className={css.statusFlow} data-oa-status-flow='' style={{ animationDelay: `${String(flowDelayOf(cardId))}ms` }} />
+}
+
+/**
+ * How long something has run, as the chip writes it: minutes and seconds, hours first from an hour on.
+ * @param elapsedMs - how long.
+ * @returns the time, such as 「1:05」.
+ */
+export function elapsedText(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.floor(elapsedMs / SECOND_MS))
+  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE)
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
+  const twoDigits = (value: number): string => String(value).padStart(2, '0')
+  const secondsPart = twoDigits(seconds % SECONDS_PER_MINUTE)
+  if (hours === 0) return `${String(minutes)}:${secondsPart}`
+  return `${String(hours)}:${twoDigits(minutes % MINUTES_PER_HOUR)}:${secondsPart}`
+}
+
+/** The time since a run began, counting each second while it shows. */
+function Elapsed({ since }: { readonly since: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => { setNow(Date.now()) }, SECOND_MS)
+    return () => { window.clearInterval(timer) }
+  }, [])
+  return <span className={css.statusTime} data-oa-status-time=''>{elapsedText(now - since)}</span>
+}
+
+/** The lead of a chip or a mark: a ring turning for a running state, a dot for the others, nothing for a quiet one. */
+function StatusLead({ kind }: { readonly kind: ShownKind }) {
+  const light = LOOKS[kind].light
+  if (light === 'flow') return <span className={css.statusRing} />
+  if (light === 'quiet') return null
+  return <span className={css.statusDot} />
+}
+
+/**
+ * The chip on a one-tab card's header (S7: 带字的小胶囊). By the card's width it shows its words and time, its words, or
+ * its dot alone (the words in its tip); a multi-tab card has none, its tabs carry marks.
+ * @param props - the tab's state and the canvas's copy.
+ * @returns the chip, or nothing while the tab has no state to show.
+ */
+export function StatusChip({ status, t }: { readonly status: TabStatus | undefined; readonly t: CardContext['t'] }) {
+  if (status === undefined || status.kind === 'loading') return null
+  const look = LOOKS[status.kind]
+  const word = t(look.word)
+  return <span className={css.statusChip} data-oa-status-chip={status.kind} data-light={look.light} title={word}>
+    <StatusLead kind={status.kind} />
+    <span className={css.statusWord}>{word}</span>
+    {status.kind === 'running' && <Elapsed since={status.since} />}
+  </span>
+}
+
+/**
+ * The mark of a tab of a multi-tab card, where its × is until the pointer is on the tab (S7 四): a ring for a running
+ * tab, a dot for one waiting on the user, replied or in error; none for a quiet one, its content says it. On a tab
+ * shown as its icon alone, a dot at the icon's corner.
+ * @param props - the tab and the card context.
+ * @returns the mark, or nothing.
+ */
+export function TabStatusMark({ componentId, context }: { readonly componentId: ComponentId; readonly context: CardContext }) {
+  const status = useTabStatus(context.stage, componentId)
+  if (status === undefined || status.kind === 'loading') return null
+  const look = LOOKS[status.kind]
+  if (look.light === 'quiet') return null
+  return <span className={css.tabMark} data-oa-tab-mark={status.kind} data-light={look.light} title={context.t(look.word)}>
+    <StatusLead kind={status.kind} />
+  </span>
+}
+
+/**
+ * The dot on 「⌄ n」: the most urgent state of the tabs out of sight (S7 四); none when they have none.
+ * @param props - the tabs out of sight and the card context.
+ * @returns the dot, or nothing.
+ */
+export function HiddenTabsMark({ componentIds, context }: {
+  readonly componentIds: readonly ComponentId[]
+  readonly context: CardContext
+}) {
+  const statuses = useObserved(context.stage.model.statuses.tabs)
+  const urgent = mostUrgent(componentIds.flatMap((componentId) => {
+    const status = statuses.get(componentId)
+    return status === undefined ? [] : [{ status }]
+  }))
+  const kind = urgent?.status.kind
+  if (kind === undefined || kind === 'loading' || LOOKS[kind].light === 'quiet') return null
+  return <span className={css.hiddenTabsMark} data-oa-hidden-mark={kind} data-light={LOOKS[kind].light} />
+}
+
+/** Elements that send, approve or change the content: what an offline or archived tab may not do (S16 三: 能滚、能复制). */
+const ACTING_ELEMENTS = 'button, [role="button"], a[href], input[type="submit"], input[type="checkbox"], input[type="radio"], select'
+
+/**
+ * Keep a read-only tab's content from acting (S16 三, 负责人 12-18: 宿主在正文外面挡): clicks on its controls and ↩ in its
+ * fields are taken before the content sees them; scrolling and selecting words to copy go on.
+ * @returns the capture handlers for the content's wrapper.
+ */
+export function readOnlyGuards() {
+  const onClickCapture = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    const isActing = event.target instanceof Element && event.target.closest(ACTING_ELEMENTS) !== null
+    if (!isActing) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const onKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  return { onClickCapture, onKeyDownCapture }
+}
+
+/** A tab whose content can be looked at but not used: offline (S16 三) or archived (S7). */
+export type ReadOnlyStatus = Extract<TabStatus, { readonly kind: 'offline' | 'archived' }>
+
+/**
+ * The strip at the foot of a read-only tab, standing in for its input.
+ * @param props - the tab, its state and the card context.
+ * @returns the strip.
+ */
+export function ReadOnlyStrip({ componentId, status, context }: {
+  readonly componentId: ComponentId
+  readonly status: ReadOnlyStatus
+  readonly context: CardContext
+}) {
+  if (status.kind === 'offline') return <OfflineStrip componentId={componentId} connection={status.connection} context={context} />
+  return <ArchivedStrip restore={status.restore} context={context} />
+}
+
+/** The strip at an offline tab's foot: reconnecting by itself for two minutes, then a retry (S16 三、四). */
+function OfflineStrip({ componentId, connection, context }: {
+  readonly componentId: ComponentId
+  readonly connection: 'reconnecting' | 'failed'
+  readonly context: CardContext
+}) {
+  const { stage, t } = context
+  const isFailed = connection === 'failed'
+  return <div className={css.statusStrip} data-oa-status-strip='offline' role='status'>
+    <Icon name='oi/database/disconnect' size={14} />
+    <span className={css.statusStripText}>{isFailed ? t('status.unreachable') : t('status.reconnecting')}</span>
+    {isFailed && <button type='button' className={css.statusStripAction} onClick={() => { stage.model.statuses.reconnect(componentId) }}>
+      {t('status.retry')}
+    </button>}
+  </div>
+}
+
+/** The strip at an archived tab's foot, with its way back (S7: 已归档，只能看 · 取消归档). */
+function ArchivedStrip({ restore, context }: { readonly restore: () => Promise<void>; readonly context: CardContext }) {
+  const { t } = context
+  const [hasFailed, setFailed] = useState(false)
+  const onRestore = (): void => {
+    setFailed(false)
+    restore().catch((error: unknown) => {
+      console.error('canvas: unarchiving failed', error)
+      setFailed(true)
+    })
+  }
+  return <div className={css.statusStrip} data-oa-status-strip='archived' role='status'>
+    <Icon name='oi/general/archive' size={14} />
+    <span className={css.statusStripText}>{hasFailed ? t('archived.restoreFailed') : t('archived.label')}</span>
+    <button type='button' className={css.statusStripAction} onClick={onRestore}>{t('archived.restore')}</button>
+  </div>
+}
+
+/** The plate's small badge, by why the tab cannot open (S7 三). */
+const CANNOT_OPEN_BADGES: Readonly<Record<CannotOpen['kind'], IconName>> = {
+  'no-plugin': 'nodes/plugin',
+  'needs-plugin': 'nodes/plugin',
+  'broken-state': 'status/warning',
+  missing: 'general/search',
+  'not-supported-yet': 'general/hide',
+}
+
+/** What the plate says, its two lines. */
+function cannotOpenWords(why: CannotOpen, kindName: string, t: CardContext['t']): { readonly title: string; readonly reason: string } {
+  switch (why.kind) {
+    case 'no-plugin': return { title: t('unavailable.noPlugin', { plugin: why.plugin }), reason: t('unavailable.noPluginWhy') }
+    case 'needs-plugin': return { title: t('unavailable.noPlugin', { plugin: why.label() }), reason: t('unavailable.noPluginWhy') }
+    case 'broken-state': return { title: t('unavailable.broken'), reason: t('unavailable.brokenWhy', { kind: kindName }) }
+    case 'missing': return { title: t('unavailable.missing', { kind: kindName }), reason: t('unavailable.missingWhy') }
+    case 'not-supported-yet': return { title: t('unavailable.unsupported'), reason: why.label() }
+  }
+}
+
+/** A way out on a plate: the first one given is drawn as the primary. */
+interface PlateAction {
+  readonly label: string
+  readonly run: () => void
+}
+
+/**
+ * The plate standing in for a tab's content (S7 三): the kind's drawing with a badge saying what happened, two lines,
+ * and its ways out, the first the primary one.
+ * @param props - what the plate says and offers.
+ * @returns the plate.
+ */
+function StatusPlate({ glyph, badge, isDanger, title, reason, actions, marker }: {
+  readonly glyph: IconName
+  readonly badge: IconName
+  readonly isDanger: boolean
+  readonly title: string
+  readonly reason: string
+  readonly actions: readonly PlateAction[]
+  readonly marker: Record<string, string>
+}) {
+  return <div className={css.cannotOpen} role='status' {...marker}>
+    <span className={css.cannotOpenPlate}>
+      <Icon name={glyph} size={24} />
+      <span className={css.cannotOpenBadge} data-danger={isDanger ? '' : undefined}><Icon name={badge} size={12} /></span>
+    </span>
+    <strong className={css.cannotOpenTitle}>{title}</strong>
+    <span className={css.cannotOpenReason}>{reason}</span>
+    <span className={css.cannotOpenActions}>
+      {actions.map((action, index) => <button
+        key={action.label}
+        type='button'
+        className={index === 0 && actions.length > 1 ? css.cannotOpenPrimary : css.cannotOpenButton}
+        onClick={action.run}
+      >{action.label}</button>)}
+    </span>
+  </div>
+}
+
+/**
+ * A tab that cannot open (K7, S7 三): it stays where it was; its plate (the kind's drawing with a badge saying why),
+ * two lines, the kind's own way out if it gives one, and closing it — the tab, or the card when it is the only tab.
+ * @param props - the tab, why, its kind as stored, whether it is its card's only tab, and the card context.
+ * @returns the plate.
+ */
+export function CannotOpenContent({ componentId, why, storedKind, isOnlyTab, context }: {
+  readonly componentId: ComponentId
+  readonly why: CannotOpen
+  readonly storedKind: string
+  readonly isOnlyTab: boolean
+  readonly context: CardContext
+}) {
+  const { stage, t } = context
+  useObserved(stage.registry.revision)
+  const look = stage.model.kindOf(storedKind)
+  const words = cannotOpenWords(why, look?.label() ?? storedKind, t)
+  const recover = why.kind === 'missing' || why.kind === 'needs-plugin' || why.kind === 'not-supported-yet' ? why.recover : undefined
+  const close: PlateAction = {
+    label: isOnlyTab ? t('unavailable.closeCard') : t('unavailable.closeTab'),
+    run: () => { stage.closeTab(componentId) },
+  }
+  const actions = recover === undefined ? [close] : [{ label: recover.label(), run: () => { void recover.run() } }, close]
+  return <StatusPlate
+    glyph={look?.glyph ?? 'status/warning'}
+    badge={CANNOT_OPEN_BADGES[why.kind]}
+    isDanger={false}
+    title={words.title}
+    reason={words.reason}
+    actions={actions}
+    marker={{ 'data-oa-cannot-open': why.kind }}
+  />
+}
+
+/**
+ * A tab whose making failed and whose kind has no starting view to keep (S7 没建成): its plate with a red badge, why,
+ * a retry and closing it. It does not go away by itself.
+ * @param props - the tab being made, its kind, whether it is its card's only tab, and the card context.
+ * @returns the plate.
+ */
+export function FailedStartContent({ placeholderId, kind, isOnlyTab, context }: {
+  readonly placeholderId: ComponentId
+  readonly kind: string
+  readonly isOnlyTab: boolean
+  readonly context: CardContext
+}) {
+  const { stage, t } = context
+  useObserved(stage.registry.revision)
+  const look = stage.model.kindOf(kind)
+  const close: PlateAction = {
+    label: isOnlyTab ? t('unavailable.closeCard') : t('unavailable.closeTab'),
+    run: () => { stage.closeTab(placeholderId) },
+  }
+  const retry: PlateAction = { label: t('start.retry'), run: () => { stage.retryStart(placeholderId) } }
+  return <StatusPlate
+    glyph={look?.glyph ?? 'status/warning'}
+    badge='status/error'
+    isDanger
+    title={t('status.failed')}
+    reason={t('start.failedWhy')}
+    actions={[retry, close]}
+    marker={{ 'data-oa-start-failed': '' }}
+  />
+}
+
+/** Rows of the skeleton, in percent of the width; a tall one stands for a message (S7 骨架). */
+const SKELETON_ROWS: readonly (number | 'tall')[] = [62, 88, 'tall', 74, 46]
+
+/**
+ * Grey bars standing in for content (S7): `loading`, content still loading, only once it has taken more than 0.3 s and
+ * breathing slowly; `creating`, a tab being made, at once, the running tone sweeping over it. Still with reduced motion.
+ * @param props - which of the two.
+ * @returns the skeleton once it is due.
+ */
+export function StatusSkeleton({ tone }: { readonly tone: 'loading' | 'creating' }) {
+  const isWaited = tone === 'loading'
+  const [isDue, setDue] = useState(!isWaited)
+  useEffect(() => {
+    if (!isWaited) return undefined
+    const timer = window.setTimeout(() => { setDue(true) }, LOADING_SKELETON_AFTER_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [isWaited])
+  if (!isDue) return null
+  return <div className={css.skeleton} data-oa-skeleton={tone} aria-hidden='true'>
+    {SKELETON_ROWS.map((row, index) => row === 'tall'
+      ? <i key={index} className={css.skeletonTall} />
+      : <i key={index} style={{ width: `${String(row)}%` }} />)}
+  </div>
+}

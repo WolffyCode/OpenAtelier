@@ -93,7 +93,7 @@ describe('seen', () => {
     release()
   })
 
-  it('is empty while the window is behind others, and from summary-face far for all but pinned and maximized cards', () => {
+  it('is empty while the window is behind others, and below readable zoom for all but pinned and maximized cards', () => {
     const { view, camera, foreground, maximized, advance } = viewWith([
       card('a', 100, 100), card('b', 600, 400), card('pinned', 5000, 5000, { pinned: true }),
     ])
@@ -103,11 +103,11 @@ describe('seen', () => {
     foreground.set(false)
     expect(ids(view.seen.getSnapshot())).toEqual([])
     foreground.set(true)
-    camera.set({ x: 0, y: 0, zoom: 0.29 })
+    // View-only (30% to 50%) draws the cards as usual, but their words are too small to read (S7).
+    camera.set({ x: 0, y: 0, zoom: 0.49 })
     advance(SEEN_AFTER_MS)
     expect(ids(view.seen.getSnapshot())).toEqual(['pinned'])
-    // 30% and up is view-only, readable: the cards count again.
-    camera.set({ x: 0, y: 0, zoom: 0.3 })
+    camera.set({ x: 0, y: 0, zoom: 0.5 })
     advance(SEEN_AFTER_MS)
     expect(ids(view.seen.getSnapshot())).toEqual(['a', 'b', 'pinned'])
     maximized.set(brandString<CardId>('b'))
