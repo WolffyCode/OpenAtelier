@@ -639,6 +639,8 @@
 | 0313-D47 | `tsconfig.base.json` | 搜索插件 `@openatelier/search` 和它的 `/client`、`/client/contract` 子路径，画布的 `/client/command-keys` 子路径加编译路径 |
 | 0313-D47 | `tsconfig.client.json` | 搜索插件的 Client 项目进根 Client 项目 |
 | 0313-D47 | `scripts/gen-cordis-catalog.ts` | 搜索面板服务 `ctx.search` 是浏览器服务，登记由搜索包 README 承担文档 |
+| 0313-D38 | `scripts/gen-cordis-catalog.ts` | 画布存储写入带的 `WriteTicket`（窗口写入的编号，Host 按号落盘）由画布包 README 承担文档 |
+| 0313-D38 | `scripts/gen-cordis-catalog-partition.spec.ts` | 核对 `WriteTicket` 的归属写在画布包 README 里 |
 | 0313-D47 | `scripts/verify-package-readme-model-experience.ts` | 登记搜索包说明的模型体验 |
 | 0313-D47 | `apps/desktop-host/package.json` | 桌面宿主依赖搜索插件 |
 | 0313-D47 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加搜索插件 |
@@ -986,3 +988,4 @@
 | 0307-D4 | `apps/desktop/src/command-management.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
 | 0307-D4 | `apps/desktop/src/command-manager-entry.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 保留未使用的 dsh 命令管理器与 cliCommand 词条，第 11 期随 oa 命令重写 |
+| 0313-D107 | `packages/client/connection/src/client/rpc.ts` | 每笔远程调用是一个没带 keepalive 的 fetch POST，关窗口那一刻正在发的写入可能被浏览器掐掉；接远程主机时一起做，给 fetch 加 keepalive |

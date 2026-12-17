@@ -1312,6 +1312,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   CanvasFollowFrame: 'canvas record stream frames are owned by packages/oa/canvas/README.md',
   CanvasId: 'canvas record ids are owned by packages/oa/canvas/README.md',
   CanvasRevision: 'canvas commit order is owned by packages/oa/canvas/README.md',
+  WriteTicket: 'canvas write order is owned by packages/oa/canvas/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',
