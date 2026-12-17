@@ -7,6 +7,7 @@
 import { Component, Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
+import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
 import type { SearchChoiceView, SearchModel, SearchView } from './search-model.ts'
@@ -135,7 +136,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
           onClick={() => { model.showTab(tab.id) }}
         >{tab.label}{tab.fromPlugin && <span className={css.pluginMark}>{t('tab.plugin')}</span>}</button>)}
         {canvasLabel !== undefined && <span className={css.scope}>
-          <span className={css.scopeColor} style={{ background: canvasLabel.color }} />
+          <span className={css.scopeColor} style={{ background: projectColorVar(canvasLabel.color) }} />
           {t('scope.only', { name: canvasLabel.name })}
         </span>}
       </div>}
@@ -186,7 +187,7 @@ function Chooser({ model, choice, canvasLabel, t }: {
       <small className={css.chooserSub}>{choice.sub}</small>
     </div>
     {canvasLabel !== undefined && <div className={css.chooserCanvas}>
-      <span className={css.chooserCanvasColor} style={{ background: canvasLabel.color }} />
+      <span className={css.chooserCanvasColor} style={{ background: projectColorVar(canvasLabel.color) }} />
       <b>{canvasLabel.name}</b>
       <small className={css.chooserSub}>{t('choice.currentCanvas')}</small>
     </div>}

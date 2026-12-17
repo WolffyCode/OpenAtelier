@@ -48,6 +48,25 @@ it('renders legacy Session actions before data contributions and restores More f
   expect(view.queryByRole('menu')).toBeNull()
 })
 
+it('draws no line at the top of a menu or a submenu, and keeps the one that parts the footer from what is above', async () => {
+  const store = createMenuStore().create()
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)
+  // The group a contribution leads off with may be the only one on this target (卡片公共 alone on a card's header).
+  store.actions.items([
+    { id: 'pin', label: 'Pin', separatorBefore: true, headingBefore: { label: 'Whole card' } },
+    { id: 'move', label: 'Move to', children: [{ id: 'here', label: 'Here', separatorBefore: true }, { id: 'there', label: 'There' }] },
+    { id: 'archive', label: 'Archive', separatorBefore: true, afterContent: true },
+  ])
+  const view = render(<MenuOverlay t={key => key} useCatalog={select => select([])} useStore={bindSnapshotSelector(store)}
+    actions={store.actions} close={() => { store.actions.close() }} select={vi.fn()} renderSlot={() => null} />)
+  const menu = view.getByRole('menu')
+  expect(menu.textContent).toMatch(/^Whole cardPin/u)
+  expect(view.getAllByRole('separator')).toHaveLength(1)
+  fireEvent.click(view.getByRole('menuitem', { name: 'Move to' }))
+  await view.findByRole('menuitem', { name: 'Here' })
+  expect(view.getAllByRole('separator')).toHaveLength(1)
+})
+
 it('draws a heading above the action that starts a group and a check on the checked one', () => {
   const store = createMenuStore().create()
   store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, 264)

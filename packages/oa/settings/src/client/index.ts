@@ -11,7 +11,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { resolveSlotLabel, type HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import { Gear, SETTINGS_OPEN_COMMAND, SettingsOverlay, type PanelState, type Row } from './SettingsOverlay.tsx'
+import { GEAR_ICON, Gear, SETTINGS_OPEN_COMMAND, SettingsOverlay, type PanelState, type Row } from './SettingsOverlay.tsx'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -87,6 +87,12 @@ export function apply(ctx: Context): void {
       name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings, locale: modalName,
       inject: () => ({ open, hooks: { shortcutCatalog: ctx.shortcuts.catalog } }),
     }, Gear))
+    // The shell lists the gear where its own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
+    yield ctx.inject(['barButtons'], (scope) => {
+      scope.effect(() => scope.barButtons.describe({
+        id: BAR_BUTTON_IDS.settings, icon: GEAR_ICON, command: SETTINGS_OPEN_COMMAND, press: () => { open() },
+      }), 'settings: gear description')
+    }).dispose
     yield ctx.shortcuts.register({
       // The replacement settings panel must keep the same command and platform bindings.
       /* jscpd:ignore-start */

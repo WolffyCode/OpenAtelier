@@ -133,6 +133,44 @@ it('creates a tab from the real menu and switches back to its draft', async () =
   await expect.poll(() => page.locator(focus).textContent()).toBe('第一段草稿')
 })
 
+it('opens a blank card with ⇧⌘D under the pointer, over the card there and on top, restoring a maximized one first (K13)', async () => {
+  const { page } = await openCanvas()
+  // The empty canvas's menu shows the key next to 新增卡片.
+  await page.mouse.click(350, 200, { button: 'right' })
+  const newCard = page.getByRole('menuitem', { name: 'New card' })
+  expect(await newCard.innerText()).toMatch(/^New card\s*⇧\s*⌘\s*D$/u)
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  const pointer = { x: 700, y: 400 }
+  await page.mouse.move(pointer.x, pointer.y)
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  const headCentre = async (card: Locator) => {
+    const box = await card.locator('[data-oa-card-head]').boundingBox()
+    if (!box) throw new Error('No card header')
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+  }
+  const first = page.locator(cards).first()
+  await expect.poll(() => headCentre(first)).toEqual(pointer)
+  const firstId = await first.getAttribute('data-oa-card')
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  // The cards are drawn in their own order, so the new one is the id that was not there before.
+  const ids = await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard))
+  const secondId = String(ids.find(id => id !== firstId))
+  const second = page.locator(`[data-oa-card="${secondId}"]`)
+  await expect.poll(() => headCentre(second)).toEqual(pointer)
+  await expect.poll(() => second.getAttribute('data-focused')).toBe('')
+  const onTop = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y + 60)?.closest('[data-oa-card]')?.getAttribute('data-oa-card'), pointer)
+  expect(onTop).toBe(secondId)
+  // The new card has the focus, so ⇧⌘Space maximizes it; ⇧⌘D restores it before opening the next one.
+  await page.keyboard.press('Meta+Shift+Space')
+  await expect.poll(() => second.getAttribute('data-maximized')).toBe('')
+  await page.keyboard.press('Meta+Shift+KeyD')
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  expect(await page.locator(`${cards}[data-maximized]`).count()).toBe(0)
+})
+
 it('keeps a grid card through restart and opens new chats beside it', async () => {
   const { page, restart, sandbox } = await openCanvas()
   await page.mouse.click(250, 150, { button: 'right' })
@@ -786,6 +824,8 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   expect(common.headings.filter(text => text.trim() !== '')).toEqual(['Whole card'])
   expect(common.rows.map(row => row[0])).toEqual(['Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card'])
   expect(common.rows.find(row => row[0] === 'Close card')?.slice(1).join('')).toBe('⇧⌘W')
+  // Alone, the part draws no line over its heading: the only one parts 关闭卡片 from the rest.
+  expect(await menu.getByRole('separator').count()).toBe(1)
   expect(Math.round(common.box?.x ?? 0)).toBe(Math.round(blank.x))
   expect(Math.round((common.box?.y ?? 0) - blank.y)).toBe(2)
   expect(Math.round(common.box?.width ?? 0)).toBeGreaterThanOrEqual(200)
@@ -801,14 +841,14 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   expect(Math.round(tabMenu.box?.width ?? 0)).toBeGreaterThanOrEqual(264)
   expect(tabMenu.headings.filter(text => text.trim() !== '')).toEqual(['This tab', 'Whole card'])
   expect(tabMenu.rows.map(row => row[0])).toEqual([
-    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
-    'Rename tab…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
+    'Pin session', 'Rename session…', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
+    'Rename…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
     'Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card',
   ])
   // Greyed, with why on the right instead of keys (9.3).
   expect(tabMenu.rows.find(row => row[0] === 'Move to new card')?.slice(1)).toEqual(['Only one tab'])
   expect(await menu.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
-  await menu.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+  await menu.getByRole('menuitem', { name: 'Rename session…', exact: true }).click()
   await menu.waitFor({ state: 'detached' })
   expect(await title.getAttribute('data-menu-open')).toBeNull()
   const name = page.getByRole('dialog').locator('input')

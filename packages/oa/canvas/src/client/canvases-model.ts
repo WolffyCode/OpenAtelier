@@ -7,8 +7,11 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  CANVAS_COLORS, DEFAULT_CANVAS_COLOR, type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
-  type CanvasSwitcher, type DeletedCanvasSummary,
+  DEFAULT_PROJECT_COLOR, PROJECT_COLOR_NAMES, projectColorOf, type ProjectColorName,
+} from '@openatelier/ui-brand/client/palette'
+import {
+  type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
+  type CanvasArrival, type CanvasMenu, type CanvasNaming, type DeletedCanvasSummary,
 } from '../canvases-contract.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
@@ -38,8 +41,10 @@ const REMOVED: CanvasRemoveResult = { status: 'removed' }
 export class CanvasesModel implements CanvasesService {
   readonly list: HostObservable<readonly CanvasSummary[]>
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
-  readonly switcher = new ValueSource<CanvasSwitcher | undefined>(undefined)
+  readonly menu = new ValueSource<CanvasMenu | undefined>(undefined)
   readonly removal = new ValueSource<CanvasRemoval | undefined>(undefined)
+  readonly arrival = new ValueSource<CanvasArrival | undefined>(undefined)
+  readonly naming = new ValueSource<CanvasNaming | undefined>(undefined)
   private readonly shown: ValueSource<CanvasId>
   /** The open canvases as last seen, so a canvas deleted elsewhere still has neighbours to fall back to. */
   private lastOpen: readonly CanvasRecord[]
@@ -67,11 +72,22 @@ export class CanvasesModel implements CanvasesService {
   }
 
   openSwitcher(): void {
-    if (this.switcher.getSnapshot() === undefined) {
-      this.switcher.set({ selected: this.shown.getSnapshot() })
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined) {
+      this.menu.set({ via: 'keys', page: 'list', selected: this.shown.getSnapshot() })
       return
     }
+    // ⇧⌘J on a menu opened by a click goes on by keys from there.
+    if (menu.via !== 'keys') this.menu.set({ ...menu, via: 'keys' })
     this.pickNext()
+  }
+
+  toggleMenu(): void {
+    if (this.menu.getSnapshot() !== undefined) {
+      this.menu.set(undefined)
+      return
+    }
+    this.menu.set({ via: 'pointer', page: 'list', selected: this.shown.getSnapshot() })
   }
 
   pickNext(): void {
@@ -82,15 +98,79 @@ export class CanvasesModel implements CanvasesService {
     this.pickBy(-1)
   }
 
-  confirmSwitcher(): void {
-    const switcher = this.switcher.getSnapshot()
-    if (switcher === undefined) return
-    this.switcher.set(undefined)
-    this.switchTo(switcher.selected)
+  pick(id: CanvasId): void {
+    const menu = this.menu.getSnapshot()
+    const isOnPage = menu !== undefined && this.rowsOf(menu.page).includes(id)
+    if (!isOnPage || menu.selected === id) return
+    this.menu.set({ ...menu, selected: id })
   }
 
-  closeSwitcher(): void {
-    this.switcher.set(undefined)
+  async confirmPick(): Promise<void> {
+    const menu = this.menu.getSnapshot()
+    if (menu?.selected === undefined) return
+    this.menu.set(undefined)
+    if (menu.page === 'list') this.switchTo(menu.selected)
+    else await this.restore(menu.selected)
+  }
+
+  showTrash(): void {
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined || menu.page === 'trash') return
+    this.menu.set({ ...menu, page: 'trash', selected: this.rowsOf('trash')[0] })
+  }
+
+  showList(): void {
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined || menu.page === 'list') return
+    this.menu.set({ ...menu, page: 'list', selected: this.shown.getSnapshot() })
+  }
+
+  closeMenu(): void {
+    this.menu.set(undefined)
+  }
+
+  openCreating(): void {
+    // One overlay at a time: the card takes the menu's place (S11 1.5).
+    this.menu.set(undefined)
+    this.naming.set({ mode: 'create', canvasId: undefined, name: this.nextDefaultName(), color: this.nextColor(), preview: undefined })
+  }
+
+  openRenaming(id: CanvasId): void {
+    const canvas = this.records().canvases.get(id)
+    if (canvas?.status !== 'open') return
+    this.menu.set(undefined)
+    this.naming.set({ mode: 'rename', canvasId: id, name: canvas.name, color: projectColorOf(canvas.color), preview: undefined })
+  }
+
+  setNamingName(name: string): void {
+    const naming = this.naming.getSnapshot()
+    if (naming === undefined || naming.name === name) return
+    this.naming.set({ ...naming, name })
+  }
+
+  chooseNamingColor(color: ProjectColorName): void {
+    const naming = this.naming.getSnapshot()
+    if (naming === undefined || (naming.color === color && naming.preview === undefined)) return
+    this.naming.set({ ...naming, color, preview: undefined })
+  }
+
+  previewNamingColor(color: ProjectColorName | undefined): void {
+    const naming = this.naming.getSnapshot()
+    if (naming === undefined || naming.preview === color) return
+    this.naming.set({ ...naming, preview: color })
+  }
+
+  async confirmNaming(): Promise<void> {
+    const naming = this.naming.getSnapshot()
+    const name = naming?.name.trim() ?? ''
+    if (naming === undefined || name === '') return
+    this.naming.set(undefined)
+    if (naming.mode === 'create') await this.create({ name, color: naming.color })
+    else if (naming.canvasId !== undefined) await this.rename(naming.canvasId, name, naming.color)
+  }
+
+  cancelNaming(): void {
+    this.naming.set(undefined)
   }
 
   askRemove(id: CanvasId): void {
@@ -111,18 +191,15 @@ export class CanvasesModel implements CanvasesService {
   }
 
   async createDefault(): Promise<CanvasId> {
-    return this.create({ name: this.nextDefaultName(), color: this.nextColor() })
+    // Made without a dialog, so the canvas button flashes to say where the user is now (S13 四.1).
+    return this.make({ name: this.nextDefaultName(), color: this.nextColor() }, { isAnnounced: true })
   }
 
-  async create(fields: { readonly name: string; readonly color: string }): Promise<CanvasId> {
-    const id = brandString<CanvasId>(this.options.newId())
-    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color }])
-    // The write shows at once, so the new canvas is in the list before the Host answers.
-    await this.showWhile(id, written)
-    return id
+  async create(fields: { readonly name: string; readonly color: ProjectColorName }): Promise<CanvasId> {
+    return this.make(fields, { isAnnounced: false })
   }
 
-  async rename(id: CanvasId, name: string, color: string): Promise<void> {
+  async rename(id: CanvasId, name: string, color: ProjectColorName): Promise<void> {
     const canvas = this.records().canvases.get(id)
     if (canvas === undefined) throw new Error(`canvas: canvas ${id} is gone`)
     const fields = {
@@ -143,7 +220,7 @@ export class CanvasesModel implements CanvasesService {
 
   async restore(id: CanvasId): Promise<void> {
     const written = this.options.records.write([{ type: 'restore-canvas', id }])
-    await this.showWhile(id, written)
+    await this.showWhile(id, written, { isAnnounced: true })
   }
 
   async move(id: CanvasId, index: number): Promise<void> {
@@ -152,14 +229,26 @@ export class CanvasesModel implements CanvasesService {
     await this.options.records.write([{ type: 'move-canvas', id, before }])
   }
 
+  private async make(
+    fields: { readonly name: string; readonly color: ProjectColorName }, arrival: { readonly isAnnounced: boolean },
+  ): Promise<CanvasId> {
+    const id = brandString<CanvasId>(this.options.newId())
+    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color }])
+    // The write shows at once, so the new canvas is in the list before the Host answers.
+    await this.showWhile(id, written, arrival)
+    return id
+  }
+
   /**
    * Show a canvas a write made or brought back; when the Host refuses the write, show again the canvas shown before.
    * @param id - the canvas.
    * @param written - the write, already shown.
+   * @param arrival - whether the canvas button flashes for it.
    */
-  private async showWhile(id: CanvasId, written: Promise<void>): Promise<void> {
+  private async showWhile(id: CanvasId, written: Promise<void>, arrival: { readonly isAnnounced: boolean }): Promise<void> {
     const previous = this.shown.getSnapshot()
     this.shown.set(id)
+    if (arrival.isAnnounced) this.arrival.set({ canvasId: id, count: (this.arrival.getSnapshot()?.count ?? 0) + 1 })
     try {
       await written
     } catch (error) {
@@ -171,12 +260,21 @@ export class CanvasesModel implements CanvasesService {
 
   /** Pick the canvas some steps away in the open menu, going round at either end. */
   private pickBy(step: number): void {
-    const switcher = this.switcher.getSnapshot()
-    const open = this.openCanvases()
-    if (switcher === undefined || open.length === 0) return
-    const index = open.findIndex(canvas => canvas.id === switcher.selected)
-    const next = open[(index + step + open.length) % open.length]
-    if (next !== undefined) this.switcher.set({ selected: next.id })
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined) return
+    const rows = this.rowsOf(menu.page)
+    if (rows.length === 0) return
+    const index = menu.selected === undefined ? -1 : rows.indexOf(menu.selected)
+    // Nothing picked yet: ↓ starts at the first row, ↑ at the last.
+    const start = index === -1 && step < 0 ? 0 : index
+    const next = rows[(start + step + rows.length) % rows.length]
+    if (next !== undefined) this.menu.set({ ...menu, selected: next })
+  }
+
+  /** The rows of a page of the menu, in their order there. */
+  private rowsOf(page: CanvasMenu['page']): CanvasId[] {
+    if (page === 'list') return this.openCanvases().map(canvas => canvas.id)
+    return this.computeTrash().map(canvas => canvas.id)
   }
 
   private firstShown(): CanvasId {
@@ -221,10 +319,12 @@ export class CanvasesModel implements CanvasesService {
       if (fallback !== undefined) this.shown.set(fallback)
     }
     this.lastOpen = open
-    // A canvas deleted meanwhile, here or in another window, is not picked nor asked about any more.
-    const picked = this.switcher.getSnapshot()?.selected
-    const isPickedOpen = open.some(canvas => canvas.id === picked)
-    if (picked !== undefined && !isPickedOpen) this.switcher.set({ selected: this.shown.getSnapshot() })
+    // A canvas deleted or brought back meanwhile, here or in another window, is not picked on its old page any more.
+    const menu = this.menu.getSnapshot()
+    const isPickedGone = menu?.selected !== undefined && !this.rowsOf(menu.page).includes(menu.selected)
+    if (menu !== undefined && isPickedGone) {
+      this.menu.set({ ...menu, selected: menu.page === 'list' ? this.shown.getSnapshot() : this.rowsOf('trash')[0] })
+    }
     const asked = this.removal.getSnapshot()?.canvasId
     const isAskedOpen = open.some(canvas => canvas.id === asked)
     if (asked !== undefined && !isAskedOpen) this.removal.set(undefined)
@@ -235,7 +335,7 @@ export class CanvasesModel implements CanvasesService {
     return this.openCanvases().map(canvas => ({
       id: canvas.id,
       name: canvas.name,
-      color: canvas.color,
+      color: projectColorOf(canvas.color),
       isDefault: canvas.isDefault === true,
       cardCount: cardCounts.get(canvas.id) ?? 0,
     }))
@@ -248,7 +348,7 @@ export class CanvasesModel implements CanvasesService {
       .map(canvas => ({
         id: canvas.id,
         name: canvas.name,
-        color: canvas.color,
+        color: projectColorOf(canvas.color),
         cardCount: cardCounts.get(canvas.id) ?? 0,
         deletedAt: canvas.deletedAt ?? 0,
       }))
@@ -264,10 +364,9 @@ export class CanvasesModel implements CanvasesService {
   }
 
   // Deleted canvases count too, for the same reason; once all nine are used, purple again (S13 §4).
-  private nextColor(): string {
-    const usedColors = new Set([...this.records().canvases.values()].map(canvas => canvas.color))
-    const unused = CANVAS_COLORS.find(color => !usedColors.has(color.value))
-    return (unused ?? DEFAULT_CANVAS_COLOR).value
+  private nextColor(): ProjectColorName {
+    const usedColors = new Set([...this.records().canvases.values()].map(canvas => projectColorOf(canvas.color)))
+    return PROJECT_COLOR_NAMES.find(color => !usedColors.has(color)) ?? DEFAULT_PROJECT_COLOR
   }
 }
 

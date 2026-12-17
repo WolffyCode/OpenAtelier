@@ -8,39 +8,25 @@ import { useRef } from 'react'
 import { IconCloseOutlineRegular, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
-import { BAR_BUTTON_IDS, type BarEdge } from '../contract.ts'
+import type { BarEdge } from '../contract.ts'
 import { BAR_EDGES, spotOf, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
+import {
+  BUILT_IN_BUTTONS, UNDESCRIBED_ICON, buttonName, isBuiltInButton, type BarButtonDescriptions,
+} from './bar-buttons.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './BarChooser.module.css'
-
-/** The built-in buttons in the order the dialog lists them. */
-const BUILT_IN_ORDER = Object.values(BAR_BUTTON_IDS)
-type BuiltIn = typeof BUILT_IN_ORDER[number]
-
-/** Each built-in button's icon, as it shows on the bar. */
-const BUILT_IN_ICONS: Record<BuiltIn, IconName> = {
-  sessions: 'oi/toolwindows/agents',
-  'new-session': 'session-new',
-  search: 'general/search',
-  notifications: 'toolwindows/notifications',
-  settings: 'general/settings',
-  zoom: 'image/fitContent',
-}
-
-/** A plugin's button has no icon of the shell's; the row shows a generic one. */
-const PLUGIN_ICON: IconName = 'general/layout'
 
 /** What the dialog changes and reads. */
 export interface BarChooserProps {
   readonly layout: BarLayout
   readonly registered: RegisteredBarButtons
+  /** The buttons' own icons. */
+  readonly descriptions: BarButtonDescriptions
   /** Put a button on an edge's bar, or take it off with undefined. */
   readonly placeOn: (id: string, edge: BarEdge | undefined) => void
   readonly close: () => void
   readonly t: Translate<ShellLocaleKey>
 }
-
-const isBuiltIn = (id: string): id is BuiltIn => (BUILT_IN_ORDER as readonly string[]).includes(id)
 
 /** One button's row: icon, name, how to reach it off the bars, and the five places. */
 function ButtonRow({ id, name, icon, way, layout, placeOn, t }: {
@@ -97,14 +83,15 @@ function Preview({ layout, t }: Pick<BarChooserProps, 'layout' | 't'>) {
 
 /**
  * The dialog.
- * @param props - the layout, the registered buttons, what a choice does, closing and the copy.
+ * @param props - the layout, the registered buttons and their icons, what a choice does, closing and the copy.
  * @returns the dialog over a dimmed window.
  */
-export function BarChooser({ layout, registered, placeOn, close, t }: BarChooserProps) {
+export function BarChooser({ layout, registered, descriptions, placeOn, close, t }: BarChooserProps) {
   const panel = useRef<HTMLDivElement>(null)
   useModalLayer(panel, true, close)
-  const builtIns = BUILT_IN_ORDER.filter(id => registered.has(id))
-  const plugins = [...registered.keys()].filter(id => !isBuiltIn(id))
+  const builtIns = BUILT_IN_BUTTONS.filter(id => registered.has(id))
+  const plugins = [...registered.keys()].filter(id => !isBuiltInButton(id))
+  const iconOf = (id: string): IconName => descriptions.get(id)?.icon ?? UNDESCRIBED_ICON
   return <div className={css.backdrop}>
     <div className={css.mask} aria-hidden='true' onClick={close} />
     <div ref={panel} tabIndex={-1} className={css.panel} role='dialog' aria-modal='true' aria-label={t('chooser.title')}
@@ -126,12 +113,12 @@ export function BarChooser({ layout, registered, placeOn, close, t }: BarChooser
             </span>
           </div>
           {builtIns.map(id => <ButtonRow
-            key={id} id={id} name={t(`button.${id}`)} icon={BUILT_IN_ICONS[id]} way={t(`way.${id}`)}
+            key={id} id={id} name={buttonName(id, registered, t)} icon={iconOf(id)} way={t(`way.${id}`)}
             layout={layout} placeOn={placeOn} t={t}
           />)}
           {plugins.length > 0 && <span className={css.sec}>{t('chooser.plugins')}</span>}
           {plugins.map(id => <ButtonRow
-            key={id} id={id} name={registered.get(id) ?? id} icon={PLUGIN_ICON} way={undefined}
+            key={id} id={id} name={buttonName(id, registered, t)} icon={iconOf(id)} way={undefined}
             layout={layout} placeOn={placeOn} t={t}
           />)}
         </div>

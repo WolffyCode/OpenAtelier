@@ -112,6 +112,17 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     expect(rulesOf(from.componentId)).toBeUndefined()
   })
 
+  it('slides a new card further right past what already stands beside the source, top edges still aligned (K10)', async () => {
+    const { cardOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(DOCUMENT, 'a.md'))
+    const second = await openFrom(from.componentId, address(DOCUMENT, 'b.md'))
+    const sourceCard = cardOf(from.cardId)
+    const firstCard = cardOf(first.cardId)
+    expect(firstCard).toMatchObject({ x: (sourceCard?.x ?? 0) + (sourceCard?.w ?? 0) + CARD_GAP, y: sourceCard?.y })
+    expect(cardOf(second.cardId)).toMatchObject({ x: (firstCard?.x ?? 0) + (firstCard?.w ?? 0) + CARD_GAP, y: sourceCard?.y })
+  })
+
   it('treats a closed group card as not wanted: a new card beside the source takes the group, the closed one keeps it', async () => {
     const { harness, cardOf, source, openFrom } = linkingHarness()
     const from = await source()

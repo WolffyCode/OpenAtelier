@@ -7,7 +7,7 @@ import {
   RemoteSnapshotStream, RemoteStreamCarrierError, type ClientRemote,
 } from '@deepseek-ai/dsh-api-gateway/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import { DEFAULT_CANVAS_COLOR } from '../canvases-contract.ts'
+import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision } from '../types.ts'
 import { CanvasRecords } from './records.ts'
 
@@ -85,7 +85,7 @@ export async function connectCanvasStore(
   stream.start()
   try {
     await first.promise
-    const canvasId = valueOf(await store.ensureCanvas(firstCanvasName, DEFAULT_CANVAS_COLOR.value), 'opening the canvas')
+    const canvasId = valueOf(await store.ensureCanvas(firstCanvasName, DEFAULT_PROJECT_COLOR), 'opening the canvas')
     return { records, canvasId, dispose: () => stream.dispose() }
   } catch (error) {
     await stream.dispose()

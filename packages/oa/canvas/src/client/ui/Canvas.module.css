@@ -323,7 +323,11 @@
     padding: 0 7px;
   }
 
-  .tab[aria-selected='false'] > :not(:first-child) {
+  /* Everything after the glyph, named one by one: a bare :not() subject is tested on every restyled element. */
+  .tab[aria-selected='false'] > .title,
+  .tab[aria-selected='false'] > .tabNameField,
+  .tab[aria-selected='false'] > .syncBadge,
+  .tab[aria-selected='false'] > .tabClose {
     display: none;
   }
 
@@ -1164,30 +1168,4 @@
     background: var(--dsw-alias-interactive-bg-hover);
     color: var(--dsw-alias-label-primary);
   }
-}
-
-/* The canvas button at the start of the top row: badge from x = 88, then the name (S11 1.2, 演示页 .cvs, .pbadge). */
-.canvasName {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 6px 0 4px;
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.badge {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  flex: none;
-  place-items: center;
-  border-radius: 5px;
-  color: var(--dsw-alias-label-on-color);
-  font-size: 11px;
-  font-weight: 700;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-canvas-color) 85%, var(--dsw-alias-label-on-color)), var(--oa-canvas-color));
-  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .2);
 }

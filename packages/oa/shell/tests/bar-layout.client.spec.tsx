@@ -182,6 +182,8 @@ describe('the bar menus', () => {
     ])
     // The item shows its key from the shell's command.
     expect(items[4]?.commandId).toBe(TOGGLE_BARS_COMMAND)
+    // The bar the button is on now is the checked one of the four.
+    expect(items[0]?.children?.map(child => child.checked)).toEqual([true, false, false, false])
     void items[0]?.children?.[1]?.run?.()
     expect(store.getSnapshot().left.start).toEqual([search])
     void resolve(BAR_BUTTON_MENU_TARGET, { id: search })[1]?.run?.()
@@ -214,7 +216,10 @@ describe('「栏里放什么…」', () => {
   function open(layout: BarLayout, registeredIds: readonly [string, string | undefined][]) {
     const placeOn = vi.fn()
     const close = vi.fn()
-    render(<BarChooser layout={layout} registered={new Map(registeredIds)} placeOn={placeOn} close={close} t={t} />)
+    const descriptions = new Map([[settings, { id: settings, icon: 'general/settings' as const, press: () => {} }]])
+    render(<BarChooser
+      layout={layout} registered={new Map(registeredIds)} descriptions={descriptions} placeOn={placeOn} close={close} t={t}
+    />)
     return { placeOn, close }
   }
 

@@ -35,7 +35,7 @@ it('draws the canvas in the shell stage and its name on the canvas button, and o
   })
   const view = runtime.renderRoot()
   expect(runtime.slots.entries('root')).toHaveLength(1)
-  expect(view.container.querySelector('[data-oa-canvas-name]')?.textContent).toBe('CCanvas 1')
+  expect(view.container.querySelector('[data-oa-canvas-name]')?.textContent).toBe('Canvas 1')
   const stage = view.container.querySelector('[data-oa-canvas]')
   if (!(stage instanceof HTMLElement)) throw new Error('the canvas is not in the shell stage')
   await act(async () => {

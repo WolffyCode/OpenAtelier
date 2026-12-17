@@ -33,10 +33,23 @@ export function menuEntries(
       ...(action.icon === undefined ? {} : {
         icon: renderSlot('contextMenu.icon', { icon: action.icon }, { entryKey: action.icon.key }),
       }),
-      ...(action.children === undefined ? {} : { submenu: menuEntries(action.children, catalog, renderSlot) }),
+      ...(action.children === undefined ? {} : { submenu: withoutLeadingLine(menuEntries(action.children, catalog, renderSlot)) }),
     }
     return [...separator, ...headingEntries(action, renderSlot), item]
   })
+}
+
+/**
+ * A list that opens a menu or a submenu, without a line at its very top: a line parts two groups, so the group a
+ * contribution leads off with (卡片公共 alone on a card's header) draws none. The footer keeps its own, which parts it
+ * from the content above.
+ * @param entries - the entries from the top.
+ * @returns them without a leading separator.
+ */
+function withoutLeadingLine(entries: MenuEntry[]): MenuEntry[] {
+  const [first] = entries
+  const isLeadingLine = first !== undefined && 'type' in first && first.type === 'separator'
+  return isLeadingLine ? entries.slice(1) : entries
 }
 
 /**
@@ -76,7 +89,7 @@ export function MenuOverlay({ useStore, actions, renderSlot, close, select, retu
       submenuBackLabel={t('back')} isExternalTrigger={isContextMenuTrigger}
       exiting={closing ? replacing ? 'replace' : 'dismiss' : undefined}
       anchorPoint={point} minWidth={minWidth}
-      items={menuEntries(items.filter(item => !item.afterContent), catalog, renderSlot)}
+      items={withoutLeadingLine(menuEntries(items.filter(item => !item.afterContent), catalog, renderSlot))}
       footer={menuEntries(items.filter(item => item.afterContent), catalog, renderSlot)} onClose={close} onSelect={select}>
       {target !== null && renderSlot('contextMenu.content', { target, dismiss: close }, { entryKey: target.kind })}
     </Menu>

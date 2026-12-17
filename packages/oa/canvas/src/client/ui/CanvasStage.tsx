@@ -46,6 +46,8 @@ type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected
 const PERCENT = 100
 /** A plain press on the empty canvas that moves this far is a drag, and earns the drag hint (演示页 startBlankPress). */
 const BLANK_DRAG_HINT_PX = 8
+/** Switching canvases fades the new one's cards in; the camera does not fly (S13 三). */
+const CANVAS_SWITCH_FADE_MS = 160
 /** With reduced motion the canvas fades in from this after a jump (镜头过渡 演示页 startFlight). */
 const REDUCED_MOTION_FROM_OPACITY = 0.4
 
@@ -103,6 +105,14 @@ export function CanvasStage({
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
   const tier = useObserved(stage.camera.tier)
+  const shownCanvas = useRef(canvasId)
+  useEffect(() => {
+    // Not on the first drawing: only a switch fades; with reduced motion the canvas just changes (S13 三).
+    if (shownCanvas.current === canvasId) return
+    shownCanvas.current = canvasId
+    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!isReduced) world.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CANVAS_SWITCH_FADE_MS, easing: 'ease-out' })
+  }, [canvasId])
   useEffect(() => {
     const element = root.current
     const layer = world.current
@@ -282,6 +292,12 @@ export function CanvasStage({
     const bounds = element.getBoundingClientRect()
     stage.openCanvasMenu({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }, { x: event.clientX, y: event.clientY })
   }
+  // ⇧⌘D opens a card under the pointer while it is over the canvas area (S10 第四节).
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    stage.trackPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+  }
+  const onPointerLeave = (): void => { stage.trackPointer(undefined) }
   const context = { stage, t, renderSlot, headKeys }
   const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
 
@@ -294,6 +310,8 @@ export function CanvasStage({
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
     onContextMenu={onContextMenu}
+    onPointerMove={onPointerMove}
+    onPointerLeave={onPointerLeave}
   >
     <div ref={world} className={css.world} data-oa-world=''>
       <CardLayer {...layer} />

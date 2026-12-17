@@ -63,8 +63,8 @@ describe('canvas plugin', () => {
   it('creates the first canvas, names it on the canvas button, and draws nothing else yet', async () => {
     const { store, canvasButton, stage } = await mountWithNotes()
     expect(store.snapshot.canvases).toHaveLength(1)
-    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: '#955ae0' })
-    expect(canvasButton.container.textContent).toBe('CCanvas 1')
+    expect(store.snapshot.canvases[0]).toMatchObject({ name: 'Canvas 1', color: 'purple' })
+    expect(canvasButton.container.textContent).toBe('Canvas 1')
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
     expect(stage.container.textContent).toContain('100%')
   })
@@ -397,7 +397,8 @@ describe('tab actions (K11)', () => {
     expect(lone.filter(item => item.disabled === true).map(item => [item.id, item.disabledReason])).toEqual([
       ['split-tab', 'Only one tab'], ['close-other-tabs', 'Only one tab'],
     ])
-    expect(lone[0]?.label).toBe('Rename tab…')
+    // A one-tab card's tab is just 「重命名…」 (卡片实现规格 4.2).
+    expect(lone[0]?.label).toBe('Rename…')
     expect(lone.map(item => item.id)).not.toContain('collapse-strip')
   })
 
@@ -442,7 +443,7 @@ describe('tab actions (K11)', () => {
       .toEqual([
         ['kind:save', 'Save', 'No changes', false, 'This tab'],
         ['kind:copy', 'Copy path', undefined, true, undefined],
-        ['rename-tab', 'Rename tab…', undefined, true, undefined],
+        ['rename-tab', 'Rename…', undefined, true, undefined],
       ])
     expect(items[0]?.icon).toEqual({ key: 'openatelier.brand.icon', value: 'general/edit' })
     const dirty = await addNote(canvas, 'dirty', false)
@@ -552,7 +553,7 @@ describe('tabs that cannot open', () => {
 describe('camera', () => {
   it('starts from the camera the canvas was left at', async () => {
     const left: CanvasRecord = {
-      id: brandString<CanvasId>('canvas-ui'), name: 'Canvas 1', color: '#955ae0', order: 0, isDefault: true, status: 'open',
+      id: brandString<CanvasId>('canvas-ui'), name: 'Canvas 1', color: 'purple', order: 0, isDefault: true, status: 'open',
       view: { camera: { x: 5, y: 6, zoom: 0.5 } },
     }
     const store = new MemoryCanvasStore({ canvases: [left], cards: [], components: [] })

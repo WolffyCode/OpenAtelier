@@ -53,6 +53,7 @@ export function TaskCard({
     openTask(receipt.tree)
   }, [openTask, receipt])
   const failed = phase === 'result' && block.isError
+  const rawClassName = failed ? 'timeline-card-failure' : 'timeline-card-raw'
   const pending = phase !== 'result'
   const text =
     phase === 'result'
@@ -107,9 +108,8 @@ export function TaskCard({
         )
       }
     >
-      {receipt === null ? (
-        <pre className={failed ? 'timeline-card-failure' : 'timeline-card-raw'}>{text}</pre>
-      ) : (
+      {receipt === null && <pre className={rawClassName}>{text}</pre>}
+      {receipt !== null && (
         <section
           className="timeline-task-card"
           aria-label={receipt.title}
@@ -124,7 +124,7 @@ export function TaskCard({
               className="timeline-card-progress"
               aria-label={`${t('progress')}: ${change(receipt.before, receipt.after)}`}
             >
-              {percent(receipt.before) === percent(receipt.after) ? null : (
+              {percent(receipt.before) !== percent(receipt.after) && (
                 <>
                   <strong>
                     {formatProgress(receipt.before, decimals)}

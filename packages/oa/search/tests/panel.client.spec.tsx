@@ -23,7 +23,7 @@ function tab(id: string, order: number, items: readonly SearchItem[], row: Searc
 
 function Panel({ model }: { readonly model: SearchModel }) {
   const view = useSyncExternalStore(listener => model.view.subscribe(listener), () => model.view.getSnapshot())
-  const label = { name: 'Canvas 1', color: '#955ae0' }
+  const label = { name: 'Canvas 1', color: 'purple' }
   return <SearchPanel
     model={model}
     useView={select => select(view)}

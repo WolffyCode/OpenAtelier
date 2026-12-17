@@ -25,7 +25,7 @@ interface CanvasListProbe {
   current: string
   list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
   trash: { id: string; name: string }[]
-  switcher: { selected: string } | null
+  menu: { via: string; page: string; selected?: string } | null
   removal: { canvasId: string; refused?: string } | null
 }
 
@@ -35,7 +35,7 @@ function canvasList(page: Page) {
 }
 
 /** Send a canvas list command the menu will send once it is drawn (S13, 乙 item 8). */
-function canvasCommand(page: Page, name: 'confirmSwitcher' | 'confirmRemoval' | 'switchTo' | 'restore', id?: string) {
+function canvasCommand(page: Page, name: 'switchTo' | 'restore', id?: string) {
   return page.evaluate(([command, canvasId]) => {
     const probe = (window as unknown as { __OA_PROBE__: Record<string, (id?: string) => unknown> }).__OA_PROBE__
     return probe[command]!(canvasId)
@@ -107,8 +107,9 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await page.keyboard.press('Shift+Meta+KeyE')
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
   // The window's glow takes the new canvas's color: the next unused one, blue (S1, S13 §4).
-  const glowColor = () => page.locator('[data-oa-canvas]').evaluate(element => element.style.getPropertyValue('--oa-canvas-color'))
-  expect(await glowColor()).toBe('#3574f0')
+  // The second canvas takes the next color, blue (S13 §4); the glow resolves its token.
+  const glowColor = () => page.locator('[data-oa-canvas]').evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))
+  await expect.poll(glowColor).toBe('rgb(53, 116, 240)')
   expect(await page.locator(cards).count()).toBe(0)
   expect((await cameraOf(page)).transform).toBe('translate(0px, 0px) scale(1)')
   const made = await canvasList(page)
@@ -118,16 +119,21 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await expect.poll(() => storedRecord(sandbox.home, home)?.view?.camera, { timeout: VIEW_SAVED_TIMEOUT_MS }).toBeDefined()
   expect(storedRecord(sandbox.home, home)?.view?.focusCardId).toBe(focusedCard)
 
-  // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes.
+  // ⇧⌘⌫ (⌥⇧⌘⌫ on the web) asks about the canvas shown; nothing is deleted until the user says yes, and Esc says no.
+  const confirm = page.locator('[data-oa-confirm]')
   await page.keyboard.press('Alt+Shift+Meta+Backspace')
   await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
+  await expect.poll(() => confirm.locator('h4').textContent()).toBe('Delete the canvas "Canvas 2"?')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => confirm.count()).toBe(0)
+  expect((await canvasList(page)).removal).toBeNull()
   expect((await canvasList(page)).list).toHaveLength(2)
-  // ⇧⌘J opens the switcher on the canvas shown; a second press picks the next, going round.
+  // ⇧⌘J opens the canvas menu on the canvas shown; a second press picks the next, going round; ↩ switches.
   await page.keyboard.press('Shift+Meta+KeyJ')
-  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: second })
+  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: second })
   await page.keyboard.press('Shift+Meta+KeyJ')
-  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: home })
-  await canvasCommand(page, 'confirmSwitcher')
+  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: home })
+  await page.keyboard.press('Enter')
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   await page.locator(cards + '[data-focused]').waitFor()
   expect(await cameraOf(page)).toEqual(panned)
@@ -142,18 +148,21 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await canvasCommand(page, 'switchTo', second)
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
   await page.keyboard.press('Alt+Shift+Meta+Backspace')
-  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: second })
-  await canvasCommand(page, 'confirmRemoval')
+  await confirm.getByRole('button', { name: 'Delete' }).click()
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   expect((await canvasList(page)).trash.map(canvas => canvas.name)).toEqual(['Canvas 2'])
   await canvasCommand(page, 'restore', second)
   await canvasName.filter({ hasText: 'Canvas 2' }).waitFor()
   expect((await canvasList(page)).list.map(canvas => canvas.name)).toEqual(['Canvas 1', 'Canvas 2'])
 
-  // The default canvas is never deleted: ⇧⌘⌫ there only says so.
+  // The default canvas is never deleted: ⇧⌘⌫ there asks nothing, a hint says so for 2.2 seconds (S13 八).
   await canvasCommand(page, 'switchTo', home)
   await page.keyboard.press('Alt+Shift+Meta+Backspace')
-  await expect.poll(async () => (await canvasList(page)).removal).toEqual({ canvasId: home, refused: 'default' })
+  const hint = page.locator('[data-oa-toast="hint"]')
+  await expect.poll(() => hint.textContent()).toContain('"Canvas 1" is the default canvas and cannot be deleted')
+  expect(await confirm.count()).toBe(0)
+  expect((await canvasList(page)).removal).toBeNull()
+  expect((await canvasList(page)).list).toHaveLength(2)
 })
 
 it('keeps the active tab when closing settings', async () => {
@@ -223,7 +232,7 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   const dotSpacing = () => stage.evaluate(element => element.style.getPropertyValue('--oa-dot-spacing'))
   expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(38, 40, 44)')
   // The window glows from its top-left corner in the first canvas's purple (S1, owner 12-17).
-  expect(await stage.evaluate(element => element.style.getPropertyValue('--oa-canvas-color'))).toBe('#955ae0')
+  expect(await stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))).toBe('rgb(149, 90, 224)')
   const layers = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
   expect(await layers()).toContain('linear-gradient(135deg')
   expect(await layers()).not.toContain('radial-gradient')
@@ -359,7 +368,7 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
   const names = layout.parts.map(part => part.decoration ? '|' : part.name)
-  expect(names).toEqual(['CCanvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
+  expect(names).toEqual(['Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
   const [, divider, sessions, newSession, search, gear] = layout.parts
   expect([divider?.width, divider?.height]).toEqual([1, 16])
   for (const button of [sessions, newSession, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
@@ -1163,4 +1172,162 @@ it('pans with ⌘ + left drag across a real chat card and from inside it', async
   const crossed = await offset()
   expect({ dx: crossed.x - fromInside.x, dy: crossed.y - fromInside.y }).toEqual({ dx: -Math.round(moved.width + 80), dy: 20 })
   expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+})
+
+it('opens the canvas menu from the canvas button: 40-high rows, the shown one checked, the default tagged; a row switches, its 「⋯」 deletes (C7, S13 一、二)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.mouse.move(900, 600)
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  // Made by a key: the button flashes once, 600ms (S13 一).
+  expect(await button.locator('[data-oa-flash]').evaluate(flash => flash.getAnimations().map(animation => animation.effect?.getTiming().duration)))
+    .toEqual([600])
+
+  await button.click()
+  const menu = page.locator('[data-oa-canvas-menu]')
+  await menu.waitFor()
+  expect(await button.getAttribute('aria-expanded')).toBe('true')
+  const menuBox = await menu.boundingBox()
+  expect(menuBox && { x: menuBox.x, y: menuBox.y, width: menuBox.width }).toEqual({ x: 84, y: 40, width: 316 })
+  const rows = menu.locator('[data-oa-canvas-row]')
+  const rowsOf = () => rows.evaluateAll(list => list.map(row => ({
+    text: (row as HTMLElement).innerText.split('\n').map(line => line.trim()).filter(Boolean),
+    shown: row.hasAttribute('data-shown'),
+    picked: row.getAttribute('aria-selected'),
+    height: row.getBoundingClientRect().height,
+  })))
+  expect(await rowsOf()).toEqual([
+    { text: ['Canvas 1', 'Default', '0 cards'], shown: false, picked: 'false', height: 40 },
+    { text: ['Canvas 2', '0 cards'], shown: true, picked: 'true', height: 40 },
+  ])
+  expect(await menu.innerText()).toContain('makes one at once')
+  // The delete key is written as macOS writes it: ⌥⇧⌘⌫ on the web, not the key's name.
+  expect(await menu.innerText()).toMatch(/⌥\s*⇧\s*⌘\s*⌫\s*deletes the canvas shown/u)
+
+  // The default canvas's 「⋯」: its menu opens beside the canvas menu, level with the row, delete greyed out.
+  const first = rows.nth(0)
+  await first.hover()
+  expect((await rowsOf())[0]?.picked).toBe('true')
+  await first.getByRole('button', { name: /^More for/u }).click()
+  const deleteItem = page.getByRole('menuitem', { name: /^Delete canvas/u })
+  await deleteItem.waitFor()
+  const [rowBox, rowMenuBox] = [await first.boundingBox(), await page.getByRole('menu').boundingBox()]
+  const rowMenuAt = rowMenuBox && rowBox && menuBox
+    && { x: Math.round(rowMenuBox.x - (menuBox.x + menuBox.width)), y: Math.round(rowMenuBox.y - rowBox.y) }
+  expect(rowMenuAt).toEqual({ x: 4, y: 0 })
+  expect(await deleteItem.isDisabled()).toBe(true)
+  expect(await deleteItem.innerText()).toContain('Default canvas stays')
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+
+  // Another canvas's 「⋯」 asks before deleting, growing from the canvas button; the canvas menu goes.
+  await menu.waitFor()
+  await rows.nth(1).hover()
+  await rows.nth(1).getByRole('button', { name: /^More for/u }).click()
+  expect(await page.getByRole('menuitem', { name: /^Delete canvas/u }).innerText()).toContain('Asks first')
+  await page.getByRole('menuitem', { name: /^Delete canvas/u }).click()
+  const confirm = page.locator('[data-oa-confirm]')
+  await confirm.waitFor()
+  expect(await menu.count()).toBe(0)
+  const [confirmBox, buttonBox] = [await confirm.boundingBox(), await button.boundingBox()]
+  expect(confirmBox && buttonBox && Math.round(confirmBox.x - buttonBox.x)).toBe(0)
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await confirm.waitFor({ state: 'detached' })
+
+  // A click on a row switches and closes the menu, the new canvas fading in over 160ms (S13 三); a press outside
+  // closes it without switching.
+  await page.evaluate(() => {
+    const world = document.querySelector('[data-oa-world]') as HTMLElement & { fades?: unknown[] }
+    const animate = world.animate.bind(world)
+    world.fades = []
+    world.animate = (keyframes, options) => {
+      world.fades?.push(typeof options === 'object' ? options.duration : options)
+      return animate(keyframes, options)
+    }
+  })
+  await button.click()
+  await rows.nth(0).click()
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  expect(await page.locator('[data-oa-world]').evaluate(world => (world as HTMLElement & { fades?: unknown[] }).fades)).toEqual([160])
+  expect(await menu.count()).toBe(0)
+  await button.click()
+  await menu.waitFor()
+  await page.mouse.click(900, 600)
+  await menu.waitFor({ state: 'detached' })
+  expect(await button.textContent()).toBe('Canvas 1')
+  // A right click on the button opens it too; Esc closes it.
+  await button.click({ button: 'right' })
+  await menu.waitFor()
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+})
+
+it('names a new canvas in the card, previews a color while recoloring, and brings a deleted canvas back from the second page (C7, S13 四、五、七)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  const menu = page.locator('[data-oa-canvas-menu]')
+  const glow = () => page.locator('[data-oa-canvas]').evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))
+
+  // 「新建画布…」: the card grows from under the canvas button, "Canvas 2" all selected, the next color chosen.
+  await button.click()
+  await menu.getByRole('option', { name: /^New canvas/u }).click()
+  const card = page.locator('[data-oa-canvas-naming]')
+  await card.waitFor()
+  expect(await menu.count()).toBe(0)
+  const cardBox = await card.boundingBox()
+  expect(cardBox && { x: cardBox.x, y: cardBox.y, width: cardBox.width }).toEqual({ x: 84, y: 44, width: 320 })
+  const field = card.getByRole('textbox')
+  const fieldState = () => field.evaluate((input: HTMLInputElement) => [
+    input.value, input.selectionStart, input.selectionEnd, document.activeElement === input,
+  ])
+  expect(await fieldState()).toEqual(['Canvas 2', 0, 8, true])
+  expect(await card.getByRole('radio', { checked: true }).getAttribute('aria-label')).toBe('Blue')
+  await page.keyboard.type('Release')
+  await card.getByRole('radio', { name: 'Rose' }).click()
+  await page.keyboard.press('Enter')
+  await button.filter({ hasText: 'Release' }).waitFor()
+  expect(await card.count()).toBe(0)
+  await expect.poll(glow).toBe('rgb(200, 77, 143)')
+
+  // 「改名字和颜色…」: pointing at a color previews it on the window and the button; leaving the colors and Esc undo it.
+  await button.click()
+  const rows = menu.locator('[data-oa-canvas-row]')
+  await rows.nth(1).hover()
+  await rows.nth(1).getByRole('button', { name: /^More for/u }).click()
+  await page.getByRole('menuitem', { name: /^Rename and recolor/u }).click()
+  await card.waitFor()
+  expect(await card.getAttribute('aria-label')).toBe('Edit canvas')
+  expect(await field.evaluate((input: HTMLInputElement) => [input.value, input.selectionStart, input.selectionEnd])).toEqual(['Release', 7, 7])
+  await card.getByRole('radio', { name: 'Teal' }).hover()
+  await expect.poll(glow).toBe('rgb(36, 163, 148)')
+  expect(await card.innerText()).toContain('Teal · previewed while pointed at')
+  await page.mouse.move(700, 600)
+  await expect.poll(glow).toBe('rgb(200, 77, 143)')
+  await field.fill('Canvas 1')
+  expect(await card.innerText()).toContain('Another canvas already has this name')
+  await page.keyboard.press('Escape')
+  await card.waitFor({ state: 'detached' })
+  expect(await button.textContent()).toBe('Release')
+
+  // Deleted, it is on the second page of the same menu; Esc goes back, a click brings it back where it was.
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await page.locator('[data-oa-confirm]').getByRole('button', { name: 'Delete' }).click()
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await button.click()
+  await menu.getByRole('option', { name: /^Recently deleted canvases/u }).click()
+  const deleted = menu.locator('[data-oa-canvas-row][data-deleted]')
+  await deleted.waitFor()
+  expect((await deleted.innerText()).split('\n').map(line => line.trim()).filter(Boolean)).toEqual(['Release', '0 cards · deleted today', 'Restore'])
+  // The second page has its own head, ‹ back, in place of the list's (S13 七).
+  expect(await menu.innerText()).not.toContain('Switch canvas')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => menu.locator('[data-oa-canvas-row]:not([data-deleted])').count()).toBe(1)
+  await menu.getByRole('option', { name: /^Recently deleted canvases/u }).click()
+  await deleted.click()
+  await button.filter({ hasText: 'Release' }).waitFor()
+  expect(await menu.count()).toBe(0)
+  expect(await button.locator('[data-oa-flash]').count()).toBe(1)
 })

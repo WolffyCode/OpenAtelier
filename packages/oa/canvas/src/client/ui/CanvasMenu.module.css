@@ -1,0 +1,292 @@
+/*
+ * The canvas button and the canvas menu (S13 一、二, 演示页 .pbadge / .cvmenu / .cvrow). The menu's material is the
+ * shared one every menu draws (MenuSurface); the rows take the theme's selected fill (--bg-selected).
+ */
+
+/* The canvas button: square, name, chevron; pressed while its menu is open (S13 一). */
+.button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+.button[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-active); }
+
+.name {
+  font-size: 13px;
+}
+
+.chevron {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The color square: the canvas color as a diagonal gradient, the default canvas icon in white (S13 一). */
+.square,
+.rowSquare {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--dsw-alias-label-on-color);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-square-color) 85%, var(--dsw-alias-label-on-color)), var(--oa-square-color));
+}
+
+.square {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.rowSquare {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+/* Made by a key or brought back: the button lights in the canvas color and fades in 600ms (S13 一). */
+.flash {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: flash 600ms ease-out forwards;
+}
+
+@keyframes flash {
+  from {
+    background: color-mix(in srgb, var(--oa-square-color) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-square-color) 70%, transparent), 0 0 16px var(--oa-square-color);
+  }
+
+  to {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash { animation-duration: 1ms; }
+}
+
+/* The canvas menu: from the canvas button down, its left on the button's (x = 84, y = 40), 316 wide (S13 二). */
+.menu {
+  position: fixed;
+  z-index: 60;
+  top: 40px;
+  left: 84px;
+  width: 316px;
+  box-sizing: border-box;
+  padding: 4px;
+  outline: none;
+  font-size: 13px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.headKeys { white-space: nowrap; }
+
+/* One canvas, 40 high (S13 二): the shown one on white 5%, the picked one on the selected fill. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 5px;
+  cursor: default;
+}
+
+.row[data-shown] { background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); }
+.row[aria-selected='true'] { background: var(--dsw-alias-bg-multi-select); }
+
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.rowName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.rowTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowText small {
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.row[aria-selected='true'] .rowText small { color: var(--oa-fg-on-selected-muted); }
+
+/* 「默认」: 16 high, rounded 4, a strong hairline around (S13 二). */
+.defaultTag {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+}
+
+.row[aria-selected='true'] .defaultTag {
+  color: var(--oa-fg-on-selected-muted);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-fg-on-selected-muted) 35%, transparent);
+}
+
+.rowEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.check { color: var(--oa-tone-primary); }
+
+/* The row's 「⋯」, 22 × 22: only on the row under the pointer, in place of the check (S13 二). */
+.more {
+  display: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 10%, transparent);
+  color: var(--dsw-alias-label-on-color);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .row:hover .more { display: grid; }
+  .row:hover .check { display: none; }
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--oa-border-popup);
+}
+
+/* The bottom lines: how to use the menu, or the keys when ⇧⌘J opened it (S13 二、三). */
+.foot {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.keys {
+  margin: 0 4px 0 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--dsw-alias-label-secondary);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup);
+}
+
+.keys:first-child { margin-left: 0; }
+
+/* 「新建画布…」 and 「最近删除的画布」: plain menu rows with a faint note on the right (S13 二、七). */
+.action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--dsw-alias-label-primary);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .action:hover { background: var(--dsw-alias-bg-multi-select); }
+  .action:hover .note { color: var(--oa-fg-on-selected-muted); }
+}
+
+.actionIcon { color: var(--dsw-alias-menu-icon); }
+
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dsw-alias-label-dimmed);
+}
+
+/* The recently deleted page's head: ‹ back to the list (S13 七, 演示页 .trashhead). */
+.back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.back svg { color: var(--dsw-alias-label-tertiary); }
+
+/* A deleted canvas's square: saturation 55%, brightness 85%, so it reads as gone (S13 七). */
+.row[data-deleted] .rowSquare { filter: saturate(0.55) brightness(0.85); }
+
+.restore {
+  display: inline-grid;
+  place-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 14%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-on-color);
+}
+
+.empty {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
