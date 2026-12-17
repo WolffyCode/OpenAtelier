@@ -75,10 +75,11 @@ export function installWorkspaceShortcuts(
     ? t('shortcut.noPicker')
     : controls.state.getSnapshot().directoryBusy ? t('shortcut.directoryBusy') : null
   const register = (id: string, label: () => string, aliases: string[], code: string,
-    modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[], resolve: ShortcutCommand['resolve']): void => {
+    modifiers: ('primary' | 'alt' | 'shift')[], webModifiers: ('primary' | 'alt' | 'shift')[], resolve: ShortcutCommand['resolve'],
+    linuxModifiers = modifiers): void => {
     ctx.effect(() => ctx.shortcuts.register({
       id: id as ShortcutCommandId, label, aliases, defaults: {
-        'desktop:macos': { code, modifiers }, 'desktop:windows': { code, modifiers }, 'desktop:linux': { code, modifiers },
+        'desktop:macos': { code, modifiers }, 'desktop:windows': { code, modifiers }, 'desktop:linux': { code, modifiers: linuxModifiers },
         'web:macos': { code, modifiers: webModifiers }, 'web:windows': { code, modifiers: webModifiers },
       },
       regions: ['page', 'editable'], modals: ['sidebar'], resolve,
@@ -114,21 +115,24 @@ export function installWorkspaceShortcuts(
       })
     } }
   })
-  register('session.archive', () => t('menu.archiveSession'), ['archive session'], 'KeyA', ['primary', 'shift'], ['primary', 'alt'], () => {
+  // ⌥⌘A as rename and fork are ⌥⌘ (OpenAtelier 画布交互规格 6.3: ⇧⌘ is left to the canvas); Linux keeps ⇧Ctrl+A, since
+  // Ctrl with A and no Shift is held back there for select-all.
+  register('session.archive', () => t('menu.archiveSession'), ['archive session'], 'KeyA', ['primary', 'alt'], ['primary', 'alt'], () => {
     const target = current()
     return target === undefined ? { status: 'blocked', reason: t('shortcut.noSession') }
       : { status: 'handled', run: () => {
         archiveSession(target.id)
       } }
-  })
+  }, ['primary', 'shift'])
   ctx.effect(() => ctx.shortcuts.register({
     id: 'session.toggleRead' as ShortcutCommandId,
     label: () => t('shortcut.toggleRead'), aliases: ['mark as read', 'mark as unread', 'toggle unread'],
+    // ⌥⌘U with archive (OpenAtelier 画布交互规格 6.3).
     defaults: {
-      'desktop:macos': { code: 'KeyU', modifiers: ['primary', 'shift'] },
-      'desktop:windows': { code: 'KeyU', modifiers: ['primary', 'shift'] },
-      'web:macos': { code: 'KeyU', modifiers: ['primary', 'shift'] },
-      'web:windows': { code: 'KeyU', modifiers: ['primary', 'shift'] },
+      'desktop:macos': { code: 'KeyU', modifiers: ['primary', 'alt'] },
+      'desktop:windows': { code: 'KeyU', modifiers: ['primary', 'alt'] },
+      'web:macos': { code: 'KeyU', modifiers: ['primary', 'alt'] },
+      'web:windows': { code: 'KeyU', modifiers: ['primary', 'alt'] },
     },
     regions: ['page', 'editable'], modals: [],
     resolve: (context) => {

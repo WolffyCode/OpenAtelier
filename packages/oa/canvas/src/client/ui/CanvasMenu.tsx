@@ -257,6 +257,8 @@ function OpenMenu({
     isClickSwallowed.current = false
     const isOnButton = event.target instanceof Element && event.target.closest('button') !== null
     if (event.button !== 0 || isOnButton) return
+    // A press on a row may become a drag: it starts no text selection across the menu (the click still comes).
+    event.preventDefault()
     const rowTop = event.currentTarget.getBoundingClientRect().top
     press.current = { canvasId, startY: event.clientY, holdY: event.clientY - rowTop, hasDragged: false }
   }, [])

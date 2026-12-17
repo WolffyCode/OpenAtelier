@@ -433,6 +433,24 @@
 | 0313-D92 | `packages/client/shortcuts/src/binding.ts` | macOS 键帽把 Backspace 写成 ⌫（照 macOS 自己菜单的写法），读屏仍读 Backspace；Windows、Linux 照旧写名字。ARIA 键名那处嵌套三元改成有名字的布尔 |
 | 0313-D92 | `packages/client/shortcuts/tests/registry.client.spec.ts` | Backspace 在 macOS 写 ⌫、别处写名字、读屏读 Backspace |
 | 0313-D92 | `scripts/no-nested-ternary.baseline.json` | 移除 binding.ts 里已消除的两条嵌套条件例外 |
+| 0313-D33 | `packages/client/ui-workspace/src/client/locales.ts` | 会话菜单的文案照卡片实现规格 9.3 和 v1 规矩：「复制 Session ID」改「拷贝 Session ID」（拷贝到剪贴板叫拷贝），加「重命名会话…」（要再输入的带「…」）；对话框按钮的「重命名」不动 |
+| 0313-D33 | `packages/client/ui-workspace/src/client/session-actions/context-menus.tsx` | 会话菜单的重命名项用「重命名会话…」 |
+| 0313-D33 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | 会话菜单的重命名项叫 Rename session… |
+| 0313-D33 | `apps/web/tests/context-menus.e2e.ts` | 会话菜单的重命名项叫 Rename session… |
+| 0313-D33 | `apps/web/tests/expected/context-menus/session.txt` | 会话菜单快照跟着改 |
+| 0313-D34 | `packages/client/ui-context-menu/src/client/View.tsx` | 菜单和子菜单最上面不画分隔线：线只隔开两组，一份贡献开头那组单独出现时（卡头空白处只有「卡片公共」）不画；脚部第一项前的线照留（测试员 12-17 K4 探针） |
+| 0313-D34 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 菜单顶、子菜单顶不画线，脚部前的线留着 |
+| 0313-D34 | `packages/client/ui-context-menu/README.md` | 说明菜单和子菜单最上面不画线 |
+| 0313-D34 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D34 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D35 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 归档、标为已读改成 ⌥⌘A、⌥⌘U（OpenAtelier 画布交互规格 6.3：⇧⌘ 留给画布，跟改名、分叉同是 ⌥⌘）；Linux 桌面的归档保留 ⇧Ctrl+A（那里 Ctrl+A 不带 ⇧ 留给全选） |
+| 0313-D35 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 网页、桌面的归档和已读键，Linux 归档键 |
+| 0313-D35 | `packages/client/ui-workspace/README.md` | 已读键改成 Command+Option+U / Control+Alt+U |
+| 0313-D35 | `packages/client/ui-workspace/README.zh.md` | 同上，中文 |
+| 0313-D35 | `packages/client/ui-workspace/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D36 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | D33 漏改的用例：行菜单里是「重命名会话…」「拷贝 Session ID」 |
+| 0313-D36 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | D33 漏改的用例：中文的「拷贝 Session ID」「重命名会话…」 |
+| 0313-D37 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | D35 加的取键名小函数，参数改名不遮住 bench（tsc 报自己引用自己） |
 
 ## 定制
 
@@ -783,6 +801,12 @@
 | 0313-D71 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `choices(origin, signal, file)` 和各项能带的东西 |
 | 0313-D71 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
 | 0313-D71 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
+| 0313-D75 | `packages/client/ui-reference/src/client/chat-targets.ts` | 选对话的人多可选 `icon`：它在时「添加到对话…」这一行用它的图标（画布用对话的种类图标，照 S9 七） |
+| 0313-D75 | `packages/client/ui-reference/src/client/context-menu.ts` | 有选对话的人时这一行取它的 icon，没给就照旧用加号 |
+| 0313-D75 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 选对话那条加：这一行用了选对话的人的图标，撤销后回到加号 |
+| 0313-D75 | `packages/client/ui-reference/README.md` | 「选对话的人」一段补 `icon` |
+| 0313-D75 | `packages/client/ui-reference/README.zh.md` | 同上，中文 |
+| 0313-D75 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
@@ -913,6 +937,7 @@
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
 | 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
 | 0313-D74 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 KIND_MENU_ICON、对话插件删了自己的两个菜单图标渲染器，插槽的出处行号跟着移（C1 这一批） |
+| 0313-D78 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 CanvasView 和 `view`，插槽的出处行号跟着移（C11） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |

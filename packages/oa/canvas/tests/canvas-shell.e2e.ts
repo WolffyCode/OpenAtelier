@@ -602,14 +602,16 @@ it('keeps the canvas still when focus lands in a card out of sight, by Tab or by
   const { second } = await addSecondCard(page)
   const chip = page.locator('[data-oa-zoom-chip]')
   const chipBefore = await chip.boundingBox()
-  // Off to the right: the browser scrolls a box only to positive offsets.
+  // Off to the right, just past the edge: the browser scrolls a box only to positive offsets, and cards within half a
+  // screen of the view stay drawn (C11), so focus can still land in them.
+  const lefts = await page.locator(cards).evaluateAll(elements => elements.map(element => element.getBoundingClientRect().left))
+  const leftmost = Math.min(...lefts)
+  const width = await page.evaluate(() => window.innerWidth)
   await page.keyboard.down('Meta')
-  for (let pan = 0; pan < 2; pan += 1) {
-    await page.mouse.move(100, 800)
-    await page.mouse.down()
-    await page.mouse.move(1500, 800, { steps: 6 })
-    await page.mouse.up()
-  }
+  await page.mouse.move(100, 800)
+  await page.mouse.down()
+  await page.mouse.move(100 + width + 40 - leftmost, 800, { steps: 6 })
+  await page.mouse.up()
   await page.keyboard.up('Meta')
   expect(await page.locator(cards).evaluateAll(elements => elements.every((element) => {
     const box = element.getBoundingClientRect()
@@ -1370,11 +1372,14 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   const menu = page.locator('[data-oa-canvas-menu]')
   const rows = menu.locator('[data-oa-canvas-row]')
   await rows.nth(2).waitFor()
+  // The menu drops in 3px over 110ms (S6); boxes are measured once it and whatever else it plays have finished.
+  const settled = () => menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
   const rowBox = async (index: number) => {
     const box = await rows.nth(index).boundingBox()
     if (box === null) throw new Error(`row ${String(index)} is not drawn`)
     return box
   }
+  await settled()
   const [first, third] = [await rowBox(0), await rowBox(2)]
   const line = menu.locator('[data-oa-canvas-drop-line]')
 
@@ -1388,14 +1393,15 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   await line.waitFor({ state: 'attached' })
   expect(await rows.nth(0).evaluate(row => getComputedStyle(row).opacity)).toBe('0.3')
   const lift = menu.locator('[class*="lift"]')
-  // Tilted 1.2° once the menu's own entrance has settled on it.
-  await expect.poll(() => lift.evaluate(element => getComputedStyle(element).transform)).toMatch(/^matrix\(0\.9997/u)
+  await settled()
+  expect(await lift.evaluate(element => getComputedStyle(element).transform)).toMatch(/^matrix\(0\.9997/u)
   expect(await lift.innerText()).toContain('Canvas 1')
   const lineTop = await line.evaluate(element => element.getBoundingClientRect().top)
   const lastRow = await rowBox(2)
   expect(Math.round(lineTop)).toBe(Math.round(lastRow.y + lastRow.height))
-  // Letting go puts it there without switching canvases; the rows slide into their places.
+  // Letting go puts it there without switching canvases; the rows slide into their places. No text got selected.
   await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('')
   await expect.poll(names).toEqual(['Canvas 2', 'Canvas 3', 'Canvas 1'])
   expect(await line.count()).toBe(0)
   expect(await menu.count()).toBe(1)

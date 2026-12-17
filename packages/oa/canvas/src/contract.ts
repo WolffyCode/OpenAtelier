@@ -307,6 +307,24 @@ export interface CardSight {
   readonly isOnScreen: boolean
 }
 
+/**
+ * Which cards this window sees (C11, 画布交互规格 7), from the models alone: a card the canvas has destroyed because it
+ * is far out of sight is in neither set and loses nothing. Notifications and the dots at the screen's edge read these.
+ */
+export interface CanvasView {
+  /**
+   * Open cards of the canvas shown with any of them in the viewport. A pinned card always is (it stays on the screen);
+   * while a card is maximized only it is. The window being behind others does not change it.
+   */
+  readonly visible: HostObservable<ReadonlySet<CardId>>
+  /**
+   * 「正在看」: more than half of the card in sight for a second without a break, the window in front, and not seen from
+   * so far that cards are summary faces (below 30%; a pinned or maximized card is drawn as usual, so it counts). Empty
+   * while the window is behind others; while a card is maximized only it can be.
+   */
+  readonly seen: HostObservable<ReadonlySet<CardId>>
+}
+
 /** How a component kind shows outside its cards, as the search panel's card tab lists it (S12 三). */
 export interface ComponentKindLook {
   readonly label: () => string
@@ -365,6 +383,8 @@ export interface CanvasService {
    * @returns its side and whether it shows; undefined while it is not an open card here.
    */
   sightOf(cardId: CardId): CardSight | undefined
+  /** Which cards this window sees and looks at (C11). */
+  readonly view: CanvasView
   /**
    * What a tab has not finished now, as its kind reports it: not saved, or running.
    * @param componentId - the tab.

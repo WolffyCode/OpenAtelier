@@ -28,7 +28,8 @@ import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeInViewCentre, 
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
-import { derived, sameItems, ValueSource } from './observable.ts'
+import { derived, sameItems, sameSet, ValueSource } from './observable.ts'
+import { CardView } from './card-view.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import { GRID_KIND } from './grid-kind.ts'
@@ -82,6 +83,8 @@ export interface CanvasModelOptions {
   readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
   /** Let files go into a card's content in this window (S9 L6); a window without content takes none. */
   readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
+  /** Whether the window is in front, for what the user looks at (C11); always in front when not given. */
+  readonly foreground?: HostObservable<boolean>
 }
 
 /** An open the user started that several open cards of this canvas show, waiting for them to pick one (L5). */
@@ -187,9 +190,8 @@ function samePlace(left: ContentPlace, right: ContentPlace): boolean {
   return left.canvasId === right.canvasId && left.cardId === right.cardId && left.componentId === right.componentId
 }
 
-function sameCardSet(left: ReadonlySet<CardId>, right: ReadonlySet<CardId>): boolean {
-  return left.size === right.size && [...left].every(cardId => right.has(cardId))
-}
+/** A window that does not say whether it is in front counts as in front. */
+const ALWAYS_IN_FRONT: HostObservable<boolean> = { getSnapshot: () => true, subscribe: () => () => {} }
 
 function sameFocus(left: FocusTarget | undefined, right: FocusTarget | undefined): boolean {
   return left?.cardId === right?.cardId && left?.componentId === right?.componentId
@@ -236,6 +238,8 @@ export class CanvasModel implements CanvasService {
   readonly pairedCards: HostObservable<ReadonlySet<CardId>>
   /** Where what a tab opens goes, and the panel's state (S9). */
   readonly links: LinkModel
+  /** Which cards this window sees and looks at, and which it keeps drawn (C11). */
+  readonly view: CardView
 
   /** @param options - records, registry, camera and the plugin's helpers. */
   constructor(private readonly options: CanvasModelOptions) {
@@ -247,8 +251,13 @@ export class CanvasModel implements CanvasService {
     this.cards = derived([records, canvas], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
     this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
-    this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameCardSet)
+    this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameSet)
     this.links = new LinkModel({ records, canvas, registry, write: changes => this.write(changes), newId: options.newId })
+    const { camera } = options
+    this.view = new CardView({
+      drawn: this.drawn, camera: camera.camera, area: camera.area, flight: camera.flight, maximized: this.maximized,
+      foreground: options.foreground ?? ALWAYS_IN_FRONT,
+    })
     // The records and the model are made together for one connection and dropped together, so this needs no release.
     records.subscribe(() => { this.reconcile() })
     canvas.subscribe(() => { this.switchCanvas() })
@@ -366,7 +375,7 @@ export class CanvasModel implements CanvasService {
    * @returns its name; undefined when there is no such canvas.
    */
   canvasName(canvasId: CanvasId): string | undefined {
-    return this.view.canvases.get(canvasId)?.name
+    return this.stored.canvases.get(canvasId)?.name
   }
 
   canOpen(request: SceneRequest): HostObservable<boolean> {
@@ -377,9 +386,22 @@ export class CanvasModel implements CanvasService {
     const first = eraseFirst(options.first)
     const placement: Placement = { pointer: options.pointer, at: options.at, nearCard: options.near }
     if (first === undefined) {
-      return this.settle(this.enqueue(() => this.placeAnew(this.gridType(), null, undefined, { placement }, options.userInitiated)))
+      return this.placeBlank(placement, options.userInitiated)
     }
     return this.addNew({ placement }, first, options.userInitiated)
+  }
+
+  /**
+   * A blank card the user asked for in the middle of the view, over any card there (S10 第四节: ⇧⌘D with the pointer off
+   * the canvas).
+   * @returns the open's result.
+   */
+  createBlankCardInView(): Promise<OpenResult> {
+    return this.placeBlank({ isInViewCentre: true }, true)
+  }
+
+  private placeBlank(placement: Placement, userInitiated: boolean): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => this.placeAnew(this.gridType(), null, undefined, { placement }, userInitiated)))
   }
 
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult> {
@@ -475,7 +497,7 @@ export class CanvasModel implements CanvasService {
    */
   unfinishedOn(canvasId: CanvasId): readonly UnfinishedTab[] {
     const unfinished: UnfinishedTab[] = []
-    const openCards = [...this.view.cards.values()].filter(card => card.canvasId === canvasId && card.status === 'open')
+    const openCards = [...this.stored.cards.values()].filter(card => card.canvasId === canvasId && card.status === 'open')
     for (const card of openCards) {
       for (const component of this.componentsOf(card.id)) {
         const work = this.unfinishedOf(component.id)
@@ -520,7 +542,7 @@ export class CanvasModel implements CanvasService {
    * @returns its record, or undefined when there is none.
    */
   component(componentId: ComponentId): ComponentRecord | undefined {
-    return this.view.components.get(componentId)
+    return this.stored.components.get(componentId)
   }
 
   /**
@@ -1329,7 +1351,7 @@ export class CanvasModel implements CanvasService {
 
   /** The tab shown in the card that had the focus where the canvas was left, while that card is still open. */
   private leftFocusOn(canvasId: CanvasId): FocusTarget | undefined {
-    const cardId = this.view.canvases.get(canvasId)?.view?.focusCardId
+    const cardId = this.stored.canvases.get(canvasId)?.view?.focusCardId
     const card = cardId === undefined ? undefined : this.openCard(cardId)
     const componentId = card === undefined ? undefined : this.shownTabOf(card)
     return card === undefined || componentId === undefined ? undefined : { cardId: card.id, componentId }
@@ -1352,7 +1374,7 @@ export class CanvasModel implements CanvasService {
   private keepFocusOnItsComponent(): void {
     const focus = this.focused.getSnapshot()
     if (focus === undefined || this.isShown(focus)) return
-    const component = this.view.components.get(focus.componentId)
+    const component = this.stored.components.get(focus.componentId)
     const followed: FocusTarget | undefined = component === undefined
       ? undefined
       : { cardId: component.cardId, componentId: component.id }
@@ -1368,7 +1390,7 @@ export class CanvasModel implements CanvasService {
     if (choice === undefined) return
     const remaining: FocusTarget[] = []
     for (const candidate of choice.candidates) {
-      const component = this.view.components.get(candidate.componentId)
+      const component = this.stored.components.get(candidate.componentId)
       if (component === undefined || this.openCard(component.cardId) === undefined) continue
       remaining.push({ cardId: component.cardId, componentId: component.id })
     }
@@ -1421,17 +1443,17 @@ export class CanvasModel implements CanvasService {
 
   // ---- reading records ---------------------------------------------------------------------------------------------
 
-  private get view(): CanvasRecordsView {
+  private get stored(): CanvasRecordsView {
     return this.options.records.getSnapshot()
   }
 
   /** A card on any canvas: a tab still being created goes on while its canvas is not shown. */
   private storedCard(cardId: string): CardRecord | undefined {
-    return this.view.cards.get(cardId)
+    return this.stored.cards.get(cardId)
   }
 
   private cardRecord(cardId: string): CardRecord | undefined {
-    const card = this.view.cards.get(cardId)
+    const card = this.stored.cards.get(cardId)
     return card?.canvasId === this.currentCanvasId() ? card : undefined
   }
 
@@ -1441,12 +1463,12 @@ export class CanvasModel implements CanvasService {
   }
 
   private cardOfComponent(componentId: ComponentId): CardRecord | undefined {
-    const component = this.view.components.get(componentId)
+    const component = this.stored.components.get(componentId)
     return component === undefined ? undefined : this.openCard(component.cardId)
   }
 
   private componentsOf(cardId: CardId): ComponentRecord[] {
-    return [...this.view.components.values()]
+    return [...this.stored.components.values()]
       .filter(component => component.cardId === cardId)
       .toSorted((left, right) => left.order - right.order)
   }
@@ -1456,7 +1478,7 @@ export class CanvasModel implements CanvasService {
   }
 
   private canvasCards(): CardRecord[] {
-    return [...this.view.cards.values()].filter(card => card.canvasId === this.currentCanvasId())
+    return [...this.stored.cards.values()].filter(card => card.canvasId === this.currentCanvasId())
   }
 
   /** The cards in the world, without the ones pinned to the screen. */
@@ -1492,13 +1514,13 @@ export class CanvasModel implements CanvasService {
   }
 
   private contentKeyOfComponent(componentId: ComponentId): string | undefined {
-    const component = this.view.components.get(componentId)
+    const component = this.stored.components.get(componentId)
     const type = component === undefined ? undefined : this.options.registry.effective(component.kind)
     return component === undefined || type === undefined ? undefined : contentKeyOf(type, component.hostId, component.state)
   }
 
   private computePlacesByContent(): ReadonlyMap<string, readonly ContentPlace[]> {
-    const { canvases, cards, components } = this.view
+    const { canvases, cards, components } = this.stored
     const places = new Map<string, ContentPlace[]>()
     for (const component of components.values()) {
       const card = cards.get(component.cardId)
@@ -1528,10 +1550,10 @@ export class CanvasModel implements CanvasService {
     const identity = type.identityOf(state)
     if (identity === undefined) return []
     const hostKey = hostId ?? CLIENT_HOST
-    const cardIds = new Set([...this.view.cards.values()]
+    const cardIds = new Set([...this.stored.cards.values()]
       .filter(card => card.canvasId === canvasId && card.status !== 'pending')
       .map(card => card.id))
-    return [...this.view.components.values()].filter(component => cardIds.has(component.cardId)
+    return [...this.stored.components.values()].filter(component => cardIds.has(component.cardId)
       && component.kind === type.kind
       && (component.hostId ?? CLIENT_HOST) === hostKey
       && type.identityOf(component.state) === identity)

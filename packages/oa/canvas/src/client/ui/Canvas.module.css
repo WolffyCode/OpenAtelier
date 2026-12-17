@@ -322,7 +322,11 @@
     padding: 0 7px;
   }
 
-  .tab[aria-selected='false'] > :not(:first-child) {
+  /* Everything after the glyph, named one by one: a bare :not() subject is tested on every restyled element. */
+  .tab[aria-selected='false'] > .title,
+  .tab[aria-selected='false'] > .tabNameField,
+  .tab[aria-selected='false'] > .syncBadge,
+  .tab[aria-selected='false'] > .tabClose {
     display: none;
   }
 
