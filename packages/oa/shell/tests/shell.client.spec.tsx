@@ -38,9 +38,10 @@ it.each(['selectPanel', 'openRightbar', 'closeRightbar', 'toggleSidebar'] as con
   expect(layout.panelInfo.getSnapshot().activePanelId).toBeNull()
 })
 
-async function mountShell() {
-  // The bar layout is kept on the device; each test starts from the default.
+async function mountShell(stored: Readonly<Record<string, string>> = {}) {
+  // The bar layout is kept on the device; each test starts from the default, or from what it stores.
   window.localStorage.clear()
+  for (const [key, value] of Object.entries(stored)) window.localStorage.setItem(key, value)
   const runtime = await SlotTestRuntime.create()
   const releasePalette = vi.fn()
   const overrideTokens = vi.fn(() => releasePalette)
@@ -139,6 +140,51 @@ it('draws only the registered buttons of the layout, and a bar only with a butto
   })
   const moved = { ...DEFAULT_BAR_LAYOUT, left: { start: [BAR_BUTTON_IDS.sessions, 'plugin.gone'], end: [] } }
   expect(placedLayout(moved, registered).left).toEqual({ start: [BAR_BUTTON_IDS.sessions], end: [] })
+})
+
+it('hides all the bars but the canvas button, gives the canvas their room, and peeks the one the pointer rests on', async () => {
+  const leftBar = {
+    ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] }, left: { start: [BAR_BUTTON_IDS.sessions], end: [] },
+  }
+  const { runtime } = await mountShell({
+    'openatelier.shell.bar-layout': JSON.stringify(leftBar), 'openatelier.shell.bars-hidden': 'hidden',
+  })
+  const { slots } = runtime
+  slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, () => <button>Search</button>)
+  slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.sessions }, () => <button>Sessions</button>)
+  slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>)
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const view = runtime.renderRoot()
+  const shownBars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
+    .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaPeek === undefined ? '' : ' peek'}:${bar.textContent}`)
+  const frame = view.container.querySelector<HTMLElement>('[data-oa-bar="top"]')?.parentElement as HTMLElement
+  const insets = () => ['--oa-bar-top', '--oa-bar-left', '--oa-bar-left-fade'].map(name => frame.style.getPropertyValue(name))
+  expect(shownBars()).toEqual(['top:Canvas'])
+  expect(insets()).toEqual(['40px', '0px', '0px'])
+  const pointAt = (x: number, y: number) => {
+    act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y })) })
+  }
+  pointAt(3, 400)
+  act(() => { vi.advanceTimersByTime(299) })
+  expect(shownBars()).toEqual(['top:Canvas'])
+  act(() => { vi.advanceTimersByTime(1) })
+  expect(shownBars()).toEqual(['top:Canvas', 'left peek:Sessions'])
+  // It shows over the cards: the canvas keeps the room it had.
+  expect(insets()).toEqual(['40px', '0px', '0px'])
+  pointAt(30, 400)
+  pointAt(200, 400)
+  act(() => { vi.advanceTimersByTime(900) })
+  pointAt(30, 400)
+  act(() => { vi.advanceTimersByTime(2000) })
+  expect(shownBars()).toEqual(['top:Canvas', 'left peek:Sessions'])
+  pointAt(200, 400)
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(shownBars()).toEqual(['top:Canvas'])
+  // The top row's buttons come back after a rest anywhere in it.
+  pointAt(600, 20)
+  act(() => { vi.advanceTimersByTime(300) })
+  expect(shownBars()).toEqual(['top peek:CanvasSearch'])
 })
 
 it('opens tooltips and menus toward the canvas from every edge', () => {
