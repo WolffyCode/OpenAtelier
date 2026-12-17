@@ -173,8 +173,7 @@ export class SearchModel {
    */
   register<Item extends SearchItem>(provider: SearchProvider<Item>): () => void {
     if (this.providers.has(provider.id)) throw new Error(`search: a tab ${provider.id} is already registered`)
-    // The model hands a tab back only items it got from that tab's own candidates and recent rows.
-    const tab = provider as unknown as SearchProvider
+    const tab: SearchProvider = provider
     this.providers.set(tab.id, tab)
     this.refresh()
     return () => {

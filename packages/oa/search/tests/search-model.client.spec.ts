@@ -81,6 +81,40 @@ describe('the search panel', () => {
     expect(model.view.getSnapshot().isOpen).toBe(false)
   })
 
+  it('hands an item back only to the tab it came from, also after turning tabs (SearchProvider)', () => {
+    interface ChatItem extends SearchItem { readonly session: string }
+    interface CardItem extends SearchItem { readonly cardId: string }
+    const chatItems: readonly ChatItem[] = [{ id: 's1', keys: { title: '修登录' }, session: 'session-1' }]
+    const cardItems: readonly CardItem[] = [{ id: 'k1', keys: { title: '登录页' }, cardId: 'card-1' }]
+    const chatRow = vi.fn((_chat: ChatItem) => ({ icon: 'g-chat' as const }))
+    const chatOpen = vi.fn((_chat: ChatItem) => undefined)
+    const cardRow = vi.fn((_card: CardItem) => ({ icon: 'g-note' as const }))
+    const cardOpen = vi.fn((_card: CardItem) => undefined)
+    const chat: SearchProvider<ChatItem> = {
+      ...provider('chat', 100, []), candidates: () => createSnapshotStore(chatItems), recent: () => chatItems,
+      row: chatRow, open: chatOpen,
+    }
+    const cards: SearchProvider<CardItem> = {
+      ...provider('cards', 400, []), candidates: () => createSnapshotStore(cardItems), recent: () => cardItems,
+      row: cardRow, open: cardOpen,
+    }
+    const { model } = modelWith()
+    model.register(chat)
+    model.register(cards)
+    model.open()
+    model.turnTab(1)
+    model.openSelected({ into: 'newCard' })
+    model.open()
+    model.turnTab(-1)
+    model.openSelected({ into: 'newCard' })
+    expect(cardOpen.mock.calls.map(([card]) => card.cardId)).toEqual(['card-1'])
+    expect(chatOpen.mock.calls.map(([given]) => given.session)).toEqual(['session-1'])
+    expect(chatRow.mock.calls.length).toBeGreaterThan(0)
+    expect(cardRow.mock.calls.length).toBeGreaterThan(0)
+    expect(chatRow.mock.calls.every(([given]) => chatItems.includes(given))).toBe(true)
+    expect(cardRow.mock.calls.every(([given]) => cardItems.includes(given))).toBe(true)
+  })
+
   it('goes on to a second step in the panel and back with Esc, then closes', () => {
     const { model } = modelWith()
     const canvases = provider('canvases', undefined, [item('cv2', 'Canvas 2')])
