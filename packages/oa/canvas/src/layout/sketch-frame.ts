@@ -38,3 +38,12 @@ export function rangeInFrame(bounds: CanvasBounds, frame: WorldRect): WorldRect 
   const bottom = bounds.bottom ?? frame.y + frame.h + past
   return { x: left, y: top, w: right - left, h: bottom - top }
 }
+
+/**
+ * A rectangle as an SVG path, clockwise: two of them in one even-odd path cut the inner one out of the outer.
+ * @param rect - the rectangle.
+ * @returns the path data.
+ */
+export function rectPath(rect: WorldRect): string {
+  return `M${String(rect.x)} ${String(rect.y)}h${String(rect.w)}v${String(rect.h)}h${String(-rect.w)}z`
+}

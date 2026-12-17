@@ -7,7 +7,7 @@
 import { useId } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CanvasBounds } from '../../extent.ts'
-import { rangeInFrame, sketchFrameOf } from '../../layout/sketch-frame.ts'
+import { rangeInFrame, rectPath, sketchFrameOf } from '../../layout/sketch-frame.ts'
 import type { WorldRect } from '../../layout/world.ts'
 import css from './ModeSketch.module.css'
 
@@ -54,7 +54,7 @@ export function ModeSketches({ window, range, staying, moves, nowLabel, afterLab
       {staying.map((card, index) => <Card key={index} rect={card} />)}
       {moves.map((move, index) => <Card key={index} rect={move.from} isMoved />)}
     </svg>
-    <Icon name='general/chevronRight' size={14} className={css.arrow} />
+    <Icon name='arrow-right' size={14} className={css.arrow} />
     <svg {...size} viewBox={viewBox} className={css.sketch} role='img' aria-label={afterLabel}>
       <defs>
         <marker id={arrowId} viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'>
@@ -88,8 +88,4 @@ function Card({ rect, isMoved = false }: { readonly rect: WorldRect; readonly is
     <Rect rect={rect} className={css.card} radius={CARD_RADIUS} />
     <rect x={rect.x} y={rect.y} width={rect.w} height={Math.min(CARD_HEAD, rect.h)} rx={CARD_RADIUS} className={css.head} />
   </g>
-}
-
-function rectPath(rect: WorldRect): string {
-  return `M${String(rect.x)} ${String(rect.y)}h${String(rect.w)}v${String(rect.h)}h${String(-rect.w)}z`
 }
