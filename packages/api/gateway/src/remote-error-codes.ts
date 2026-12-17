@@ -17,6 +17,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'gateway/ambiguous-endpoint': TypertGatewayFaultDetails
     'gateway/arguments-invalid': TypertGatewayFaultDetails
     'gateway/binding-invalid': TypertGatewayFaultDetails
+    /** A unary call that did not get through: the request never reached the Host, or its answer never came back. */
+    'gateway/carrier-lost': TypertGatewayFaultDetails
     'gateway/context-failed': TypertGatewayFaultDetails
     'gateway/context-not-found': TypertGatewayFaultDetails
     'gateway/context-unavailable': TypertGatewayFaultDetails
