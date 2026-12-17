@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private browser plugin occupies `root`, declares the stage, and draws the four bars along the window's edges. `./client/contract` holds the slot names, the ids of the built-in bar buttons and the bar edges.
+This private browser plugin occupies `root`, declares the stage, and draws the four bars along the window's edges. `./client/contract` holds the slot names, the ids of the built-in bar buttons and the bar edges; `./client/command-keys` builds the default keys of every OpenAtelier command (⌘ + a key, with ⌥ added on the web; ⇧⌘ + a key, the same everywhere).
 
 ## Table of Contents
 
@@ -33,6 +33,8 @@ The frame projects the theme and the focused Session title. It provides the layo
 
 The user moves the buttons: dragging one past 4 pixels lifts it, the bars show where it would go in and the empty edges a dashed frame, letting go puts it there and Esc puts it back. A right click on a button moves it to another bar or takes it off; on a button or on a bar's empty space it also opens the 「栏里放什么…」 dialog, which sets every button's place at once, or restores the default layout. The canvas button keeps its own place and its own menu. The layout is kept in this device's local storage, the same on every canvas and window, and a stored value that is not a layout gives the default.
 
+⇧⌘\\ (also the last item of both menus) hides all the bars: only the window buttons and the canvas button stay, and the edges give their room back to the canvas. The pointer resting 0.3 seconds within 6 pixels of an edge, or anywhere in the top row, brings that bar out over the cards, drawn on the card body with a shadow toward the canvas; it goes away 1 second after the pointer leaves it. The same key or item shows the bars again. Whether they are hidden is kept on the device too.
+
 ## Model Experience
 
 None, as the package only changes the browser presentation.
@@ -45,7 +47,7 @@ Prompt content and cache keys stay unchanged.
 
 - The canvas button and the bar buttons are supplied by separate plugins.
 - The button menu's move list does not mark the bar the button is on yet.
-- A bar too short for its buttons does not fold them into an overflow menu yet, and the bars cannot all be hidden at once yet.
+- A bar too short for its buttons does not fold them into an overflow menu yet.
 
 ### Dev Note
 

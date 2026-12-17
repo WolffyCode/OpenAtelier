@@ -8,6 +8,7 @@ import {
   BarLayoutStore, DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton, type BarLayout, type DeviceStorage,
 } from '../src/client/bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, registerBarMenus } from '../src/client/bar-menus.ts'
+import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-visibility.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
 import { BarChooser } from '../src/client/BarChooser.tsx'
 import type { ShellLocaleKey } from '../src/client/locales.ts'
@@ -157,10 +158,11 @@ describe('the bar menus', () => {
       },
     }
     const store = new BarLayoutStore(memoryStorage())
+    const visibility = new BarVisibilityStore(memoryStorage())
     const chooseButtons = vi.fn()
-    registerBarMenus(menus, store, { chooseButtons }, t)
+    registerBarMenus(menus, store, visibility, { chooseButtons }, t)
     const resolve = (kind: string, value: object) => resolvers.get(kind)?.(value) as readonly MenuAction[]
-    return { store, chooseButtons, resolve }
+    return { store, visibility, chooseButtons, resolve }
   }
   const outline = (items: readonly MenuAction[]) => items.map(item => ({
     label: item.label,
@@ -168,15 +170,18 @@ describe('the bar menus', () => {
     ...item.children ? { children: item.children.map(child => child.label) } : {},
   }))
 
-  it('offers moving to another bar, taking it off, choosing and the default', () => {
-    const { store, chooseButtons, resolve } = registered()
+  it('offers moving to another bar, taking it off, choosing, the default and hiding all the bars', () => {
+    const { store, visibility, chooseButtons, resolve } = registered()
     const items = resolve(BAR_BUTTON_MENU_TARGET, { id: search })
     expect(outline(items)).toEqual([
       { label: 'bar.moveTo', children: ['bar.edge.top', 'bar.edge.left', 'bar.edge.right', 'bar.edge.bottom'] },
       { label: 'bar.remove' },
       { label: 'bar.choose', separatorBefore: true },
       { label: 'bar.reset' },
+      { label: 'bar.hideAll' },
     ])
+    // The item shows its key from the shell's command.
+    expect(items[4]?.commandId).toBe(TOGGLE_BARS_COMMAND)
     void items[0]?.children?.[1]?.run?.()
     expect(store.getSnapshot().left.start).toEqual([search])
     void resolve(BAR_BUTTON_MENU_TARGET, { id: search })[1]?.run?.()
@@ -185,11 +190,23 @@ describe('the bar menus', () => {
     expect(chooseButtons).toHaveBeenCalledOnce()
     void items[3]?.run?.()
     expect(store.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
+    void items[4]?.run?.()
+    expect(visibility.getSnapshot().isHidden).toBe(true)
   })
 
-  it('offers on a bar only choosing and the default, without a line above', () => {
+  it('offers on a bar only choosing, the default and hiding, without a line above', () => {
     const { resolve } = registered()
-    expect(outline(resolve(BAR_MENU_TARGET, { edge: 'left' }))).toEqual([{ label: 'bar.choose' }, { label: 'bar.reset' }])
+    expect(outline(resolve(BAR_MENU_TARGET, { edge: 'left' })))
+      .toEqual([{ label: 'bar.choose' }, { label: 'bar.reset' }, { label: 'bar.hideAll' }])
+  })
+
+  it('shows the bars again from the same item while they are hidden', () => {
+    const { visibility, resolve } = registered()
+    visibility.toggleHidden()
+    const item = resolve(BAR_MENU_TARGET, { edge: 'left' }).at(-1)
+    expect(item?.label).toBe('bar.showAll')
+    void item?.run?.()
+    expect(visibility.getSnapshot().isHidden).toBe(false)
   })
 })
 

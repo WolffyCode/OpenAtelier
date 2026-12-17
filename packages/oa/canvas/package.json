@@ -28,10 +28,6 @@
       "types": "./lib/types/client/observable.d.ts",
       "default": "./lib/types/client/observable.js"
     },
-    "./client/command-keys": {
-      "types": "./lib/types/client/command-keys.d.ts",
-      "default": "./lib/types/client/command-keys.js"
-    },
     "./client/link-classes": {
       "types": "./lib/types/client/link-classes.d.ts",
       "default": "./lib/types/client/link-classes.js"

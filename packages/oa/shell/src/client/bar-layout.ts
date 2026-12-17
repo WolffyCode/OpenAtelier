@@ -16,10 +16,18 @@ export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
 /** The whole layout: every edge, with nothing on an edge whose bar is not drawn. */
 export type BarLayout = Readonly<Record<BarEdge, BarRow>>
 
+/** The top row's height: it is always there (S11 1.2). */
+export const TOP_ROW_PX = 40
+/** A side bar's width, drawn only with a button on it. */
+export const SIDE_BAR_PX = 44
+/** The bottom bar's height, drawn only with a button on it. */
+export const BOTTOM_BAR_PX = 36
+
 /** The edges in the order the shell draws them. */
 export const BAR_EDGES: readonly BarEdge[] = ['top', 'left', 'right', 'bottom']
 
-const EMPTY_ROW: BarRow = { start: [], end: [] }
+/** A bar with nothing on it. */
+export const EMPTY_ROW: BarRow = { start: [], end: [] }
 
 /** The default layout: everything on the top bar, the canvas-wide buttons left and the window ones right (S11 1.1). */
 export const DEFAULT_BAR_LAYOUT: BarLayout = {

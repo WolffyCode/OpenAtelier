@@ -9,8 +9,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import type { ContextMenuBindings, ContextMenuTarget, ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_ATTRIBUTE, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, type BarEdge } from '../contract.ts'
-import { BAR_EDGES, hasButtons, type BarLayout, type BarRow, type BarSegment, type BarSpot } from './bar-layout.ts'
+import {
+  BAR_EDGES, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type BarRow, type BarSegment, type BarSpot,
+} from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET } from './bar-menus.ts'
+import { isOverBar, peekEdgeAt, shownLayout, type BarVisibility } from './bar-visibility.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './Bars.module.css'
 
@@ -18,12 +21,11 @@ import css from './Bars.module.css'
 const DRAG_THRESHOLD_PX = 4
 /** How near an edge of the window counts as over that edge's bar while dragging, past the bar itself. */
 const EDGE_REACH_PX = 24
-/** The top row's height; the side bars start under it. */
-const TOP_ROW_PX = 40
-/** A side bar's width. */
-const SIDE_BAR_PX = 44
-/** The bottom bar's height. */
-const BOTTOM_BAR_PX = 36
+
+/** How long the pointer rests on a hidden bar's edge before the bar peeks out (S11 1.4 第 8 条). */
+const PEEK_DELAY_MS = 300
+/** How long after the pointer leaves a peeking bar it goes away again. */
+const UNPEEK_DELAY_MS = 1000
 
 /** Attribute on the element wrapping one bar button, valued with its registration id. */
 const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
@@ -32,6 +34,10 @@ const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
 export interface BarActions {
   /** Put the dragged button at a spot. */
   readonly place: (id: string, spot: BarSpot) => void
+  /** Let a hidden edge's bar peek out. */
+  readonly peek: (edge: BarEdge) => void
+  /** Put a peeking bar away. */
+  readonly unpeek: (edge: BarEdge) => void
 }
 
 /**
@@ -174,16 +180,63 @@ function Segments({ edge, row, before, dragged, onUnitPointerDown, menus, render
 }
 
 /**
- * The top row, the bars with buttons on them and, while a button is dragged, where it can go.
- * @param props - the buttons as drawn, what a drag does, the menu bindings, the copy and the slot renderer.
+ * While the bars are hidden, let the bar the pointer rests on peek out, and put it away a while after the pointer
+ * leaves it (S11 1.4 第 8 条).
+ */
+function usePeeking(placed: BarLayout, visibility: BarVisibility, actions: BarActions): void {
+  const { isHidden, peeking } = visibility
+  useEffect(() => {
+    if (!isHidden) return
+    // The edge a timer is running for: the one the pointer rests on, or the peeking bar it has left.
+    let timedEdge: BarEdge | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stopTimer = () => {
+      if (timer !== undefined) clearTimeout(timer)
+      timer = undefined
+      timedEdge = undefined
+    }
+    const startTimer = (edge: BarEdge, delay: number, run: () => void) => {
+      stopTimer()
+      timedEdge = edge
+      timer = setTimeout(run, delay)
+    }
+    const move = (event: PointerEvent) => {
+      const point = { x: event.clientX, y: event.clientY }
+      const size = { width: window.innerWidth, height: window.innerHeight }
+      if (peeking !== undefined) {
+        if (isOverBar(peeking, point, size)) stopTimer()
+        else if (timedEdge !== peeking) startTimer(peeking, UNPEEK_DELAY_MS, () => { actions.unpeek(peeking) })
+        return
+      }
+      const edge = peekEdgeAt(point, size, placed)
+      if (edge === timedEdge) return
+      if (edge === undefined) stopTimer()
+      else startTimer(edge, PEEK_DELAY_MS, () => { actions.peek(edge) })
+    }
+    window.addEventListener('pointermove', move)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      stopTimer()
+    }
+  }, [actions, isHidden, peeking, placed])
+}
+
+/**
+ * The top row, the bars with buttons on them and, while a button is dragged, where it can go. While the bars are
+ * hidden, only the window buttons and the canvas button show, and the bar the pointer rests on peeks out.
+ * @param props - the buttons as placed, whether the bars are hidden, what a drag and a peek do, the menu bindings, the
+ *   copy and the slot renderer.
  * @returns the bars.
  */
-export function Bars({ layout, actions, menus, t, renderSlot }: {
-  readonly layout: BarLayout
+export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
+  readonly placed: BarLayout
+  readonly visibility: BarVisibility
   readonly actions: BarActions
   readonly menus: ContextMenuBindings
   readonly t: Translate<ShellLocaleKey>
 } & PropsRenderSlots<typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT>) {
+  usePeeking(placed, visibility, actions)
+  const layout = shownLayout(placed, visibility)
   const [drag, setDrag] = useState<Drag>()
   const dragRef = useRef<Drag | undefined>(undefined)
   dragRef.current = drag
@@ -234,11 +287,12 @@ export function Bars({ layout, actions, menus, t, renderSlot }: {
   }, [actions, pressKey])
 
   const onUnitPointerDown = useCallback((id: string) => (event: ReactPointerEvent<HTMLSpanElement>) => {
-    if (event.button !== 0 || event.pointerType === 'touch') return
+    // A peeking bar shows only its own buttons, so it has nowhere to drag them to.
+    if (event.button !== 0 || event.pointerType === 'touch' || visibility.isHidden) return
     const glyph = event.currentTarget.querySelector('svg')?.cloneNode(true) as Element | undefined
     const from = { x: event.clientX, y: event.clientY }
     setDrag({ id, pointerId: event.pointerId, from, isMoving: false, at: from, glyph, spot: undefined })
-  }, [])
+  }, [visibility.isHidden])
   const dragged = isDragging ? drag.id : undefined
   const canvasFirst = <>
     {renderSlot(BAR_CANVAS_SLOT, {})}
@@ -260,6 +314,7 @@ export function Bars({ layout, actions, menus, t, renderSlot }: {
       className={edge === 'top' ? css.topRow : css.bar}
       {...{ [BAR_ATTRIBUTE]: edge }}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}
+      data-oa-peek={visibility.peeking === edge || undefined}
       {...menuTrigger(menus, { kind: BAR_MENU_TARGET, value: { edge } })}
     >
       {segments(edge)}

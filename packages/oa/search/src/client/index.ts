@@ -12,7 +12,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@openatelier/canvas/client/contract'
 import type {} from '@openatelier/canvas/client/canvases-contract'
-import { primaryKey, shiftPrimaryKey } from '@openatelier/canvas/client/command-keys'
+import { primaryKey, shiftPrimaryKey } from '@openatelier/shell/client/command-keys'
 import { derived } from '@openatelier/canvas/client/observable'
 import type {} from '@openatelier/shell/client/contract'
 import { SEARCH_SERVICE, SEARCH_TOGGLE_COMMAND, type FindInTab, type SearchService } from '../contract.ts'
