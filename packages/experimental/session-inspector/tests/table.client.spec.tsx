@@ -166,9 +166,12 @@ it('shows the complete row identity in a tooltip outside the table clipping area
     useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot('tooltip-session' as SessionId))),
     loadOlder: async () => {}, t: makeTranslate(en), Portal,
   }
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
   const ui = render(<InspectorTable {...props} />)
   const id = ui.getByText(identity)
   fireEvent.pointerEnter(id)
+  act(() => { vi.advanceTimersByTime(500) })
   const tooltip = ui.getByRole('tooltip', { hidden: true })
   expect(tooltip.textContent).toBe(identity)
   expect(tooltip.parentElement).toBe(document.body)

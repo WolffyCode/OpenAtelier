@@ -73,7 +73,7 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
     <div className={css.imageItem}>
       {refusal !== undefined
         ? (
-          <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>
+          <Tooltip label={refusal} side="top" portal openOnClick>
             <button
               type="button"
               className={`${css.thumbnail} ${css.thumbnailFailed} ${css.thumbnailRefused}`}
@@ -86,7 +86,7 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
         )
         : upload?.status === 'error'
           ? (
-            <Tooltip label={t('file.uploadFailed')} side="top" delayMs={300} portal>
+            <Tooltip label={t('file.uploadFailed')} side="top" portal>
               <button
                 type="button"
                 className={`${css.thumbnail} ${css.thumbnailFailed}`}

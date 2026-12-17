@@ -540,7 +540,7 @@ export const InputBar = memo(function InputBar({
             {t('input.typingElsewhere')}
           </div>}
           <div className={css.tools} hidden={activity || typingElsewhere}>
-            <Tooltip label={t('input.commands')} side="top" delayMs={500} portal>
+            <Tooltip label={t('input.commands')} side="top" portal>
               <button
                 type="button"
                 className={css.add}
@@ -582,7 +582,7 @@ export const InputBar = memo(function InputBar({
               {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}
             </div>}
             {interruptible && !cancelDenied && (
-              <Tooltip label={t('input.stop')} shortcutKeys={stopKeys} side="top" delayMs={500} disabled={stopAction === undefined} portal>
+              <Tooltip label={t('input.stop')} shortcutKeys={stopKeys} side="top" disabled={stopAction === undefined} portal>
                 <button
                   type="button"
                   className={css.primary}
@@ -598,7 +598,7 @@ export const InputBar = memo(function InputBar({
               </Tooltip>
             )}
             {(primaryStops ? cancelDenied : promptDenied) ? null : (
-              <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled} portal>
+              <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" disabled={primaryDisabled} portal>
                 <button
                   type="button"
                   className={css.primary}

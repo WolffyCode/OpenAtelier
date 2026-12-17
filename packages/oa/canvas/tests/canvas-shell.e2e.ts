@@ -366,6 +366,45 @@ it('draws the island as grip, canvas name, divider, Sessions, New session, Searc
   expect(await island.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
 })
 
+it('names an island button after the pointer rests 0.5 s, below it as the S6 tip, and swaps to the next button at once (G3)', async () => {
+  const { page } = await openCanvas()
+  const island = page.locator('[data-oa-island]')
+  const sessions = island.getByRole('button', { name: 'Sessions', exact: true })
+  const gear = island.getByRole('button', { name: 'Settings', exact: true })
+  await sessions.waitFor()
+  const tip = page.getByRole('tooltip')
+  await sessions.hover()
+  await page.waitForTimeout(300)
+  expect(await tip.count()).toBe(0)
+  await expect.poll(() => tip.count(), { timeout: 1000 }).toBe(1)
+  expect(await tip.innerText()).toBe('Sessions')
+  const look = await tip.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      padding: style.padding, radius: style.borderRadius, size: style.fontSize, fill: style.backgroundColor, text: style.color,
+      shadow: style.boxShadow,
+    }
+  })
+  expect(look).toEqual({
+    padding: '5px 9px', radius: '6px', size: '12px', fill: 'rgb(51, 53, 59)', text: 'rgb(209, 211, 217)',
+    shadow: expect.stringContaining('rgba(0, 0, 0, 0.4) 0px 4px 12px'),
+  })
+  const [anchorBox, tipBox] = [await sessions.boundingBox(), await tip.boundingBox()]
+  expect(anchorBox === null || tipBox === null ? undefined : Math.round(tipBox.y - anchorBox.y - anchorBox.height)).toBe(6)
+  // Straight on to the gear: its name and keys come without a second wait, the keys as faint text without keycaps.
+  const swappedAt = Date.now()
+  await gear.hover()
+  await expect.poll(async () => (await tip.count()) === 1 && (await tip.innerText()).startsWith('Settings'), { timeout: 400 }).toBe(true)
+  expect(Date.now() - swappedAt).toBeLessThan(500)
+  const key = await tip.locator('kbd').first().evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { text: style.color, fill: style.backgroundColor }
+  })
+  expect(key).toEqual({ text: 'rgb(111, 115, 122)', fill: 'rgba(0, 0, 0, 0)' })
+  await page.mouse.move(700, 400)
+  await expect.poll(() => tip.count()).toBe(0)
+})
+
 it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
   const { page } = await openCanvas()
   await newChat(page)
@@ -796,6 +835,96 @@ it('lists the open Sessions and the cards, focused last first, and goes to the c
   await page.keyboard.press('Enter')
   await panel.waitFor({ state: 'detached' })
   await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstId)
+})
+
+it('asks where a Session open already goes, opens it in a new card, and goes to the card chosen (E4 第三合)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'choose me')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  // Cards are told apart by id: their order in the page is not their order on the canvas.
+  const firstCard = await page.locator(cards).first().getAttribute('data-oa-card')
+  const panel = page.locator('[data-oa-search]')
+  const chooser = page.locator('[data-oa-search-chooser]')
+  const places = chooser.locator('[data-oa-search-choice]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await expect.poll(() => panel.locator('[data-oa-search-row]').count()).toBe(1)
+  expect(await panel.locator('[class*="footerAction"]').innerText()).toBe('↩ Already open — choose where')
+  await page.keyboard.press('Enter')
+  await chooser.waitFor()
+  for (const element of [panel, chooser]) {
+    await element.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+  }
+  // To the right of the panel, top aligned, 12 apart, 340 wide; one place, then「新建卡片打开」.
+  const [panelBox, chooserBox] = [await panel.boundingBox(), await chooser.boundingBox()]
+  expect(chooserBox === null || panelBox === null ? undefined : [
+    Math.round(chooserBox.x - panelBox.x - panelBox.width), Math.round(chooserBox.y), Math.round(chooserBox.width),
+  ]).toEqual([12, 52, 340])
+  expect(await chooser.evaluate(node => getComputedStyle(node).borderTopLeftRadius)).toBe('8px')
+  expect(await places.count()).toBe(2)
+  expect((await places.first().boundingBox())?.height).toBe(40)
+  expect(await places.first().innerText()).toContain('In sight')
+  expect(await places.last().innerText()).toContain('Open in a new card')
+  expect(await places.last().innerText()).toContain('Beside the focused card')
+  await page.keyboard.press('Escape')
+  await chooser.waitFor({ state: 'detached' })
+  expect(await panel.count()).toBe(1)
+  await page.keyboard.press('Enter')
+  await chooser.waitFor()
+  await page.keyboard.press('Digit2')
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  // The new card opens right of the focused one, top edges aligned, 12 apart (K10).
+  const placed = await page.locator(cards).evaluateAll(list => list.map((card) => {
+    const element = card as HTMLElement
+    return { id: element.dataset.oaCard, x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth }
+  }))
+  const left = placed.find(card => card.id === firstCard)
+  const right = placed.find(card => card.id !== firstCard)
+  expect(right === undefined || left === undefined ? undefined : [right.x - left.x - left.w, right.y - left.y]).toEqual([12, 0])
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  expect(await panel.locator('[class*="footerAction"]').innerText()).toBe('↩ 2 on this canvas — choose where')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => places.count()).toBe(3)
+  expect(await chooser.innerText()).toContain('Cards open here: 2')
+  await page.locator('[data-oa-search-choice="0"]').click()
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards + '[data-focused]').getAttribute('data-oa-card')).toBe(firstCard)
+  // With no card focused, the new card opens in the middle of the view (S12 一).
+  const stage = await page.locator('[data-oa-canvas]').boundingBox()
+  if (stage === null) throw new Error('no canvas')
+  await page.mouse.click(stage.x + 40, stage.y + stage.height - 60)
+  await expect.poll(() => page.locator(cards + '[data-focused]').count()).toBe(0)
+  const shown = new Set(await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard)))
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => places.count()).toBe(3)
+  await page.keyboard.press('Digit3')
+  await panel.waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  const added = await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard))
+  const newCard = page.locator(`[data-oa-card="${String(added.find(id => !shown.has(id)))}"]`)
+  await expect.poll(async () => {
+    const box = await newCard.boundingBox()
+    // How far the card's middle is from the view's, in whole pixels either way.
+    return box === null ? undefined : [
+      Math.abs(Math.round(box.x + box.width / 2 - stage.x - stage.width / 2)),
+      Math.abs(Math.round(box.y + box.height / 2 - stage.y - stage.height / 2)),
+    ]
+  }).toEqual([0, 0])
+})
+
+it('hands ⌘F to the focused tab that takes it, and opens no panel for it (E4 第三合, S12 一.3)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await page.evaluate(() => { (window as unknown as { __OA_PROBE__: { findInFocused(): void } }).__OA_PROBE__.findInFocused() })
+  // ⌘F on the desktop is ⌥⌘F on the web.
+  await page.keyboard.press('Meta+Alt+KeyF')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __OA_FOUND__: number }).__OA_FOUND__)).toBe(1)
+  expect(await page.locator('[data-oa-search]').count()).toBe(0)
 })
 
 it('runs a command from the commands tab, and asks which canvas for 切换画布 in the panel (E4 第二合)', async () => {

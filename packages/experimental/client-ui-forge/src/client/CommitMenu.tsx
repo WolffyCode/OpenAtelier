@@ -204,7 +204,7 @@ export function CommitMenu({ chosen, visible, list, kept, version, choose, t }: 
       listClassName={css.menu}
       onClose={close}
       anchor={(
-        <Tooltip label={t('commits.aria', { commits: label })} side="bottom" portal delayMs={500}>
+        <Tooltip label={t('commits.aria', { commits: label })} side="bottom" portal>
           <button type="button" className={clsx(css.trigger, chosen !== null && css.chosen)} aria-haspopup="menu" aria-expanded={shown}
             aria-label={t('commits.aria', { commits: label })}
             data-forge-commits={commitsAttribute(chosen)}

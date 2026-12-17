@@ -90,7 +90,7 @@ export function TeamTaskContent({ itemId, useProjection, t }: TeamTaskContentPro
       {task.description && <p className={css.description}>{task.description}</p>}
       <p className={css.owner} data-team-task-owner="">
         <span className={css.ownerLabel}>{t('owner')}: </span>
-        <Tooltip label={owner} onlyWhenClipped delayMs={500} portal side="top">
+        <Tooltip label={owner} onlyWhenClipped portal side="top">
           <span className={css.ownerValue}>{owner}</span>
         </Tooltip>
       </p>

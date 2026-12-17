@@ -96,7 +96,7 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
 
   return (
     <span ref={rootRef} style={{ anchorName }} className={css.root}>
-      <Tooltip label={t('context.aria', { percent: reading })} side="top" delayMs={200} disabled={open} portal>
+      <Tooltip label={t('context.aria', { percent: reading })} side="top" disabled={open} portal>
         <button
           type="button"
           className={css.trigger}

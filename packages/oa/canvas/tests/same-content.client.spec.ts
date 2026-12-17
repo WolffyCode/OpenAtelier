@@ -43,6 +43,20 @@ describe('one content open in several cards (K12, S12 6.1)', () => {
     expect(harness.model.focused.getSnapshot()).toEqual({ cardId: second.cardId, componentId: second.componentId })
   })
 
+  it('opens the new card in the middle of the view, over the card there, when no card is near (S12 一)', async () => {
+    const { harness } = sessionHarness()
+    const first = opened(await harness.model.open(conversation('a'), { userInitiated: true }))
+    await settle()
+    harness.model.focus(undefined, false)
+    // The view the user had when asking; the camera may move on to the card after.
+    const view = harness.cameraControl.viewport()
+    const second = opened(await harness.model.open(conversation('a'), { userInitiated: true, inNewCard: true }))
+    await settle()
+    const card = harness.records.getSnapshot().cards.get(second.cardId)
+    expect(card === undefined ? undefined : [card.x + card.w / 2, card.y + card.h / 2]).toEqual([view.x + view.w / 2, view.y + view.h / 2])
+    expect(second.cardId).not.toBe(first.cardId)
+  })
+
   it('says where a content is open, on every canvas, and leaves out closed cards', async () => {
     const { harness } = sessionHarness()
     const places = harness.model.placesOf(conversation('a'))

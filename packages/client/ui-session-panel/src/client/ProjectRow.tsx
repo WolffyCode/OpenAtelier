@@ -37,7 +37,7 @@ export function ProjectRow({
       <span data-row-part="body">
         <span data-row-part="icon" aria-hidden="true"><IconFolderCloseRegular size={16} /></span>
         <span data-row-part="content">
-          <Tooltip label={`${t('project.label')}\n${shown}`} side="left" delayMs={500}>
+          <Tooltip label={`${t('project.label')}\n${shown}`} side="left">
             <span className={css.folder} tabIndex={0}>
               <span className={css.name}>{name}</span>
               {parent !== '' && <span className={css.parent}>{parent}</span>}

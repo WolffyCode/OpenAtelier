@@ -91,7 +91,7 @@ export function FilesBody(props: FilesBodyProps): ReactNode {
             {automatic ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}
           </button>
         </span>
-        <Tooltip label={t('reload')} shortcutKeys={tab.refreshShortcut?.keys} side="bottom" delayMs={500}>
+        <Tooltip label={t('reload')} shortcutKeys={tab.refreshShortcut?.keys} side="bottom">
           <button
             type="button"
             className={css.tool}
@@ -103,7 +103,7 @@ export function FilesBody(props: FilesBodyProps): ReactNode {
             <IconRefreshOutlineRegular />
           </button>
         </Tooltip>
-        <Tooltip label={t('search.placeholder')} side="bottom" delayMs={500}>
+        <Tooltip label={t('search.placeholder')} side="bottom">
           <button
             type="button"
             className={css.tool}

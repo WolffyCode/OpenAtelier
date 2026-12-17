@@ -77,7 +77,7 @@ export const CompactionItem = memo(function CompactionItem({
   const action = t('message.compaction.open')
   return (
     <div className={css.compactionRow}>
-      <Tooltip label={action} side="top" portal delayMs={200} disabled={!available}>
+      <Tooltip label={action} side="top" portal disabled={!available}>
         <button
           type="button"
           className={css.compactionButton}

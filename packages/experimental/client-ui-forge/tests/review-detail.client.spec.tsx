@@ -380,7 +380,7 @@ describe('ReviewDetail header', () => {
     expect(merge.getAttribute('aria-disabled')).toBe('true')
     expect(merge.getAttribute('aria-haspopup')).toBeNull()
     fireEvent.pointerEnter(merge)
-    await tick(0)
+    await tick(500)
     expect(within(document.body).getByRole('tooltip').textContent).toBe('Has merge conflicts, Changes were requested, Checks failed')
     fireEvent.pointerLeave(merge)
     // A surface that cannot turn the automatic merge on shows the same button for a change request that allows it.

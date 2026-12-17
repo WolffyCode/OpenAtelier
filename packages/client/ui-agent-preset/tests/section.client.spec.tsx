@@ -291,7 +291,7 @@ it.each([false, true])('only offers a description tooltip when the card clips it
   vi.useFakeTimers()
   view({ rows: [{ id: 'mine', isDefault: false, description: 'Preset description' }] })
   fireEvent.pointerEnter(screen.getByText('Preset description'))
-  act(() => { vi.advanceTimersByTime(400) })
+  act(() => { vi.advanceTimersByTime(500) })
   expect(screen.queryByRole('tooltip')?.textContent ?? null).toBe(overflow ? 'Preset description' : null)
   cleanup()
   expect(disconnect).toHaveBeenCalledTimes(overflow ? 2 : 1)

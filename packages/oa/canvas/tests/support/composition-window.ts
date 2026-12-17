@@ -42,6 +42,7 @@ function overlay(home: string, scripted: boolean) {
           searchTab:(id,titles)=>{const items=titles.map((title,at)=>({id:id+at,keys:{title}}));const list={getSnapshot:()=>items,subscribe:()=>()=>{}};
             window.__OA_OPENED__=window.__OA_OPENED__??[];ctx.search.register({id,tab:()=>id,placeholder:()=>'search '+id,candidates:()=>list,recent:()=>items,
             row:()=>({icon:'g-note'}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>'open '+id,emptyHint:()=>undefined})},
+          findInFocused:()=>{window.__OA_FOUND__=0;ctx.search.registerFind(ctx.canvas.focused.getSnapshot().componentId,()=>{window.__OA_FOUND__+=1})},
           codeViewer:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',label:()=>'Code',
             glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},

@@ -14,8 +14,6 @@ type Copy = PropsLocale<'oaChat'>
 /** Effective keycaps of a shortcut command; empty when the command is not bound. */
 export type IslandKeys = HostObservable<readonly string[]>
 
-/** Wait before an island tooltip shows, so sweeping across the island stays quiet. */
-const TOOLTIP_DELAY_MS = 500
 /** Above this the badge shows a plus sign instead of the exact number (演示页 .count stays one or two digits). */
 const MAX_SHOWN_UNREAD = 99
 
@@ -36,7 +34,7 @@ export function IslandSessions({ t, togglePanel, useUnreadCount, useSessionsPane
   const hasUnread = unread > 0
   const shownUnread = unread > MAX_SHOWN_UNREAD ? `${String(MAX_SHOWN_UNREAD)}+` : String(unread)
   const label = hasUnread ? t('sessionsUnread', { count: unread }) : t('sessions')
-  return <Tooltip label={label} side="bottom" delayMs={TOOLTIP_DELAY_MS} disabled={isOpen}>
+  return <Tooltip label={label} side="bottom" disabled={isOpen}>
     <button type="button" className={css.iconButton} aria-label={label} aria-pressed={isOpen} data-oa-island-sessions=''
       onClick={(event) => { togglePanel(event.currentTarget) }}>
       <Icon name='oi/toolwindows/agents' />
@@ -55,7 +53,7 @@ export type NewSessionInjected = { readonly start: () => void; readonly hooks: {
  */
 export function NewSession({ t, start, useNewSessionKeys }: Copy & InjectFace<NewSessionInjected>) {
   const keys = useNewSessionKeys(value => value)
-  return <Tooltip label={t('newSession')} shortcutKeys={keys} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
+  return <Tooltip label={t('newSession')} shortcutKeys={keys} side="bottom">
     <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
   </Tooltip>
 }
@@ -75,7 +73,7 @@ export type IslandSearchInjected = {
 export function IslandSearch({ t, toggle, useSearchKeys, useSearchOpen }: Copy & InjectFace<IslandSearchInjected>) {
   const keys = useSearchKeys(value => value)
   const isOpen = useSearchOpen(value => value)
-  return <Tooltip label={t('searchHint')} side="bottom" delayMs={TOOLTIP_DELAY_MS}>
+  return <Tooltip label={t('searchHint')} side="bottom">
     <button
       type="button"
       className={css.search}

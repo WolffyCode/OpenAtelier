@@ -192,7 +192,7 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
       // be cut off at the header's bounds.
       portal
       anchor={(
-        <Tooltip label={t('viewOptions.label')} side="bottom" delayMs={500} portal>
+        <Tooltip label={t('viewOptions.label')} side="bottom" portal>
           <button
             type="button"
             className={clsx(css.iconButton, css.wide)}
@@ -1282,7 +1282,7 @@ export function WorkspaceBrowser({
                 focusSearch()
               }}
             >
-              <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} side="bottom" delayMs={500} disabled={searchExpanded} portal>
+              <Tooltip label={t('search')} shortcutKeys={searchShortcut?.keys} side="bottom" disabled={searchExpanded} portal>
                 <button
                   type="button"
                   className={css.searchButton}
@@ -1344,7 +1344,7 @@ export function WorkspaceBrowser({
               picking affordance has nothing to offer here: the region hides the
               button rather than leaving a dead one in the header. */}
           {directoryFlowAvailable && (
-            <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500} portal>
+            <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" portal>
               <button
                 ref={wsPlusRef}
                 type="button"

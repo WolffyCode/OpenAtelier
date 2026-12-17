@@ -388,11 +388,11 @@ describe('composer stats pills', () => {
     const tooltipText = (view: ReturnType<typeof render>) => view.queryByRole('tooltip')?.textContent ?? null
     afterEach(() => { vi.useRealTimers() })
 
-    it.each([false, true])('shows on hover after the dock delay only while the label is cut off: %s', (overflow) => {
+    it.each([false, true])('shows on hover after the shared tooltip delay only while the label is cut off: %s', (overflow) => {
       const view = renderCut(overflow)
       fireEvent.pointerEnter(view.getAllByRole('button')[1]!)
       expect(tooltipText(view)).toBeNull()
-      act(() => { vi.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(500) })
       expect(tooltipText(view)).toBe(overflow ? FULL : null)
     })
 
@@ -408,7 +408,7 @@ describe('composer stats pills', () => {
       const [timePill] = view.getAllByRole('button') as [HTMLElement]
       fireEvent.click(timePill)
       fireEvent.pointerEnter(timePill)
-      act(() => { vi.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(500) })
       expect(tooltipText(view)).toBeNull()
       expect(view.getByRole('dialog').firstChild?.textContent).toBe('Session statistics1 turns 1 steps')
     })

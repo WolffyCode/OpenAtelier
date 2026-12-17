@@ -175,8 +175,8 @@ function decodeSpeed(stats: WindowStats, t: Translate): string {
   })
 }
 
-/** The full reading above a pill, only while an ellipsis cuts its label; the delay matches the dock's context meter. */
-const FULL_READING_TOOLTIP = { side: 'top', portal: true, delayMs: 200, onlyWhenClipped: true } as const
+/** The full reading above a pill, only while an ellipsis cuts its label. */
+const FULL_READING_TOOLTIP = { side: 'top', portal: true, onlyWhenClipped: true } as const
 
 /** A static reading: used when the pill has no dialog rows or the mode is Compact. */
 function PlainPill({ stat, icon, label, text }: PillContent) {

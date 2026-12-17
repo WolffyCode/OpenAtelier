@@ -365,7 +365,7 @@ describe('ComposerAttachments image uploads', () => {
       const retry = view.getByRole('button', { name: '重试上传 failed.png' })
       fireEvent.pointerEnter(retry)
       expect(bubble()).toBeNull()
-      act(() => { vi.advanceTimersByTime(300) })
+      act(() => { vi.advanceTimersByTime(500) })
       expect(bubble()?.textContent).toBe('上传失败，点击重试')
       fireEvent.pointerLeave(retry)
       expect(bubble()).toBeNull()

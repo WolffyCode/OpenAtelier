@@ -1213,7 +1213,7 @@ describe('ActivitySection', () => {
         const { itemId, status, dismissOverlay } = owner as SessionPanelActivityItemActionsOwnerProps
         if (itemId === 'bare') return null
         return (
-          <Tooltip label="Open elsewhere" delayMs={500} side="bottom" align="end" portal>
+          <Tooltip label="Open elsewhere" side="bottom" align="end" portal>
             <button type="button" data-row-action={itemId} aria-label={`Open ${itemId} elsewhere`} onClick={dismissOverlay}>
               {status}
             </button>

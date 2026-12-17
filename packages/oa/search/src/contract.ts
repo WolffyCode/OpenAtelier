@@ -102,6 +102,13 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly open: (item: Item, how: SearchOpenHow) => SearchStep | 'stay' | undefined
   /** What ↩ does for the item, written at the right of the footer, as「↩ 没开着，新建卡片打开」. */
   readonly describeOpen: (item: Item, targets: readonly FocusTarget[]) => string
+  /**
+   * The head of the「已经开着」chooser for the item, as a conversation's「去哪一张？」; the host's own when left out.
+   * @param item - what opens.
+   * @param count - how many tabs show it on the canvas shown.
+   * @returns the head and the line at its right.
+   */
+  readonly chooserCopy?: (item: Item, count: number) => { readonly head: string; readonly sub: string }
   /** The line in the middle while the tab holds nothing on this canvas; undefined while it does (S12 三). */
   readonly emptyHint: (scope: SearchScope) => string | undefined
 }

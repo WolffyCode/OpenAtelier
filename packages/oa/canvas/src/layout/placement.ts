@@ -93,6 +93,16 @@ function distanceBetween(first: Point, second: Point): number {
 }
 
 /**
+ * In the middle of the view, over any card there: where search opens a card when no card has the focus (S12 一, 5.1).
+ * @param size - the new card's size.
+ * @param viewport - the visible world rectangle.
+ * @returns the new card's rectangle.
+ */
+export function placeInViewCentre(size: Extent, viewport: WorldRect): WorldRect {
+  return { x: viewport.x + (viewport.w - size.w) / 2, y: viewport.y + (viewport.h - size.h) / 2, ...size }
+}
+
+/**
  * A card put down where the user points, as if held by its header: the header's centre on the point, over any card
  * there (卡片实现规格 D1, S10 §4).
  * @param size - the new card's size.

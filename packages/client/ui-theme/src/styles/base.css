@@ -11,6 +11,8 @@
   --dsh-font-family-code-default: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
     'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
   --ds-font-family-code: var(--dsh-font-family-code-default);
+  /* Key glyphs (⌘ ⇧ ⌥) keep the system font's shapes whatever text font the user picks. */
+  --dsh-font-family-keys: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ds-transition-duration: 0.2s;
   --ds-transition-duration-fast: 0.1s;

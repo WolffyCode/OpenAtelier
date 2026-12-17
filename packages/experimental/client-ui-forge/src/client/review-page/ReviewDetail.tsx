@@ -784,7 +784,7 @@ export function ReviewDetail({
             ))}
           </div>
           {/* The button is its mark alone, so the tooltip and the accessible name say what it opens. */}
-          <Tooltip label={statusLabel} side="bottom" align="end" portal delayMs={500} disabled={statusShown}>
+          <Tooltip label={statusLabel} side="bottom" align="end" portal disabled={statusShown}>
             <button ref={statusToggle} type="button" className={css.statusToggle} aria-label={statusLabel} aria-expanded={statusShown}
               aria-controls={statusShown ? statusId : undefined} data-forge-review-status-toggle={docks ? 'docked' : 'floating'}
               onClick={toggleStatus} onPointerDownCapture={dismiss.onPointerDownCapture} onKeyDown={dismiss.onKeyDown}>

@@ -22,7 +22,6 @@ const MINIMUM_ZOOM_OPERATIONS = 4
 const EDGE_PAN_ZONE_FRACTION = 0.08
 const EDGE_PAN_STEP_FRACTION = 0.025
 const MAXIMUM_EDGE_PAN_PX = 32
-const TIMELINE_TOOLTIP_DELAY_MS = 500
 
 interface TimelineRecordDetail {
   decodingMs?: number
@@ -215,7 +214,6 @@ function EarlierHistoryBoundary({
     <Tooltip
       label={loading ? t('history.loadingEarlier') : t('history.clickToLoadEarlier')}
       side="right"
-      delayMs={TIMELINE_TOOLTIP_DELAY_MS}
     >
       <button
         type="button"
@@ -253,7 +251,7 @@ function TimelineSpanBar({ span, detail, t, style, timing, equalDuration, curren
 }) {
   const label = useCallback((): string => timelineTooltipLabel(span.kind, detail, t), [detail, span.kind, t])
   return (
-    <Tooltip label={label} side="bottom" delayMs={TIMELINE_TOOLTIP_DELAY_MS}>
+    <Tooltip label={label} side="bottom">
       <span
         aria-hidden="true"
         className={css.span}

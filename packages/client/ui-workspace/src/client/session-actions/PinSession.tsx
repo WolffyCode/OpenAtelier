@@ -31,7 +31,7 @@ export function PinSessionRowButton(props: SessionRowActionProps<PinSessionInjec
   const { pinned, archived, allowed } = usePinState(props)
   if (archived || !allowed) return null
   return (
-    <Tooltip label={t(pinned ? 'actions.unpin' : 'actions.pin')} side="bottom" align="end" delayMs={500} portal>
+    <Tooltip label={t(pinned ? 'actions.unpin' : 'actions.pin')} side="bottom" align="end" portal>
       <button
         type="button"
         className={clsx(css.iconButton, pinned && css.pinnedAction)}
