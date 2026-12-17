@@ -8,12 +8,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { ContextMenuBindings, ContextMenuTarget, ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_ATTRIBUTE, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, type BarEdge } from '../contract.ts'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Icon } from '@openatelier/ui-brand/client/icons'
+import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas, type BarEdge } from '../contract.ts'
 import {
   BAR_EDGES, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type BarRow, type BarSegment, type BarSpot,
 } from './bar-layout.ts'
-import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET } from './bar-menus.ts'
+import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
 import { isOverBar, peekEdgeAt, shownLayout, type BarVisibility } from './bar-visibility.ts'
+import { PLAIN_BUTTON_PX, foldedButtons } from './bar-overflow.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './Bars.module.css'
 
@@ -29,6 +32,15 @@ const UNPEEK_DELAY_MS = 1000
 
 /** Attribute on the element wrapping one bar button, valued with its registration id. */
 const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
+/** Attribute on the divider after the canvas button. */
+const DIVIDER_ATTRIBUTE = 'data-oa-bar-divider'
+/** The empty stretch the top row always keeps for dragging the window, however narrow it gets (S11 1.9, S15). */
+const DRAG_ROOM_PX = 120
+/** The divider after the canvas button: 1 wide with 6 on either side (Bars.module.css .divider). */
+const DIVIDER_PX = 13
+/** The space between two buttons on a top or bottom bar, and on a side bar (Bars.module.css .segment). */
+const CROSS_GAP_PX = 2
+const SIDE_GAP_PX = 4
 
 /** What the bars do outside drawing. */
 export interface BarActions {
@@ -38,6 +50,13 @@ export interface BarActions {
   readonly peek: (edge: BarEdge) => void
   /** Put a peeking bar away. */
   readonly unpeek: (edge: BarEdge) => void
+  /**
+   * Open the menu of a bar's folded buttons.
+   * @param edge - the bar.
+   * @param ids - its folded buttons, in folding order.
+   * @param anchor - its 「⋯」.
+   */
+  readonly openOverflow: (edge: BarEdge, ids: readonly string[], anchor: HTMLElement) => void
 }
 
 /**
@@ -103,12 +122,17 @@ export function spotOnBar(
  * own, so the box is the one around what they hold.
  */
 function unitBox(unit: Element): DOMRect {
+  return boxAround([...unit.children]) ?? unit.getBoundingClientRect()
+}
+
+/** The box around elements as laid out, looking through the `display: contents` ones; undefined around nothing. */
+function boxAround(elements: readonly Element[]): DOMRect | undefined {
   const laidOut = (element: Element): Element[] => {
     if (getComputedStyle(element).display !== 'contents') return [element]
     return [...element.children].flatMap(laidOut)
   }
-  const boxes = [...unit.children].flatMap(laidOut).map(element => element.getBoundingClientRect())
-  if (boxes.length === 0) return unit.getBoundingClientRect()
+  const boxes = elements.flatMap(laidOut).map(element => element.getBoundingClientRect())
+  if (boxes.length === 0) return undefined
   const left = Math.min(...boxes.map(box => box.left))
   const top = Math.min(...boxes.map(box => box.top))
   const right = Math.max(...boxes.map(box => box.right))
@@ -154,11 +178,112 @@ function insertionAt(spot: BarSpot, dragged: string): { readonly x: number; read
   return { x: centre, y: segmentBox.top }
 }
 
-/** The buttons at the two ends of one bar. */
-function Segments({ edge, row, before, dragged, onUnitPointerDown, menus, renderSlot }: {
+/**
+ * The length a bar's buttons may take: its inside, less the canvas button and the stretch kept for dragging the window
+ * on the top row; undefined for a bar not laid out yet, which has nothing to measure.
+ */
+function roomOn(edge: BarEdge, bar: Element): number | undefined {
+  const style = getComputedStyle(bar)
+  const isCrossBar = edge === 'top' || edge === 'bottom'
+  const inside = isCrossBar
+    ? bar.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+    : bar.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
+  if (!(inside > 0)) return undefined
+  if (edge !== 'top') return inside
+  const start = bar.querySelector('[data-segment="start"]')
+  const canvasParts = [...start?.children ?? []]
+    .filter(part => !part.hasAttribute(UNIT_ATTRIBUTE) && !part.hasAttribute(DIVIDER_ATTRIBUTE))
+  const canvasLength = boxAround(canvasParts)?.width ?? 0
+  return inside - canvasLength - DRAG_ROOM_PX
+}
+
+/** Each bar's folded buttons, in folding order; a bar with none is left out. */
+type Folded = Readonly<Partial<Record<BarEdge, readonly string[]>>>
+
+/**
+ * @param left - one folding.
+ * @param right - another.
+ * @returns whether they fold the same buttons, so measuring again does not draw again.
+ */
+function isSameFolding(left: Folded, right: Folded): boolean {
+  return BAR_EDGES.every(edge => (left[edge] ?? []).join(' ') === (right[edge] ?? []).join(' '))
+}
+
+/**
+ * Which buttons each bar folds into its 「⋯」 (S11 1.9): measured after every drawing and when the window resizes.
+ * A folded button is not drawn, so its length is the one it had when it last was.
+ */
+function useFolding(layout: BarLayout): Folded {
+  const lengths = useRef(new Map<string, number>())
+  const [, setWindowSize] = useState(() => `${String(window.innerWidth)}×${String(window.innerHeight)}`)
+  const [folded, setFolded] = useState<Folded>({})
+  useEffect(() => {
+    const resize = () => { setWindowSize(`${String(window.innerWidth)}×${String(window.innerHeight)}`) }
+    window.addEventListener('resize', resize)
+    return () => { window.removeEventListener('resize', resize) }
+  }, [])
+  useLayoutEffect(() => {
+    const next: Partial<Record<BarEdge, readonly string[]>> = {}
+    for (const edge of BAR_EDGES) {
+      const row = layout[edge]
+      const bar = document.querySelector(`[${BAR_ATTRIBUTE}="${edge}"]`)
+      if (!hasButtons(row) || bar === null) continue
+      const isCrossBar = edge === 'top' || edge === 'bottom'
+      for (const unit of bar.querySelectorAll(`[${UNIT_ATTRIBUTE}]`)) {
+        const box = unitBox(unit)
+        lengths.current.set(`${edge} ${unit.getAttribute(UNIT_ATTRIBUTE) ?? ''}`, isCrossBar ? box.width : box.height)
+      }
+      const room = roomOn(edge, bar)
+      if (room === undefined) continue
+      const edgeLengths = new Map([...row.start, ...row.end].map(id => [id, lengths.current.get(`${edge} ${id}`) ?? PLAIN_BUTTON_PX]))
+      const ids = foldedButtons({
+        row, lengths: edgeLengths, room, gap: isCrossBar ? CROSS_GAP_PX : SIDE_GAP_PX,
+        startLead: edge === 'top' ? DIVIDER_PX : 0,
+      })
+      if (ids.length > 0) next[edge] = ids
+    }
+    setFolded(previous => isSameFolding(previous, next) ? previous : next)
+  })
+  return folded
+}
+
+/** A bar's 「⋯」: it opens the menu of the buttons folded into it; its tip faces the canvas like the buttons'. */
+function OverflowButton({ edge, ids, actions, t }: {
+  readonly edge: BarEdge
+  readonly ids: readonly string[]
+  readonly actions: BarActions
+  readonly t: Translate<ShellLocaleKey>
+}) {
+  return <Tooltip label={t('bar.overflow')} side={towardCanvas(edge)}>
+    <button
+      type='button'
+      className={css.overflow}
+      {...{ [OVERFLOW_ATTRIBUTE]: '' }}
+      aria-label={t('bar.overflow')}
+      aria-haspopup='menu'
+      onClick={(event) => { actions.openOverflow(edge, ids, event.currentTarget) }}
+    >
+      <Icon name='general/moreHorizontal' />
+    </button>
+  </Tooltip>
+}
+
+/**
+ * Where the 「⋯」 goes in the end of a bar: last, but before the zoom when the zoom is still the last button there, so
+ * the ratio keeps the corner (图 23).
+ */
+function withOverflow(end: readonly string[], overflow: ReactNode): ReactNode[] {
+  const isZoomLast = end.at(-1) === BAR_BUTTON_IDS.zoom
+  if (!isZoomLast) return [...end, overflow]
+  return [...end.slice(0, -1), overflow, BAR_BUTTON_IDS.zoom]
+}
+
+/** The buttons at the two ends of one bar, without the folded ones, and its 「⋯」 when it folds any. */
+function Segments({ edge, row, before, overflow, dragged, onUnitPointerDown, menus, renderSlot }: {
   readonly edge: BarEdge
   readonly row: BarRow
   readonly before?: ReactNode
+  readonly overflow: ReactNode
   readonly dragged: string | undefined
   readonly onUnitPointerDown: (id: string) => (event: ReactPointerEvent<HTMLSpanElement>) => void
   readonly menus: ContextMenuBindings
@@ -173,9 +298,12 @@ function Segments({ edge, row, before, dragged, onUnitPointerDown, menus, render
   >
     {renderSlot(BAR_BUTTON_SLOT, { edge }, { only: id })}
   </span>
+  const end = overflow === undefined ? row.end : withOverflow(row.end, overflow)
   return <>
     <span className={css.segment} data-segment='start'>{before}{row.start.map(button)}</span>
-    <span className={`${css.segment} ${css.end}`} data-segment='end'>{row.end.map(button)}</span>
+    <span className={`${css.segment} ${css.end}`} data-segment='end'>
+      {end.map(part => typeof part === 'string' ? button(part) : part)}
+    </span>
   </>
 }
 
@@ -237,6 +365,7 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
 } & PropsRenderSlots<typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT>) {
   usePeeking(placed, visibility, actions)
   const layout = shownLayout(placed, visibility)
+  const folded = useFolding(layout)
   const [drag, setDrag] = useState<Drag>()
   const dragRef = useRef<Drag | undefined>(undefined)
   dragRef.current = drag
@@ -296,13 +425,28 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
   const dragged = isDragging ? drag.id : undefined
   const canvasFirst = <>
     {renderSlot(BAR_CANVAS_SLOT, {})}
-    {layout.top.start.length > 0 && <span className={css.divider} aria-hidden='true' />}
+    {layout.top.start.some(id => !(folded.top ?? []).includes(id)) && <span
+      className={css.divider}
+      {...{ [DIVIDER_ATTRIBUTE]: '' }}
+      aria-hidden='true'
+    />}
   </>
   const drawn = BAR_EDGES.filter(edge => edge === 'top' || hasButtons(layout[edge]))
+  const shownRow = (edge: BarEdge): BarRow => {
+    const hidden = folded[edge] ?? []
+    const row = layout[edge]
+    return { start: row.start.filter(id => !hidden.includes(id)), end: row.end.filter(id => !hidden.includes(id)) }
+  }
+  const overflowOn = (edge: BarEdge) => {
+    const ids = folded[edge]
+    if (ids === undefined) return undefined
+    return <OverflowButton key='overflow' edge={edge} ids={ids} actions={actions} t={t} />
+  }
   const segments = (edge: BarEdge) => <Segments
     edge={edge}
-    row={layout[edge]}
+    row={shownRow(edge)}
     {...edge === 'top' ? { before: canvasFirst } : {}}
+    overflow={overflowOn(edge)}
     dragged={dragged}
     onUnitPointerDown={onUnitPointerDown}
     menus={menus}

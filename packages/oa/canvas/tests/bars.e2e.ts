@@ -232,3 +232,71 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   await page.keyboard.press('Shift+Meta+Backslash')
   await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings']], left: [['search'], []] })
 })
+
+/** The window rows the 「⋯」 menu lists: each item's first line, its name. */
+function overflowRows(page: Page) {
+  return page.getByRole('menuitem').evaluateAll((list: HTMLElement[]) => list.map(item => item.innerText.split('\n')[0]?.trim()))
+}
+
+it('folds the buttons a narrow window has no room for into the top row\'s 「⋯」, keeps 120 to drag the window, and brings them back (S11 1.9)', async () => {
+  const { page } = await openCanvas()
+  const top = page.locator('[data-oa-bar="top"]')
+  await top.getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  expect(await top.locator('[data-oa-bar-overflow]').count()).toBe(0)
+  await page.setViewportSize({ width: 520, height: 900 })
+  const overflow = top.locator('[data-oa-bar-overflow]')
+  await overflow.waitFor()
+  // Settings went first, then new session; the rest keep their places and the drag stretch stays at least 120.
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'search'], []] })
+  const gap = await top.evaluate((bar) => {
+    const start = bar.querySelector('[data-segment="start"]')?.getBoundingClientRect()
+    const end = bar.querySelector('[data-segment="end"]')?.getBoundingClientRect()
+    return start && end ? end.left - start.right : undefined
+  })
+  expect(gap).toBeGreaterThanOrEqual(120)
+  const overflowBox = await overflow.boundingBox()
+  expect(overflowBox && { width: overflowBox.width, height: overflowBox.height, right: overflowBox.x + overflowBox.width })
+    .toEqual({ width: 28, height: 28, right: 520 - 8 })
+  await overflow.click()
+  await page.getByRole('menuitem').first().waitFor()
+  expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
+  // The menu opens right under the top row, into the canvas.
+  const menuBox = await page.getByRole('menu').boundingBox()
+  expect(menuBox && Math.round(menuBox.y)).toBe(40)
+  await page.getByRole('menuitem', { name: /^Settings/u }).click()
+  await page.getByRole('dialog', { name: 'Settings' }).waitFor()
+  await page.keyboard.press('Escape')
+
+  // A wider window puts them back in the user's order; the layout itself never changed.
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await expect.poll(() => barsOf(page)).toEqual(DEFAULT_BARS)
+  expect(await top.locator('[data-oa-bar-overflow]').count()).toBe(0)
+})
+
+it('folds a side bar too short for its buttons into the 「⋯」 at its bottom, from the bottom up, and opens the menu beside it (S11 1.9, 图 24)', async () => {
+  const { page } = await openCanvas()
+  await page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await page.evaluate(() => {
+    window.localStorage.setItem('openatelier.shell.bar-layout', JSON.stringify({
+      top: { start: [], end: [] }, left: { start: ['sessions', 'new-session', 'search'], end: ['settings'] },
+      right: { start: [], end: [] }, bottom: { start: [], end: [] },
+    }))
+  })
+  await page.reload()
+  const left = page.locator('[data-oa-bar="left"]')
+  await left.getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await page.setViewportSize({ width: 1000, height: 150 })
+  const overflow = left.locator('[data-oa-bar-overflow]')
+  await overflow.waitFor()
+  expect(await barsOf(page)).toEqual({ top: [[], []], left: [['sessions', 'search'], []] })
+  const [bar, button] = [await left.boundingBox(), await overflow.boundingBox()]
+  // At the bottom of the bar, inside its 8 of padding.
+  expect(bar && button && Math.round(bar.y + bar.height - (button.y + button.height))).toBe(8)
+  await overflow.click()
+  await page.getByRole('menuitem').first().waitFor()
+  expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
+  // Beside the bar, 6 past its inner edge, opening upward from the 「⋯」's bottom; the shared menu keeps 12 from the
+  // window's edge, the 「⋯」 sits 8 from it, so the menu's bottom ends 4 above the 「⋯」's.
+  const menuBox = await page.getByRole('menu').boundingBox()
+  expect(menuBox && { x: Math.round(menuBox.x), bottom: Math.round(menuBox.y + menuBox.height) }).toEqual({ x: 50, bottom: 150 - 12 })
+})

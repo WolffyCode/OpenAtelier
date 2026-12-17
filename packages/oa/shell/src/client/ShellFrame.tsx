@@ -7,6 +7,7 @@ import {
   BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons,
 } from './bar-layout.ts'
 import { shownLayout, type BarVisibility } from './bar-visibility.ts'
+import type { BarButtonDescriptions } from './bar-buttons.ts'
 import { BarChooser } from './BarChooser.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
 import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
@@ -30,6 +31,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       barLayout: HostObservable<BarLayout>
       barChooser: HostObservable<boolean>
       barVisibility: HostObservable<BarVisibility>
+      barButtonDescriptions: HostObservable<BarButtonDescriptions>
     }
   }>
   & { readonly overlays: OverlaysProps; readonly bars: BarControl }
@@ -82,13 +84,15 @@ function barInsets(layout: BarLayout): CSSProperties {
  *   and the confirmation.
  */
 export function ShellFrame({
-  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useContextMenu, ...title
+  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
+  useContextMenu, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
   const wanted = useBarLayout(value => value)
   const isChoosing = useBarChooser(value => value)
   const visibility = useBarVisibility(value => value)
+  const descriptions = useBarButtonDescriptions(value => value)
   const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
   // A peeking bar shows over the cards: the canvas keeps the room it had with the bars hidden.
   const insets = useMemo(() => barInsets(shownLayout(layout, { isHidden: visibility.isHidden, peeking: undefined })),
@@ -101,6 +105,9 @@ export function ShellFrame({
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
     <ToastBar toasts={overlays.toasts} t={overlays.t} />
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
-    {isChoosing && <BarChooser layout={wanted} registered={registered} placeOn={bars.placeOn} close={bars.closeChooser} t={overlays.t} />}
+    {isChoosing && <BarChooser
+      layout={wanted} registered={registered} descriptions={descriptions} placeOn={bars.placeOn} close={bars.closeChooser}
+      t={overlays.t}
+    />}
   </div>
 }

@@ -6,8 +6,10 @@
  * @module
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarEdge } from '../contract.ts'
+import { buttonName, type BarButtonDescriptions } from './bar-buttons.ts'
+import type { RegisteredBarButtons } from './bar-layout.ts'
 import { BAR_EDGES, type BarLayoutStore } from './bar-layout.ts'
 import { TOGGLE_BARS_COMMAND, type BarVisibilityStore } from './bar-visibility.ts'
 import type { ShellLocaleKey } from './locales.ts'
@@ -16,11 +18,16 @@ import type { ShellLocaleKey } from './locales.ts'
 export const BAR_BUTTON_MENU_TARGET = 'oa-bar-button'
 /** A bar's empty space; private to the shell. */
 export const BAR_MENU_TARGET = 'oa-bar'
+/** A bar's 「⋯」, with the buttons folded into it; private to the shell. */
+export const BAR_OVERFLOW_MENU_TARGET = 'oa-bar-overflow'
+/** Attribute on a bar's 「⋯」, which a folded button's panel places itself against. */
+export const OVERFLOW_ATTRIBUTE = 'data-oa-bar-overflow'
 
 declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   interface ContextMenuTargetMap {
     'oa-bar-button': { readonly id: string }
     'oa-bar': { readonly edge: BarEdge }
+    'oa-bar-overflow': { readonly edge: BarEdge; readonly ids: readonly string[] }
   }
 }
 
@@ -85,4 +92,43 @@ export function registerBarMenus(
     releaseBar()
     releaseButton()
   }
+}
+
+/** What the 「⋯」 menu reads of the buttons. */
+export interface FoldedButtonSource {
+  readonly descriptions: HostObservable<BarButtonDescriptions>
+  readonly registered: HostObservable<RegisteredBarButtons>
+}
+
+/**
+ * Register the 「⋯」 menu (S11 1.9): one row per folded button, in folding order, with its icon and its key, pressing
+ * it as a click on the button would, from the 「⋯」.
+ * @param menus - where menus are registered.
+ * @param buttons - the buttons' descriptions and names.
+ * @param t - the shell's copy.
+ * @returns the disposer.
+ */
+export function registerOverflowMenu(
+  menus: Pick<ContextMenus, 'register'>, buttons: FoldedButtonSource, t: Translate<ShellLocaleKey>,
+): () => void {
+  return menus.register({
+    id: 'openatelier.shell.bar-overflow',
+    target: BAR_OVERFLOW_MENU_TARGET,
+    order: BAR_MENU_ORDER,
+    observe: () => [buttons.descriptions, buttons.registered],
+    resolve: ({ edge, ids }) => ids.map((id): MenuAction => {
+      const info = buttons.descriptions.getSnapshot().get(id)
+      const name = buttonName(id, buttons.registered.getSnapshot(), t)
+      if (info === undefined) return { id, label: name, disabled: true }
+      return {
+        id,
+        label: name,
+        ...info.command === undefined ? {} : { commandId: info.command },
+        run: () => {
+          const anchor = document.querySelector<HTMLElement>(`[data-oa-bar="${edge}"] [${OVERFLOW_ATTRIBUTE}]`)
+          if (anchor !== null) info.press(anchor)
+        },
+      }
+    }),
+  })
 }

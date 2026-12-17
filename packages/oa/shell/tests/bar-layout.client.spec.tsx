@@ -214,7 +214,10 @@ describe('「栏里放什么…」', () => {
   function open(layout: BarLayout, registeredIds: readonly [string, string | undefined][]) {
     const placeOn = vi.fn()
     const close = vi.fn()
-    render(<BarChooser layout={layout} registered={new Map(registeredIds)} placeOn={placeOn} close={close} t={t} />)
+    const descriptions = new Map([[settings, { id: settings, icon: 'general/settings' as const, press: () => {} }]])
+    render(<BarChooser
+      layout={layout} registered={new Map(registeredIds)} descriptions={descriptions} placeOn={placeOn} close={close} t={t}
+    />)
     return { placeOn, close }
   }
 

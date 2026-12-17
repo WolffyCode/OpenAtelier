@@ -4,7 +4,9 @@
  * @module @openatelier/shell/client/contract
  */
 import type { ReactNode } from 'react'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 
 /** The stage the shell declares; the canvas registers its single occupant. */
 export const SHELL_STAGE_SLOT = 'oa.shell.stage'
@@ -29,6 +31,36 @@ export type BarEdge = 'top' | 'left' | 'right' | 'bottom'
 export interface BarButtonProps {
   readonly edge: BarEdge
 }
+
+/**
+ * What the shell needs to show a bar button where its own drawing does not go: a row of the 「⋯」 menu when its bar
+ * is too short for it (S11 1.9), and its row of 「栏里放什么…」. Its name is the label of its slot registration.
+ */
+export interface BarButtonInfo {
+  /** The registration id of the button in `oa.shell.bar.button`. */
+  readonly id: string
+  readonly icon: IconName
+  /** The command whose keys the row shows; none for a button without a key. */
+  readonly command?: ShortcutCommandId
+  /**
+   * Do what a click on the button does.
+   * @param anchor - what it was pressed from: the button, or the 「⋯」 holding it; a panel places itself against it.
+   */
+  readonly press: (anchor: HTMLElement) => void
+}
+
+/** `ctx.barButtons`: how each bar button describes itself to the shell. */
+export interface BarButtonsService {
+  /**
+   * Describe a bar button; one description per id, the newest winning.
+   * @param info - its icon, key and what pressing it does.
+   * @returns the disposer.
+   */
+  describe(info: BarButtonInfo): () => void
+}
+
+/** The service name of {@link BarButtonsService}. */
+export const BAR_BUTTONS_SERVICE = 'barButtons'
 
 /** The side of a button its tooltip and menus open toward: into the canvas (S11 1.3). */
 const TOWARD_CANVAS = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const satisfies Record<BarEdge, BarEdge>
@@ -163,5 +195,7 @@ declare module '@deepseek-ai/cordis' {
     toasts: ToastService
     /** The confirmation, provided by `@openatelier/shell`. */
     confirm: ConfirmService
+    /** How the bar buttons describe themselves, provided by `@openatelier/shell`. */
+    barButtons: BarButtonsService
   }
 }
