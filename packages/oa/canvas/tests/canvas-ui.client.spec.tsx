@@ -397,7 +397,8 @@ describe('tab actions (K11)', () => {
     expect(lone.filter(item => item.disabled === true).map(item => [item.id, item.disabledReason])).toEqual([
       ['split-tab', 'Only one tab'], ['close-other-tabs', 'Only one tab'],
     ])
-    expect(lone[0]?.label).toBe('Rename tab…')
+    // A one-tab card's tab is just 「重命名…」 (卡片实现规格 4.2).
+    expect(lone[0]?.label).toBe('Rename…')
     expect(lone.map(item => item.id)).not.toContain('collapse-strip')
   })
 
@@ -442,7 +443,7 @@ describe('tab actions (K11)', () => {
       .toEqual([
         ['kind:save', 'Save', 'No changes', false, 'This tab'],
         ['kind:copy', 'Copy path', undefined, true, undefined],
-        ['rename-tab', 'Rename tab…', undefined, true, undefined],
+        ['rename-tab', 'Rename…', undefined, true, undefined],
       ])
     expect(items[0]?.icon).toEqual({ key: 'openatelier.brand.icon', value: 'general/edit' })
     const dirty = await addNote(canvas, 'dirty', false)

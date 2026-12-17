@@ -143,7 +143,8 @@ async function tabPart(
   const own = [...kindRows(await stage.kindTabMenuOf(tabId)), ...linkSettings]
   const common: MenuAction[] = [
     {
-      id: 'rename-tab', label: t('menu.renameTab'), icon: iconOf('general/edit'), separatorBefore: own.length > 0,
+      // A one-tab card's tab is the card to the user, so it is just 「重命名…」 (卡片实现规格 4.2, 9.2).
+      id: 'rename-tab', label: isOnlyTab ? t('menu.rename') : t('menu.renameTab'), icon: iconOf('general/edit'), separatorBefore: true,
       run: afterMenuGivesBackKeyboard(() => { stage.startRename(tabId) }),
     },
     {

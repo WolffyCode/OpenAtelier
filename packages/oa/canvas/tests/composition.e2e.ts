@@ -363,7 +363,8 @@ it('renames, copies, splits a tab and closes the others from its own menu (K11)'
   const firstId = await page.locator('[data-oa-card]').filter({ hasText: 'Planning' }).getAttribute('data-oa-card') ?? ''
   const firstHead = page.locator(`[data-oa-card="${firstId}"] [data-oa-card-head]`)
   await firstHead.getByRole('tab').first().click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Rename tab…' }).click()
+  // One tab left: it is just 「重命名…」 (卡片实现规格 4.2).
+  await page.getByRole('menuitem', { name: 'Rename…' }).click()
   const menuField = firstHead.locator('[data-oa-tab-name-field]')
   await menuField.waitFor()
   await expect.poll(() => menuField.evaluate(element => element === document.activeElement)).toBe(true)
@@ -824,6 +825,8 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   expect(common.headings.filter(text => text.trim() !== '')).toEqual(['Whole card'])
   expect(common.rows.map(row => row[0])).toEqual(['Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card'])
   expect(common.rows.find(row => row[0] === 'Close card')?.slice(1).join('')).toBe('⇧⌘W')
+  // Alone, the part draws no line over its heading: the only one parts 关闭卡片 from the rest.
+  expect(await menu.getByRole('separator').count()).toBe(1)
   expect(Math.round(common.box?.x ?? 0)).toBe(Math.round(blank.x))
   expect(Math.round((common.box?.y ?? 0) - blank.y)).toBe(2)
   expect(Math.round(common.box?.width ?? 0)).toBeGreaterThanOrEqual(200)
@@ -840,7 +843,7 @@ it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title,
   expect(tabMenu.headings.filter(text => text.trim() !== '')).toEqual(['This tab', 'Whole card'])
   expect(tabMenu.rows.map(row => row[0])).toEqual([
     'Pin session', 'Rename session…', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session', 'Link settings…',
-    'Rename tab…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
+    'Rename…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
     'Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card',
   ])
   // Greyed, with why on the right instead of keys (9.3).
