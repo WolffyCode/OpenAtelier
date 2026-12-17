@@ -49,14 +49,13 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
-    "@openatelier/agent-contracts": "workspace:*",
+    "@openatelier/agent-contracts": "workspace:~",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
-    "@openatelier/hosts": "workspace:*",
-    "@openatelier/canvas": "workspace:*",
-    "@openatelier/component-chat": "workspace:*",
+    "@openatelier/hosts": "workspace:~",
+    "@openatelier/canvas": "workspace:~",
+    "@openatelier/component-chat": "workspace:~",
     "react": "^19.3.1",
     "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
@@ -67,5 +66,8 @@
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-config": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-brand": "workspace:*"
   }
 }
