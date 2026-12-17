@@ -432,9 +432,11 @@ function settledTabClose(id: ComponentId, keepsCard: boolean, records: SettlingR
   // A closed card keeps its tabs for identity matching (0310 §6.2); a pending card's tab is still being placed.
   if (card?.status !== 'open') throw new HarnessError(`canvas: card ${component.cardId} is ${card?.status ?? 'gone'}`, OA_CANVAS_WRITE_REFUSED)
   const tabs = records.componentsOf(card.id)
-  const deleted: StoredChange = { type: 'delete', table: 'components', id }
+  // Closing a card's last tab closes the card, the one way a card closes (卡片实现规格 8.1): the tab stays in it, so
+  // reopening brings the card back with its tab and content, whichever window or caller asked for the tab.
   const isLastTab = tabs.length === 1 && !keepsCard
-  if (isLastTab) return [deleted, { type: 'card', value: patchedCard(card, { status: 'closed', closedAt: now, selected: null }) }]
+  if (isLastTab) return settledCardClose(card.id, records, now)
+  const deleted: StoredChange = { type: 'delete', table: 'components', id }
   if (card.selected !== id) return [deleted]
   const next = selectionAfterClosing(tabs, id) ?? null
   return [deleted, { type: 'card', value: patchedCard(card, { selected: next }) }]

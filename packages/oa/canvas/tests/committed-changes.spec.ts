@@ -137,9 +137,12 @@ describe('closing a tab', () => {
       .toEqual([deleted(z), { type: 'card', value: { ...card, selected: y.id } }])
   })
 
-  it('closes the card with its last tab (0310 §3.1), and keeps it open while the window holds a placeholder there', () => {
+  it('closes the card with its last tab as closing the card does, keeping the tab, and keeps it open while the window holds a placeholder there', () => {
+    // The same close a close-card settles to, so reopening brings the tab and what it showed back.
     expect(settle([close(x)], stored([{ ...card, selected: x.id }], [x])))
-      .toEqual([deleted(x), { type: 'card', value: { ...card, status: 'closed', closedAt: NOW } }])
+      .toEqual(settle([{ type: 'close-card', id }], stored([{ ...card, selected: x.id }], [x])))
+    expect(settle([close(x)], stored([{ ...card, selected: x.id }], [x])))
+      .toEqual([{ type: 'card', value: { ...card, selected: x.id, status: 'closed', closedAt: NOW } }])
     expect(settle([close(x, true)], stored([{ ...card, selected: x.id }], [x])))
       .toEqual([deleted(x), { type: 'card', value: card }])
   })
@@ -148,7 +151,7 @@ describe('closing a tab', () => {
     expect(settle([close(x), close(y)], stored([{ ...card, selected: x.id }], [x, y])))
       .toEqual([
         deleted(x), { type: 'card', value: { ...card, selected: y.id } },
-        deleted(y), { type: 'card', value: { ...card, status: 'closed', closedAt: NOW } },
+        { type: 'card', value: { ...card, selected: y.id, status: 'closed', closedAt: NOW } },
       ])
   })
 })

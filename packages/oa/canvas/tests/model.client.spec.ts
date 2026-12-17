@@ -1358,6 +1358,21 @@ describe('closing the last stored tab', () => {
     expect(cardOf(harness, other.cardId)).toMatchObject({ status: 'closed' })
     void waiting
   })
+
+  it('closes a card through its last tab the way closing the card does, so reopening the last closed card brings the tab and its content back', async () => {
+    const harness = noteHarness()
+    const { model } = harness
+    const opened = placeOf(await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'kept' } }, userInitiated: false }))
+    expect(await model.close(opened.componentId)).toBe(true)
+    expect(harness.sent.at(-1)).toEqual([{ type: 'close-tab', id: opened.componentId, keepsCard: false }])
+    expect(cardOf(harness, opened.cardId)).toMatchObject({ status: 'closed', selected: opened.componentId })
+    expect(model.lastClosedCard()).toBe(opened.cardId)
+    await model.reopenCard(opened.cardId)
+    expect(cardOf(harness, opened.cardId)).toMatchObject({ status: 'open', selected: opened.componentId })
+    const [reopened] = model.drawn.getSnapshot()
+    expect(reopened?.tabs.map(tab => (tab.kind === 'component' ? tab.record.id : undefined))).toEqual([opened.componentId])
+    expect(harness.records.getSnapshot().components.get(opened.componentId)?.state).toEqual({ note: 'kept' })
+  })
 })
 
 /** One Host shared by two windows; frames to a window wait in its inbox until the test delivers them. */

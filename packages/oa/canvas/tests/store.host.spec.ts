@@ -233,11 +233,11 @@ describe('canvas store', () => {
     await store.write([{ type: 'close-tab', id: componentId, keepsCard: false }], nextTicket())
     const stored = await baselineOf(store)
     const closed = stored.cards.find(card => card.id === cardId)
-    expect(closed).toMatchObject({ status: 'closed' })
-    expect(closed?.selected).toBeUndefined()
+    // The card closes as closing it does: its tab and the tab's content stay for reopening.
+    expect(closed).toMatchObject({ status: 'closed', selected: componentId })
     expect(closed?.closedAt).toBeGreaterThanOrEqual(before)
     expect(closed?.closedAt).toBeLessThanOrEqual(Date.now())
-    expect(stored.components).toEqual([neighbour])
+    expect(stored.components).toEqual([only, neighbour])
   })
 
   it('merges a card into another in one write that a refused move undoes whole, and keeps it after a restart', async () => {
