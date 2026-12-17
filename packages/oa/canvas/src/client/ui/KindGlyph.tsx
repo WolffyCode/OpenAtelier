@@ -17,12 +17,12 @@ export const KIND_HEADING_ICON = 'openatelier.canvas.kind-heading'
 const GLYPH_SIZE = 16
 
 /**
- * @param props - the kind, none for one whose plugin is gone.
+ * @param props - the kind, none for one whose plugin is gone, and its size: a tab's 16 unless the place says less.
  * @returns the glyph.
  */
-export function KindGlyph({ type }: { readonly type: ErasedComponentType | undefined }) {
-  if (type === undefined) return <span className={css.icon}><Icon name='status/warning' size={GLYPH_SIZE} /></span>
-  return <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={GLYPH_SIZE} /></span>
+export function KindGlyph({ type, size = GLYPH_SIZE }: { readonly type: ErasedComponentType | undefined; readonly size?: number }) {
+  if (type === undefined) return <span className={css.icon}><Icon name='status/warning' size={size} /></span>
+  return <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={size} /></span>
 }
 
 /** What the canvas gives its menu icon: the kinds registered. */

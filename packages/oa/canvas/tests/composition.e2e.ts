@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  cards, editor, focus, reply, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
+  cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
+  VIEW_SAVED_TIMEOUT_MS,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 
@@ -555,6 +556,79 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   await expect.poll(() => more.count()).toBe(0)
   expect(await strip.getAttribute('data-fade')).toBeNull()
   expect(await strip.evaluate(element => element.scrollLeft)).toBe(0)
+})
+
+it('draws a one-screen canvas\'s cards to scale in a smaller window, keeps them where they are seen when it goes back to unlimited, and a second window draws what is stored (C8b)', async () => {
+  const { page, sandbox } = await openCanvas()
+  const setMode = (mode: 'free' | 'fixed') => page.evaluate(next => window.__OA_PROBE__.setMode(next), mode)
+  await setMode('fixed')
+  await page.evaluate(() => window.__OA_PROBE__.createCards([{ x: 300, y: 200 }, { x: 900, y: 200 }]))
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const ids = await page.locator(cards).evaluateAll(elements => elements.map(element => element.getAttribute('data-oa-card') ?? ''))
+  const boxesOf = (window: Page) => Promise.all(ids.map(async (id) => {
+    const box = await window.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`card ${id} is not drawn`)
+    return box
+  }))
+  const wide = await boxesOf(page)
+  // A smaller window: the range follows it and the cards are drawn to scale (S14 五, 图 13).
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await expect.poll(async () => (await boxesOf(page))[0]?.width).toBeLessThan(wide[0]?.width ?? 0)
+  const scaled = await boxesOf(page)
+  // A second window of another size draws the cards to its own scale meanwhile.
+  const other = await openAnotherWindow(page, { width: 1440, height: 900 })
+  await expect.poll(() => other.locator(cards).count()).toBe(2)
+  // Back to unlimited: no card moves or changes size (S14 三「换回无限画布：卡都不动」).
+  await setMode('free')
+  await page.waitForTimeout(300)
+  const after = await boxesOf(page)
+  after.forEach((box, index) => {
+    const seen = scaled[index]
+    expect(Math.abs(box.x - (seen?.x ?? 0))).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.y - (seen?.y ?? 0))).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.width - (seen?.width ?? 0))).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.height - (seen?.height ?? 0))).toBeLessThanOrEqual(1)
+  })
+  // Stored as seen, in whole pixels; the second window follows the change and draws just that.
+  await expect.poll(() => storedRecord(sandbox.home, ids[0] ?? '')?.w).toBe(Math.round(scaled[0]?.width ?? 0))
+  const stored = ids.map(id => storedRecord(sandbox.home, id))
+  for (const record of stored) for (const value of [record?.x, record?.y, record?.w, record?.h]) expect(Number.isInteger(value)).toBe(true)
+  await expect.poll(async () => (await boxesOf(other))[0]?.width).toBeCloseTo(stored[0]?.w ?? 0, 0)
+  const inOther = await boxesOf(other)
+  inOther.forEach((box, index) => {
+    expect(box.width).toBeCloseTo(stored[index]?.w ?? 0, 0)
+    expect(box.height).toBeCloseTo(stored[index]?.h ?? 0, 0)
+  })
+  expect((inOther[1]?.x ?? 0) - (inOther[0]?.x ?? 0)).toBeCloseTo((stored[1]?.x ?? 0) - (stored[0]?.x ?? 0), 0)
+  expect((inOther[1]?.y ?? 0) - (inOther[0]?.y ?? 0)).toBeCloseTo((stored[1]?.y ?? 0) - (stored[0]?.y ?? 0), 0)
+})
+
+it('shows every tab again once a closed tab leaves room for the rest: 「⌄ n」 does not keep itself by taking the room (K6)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  const strip = head.getByRole('tablist')
+  const more = head.locator('[data-oa-tabs-more]')
+  // A 420 card (a Draft card's default) holds two tabs side by side, but not three (测试员 12-18, k8-close 06).
+  await resizeCardTo(page, card, 420)
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await head.locator('[data-oa-add-tab]').click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(3)
+  await expect.poll(() => more.count()).toBe(1)
+  // Close the middle tab while it is shown: the one right of it is shown and the two left fit the strip.
+  await head.getByRole('tab').nth(1).click()
+  await head.getByRole('tab').nth(1).getByRole('button', { name: 'Close tab' }).dispatchEvent('click')
+  await expect.poll(() => head.getByRole('tab').count()).toBe(2)
+  await expect.poll(() => more.count()).toBe(0)
+  expect(await strip.getAttribute('data-fade')).toBeNull()
+  expect(await strip.evaluate(element => element.scrollLeft)).toBe(0)
+  const [stripBox, firstBox, lastBox] = await Promise.all([
+    strip.boundingBox(), head.getByRole('tab').first().boundingBox(), head.getByRole('tab').last().boundingBox(),
+  ])
+  if (stripBox === null || firstBox === null || lastBox === null) throw new Error('the strip is not drawn')
+  expect(firstBox.x).toBeGreaterThanOrEqual(stripBox.x)
+  expect(lastBox.x + lastBox.width).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5)
 })
 
 it('measures the header as the spec says: its box, buttons, icons, tip, tabs and the title line (K3)', async () => {
@@ -1480,6 +1554,9 @@ it('asks from the × before closing a card with an unsaved tab, then undoes the 
   expect(box === null || button === null ? undefined : Math.round(box.x + box.width - (button.x + button.width))).toBe(0)
   expect(box === null || button === null ? undefined : Math.round(box.y - (button.y + button.height))).toBe(6)
   expect(await dialog.innerText()).toContain('Draft')
+  // Each row leads with its tab's glyph at 14 (8.1 第 3 条); the title's warning sign is the h4's own.
+  const rowGlyph = await dialog.locator('span > svg').first().boundingBox()
+  expect([rowGlyph?.width, rowGlyph?.height]).toEqual([14, 14])
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await card.count()).toBe(1)
@@ -1589,4 +1666,42 @@ it('shows what is stored when a write reaches the Host after the next one went i
   await page.waitForFunction('!!window.__OA_PROBE__ && window.__OA_PROBE__.ready()')
   await expect.poll(async () => (await order()).length).toBe(2)
   expect(await order()).toEqual(stored)
+})
+
+it('stacks a card dropped on another\'s body, shows 「叠着 1」 before the zoom chip, takes it apart and undoes it (C6, S10)', async () => {
+  const { page, sandbox } = await openCanvas()
+  await page.evaluate(() => window.__OA_PROBE__.createCards([{ x: 100, y: 100 }, { x: 700, y: 100 }]))
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const placed = await page.locator(cards).evaluateAll(list => list.map(card => ({
+    id: String((card as HTMLElement).dataset.oaCard), x: (card as HTMLElement).offsetLeft,
+  })))
+  const [lowerId, upperId] = placed.toSorted((first, second) => first.x - second.x).map(card => card.id)
+  const lower = page.locator(`[data-oa-card="${String(lowerId)}"]`)
+  const upper = page.locator(`[data-oa-card="${String(upperId)}"]`)
+  const chip = page.locator('[data-oa-stack-chip]')
+  expect(await chip.count()).toBe(0)
+  // Dropped on the body, not the header: stacked, not merged (S10 一).
+  const stored = () => storedRecord(sandbox.home, String(upperId))
+  await expect.poll(() => stored()?.x).toBeDefined()
+  const opened = { x: stored()?.x, y: stored()?.y }
+  const from = await headerPoint(upper)
+  const body = await lower.boundingBox()
+  if (body === null) throw new Error('no card')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2, { steps: 12 })
+  await page.mouse.up()
+  await expect.poll(() => chip.innerText()).toBe('1 stacked')
+  expect(await page.locator(cards).count()).toBe(2)
+  await expect.poll(() => ({ x: stored()?.x, y: stored()?.y })).not.toEqual(opened)
+  const dropped = { x: stored()?.x, y: stored()?.y }
+  // Taking it apart: the card on top slides off, a bar offers to undo it, and the badge goes.
+  await chip.click()
+  await expect.poll(() => chip.count()).toBe(0)
+  await expect.poll(() => ({ x: stored()?.x, y: stored()?.y })).not.toEqual(dropped)
+  const bar = page.locator('[data-oa-toast="undo"]')
+  await expect.poll(() => bar.innerText()).toContain('Unstacked 1')
+  await bar.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => ({ x: stored()?.x, y: stored()?.y })).toEqual(dropped)
+  await expect.poll(() => chip.innerText()).toBe('1 stacked')
 })

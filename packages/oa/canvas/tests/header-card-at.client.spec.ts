@@ -7,7 +7,7 @@ import { CARD_HEAD_HEIGHT } from '../src/layout/world.ts'
 import type { CardId, ScreenRect } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
-import { recordingClosing } from './support/card-closing.client.ts'
+import { recordingShell } from './support/stage-services.client.ts'
 
 const NOTHING_OVER: readonly ScreenRect[] = []
 
@@ -18,7 +18,7 @@ function stageOf(harness: ReturnType<typeof canvasHarness>): StageController {
     open: () => {},
     close: () => {},
     opener: new ValueSource<string | null>(null),
-  }, recordingClosing().services)
+  }, recordingShell().services)
 }
 
 /** A card put where the test says, 400 × 300 in the world. */
@@ -121,4 +121,5 @@ describe('the card header under a dragged card or tab, from the model (拖出页
     const belowHead = { x: left + 1, y: top + CARD_HEAD_HEIGHT * zoom + 2 }
     expect(stage.headerCardAt(belowHead, dragged, NOTHING_OVER)).toBe(isFace ? other : undefined)
   })
+
 })
