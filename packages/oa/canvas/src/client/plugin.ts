@@ -17,7 +17,6 @@ import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
-import { cardName } from './card-name.ts'
 import { CANVASES_SERVICE, type CanvasesService } from '../canvases-contract.ts'
 import { isPinned } from '../records.ts'
 import { CameraController, type CameraMotion } from './camera-controller.ts'
@@ -64,7 +63,7 @@ export interface CanvasEnvironment {
 }
 
 /** `ctx.canvas` exposes the service contract only, not the model's view-facing members. */
-function serviceOf(model: CanvasModel, t: Translate<CanvasLocaleKey>): CanvasService {
+function serviceOf(model: CanvasModel): CanvasService {
   return {
     registerType: type => model.registerType(type),
     open: (request, options) => model.open(request, options),
@@ -80,19 +79,7 @@ function serviceOf(model: CanvasModel, t: Translate<CanvasLocaleKey>): CanvasSer
     placesOf: request => model.placesOf(request),
     kindOf: kind => model.kindOf(kind),
     titleOf: componentId => model.titleOf(componentId),
-    cardNameOf: (cardId) => {
-      const cards = model.cards.getSnapshot()
-      const at = cards.findIndex(card => card.id === cardId)
-      const card = cards[at]
-      if (card === undefined) return undefined
-      const components = model.components.getSnapshot()
-      const tabs = card.componentIds.map(id => components.find(component => component.id === id)).filter(tab => tab !== undefined)
-        .map(tab => ({ id: tab.id, kind: tab.kind, title: model.titleOf(tab.id)?.getSnapshot() || tab.title }))
-      return cardName(tabs, at + 1, {
-        many: (name, count) => t('card.nameMany', { name, count }),
-        blank: n => t('card.nameBlank', { n }),
-      })
-    },
+    cardNameOf: cardId => model.cardNameOf(cardId),
   }
 }
 
@@ -184,6 +171,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera,
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
+    cardNameCopy: {
+      many: (name, count) => t('card.nameMany', { name, count }),
+      blank: n => t('card.nameBlank', { n }),
+    },
     newId: environment.newId,
   })
   const views = new CameraStore({
@@ -207,7 +198,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releases = [
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
     registry.register(gridType(() => t('grid.name'))),
-    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model, t)),
+    ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases)),
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, t),

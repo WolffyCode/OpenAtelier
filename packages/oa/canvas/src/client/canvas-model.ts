@@ -18,14 +18,15 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
-  CanvasComponentType, CanvasService, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult, RevealOptions,
-  SceneKind, SceneRequest, UnfinishedTab,
+  CanvasComponentType, CanvasService, CardName, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
+  ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult,
+  RevealOptions, SceneKind, SceneRequest, UnfinishedTab,
 } from '../contract.ts'
 import { isPinned, newComponentRecord } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
+import { cardName, type CardNameCopy } from './card-name.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
@@ -74,6 +75,8 @@ export interface CanvasModelOptions {
   readonly hasStartingView: (implementation: string) => boolean
   /** Say on the canvas that this kind of content cannot be shown yet. */
   readonly notifyUnsupported: () => void
+  /** How a card's name is written in the window's language (卡片实现规格 8.1). */
+  readonly cardNameCopy: CardNameCopy
   readonly newId: () => string
   /** Step 7's decision; the infinite canvas ({@link allowEveryPlacement}) when not given. */
   readonly decidePlacement?: (candidate: PlacementCandidate) => PlacementDecision
@@ -215,8 +218,8 @@ function rectOf(card: CardRecord): WorldRect {
   return { x: card.x, y: card.y, w: card.w, h: card.h }
 }
 
-/** The canvas service and the state its view draws; a card's name comes from the window's language, not from here. */
-export class CanvasModel implements Omit<CanvasService, 'cardNameOf'> {
+/** The canvas service and the state its view draws. */
+export class CanvasModel implements CanvasService {
   private readonly placeholders = new Map<string, Placeholder>()
   /** A placeholder tab the user is looking at, per card; committed tabs are selected in the card record. */
   private readonly placeholderSelection = new Map<CardId, ComponentId>()
@@ -284,6 +287,18 @@ export class CanvasModel implements Omit<CanvasService, 'cardNameOf'> {
     if (record === undefined) return undefined
     const place = { id: record.id, cardId: record.cardId, hostId: record.hostId }
     return this.options.registry.effective(record.kind)?.title(place, record.state)
+  }
+
+  cardNameOf(cardId: CardId): CardName | undefined {
+    const cards = this.cards.getSnapshot()
+    const at = cards.findIndex(card => card.id === cardId)
+    const card = cards[at]
+    if (card === undefined) return undefined
+    const components = this.components.getSnapshot()
+    const tabs = card.componentIds.map(id => components.find(component => component.id === id))
+      .filter(tab => tab !== undefined)
+      .map(tab => ({ id: tab.id, kind: tab.kind, title: this.titleOf(tab.id)?.getSnapshot() || tab.title }))
+    return cardName(tabs, at + 1, this.options.cardNameCopy)
   }
 
   kindOf(kind: string): ComponentKindLook | undefined {

@@ -16,6 +16,12 @@ import type {
   CanvasChange, CanvasId, CanvasRecord, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange,
 } from '../../src/types.ts'
 
+/** A card's name as the tests write it: 「名字 等 N 个」and 「空白卡 N」 (卡片实现规格 8.1). */
+export const TEST_CARD_NAME_COPY = {
+  many: (name: string, count: number) => `${name} 等 ${String(count)} 个`,
+  blank: (ordinal: number) => `空白卡 ${String(ordinal)}`,
+}
+
 /** The canvas every in-memory model shows. */
 export const CANVAS_ID = brandString<CanvasId>('canvas-1')
 /** The run of the in-memory Host. */
@@ -116,6 +122,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     camera: cameraControl,
     hasStartingView: implementation => startingViews.has(implementation),
     notifyUnsupported: options.notifyUnsupported,
+    cardNameCopy: TEST_CARD_NAME_COPY,
     newId: () => `id-${String(++next)}`,
     ...options.decidePlacement === undefined ? {} : { decidePlacement: options.decidePlacement },
   })
