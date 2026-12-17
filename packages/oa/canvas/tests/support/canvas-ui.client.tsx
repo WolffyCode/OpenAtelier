@@ -8,7 +8,7 @@ import { SlotTestRuntime, contextMenuHook } from '@deepseek-ai/dsh-client-test-r
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ContextMenuTarget, MenuAction, MenuContribution, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { HostId } from '@openatelier/hosts/client/contract'
+import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
@@ -17,6 +17,7 @@ import {
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
 import { installCanvas } from '../../src/client/plugin.ts'
+import { ValueSource } from '../../src/client/observable.ts'
 import { INSTANT_MOTION } from './memory-canvas.client.ts'
 import { CARD_CLOSE_MS } from '../../src/client/card-closing.ts'
 import { NO_INSETS } from '../../src/layout/world.ts'
@@ -280,6 +281,10 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   const useContextMenu = contextMenuHook((target: ContextMenuTarget, point: MenuPoint) => { menus.open(target, point) })
   runtime.slots.provideRoot({ props: { useContextMenu } })
   ctx.provide('hosts', { local: UI_HOST, list: { getSnapshot: () => [], subscribe: () => () => {} } })
+  // The window's link to its host, connected until a test cuts it (K9, S16).
+  const hostLink = new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })
+  const reconnect = vi.fn()
+  ctx.provide('hostStatus', { local: { status: hostLink, reconnect }, of: () => undefined })
   const sidebar = new RecordingSidebar()
   ctx.provide('sidebarRight', sidebar as never)
   const shortcuts = new RecordingShortcuts()
@@ -298,7 +303,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
       [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },
     })
   }
-  return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm }
+  return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm, hostLink, reconnect }
 }
 
 /**

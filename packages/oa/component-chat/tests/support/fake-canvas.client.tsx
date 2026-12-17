@@ -5,7 +5,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardSummary, ContentPlace,
   ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
-  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
+  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind, CardStatus, TabStatus,
 } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
@@ -72,6 +72,15 @@ export class FakeCanvas implements CanvasService {
   }
 
   pointLink(_pointing: unknown) {}
+
+  /** No card or tab has a state in these tests. */
+  statusOf(_cardId: CardId) {
+    return createSnapshotStore<CardStatus | undefined>(undefined)
+  }
+
+  tabStatusOf(_componentId: ComponentId) {
+    return createSnapshotStore<TabStatus | undefined>(undefined)
+  }
 
   /** No card is in sight or looked at in these tests. */
   readonly view = {

@@ -102,6 +102,8 @@ function serviceOf(model: CanvasModel): CanvasService {
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
     view: { visible: model.view.visible, seen: model.view.seen },
+    statusOf: cardId => model.statusOf(cardId),
+    tabStatusOf: componentId => model.tabStatusOf(componentId),
   }
 }
 
@@ -240,6 +242,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     newId: environment.newId,
     dropIntoCard: (cardId, files) => dropIntoCardOf(environment.window, cardId, files),
     foreground: foreground.source,
+    linkOf: hostId => hostId === undefined || hostId === ctx.hosts.local ? ctx.hostStatus.local : ctx.hostStatus.of(hostId),
   })
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
@@ -323,6 +326,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
     range.extent.subscribe(() => { camera.keepInExtent() }),
     model.view.follow(),
+    model.statuses.follow(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),

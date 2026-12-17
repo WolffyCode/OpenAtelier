@@ -6,7 +6,7 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { SUMMARY_ZOOM, visibleShareOf } from '../layout/camera.ts'
+import { READABLE_ZOOM, visibleShareOf } from '../layout/camera.ts'
 import { rectsOverlap, viewportOf, type AreaSize, type Camera, type WorldRect } from '../layout/world.ts'
 import type { CardId, CardRecord } from '../types.ts'
 import type { CameraFlightView } from './camera-controller.ts'
@@ -88,8 +88,9 @@ export class CardView {
   /** Cards with any of them in the viewport (pinned ones always; only the maximized one while one is). */
   readonly visible: HostObservable<ReadonlySet<CardId>>
   /**
-   * Cards the user is looking at: more than half in sight for a second without a break, the window in front, not seen
-   * from so far that they are summary faces (pinned and maximized cards are drawn as usual, so they count).
+   * Cards the user is looking at: more than half in sight for a second without a break, the window in front, zoomed in
+   * to where their words can be read (S7: 50% and up; view-only cards below that are too small to read; pinned and
+   * maximized cards are drawn as usual, so they count).
    */
   readonly seen = new ValueSource<ReadonlySet<CardId>>(new Set(), sameSet)
 
@@ -155,7 +156,7 @@ export class CardView {
   private updateSeen(): void {
     const { drawn, camera, foreground } = this.sources
     const now = this.clock.now()
-    const isFar = camera.getSnapshot().zoom < SUMMARY_ZOOM
+    const isFar = camera.getSnapshot().zoom < READABLE_ZOOM
     const looked = new Set(foreground.getSnapshot()
       ? drawn.getSnapshot()
         .filter((card) => {

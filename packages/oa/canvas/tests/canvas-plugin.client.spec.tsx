@@ -158,7 +158,9 @@ describe('cards on screen', () => {
       pending = canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: () => init.promise }, userInitiated: false })
       await Promise.resolve()
     })
-    expect(stage.container.textContent).toContain('Creating…')
+    // A tab being made is named by its kind; the chip and the skeleton say it is being made (S7 正在创建).
+    expect(stage.container.querySelector('[data-oa-status-chip="creating"]')).not.toBeNull()
+    expect(stage.container.querySelector('[data-oa-skeleton="creating"]')).not.toBeNull()
     init.resolve({ note: 'made' })
     await settled(() => pending)
     expect(stage.container.textContent).toContain('Note made')
@@ -178,14 +180,13 @@ describe('cards on screen', () => {
     })
     const store2Card = store.snapshot.cards[0]
     expect(store2Card?.id).toBe('card')
-    expect(stage.container.textContent).toContain('Can’t open')
-    expect(stage.container.textContent).toContain('Plugin other.kind isn’t installed')
+    expect(stage.container.textContent).toContain('The other.kind plugin was removed')
     // The tab stays where it was and shows the warning in its kind's place (卡片实现规格 3.4).
     expect(stage.container.querySelector('[role="tab"] [data-oa-icon="status/warning"]')).not.toBeNull()
     const tabs = stage.container.querySelectorAll('[role="tab"]')
     fireEvent.click(tabs[1] ?? stage.container)
     await settled(() => runtime.flush())
-    expect(stage.container.textContent).toContain('This component can no longer be opened')
+    expect(stage.container.textContent).toContain('Its saved state doesn’t fit this version')
     await settled(() => canvas.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'old' } }, userInitiated: false }))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     fireEvent.click(stage.view.getByRole('button', { name: 'Unarchive' }))
@@ -205,7 +206,7 @@ describe('cards on screen', () => {
     const head = card?.querySelector('[data-oa-card-head]')
     if (!(head instanceof HTMLElement)) throw new Error('no header')
     fireEvent.contextMenu(head, { clientX: 5, clientY: 5 })
-    fireEvent.contextMenu(card?.querySelector('[role="status"], [data-availability]') ?? head, { clientX: 5, clientY: 5 })
+    fireEvent.contextMenu(card?.querySelector('[role="status"], [data-oa-card-body]') ?? head, { clientX: 5, clientY: 5 })
     expect(menus.opened.map(entry => entry.target.kind)).toEqual(['canvas-card'])
     const [cardMenu] = menus.opened
     if (cardMenu === undefined) return

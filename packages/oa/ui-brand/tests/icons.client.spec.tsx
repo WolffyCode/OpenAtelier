@@ -7,7 +7,7 @@ import { Icon, ICON_NAMES } from '../src/client/icons.tsx'
 /** The expui icons S8 shows in their own colors. */
 const COLORED = new Set([
   'status/warning', 'status/error', 'status/info', 'status/success', 'nodes/folder',
-  'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment', 'oi/database/disconnect',
+  'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment', 'oi/database/disconnect', 'nodes/plugin',
 ])
 
 /**
