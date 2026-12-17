@@ -482,6 +482,8 @@
 | 0313-D110 | `packages/api/gateway/tests/gateway.client.spec.ts` | 三条断线用例期望改成 `gateway/carrier-lost`（details 带 endpoint） |
 | 0313-D110 | `packages/client/remote-connection/src/client/index.ts` | 失败后重新检查登录的条件加上 `gateway/carrier-lost`（原来断线落在 `gateway/internal` 里，行为不变） |
 | 0313-D110 | `packages/test-support/client-runtime/tests/assembly-remote-proxies.client.spec.ts` | 替身照生成的客户端折叠：规则抛错的两条期望改成 `gateway/carrier-lost` |
+| 0313-D111 | `packages/api/session-controller/tests/session.client.spec.ts` | 三条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost`（替身照生成的客户端折叠断线） |
+| 0313-D111 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 一条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost` |
 
 ## 定制
 
