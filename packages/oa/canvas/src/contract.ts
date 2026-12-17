@@ -241,6 +241,12 @@ export interface ComponentSummary {
   readonly openedFrom: ComponentId | undefined
 }
 
+/** Where a card is from the view: which ninth of the screen its middle is toward, past the edges too, and whether any of it shows. */
+export interface CardSight {
+  readonly side: 'center' | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+  readonly isOnScreen: boolean
+}
+
 /** How a component kind shows outside its cards, as the search panel's card tab lists it (S12 三). */
 export interface ComponentKindLook {
   readonly label: () => string
@@ -292,6 +298,18 @@ export interface CanvasService {
    * @returns the name and the tab it comes from; undefined while it is not a card here.
    */
   cardNameOf(cardId: CardId): CardName | undefined
+  /**
+   * Where a card is from the view now, as the search panel's「已经开着」chooser says it (S12 5.1).
+   * @param cardId - an open card on the canvas shown.
+   * @returns its side and whether it shows; undefined while it is not an open card here.
+   */
+  sightOf(cardId: CardId): CardSight | undefined
+  /**
+   * What a tab has not finished now, as its kind reports it: not saved, or running.
+   * @param componentId - the tab.
+   * @returns the work; undefined when it has none or is gone.
+   */
+  unfinishedOf(componentId: ComponentId): UnfinishedWork | undefined
 }
 
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */

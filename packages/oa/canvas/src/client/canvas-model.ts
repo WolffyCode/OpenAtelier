@@ -18,14 +18,15 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type {
-  CanvasComponentType, CanvasService, CardName, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
+  CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, NewComponent, OpenOptions, OpenResult,
-  RevealOptions, SceneKind, SceneRequest, UnfinishedTab,
+  RevealOptions, SceneKind, SceneRequest, UnfinishedTab, UnfinishedWork,
 } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
+import { sightOf } from '../layout/sight.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
@@ -301,6 +302,11 @@ export class CanvasModel implements CanvasService {
     return this.options.registry.effective(record.kind)?.title(place, record.state)
   }
 
+  sightOf(cardId: CardId): CardSight | undefined {
+    const card = this.cards.getSnapshot().find(summary => summary.id === cardId && summary.status === 'open')
+    return card === undefined ? undefined : sightOf(card.rect, this.options.camera.viewport())
+  }
+
   cardNameOf(cardId: CardId): CardName | undefined {
     const cards = this.cards.getSnapshot()
     const at = cards.findIndex(card => card.id === cardId)
@@ -459,13 +465,18 @@ export class CanvasModel implements CanvasService {
     const openCards = [...this.view.cards.values()].filter(card => card.canvasId === canvasId && card.status === 'open')
     for (const card of openCards) {
       for (const component of this.componentsOf(card.id)) {
-        const type = this.options.registry.effective(component.kind)
-        const place = { id: component.id, cardId: card.id, hostId: component.hostId }
-        const work = type?.unfinished(place, component.state)?.getSnapshot()
+        const work = this.unfinishedOf(component.id)
         if (work !== undefined) unfinished.push({ cardId: card.id, componentId: component.id, work })
       }
     }
     return unfinished
+  }
+
+  unfinishedOf(componentId: ComponentId): UnfinishedWork | undefined {
+    const component = this.component(componentId)
+    if (component === undefined) return undefined
+    const place = { id: component.id, cardId: component.cardId, hostId: component.hostId }
+    return this.options.registry.effective(component.kind)?.unfinished(place, component.state)?.getSnapshot()
   }
 
   /** Give up the open waiting for a pick: nothing moves. */

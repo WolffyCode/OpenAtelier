@@ -63,6 +63,14 @@ export class FakeCanvas implements CanvasService {
     return undefined
   }
 
+  sightOf(_cardId: CardId) {
+    return undefined
+  }
+
+  unfinishedOf(_componentId: ComponentId) {
+    return undefined
+  }
+
   publish() {
     for (const commit of this.publications.splice(0)) commit()
   }
