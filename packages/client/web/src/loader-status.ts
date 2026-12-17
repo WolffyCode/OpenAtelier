@@ -1,7 +1,6 @@
 /**
- * Fiber-state projection vocabulary for the framework-free boot page. The
- * boot chain subscribes to `internal/status` and projects the owning loader
- * entry's current state.
+ * Fiber-state projection vocabulary: the activation audit names each
+ * inactive loader entry's state in its report.
  * @module @deepseek-ai/dsh-client-web/src/loader-status
  */
 import type { FiberState } from '@deepseek-ai/cordis'
@@ -21,7 +20,7 @@ export const FIBER_STATE = {
   UNLOADING: 5 as FiberState.UNLOADING,
 } as const
 
-/** One entry's projected state label (lower-case face of {@link FiberState}). */
+/** One entry's state label (lower-case face of {@link FiberState}). */
 export type LoaderEntryState = 'pending' | 'loading' | 'active' | 'failed' | 'disposed' | 'unloading'
 
 /** Label for each fiber state, keyed by member (inlining-safe — no reverse mapping). */

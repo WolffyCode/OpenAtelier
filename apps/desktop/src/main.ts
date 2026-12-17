@@ -410,6 +410,12 @@ async function main(): Promise<void> {
   let hostEnvironment: NodeJS.ProcessEnv = process.env
   const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
   let quitting = false
+  /** Restart the application with its Host: the menu's 「重启应用与 Host」 and the boot screen's 「重启后台」 (S16). */
+  const restartApplicationAndHost = (): void => {
+    if (quitting) return
+    app.relaunch()
+    quitWithoutConfirmation()
+  }
   let startup: Promise<void> | undefined
   let workspaceRecovery: Promise<void> | undefined
   let mainWindow: BrowserWindow | undefined
@@ -862,6 +868,11 @@ async function main(): Promise<void> {
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
   })
 
+  ipcMain.handle(DESKTOP_IPC.bootRestart, (event) => {
+    assertDesktopSender(event, ['app'])
+    restartApplicationAndHost()
+  })
+
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
     assertDesktopSender(event, ['app'])
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
@@ -1298,11 +1309,7 @@ async function main(): Promise<void> {
     { type: 'separator' },
     ...development ? [
       { label: currentDesktopLocale().messages.reloadPageMenu, role: 'reload' as const },
-      { label: currentDesktopLocale().messages.restartAppHostMenu, click: () => {
-        if (quitting) return
-        app.relaunch()
-        quitWithoutConfirmation()
-      } },
+      { label: currentDesktopLocale().messages.restartAppHostMenu, click: restartApplicationAndHost },
     ] : [],
     { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
     { type: 'separator' },

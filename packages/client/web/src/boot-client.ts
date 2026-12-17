@@ -9,9 +9,6 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import type { BootManifest, ClientModuleLoader } from '@deepseek-ai/dsh-client-modules/client'
 import { STATE_LABELS } from './loader-status.ts'
 
-/** Entry state label as the boot page renders it. */
-export type EntryStateLabel = (typeof STATE_LABELS)[keyof typeof STATE_LABELS] | 'loading' | 'failed'
-
 /**
  * Entry names whose presence defines a usable Web client.
  *
@@ -42,8 +39,6 @@ export interface ClientBootOptions {
   readonly modules: ClientModuleLoader
   /** Parsed manifest whose `plugins` rows become Loader entries (entry name = row id). */
   readonly manifest: BootManifest
-  /** Per-entry state reporting (the boot page); omitted when no one renders progress. */
-  readonly onEntryState?: (name: string, state: EntryStateLabel) => void
 }
 
 /**
@@ -52,28 +47,17 @@ export interface ClientBootOptions {
  * {@link assertEntriesActive}. A row whose module cannot be imported is marked
  * failed; the Loader logs its import error, the module system records it, and
  * the audit reports that error text per entry.
- * @param options - context, module system, manifest, optional progress sink.
+ * @param options - context, module system, manifest.
  * @returns resolves after the audit accepts the tree, including after optional-entry warnings;
  * rejects with the audit report when a required entry is inactive.
  */
 export async function bootClient(options: ClientBootOptions): Promise<void> {
-  const { ctx, manifest, onEntryState } = options
+  const { ctx, manifest } = options
   await ctx.plugin(Loader)
   const loader = ctx.loader
   loader.internal = options.modules as never
 
-  ctx.on('internal/status', (fiber) => {
-    const entry = fiber.entry
-    if (entry === undefined || entry.fiber === undefined) return
-    onEntryState?.(entry.options.name, STATE_LABELS[entry.fiber.state])
-  })
-
-  const rows = manifest.plugins.map(row => row.id)
-  for (const name of rows) onEntryState?.(name, 'loading')
   await options.modules.entries.start(loader, manifest)
-  for (const entry of loader.entries()) {
-    if (entry.fiber === undefined) onEntryState?.(entry.options.name, 'failed')
-  }
 
   await loader.await()
   await assertEntriesActive(ctx, options.modules, manifest)

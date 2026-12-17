@@ -474,6 +474,26 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D154 | `packages/client/web/src/boot-screen.ts` | 启动屏交给产品画：`BootScreen` 接口（hostReady / handOff / fail / dispose），内核只告诉它走到哪一步；`PlainBootScreen` 什么都不画、失败时只写文字，给测试页和查看器这类没有自己启动屏的载体（G8，S16 二） |
+| 0313-D154 | `packages/client/web/src/boot.ts` | `AppWebEntry` 必须收一个启动屏：等到 `__DSH_BOOT_READY__` 后调 hostReady、挂上应用后调 handOff、失败调 fail；加载流程不变 |
+| 0313-D154 | `packages/client/web/src/boot-client.ts` | 删 `onEntryState`（只喂过 HARNESS 页的进度弧，现在没有调用方）和它的 `internal/status` 订阅、`EntryStateLabel` |
+| 0313-D154 | `packages/client/web/src/loader-status.ts` | 说明改成只给激活审计用 |
+| 0313-D154 | `packages/client/web/src/index.ts` | 导出 `BootScreen`、`PlainBootScreen` |
+| 0313-D154 | `packages/client/web/README.md` | 启动页一节改成启动屏：产品画、内核汇报 |
+| 0313-D154 | `packages/client/web/README.zh.md` | 同上，中文 |
+| 0313-D154 | `packages/client/web/README.i18n.yaml` | 中英对照 --write 重记 |
+| 0313-D154 | `packages/client/web/tests/boot.client.spec.ts` | 传 `PlainBootScreen`；断言改成 hostReady / handOff / fail 的时机 |
+| 0313-D154 | `packages/client/web/tests/boot-client.client.spec.ts` | 去掉进度接收器，激活照旧断言 |
+| 0313-D154 | `packages/test-support/client-runtime/tests/react-test-provider-page.client.spec.ts` | 传 `PlainBootScreen` |
+| 0313-D154 | `packages/experimental/liveshare/tests/viewer-page.client.ts` | 传 `PlainBootScreen` |
+| 0313-D154 | `apps/web/src/main.ts` | 网页入口画我们的启动屏 `@openatelier/shell/client/boot`；桌面版给它「重启后台」（`dshDesktopBoot.restart`），网页不给 |
+| 0313-D154 | `apps/web/tests/assembled-boot.client.ts` | 传 `PlainBootScreen` |
+| 0313-D154 | `apps/web/package.json` | 加 `@openatelier/shell` 开发依赖 |
+| 0313-D154 | `apps/web/tsconfig.json` | 引外壳的 tsconfig |
+| 0313-D154 | `tsconfig.base.json` | 加 `@openatelier/shell/client/boot` 的源码路径（叫 `./boot` 会让 typert 把外壳当主机面分析） |
+| 0313-D154 | `apps/desktop/src/preload-app.ts` | `dshDesktopBoot.restart()`：启动屏的「重启后台」 |
+| 0313-D154 | `apps/desktop/src/ipc.ts` | 加 `bootRestart` 通道 |
+| 0313-D154 | `apps/desktop/src/main.ts` | 抽出 `restartApplicationAndHost`，菜单「重启应用与 Host」和启动屏共用；处理 `bootRestart` |
 
 ## 定制
 
@@ -851,6 +871,9 @@
 | 0307-C1 | `scripts/tests/ci-master-platforms.spec.ts` | 上游主分支平台调度测试 |
 | 0307-C1 | `scripts/tests/ci-release-selfhosted.spec.ts` | 上游自托管发布工作流测试 |
 | 0307-C1 | `scripts/windows-package-workflow.spec.ts` | 上游 Windows 打包工作流测试 |
+| 0313-D154 | `packages/client/web/src/boot-page.ts` | HARNESS 启动页，换成产品画的启动屏（G8，S16 二） |
+| 0313-D154 | `packages/client/web/src/boot-page.module.css` | 同上 |
+| 0313-D154 | `packages/client/web/tests/boot-page.client.spec.ts` | 同上 |
 
 ## 生成物
 
