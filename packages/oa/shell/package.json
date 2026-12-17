@@ -20,6 +20,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/command-keys": {
+      "types": "./lib/types/command-keys.d.ts",
+      "default": "./lib/types/command-keys.js"
+    },
     "./assets/*": "./lib/assets/*",
     "./package.json": "./package.json"
   },
@@ -34,7 +38,8 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-theme",
         "@deepseek-ai/dsh-client-ui-session",
-        "@deepseek-ai/dsh-api-session-controller"
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-shortcuts"
       ]
     }
   },
@@ -51,6 +56,7 @@
     "@openatelier/ui-brand": "workspace:*",
     "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
+    "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",

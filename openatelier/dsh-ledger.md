@@ -716,6 +716,7 @@
 | 0313-D66 | `packages/client/ui-reference/README.i18n.yaml` | 重记中英配对 |
 | 0313-D66 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-reference/client` 加编译路径，宿主 import 选对话那一套的类型 |
 | 0313-D66 | `scripts/gen-cordis-catalog.ts` | SERVICE_WALK_EXEMPTIONS 加 `referenceChatTargets`，API 归 ui-reference 的 README |
+| 0313-D83 | `tsconfig.base.json` | 键的造法从画布挪到外壳（外壳要用它登记 ⇧⌘\ 藏起所有栏，外壳在画布之下、画布和搜索本来就引外壳）：加 `@openatelier/shell/client/command-keys` 的编译路径，删掉画布的 `/client/command-keys` |
 
 ## 删除
 
@@ -842,6 +843,7 @@
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
 | 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
+| 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 
 ## 迁走
 

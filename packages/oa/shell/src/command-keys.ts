@@ -1,8 +1,9 @@
 /**
- * How the canvas builds its default keys (spec 画布交互 §6), the one place a key is made: ⌘ + a key stays for tabs and
- * components and gets ⌥ added on the web, where a browser keeps many ⌘ keys for itself; ⇧⌘ + a key is the canvas's
- * and the shell's, and a browser leaves it to the page.
- * @module
+ * How OpenAtelier builds its default keys (spec 画布交互 §6), the one place a key is made: ⌘ + a key stays for tabs
+ * and components and gets ⌥ added on the web, where a browser keeps many ⌘ keys for itself; ⇧⌘ + a key is the
+ * shell's, the canvas's and the search's, and a browser leaves it to the page. It lives in the shell, the plugin every
+ * other OpenAtelier plugin already sits on.
+ * @module @openatelier/shell/client/command-keys
  */
 import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 
