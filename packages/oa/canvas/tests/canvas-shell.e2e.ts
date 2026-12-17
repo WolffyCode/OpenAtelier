@@ -366,6 +366,45 @@ it('draws the island as grip, canvas name, divider, Sessions, New session, Searc
   expect(await island.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
 })
 
+it('names an island button after the pointer rests 0.5 s, below it as the S6 tip, and swaps to the next button at once (G3)', async () => {
+  const { page } = await openCanvas()
+  const island = page.locator('[data-oa-island]')
+  const sessions = island.getByRole('button', { name: 'Sessions', exact: true })
+  const gear = island.getByRole('button', { name: 'Settings', exact: true })
+  await sessions.waitFor()
+  const tip = page.getByRole('tooltip')
+  await sessions.hover()
+  await page.waitForTimeout(300)
+  expect(await tip.count()).toBe(0)
+  await expect.poll(() => tip.count(), { timeout: 1000 }).toBe(1)
+  expect(await tip.innerText()).toBe('Sessions')
+  const look = await tip.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      padding: style.padding, radius: style.borderRadius, size: style.fontSize, fill: style.backgroundColor, text: style.color,
+      shadow: style.boxShadow,
+    }
+  })
+  expect(look).toEqual({
+    padding: '5px 9px', radius: '6px', size: '12px', fill: 'rgb(51, 53, 59)', text: 'rgb(209, 211, 217)',
+    shadow: expect.stringContaining('rgba(0, 0, 0, 0.4) 0px 4px 12px'),
+  })
+  const [anchorBox, tipBox] = [await sessions.boundingBox(), await tip.boundingBox()]
+  expect(anchorBox === null || tipBox === null ? undefined : Math.round(tipBox.y - anchorBox.y - anchorBox.height)).toBe(6)
+  // Straight on to the gear: its name and keys come without a second wait, the keys as faint text without keycaps.
+  const swappedAt = Date.now()
+  await gear.hover()
+  await expect.poll(async () => (await tip.count()) === 1 && (await tip.innerText()).startsWith('Settings'), { timeout: 400 }).toBe(true)
+  expect(Date.now() - swappedAt).toBeLessThan(500)
+  const key = await tip.locator('kbd').first().evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { text: style.color, fill: style.backgroundColor }
+  })
+  expect(key).toEqual({ text: 'rgb(111, 115, 122)', fill: 'rgba(0, 0, 0, 0)' })
+  await page.mouse.move(700, 400)
+  await expect.poll(() => tip.count()).toBe(0)
+})
+
 it('zooms the canvas with ⌥⌘= ⌥⌘− ⌥⌘0 on the web, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
   const { page } = await openCanvas()
   await newChat(page)
