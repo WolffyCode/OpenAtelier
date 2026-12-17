@@ -4,7 +4,7 @@
  * close it (S12 一.2).
  * @module
  */
-import { Component, Fragment, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Component, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
@@ -110,15 +110,16 @@ function OpenPanel({ model, view, canvasLabel, t }: {
     <div className={css.panel} role='dialog' aria-label={t('panel.label')} data-oa-search=''>
       <div className={css.field}>
         <Icon name='general/search' size={16} className={css.fieldIcon} />
-        {view.steps.map(step => <Fragment key={step}>
-          <span className={css.crumb}>{step}</span>
-          <span className={css.crumbArrow}>›</span>
-        </Fragment>)}
+        {view.steps.map(step => <span key={step} className={css.crumb}>
+          <Icon name='general/layout' size={12} />
+          {step}
+        </span>)}
         <input
           ref={input}
           className={css.input}
           value={view.text}
-          placeholder={view.placeholder}
+          // In a step the crumb says what is chosen (S12 图 07); the placeholder stays the list's name.
+          placeholder={isInStep ? undefined : view.placeholder}
           spellCheck={false}
           onChange={(event) => { model.setText(event.currentTarget.value) }}
           onKeyDown={onKeyDown}
@@ -142,6 +143,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
       </div>}
       {/* Card material (S12 二), not a menu: the rows are a plain list the input drives, the selected one marked current. */}
       <div className={css.results} aria-label={view.placeholder}>
+        {view.stepHeading !== undefined && <div className={css.stepHeading}>{view.stepHeading}</div>}
         {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
         {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}
         {view.emptyHint === undefined && view.rows.map((row, index) => <RowBoundary key={row.item.id} title={row.item.keys.title}>

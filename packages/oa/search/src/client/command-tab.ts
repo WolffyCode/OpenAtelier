@@ -12,6 +12,19 @@ import { derived } from '@openatelier/canvas/client/observable'
 import { SEARCH_TOGGLE_COMMAND, type CommandStep, type SearchItem, type SearchProvider } from '../contract.ts'
 import type { SearchStorage } from './search-model.ts'
 
+/** The end of a command's name that says it asks one more thing before it runs (「换画布模式…」). */
+const ASKS_MORE_MARK = '…'
+
+/**
+ * A command's name as the crumb of its step: without the mark that it asks more, since the step is that asking
+ * (S12 图 07: 「换画布模式」).
+ * @param name - the command's name.
+ * @returns the crumb.
+ */
+function crumbOf(name: string): string {
+  return name.endsWith(ASKS_MORE_MARK) ? name.slice(0, -ASKS_MORE_MARK.length) : name
+}
+
 /** The commands tab comes last (S12 三); plugin tabs sort before it. */
 export const COMMANDS_TAB_ORDER = 900
 const RECENT_KEY = 'openatelier.search.recent.commands'
@@ -94,7 +107,7 @@ export function commandsTab(
       const step = stepOf(item.id)
       if (step !== undefined) {
         recent.remember(item.id)
-        return step(item.keys.title)
+        return step(crumbOf(item.keys.title))
       }
       // The panel stands in for a menu: the command resolves its own target, as from its menu item.
       const result = ctx.shortcuts.run(item.id, { region: 'page', modal: null, target: null })

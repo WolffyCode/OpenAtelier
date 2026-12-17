@@ -67,6 +67,8 @@ export interface SearchView {
   readonly placeholder: string
   /** The crumbs of second steps, first to last (S12 三, 命令). */
   readonly steps: readonly string[]
+  /** The faint line over the last step's rows (S12 图 07). */
+  readonly stepHeading: string | undefined
   readonly rows: readonly SearchViewRow[]
   readonly selected: number
   /** The line in the middle while the tab holds nothing on this canvas (S12 三). */
@@ -94,7 +96,7 @@ interface Choice {
 }
 
 const CLOSED: SearchView = {
-  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], rows: [], selected: 0, emptyHint: undefined,
+  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], stepHeading: undefined, rows: [], selected: 0, emptyHint: undefined,
   choice: undefined,
 }
 
@@ -485,6 +487,7 @@ export class SearchModel {
       text: this.text,
       placeholder: provider?.placeholder() ?? '',
       steps: this.steps.map(step => step.title),
+      stepHeading: this.steps.at(-1)?.heading,
       rows,
       selected: this.selected,
       emptyHint: provider?.emptyHint(scope),

@@ -9,9 +9,9 @@ import { canvasModeStep, canvasSwitchStep } from '../src/client/canvas-steps.ts'
 const t = ((key: string, values?: Record<string, unknown>) => values === undefined ? key : `${key} ${JSON.stringify(values)}`) as never
 
 const MODES: readonly CanvasModeChoice[] = [
-  { mode: 'free', name: 'Infinite canvas', icon: 'canvas-infinite', isCurrent: false },
-  { mode: 'right', name: 'Grow right', icon: 'canvas-grow-right', reach: 'As tall as the window', isCurrent: true },
-  { mode: 'fixed', name: 'One screen', icon: 'canvas-fixed', reach: 'This one screen', isCurrent: false },
+  { mode: 'free', name: 'Infinite canvas', icon: 'canvas-infinite', description: 'Grows any way and zooms', isCurrent: false },
+  { mode: 'right', name: 'Grow right', icon: 'canvas-grow-right', description: 'Grows right only', isCurrent: true },
+  { mode: 'fixed', name: 'One screen', icon: 'canvas-fixed', description: 'This one screen', isCurrent: false },
 ]
 
 function canvasesWith() {
@@ -44,19 +44,22 @@ describe('the canvas steps', () => {
     expect(switchTo).toHaveBeenCalledWith('c2')
   })
 
-  it('asks which mode for 「换画布模式…」 as the canvas words them, the current one marked, and asks where the panel was', () => {
+  it('asks which mode for 「换画布模式…」 as the canvas words them with what each does, under what the canvas is now, the current one marked 「✓ 现在」, and asks where the panel was (S12 图 07)', () => {
     const { ctx, setMode } = canvasesWith()
     const panel = document.createElement('div')
     panel.setAttribute('data-oa-search', '')
     panel.getBoundingClientRect = () => ({ left: 400, top: 80, width: 640, height: 420 }) as DOMRect
     document.body.append(panel)
-    const step = canvasModeStep(ctx, t, 'Change canvas mode…')
+    const step = canvasModeStep(ctx, t, 'Change canvas mode')
+    expect(step.heading).toBe('step.modesHeading {"mode":"Grow right"}')
     const modes = step.provider.candidates(scope).getSnapshot()
-    expect(modes.map(item => [item.id, item.keys.title])).toEqual([['free', 'Infinite canvas'], ['right', 'Grow right'], ['fixed', 'One screen']])
+    expect(modes.map(item => [item.id, item.keys.title, item.keys.subtitle])).toEqual([
+      ['free', 'Infinite canvas', 'Grows any way and zooms'], ['right', 'Grow right', 'Grows right only'], ['fixed', 'One screen', 'This one screen'],
+    ])
     expect(modes.map(item => step.provider.row(item))).toEqual([
       { icon: 'canvas-infinite', right: [] },
-      { icon: 'canvas-grow-right', right: [{ label: 'badge.current', tone: 'accent' }] },
-      { icon: 'canvas-fixed', right: [{ label: 'This one screen', tone: 'muted' }] },
+      { icon: 'canvas-grow-right', right: [{ label: 'badge.now', tone: 'muted', icon: 'actions/checked' }] },
+      { icon: 'canvas-fixed', right: [] },
     ])
     expect(step.provider.describeOpen(modes[2]!, [])).toBe('describe.setMode {"name":"One screen"}')
     expect(step.provider.open(modes[2]!, { into: 'newCard' })).toBeUndefined()

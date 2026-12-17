@@ -13,7 +13,7 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ShellLocaleKey } from './locales.ts'
 import { placeConfirm, type ConfirmModel, type ConfirmPlace, type OpenQuestion, type ShownToast, type ToastModel } from './overlay-models.ts'
-import type { ConfirmRequest, ToastRequest } from '../contract.ts'
+import type { ConfirmParagraph, ConfirmRequest, ToastRequest } from '../contract.ts'
 import css from './Overlays.module.css'
 
 /** What the frame hands the overlays. */
@@ -189,7 +189,7 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
     >
       <h4 id={titleId} className={css.title}><TitleIcon request={request} />{request.title}</h4>
       {request.figure !== undefined && <div className={css.figure}>{request.figure}</div>}
-      {request.body !== undefined && <p className={css.body}>{request.body}</p>}
+      {request.body !== undefined && <ConfirmBody body={request.body} />}
       {request.items !== undefined && request.items.length > 0 && <div className={css.items}>
         {request.itemsTitle !== undefined && <div className={css.itemsTitle}>{request.itemsTitle}</div>}
         {request.items.map((item, index) => <div key={index} className={css.item}>
@@ -225,6 +225,20 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       </div>
     </div>
   </>
+}
+
+/**
+ * A confirmation's text under its title: one paragraph, or several whose strong runs stand out (S14 图 08).
+ * @param props - the text.
+ * @returns the paragraphs.
+ */
+function ConfirmBody({ body }: { readonly body: string | readonly ConfirmParagraph[] }) {
+  if (typeof body === 'string') return <p className={css.body}>{body}</p>
+  return <>{body.map((paragraph, index) => <p key={index} className={css.body}>
+    {paragraph.map((part, partIndex) => part.isStrong === true
+      ? <b key={partIndex} className={css.strong}>{part.text}</b>
+      : part.text)}
+  </p>)}</>
 }
 
 /** Before the title: the amber warning when something unfinished is listed, else the asker's own icon (S13 §6.3, S14 图 08). */

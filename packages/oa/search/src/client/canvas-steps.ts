@@ -20,11 +20,10 @@ interface CanvasItem extends SearchItem {
   readonly color: string
 }
 
-/** A mode of the 「换画布模式…」 step. */
+/** A mode of the 「换画布模式…」 step; what it does is its subtitle, after its name (S12 图 07). */
 interface ModeItem extends SearchItem {
   readonly id: CanvasModeChoice['mode']
   readonly icon: IconName
-  readonly reach?: string
   readonly isCurrent: boolean
 }
 
@@ -71,7 +70,8 @@ export function canvasSwitchStep(ctx: Context, t: TranslateNS<'oaSearch'>, title
 }
 
 /**
- * The 「换画布模式…」 step: the four modes as the canvas words them, how far each reaches, the canvas shown's marked;
+ * The 「换画布模式…」 step (S12 图 07): over the rows a line saying what the canvas is now and that only how far it
+ * grows changes; the four modes as the canvas words them, each with what it does, the canvas shown's marked 「✓ 现在」;
  * ↩ switches, asking first where the panel was when cards would move.
  * @param ctx - the plugin context with the canvas list.
  * @param t - the panel's copy.
@@ -83,21 +83,17 @@ export function canvasModeStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: 
     id: choice.mode,
     icon: choice.icon,
     isCurrent: choice.isCurrent,
-    keys: { title: choice.name },
-    ...choice.reach === undefined ? {} : { reach: choice.reach },
+    keys: { title: choice.name, subtitle: choice.description },
   })))
-  const current: RowBadge = { label: t('badge.current'), tone: 'accent' }
+  const now: RowBadge = { label: t('badge.now'), tone: 'muted', icon: 'actions/checked' }
+  const currentName = ctx.canvases.modeChoices.getSnapshot().find(choice => choice.isCurrent)?.name ?? ''
   const provider: SearchProvider<ModeItem> = {
     id: 'canvas-modes',
     tab: () => title,
     placeholder: () => t('placeholder.modes'),
     candidates: () => modes,
     recent: () => modes.getSnapshot(),
-    row: (item) => {
-      const reach: RowBadge | undefined = item.reach === undefined ? undefined : { label: item.reach, tone: 'muted' }
-      const badges = item.isCurrent ? [current] : [reach].filter(badge => badge !== undefined)
-      return { icon: item.icon, right: badges }
-    },
+    row: item => ({ icon: item.icon, right: item.isCurrent ? [now] : [] }),
     openTargets: () => [],
     open: (item) => {
       const anchor = panelAnchor()
@@ -110,5 +106,5 @@ export function canvasModeStep(ctx: Context, t: TranslateNS<'oaSearch'>, title: 
     describeOpen: item => t('describe.setMode', { name: item.keys.title }),
     emptyHint: () => undefined,
   }
-  return searchStep(title, provider)
+  return searchStep(title, provider, t('step.modesHeading', { mode: currentName }))
 }

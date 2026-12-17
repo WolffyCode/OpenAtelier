@@ -2,7 +2,7 @@
 /** The bar at the bottom centre and the confirmation (G3): their models, where a confirmation goes, and how both answer. */
 import { act, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ConfirmRequest } from '../src/contract.ts'
+import { strongValues, type ConfirmRequest } from '../src/contract.ts'
 import { ConfirmDialog, ToastBar } from '../src/client/Overlays.tsx'
 import { CONFIRM_GAP_PX, ConfirmModel, placeConfirm, ToastModel, WINDOW_MARGIN_PX } from '../src/client/overlay-models.ts'
 
@@ -239,6 +239,25 @@ describe('the confirmation', () => {
     expect(title?.compareDocumentPosition(figure as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(figure?.compareDocumentPosition(body)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     act(() => { confirm.answer(false) })
+  })
+
+  it('draws a body in paragraphs, its strong runs bold, as a translated template fills them in (S14 图 08)', () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    const moved = strongValues('有 {count}在范围外：{names}。会挪进来。', { count: '2 张卡', names: '「会话」「周报」' })
+    expect(moved).toEqual([
+      { text: '有 ' }, { text: '2 张卡', isStrong: true }, { text: '在范围外：' }, { text: '「会话」「周报」', isStrong: true },
+      { text: '。会挪进来。' },
+    ])
+    act(() => { void confirm.ask({ ...question, body: [[{ text: '画布只往右长。' }], moved] }) })
+    const paragraphs = [...view.getByRole('alertdialog').querySelectorAll('p')].slice(0, 2)
+    expect(paragraphs.map(paragraph => paragraph.textContent)).toEqual(['画布只往右长。', '有 2 张卡在范围外：「会话」「周报」。会挪进来。'])
+    expect([...paragraphs[1]!.querySelectorAll('b')].map(strong => strong.textContent)).toEqual(['2 张卡', '「会话」「周报」'])
+    act(() => { confirm.answer(false) })
+  })
+
+  it('leaves a template value it is not given as written', () => {
+    expect(strongValues('{count} of {total}', { count: '3' })).toEqual([{ text: '3', isStrong: true }, { text: ' of {total}' }])
   })
 
   it('puts the asker\'s icon before the title, and the amber warning in its place when something is unfinished', () => {

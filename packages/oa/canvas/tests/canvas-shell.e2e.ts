@@ -983,7 +983,7 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   expect(await input.inputValue()).toBe('switch canvas')
 })
 
-it('asks which mode for 换画布模式… in the panel, the current one marked, and switches; bound to no key (C8, S14 三)', async () => {
+it('asks which mode for 换画布模式… in the panel under what the canvas is now, each with what it does, the current one marked, and switches; bound to no key (C8, S14 三, S12 图 07)', async () => {
   const { page } = await openCanvas()
   const panel = page.locator('[data-oa-search]')
   const rows = panel.locator('[data-oa-search-row]')
@@ -993,13 +993,15 @@ it('asks which mode for 换画布模式… in the panel, the current one marked,
   await panel.locator('input').fill('change canvas mode')
   await expect.poll(() => rows.first().innerText()).toContain('Change canvas mode…')
   await page.keyboard.press('Enter')
-  await expect.poll(() => panel.locator('[class*="crumb"]').first().innerText()).toBe('Change canvas mode…')
+  await expect.poll(() => panel.locator('[class*="crumb"]').first().innerText()).toBe('Change canvas mode')
+  expect(await panel.locator('input').getAttribute('placeholder')).toBeNull()
+  expect(await panel.locator('[class*="stepHeading"]').innerText()).toContain('Now Infinite canvas')
   await expect.poll(() => rows.allInnerTexts()).toEqual([
     expect.stringContaining('Infinite canvas'), expect.stringContaining('Grow right'),
     expect.stringContaining('Grow down'), expect.stringContaining('One screen'),
   ])
-  expect(await rows.first().innerText()).toContain('Current')
-  expect(await rows.nth(1).innerText()).toContain('As tall as the window')
+  expect(await rows.first().innerText()).toContain('Now')
+  expect(await rows.nth(1).innerText()).toContain('Grows right only, as tall as the window')
   await rows.nth(3).click()
   await panel.waitFor({ state: 'detached' })
   const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
@@ -1524,7 +1526,8 @@ it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ d
   const dialog = page.getByRole('alertdialog')
   await dialog.waitFor()
   expect(await dialog.innerText()).toContain('Switch to Grow right?')
-  expect(await dialog.innerText()).toContain('Outside the range (1), moved to the nearest edge')
+  expect(await dialog.innerText()).toContain('1 card outside the range: “')
+  expect(await dialog.locator('b').first().innerText()).toBe('1 card')
   // It grows from under the zoom chip, its right edge on the chip's.
   const [chipBox, dialogBox] = [await chip.boundingBox(), await dialog.boundingBox()]
   expect(dialogBox && chipBox && Math.round(dialogBox.x + dialogBox.width)).toBe(chipBox && Math.round(chipBox.x + chipBox.width))

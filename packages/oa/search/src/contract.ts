@@ -64,16 +64,19 @@ export interface SearchStep {
   /** The crumb shown before the input. */
   readonly title: string
   readonly provider: SearchProvider
+  /** A faint line over the rows saying where the choice starts from (S12 图 07: 「现在是无限画布 · …」). */
+  readonly heading?: string
 }
 
 /**
  * A second step over a provider of its own items.
  * @param title - the crumb.
  * @param provider - what the step lists and how its rows open.
+ * @param heading - the faint line over the rows, if any.
  * @returns the step.
  */
-export function searchStep<Item extends SearchItem>(title: string, provider: SearchProvider<Item>): SearchStep {
-  return { title, provider }
+export function searchStep<Item extends SearchItem>(title: string, provider: SearchProvider<Item>, heading?: string): SearchStep {
+  return heading === undefined ? { title, provider } : { title, provider, heading }
 }
 
 /**

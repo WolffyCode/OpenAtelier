@@ -7,7 +7,7 @@
  */
 import { createElement } from 'react'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ConfirmAnchor, ConfirmService } from '@openatelier/shell/client/contract'
+import { strongValues, type ConfirmAnchor, type ConfirmService } from '@openatelier/shell/client/contract'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { baseFor, cameraInExtent, extentOf, type CanvasExtent, type CanvasMode } from '../extent.ts'
 import { cardAreaOf } from '../layout/card-area.ts'
@@ -44,13 +44,20 @@ export const MODE_ICONS = {
 export const MODE_REACHES = {
   right: 'mode.reachRight', down: 'mode.reachDown', fixed: 'mode.reachFixed',
 } as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
+/** What each mode does, in a few words, where a mode is picked outside the zoom menu (S12 图 07). */
+const MODE_DESCRIPTIONS = {
+  free: 'mode.describeFree', right: 'mode.describeRight', down: 'mode.describeDown', fixed: 'mode.reachFixed',
+} as const satisfies Record<CanvasMode, CanvasLocaleKey>
 /** What switching to a bounded mode does, in a sentence (S14 三). */
 const MODE_SUMMARIES = {
   right: 'mode.askRight', down: 'mode.askDown', fixed: 'mode.askFixed',
 } as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
-/** How many cards are outside and how they are moved in (S14 三, 图 09): to the nearest edge, then the way it grows. */
+/**
+ * Which cards are outside, how many, and how they are moved in (S14 图 08、09): to the nearest edge, then the way it
+ * grows. A template: the count and the names are filled in strong.
+ */
 const MODE_MOVES = {
-  right: 'mode.askItemsRight', down: 'mode.askItemsDown', fixed: 'mode.askItemsFixed',
+  right: 'mode.askMovesRight', down: 'mode.askMovesDown', fixed: 'mode.askMovesFixed',
 } as const satisfies Record<Exclude<CanvasMode, 'free'>, CanvasLocaleKey>
 
 /** Where the range is read from: the records, the canvas shown, the canvas area and the bars over it. */
@@ -122,8 +129,13 @@ export class CanvasModes {
 
   private choiceOf(mode: CanvasMode): CanvasModeChoice {
     const { t } = this.options
-    const reach = mode === 'free' ? {} : { reach: t(MODE_REACHES[mode]) }
-    return { mode, name: t(MODE_NAMES[mode]), icon: MODE_ICONS[mode], isCurrent: mode === this.mode.getSnapshot(), ...reach }
+    return {
+      mode,
+      name: t(MODE_NAMES[mode]),
+      icon: MODE_ICONS[mode],
+      description: t(MODE_DESCRIPTIONS[mode]),
+      isCurrent: mode === this.mode.getSnapshot(),
+    }
   }
 
   /**
@@ -163,6 +175,10 @@ export class CanvasModes {
     const modeName = t(MODE_NAMES[mode])
     const cards = this.options.cards()
     const movedIds = new Set(moves.map(move => move.id))
+    const movedNames = moves
+      .map(move => t('mode.cardName', { name: cardNameOf(move.id) ?? '' }))
+      .join(t('mode.cardNameSeparator'))
+    const movedCount = moves.length === 1 ? t('canvasMenu.oneCard') : t('canvasMenu.cards', { count: String(moves.length) })
     const figure = createElement(ModeSketches, {
       window: sketch.window,
       range: sketch.bounds,
@@ -178,14 +194,11 @@ export class CanvasModes {
       title: t('mode.askTitle', { mode: modeName }),
       titleIcon: createElement(Icon, { name: MODE_ICONS[mode], size: TITLE_ICON_PX }),
       figure,
-      body: t(MODE_SUMMARIES[mode]),
+      body: [
+        [{ text: t(MODE_SUMMARIES[mode]) }],
+        strongValues(t(MODE_MOVES[mode]), { count: movedCount, names: movedNames }),
+      ],
       note: t('mode.askNote', { name: canvasName }),
-      items: moves.map(move => ({
-        label: cardNameOf(move.id) ?? '',
-        state: t('mode.outside'),
-        tone: 'muted' as const,
-      })),
-      itemsTitle: t(MODE_MOVES[mode], { count: moves.length }),
       confirmLabel: t('mode.confirm', { mode: modeName }),
       danger: false,
       anchor: place.anchor,

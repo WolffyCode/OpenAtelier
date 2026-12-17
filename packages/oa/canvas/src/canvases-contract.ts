@@ -91,8 +91,8 @@ export interface CanvasModeChoice {
   readonly mode: CanvasMode
   readonly name: string
   readonly icon: IconName
-  /** How far a bounded mode reaches (「上下到窗口为止」); none for the unlimited canvas. */
-  readonly reach?: string
+  /** What the mode does, in a few words (S12 图 07: 「只往右长，上下到窗口为止」). */
+  readonly description: string
   /** The mode of the canvas shown. */
   readonly isCurrent: boolean
 }

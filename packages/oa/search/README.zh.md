@@ -29,7 +29,7 @@ kind: "package-reference"
 
 `SearchModel` 记着显示哪个页签、每个页签搜过的字和选中的行；上次用的页签和每个页签的字存在 `localStorage` 的 `openatelier.search.*` 下。打的字经 `@deepseek-ai/dsh-util-text-search` 匹配；中文还能按每个字所有拼音读音的首字母匹配（`pinyin-pro`），所以 `cmm` 能找到「重命名」。结果先按匹配程度排，一样的按提供方给的顺序；命中的字标出来。Tab 和 ⇧Tab 换页签，到头绕回，字留着；Esc 先从第二步退回，没有就收起；点面板外面也收起。面板画在外壳的浮层插槽里。
 
-本包自己登记两个页签。卡片页签列当前画布上开着的卡，最后成为焦点的在前，有几个页签的卡下面缩进列它的页签；↩ 对准那张卡或切到那个页签，种类名、图形和色来自 `ctx.canvas.kindOf`。命令页签列 `ctx.shortcuts.catalog` 里除面板自己以外的全部命令和它们的键，用 `ctx.shortcuts.run` 像菜单项那样执行；执行不了时面板不关，用提示条说原因；从面板执行过的命令下次排在前面（`openatelier.search.recent.commands`）。`ctx.search.registerCommandStep(command, step)` 让一条命令先在面板里再问一步、不直接执行：从命令页签选中它就进这一步，面包屑写命令名，输入框空着按 ⌫ 回上一步。本包用它登记画布的两条（`./client/canvas-steps.ts`）：「切换画布」不打开画布列表自己的切换框，在面板里接着选画布；「换画布模式…」照 `ctx.canvases.modeChoices` 列出四种模式，选中了用 `setMode` 换，问框开在面板的位置。对话页签由 `@openatelier/component-chat` 登记。
+本包自己登记两个页签。卡片页签列当前画布上开着的卡，最后成为焦点的在前，有几个页签的卡下面缩进列它的页签；↩ 对准那张卡或切到那个页签，种类名、图形和色来自 `ctx.canvas.kindOf`。命令页签列 `ctx.shortcuts.catalog` 里除面板自己以外的全部命令和它们的键，用 `ctx.shortcuts.run` 像菜单项那样执行；执行不了时面板不关，用提示条说原因；从面板执行过的命令下次排在前面（`openatelier.search.recent.commands`）。`ctx.search.registerCommandStep(command, step)` 让一条命令先在面板里再问一步、不直接执行：从命令页签选中它就进这一步，面包屑写命令名、去掉表示「还要再问」的「…」，输入框空着按 ⌫ 回上一步；一步可以在列表上面带一行淡字。本包用它登记画布的两条（`./client/canvas-steps.ts`）：「切换画布」不打开画布列表自己的切换框，在面板里接着选画布；「换画布模式…」照 `ctx.canvases.modeChoices` 列出四种模式、每种后面写它做什么，上面一行写现在是哪种，当前那种标「✓ 现在」，选中了用 `setMode` 换，问框开在面板的位置。对话页签由 `@openatelier/component-chat` 登记。
 
 在没开过的一行按 ↩，直接在焦点卡右边新建卡片打开。在已经开着的一行按 ↩，先在面板右边弹「已经开着」选择器：列当前画布上开着它的地方，每个写种类图形、卡和页签、卡相对视野在哪（`ctx.canvas.sightOf`）、正在看 / 在屏幕外 / 没保存（`ctx.canvas.unfinishedOf`），最后一行「新建卡片打开」。默认选上次去过的那个；1～n 直接去，↑↓ 换，↩ 去，Esc 回到搜索。页签可以用 `chooserCopy` 给选择器的头部文字。
 

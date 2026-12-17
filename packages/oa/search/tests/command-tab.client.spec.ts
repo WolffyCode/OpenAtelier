@@ -15,18 +15,19 @@ function memoryStorage() {
 
 const entry = (id: string, label: string, keys: string[] = []) => ({ id, label, aliases: [`${label} alias`], keys })
 
-function tabWith(result: ShortcutRunResult = { status: 'handled' }) {
+function tabWith(result: ShortcutRunResult = { status: 'handled' }, extra: readonly ReturnType<typeof entry>[] = []) {
   const run = vi.fn(() => result)
   const show = vi.fn()
   const catalog = createSnapshotStore([
     entry('search.toggle', 'Search', ['⇧', '⌘', 'F']), entry('search.findInTab', 'Find in tab'),
     entry('canvas.zoomIn', 'Zoom in', ['⌘', '=']), entry('canvas.openSwitcher', 'Switch canvas', ['⇧', '⌘', 'J']),
-    entry('session.rename', 'Rename session'),
+    entry('session.rename', 'Rename session'), ...extra,
   ])
   const ctx = { shortcuts: { catalog, run }, toasts: { show } }
   const storage = memoryStorage()
   const step: SearchStep = { title: 'step', provider: {} as never }
-  const stepOf = vi.fn((command: string) => command === 'canvas.openSwitcher' ? (title: string) => ({ ...step, title }) : undefined)
+  const asksStep = new Set(['canvas.openSwitcher', 'canvas.chooseMode'])
+  const stepOf = vi.fn((command: string) => asksStep.has(command) ? (title: string) => ({ ...step, title }) : undefined)
   const tab = commandsTab(ctx as never, t, storage, ['search.findInTab'], stepOf)
   return { tab, run, show, storage }
 }
@@ -69,6 +70,15 @@ describe('the commands tab', () => {
     expect(run).not.toHaveBeenCalled()
     expect(step.title).toBe('Switch canvas')
     expect(tab.recent(scope).map(item => item.id)).toEqual(['canvas.openSwitcher'])
+  })
+
+  it('leaves the 「…」 that says a command asks more off its crumb, since the step is that asking (S12 图 07)', () => {
+    const { tab } = tabWith(undefined, [entry('canvas.chooseMode', 'Change canvas mode…')])
+    const chooseMode = tab.candidates(scope).getSnapshot().find(item => item.id === 'canvas.chooseMode')
+    if (chooseMode === undefined) throw new Error('no command')
+    const step = tab.open(chooseMode, { into: 'newCard' })
+    if (step === undefined || step === 'stay') throw new Error('no step')
+    expect(step.title).toBe('Change canvas mode')
   })
 
   it('falls back to every command when the recent list is unreadable', () => {
