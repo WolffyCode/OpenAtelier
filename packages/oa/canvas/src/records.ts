@@ -6,7 +6,7 @@
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { CANVAS_WRITE_REFUSED } from './error-codes.ts'
+import { OA_CANVAS_WRITE_REFUSED } from './error-codes.ts'
 import type { HostId } from '@openatelier/hosts/types'
 import type {
   CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord,
@@ -250,7 +250,7 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * @param stored - reads what is stored.
  * @param now - the time a card closes and a canvas is deleted at.
  * @returns the changes to store, every record whole.
- * @throws {HarnessError} `CANVAS_WRITE_REFUSED` when the write is refused.
+ * @throws {HarnessError} `OA_CANVAS_WRITE_REFUSED` when the write is refused.
  */
 export function committedChanges(changes: readonly CanvasChange[], stored: StoredRecords, now: number): StoredChange[] {
   const records = new SettlingRecords(stored)
@@ -260,18 +260,18 @@ export function committedChanges(changes: readonly CanvasChange[], stored: Store
 function settledChange(change: CanvasChange, records: SettlingRecords, now: number): StoredChange[] {
   switch (change.type) {
     case 'card':
-      if (records.card(change.value.id) !== undefined) throw new HarnessError(`canvas: card ${change.value.id} already exists`, CANVAS_WRITE_REFUSED)
+      if (records.card(change.value.id) !== undefined) throw new HarnessError(`canvas: card ${change.value.id} already exists`, OA_CANVAS_WRITE_REFUSED)
       return [change]
     case 'card-patch':
       return [{ type: 'card', value: settledPatch(change.id, change.fields, records) }]
     case 'component': {
-      if (records.component(change.value.id) !== undefined) throw new HarnessError(`canvas: component ${change.value.id} already exists`, CANVAS_WRITE_REFUSED)
+      if (records.component(change.value.id) !== undefined) throw new HarnessError(`canvas: component ${change.value.id} already exists`, OA_CANVAS_WRITE_REFUSED)
       unclosedCard(change.value.cardId, records)
       return [change]
     }
     case 'component-state': {
       const component = records.component(change.id)
-      if (component === undefined) throw new HarnessError(`canvas: component ${change.id} is gone`, CANVAS_WRITE_REFUSED)
+      if (component === undefined) throw new HarnessError(`canvas: component ${change.id} is gone`, OA_CANVAS_WRITE_REFUSED)
       return [{ type: 'component', value: { ...component, state: change.state } }]
     }
     case 'component-alias':
@@ -300,7 +300,7 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
 }
 
 function settledCanvasCreate(id: CanvasId, name: string, color: string, records: SettlingRecords): CanvasRecord {
-  if (records.canvas(id) !== undefined) throw new HarnessError(`canvas: canvas ${id} already exists`, CANVAS_WRITE_REFUSED)
+  if (records.canvas(id) !== undefined) throw new HarnessError(`canvas: canvas ${id} already exists`, OA_CANVAS_WRITE_REFUSED)
   const open = records.openCanvases()
   return canvasRecordSchema.parse({ id, name: checkedCanvasName(id, name), color, order: orderBetween(open, open.length), status: 'open' })
 }
@@ -309,7 +309,7 @@ function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: Se
   // Where a window left a canvas is kept while it is deleted too, so restoring it brings back its camera and focus.
   const isViewOnly = fields.name === undefined && fields.color === undefined
   const current = isViewOnly ? records.canvas(id) : openCanvas(id, records)
-  if (current === undefined) throw new HarnessError(`canvas: canvas ${id} is gone`, CANVAS_WRITE_REFUSED)
+  if (current === undefined) throw new HarnessError(`canvas: canvas ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const name = fields.name === undefined ? current.name : checkedCanvasName(id, fields.name)
   return canvasRecordSchema.parse({ ...current, ...fields, name })
 }
@@ -318,20 +318,20 @@ function settledCanvasMove(id: CanvasId, before: CanvasId | null, records: Settl
   const current = openCanvas(id, records)
   const others = records.openCanvases().filter(canvas => canvas.id !== id)
   const beforeIndex = before === null ? others.length : others.findIndex(canvas => canvas.id === before)
-  if (beforeIndex < 0) throw new HarnessError(`canvas: no other open canvas ${String(before)}`, CANVAS_WRITE_REFUSED)
+  if (beforeIndex < 0) throw new HarnessError(`canvas: no other open canvas ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
   return { ...current, order: orderBetween(others, beforeIndex) }
 }
 
 function settledCanvasDelete(id: CanvasId, records: SettlingRecords, now: number): CanvasRecord {
   const current = openCanvas(id, records)
-  if (current.isDefault === true) throw new HarnessError(`canvas: canvas ${id} is the default canvas`, CANVAS_WRITE_REFUSED)
+  if (current.isDefault === true) throw new HarnessError(`canvas: canvas ${id} is the default canvas`, OA_CANVAS_WRITE_REFUSED)
   const deletedIndex = records.openCanvases().findIndex(canvas => canvas.id === id)
   return { ...current, status: 'deleted', deletedAt: now, deletedIndex }
 }
 
 function settledCanvasRestore(id: CanvasId, records: SettlingRecords): CanvasRecord {
   const current = records.canvas(id)
-  if (current?.status !== 'deleted') throw new HarnessError(`canvas: canvas ${id} is ${current?.status ?? 'gone'}`, CANVAS_WRITE_REFUSED)
+  if (current?.status !== 'deleted') throw new HarnessError(`canvas: canvas ${id} is ${current?.status ?? 'gone'}`, OA_CANVAS_WRITE_REFUSED)
   const open = records.openCanvases()
   // Its place is gone when fewer canvases are open now than came before it: then it goes last.
   const index = Math.min(current.deletedIndex ?? open.length, open.length)
@@ -341,24 +341,24 @@ function settledCanvasRestore(id: CanvasId, records: SettlingRecords): CanvasRec
 
 function openCanvas(id: CanvasId, records: SettlingRecords): CanvasRecord {
   const canvas = records.canvas(id)
-  if (canvas?.status !== 'open') throw new HarnessError(`canvas: canvas ${id} is ${canvas?.status ?? 'gone'}`, CANVAS_WRITE_REFUSED)
+  if (canvas?.status !== 'open') throw new HarnessError(`canvas: canvas ${id} is ${canvas?.status ?? 'gone'}`, OA_CANVAS_WRITE_REFUSED)
   return canvas
 }
 
 // A canvas always has a name to show in the canvas button; a name the same as another's is allowed (S13 §5).
 function checkedCanvasName(id: CanvasId, name: string): string {
-  if (name.trim() === '') throw new HarnessError(`canvas: canvas ${id} needs a name`, CANVAS_WRITE_REFUSED)
+  if (name.trim() === '') throw new HarnessError(`canvas: canvas ${id} needs a name`, OA_CANVAS_WRITE_REFUSED)
   return name
 }
 
 function settledPatch(id: CardId, fields: CardPatchFields, records: SettlingRecords): CardRecord {
   const current = records.card(id)
-  if (current === undefined) throw new HarnessError(`canvas: card ${id} is gone`, CANVAS_WRITE_REFUSED)
-  if (fields.status !== undefined && fields.status !== 'open') throw new HarnessError(`canvas: card ${id} closes only by close-card`, CANVAS_WRITE_REFUSED)
+  if (current === undefined) throw new HarnessError(`canvas: card ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
+  if (fields.status !== undefined && fields.status !== 'open') throw new HarnessError(`canvas: card ${id} closes only by close-card`, OA_CANVAS_WRITE_REFUSED)
   const isReopening = fields.status === 'open'
-  if (current.status === 'closed' && !isReopening) throw new HarnessError(`canvas: card ${id} is closed`, CANVAS_WRITE_REFUSED)
+  if (current.status === 'closed' && !isReopening) throw new HarnessError(`canvas: card ${id} is closed`, OA_CANVAS_WRITE_REFUSED)
   const isForeignSelection = typeof fields.selected === 'string' && records.component(fields.selected)?.cardId !== id
-  if (isForeignSelection) throw new HarnessError(`canvas: card ${id} has no tab ${String(fields.selected)}`, CANVAS_WRITE_REFUSED)
+  if (isForeignSelection) throw new HarnessError(`canvas: card ${id} has no tab ${String(fields.selected)}`, OA_CANVAS_WRITE_REFUSED)
   return patchedCard(current, fields)
 }
 
@@ -368,12 +368,12 @@ function settledLinkRules(
   records: SettlingRecords,
 ): ComponentRecord {
   const component = records.component(id)
-  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, CANVAS_WRITE_REFUSED)
+  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const canvasId = records.card(component.cardId)?.canvasId
   // Linkage stays inside one canvas (owner 2026-12-17): a tab picks only a card of its own canvas.
   for (const rule of Object.values(changes)) {
     const isPickedElsewhere = rule?.choice === 'existing' && records.card(rule.cardId)?.canvasId !== canvasId
-    if (isPickedElsewhere) throw new HarnessError(`canvas: component ${id} cannot open into ${rule.cardId}, not a card of its canvas`, CANVAS_WRITE_REFUSED)
+    if (isPickedElsewhere) throw new HarnessError(`canvas: component ${id} cannot open into ${rule.cardId}, not a card of its canvas`, OA_CANVAS_WRITE_REFUSED)
   }
   const { linkRules: _linkRules, ...rest } = component
   const linkRules = patchedLinkRules(component.linkRules, changes)
@@ -382,8 +382,8 @@ function settledLinkRules(
 
 function unclosedCard(id: CardId, records: SettlingRecords): CardRecord {
   const card = records.card(id)
-  if (card === undefined) throw new HarnessError(`canvas: card ${id} is gone`, CANVAS_WRITE_REFUSED)
-  if (card.status === 'closed') throw new HarnessError(`canvas: card ${id} is closed`, CANVAS_WRITE_REFUSED)
+  if (card === undefined) throw new HarnessError(`canvas: card ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
+  if (card.status === 'closed') throw new HarnessError(`canvas: card ${id} is closed`, OA_CANVAS_WRITE_REFUSED)
   return card
 }
 
@@ -403,22 +403,22 @@ export function tabNameWithin(name: string): string {
 
 function settledAlias(id: ComponentId, alias: string | null, records: SettlingRecords): ComponentRecord {
   const component = records.component(id)
-  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, CANVAS_WRITE_REFUSED)
+  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   if (alias === null) {
     const { alias: _alias, ...named } = component
     return named
   }
   const isNameless = alias.trim() === ''
-  if (isNameless || tabNameWithin(alias) !== alias) throw new HarnessError(`canvas: tab name of ${id} is empty or too long`, CANVAS_WRITE_REFUSED)
+  if (isNameless || tabNameWithin(alias) !== alias) throw new HarnessError(`canvas: tab name of ${id} is empty or too long`, OA_CANVAS_WRITE_REFUSED)
   return { ...component, alias }
 }
 
 function settledTabClose(id: ComponentId, keepsCard: boolean, records: SettlingRecords, now: number): StoredChange[] {
   const component = records.component(id)
-  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, CANVAS_WRITE_REFUSED)
+  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const card = records.card(component.cardId)
   // A closed card keeps its tabs for identity matching (0310 §6.2); a pending card's tab is still being placed.
-  if (card?.status !== 'open') throw new HarnessError(`canvas: card ${component.cardId} is ${card?.status ?? 'gone'}`, CANVAS_WRITE_REFUSED)
+  if (card?.status !== 'open') throw new HarnessError(`canvas: card ${component.cardId} is ${card?.status ?? 'gone'}`, OA_CANVAS_WRITE_REFUSED)
   const tabs = records.componentsOf(card.id)
   const deleted: StoredChange = { type: 'delete', table: 'components', id }
   const isLastTab = tabs.length === 1 && !keepsCard
@@ -440,12 +440,12 @@ function linkGroupsHandedOver(source: CardRecord, target: CardRecord): StoredCha
 
 function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | null, records: SettlingRecords): StoredChange[] {
   const component = records.component(id)
-  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, CANVAS_WRITE_REFUSED)
+  if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const source = openCard(component.cardId, records)
   const target = openCard(cardId, records)
   const neighbours = records.componentsOf(target.id).filter(tab => tab.id !== id)
   const beforeIndex = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)
-  if (beforeIndex < 0) throw new HarnessError(`canvas: card ${target.id} has no other tab ${String(before)}`, CANVAS_WRITE_REFUSED)
+  if (beforeIndex < 0) throw new HarnessError(`canvas: card ${target.id} has no other tab ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
   const moved: StoredChange = { type: 'component', value: { ...component, cardId: target.id, order: orderBetween(neighbours, beforeIndex) } }
   if (source.id === target.id) return [moved]
   const left = records.componentsOf(source.id)
@@ -478,7 +478,7 @@ export function orderBetween(list: readonly { readonly order: number }[], index:
 
 function openCard(id: CardId, records: SettlingRecords): CardRecord {
   const card = records.card(id)
-  if (card?.status !== 'open') throw new HarnessError(`canvas: card ${id} is ${card?.status ?? 'gone'}`, CANVAS_WRITE_REFUSED)
+  if (card?.status !== 'open') throw new HarnessError(`canvas: card ${id} is ${card?.status ?? 'gone'}`, OA_CANVAS_WRITE_REFUSED)
   return card
 }
 

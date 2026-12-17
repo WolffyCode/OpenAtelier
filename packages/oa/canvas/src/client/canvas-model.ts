@@ -28,7 +28,7 @@ import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, Component
 import { isClearSpot, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, slideRightToClear } from '../layout/placement.ts'
 import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
-import { CANVAS_INVALID_STATE } from '../error-codes.ts'
+import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { derived, sameItems, ValueSource } from './observable.ts'
 import type { CameraController } from './camera-controller.ts'
@@ -865,13 +865,13 @@ export class CanvasModel implements CanvasService {
    * @param componentId - the component.
    * @param state - the new state.
    * @returns the write.
-   * @throws {HarnessError} `CANVAS_INVALID_STATE` when the state does not fit the kind.
+   * @throws {HarnessError} `OA_CANVAS_INVALID_STATE` when the state does not fit the kind.
    */
   setState(componentId: ComponentId, state: unknown): Promise<void> {
     const component = this.options.records.getSnapshot().components.get(componentId)
     if (component === undefined) return NOTHING_WRITTEN
     const parsed = this.options.registry.effective(component.kind)?.parse(state)
-    if (parsed?.ok !== true) throw new HarnessError(`canvas: state does not fit kind "${component.kind}"`, CANVAS_INVALID_STATE)
+    if (parsed?.ok !== true) throw new HarnessError(`canvas: state does not fit kind "${component.kind}"`, OA_CANVAS_INVALID_STATE)
     return this.write([{ type: 'component-state', id: componentId, state: jsonOf(parsed.state) }])
   }
 

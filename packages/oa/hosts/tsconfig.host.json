@@ -7,6 +7,7 @@
   },
   "files": [
     "src/types.ts",
+    "src/error-codes.ts",
     "src/index.ts"
   ],
   "references": [

@@ -4,6 +4,7 @@
  * keys; providers only hand over candidates. The tab used last and each tab's last text stay on this device.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -11,6 +12,7 @@ import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
 import type { SearchItem, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
 import { matchItems, type MatchedItem } from './matching.ts'
+import { OA_SEARCH_TAB_ALREADY_EXISTS } from './error-codes.ts'
 
 /** Where the panel keeps what it remembers on this device. */
 export interface SearchStorage {
@@ -172,7 +174,9 @@ export class SearchModel {
    * @returns take it away again.
    */
   register<Item extends SearchItem>(provider: SearchProvider<Item>): () => void {
-    if (this.providers.has(provider.id)) throw new Error(`search: a tab ${provider.id} is already registered`)
+    if (this.providers.has(provider.id)) {
+      throw new HarnessError(`search: a tab ${provider.id} is already registered`, OA_SEARCH_TAB_ALREADY_EXISTS)
+    }
     const tab: SearchProvider = provider
     this.providers.set(tab.id, tab)
     this.refresh()

@@ -1,3 +1,4 @@
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -23,6 +24,7 @@ import { conversationsTab } from './search-provider.ts'
 import { AddToConversation, choiceLook, type ChoiceWords } from './add-to-conversation.ts'
 import { CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
+import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
 
@@ -115,7 +117,9 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
     registerTargetType: definition => targets.register(definition),
     registerContentProvider(provider) {
-      if (providers.getSnapshot().some(item => item.id === provider.id)) throw new Error('Duplicate provider: ' + provider.id)
+      if (providers.getSnapshot().some(item => item.id === provider.id)) {
+        throw new HarnessError('Duplicate provider: ' + provider.id, OA_CHAT_ALREADY_EXISTS)
+      }
       providers.set([...providers.getSnapshot(), provider])
       let active = true
       return () => {
@@ -180,7 +184,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')
   const timeout = () => {
     const limit = config.contentResolveTimeoutMs.get()
-    if (limit === undefined) throw new Error('Missing contentResolveTimeoutMs')
+    if (limit === undefined) throw new HarnessError('Missing contentResolveTimeoutMs', OA_CHAT_CONFIG_UNAVAILABLE)
     return limit
   }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
