@@ -4,7 +4,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { WorkspaceCreateRequest, WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ComponentCreateContext, ComponentId, OpenResult } from '@openatelier/canvas/client/contract'
+import type { ComponentCreateContext, ComponentId, OpenResult, SceneRequest } from '@openatelier/canvas/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { StartingDrafts } from './starting.tsx'
 import { CHAT_KIND, type ChatState, type ConversationTargetOf } from '../contract.ts'
@@ -24,6 +24,10 @@ interface Hold {
 function address(target: SessionTarget): ConversationTargetOf<'session'> {
   if (typeof target === 'string') return { type: 'session', session: toOaSessionId(target) }
   return { type: 'session', session: toOaSessionId(target.childSessionId), parent: toOaSessionId(target.parentSessionId) }
+}
+
+function conversationScene(target: ConversationTargetOf<'session'>): SceneRequest {
+  return { scene: 'openatelier.core/conversation', target: { target } }
 }
 
 /** Open components own local drafts independently of the mounted conversation. */
@@ -101,24 +105,31 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   }
 
   open(target: SessionTarget): void {
-    void this.openOnCanvas(address(target)).catch((error: unknown) => { console.error('Cannot open conversation', error) })
+    void this.openOnCanvas(conversationScene(address(target))).catch((error: unknown) => { console.error('Cannot open conversation', error) })
   }
 
   async openRecent(id: SessionId): Promise<boolean> {
     if (this.lifetime.signal.aborted) return false
-    const result = await this.openOnCanvas(address(this.ctx.sessions.subagentAddress(id) ?? id))
+    const result = await this.openOnCanvas(this.sceneOf(id))
     return result.status === 'opened' || result.status === 'revealed' || result.status === 'choosing'
+  }
+
+  /**
+   * The conversation scene a Session opens as, as the search panel asks where it is open and opens it in a new card.
+   * @param id - the Session; a subagent's opens under its parent.
+   * @returns the request.
+   */
+  sceneOf(id: SessionId): SceneRequest {
+    return conversationScene(address(this.ctx.sessions.subagentAddress(id) ?? id))
   }
 
   /**
    * The user opens a conversation (L5): the canvas brings its card on this canvas to them (or asks which, when it is
    * in several), or opens a new card beside the focused one.
    */
-  private openOnCanvas(target: ConversationTargetOf<'session'>): Promise<OpenResult> {
+  private openOnCanvas(request: SceneRequest): Promise<OpenResult> {
     const near = this.ctx.canvas.focused.getSnapshot()?.cardId
-    return this.ctx.canvas.open({
-      scene: 'openatelier.core/conversation', target: { target },
-    }, { userInitiated: true, ...near === undefined ? {} : { near } })
+    return this.ctx.canvas.open(request, { userInitiated: true, ...near === undefined ? {} : { near } })
   }
 
   private async initialize(
