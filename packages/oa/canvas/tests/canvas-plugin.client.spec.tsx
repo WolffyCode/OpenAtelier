@@ -9,7 +9,7 @@ import * as canvasPlugin from '../src/client/index.ts'
 import type { CanvasService, SceneRequest } from '../src/contract.ts'
 import { newComponentRecord } from '../src/records.ts'
 import type { CanvasId, CardId, ComponentId } from '../src/types.ts'
-import { capturedPointers, mountCanvasUi, MemoryCanvasStore, prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
+import { capturedPointers, cardFadedOut, mountCanvasUi, MemoryCanvasStore, prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const NOTE = testNoteType().implementation
@@ -87,6 +87,7 @@ describe('ctx.canvas', () => {
     const resolution = sidebar.handler?.resolve('close', context)
     if (resolution?.status !== 'handled') throw new Error('not handled')
     await settled(async () => { resolution.run() })
+    await cardFadedOut()
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
     expect(sidebar.handler?.resolve('refresh', context)).toEqual({ status: 'blocked', reason: 'Canvas tabs cannot be refreshed in this version yet' })
     expect(sidebar.handler?.resolve('close', context)).toEqual({ status: 'blocked', reason: 'Select a tab first' })
@@ -210,6 +211,7 @@ describe('cards on screen', () => {
     const items = await menus.actions(cardMenu.target)
     expect(items.map(item => item.id)).toContain('add-tab')
     await settled(async () => { await items.find(item => item.id === 'close-card')?.run?.() })
+    await cardFadedOut()
     await settled(() => runtime.flush())
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
   })
@@ -230,6 +232,7 @@ describe('cards on screen', () => {
     if (cardMenu === undefined) throw new Error('no menu')
     const items = await menus.actions(cardMenu.target)
     await settled(async () => { await items.find(item => item.id === 'close-card')?.run?.() })
+    await cardFadedOut()
     init.resolve({ note: 'late' })
     await settled(async () => { await opening })
     await settled(() => runtime.flush())

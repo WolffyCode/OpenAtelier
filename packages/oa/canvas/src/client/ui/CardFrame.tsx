@@ -420,6 +420,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const [resizedSize, setResizedSize] = useState<Extent | undefined>(undefined)
   // The focused tab's content is open here too (S12 6.1): a dashed ring says the two cards are one.
   const isPaired = useObserved(stage.model.pairedCards).has(cardId)
+  const isClosing = useObserved(stage.closingCards).has(cardId)
   const merge = useObserved(stage.mergePreview)
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
@@ -894,6 +895,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     className={css.card}
     data-oa-card={cardId}
     data-focused={isFocused ? '' : undefined}
+    data-oa-closing={isClosing ? '' : undefined}
+    // A card on its way out takes no keyboard, pointer or reader any more (卡片实现规格 8.1 第 4 条).
+    inert={isClosing}
     data-oa-paired={isPaired ? '' : undefined}
     data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}
@@ -957,6 +961,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
             type='button'
             className={css.tabClose}
             data-control=''
+            data-oa-tab-close=''
             aria-label={t('tab.close')}
             onClick={(event) => {
               event.stopPropagation()
@@ -1014,7 +1019,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         <HeadButton label={maximizeLabel} keys={maximizeKeys} onPress={toggleMaximize}>
           <Icon name={isMaximized ? 'restore-arrows' : 'max-arrows'} size={16} />
         </HeadButton>
-        <HeadButton label={t('card.close')} keys={headKeys.close} onPress={closeCard}>
+        <HeadButton label={t('card.close')} keys={headKeys.close} marker='data-oa-card-close' onPress={closeCard}>
           <Icon name='general/close' size={16} />
         </HeadButton>
       </div>

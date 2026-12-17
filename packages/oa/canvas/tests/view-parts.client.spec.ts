@@ -11,6 +11,7 @@ import { componentSignals, VIEWED_SHARE, windowForeground } from '../src/client/
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { recordingClosing } from './support/card-closing.client.ts'
 
 const START = { x: 100, y: 100, w: 300, h: 200 }
 const MIN = { w: 120, h: 80 }
@@ -84,7 +85,7 @@ function stageOf(harness: ReturnType<typeof canvasHarness>) {
     open: (target) => { opened.push(target) },
     close: () => {},
     opener: new ValueSource<string | null>(null),
-  })
+  }, recordingClosing().services)
   return { stage, area: harness.area, opened }
 }
 

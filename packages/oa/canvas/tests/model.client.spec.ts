@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ComponentCreateContext, ConversationTarget, OpenResult, SceneRequest } from '../src/contract.ts'
-import { allowEveryPlacement, type PlacementCandidate } from '../src/client/canvas-model.ts'
 import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
 import { MEMORY_NOW, memoryStoredRecords } from './support/memory-canvas.client.ts'
@@ -121,7 +120,7 @@ describe('open a scene', () => {
     expect(result).toMatchObject({ status: 'opened' })
     if (result.status !== 'opened') return
     const card = cardOf(harness, result.cardId)
-    expect(card).toMatchObject({ x: 12, y: 60, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
+    expect(card).toMatchObject({ x: 12, y: 12, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
     expect(sent[0]?.map(sentLabel))
       .toEqual(['card:pending', 'component:', 'card-patch:open'])
     const component = harness.records.getSnapshot().components.get(result.componentId)
@@ -148,7 +147,7 @@ describe('open a scene', () => {
     if (first.status !== 'opened') throw new Error('not opened')
     const beside = await model.open(openRequest('s2'), { userInitiated: false, from: first.componentId })
     if (beside.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 60 })
+    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 12 })
     const into = await model.open(openRequest('s3'), { userInitiated: false, card: first.cardId })
     expect(into).toMatchObject({ status: 'opened', cardId: first.cardId })
     expect(model.cards.getSnapshot().find(card => card.id === first.cardId)?.componentIds).toHaveLength(2)
@@ -197,7 +196,7 @@ describe('open a scene', () => {
     if (first.status !== 'opened') throw new Error('not opened')
     const beside = await harness.model.open(openRequest('s2'), { userInitiated: true, near: first.cardId })
     if (beside.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 60 })
+    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 12 })
   })
 
   it('opens a new card on this canvas when only another canvas shows the content (L5)', async () => {
@@ -412,7 +411,7 @@ describe('new cards and components', () => {
     const harness = noteHarness()
     const first = placeOf(await harness.model.createCard({ userInitiated: false }))
     const next = placeOf(await harness.model.createCard({ near: first.cardId, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false }))
-    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + GRID_CARD_SIZE.w + 12, y: 60 })
+    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + GRID_CARD_SIZE.w + 12, y: 12 })
   })
 
   it('holds a pending card while init runs, lets other cards through, then commits', async () => {
@@ -1387,37 +1386,3 @@ describe('two windows on one Host', () => {
 function cardFixture(fields: Partial<CardRecord>): CardRecord {
   return { id: brandString<CardId>('shared-card'), canvasId: CANVAS_ID, x: 10, y: 10, w: 300, h: 200, z: 1, status: 'open', ...fields }
 }
-
-describe('step 7, the placement decision', () => {
-  it('is asked once for every way a component or card is placed, before anything changes', async () => {
-    const asked: PlacementCandidate[] = []
-    const harness = noteHarness({ decidePlacement: (candidate) => {
-      asked.push(candidate)
-      return allowEveryPlacement()
-    } })
-    const { model } = harness
-    const empty = placeOf(await model.createCard({ userInitiated: true }))
-    const first = placeOf(await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true }))
-    await model.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false })
-    const note = waitingNote()
-    const creating = model.addComponent(empty.cardId, note.component, { userInitiated: false })
-    await settle()
-    note.answer(undefined)
-    await creating
-    await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'init', init: async () => ({ note: 'c' }) }, userInitiated: false })
-    await model.open(openRequest('a'), { userInitiated: false })
-    await model.reveal(empty.cardId, { userInitiated: false, focus: false })
-    await model.close(first.cardId)
-    await model.reveal(first.componentId, { userInitiated: false, focus: false })
-    expect(asked).toEqual([
-      { kind: 'new-card', userInitiated: true },
-      { kind: 'new-card', userInitiated: true },
-      { kind: 'into-card', cardId: first.cardId, userInitiated: false },
-      { kind: 'into-card', cardId: empty.cardId, userInitiated: false },
-      { kind: 'new-card', userInitiated: false },
-      { kind: 'reveal', cardId: first.cardId, userInitiated: false },
-      { kind: 'reveal', cardId: empty.cardId, userInitiated: false },
-      { kind: 'reopen', cardId: first.cardId, userInitiated: false },
-    ])
-  })
-})

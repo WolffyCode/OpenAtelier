@@ -10,7 +10,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
 import { OA_CANVAS_STORE_FAILED } from '../error-codes.ts'
-import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision } from '../types.ts'
+import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, WriteTicket } from '../types.ts'
 import { CanvasRecords } from './records.ts'
 
 const STREAM_NAME = 'Canvas state stream'
@@ -18,7 +18,7 @@ const STREAM_NAME = 'Canvas state stream'
 /** The `canvasStore` methods the browser calls. */
 export interface CanvasStoreRemote {
   follow(signal: AbortSignal): AsyncIterable<CanvasFollowFrame>
-  write(changes: readonly CanvasChange[]): Promise<RemoteResult<CanvasRevision>>
+  write(changes: readonly CanvasChange[], ticket: WriteTicket): Promise<RemoteResult<CanvasRevision>>
   ensureCanvas(name: string, color: string): Promise<RemoteResult<CanvasId>>
 }
 
@@ -49,6 +49,42 @@ export function streamEndError(accepted: boolean): Error {
 export interface CanvasConnectionOptions {
   readonly firstCanvasName: string
   readonly now: () => number
+  /** This window's name among the writers of the store, new for each window. */
+  readonly writerId: string
+}
+
+/**
+ * Numbers a window's writes for the Host, which applies them by number, not by the order their requests arrive in
+ * (host/ordered-writes.ts), and tells it which of them are no longer on their way.
+ */
+export class WriteNumbering {
+  private lastSeq = 0
+  private answeredThrough = 0
+  private readonly answeredAhead = new Set<number>()
+
+  /** @param writer - this window's writer id. */
+  constructor(private readonly writer: string) {}
+
+  /**
+   * The ticket of the write sent now.
+   * @returns its place after every write sent before.
+   */
+  next(): WriteTicket {
+    this.lastSeq += 1
+    return { writer: this.writer, seq: this.lastSeq, answeredThrough: this.answeredThrough }
+  }
+
+  /**
+   * A write had its answer, applied, refused or lost on the way: the Host need not wait for it any longer.
+   * @param seq - its number.
+   */
+  answered(seq: number): void {
+    this.answeredAhead.add(seq)
+    while (this.answeredAhead.has(this.answeredThrough + 1)) {
+      this.answeredThrough += 1
+      this.answeredAhead.delete(this.answeredThrough)
+    }
+  }
 }
 
 type BaselineFrame = Extract<CanvasFollowFrame, { readonly type: 'baseline' }>
@@ -63,8 +99,16 @@ type BaselineFrame = Extract<CanvasFollowFrame, { readonly type: 'baseline' }>
 export async function connectCanvasStore(
   remote: Pick<ClientRemote, '$stream'>, store: CanvasStoreRemote, options: CanvasConnectionOptions,
 ): Promise<CanvasConnection> {
-  const { firstCanvasName, now } = options
-  const records = new CanvasRecords(async changes => valueOf(await store.write(changes), 'writing cards'), now)
+  const { firstCanvasName, now, writerId } = options
+  const numbering = new WriteNumbering(writerId)
+  const records = new CanvasRecords(async (changes) => {
+    const ticket = numbering.next()
+    try {
+      return valueOf(await store.write(changes, ticket), 'writing cards')
+    } finally {
+      numbering.answered(ticket.seq)
+    }
+  }, now)
   const first = Promise.withResolvers<undefined>()
   const physical = remote.$stream<CanvasFollowFrame>({
     name: STREAM_NAME,
