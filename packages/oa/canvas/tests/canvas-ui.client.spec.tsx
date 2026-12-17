@@ -7,7 +7,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasService, OpenResult } from '../src/contract.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CanvasId, CanvasRecord, CardId } from '../src/types.ts'
-import { mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
+import { cardFadedOut, mountCanvasUi, MemoryCanvasStore } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const NOTE = testNoteType().implementation
@@ -252,6 +252,7 @@ describe('tabs', () => {
     await act(async () => { await runtime.flush() })
     expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)
     fireEvent.click(stage.view.getByRole('button', { name: 'Close card' }))
+    await cardFadedOut()
     await act(async () => { await runtime.flush() })
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
   })

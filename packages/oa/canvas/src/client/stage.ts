@@ -24,8 +24,10 @@ import { rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } 
 import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
-import type { CanvasModel, DrawnCard } from './canvas-model.ts'
+import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
 import type { TypeRegistry } from './registry.ts'
+import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CardClosingServices, type CloseOrigin } from './card-closing.ts'
+import type { PageCommandTarget } from './page-commands.ts'
 
 /** A pointer has to move this far before a press becomes a drag (spec「平移」). */
 export const DRAG_THRESHOLD_PX = 4
@@ -220,6 +222,7 @@ export class StageController {
     readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
     private readonly menus: StageMenus,
+    private readonly closing: CardClosingServices,
   ) {
     const held = derived([model.focused, this.renamingCard, this.renaming, this.detachedTab, model.links.panel], () => {
       const renamedTab = this.renaming.getSnapshot()
@@ -574,19 +577,130 @@ export class StageController {
   }
 
   /**
-   * Close one tab: the tab's × button.
+   * Close one tab (卡片实现规格 8.2): its ×, 「关闭页签」 and ⌘W. A tab that has not finished something asks first; the
+   * only tab of its card closes the card (D13), with the card's question and its undo.
    * @param tabId - the tab.
    */
   closeTab(tabId: ComponentId): void {
-    this.model.close(tabId).catch(reportFailure)
+    this.closeTabAsking(tabId).catch(reportFailure)
   }
 
   /**
-   * Close a card, keeping its record to reopen: the header's × button and the card menu.
+   * What ⌘W acts on once the right Sidebar hands it to the canvas (G6): the focused tab, closed the way its × does.
+   * @returns the target for `resolvePageCommand`.
+   */
+  pageCommandTarget(): PageCommandTarget {
+    const { model } = this
+    return {
+      focused: model.focused,
+      isShown: focus => model.isShown(focus),
+      isClosing: focus => model.isClosing(focus),
+      close: (tabId) => { this.closeTab(tabId) },
+    }
+  }
+
+  /**
+   * Close a card, keeping its record to reopen (卡片实现规格 8.1): its ×, ⇧⌘W and 「关闭卡片」. When a tab of it has not
+   * finished something it asks first; the card fades out, and a bar offers to undo it for six seconds.
    * @param cardId - the card.
    */
   closeCard(cardId: CardId): void {
-    this.model.close(cardId).catch(reportFailure)
+    this.closeCardAsking(cardId).catch(reportFailure)
+  }
+
+  /** Cards fading out on their way to closing (8.1 第 4 条): drawn still, going. */
+  readonly closingCards = new ValueSource<ReadonlySet<CardId>>(new Set(), sameSet)
+
+  /**
+   * Open a closed card again as it was, as the focused card: the undo of a close.
+   * @param cardId - the card.
+   */
+  reopenCard(cardId: CardId): void {
+    this.model.reopenCard(cardId).catch(reportFailure)
+  }
+
+  /**
+   * ⇧⌘T (画布交互规格 6.2): open the card of this canvas closed last again, however long ago.
+   * @returns whether there was one.
+   */
+  reopenLastClosed(): boolean {
+    const cardId = this.model.lastClosedCard()
+    if (cardId === undefined) return false
+    this.reopenCard(cardId)
+    return true
+  }
+
+  private async closeTabAsking(tabId: ComponentId): Promise<void> {
+    const cardId = this.model.component(tabId)?.cardId ?? this.cardIdOfShownTab(tabId)
+    const card = this.model.drawn.getSnapshot().find(drawn => drawn.record.id === cardId)
+    if (card !== undefined && card.tabs.length === 1) {
+      await this.closeCardAsking(card.record.id)
+      return
+    }
+    const work = this.model.unfinishedOf(tabId)
+    if (work !== undefined && cardId !== undefined) {
+      const question = this.closing.copy.tabQuestion(this.tabNameOf(tabId))
+      const isSure = await this.askToClose(question, [{ cardId, componentId: tabId, work }], { cardId, tabId })
+      if (!isSure) return
+    }
+    await this.model.close(tabId)
+  }
+
+  private async closeCardAsking(cardId: CardId): Promise<void> {
+    const name = this.cardNameOf(cardId)
+    const unfinished = this.model.unfinishedOn(this.canvasId).filter(tab => tab.cardId === cardId)
+    if (unfinished.length > 0) {
+      const isSure = await this.askToClose(this.closing.copy.cardQuestion(name), unfinished, { cardId })
+      if (!isSure) return
+    }
+    await this.fadeOut(cardId)
+    const isClosed = await this.model.close(cardId)
+    if (!isClosed) return
+    const { copy } = this.closing
+    this.closing.toasts.show({
+      kind: 'undo', text: copy.closed(name), ms: CLOSE_UNDO_MS, undoTitle: copy.undoTip(), onUndo: () => { this.reopenCard(cardId) },
+    })
+  }
+
+  /** Ask before closing what has not finished something, from its close button (8.1 第 3 条). */
+  private askToClose(title: string, unfinished: readonly UnfinishedTab[], origin: CloseOrigin): Promise<boolean> {
+    const { copy } = this.closing
+    const area = this.camera.area.getSnapshot()
+    // A card off the screen has no button to grow from: the question opens at the top right of the canvas.
+    const anchor = this.closing.closeAnchorOf(origin) ?? { x: area.width, y: 0, width: 0, height: 0 }
+    return this.closing.confirm.ask({
+      title,
+      warning: true,
+      itemsTitle: copy.goingWith(),
+      items: unfinished.map(tab => ({
+        label: this.tabNameOf(tab.componentId),
+        state: tab.work.kind === 'unsaved' ? copy.unsaved() : copy.running(),
+        tone: tab.work.kind === 'unsaved' ? 'attention' : 'muted',
+      })),
+      confirmLabel: copy.close(),
+      danger: true,
+      anchor,
+      align: 'end',
+    })
+  }
+
+  /** Let a card fade out before it closes; with reduced motion it goes at once. */
+  private async fadeOut(cardId: CardId): Promise<void> {
+    if (this.closing.isMotionReduced()) return
+    this.closingCards.set(new Set([...this.closingCards.getSnapshot(), cardId]))
+    await new Promise<void>((resolve) => { setTimeout(resolve, CARD_CLOSE_MS) })
+    this.closingCards.set(new Set([...this.closingCards.getSnapshot()].filter(closing => closing !== cardId)))
+  }
+
+  /** The card a tab being made is shown in: a placeholder has no stored record yet. */
+  private cardIdOfShownTab(tabId: ComponentId): CardId | undefined {
+    const isTheTab = (tab: DrawnTab): boolean => (tab.kind === 'component' ? tab.record.id : tab.placeholder.id) === tabId
+    return this.model.drawn.getSnapshot().find(card => card.tabs.some(isTheTab))?.record.id
+  }
+
+  /** The name a card goes by in the question and the bar (8.1 卡名). */
+  private cardNameOf(cardId: CardId): string {
+    return this.model.cardNameOf(cardId)?.name ?? cardId
   }
 
   /**

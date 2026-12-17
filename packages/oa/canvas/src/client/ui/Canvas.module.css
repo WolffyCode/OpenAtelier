@@ -143,6 +143,17 @@
   pointer-events: none;
 }
 
+/* A card closing (卡片实现规格 8.1 第 4 条): it fades out and shrinks to 98% over 140 ms, then it closes; it takes no
+   more presses meanwhile. With reduced motion it closes at once and never gets here. */
+.card[data-oa-closing] {
+  animation: cardClose 140ms cubic-bezier(0.2, 0, 0, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes cardClose {
+  to { opacity: 0; scale: 0.98; }
+}
+
 /* A camera flight (C9, S3 2.2, 3): the card flown to holds its focus frame back until its moment, then fades it in over
    260 ms; on a far flight the other cards dim to 38% until then. No highlight flashes afterwards. */
 .card[data-oa-flight] {

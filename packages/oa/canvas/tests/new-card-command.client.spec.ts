@@ -8,6 +8,7 @@ import { newCardCommand, NEW_CARD_COMMAND } from '../src/client/new-card-command
 import { StageController } from '../src/client/stage.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
+import { recordingClosing } from './support/card-closing.client.ts'
 
 /** A stage on the in-memory canvas, with menus that open nothing. */
 function stageOf(harness: ReturnType<typeof canvasHarness>): StageController {
@@ -16,7 +17,7 @@ function stageOf(harness: ReturnType<typeof canvasHarness>): StageController {
     open: () => {},
     close: () => {},
     opener: new ValueSource<string | null>(null),
-  })
+  }, recordingClosing().services)
 }
 
 /** The card that is not in `before`. */

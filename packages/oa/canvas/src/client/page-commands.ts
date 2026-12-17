@@ -16,7 +16,8 @@ export interface PageCommandTarget {
   readonly focused: { getSnapshot(): FocusTarget | undefined }
   isShown(focus: FocusTarget): boolean
   isClosing(focus: FocusTarget): boolean
-  close(target: ComponentId): Promise<boolean>
+  /** Close a tab; it reports its own failure. */
+  close(target: ComponentId): void
 }
 
 /** Localized reasons for a consumed command. */
@@ -46,7 +47,7 @@ export function resolvePageCommand(command: 'close' | 'refresh', canvas: PageCom
       // By the time the action runs another window may have hidden or closed the tab; the Host refuses a closed one.
       const isStillFocused = canvas.focused.getSnapshot()?.componentId === focus.componentId
       if (!isStillFocused || !canvas.isShown(focus)) return
-      canvas.close(focus.componentId).catch((error: unknown) => { console.error('canvas: closing the focused tab failed', error) })
+      canvas.close(focus.componentId)
     },
   }
 }

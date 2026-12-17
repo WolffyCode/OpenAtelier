@@ -625,6 +625,40 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
+   * Open a closed card again just as it was (卡片实现规格 8.1 第 6 条): its place, size, tabs, shown tab and pin, on top,
+   * as the focused card with the keyboard in its shown tab; a maximized card is restored first. The undo of a card
+   * close and ⇧⌘T.
+   * @param cardId - a closed card of the canvas shown.
+   * @returns the write; nothing for a card that is not closed or is on another canvas.
+   */
+  reopenCard(cardId: CardId): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card?.status !== 'closed' || card.canvasId !== this.currentCanvasId()) return NOTHING_WRITTEN
+    const { closedAt: _closedAt, ...rest } = card
+    const opened: CardRecord = { ...rest, status: 'open', z: this.topZ() + 1 }
+    // A maximized card would hide the one coming back (8.1 第 5 条): it goes back to its place first.
+    this.restore()
+    const written = this.write([{ type: 'card', value: opened }])
+    const shown = this.shownTabOf(opened)
+    if (shown !== undefined) {
+      this.focused.set({ cardId, componentId: shown })
+      this.requestKeyboard(shown)
+    }
+    this.bringIntoView(opened, false)
+    return written
+  }
+
+  /**
+   * The card of the canvas shown closed last, for ⇧⌘T.
+   * @returns its id; undefined when none of its cards is closed.
+   */
+  lastClosedCard(): CardId | undefined {
+    const closed = this.canvasCards().filter(card => card.status === 'closed')
+    const [latest] = closed.toSorted((first, second) => (second.closedAt ?? 0) - (first.closedAt ?? 0))
+    return latest?.id
+  }
+
+  /**
    * Where the shown canvas's cards outside a range would go if the canvas changed to it (S14 三): the canvas modes ask
    * this before changing, and ask the user first when anything moves.
    * @param bounds - the new range.

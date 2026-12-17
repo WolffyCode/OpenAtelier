@@ -45,6 +45,11 @@ function overlay(home: string, scripted: boolean) {
             glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{'openatelier.core/code':target=>({note:target.address})}})},
+          draftCard:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#draft',kind:'fixture.draft',label:()=>'Draft',
+            glyph:'g-note',color:'apricot',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
+            state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
+            accepts:{},unfinished:()=>({getSnapshot:()=>({kind:'unsaved',detail:'1 change'}),subscribe:()=>()=>{}})})
+            return ctx.canvas.createCard({first:{kind:'fixture.draft',mode:'state',state:{note:'draft'}},userInitiated:true}).then(result=>result.status)},
           view:()=>({visible:[...ctx.canvas.view.visible.getSnapshot()],seen:[...ctx.canvas.view.seen.getSnapshot()]}),
           createCards:points=>points.reduce((done,at)=>done.then(()=>ctx.canvas.createCard({at,userInitiated:false})),Promise.resolve()),
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
@@ -101,6 +106,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   searchTab(id: string, titles: readonly string[]): void
   findInFocused(): void
   codeViewer(): void
+  /** Open a card whose only tab has not saved: closing it asks first (K8). */
+  draftCard(): Promise<string>
   openIn(origin: string, address: string): void
   openBeside(origin: string, address: string): void
   pointAt(origin: string, address: string | undefined): void
@@ -285,6 +292,8 @@ export async function headerPoint(card: Locator) {
 /** The fields of a stored card or component these tests read. */
 interface StoredRecord {
   readonly id?: string
+  readonly status?: string
+  readonly x?: number
   readonly view?: { readonly camera: unknown; readonly focusCardId?: string }
   readonly selected?: string
   readonly y?: number
