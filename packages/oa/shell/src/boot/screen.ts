@@ -127,6 +127,7 @@ export class OpenAtelierBootScreen {
     this.ticker = setInterval(() => { this.tick() }, TICK_MS)
   }
 
+  /** The backend is there; the plugins load next. The page keeps waiting but no longer fails after 60 seconds. */
   hostReady(): void {
     const phase = this.phase
     if (phase.kind === 'failed') return
@@ -136,6 +137,7 @@ export class OpenAtelierBootScreen {
     this.render()
   }
 
+  /** The application has mounted: the screen fades out over it, or goes at once with reduced motion. */
   handOff(): void {
     this.stopTicking()
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -147,12 +149,17 @@ export class OpenAtelierBootScreen {
     this.leaving = setTimeout(() => { this.root.remove() }, HAND_OFF_MS)
   }
 
+  /**
+   * The boot failed and stops here: the page reports it and stays.
+   * @param message - the failure report, every plugin that did not activate with the reason.
+   */
   fail(message: string): void {
     this.stopTicking()
     this.phase = { kind: 'failed', message }
     this.render()
   }
 
+  /** Take the screen off the page, whatever it shows. */
   dispose(): void {
     this.stopTicking()
     if (this.leaving !== undefined) clearTimeout(this.leaving)
