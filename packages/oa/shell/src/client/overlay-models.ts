@@ -33,10 +33,12 @@ class Value<T> implements HostObservable<T> {
 export interface ShownToast {
   readonly seq: number
   readonly request: ToastRequest
-  /** How long it has left, as of `at` (`Date.now()` time). */
-  readonly leftMs: number
+  /** How long it has left, as of `at` (`Date.now()` time); undefined for a bar that stays until it is dismissed. */
+  readonly leftMs: number | undefined
   readonly at: number
   readonly held: boolean
+  /** How many times it was nudged; each one shakes it again. */
+  readonly nudges: number
 }
 
 /** The bar at the bottom centre: one at a time, a new one replaces the one before. */
@@ -50,9 +52,19 @@ export class ToastModel implements ToastService {
 
   show(request: ToastRequest): ToastHandle {
     const seq = ++this.seq
-    this.shown.set({ seq, request, leftMs: request.ms, at: this.now(), held: false })
+    this.shown.set({ seq, request, leftMs: request.ms, at: this.now(), held: false, nudges: 0 })
     this.startTimer()
-    return { dismiss: () => { this.dismiss(seq) } }
+    return { dismiss: () => { this.dismiss(seq) }, nudge: () => { this.nudge(seq) } }
+  }
+
+  /**
+   * Shake a bar once.
+   * @param seq - which one; a bar shown after it is left alone.
+   */
+  nudge(seq: number): void {
+    const shown = this.shown.getSnapshot()
+    if (shown?.seq !== seq) return
+    this.shown.set({ ...shown, nudges: shown.nudges + 1 })
   }
 
   /**
@@ -83,7 +95,7 @@ export class ToastModel implements ToastService {
    */
   hold(seq: number, isHeld: boolean): void {
     const shown = this.shown.getSnapshot()
-    if (shown?.seq !== seq || shown.held === isHeld) return
+    if (shown?.seq !== seq || shown.held === isHeld || shown.leftMs === undefined) return
     const at = this.now()
     const leftMs = isHeld ? Math.max(0, shown.leftMs - (at - shown.at)) : shown.leftMs
     this.shown.set({ ...shown, leftMs, at, held: isHeld })
@@ -99,7 +111,7 @@ export class ToastModel implements ToastService {
   private startTimer(): void {
     this.stopTimer()
     const shown = this.shown.getSnapshot()
-    if (shown === undefined) return
+    if (shown?.leftMs === undefined) return
     this.timer = setTimeout(() => { this.dismiss(shown.seq) }, shown.leftMs)
   }
 

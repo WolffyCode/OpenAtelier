@@ -90,6 +90,38 @@ describe('the bar at the bottom centre', () => {
     act(() => { later(2200) })
     expect(view.container.querySelector('[data-oa-toast]')).toBeNull()
   })
+
+  it('keeps a bar without a time until it is dismissed, the pointer and the clock leaving it be (L1)', () => {
+    const toasts = new ToastModel(() => clock)
+    const view = render(<ToastBar toasts={toasts} t={t} />)
+    let handle!: ReturnType<ToastModel['show']>
+    act(() => { handle = toasts.show({ kind: 'hint', text: 'pick a card to link' }) })
+    const hint = view.container.querySelector('[data-oa-toast=hint]')
+    fireEvent.pointerEnter(hint as Element)
+    fireEvent.pointerLeave(hint as Element)
+    act(() => { later(60_000) })
+    expect(view.container.querySelector('[data-oa-toast=hint]')).not.toBeNull()
+    act(() => { toasts.show({ kind: 'undo', text: 'no ring without a time' }) })
+    expect(view.container.querySelector('[data-oa-toast=undo] circle')).toBeNull()
+    act(() => { handle.dismiss() })
+    expect(view.container.querySelector('[data-oa-toast=undo]')).not.toBeNull()
+  })
+
+  it('shakes the bar again at each nudge, and a nudge on a replaced bar does nothing', () => {
+    const toasts = new ToastModel(() => clock)
+    const view = render(<ToastBar toasts={toasts} t={t} />)
+    let first!: ReturnType<ToastModel['show']>
+    act(() => { first = toasts.show({ kind: 'hint', text: 'pick a card' }) })
+    const nudgeOf = () => view.container.querySelector('[data-oa-toast]')?.getAttribute('data-oa-nudge')
+    expect(nudgeOf()).toBeNull()
+    act(() => { first.nudge() })
+    const once = nudgeOf()
+    act(() => { first.nudge() })
+    expect([once, nudgeOf()].toSorted()).toEqual(['even', 'odd'])
+    act(() => { toasts.show({ kind: 'hint', text: 'another' }) })
+    act(() => { first.nudge() })
+    expect(nudgeOf()).toBeNull()
+  })
 })
 
 describe('where a confirmation goes', () => {

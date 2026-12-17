@@ -24,17 +24,20 @@ export interface OverlaysProps {
 /** The circumference of the countdown ring's circle, radius 8 in its 20-unit box. */
 const RING_LENGTH = 2 * Math.PI * 8
 
+/** The shake's two turns (see `data-oa-nudge` in the styles). */
+const NUDGE_TURNS = ['even', 'odd'] as const
+
 /**
  * The countdown ring: what is left of the bar's time, running down while the pointer is away.
  * @param props - the bar shown.
  * @returns the ring.
  */
-function UndoRing({ toast }: { readonly toast: ShownToast }) {
-  const leftShare = toast.request.ms === 0 ? 0 : toast.leftMs / toast.request.ms
+function UndoRing({ toast, ms, leftMs }: { readonly toast: ShownToast; readonly ms: number; readonly leftMs: number }) {
+  const leftShare = ms === 0 ? 0 : leftMs / ms
   const style = {
     '--oa-ring-from': String(RING_LENGTH * (1 - leftShare)),
     '--oa-ring-to': String(RING_LENGTH),
-    '--oa-ring-ms': `${String(toast.leftMs)}ms`,
+    '--oa-ring-ms': `${String(leftMs)}ms`,
   } as CSSProperties
   // A new key at every hold and release starts the ring again from what is left.
   return <svg key={toast.at} className={css.ring} viewBox='0 0 20 20' aria-hidden='true' style={style}>
@@ -60,8 +63,18 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
   if (toast === undefined) return null
   const { seq, request } = toast
   const hold = (isHeld: boolean) => () => { toasts.hold(seq, isHeld) }
+  // Two names for one shake, taken in turn, so each nudge plays it again.
+  const nudge = toast.nudges === 0 ? undefined : NUDGE_TURNS[toast.nudges % NUDGE_TURNS.length]
   if (request.kind === 'hint') {
-    return <div key={seq} className={css.hint} role='status' data-oa-toast='hint' onPointerEnter={hold(true)} onPointerLeave={hold(false)}>
+    return <div
+      key={seq}
+      className={css.hint}
+      role='status'
+      data-oa-toast='hint'
+      data-oa-nudge={nudge}
+      onPointerEnter={hold(true)}
+      onPointerLeave={hold(false)}
+    >
       <Icon name={request.icon === 'warning' ? 'status/warning' : 'general/locked'} size={14} className={css.icon} />
       <span>{request.text}</span>
       {request.detail !== undefined && <>
@@ -70,8 +83,16 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
       </>}
     </div>
   }
-  return <div key={seq} className={css.undo} role='status' data-oa-toast='undo' onPointerEnter={hold(true)} onPointerLeave={hold(false)}>
-    <UndoRing toast={toast} />
+  return <div
+    key={seq}
+    className={css.undo}
+    role='status'
+    data-oa-toast='undo'
+    data-oa-nudge={nudge}
+    onPointerEnter={hold(true)}
+    onPointerLeave={hold(false)}
+  >
+    {request.ms !== undefined && toast.leftMs !== undefined && <UndoRing toast={toast} ms={request.ms} leftMs={toast.leftMs} />}
     <span>{request.text}</span>
     <button type='button' className={css.undoButton} title={request.undoTitle} onClick={() => { toasts.undo(seq) }}>
       {t('toast.undo')}

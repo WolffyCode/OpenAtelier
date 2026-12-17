@@ -187,7 +187,7 @@ export class RecordingToasts {
 
   show(request: ToastRequest): ToastHandle {
     this.shown.push(request)
-    return { dismiss: () => {} }
+    return { dismiss: () => {}, nudge: () => {} }
   }
 }
 

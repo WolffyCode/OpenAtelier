@@ -42,8 +42,11 @@ export interface ToastRequest {
   readonly detail?: string
   /** The hint's icon: a lock for what does nothing here (default), a warning for what goes wrong. */
   readonly icon?: 'lock' | 'warning'
-  /** How long it stays; the countdown stops while the pointer is on it. */
-  readonly ms: number
+  /**
+   * How long it stays; the countdown stops while the pointer is on it. Left out, it stays until `dismiss()`, as a
+   * hint that holds while the user picks something (L1).
+   */
+  readonly ms?: number
   /** What Undo does; the bar goes away with it. */
   readonly onUndo?: () => void
   /** The Undo button's tooltip (卡片实现规格 8.1: "6 秒内有效；之后用 ⇧⌘T 重开"). */
@@ -54,6 +57,11 @@ export interface ToastRequest {
 export interface ToastHandle {
   /** Take it away now; nothing happens when another bar has replaced it already. */
   dismiss(): void
+  /**
+   * Shake it once to catch the eye, as after a press where the hint says nothing happens; with reduced motion its
+   * border flashes instead. Nothing happens when another bar has replaced it already.
+   */
+  nudge(): void
 }
 
 /** `ctx.toasts`: the bar at the bottom centre. Only one shows at a time: a new one replaces the one before. */
