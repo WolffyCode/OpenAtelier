@@ -425,6 +425,8 @@
 | 0313-D35 | `packages/client/ui-workspace/README.md` | 已读键改成 Command+Option+U / Control+Alt+U |
 | 0313-D35 | `packages/client/ui-workspace/README.zh.md` | 同上，中文 |
 | 0313-D35 | `packages/client/ui-workspace/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D36 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | D33 漏改的用例：行菜单里是「重命名会话…」「拷贝 Session ID」 |
+| 0313-D36 | `packages/client/ui-workspace/tests/session-menu-actions.client.spec.ts` | D33 漏改的用例：中文的「拷贝 Session ID」「重命名会话…」 |
 
 ## 定制
 
