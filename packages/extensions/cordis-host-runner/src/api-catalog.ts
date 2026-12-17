@@ -581,7 +581,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async write(changes: readonly CanvasChange[], ticket: WriteTicket): Promise<CanvasRevision>',
-        description: 'Apply changes durably, in order. Each (a new record, a card\'s changed fields, a new state, closing a tab or a card) is settled against what is stored when the write\'s turn comes, and each record is checked against its table\'s schema; a change that no longer fits refuses the whole write before anything lands. A window\'s writes go in by their number, not by the order their requests arrive in (ordered-writes.ts); a second copy of one already in changes nothing.',
+        description: 'Apply changes durably, in order. Each (a new record, a card\'s changed fields, a new state, closing a tab or a card) is settled against what is stored when the write\'s turn comes, and each record is checked against its table\'s schema; a change that no longer fits refuses the whole write before anything lands. A window\'s writes go in by their number, not by the order their requests arrive in (ordered-writes.ts); a second copy of one already in changes nothing, and one that comes after later writes went in without it is refused.',
         parameters: [{ name: 'changes', description: 'the ordered changes of one step.' }, { name: 'ticket', description: 'the write\'s place among the writes of the window sending it.' }],
         returns: 'the revision of the write\'s last commit.',
       },
