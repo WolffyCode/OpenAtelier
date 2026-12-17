@@ -11,8 +11,8 @@ import type { CardId, ComponentId } from '../src/types.ts'
 
 function card(id: string, kind: string, options: { readonly pinned?: boolean } = {}): MappedCard {
   const tabId = brandString<ComponentId>(`${id}-tab`)
-  const pinned = options.pinned === true ? { x: 0, y: 0, w: 300, h: 200, scale: 1 } : undefined
-  const record = { id: brandString<CardId>(id), x: 10, y: 20, w: 400, h: 300, pinned }
+  const place = { id: brandString<CardId>(id), x: 10, y: 20, w: 400, h: 300 }
+  const record = options.pinned === true ? { ...place, pinned: { x: 0, y: 0, w: 300, h: 200, scale: 1 } } : place
   return { record, tabs: [{ kind: 'component', record: { id: tabId, kind } }], selected: tabId }
 }
 
