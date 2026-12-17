@@ -28,7 +28,7 @@ kind: "package-reference"
 
 注入 `toasts` 显示底部正中唯一的一条提示：`show({ kind: 'undo', text, ms, onUndo })` 是带倒计时圈的撤销条，`show({ kind: 'hint', icon, text, detail, ms })` 是一行提示。新的一条顶替正在显示的；指针停在条上时倒计时暂停；返回的句柄只撤掉它自己那条。不给 `ms` 的一条一直在、没有倒计时圈，直到 `dismiss()`，用于用户在挑东西时一直要看见的提示；`nudge()` 让它晃一下引起注意，减少动态效果时改成边框闪一下。
 
-注入 `confirm` 在不可撤销的操作前确认：`ask({ title, confirmLabel, danger, anchor, align, ... })` 点确认按钮得 `true`，点取消、按 Esc、点外面或来了新的问题得 `false`。确认框从 `anchor` 下方长出（放不下就在上方），按 `start` 或 `end` 边对齐，键盘焦点先落在取消上。`items` 列出还没收尾的东西，每项写在哪、什么状态、之后会怎样，可选的 `go` 链接点了就答「否」并去那里。
+注入 `confirm` 在不可撤销的操作前确认：`ask({ title, confirmLabel, danger, anchor, align, ... })` 点确认按钮得 `true`，点取消、按 Esc、点外面或来了新的问题得 `false`。确认框从 `anchor` 下方长出（放不下就在上方），按 `start` 或 `end` 边对齐，键盘焦点先落在取消上。`items` 列出还没收尾的东西，每项写在哪、什么状态、之后会怎样，可选的 `go` 链接点了就答「否」并去那里。`figure` 是提问方自己画的图，放在标题下面、正文前面，画出这次改动会怎样。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

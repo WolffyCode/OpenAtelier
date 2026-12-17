@@ -211,6 +211,8 @@ export interface ConfirmRequest {
   readonly title: string
   /** An amber warning before the title: something unfinished is listed (S13 §6.3). */
   readonly warning?: boolean
+  /** A picture under the title, before the body: what the change does, drawn by the asker (S14 图 08: now → after). */
+  readonly figure?: ReactNode
   readonly body?: string
   /** A fainter paragraph under the body. */
   readonly note?: string

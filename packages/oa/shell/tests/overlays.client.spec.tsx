@@ -215,6 +215,18 @@ describe('the confirmation', () => {
     expect(view.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('draws the asker\'s figure under the title, before the body (S14 图 08)', () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    act(() => { void confirm.ask({ ...question, figure: <svg data-figure='' /> }) })
+    const box = view.getByRole('alertdialog')
+    const [title, figure, body] = [box.querySelector('h4'), box.querySelector('[data-figure]'), view.getByText('Its cards go too.')]
+    expect(figure).not.toBeNull()
+    expect(title?.compareDocumentPosition(figure as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(figure?.compareDocumentPosition(body)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    act(() => { confirm.answer(false) })
+  })
+
   it('goes to an item from its link: the question is answered no and closes first (S13 §6.3)', async () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)

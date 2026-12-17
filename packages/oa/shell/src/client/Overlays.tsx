@@ -180,6 +180,7 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       onKeyDown={onKeyDown}
     >
       <h4 id={titleId} className={css.title}>{request.warning === true && <Icon name='status/warning' size={14} className={css.icon} />}{request.title}</h4>
+      {request.figure !== undefined && <div className={css.figure}>{request.figure}</div>}
       {request.body !== undefined && <p className={css.body}>{request.body}</p>}
       {request.items !== undefined && request.items.length > 0 && <div className={css.items}>
         {request.itemsTitle !== undefined && <div className={css.itemsTitle}>{request.itemsTitle}</div>}
