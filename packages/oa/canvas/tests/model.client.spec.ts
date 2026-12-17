@@ -120,7 +120,7 @@ describe('open a scene', () => {
     expect(result).toMatchObject({ status: 'opened' })
     if (result.status !== 'opened') return
     const card = cardOf(harness, result.cardId)
-    expect(card).toMatchObject({ x: 12, y: 60, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
+    expect(card).toMatchObject({ x: 12, y: 12, w: 300, h: 200, status: 'open', selected: result.componentId, canvasId: CANVAS_ID })
     expect(sent[0]?.map(sentLabel))
       .toEqual(['card:pending', 'component:', 'card-patch:open'])
     const component = harness.records.getSnapshot().components.get(result.componentId)
@@ -147,7 +147,7 @@ describe('open a scene', () => {
     if (first.status !== 'opened') throw new Error('not opened')
     const beside = await model.open(openRequest('s2'), { userInitiated: false, from: first.componentId })
     if (beside.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 60 })
+    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 12 })
     const into = await model.open(openRequest('s3'), { userInitiated: false, card: first.cardId })
     expect(into).toMatchObject({ status: 'opened', cardId: first.cardId })
     expect(model.cards.getSnapshot().find(card => card.id === first.cardId)?.componentIds).toHaveLength(2)
@@ -196,7 +196,7 @@ describe('open a scene', () => {
     if (first.status !== 'opened') throw new Error('not opened')
     const beside = await harness.model.open(openRequest('s2'), { userInitiated: true, near: first.cardId })
     if (beside.status !== 'opened') throw new Error('not opened')
-    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 60 })
+    expect(cardOf(harness, beside.cardId)).toMatchObject({ x: 12 + 300 + 12, y: 12 })
   })
 
   it('opens a new card on this canvas when only another canvas shows the content (L5)', async () => {
@@ -411,7 +411,7 @@ describe('new cards and components', () => {
     const harness = noteHarness()
     const first = placeOf(await harness.model.createCard({ userInitiated: false }))
     const next = placeOf(await harness.model.createCard({ near: first.cardId, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'x' } }, userInitiated: false }))
-    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + GRID_CARD_SIZE.w + 12, y: 60 })
+    expect(cardOf(harness, next.cardId)).toMatchObject({ x: 12 + GRID_CARD_SIZE.w + 12, y: 12 })
   })
 
   it('holds a pending card while init runs, lets other cards through, then commits', async () => {

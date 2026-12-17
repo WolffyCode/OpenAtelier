@@ -30,7 +30,7 @@ import {
   type FitMove,
 } from '../layout/placement.ts'
 import type { CanvasBounds, CanvasExtent } from '../extent.ts'
-import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
+import type { Extent, WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
@@ -46,8 +46,6 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
 const NO_CARDS: ReadonlySet<CardId> = new Set()
-// Reserve the island's 36px height plus 12px clearance on each side in screen coordinates.
-const DEFAULT_CARD_TOP_PX = 60
 
 export interface CanvasModelOptions {
   readonly records: CanvasRecords
@@ -1665,13 +1663,10 @@ export class CanvasModel implements CanvasService {
     if (placement.pointer !== undefined) return placeHeadAt(size, placement.pointer, bounds)
     if (placement.at !== undefined) return placeNear(size, placement.at, others, bounds)
     if (near !== undefined) return placeBeside(size, rectOf(near), others, bounds)
-    const { camera } = this.options
-    const view = camera.camera.getSnapshot()
-    const viewport = camera.viewport()
-    if (placement.isInViewCentre === true) return placeInViewCentre(size, viewport, bounds)
-    // placeInView already adds one world-space gap around its search area.
-    const inset = Math.max(0, DEFAULT_CARD_TOP_PX / view.zoom - CARD_GAP)
-    return placeInView(size, { ...viewport, y: viewport.y + inset, h: viewport.h - inset }, others, bounds)
+    // What is in sight outside the bars (K13 ①): a card the canvas shows the user never lands under one.
+    const usable = this.options.camera.usableViewport()
+    if (placement.isInViewCentre === true) return placeInViewCentre(size, usable, bounds)
+    return placeInView(size, usable, others, bounds)
   }
 
   /** A closed card opened again: back at its spot, or further right when that is taken. */

@@ -92,4 +92,16 @@ describe('⇧⌘D new card command (S10 第四节)', () => {
       x: view.x + (view.w - GRID_CARD_SIZE.w) / 2, y: view.y + (view.h - GRID_CARD_SIZE.h) / 2, ...GRID_CARD_SIZE,
     })
   })
+
+  it('opens in the middle of the canvas area outside the bars when the pointer is on a bar (K13 ①)', async () => {
+    const harness = canvasHarness({ area: { width: 1440, height: 900 }, insets: { top: 40, right: 0, bottom: 0, left: 0 } })
+    const stage = stageOf(harness)
+    const before = new Set(harness.records.getSnapshot().cards.keys())
+    stage.trackPointer(undefined)
+    stage.newCardFromKeys()
+    await settle()
+    const card = newCardOf(harness, before)
+    // The middle of what the 40-high top bar leaves: (40 + 900) / 2.
+    expect({ x: (card?.x ?? 0) + GRID_CARD_SIZE.w / 2, y: (card?.y ?? 0) + GRID_CARD_SIZE.h / 2 }).toEqual({ x: 720, y: 470 })
+  })
 })
