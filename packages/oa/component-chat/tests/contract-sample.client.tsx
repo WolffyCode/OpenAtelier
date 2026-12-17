@@ -67,9 +67,9 @@ export function registerChat(ctx: Context, createSession: (exclude: readonly OaS
   const start = async (): Promise<ChatState> => ({ target: { type: 'session', session: await createSession([]) } })
   ctx.effect(() => ctx.canvas.registerType({ ...chatType, start }), 'component-chat: type')
   ctx.effect(() => ctx.chatComponent.registerTargetType(sessionTarget), 'component-chat: session target')
-  ctx.effect(() => ctx.slots.inject('oa.shell.island.item', () => ctx.slots.register({
-    name: 'oa.shell.island.item', id: 'component-chat.sessions', order: 20,
-  }, () => null)), 'component-chat: island')
+  ctx.effect(() => ctx.slots.inject('oa.shell.bar.button', () => ctx.slots.register({
+    name: 'oa.shell.bar.button', id: 'sessions',
+  }, () => null)), 'component-chat: sessions button')
 }
 
 export async function revealAndAdd(ctx: Context, state: ChatState): Promise<void> {

@@ -1,6 +1,6 @@
 /**
  * The canvas and the shell in the whole window (开发员乙): boot, the Host link, the canvas list, settings and theme, the
- * island, the camera's keys and gestures, and the Sessions panel. The cards' own suite is composition.e2e.ts.
+ * bars, the camera's keys and gestures, and the Sessions panel. The cards' own suite is composition.e2e.ts.
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -10,15 +10,14 @@ import {
 
 async function firstCardPosition(card: Locator) {
   return card.evaluate((element: HTMLElement) => {
-    const name = document.querySelector('[data-oa-canvas-name]')
-    const island = name?.closest('[class*="_island"]')
+    const topRow = document.querySelector('[data-oa-bar="top"]')
     const head = element.querySelector('[data-oa-card-head]')
-    if (!island || !head) throw new Error('Missing canvas island or card header')
-    const a = island.getBoundingClientRect()
+    if (!topRow || !head) throw new Error('Missing top row or card header')
+    const a = topRow.getBoundingClientRect()
     const b = head.getBoundingClientRect()
     if (!a.width || !a.height || !b.width || !b.height) throw new Error('Missing layout boxes')
     const overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-    return { x: element.offsetLeft, y: element.offsetTop, islandBottom: a.bottom, headTop: b.top, overlaps }
+    return { x: element.offsetLeft, y: element.offsetTop, topRowBottom: a.bottom, headTop: b.top, overlaps }
   })
 }
 
@@ -55,7 +54,7 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await newChat(page)
   const initial = await firstCardPosition(page.locator(cards))
   expect(initial.overlaps, JSON.stringify(initial)).toBe(false)
-  expect(initial.headTop - initial.islandBottom).toBeGreaterThanOrEqual(12)
+  expect(initial.headTop - initial.topRowBottom).toBeGreaterThanOrEqual(12)
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const { first, second } = await addSecondCard(page)
@@ -312,7 +311,7 @@ it('routes the first credential through Settings to the keyed loopback model', a
   expect(model.requests().every(request => request.path === '/v1/messages')).toBe(true)
 })
 
-it('renames the focused conversation and restores its archived entry from the island', async () => {
+it('renames the focused conversation and restores its archived entry from the Sessions panel', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await say(page, 'record')
@@ -334,43 +333,52 @@ it('renames the focused conversation and restores its archived entry from the is
   await page.locator(focus).waitFor()
 })
 
-it('draws the island as grip, canvas name, divider, Sessions, New session, Search and the gear on one 36 high strip', async () => {
+it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, New session, Search, and the gear on the right (S11 1.2)', async () => {
   const { page } = await openCanvas()
-  const island = page.locator('[data-oa-island]')
-  await island.locator('[data-oa-canvas-name]').waitFor()
-  const layout = await island.evaluate((element) => {
+  const top = page.locator('[data-oa-bar="top"]')
+  await top.locator('[data-oa-canvas-name]').waitFor()
+  const layout = await top.evaluate((element) => {
     const box = element.getBoundingClientRect()
-    // Slots render inside layout-neutral anchors; the parts are what the flex strip actually lays out.
+    // Slots render inside layout-neutral anchors; the parts are what the flex rows actually lay out.
     const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' ? [...node.children].flatMap(laidOut) : [node]
-    const parts = [...element.children].flatMap(laidOut)
+    const parts = [...element.children].flatMap(segment => [...segment.children].flatMap(laidOut))
+    const style = getComputedStyle(element)
     return {
-      box: { left: box.left, top: box.top, height: box.height },
+      box: { left: box.left, top: box.top, height: box.height, right: window.innerWidth - box.right },
+      fill: [style.backgroundColor, style.boxShadow],
+      badgeLeft: element.querySelector('[data-oa-canvas-name] > span')?.getBoundingClientRect().left,
       parts: parts.map((part) => {
         const rect = part.getBoundingClientRect()
         const name = part.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
-        return { name, decoration: part.getAttribute('aria-hidden') === 'true', width: rect.width, height: rect.height, middle: rect.top + rect.height / 2 }
+        return { name, decoration: part.getAttribute('aria-hidden') === 'true', width: rect.width, height: rect.height, middle: rect.top + rect.height / 2, right: rect.right }
       }),
     }
   })
-  expect(layout.box).toEqual({ left: 76, top: 8, height: 36 })
+  expect(layout.box).toEqual({ left: 84, top: 0, height: 40, right: 8 })
+  // No fill and no line: the buttons sit on the canvas (S11 1.3).
+  expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
+  expect(layout.badgeLeft).toBe(88)
   const names = layout.parts.map(part => part.decoration ? '|' : part.name)
-  expect(names).toEqual(['|', 'CCanvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
-  const [grip, , divider, sessions, newSession, search] = layout.parts
-  expect([grip?.width, grip?.height]).toEqual([12, 28])
+  expect(names).toEqual(['CCanvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings'])
+  const [, divider, sessions, newSession, search, gear] = layout.parts
   expect([divider?.width, divider?.height]).toEqual([1, 16])
-  for (const button of [sessions, newSession]) expect([button?.width, button?.height]).toEqual([28, 28])
+  for (const button of [sessions, newSession, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
   expect(search?.height).toBe(28)
-  // Every part sits on the strip's center line.
-  for (const part of layout.parts) expect(Math.abs(part.middle - (layout.box.top + layout.box.height / 2))).toBeLessThanOrEqual(0.5)
-  // Nothing unread yet, so the Sessions icon carries no count.
-  expect(await island.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
+  // The gear ends the row's right end, 8 short of the window edge.
+  expect(gear?.right).toBe((page.viewportSize()?.width ?? 0) - 8)
+  // Every part sits on the row's centre line, y = 20.
+  for (const part of layout.parts) expect(Math.abs(part.middle - 20)).toBeLessThanOrEqual(0.5)
+  // No other bar is drawn with nothing on it, and the island is gone.
+  expect(await page.locator('[data-oa-bar]').count()).toBe(1)
+  // No count on the Sessions button, ever (S11 1.1).
+  expect(await top.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
 })
 
-it('names an island button after the pointer rests 0.5 s, below it as the S6 tip, and swaps to the next button at once (G3)', async () => {
+it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip, and swaps to the next button at once (G3)', async () => {
   const { page } = await openCanvas()
-  const island = page.locator('[data-oa-island]')
-  const sessions = island.getByRole('button', { name: 'Sessions', exact: true })
-  const gear = island.getByRole('button', { name: 'Settings', exact: true })
+  const top = page.locator('[data-oa-bar="top"]')
+  const sessions = top.getByRole('button', { name: 'Sessions', exact: true })
+  const gear = top.getByRole('button', { name: 'Settings', exact: true })
   await sessions.waitFor()
   const tip = page.getByRole('tooltip')
   await sessions.hover()
@@ -385,10 +393,9 @@ it('names an island button after the pointer rests 0.5 s, below it as the S6 tip
       shadow: style.boxShadow,
     }
   })
-  expect(look).toEqual({
-    padding: '5px 9px', radius: '6px', size: '12px', fill: 'rgb(51, 53, 59)', text: 'rgb(209, 211, 217)',
-    shadow: expect.stringContaining('rgba(0, 0, 0, 0.4) 0px 4px 12px'),
-  })
+  const { shadow, ...surface } = look
+  expect(surface).toEqual({ padding: '5px 9px', radius: '6px', size: '12px', fill: 'rgb(51, 53, 59)', text: 'rgb(209, 211, 217)' })
+  expect(shadow).toContain('rgba(0, 0, 0, 0.4) 0px 4px 12px')
   const [anchorBox, tipBox] = [await sessions.boundingBox(), await tip.boundingBox()]
   expect(anchorBox === null || tipBox === null ? undefined : Math.round(tipBox.y - anchorBox.y - anchorBox.height)).toBe(6)
   // Straight on to the gear: its name and keys come without a second wait, the keys as faint text without keycaps.
@@ -786,7 +793,7 @@ it('opens the search panel with ⇧⌘F at the top centre, matches pinyin first 
   expect(await page.evaluate(() => (window as unknown as SearchWindow).__OA_OPENED__)).toEqual([['Files0', 'newCard']])
 })
 
-it('opens and closes search from the island button, closes it on Esc and outside, and leaves ⌘F to the tab (E4)', async () => {
+it('opens and closes search from its bar button, closes it on Esc and outside, and leaves ⌘F to the tab (E4)', async () => {
   const { page } = await openCanvas()
   await page.evaluate(() => { (window as unknown as SearchWindow).__OA_PROBE__.searchTab('Files', ['登录页']) })
   const panel = page.locator('[data-oa-search]')
@@ -956,7 +963,7 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   expect(await input.inputValue()).toBe('switch canvas')
 })
 
-it('opens the Sessions panel on the canvas under the island with the cursor in the filter, and closes it on Esc or outside', async () => {
+it('opens the Sessions panel off the top row against the left edge, in a card\'s material, with the cursor in the filter, and closes it on Esc, × or outside (E2)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await say(page, 'panel record')
@@ -968,16 +975,16 @@ it('opens the Sessions panel on the canvas under the island with the cursor in t
   await expect.poll(() => filter.evaluate(element => element === document.activeElement)).toBe(true)
   const geometry = await panel.evaluate((element) => {
     const box = element.getBoundingClientRect()
-    const island = document.querySelector('[data-oa-island]')?.getBoundingClientRect()
-    const opener = document.querySelector('[data-oa-island-sessions]')?.getBoundingClientRect()
-    if (!island || !opener) throw new Error('Missing island')
     // No scrim: a point beside the panel still reaches the canvas.
     const beside = document.elementFromPoint(box.right + 40, box.top + 40)
-    return { left: box.left, top: box.top, width: box.width, islandBottom: island.bottom, openerLeft: opener.left, besideCanvas: beside?.closest('[data-oa-canvas]') !== null }
+    return {
+      left: box.left, top: box.top, width: box.width, bottom: window.innerHeight - box.bottom,
+      shadow: getComputedStyle(element).boxShadow, besideCanvas: beside?.closest('[data-oa-canvas]') !== null,
+    }
   })
-  expect(geometry.width).toBe(324)
-  expect(geometry.top - geometry.islandBottom).toBe(8)
-  expect(geometry.left).toBe(geometry.openerLeft - 40)
+  // S11 1.5: hangs off the top row (40 + 4), 8 from the window edge on the button's side, down to 12 from the bottom.
+  expect([geometry.left, geometry.top, geometry.width, geometry.bottom]).toEqual([8, 44, 392, 12])
+  expect(geometry.shadow).toContain('0px 32px 64px -14px')
   expect(geometry.besideCanvas).toBe(true)
   expect(await sessions.getAttribute('aria-pressed')).toBe('true')
   // One workspace group holding the conversation; the state tabs count it.
@@ -1004,6 +1011,9 @@ it('opens the Sessions panel on the canvas under the island with the cursor in t
   await sessions.click()
   await panel.waitFor()
   await page.mouse.click(900, 600)
+  await panel.waitFor({ state: 'detached' })
+  await sessions.click()
+  await panel.getByRole('button', { name: 'Close', exact: true }).click()
   await panel.waitFor({ state: 'detached' })
 })
 

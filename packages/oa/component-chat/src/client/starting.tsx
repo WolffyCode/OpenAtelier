@@ -1,5 +1,5 @@
 /**
- * A chat card while the Host is still making its Session (⌥⌘N, K12). The card shows an input at once; what the user
+ * A chat card while the Host is still making its Session (⇧⌘N, K12). The card shows an input at once; what the user
  * types there is kept here and goes into the Session's draft as soon as the Session exists, with every later change,
  * so the card's own input shows it and no key typed meanwhile is lost (owner 2026-12-17, lead's 甲).
  * @module
@@ -98,7 +98,7 @@ export function StartingChat({ useComponentStarting, drafts, t }: PropsRuntime<'
   const draft = useMemo(() => drafts.draftOf(context.signal), [drafts, context.signal])
   const text = useSyncExternalStore(listener => draft.text.subscribe(listener), () => draft.text.getSnapshot())
   const input = useRef<HTMLTextAreaElement>(null)
-  // In the commit that mounts it: a key typed right after ⌥⌘N finds this input already holding the keyboard.
+  // In the commit that mounts it: a key typed right after ⇧⌘N finds this input already holding the keyboard.
   useLayoutEffect(() => {
     const receive = (): void => {
       const { seq, taken } = focusRequest.getSnapshot()

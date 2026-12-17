@@ -54,7 +54,7 @@ const FILTER_TESTS: Record<SessionFilter, (row: SessionRow) => boolean> = {
 }
 
 /**
- * The Session catalog every list and the island read, with the actions a row offers.
+ * The Session catalog every list and the Sessions button read, with the actions a row offers.
  * @param ctx - plugin scope with the Session, workspace and status services.
  * @param sessions - the canvas's open Sessions and its placement policy.
  * @returns the observed rows, unread count and current Session, unarchiving and opening.
@@ -89,11 +89,11 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     result.sort((left, right) => right.updatedAt - left.updatedAt)
     return result
   })
-  // Archived Sessions are out of sight in the list, so their reminders do not count on the island.
-  const unreadCount = observe([rows], () => rows.getSnapshot().filter(FILTER_TESTS.unread).length)
+  // Archived Sessions are out of sight in the list, so they do not turn the Sessions button's arc.
+  const anyRunning = observe([rows], () => rows.getSnapshot().some(FILTER_TESTS.running))
   return {
     rows,
-    unreadCount,
+    anyRunning,
     /** The Session the user is working in, marked in the list (演示页 .row.sel). */
     current: ctx.uiSession.surfaces.commandTarget,
     restore: (id: SessionId) => ctx.uiWorkspace.unarchiveSession(id),

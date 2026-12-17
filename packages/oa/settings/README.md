@@ -21,7 +21,7 @@ This private browser plugin shows registered settings sections in a dialog over 
 
 ## Use this package
 
-This package owns the browser service `ctx.settingsPanel`. Inject `settingsPanel` and call `open('models')` to configure a model. The island gear and the `settings.open` command resume the last section in this window, starting with General. The service, command and gear require `settings/describe` access.
+This package owns the browser service `ctx.settingsPanel`. Inject `settingsPanel` and call `open('models')` to configure a model. The gear on the bars and the `settings.open` command resume the last section in this window, starting with General. The service, command and gear require `settings/describe` access.
 
 ## Understand the implementation
 

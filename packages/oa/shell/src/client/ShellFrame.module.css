@@ -26,8 +26,6 @@
 }
 
 .frame {
-  /* How far the bar at the bottom centre sits from the window's bottom (S11 1.8); a bottom bar will raise it. */
-  --toast-bottom: 18px;
   --dsh-frame-top-clearance: 0px;
   --dsh-frame-chrome-top: 0px;
   --dsh-frame-leading-clearance: 0px;
@@ -47,43 +45,6 @@
   min-height: 0;
   isolation: isolate;
   overflow: hidden;
-}
-
-.island {
-  font-size: var(--oa-shell-font-size);
-  position: absolute;
-  top: 8px;
-  left: 76px;
-  display: flex;
-  height: 36px;
-  gap: 2px;
-  align-items: center;
-  padding: 0 4px 0 2px;
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
-  z-index: 1;
-}
-
-/* 2 × 3 dots in a 12 × 28 handle (演示页 .grip); the padding is the future drag target (3-02). */
-.grip {
-  box-sizing: content-box;
-  width: 6px;
-  height: 10px;
-  flex: none;
-  padding: 9px 3px;
-  background-image: radial-gradient(circle, var(--dsw-alias-label-caption) 0.9px, transparent 1.2px);
-  background-size: 3px 3.34px;
-  background-origin: content-box;
-  background-clip: content-box;
-}
-
-.divider {
-  width: 1px;
-  height: 16px;
-  flex: none;
-  margin: 0 4px;
-  background: var(--oa-border);
 }
 
 .bottom {

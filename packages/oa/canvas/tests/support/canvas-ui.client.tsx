@@ -1,5 +1,5 @@
 /**
- * Mount the real canvas plugin on the client test runtime: a stand-in shell (the stage and island slots), an
+ * Mount the real canvas plugin on the client test runtime: a stand-in shell (the stage and canvas button slots), an
  * in-memory `canvasStore` that echoes writes like the Host, a recording context-menu service and a local host.
  */
 import { act } from '@testing-library/react'
@@ -12,7 +12,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
-  ISLAND_CANVAS_SLOT, SHELL_STAGE_SLOT, type ConfirmRequest, type ToastHandle, type ToastRequest,
+  BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, type ConfirmRequest, type ToastHandle, type ToastRequest,
 } from '@openatelier/shell/client/contract'
 import type { CanvasService } from '../../src/contract.ts'
 import type { CanvasStoreRemote } from '../../src/client/connection.ts'
@@ -248,7 +248,7 @@ class ImmediateResizeObserver implements ResizeObserver {
 export interface CanvasUiOptions {
   readonly store?: MemoryCanvasStore
   readonly storage?: Storage
-  /** Declare the shell's stage and island slots here; false when the real shell plugin declares them. */
+  /** Declare the shell's stage and canvas button slots here; false when the real shell plugin declares them. */
   readonly standInShell?: boolean
 }
 
@@ -284,7 +284,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   if (options.standInShell !== false) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
-    await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [ISLAND_CANVAS_SLOT]: { kind: 'single', scope: 'root' } })
+    await runtime.declare({ [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' } })
   }
   return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm }
 }
@@ -307,9 +307,9 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   })
   const canvas = ctx.get('canvas') as CanvasService
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
-  const island = runtime.renderSlot(ISLAND_CANVAS_SLOT, {})
+  const canvasButton = runtime.renderSlot(BAR_CANVAS_SLOT, {})
   const dispose = async (): Promise<void> => {
     await act(async () => { await release?.() })
   }
-  return { ...prepared, canvas, stage, island, dispose }
+  return { ...prepared, canvas, stage, canvasButton, dispose }
 }

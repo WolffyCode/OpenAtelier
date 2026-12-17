@@ -704,6 +704,16 @@
 | 0313-D57 | `packages/experimental/timeline/src/client/TaskDock.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/extensions/ui-cordis/src/client/CordisPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D60 | `tsconfig.base.json` | 画布的联动类表和地址认类 `@openatelier/canvas/client/link-classes` 按导出子路径加编译路径，打开桥认地址时复用它 |
+| 0313-D59 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 新会话 `session.new` 的默认键改成 ⇧⌘N（网页 ⌥⇧⌘N，Chrome 不让网页拿 ⇧⌘N），照画布交互规格 6.1 的全局快捷键表 |
+| 0313-D59 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 新会话的用例按 ⇧⌘N / ⌥⇧⌘N 按键、断言 aria 键名 |
+| 0313-D59 | `apps/web/tests/shortcuts-workspace.e2e.ts` | 非 macOS 分支按新会话的新默认键 ⌥⇧⌘N |
+| 0313-D81 | `packages/client/ui-primitives/src/client/tooltip-placement.ts` | 左右放置也用 `gap`（原来写死 10）：OA 竖栏按钮的提示朝画布那边，跟上下一样隔 6（S6） |
+| 0313-D81 | `packages/client/ui-primitives/src/client/Tooltip.tsx` | `gap` 的说明改成四个方向都用它 |
+| 0313-D81 | `packages/client/ui-primitives/README.md` | 说明四个方向都隔 `gap` |
+| 0313-D81 | `packages/client/ui-primitives/README.zh.md` | 同英文：四个方向都隔 `gap` |
+| 0313-D81 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D81 | `packages/client/ui-primitives/tests/tooltip-placement.spec.ts` | 左右放置的坐标按隔 8（用例的 `gap`）改期望 |
+| 0313-D81 | `packages/client/ui-primitives/tests/tooltip.client.spec.tsx` | 左右放置的坐标按默认隔 6 改期望 |
 | 0313-D62 | `packages/client/ui-subagent/src/client/index.ts` | 导出 `parseSubagentChatAddress`：对话组件在画布上收「子 agent」这一类联动时，照子 agent 自己的地址规则解出会话，不另写一份 |
 | 0313-D62 | `tsconfig.base.json` | 给 `@deepseek-ai/dsh-client-ui-subagent/client` 加编译路径，对话组件 import 上面那个导出 |
 | 0313-D63 | `packages/client/ui-sidebar-right/src/client/service.ts` | 接手打开的一方可选收 `point`；新 `pointResource(address, { origin })` 把指针指着的资源链接交给它，好让画布照联动线画出这个链接会开到哪张卡；没人接手时什么也不做 |
@@ -841,6 +851,9 @@
 | 0313-D56 | `pnpm-lock.yaml` | 外壳、画布插件加 dsh-client-ui-primitives 开发依赖（撤销按钮、缩放胶囊的提示换成 DSH Tooltip） |
 | 0313-D61 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了联动场景、opens 的形状，插槽的出处行号跟着移（L1） |
 | 0313-D61 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储删了卡级 links、加了页签的 linkRules、去处卡的 linkGroups 和 component-links 改动（L1） |
+| 0313-D80 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳的浮岛插槽换成四边栏的 `oa.shell.bar.canvas`、`oa.shell.bar.button`（E1），插槽出处行号跟着移 |
+| 0313-D80 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布页签记录加了可选的 `projectDir`（E5） |
+| 0313-D82 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-ui-context-menu 开发依赖（栏的右键菜单，E1 第二合） |
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
 
 ## 迁走

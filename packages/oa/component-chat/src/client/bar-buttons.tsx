@@ -1,0 +1,98 @@
+/**
+ * The conversation buttons on the bars (S11 1.1, 三): Sessions, new Session, search. Each opens its tooltip toward the
+ * canvas from whichever bar it is on.
+ * @module
+ */
+import { ShortcutKeys, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
+import type { SessionsPanelState } from './sessions-panel.tsx'
+import { SEARCH_OPENER_ATTRIBUTE } from '@openatelier/search/client/contract'
+import { Icon } from '@openatelier/ui-brand/client/icons'
+import css from './BarButtons.module.css'
+
+type Copy = PropsLocale<'oaChat'>
+
+/** Effective keycaps of a shortcut command; empty when the command is not bound. */
+export type CommandKeys = HostObservable<readonly string[]>
+
+/** What the Sessions button injects: the panel it toggles and whether any Session is running. */
+export type SessionsButtonInjected = {
+  readonly togglePanel: (anchor: HTMLElement) => void
+  readonly hooks: { readonly anyRunning: HostObservable<boolean>; readonly sessionsPanel: HostObservable<SessionsPanelState> }
+}
+
+/**
+ * The Sessions button: the agents icon, circled by a turning arc while a Session runs, never a count (S11 1.1); a
+ * click opens or closes the panel, and it looks pressed while the panel shows.
+ * @param props - the bar's edge, panel toggle, running and panel state hooks, copy.
+ * @returns the button.
+ */
+export function SessionsButton(
+  { edge, t, togglePanel, useAnyRunning, useSessionsPanel }: BarButtonProps & Copy & InjectFace<SessionsButtonInjected>,
+) {
+  const isRunning = useAnyRunning(value => value)
+  const isOpen = useSessionsPanel(state => state.open)
+  return <Tooltip label={t('sessions')} side={towardCanvas(edge)} disabled={isOpen}>
+    <button type="button" className={css.iconButton} aria-label={t('sessions')} aria-pressed={isOpen}
+      data-oa-running={isRunning || undefined} data-oa-sessions-button=''
+      onClick={(event) => { togglePanel(event.currentTarget) }}>
+      <Icon name='oi/toolwindows/agents' />
+    </button>
+  </Tooltip>
+}
+
+/** What the new Session button injects: the start action and the effective keys of the new Session command. */
+export type NewSessionInjected = { readonly start: () => void; readonly hooks: { readonly newSessionKeys: CommandKeys } }
+
+/**
+ * The new Session button.
+ * @param props - the bar's edge, start action, keys hook and copy.
+ * @returns the button.
+ */
+export function NewSessionButton({ edge, t, start, useNewSessionKeys }: BarButtonProps & Copy & InjectFace<NewSessionInjected>) {
+  const keys = useNewSessionKeys(value => value)
+  return <Tooltip label={t('newSession')} shortcutKeys={keys} side={towardCanvas(edge)}>
+    <button type="button" className={css.iconButton} aria-label={t('newSession')} onClick={start}><Icon name='session-new' /></button>
+  </Tooltip>
+}
+
+/** What the search button injects: the panel's toggle, whether it is open and the effective keys of ⇧⌘F. */
+export type SearchButtonInjected = {
+  readonly toggle: () => void
+  readonly hooks: { readonly searchKeys: CommandKeys; readonly searchOpen: HostObservable<boolean> }
+}
+
+/**
+ * The search button: magnifier, the word and its keycaps; it opens and closes the search panel (E4, S12 一.1) and
+ * looks pressed while the panel is open. A side bar is 44 wide, too narrow for the word: there it is the magnifier
+ * alone, like the other buttons, and its tip carries the keys.
+ * @param props - the bar's edge, the toggle, keys and open hooks and copy.
+ * @returns the search button.
+ */
+export function SearchButton({ edge, t, toggle, useSearchKeys, useSearchOpen }: BarButtonProps & Copy & InjectFace<SearchButtonInjected>) {
+  const keys = useSearchKeys(value => value)
+  const isOpen = useSearchOpen(value => value)
+  const isOnSideBar = edge === 'left' || edge === 'right'
+  if (isOnSideBar) {
+    return <Tooltip label={t('searchHint')} shortcutKeys={keys} side={towardCanvas(edge)}>
+      <button type="button" className={css.iconButton} aria-label={t('search')} aria-pressed={isOpen}
+        {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }} onClick={toggle}>
+        <Icon name='general/search' />
+      </button>
+    </Tooltip>
+  }
+  return <Tooltip label={t('searchHint')} side={towardCanvas(edge)}>
+    <button
+      type="button"
+      className={css.search}
+      aria-pressed={isOpen}
+      {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }}
+      onClick={toggle}
+    >
+      <Icon name='general/search' size={14} />
+      <span>{t('search')}</span>
+      {keys.length > 0 && <ShortcutKeys keys={keys} className={css.keys} />}
+    </button>
+  </Tooltip>
+}

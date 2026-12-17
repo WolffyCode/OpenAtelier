@@ -6,6 +6,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-primitives" },
+    { "path": "../../client/ui-context-menu" },
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-session" },

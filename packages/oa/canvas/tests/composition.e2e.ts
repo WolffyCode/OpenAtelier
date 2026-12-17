@@ -702,10 +702,10 @@ it('keeps one Session in two cards in step: what is typed, where it is typed, an
   }
 })
 
-it('keeps what is typed right after ⌥⌘N, while the Host is still making the Session, in its input (K12)', async () => {
+it('keeps what is typed right after ⇧⌘N, while the Host is still making the Session, in its input (K12)', async () => {
   const { page } = await openCanvas()
   // No wait at all: the card's input is there from the first frame, before the Session exists.
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await page.keyboard.type('hi')
   const card = page.locator(cards)
   await expect.poll(() => card.locator(editor).textContent(), { timeout: 8000 }).toBe('hi')
@@ -894,7 +894,7 @@ it('restores a maximized card before a new card opens', async () => {
   const maximized = page.locator('[data-maximized]')
   await page.keyboard.press('Meta+Shift+Space')
   await maximized.waitFor()
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   expect(await maximized.count()).toBe(0)
   expect(await first.isVisible()).toBe(true)
@@ -958,7 +958,7 @@ it('merges three chat cards into one card one after another, dropped on a tab, o
     () => center(into.getByRole('button', { name: 'Add another tab', exact: true })),
   ]
   for (const [index, spot] of spots.entries()) {
-    await page.keyboard.press('Meta+Alt+KeyN')
+    await page.keyboard.press('Meta+Alt+Shift+KeyN')
     await expect.poll(() => others.count()).toBe(1)
     await mergeAt(page, others.first(), await spot())
     await expect.poll(() => page.locator(cards).count()).toBe(1)
@@ -1136,7 +1136,7 @@ it('puts a chat tab dropped on another card\'s header into that card on the real
   const secondId = String(await second.getAttribute('data-oa-card'))
   const firstId = String(await first.getAttribute('data-oa-card'))
   await mergeAt(page, first, await headerPoint(second))
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   const third = page.locator('[data-oa-card]:not([data-oa-card="' + secondId + '"])')
   await expect.poll(() => third.count()).toBe(1)
   const thirdId = String(await third.getAttribute('data-oa-card'))
@@ -1243,12 +1243,12 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
 it('opens two blank sessions in succession and does not reuse a closed blank', async () => {
   const { page } = await openCanvas()
   const sessions = () => page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')
-  await page.keyboard.press('Meta+Alt+KeyN')
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await expect.poll(async () => (await sessions()).length).toBe(2)
   await page.locator(cards).first().getByRole('button', { name: 'Close card' }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(1)
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await expect.poll(async () => new Set((await sessions()).map(([, id]) => id)).size).toBe(3)
   expect(await page.locator(cards).count()).toBe(2)
 })
@@ -1271,7 +1271,7 @@ it('forks the focused conversation from the web shortcut while a grid card waits
   await page.mouse.click(1400, 200, { button: 'right' })
   await page.getByText('New card', { exact: true }).click()
   await page.getByText('Chat', { exact: true }).waitFor()
-  await page.keyboard.press('Meta+Alt+KeyN')
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await say(page, 'fork me')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   await page.locator(editor).click()
