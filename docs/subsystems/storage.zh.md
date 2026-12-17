@@ -195,10 +195,13 @@ Serve the canvas records: one domain, repaired once at open, followed by every w
  * Apply changes durably, in order. Each (a new record, a card's changed fields, a new state, closing a tab or a
  * card) is settled against what is stored when the write's turn comes, and each record is checked against its
  * table's schema; a change that no longer fits refuses the whole write before anything lands.
+ * A window's writes go in by their number, not by the order their requests arrive in (ordered-writes.ts); a second
+ * copy of one already in changes nothing, and one that comes after later writes went in without it is refused.
  * @param changes - the ordered changes of one step.
+ * @param ticket - the write's place among the writes of the window sending it.
  * @returns the revision of the write's last commit.
  */
-@Remote async write(changes: readonly CanvasChange[]): Promise<CanvasRevision>
+@Remote async write(changes: readonly CanvasChange[], ticket: WriteTicket): Promise<CanvasRevision>
 
 /**
  * The default canvas, created first in the list with the given name and color when there is none: on first start,

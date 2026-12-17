@@ -168,8 +168,10 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
     }
     if (event.key === 'Tab') keepTabInside(event)
   }
+  // A width the asker gives holds whatever the content is.
+  const fixedWidth = request.width === undefined ? {} : { width: request.width, minWidth: request.width, maxWidth: request.width }
   const style: CSSProperties = {
-    width: request.width,
+    ...fixedWidth,
     left: place?.left ?? 0,
     top: place?.top ?? 0,
     visibility: place === undefined ? 'hidden' : 'visible',

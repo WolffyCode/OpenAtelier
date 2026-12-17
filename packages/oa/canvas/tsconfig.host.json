@@ -14,11 +14,13 @@
     "src/host/domain.ts",
     "src/host/follower.ts",
     "src/host/repair.ts",
+    "src/host/ordered-writes.ts",
     "src/layout/world.ts",
     "src/layout/camera.ts",
     "src/layout/camera-flight.ts",
     "src/layout/card-area.ts",
     "src/layout/placement.ts",
+    "src/layout/fit-scale.ts",
     "src/layout/sketch-frame.ts",
     "src/layout/snap.ts"
   ],

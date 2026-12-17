@@ -31,6 +31,9 @@ import { CanvasModes, CanvasRange } from './canvas-modes.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
 import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
+import { REOPEN_CARD_COMMAND, reopenCardCommand } from './reopen-card-command.ts'
+import type { CardClosingServices } from './card-closing.ts'
+import { closeAnchorIn } from './ui/close-anchor.ts'
 import { newCardCommand } from './new-card-command.ts'
 import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
@@ -188,7 +191,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const releaseLocale = ctx.locale.register(CANVAS_LOCALE, dictionaries)
   const t: Translate<CanvasLocaleKey> = ctx.locale.bind(CANVAS_LOCALE)
   const defaultName = (n: number) => t('canvas.defaultName', { n })
-  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now }
+  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now, writerId: environment.newId() }
   const connection = await connectCanvasStore(ctx.remote, store, connectionOptions).catch((error: unknown) => {
     releaseLocale()
     throw error
@@ -241,7 +244,33 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
-  const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
+  // Taken while the plugin applies: a tip read later, after a close, no longer reaches the service through ctx.
+  const shortcutCatalog = ctx.shortcuts.catalog
+  const keysOf = (command: ShortcutCommandId): readonly string[] => shortcutCatalog.getSnapshot()
+    .find(entry => entry.id === command)?.keys ?? []
+  const headKeys = derived([shortcutCatalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
+  const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
+  const commandKeys = (command: ShortcutCommandId) => derived([shortcutCatalog], () => keysOf(command), isSameKeys)
+  const closing: CardClosingServices = {
+    confirm: ctx.confirm,
+    toasts: ctx.toasts,
+    copy: {
+      cardQuestion: name => t('close.cardQuestion', { name }),
+      tabQuestion: name => t('close.tabQuestion', { name }),
+      goingWith: () => t('close.goingWith'),
+      unsaved: () => t('close.unsaved'),
+      running: () => t('close.running'),
+      close: () => t('close.confirm'),
+      otherTabsQuestion: () => t('confirm.closeOthers'),
+      closeOthers: () => t('confirm.closeOthersConfirm'),
+      closed: name => t('close.closed', { name }),
+      undoTip: () => t('close.undoTip', { keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
+    },
+    closeAnchorOf: origin => closeAnchorIn(environment.window.document, origin),
+    isMotionReduced: () => environment.motion.isReduced(),
+  }
+  const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus, closing)
+  const pageTarget = stage.pageCommandTarget()
   const modes = new CanvasModes({
     range,
     records,
@@ -269,11 +298,6 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const color = canvasLabel.getSnapshot()?.color
     return color === undefined ? undefined : projectColorVar(color)
   })
-  const keysOf = (command: ShortcutCommandId): readonly string[] => ctx.shortcuts.catalog.getSnapshot()
-    .find(entry => entry.id === command)?.keys ?? []
-  const headKeys = derived([ctx.shortcuts.catalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
-  const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
-  const commandKeys = (command: ShortcutCommandId) => derived([ctx.shortcuts.catalog], () => keysOf(command), isSameKeys)
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -287,8 +311,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
-    ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, model, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, ctx.confirm, t),
+    // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
+    ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, pageTarget, reasons) }),
+    registerCanvasMenus(ctx.contextMenus, stage, t),
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
@@ -300,6 +325,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     model.view.follow(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
+    ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, {
       zoomIn: () => t('menu.zoomIn'),
@@ -439,10 +465,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       unfinishedOn: canvasId => model.unfinishedOn(canvasId),
       tabNameOf: tabId => stage.tabNameOf(tabId),
       cardNameOf: cardId => model.cardNameOf(cardId)?.name,
-      typeOf: (tabId) => {
-        const tab = model.component(tabId)
-        return tab === undefined ? undefined : registry.effective(tab.kind)
-      },
+      typeOf: tabId => stage.tabTypeOf(tabId),
       goTo: (canvasId, tabId) => {
         canvases.switchTo(canvasId)
         void model.reveal(tabId, { userInitiated: true, focus: true })

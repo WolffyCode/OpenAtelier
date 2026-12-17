@@ -155,7 +155,10 @@
   position: fixed;
   z-index: 5;
   box-sizing: border-box;
-  width: 420px;
+  /* As wide as its content, 300 to 420 (卡片实现规格 8.1 第 3 条: a short list makes a narrow box) */
+  width: max-content;
+  min-width: 300px;
+  max-width: 420px;
   padding: 16px 18px 14px;
   border-radius: 10px;
   background: var(--dsw-alias-bg-layer-2);

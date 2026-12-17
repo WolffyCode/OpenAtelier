@@ -7,6 +7,7 @@ import { ValueSource } from '../src/client/observable.ts'
 import { StageController } from '../src/client/stage.ts'
 import type { CardId } from '../src/types.ts'
 import { canvasHarness } from './support/canvas-harness.client.ts'
+import { recordingClosing } from './support/card-closing.client.ts'
 
 const SCREEN: CanvasExtent = { mode: 'fixed', bounds: { left: 0, top: 0, right: 1000, bottom: 800 } }
 const CARD = { x: 600, y: 100, w: 300, h: 200 }
@@ -19,7 +20,7 @@ function stageWith(extent?: CanvasExtent): StageController {
     open: () => {},
     close: () => {},
     opener: new ValueSource<string | null>(null),
-  })
+  }, recordingClosing().services)
 }
 
 describe('a card moved or resized against the range (S14 五)', () => {
