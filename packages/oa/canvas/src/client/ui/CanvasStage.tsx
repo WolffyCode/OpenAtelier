@@ -20,6 +20,7 @@ import { CardLayer, CardOverlays } from './CardLayer.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { useObserved } from './use-observed.ts'
+import { Minimap } from './Minimap.tsx'
 
 /** What the canvas registration injects. */
 export type StageInjected = {
@@ -219,6 +220,7 @@ export function CanvasStage({
         }
         if (element.dataset.panning === undefined) {
           element.dataset.panning = ''
+          stage.minimap.reportArranging(true)
           // Letting ⌘ go stops the pan before the button is released, so the click is waited for until then.
           view.addEventListener('click', swallowClick, { capture: true })
           view.addEventListener('pointerup', releaseClickSoon, { capture: true, once: true })
@@ -230,6 +232,7 @@ export function CanvasStage({
       end: (hasMoved) => {
         view.removeEventListener('keyup', onKeyUp)
         view.removeEventListener('mousedown', claimPress, { capture: true })
+        if (element.dataset.panning !== undefined) stage.minimap.reportArranging(false)
         delete element.dataset.panning
         if (!hasMoved && cardId !== undefined) stage.focusCard(stage.cardIdOf(cardId), false)
       },
@@ -315,5 +318,6 @@ export function CanvasStage({
     </div>
     <div className={css.barFade} aria-hidden='true' />
     <CardOverlays {...layer} />
+    <Minimap stage={stage} />
   </div>
 }

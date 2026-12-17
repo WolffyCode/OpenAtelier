@@ -34,7 +34,7 @@ import { CARD_GAP, type Extent, type WorldRect } from '../layout/world.ts'
 import { sightOf } from '../layout/sight.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
-import { derived, sameItems, sameSet, ValueSource } from './observable.ts'
+import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardView } from './card-view.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
@@ -1868,12 +1868,6 @@ function jsonOf(state: unknown): JsonValue {
   return jsonSchema.parse(state)
 }
 
-function sameItemsBy<T>(equals: (left: T, right: T) => boolean): (left: readonly T[], right: readonly T[]) => boolean {
-  return (left, right) => left.length === right.length && left.every((item, index) => {
-    const other = right[index]
-    return other !== undefined && equals(item, other)
-  })
-}
 
 function sameTab(left: DrawnTab, right: DrawnTab): boolean {
   if (left.kind === 'component') return right.kind === 'component' && left.record === right.record

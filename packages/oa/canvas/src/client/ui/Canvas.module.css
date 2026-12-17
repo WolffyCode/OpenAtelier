@@ -91,7 +91,7 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
+  border-radius: var(--oa-radius-island);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
   /* The card keeps what is inside it in, yet leaves room around it for the paired ring; its header and body round
@@ -167,7 +167,7 @@
   gap: 4px;
   padding: 0 6px;
   border-bottom: 1px solid var(--oa-border);
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--oa-radius-island) var(--oa-radius-island) 0 0;
   overflow: hidden;
   background: var(--oa-card-head-bg);
   /* The light falls over the whole header, its bottom line too: a transparent line would show the gradient's top again. */
@@ -536,12 +536,21 @@
   transition: box-shadow 220ms cubic-bezier(0.2, 0, 0, 1) 110ms;
 }
 
+/* With reduced motion every part of a merge goes straight to its end (K5, as the camera's do, S3 2.10). */
+@media (prefers-reduced-motion: reduce) {
+  .card[data-merge-source],
+  .card[data-merge-landing],
+  .card[data-merge-landing] .head {
+    transition: none;
+  }
+}
+
 /* The place a moved card left (卡片实现规格 11.1 虚影). */
 .ghost {
   position: absolute;
   box-sizing: border-box;
   border: 1px dashed var(--oa-border-strong);
-  border-radius: 10px;
+  border-radius: var(--oa-radius-island);
   background: var(--oa-bg-ghost);
   pointer-events: none;
 }
@@ -654,7 +663,7 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
+  border-radius: var(--oa-radius-island);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), 0 16px 40px rgba(0, 0, 0, 0.55);
   opacity: 0.92;
@@ -906,7 +915,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 0 0 10px 10px;
+  border-radius: 0 0 var(--oa-radius-island) var(--oa-radius-island);
   overflow: hidden;
   --dsh-scrollbar-width: 10px;
   --dsh-scrollbar-thumb-border: 3px;
