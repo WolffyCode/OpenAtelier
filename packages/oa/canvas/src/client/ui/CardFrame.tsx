@@ -17,13 +17,13 @@ import { TAB_NAME_MAX_LENGTH } from '../../records.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
 import type { CardFlightRole } from '../camera-controller.ts'
 import type { DrawnCard, DrawnTab } from '../canvas-model.ts'
-import { resizedFields, resizedRect, type ResizeEdge } from '../stage.ts'
+import { resizedFields, resizedRect, tabMenuOpenerOf, type ResizeEdge } from '../stage.ts'
 import { CANVAS_CARD_MENU_TARGET, type ContentPlace } from '../../contract.ts'
 import { GRID_KIND } from '../grid-kind.ts'
 import { ComponentContent, GridContent, PlaceholderContent, type CardContext } from './CardContent.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
-import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
+import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
 import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
@@ -158,6 +158,56 @@ function TabNameField({ tabId, shown, given, context }: {
     }}
     onBlur={(event) => { finish(event.currentTarget.value) }}
   />
+}
+
+/**
+ * A card's name as a field over its tab strip (S7 重命名卡片): 「卡名」 before it, the name its tabs give after it, all
+ * of it selected, at most 60 characters; ↩ or a click elsewhere keeps what was typed (nothing gives the tabs' name
+ * back), Esc keeps the old name.
+ * @param props - the card, the name it shows, the name its tabs give, and the card context.
+ * @returns the field.
+ */
+function CardNameField({ cardId, shown, given, context }: {
+  readonly cardId: CardId
+  readonly shown: string
+  readonly given: string
+  readonly context: CardContext
+}) {
+  const { stage, t } = context
+  const isDone = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    field.current?.focus()
+    field.current?.select()
+  }, [])
+  const finish = (typed: string | undefined): void => {
+    if (isDone.current) return
+    isDone.current = true
+    stage.finishCardRename(cardId, typed)
+  }
+  return <label
+    className={css.cardNameField}
+    data-oa-card-name-field=''
+    onPointerDown={(event) => { event.stopPropagation() }}
+    onClick={(event) => { event.stopPropagation() }}
+    onDoubleClick={(event) => { event.stopPropagation() }}
+  >
+    <span className={css.cardNameLabel}>{t('card.nameField')}</span>
+    <input
+      className={css.cardNameInput}
+      aria-label={t('card.nameField')}
+      defaultValue={shown}
+      maxLength={TAB_NAME_MAX_LENGTH}
+      ref={field}
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Enter') finish(event.currentTarget.value)
+        if (event.key === 'Escape') finish(undefined)
+      }}
+      onBlur={(event) => { finish(event.currentTarget.value) }}
+    />
+    <span className={css.cardNameDefault} data-oa-card-name-default=''>{given}</span>
+  </label>
 }
 
 /**
@@ -310,8 +360,8 @@ function otherHeaderCardAt(canvas: HTMLElement, ownId: CardId, client: Point): s
 export function CardFrame({ card, isFocused, maximized, flight, menus, context }: {
   readonly card: DrawnCard
   readonly isFocused: boolean
-  /** Where the card fills the canvas while it is maximized (spec 4-11). */
-  readonly maximized: ScreenPlacement | undefined
+  /** The style that fills the canvas with the card while it is maximized (卡片实现规格 7). */
+  readonly maximized: CSSProperties | undefined
   /** Its part in a camera flight (C9, S3), drawn by the stylesheet. */
   readonly flight: CardFlightRole | undefined
   readonly menus: ContextMenuBindings
@@ -339,7 +389,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // A maximized card fills the canvas; a pinned card's place is written outside React (below), and React leaves those
   // properties alone; any other card sits at its place in the world.
   let cardStyle: CSSProperties | undefined = placedStyle
-  if (maximized !== undefined) cardStyle = placementStyle(maximized)
+  if (maximized !== undefined) cardStyle = maximized
   else if (pinned !== undefined) cardStyle = undefined
   // While a pinned card is dragged on the screen, where it is drawn before the write lands.
   const pinnedDrag = useRef<PinnedPlace | undefined>(undefined)
@@ -395,7 +445,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const isPinned = record.pinned !== undefined
   const pinDetail = pinDetailOf(isPinned, isMaximized, maximizeKeys, t)
   const moreOpener = useId()
-  const isMoreOpen = useObserved(stage.menuOpener) === moreOpener
+  const menuOpener = useObserved(stage.menuOpener)
+  const isMoreOpen = menuOpener === moreOpener
+  const menuOpenOn = (tab: DrawnTab): '' | undefined => menuOpener === tabMenuOpenerOf(tabIdOf(tab)) ? '' : undefined
+  // A folded strip keeps the tab shown and 「⌄ n」 (卡片实现规格 21); the field naming the card covers it (S7).
+  const isStripCollapsed = hasTabStrip && record.tabStripCollapsed === true
+  const stripTabs = isStripCollapsed ? tabs.filter(tab => tabIdOf(tab) === selected).slice(0, 1) : tabs
+  const isRenamingCard = useObserved(stage.renamingCard) === cardId && hasTabStrip
   const togglePin = useCallback(() => { stage.togglePin(cardId) }, [stage, cardId])
   const addTab = useCallback(() => { stage.addTab(cardId) }, [stage, cardId])
   const openMore = useCallback((button: HTMLButtonElement) => {
@@ -420,8 +476,11 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   }, [])
   const picked = useObserved(stage.tabToReveal)
   const fit = useTabStrip(strip, grow, {
-    tabKey: tabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
+    tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
   })
+  // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
+  let unseen = fit.unseen
+  if (isStripCollapsed) unseen = fit.isCrowdedOut ? tabs.length : tabs.length - 1
   // A vertical wheel over the strip scrolls it sideways (卡片实现规格 4.3); not passive, to keep it from the content.
   useEffect(() => {
     const element = strip.current
@@ -686,8 +745,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       },
     })
   }
-  // A stored tab in the strip right-clicked opens its own menu; a tab being made has none yet. A one-tab card's title
-  // keeps the card menu, with its kind's actions, until K4 puts both into one tab menu (卡片实现规格 9.2).
+  // A stored tab right-clicked, in the strip or as a one-tab card's title, opens its own menu (卡片实现规格 9.2); a tab
+  // being made has none yet.
   const onTabContextMenu = (tab: DrawnTab) => (event: ReactMouseEvent<HTMLElement>): void => {
     if (tab.kind !== 'component') return
     event.preventDefault()
@@ -705,18 +764,12 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     }
     stage.focusCard(cardId, true)
   }
-  // The header menu opens below the header from the pointer across, so it never covers the title (spec 4-12). The
-  // keyboard menu keys keep the menu service's own placement.
-  const openHeadMenu = (pointerX: number): void => {
-    const header = head.current?.getBoundingClientRect()
-    /* v8 ignore next -- the header is mounted while it takes input */
-    if (header === undefined) return
-    stage.openCardMenu(cardId, { x: pointerX, y: header.bottom })
-  }
+  // The header's blank right-clicked opens 「卡片公共」 at the pointer (卡片实现规格 9.2 D6, 第 18 节). The keyboard menu
+  // keys keep the menu service's own placement.
   const headMenu = menus.getTriggerProps({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: stage.canvasId, cardId } }, {
     onContextMenu: (event) => {
       event.preventDefault()
-      openHeadMenu(event.clientX)
+      stage.openCardMenu(cardId, { x: event.clientX, y: event.clientY })
     },
   })
 
@@ -745,19 +798,27 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       onDoubleClick={onHeadDoubleClick}
       {...headMenu}
     >
-      {hasTabStrip && <div
+      {isRenamingCard && <CardNameField
+        cardId={cardId}
+        shown={stage.model.cardNameOf(cardId)?.name ?? ''}
+        given={stage.model.tabsCardNameOf(cardId) ?? ''}
+        context={context}
+      />}
+      {hasTabStrip && !isRenamingCard && <div
         ref={strip}
         className={css.tabs}
         role='tablist'
         data-fade={fadeAttributeOf(fit.fades)}
         data-crowded-out={fit.isCrowdedOut ? '' : undefined}
+        data-collapsed={isStripCollapsed ? '' : undefined}
       >
-        {tabs.map(tab => <div
+        {stripTabs.map(tab => <div
           key={tabIdOf(tab)}
           className={css.tab}
           role='tab'
           aria-selected={tabIdOf(tab) === selected}
           data-tab={tabIdOf(tab)}
+          data-menu-open={menuOpenOn(tab)}
           data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
           onPointerDown={onTabPointerDown(tabIdOf(tab))}
           onDoubleClick={() => { if (tab.kind === 'component') stage.startRename(tab.record.id) }}
@@ -784,14 +845,19 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           ><Icon name='general/close' size={12} /></button>
         </div>)}
       </div>}
-      {!hasTabStrip && shown !== undefined && <span className={css.titleTab} data-oa-title-tab=''>
+      {!hasTabStrip && shown !== undefined && <span
+        className={css.titleTab}
+        data-oa-title-tab=''
+        data-menu-open={menuOpenOn(shown)}
+        onContextMenu={onTabContextMenu(shown)}
+      >
         <TabLabel tab={shown} context={context} />
       </span>}
-      {hasTabStrip && fit.unseen > 0 && <button
+      {hasTabStrip && !isRenamingCard && unseen > 0 && <button
         type='button'
         className={css.tabsMore}
         data-control=''
-        data-oa-tabs-more={fit.unseen}
+        data-oa-tabs-more={unseen}
         aria-haspopup='menu'
         aria-label={t('tabs.more')}
         title={t('tabs.more')}
@@ -803,7 +869,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       >
         {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
         <Icon name='general/chevronDown' size={12} />
-        {fit.unseen}
+        {unseen}
       </button>}
       {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}

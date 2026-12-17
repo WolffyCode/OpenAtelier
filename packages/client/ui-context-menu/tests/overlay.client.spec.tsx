@@ -8,7 +8,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createMenuStore } from '../src/client/store.ts'
 import { MenuOverlay } from '../src/client/View.tsx'
@@ -23,7 +23,7 @@ it('renders legacy Session actions before data contributions and restores More f
   const close = () => { store.actions.close() }
   const useStore = bindSnapshotSelector(store)
   const view = render(<>
-    <button onClick={() => { store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }) }}>More</button>
+    <button onClick={() => { store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined) }}>More</button>
     <MenuOverlay t={key => key === 'back' ? 'Back' : 'Failed'} useCatalog={select => select([])} useStore={useStore} actions={store.actions} close={close} select={run}
       renderSlot={(_key, owner: object) => {
         const { target, dismiss } = owner as { target: ContextMenuTarget; dismiss: () => void }
@@ -50,16 +50,24 @@ it('renders legacy Session actions before data contributions and restores More f
 
 it('draws a heading above the action that starts a group and a check on the checked one', () => {
   const store = createMenuStore().create()
-  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 })
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, 264)
   store.actions.items([
-    { id: 'first', label: 'First', headingBefore: 'Three tabs', checked: true },
+    { id: 'first', label: 'First', headingBefore: { label: 'Three tabs', icon: { key: 'glyph', value: 'tabs' }, detail: 'Every tab of this card' }, checked: true },
     { id: 'second', label: 'Second', checked: false },
-    { id: 'third', label: 'Third', separatorBefore: true, headingBefore: 'More' },
+    { id: 'third', label: 'Third', separatorBefore: true, headingBefore: { label: 'More' } },
   ])
+  const renderSlot = (key: string, owner: object) => key === 'contextMenu.icon'
+    ? <i data-testid="heading-glyph" data-value={(owner as { icon: { value?: string } }).icon.value} />
+    : null
   const view = render(<MenuOverlay t={key => key} useCatalog={select => select([])} useStore={bindSnapshotSelector(store)}
-    actions={store.actions} close={() => { store.actions.close() }} select={vi.fn()} renderSlot={() => null} />)
+    actions={store.actions} close={() => { store.actions.close() }} select={vi.fn()} renderSlot={renderSlot} />)
   const menu = view.getByRole('menu')
   expect(menu.textContent).toMatch(/^Three tabsFirst.*SecondMoreThird$/u)
+  // The heading's glyph is drawn by the icon renderer; what the group is for waits in its tooltip, not on the row.
+  expect(view.getByTestId('heading-glyph').dataset.value).toBe('tabs')
+  expect(menu.textContent).not.toContain('Every tab of this card')
+  // The widest least width the target's contributions asked for.
+  expect(menu.style.getPropertyValue('--dsh-menu-min-width')).toBe('264px')
   expect(view.getAllByRole('separator')).toHaveLength(1)
   expect(view.getByRole('menuitemradio', { name: 'First' }).getAttribute('aria-checked')).toBe('true')
   expect(view.getByRole('menuitemradio', { name: 'First' }).querySelector('svg')).not.toBeNull()
@@ -69,10 +77,49 @@ it('draws a heading above the action that starts a group and a check on the chec
   expect(view.getByRole('menuitem', { name: 'Third' }).hasAttribute('aria-checked')).toBe(false)
 })
 
+it('writes why a greyed action cannot run on its right instead of its keys, and a note in their place', () => {
+  const store = createMenuStore().create(), select = vi.fn()
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)
+  const command = 'demo.split' as ShortcutCommandId
+  store.actions.items([
+    { id: 'split', label: 'Split', commandId: command, disabled: true, disabledReason: 'Only one tab' },
+    { id: 'links', label: 'Links…', note: '2 linked' },
+  ])
+  const catalog: ShortcutCatalogEntry[] = [{
+    id: command, label: 'Split', aliases: [], keys: ['⌘', 'K'], aria: 'Meta+K', binding: null, modified: false, conflicts: [], issue: null,
+  }]
+  const view = render(<MenuOverlay t={key => key} useCatalog={pick => pick(catalog)} useStore={bindSnapshotSelector(store)}
+    actions={store.actions} close={() => { store.actions.close() }} select={select} renderSlot={() => null} />)
+  const split = view.getByRole('menuitem', { name: /Split/u })
+  expect(split.textContent).toBe('SplitOnly one tab')
+  expect(split.getAttribute('aria-disabled')).toBe('true')
+  expect(document.getElementById(split.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Only one tab')
+  fireEvent.click(split)
+  expect(select).not.toHaveBeenCalled()
+  expect(view.getByRole('menuitem', { name: /Links/u }).textContent).toBe('Links…2 linked')
+})
+
+it('draws a hint after a line as faint words that are no row: out of the keyboard walk, picking it does nothing', () => {
+  const store = createMenuStore().create(), select = vi.fn()
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)
+  store.actions.items([
+    { id: 'gear', label: 'Settings' },
+    { id: 'why', label: 'Widen the window and they go back to the bar', hint: true, separatorBefore: true },
+  ])
+  const view = render(<MenuOverlay t={key => key} useCatalog={pick => pick([])} useStore={bindSnapshotSelector(store)}
+    actions={store.actions} close={() => { store.actions.close() }} select={select} renderSlot={() => null} />)
+  expect(view.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Settings'])
+  const hint = view.getByText('Widen the window and they go back to the bar')
+  expect(hint.getAttribute('role')).toBe('presentation')
+  expect(view.getAllByRole('separator')).toHaveLength(1)
+  fireEvent.click(hint)
+  expect(select).not.toHaveBeenCalled()
+})
+
 it('renders disabled, grouped and nested data actions and keeps feedback after menu dismissal', () => {
   vi.useFakeTimers()
   const store = createMenuStore().create(), select = vi.fn()
-  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 })
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)
   store.actions.items([
     { id: 'plain', label: 'Open' },
     { id: 'blocked', label: 'Unavailable', disabled: true, danger: true, separatorBefore: true },
@@ -161,7 +208,7 @@ it('tracks configured shortcuts for nested and footer actions without invoking c
     defaults: { 'desktop:macos': { code: 'KeyG', modifiers: ['primary', 'alt'] } },
     regions: ['page'], modals: [], resolve: resolveCommand })
   const store = createMenuStore().create()
-  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('captured'), displayTitle: 'Captured' } }, { x: 30, y: 40 })
+  store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('captured'), displayTitle: 'Captured' } }, { x: 30, y: 40 }, undefined)
   store.actions.items([
     { id: 'rename', label: 'Rename', commandId },
     { id: 'missing', label: 'Unknown command', commandId: 'absent' as ShortcutCommandId },

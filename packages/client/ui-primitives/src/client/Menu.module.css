@@ -8,13 +8,15 @@
 .submenu {
   /* min-widths below are the design's outer card widths — include the pad. */
   box-sizing: border-box;
-  padding: 4px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
   gap: 0;
   border: 0;
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
-  box-shadow: var(--dsw-elevation-prominent);
+  /* A theme can draw its own edge and drop shadow; the default resolves here, on the card, so the stroke rebind above
+     reaches it (gradient-shadow-text.css declares the elevation values per element for the same reason). */
+  box-shadow: var(--dsw-alias-menu-shadow, var(--dsw-elevation-prominent));
   /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens. The
      declaration sits on the card rather than on `.scrollable .viewport`
      because the elevation is a property of this surface, and the custom
@@ -22,7 +24,7 @@
      ui-theme styles/scrollbar.css for the rebinding contract). */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  --dsh-menu-row-height: 34px;
+  --dsh-menu-row-height: 26px;
 }
 
 /* Primary cards grow with their content between compact and readable bounds. */
@@ -31,7 +33,8 @@
   top: calc(100% + 4px);
   left: 0;
   z-index: 100;
-  min-width: min(144px, calc(100vw - 24px));
+  /* A menu that asks for more room (`minWidth`, such as a card's tab menu) gets it. */
+  min-width: min(max(200px, var(--dsh-menu-min-width, 0px)), calc(100vw - 24px));
   max-width: min(360px, calc(100vw - 24px));
 }
 
@@ -209,23 +212,24 @@
 .item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-height: var(--dsh-menu-row-height);
-  padding: 6px 8px;
+  padding: 0 8px;
   border: none;
-  border-radius: var(--dsw-radius-md);
+  border-radius: var(--dsw-radius-xs);
   background: transparent;
   cursor: pointer;
   font-size: 13px;
   line-height: 20px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-menu-label);
   text-align: left;
 }
 
 @media (hover: hover) {
   .item:hover:not(:disabled):not([aria-disabled='true']) {
-    background: var(--dsw-alias-interactive-bg-hover);
+    background: var(--dsw-alias-menu-hover);
+    color: var(--dsw-alias-label-primary);
   }
 }
 
@@ -233,7 +237,8 @@
    same fill the pointer gets: the fill is the row's focus indication, and the
    browser's default ring would double it. */
 .item:focus-visible:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-menu-hover);
+  color: var(--dsw-alias-label-primary);
   outline: none;
 }
 
@@ -279,17 +284,23 @@
   line-height: 15px;
 }
 
+/* A greyed row keeps its words readable: faint text, a faded icon, no fill, and its reason on the right. */
 .item:disabled,
 .item[aria-disabled='true'] {
-  opacity: 0.4;
-  cursor: not-allowed;
+  color: var(--dsw-alias-label-caption);
+  cursor: default;
+}
+
+.item:disabled .itemIcon,
+.item[aria-disabled='true'] .itemIcon {
+  opacity: 0.55;
 }
 
 .itemIcon {
   display: inline-flex;
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   align-items: center;
   justify-content: center;
   color: var(--dsw-alias-menu-icon);
@@ -297,8 +308,8 @@
 
 .itemIcon svg,
 .check {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .compactList .itemIcon svg,
@@ -318,12 +329,25 @@
 .shortcut {
   flex: none;
   margin-inline-start: auto;
+  padding-inline-start: 24px;
 }
 
 .shortcut .shortcutKeys {
   color: var(--dsw-alias-label-caption);
-  font-size: 11px;
+  font-family: var(--dsh-font-family-keys);
+  font-size: 12px;
   line-height: 16px;
+}
+
+/* The right of a row in words: why it is greyed, or a short note. */
+.note {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 16px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 @media (pointer: coarse) {
@@ -368,20 +392,51 @@
   outline: none;
 }
 
-/* Heading row: non-interactive small grey text, padding aligned with items. */
+/* Heading row: a small glyph and the group's name in bold, padding aligned with items; what the group is for is in
+   its tooltip, never on the row. */
 .label {
-  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 0 8px;
   font-size: 11px;
+  font-weight: 600;
   line-height: 15px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+/* A line of explanation among the rows: faint, small, never pointed at or walked to. */
+.hint {
+  display: flex;
+  align-items: center;
+  min-height: var(--dsh-menu-row-height);
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.labelIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-caption);
+}
+
+.labelIcon svg {
+  width: 12px;
+  height: 12px;
 }
 
 /* Separator endpoints align with the row content. The l2 stroke stays visible
  * on the menu surface. */
 .separator {
-  height: 0.5px;
-  margin: 3px 8px;
-  background: var(--dsw-alias-border-l2);
+  /* A theme that draws whole-pixel lines widens it. */
+  height: var(--dsh-menu-separator-width, 0.5px);
+  margin: 4px 6px;
+  background: var(--dsw-alias-menu-separator);
 }
 
 /* A data separator directly followed by a row that starts a group draws one

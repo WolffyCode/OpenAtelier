@@ -231,7 +231,7 @@ describe('Menu', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
-  it('explains an unavailable component row on hover and focus without activating it', () => {
+  it('writes why a component row is unavailable on its right, without activating it', () => {
     vi.useFakeTimers()
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
     try {
@@ -248,26 +248,23 @@ describe('Menu', () => {
       expect(row.getAttribute('aria-disabled')).toBe('true')
       fireEvent.click(row)
       expect(onSelect).not.toHaveBeenCalled()
+      // The reason is written on the row itself; hovering it opens no tooltip.
+      expect(row.textContent).toBe(`Run now${reason}`)
       fireEvent.pointerEnter(row, { pointerType: 'mouse' })
-      act(() => { vi.advanceTimersByTime(499) })
+      act(() => { vi.advanceTimersByTime(500) })
       expect(screen.queryByRole('tooltip')).toBeNull()
-      act(() => { vi.advanceTimersByTime(1) })
-      expect(screen.getByRole('tooltip').textContent).toBe(reason)
-      fireEvent.pointerLeave(row, { pointerType: 'mouse' })
-      expect(screen.queryByRole('tooltip')).toBeNull()
-      // The arrow walk reaches the row, and keyboard focus shows the reason at once.
+      // The arrow walk reaches the row.
       const trigger = screen.getByRole('button', { name: 'trigger' })
       fireEvent.keyDown(document.body, { key: 'Tab' })
       trigger.focus()
       fireEvent.keyDown(trigger, { key: 'ArrowDown' })
       expect(document.activeElement).toBe(row)
-      expect(screen.getByRole('tooltip').textContent).toBe(reason)
       // A reason that goes away keeps the focused row mounted and makes it an ordinary row.
       rerender(menu(undefined))
       expect(document.activeElement).toBe(row)
       expect(row.hasAttribute('aria-disabled')).toBe(false)
       expect(row.hasAttribute('aria-describedby')).toBe(false)
-      expect(screen.queryByRole('tooltip')).toBeNull()
+      expect(row.textContent).toBe('Run now')
       fireEvent.click(row)
       expect(onSelect).toHaveBeenCalledOnce()
     } finally {
@@ -647,6 +644,33 @@ describe('Menu', () => {
     expect(screen.getByRole('menuitem', { name: 'Sub' })).toBeDefined()
     fireEvent.pointerOver(screen.getByRole('menuitem', { name: 'Row' }))
     expect(screen.queryByRole('menuitem', { name: 'Sub' })).toBeNull()
+  })
+
+  it('draws a submenu\'s rows as its parent draws its own: choices checked, greyed with why, a note', () => {
+    render(
+      <Menu
+        open
+        anchor={<span>trigger</span>}
+        items={[{
+          id: 'move',
+          label: 'Move to',
+          submenu: [
+            { id: 'top', label: 'Top bar', checked: true },
+            { id: 'left', label: 'Left bar', checked: false },
+            { id: 'bottom', label: 'Bottom bar', disabled: true, disabledReason: 'Full' },
+            { id: 'right', label: 'Right bar', note: '2 buttons' },
+          ],
+        }]}
+        onSelect={() => {}}
+        onClose={() => {}}
+      />)
+    const parent = screen.getByRole('menuitem', { name: 'Move to' })
+    fireEvent.focus(parent)
+    fireEvent.pointerEnter(parent.parentElement as HTMLElement)
+    expect(screen.getByRole('menuitemradio', { name: 'Top bar' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menuitemradio', { name: 'Left bar' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('menuitem', { name: 'Bottom bar' }).textContent).toBe('Bottom barFull')
+    expect(screen.getByRole('menuitem', { name: /Right bar/u }).textContent).toBe('Right bar2 buttons')
   })
 
   it('opens a submenu on hover and selects a nested item', () => {

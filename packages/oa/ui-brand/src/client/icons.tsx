@@ -130,3 +130,19 @@ export function Icon({ name, size, className, label }: IconProps) {
     data-oa-icon={name}
   >{drawing.body}</svg>
 }
+
+/** The context-menu icon key under which a row's icon is drawn by its name in this table, given as the icon's `value`. */
+export const NAMED_MENU_ICON = 'openatelier.brand.icon'
+
+/** Menu rows draw their icons 16 square (卡片实现规格 9.1). */
+const MENU_ICON_SIZE = 16
+
+/**
+ * A menu row's icon by its name in the table; a name the table lacks draws the warning.
+ * @param props - the captured icon, whose value is the name.
+ * @param props.icon - the icon the row was given.
+ * @returns the icon.
+ */
+export function NamedMenuIcon({ icon }: { readonly icon: { readonly value?: string | undefined } }) {
+  return <Icon name={iconNamed(icon.value ?? '')} size={MENU_ICON_SIZE} />
+}

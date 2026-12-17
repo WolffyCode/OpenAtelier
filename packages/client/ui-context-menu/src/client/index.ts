@@ -130,7 +130,7 @@ export function apply(ctx: Context, config: SyncedConfig<ContextMenuConfig>): vo
     void Promise.all([resolution.ready, delay]).then(() => {
       if (active !== occurrence) return
       clearTimeout(closeTimer)
-      instance.actions.open(target, point)
+      instance.actions.open(target, point, resolution.minWidth)
       displayed = true
       publish()
     })

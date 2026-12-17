@@ -375,6 +375,41 @@
 | 0313-D29 | `packages/client/ui-context-menu/README.md` | checked 说明读屏读得出 |
 | 0313-D29 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D29 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D30 | `packages/client/ui-primitives/src/client/index.ts` | 导出说明行条目 MenuHint |
+| 0313-D30 | `packages/client/ui-primitives/src/client/Menu.tsx` | 菜单项多可选 disabledReason（灰着的原因写在右边）、note（右边的短词）；分组标题多可选 icon、detail（悬停说明）；多一种说明行条目 hint；菜单多可选 minWidth（卡片实现规格 9.1，G2） |
+| 0313-D30 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 行的右边只写一样：灰着的原因、说明、键依次取；原因从悬停提示改成写在右边（读屏仍当说明，不进名字）；分组标题画小图标、带悬停说明 |
+| 0313-D30 | `packages/client/ui-primitives/src/client/Menu.module.css` | 全软件菜单照 9.1：内边距 5、最窄 200（可加宽）、行高 26、左右 8、图标 16、圆角 4、灰着淡字淡图标不加底色、键离字 24、说明离字 16、段小标题高 22 粗体带 12 图标、分隔线上下 4 左右 6；颜色、外框、分隔线粗细走主题能调的口子 |
+| 0313-D30 | `packages/client/ui-primitives/src/client/MenuSurface.tsx` | 菜单出现 110ms（原 40ms） |
+| 0313-D30 | `packages/client/ui-primitives/src/client/MenuSurface.module.css` | 菜单从上方 3px 淡入、--ease 曲线；外圆角 8（紧凑菜单 4） |
+| 0313-D30 | `packages/client/ui-primitives/tests/atoms.client.spec.tsx` | 灰着的组件行把原因写在右边、不再弹提示 |
+| 0313-D30 | `packages/client/ui-primitives/README.md` | 说明灰着写原因、note、分组标题图标和说明、minWidth |
+| 0313-D30 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D30 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D30 | `packages/client/ui-context-menu/src/client/types.ts` | headingBefore 改成 { label, icon?, detail? }；动作多 disabledReason、note、hint（一行说明，不是操作）；贡献多 minWidth，MenuResolution 报 minWidth |
+| 0313-D30 | `packages/client/ui-context-menu/src/client/registry.ts` | 打开时取这个目标所有贡献里最大的 minWidth |
+| 0313-D30 | `packages/client/ui-context-menu/src/client/store.ts` | 弹出层记下这次打开的 minWidth |
+| 0313-D30 | `packages/client/ui-context-menu/src/client/index.ts` | 打开时把 minWidth 交给弹出层 |
+| 0313-D30 | `packages/client/ui-context-menu/src/client/View.tsx` | 小标题的名字、图标（照 contextMenu.icon 画）、说明交给菜单；disabledReason、note、minWidth 照传 |
+| 0313-D30 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 小标题带图标、说明不写在行上、菜单最窄照 minWidth；灰着写原因不写键、note 写在右边 |
+| 0313-D30 | `packages/client/ui-context-menu/tests/registry.client.spec.ts` | minWidth 取同一目标贡献里最大的，别的目标的不算 |
+| 0313-D30 | `packages/client/ui-context-menu/README.md` | 说明小标题的图标和说明、disabledReason、note、minWidth |
+| 0313-D30 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D30 | `packages/client/ui-context-menu/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D30 | `packages/client/ui-theme/src/styles/design-platform.css` | 两套配色都加菜单行字色、悬停底色、分隔线色三个别名，默认等于原来用的令牌 |
+| 0313-D30 | `packages/client/ui-theme/README.md` | 说明菜单的三个别名和两个主题口子（菜单外框投影、分隔线粗细） |
+| 0313-D30 | `packages/client/ui-theme/README.zh.md` | 同上，中文 |
+| 0313-D30 | `packages/client/ui-theme/README.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D30 | `docs/web-styling.md` | 发丝线规矩补一句：画整像素线的主题可以加粗菜单分隔线、给菜单自己的外框 |
+| 0313-D30 | `docs/web-styling.zh.md` | 同上，中文 |
+| 0313-D30 | `docs/web-styling.i18n.yaml` | 同步上面说明的翻译记录 |
+| 0313-D32 | `packages/client/ui-context-menu/src/client/View.tsx` | 小标题那一项改成独立的函数，去掉嵌套三元（verify-no-nested-ternary） |
+| 0313-D32 | `packages/client/ui-primitives/src/client/MenuRow.tsx` | 图标栏按整块对齐：一块里只要有一行带图标，每一行都留图标栏，字都对齐（原来按分隔线分组算；卡片实现规格 9.1） |
+| 0313-D32 | `packages/client/ui-primitives/src/client/SubmenuPanel.tsx` | 子菜单的行照传 checked、disabledReason、note，跟一级菜单一个样子（D29 漏了 checked，乙二任 12-17 报的） |
+| 0313-D32 | `packages/client/ui-primitives/tests/atoms.client.spec.tsx` | 子菜单的行：选项打勾、灰着写原因、note |
+| 0313-D32 | `packages/client/ui-primitives/tests/context-menu.client.spec.tsx` | 图标栏按整块对齐：别的组、子菜单的行也留图标栏 |
+| 0313-D32 | `packages/client/ui-primitives/README.md` | 说明图标栏按整块对齐 |
+| 0313-D32 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D32 | `packages/client/ui-primitives/README.i18n.yaml` | 同步上面说明的翻译记录 |
 
 ## 定制
 
@@ -841,6 +876,8 @@
 | 0313-D80 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布页签记录加了可选的 `projectDir`（E5） |
 | 0313-D82 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-ui-context-menu 开发依赖（栏的右键菜单，E1 第二合） |
 | 0313-D65 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 pointLink、对话的插槽契约加了 pointFile，插槽的出处行号跟着移（L3） |
+| 0313-D31 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了组件的 tabMenu 和 CanvasTabMenuItem、CardName 的说明，画布插槽的出处行号跟着移 |
+| 0313-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布卡记录加了可选的 tabStripCollapsed、name，卡的补丁字段跟着加 |
 | 0313-D68 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 CardSummary 加了 z、对话插件契约加了 canAttach/attach，插槽的出处行号跟着移（L4） |
 | 0313-D70 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 filesDropLabel、dropFiles 和 canvas-files 菜单目标，插槽的出处行号跟着移（L6） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
