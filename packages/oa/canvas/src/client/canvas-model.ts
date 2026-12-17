@@ -31,6 +31,7 @@ import {
 } from '../layout/placement.ts'
 import type { CanvasBounds, CanvasExtent } from '../extent.ts'
 import type { Extent, WorldRect } from '../layout/world.ts'
+import { fitScaleOf, shownRectOf, storedFieldsOf, type FitScale } from '../layout/fit-scale.ts'
 import { sightOf } from '../layout/sight.ts'
 import { planUnstack, stackedCountOf, type StackedCard, type UnstackMove } from '../layout/unstack.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
@@ -111,9 +112,19 @@ export type DrawnTab =
   | { readonly kind: 'component'; readonly record: ComponentRecord }
   | { readonly kind: 'placeholder'; readonly placeholder: Placeholder; readonly failed: boolean }
 
+/** Minimum card size when none of its kinds names one (spec 4-07, 卡片实现规格 10.2: 260 × 180). */
+export const DEFAULT_MIN_SIZE: Extent = { w: 260, h: 180 }
+
 /** A card the canvas draws: its record, its tabs in strip order, and the tab showing. */
 export interface DrawnCard {
   readonly record: CardRecord
+  /**
+   * Where it is drawn in the world: its stored place, scaled on a range that follows the window (S14 五, C8b). Read this,
+   * not the record's place, for anything the user sees or points at; a pinned card's is its stored one.
+   */
+  readonly rect: WorldRect
+  /** The least size it may be drawn or resized to: the largest least of its tabs' kinds. */
+  readonly minSize: Extent
   readonly tabs: readonly DrawnTab[]
   readonly selected: ComponentId | undefined
 }
@@ -126,9 +137,11 @@ export interface CardPlace {
   readonly z: number
 }
 
-/** The open cards a stack is counted and taken apart from: pinned cards are not in the world (S10 固定、放大着). */
-function stackableOf(cards: readonly CardRecord[]): StackedCard<CardId>[] {
-  return cards.filter(card => card.status === 'open' && !isPinned(card)).map(card => ({ id: card.id, rect: rectOf(card), z: card.z }))
+/** The open cards a stack is counted and taken apart from, as drawn: pinned cards are not in the world (S10 固定、放大着). */
+function stackableOf(cards: readonly DrawnCard[]): StackedCard<CardId>[] {
+  return cards
+    .filter(card => card.record.status === 'open' && !isPinned(card.record))
+    .map(card => ({ id: card.record.id, rect: card.rect, z: card.record.z }))
 }
 
 /** What the open steps return: the result, and the write that makes it durable. */
@@ -250,9 +263,9 @@ export class CanvasModel implements CanvasService {
     this.currentCanvas = canvas
     this.shownCanvasId = canvas.getSnapshot()
     const sources = [records, canvas, this.local, registry.revision]
-    this.drawn = derived(sources, () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
-    this.stackedCount = derived([this.drawn], () => stackedCountOf(stackableOf(this.drawn.getSnapshot().map(card => card.record))))
-    this.cards = derived([records, canvas], () => this.computeCards(), sameItemsBy(sameCardSummary))
+    this.drawn = derived([...sources, options.extent], () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
+    this.stackedCount = derived([this.drawn], () => stackedCountOf(stackableOf(this.drawn.getSnapshot())))
+    this.cards = derived([records, canvas, registry.revision, options.extent], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
     this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
     this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameSet)
@@ -636,7 +649,7 @@ export class CanvasModel implements CanvasService {
   moveCard(cardId: CardId, moved: Partial<WorldRect>): Promise<void> {
     const card = this.cardRecord(cardId)
     if (card === undefined) return NOTHING_WRITTEN
-    return this.write([{ type: 'card', value: { ...card, ...moved } }])
+    return this.write([{ type: 'card', value: { ...card, ...storedFieldsOf(moved, this.fitScale()) } }])
   }
 
   /**
@@ -675,13 +688,34 @@ export class CanvasModel implements CanvasService {
 
   /**
    * Where the shown canvas's cards outside a range would go if the canvas changed to it (S14 三): the canvas modes ask
-   * this before changing, and ask the user first when anything moves.
+   * this before changing, and ask the user first when anything moves. It reads where the cards are drawn, which the
+   * change stores first ({@link drawnPlaceChanges}).
    * @param bounds - the new range.
    * @returns the moves, none when every card is inside.
    */
   planFitInto(bounds: CanvasBounds): FitMove<CardId>[] {
-    const cards = this.worldCards().filter(card => card.status === 'open').map(card => ({ id: card.id, rect: rectOf(card) }))
+    const cards = this.worldCards().filter(card => card.status === 'open').map(card => ({ id: card.id, rect: this.drawnRectOf(card) }))
     return planFitInto(cards, bounds)
+  }
+
+  /**
+   * The writes that store the shown canvas's cards where this window draws them, for a change of mode to go with in one
+   * write: the base they are scaled from goes, and they stay where the user sees them (S14 三「换回无限画布：卡都不动，位置
+   * 只有一份」). Whole pixels, as cards are laid out, so changing back and forth gathers no fractions; a card held at its
+   * least size keeps that size. None for a card drawn as stored.
+   * @returns the card writes.
+   */
+  drawnPlaceChanges(): CanvasChange[] {
+    const scale = this.fitScale()
+    const changes: CanvasChange[] = []
+    for (const card of this.worldCards()) {
+      if (card.status === 'closed') continue
+      const drawn = this.drawnRectOf(card, scale)
+      const kept = { x: Math.round(drawn.x), y: Math.round(drawn.y), w: Math.round(drawn.w), h: Math.round(drawn.h) }
+      if (sameRect(kept, rectOf(card))) continue
+      changes.push({ type: 'card', value: { ...card, ...kept } })
+    }
+    return changes
   }
 
   /**
@@ -689,7 +723,7 @@ export class CanvasModel implements CanvasService {
    * @returns the moves, none when no card lies over another.
    */
   unstackPlan(): UnstackMove<CardId>[] {
-    return planUnstack(stackableOf(this.worldCards()), this.bounds())
+    return planUnstack(stackableOf(this.drawn.getSnapshot()), this.bounds())
   }
 
   /**
@@ -710,10 +744,11 @@ export class CanvasModel implements CanvasService {
 
   /**
    * Move cards in one write, as a change of mode moves them in (S14 三); one that lies over cards comes on top.
-   * @param moves - from {@link planFitInto}.
+   * @param moves - where the cards are drawn now: from {@link planFitInto} once the mode is changed, or {@link unstackPlan}.
    * @returns the write.
    */
   moveCards(moves: readonly FitMove<CardId>[]): Promise<void> {
+    const scale = this.fitScale()
     let topZ = this.topZ()
     const changes: CanvasChange[] = []
     for (const move of moves) {
@@ -721,7 +756,7 @@ export class CanvasModel implements CanvasService {
       if (card === undefined) continue
       if (move.isOnTop) topZ += 1
       const z = move.isOnTop ? topZ : card.z
-      changes.push({ type: 'card', value: { ...card, x: move.rect.x, y: move.rect.y, z } })
+      changes.push({ type: 'card', value: { ...card, ...storedFieldsOf({ x: move.rect.x, y: move.rect.y }, scale), z } })
     }
     return changes.length === 0 ? NOTHING_WRITTEN : this.write(changes)
   }
@@ -803,7 +838,9 @@ export class CanvasModel implements CanvasService {
     const source = tab === undefined ? undefined : this.openCard(tab.cardId)
     const isSoleTab = source !== undefined && this.componentsOf(source.id).length < 2
     if (tab === undefined || source === undefined || isSoleTab || isPinned(source)) return NOTHING_WRITTEN
-    const card: CardRecord = { id: this.newComponentCardId(), canvasId: this.currentCanvasId(), ...rect, z: this.topZ() + 1, status: 'open' }
+    const card: CardRecord = {
+      id: this.newComponentCardId(), canvasId: this.currentCanvasId(), ...this.storedRectOf(rect), z: this.topZ() + 1, status: 'open',
+    }
     const written = this.write([{ type: 'card', value: card }, { type: 'move-tab', id: tabId, cardId: card.id, before: null }])
     this.focus({ cardId: card.id, componentId: tabId }, true)
     return written.catch((error: unknown) => {
@@ -839,8 +876,9 @@ export class CanvasModel implements CanvasService {
     const tab = this.component(tabId)
     const source = tab === undefined ? undefined : this.openCard(tab.cardId)
     if (source === undefined) return NOTHING_WRITTEN
-    const others = this.worldCards().filter(card => card.status !== 'closed').map(rectOf)
-    return this.detachTab(tabId, placeBeside({ w: source.w, h: source.h }, rectOf(source), others, this.bounds()))
+    const others = this.worldCards().filter(card => card.status !== 'closed').map(card => this.drawnRectOf(card))
+    const sourceRect = this.drawnRectOf(source)
+    return this.detachTab(tabId, placeBeside({ w: sourceRect.w, h: sourceRect.h }, sourceRect, others, this.bounds()))
   }
 
   /**
@@ -952,10 +990,10 @@ export class CanvasModel implements CanvasService {
   unpinCard(cardId: CardId, seen: WorldRect): Promise<void> {
     const card = this.cardRecord(cardId)
     if (card === undefined) return NOTHING_WRITTEN
-    const others = this.worldCards().filter(other => other.id !== cardId && other.status === 'open').map(rectOf)
+    const others = this.worldCards().filter(other => other.id !== cardId && other.status === 'open').map(other => this.drawnRectOf(other))
     const spot = placeNear({ w: seen.w, h: seen.h }, seen, others, this.bounds())
     const { pinned: _pinned, ...rest } = card
-    return this.write([{ type: 'card', value: { ...rest, ...spot } }])
+    return this.write([{ type: 'card', value: { ...rest, ...this.storedRectOf(spot) } }])
   }
 
   /**
@@ -1686,14 +1724,14 @@ export class CanvasModel implements CanvasService {
 
   /** A card record placed by step 6: at a point, beside a card, or in a free spot in view. */
   private newCardRecord(size: Extent, placement: Placement, status: CardRecord['status'], id?: CardId): CardRecord {
-    const others = this.worldCards().filter(card => card.status !== 'closed').map(rectOf)
+    const others = this.worldCards().filter(card => card.status !== 'closed').map(card => this.drawnRectOf(card))
     const nearCard = placement.nearCard === undefined ? undefined : this.openCard(placement.nearCard)
     const near = nearCard === undefined || isPinned(nearCard) ? undefined : nearCard
     const rect = this.placeRect(size, placement, near, others)
     return {
       id: id ?? this.newComponentCardId(),
       canvasId: this.currentCanvasId(),
-      ...rect,
+      ...this.storedRectOf(rect),
       z: this.topZ() + 1,
       status,
     }
@@ -1703,7 +1741,7 @@ export class CanvasModel implements CanvasService {
     const bounds = this.bounds()
     if (placement.pointer !== undefined) return placeHeadAt(size, placement.pointer, bounds)
     if (placement.at !== undefined) return placeNear(size, placement.at, others, bounds)
-    if (near !== undefined) return placeBeside(size, rectOf(near), others, bounds)
+    if (near !== undefined) return placeBeside(size, this.drawnRectOf(near), others, bounds)
     // What is in sight outside the bars (K13 ①): a card the canvas shows the user never lands under one.
     const usable = this.options.camera.usableViewport()
     if (placement.isInViewCentre === true) return placeInViewCentre(size, usable, bounds)
@@ -1713,11 +1751,14 @@ export class CanvasModel implements CanvasService {
   /** A closed card opened again: back at its spot, or further right when that is taken. */
   private reopened(card: CardRecord): CardRecord {
     if (card.status !== 'closed') return card
-    const others = this.worldCards().filter(other => other.id !== card.id && other.status === 'open').map(rectOf)
-    const isSpotKept = isClearSpot(rectOf(card), others) && isInsideBounds(rectOf(card), this.bounds())
-    const spot = isSpotKept ? rectOf(card) : findSpotFrom(rectOf(card), others, this.bounds())
+    const others = this.worldCards().filter(other => other.id !== card.id && other.status === 'open').map(other => this.drawnRectOf(other))
+    const drawn = this.drawnRectOf(card)
+    const isSpotKept = isClearSpot(drawn, others) && isInsideBounds(drawn, this.bounds())
     const { closedAt: _closedAt, ...rest } = card
-    return { ...rest, ...spot, status: 'open', z: this.topZ() + 1 }
+    if (isSpotKept) return { ...rest, status: 'open', z: this.topZ() + 1 }
+    // Only the place moves: its size stays as stored, whatever the scale draws it at.
+    const spot = findSpotFrom(drawn, others, this.bounds())
+    return { ...rest, ...storedFieldsOf({ x: spot.x, y: spot.y }, this.fitScale()), status: 'open', z: this.topZ() + 1 }
   }
 
   /**
@@ -1726,6 +1767,39 @@ export class CanvasModel implements CanvasService {
    */
   bounds(): CanvasBounds {
     return this.options.extent.getSnapshot().bounds
+  }
+
+  /** How the shown canvas's stored places map to drawn ones: the range against the base its cards were laid out in. */
+  private fitScale(): FitScale {
+    const { base, bounds } = this.options.extent.getSnapshot()
+    return fitScaleOf(base, bounds)
+  }
+
+  /** Where a card is drawn in the world (S14 五): its stored place scaled, never under its least size; pinned as stored. */
+  private drawnRectOf(card: CardRecord, scale: FitScale = this.fitScale()): WorldRect {
+    if (isPinned(card)) return rectOf(card)
+    return shownRectOf(rectOf(card), scale, this.minSizeOfKinds(this.kindsOf(card.id)))
+  }
+
+  /** Where a place drawn on the shown canvas is stored: the inverse of {@link drawnRectOf}. */
+  private storedRectOf(drawn: WorldRect): WorldRect {
+    return { ...drawn, ...storedFieldsOf(drawn, this.fitScale()) }
+  }
+
+  /** The kinds of a card's tabs, stored and being made. */
+  private kindsOf(cardId: CardId): string[] {
+    const stored = this.componentsOf(cardId).map(component => component.kind)
+    return [...stored, ...this.placeholdersOf(cardId).map(placeholder => placeholder.type.kind)]
+  }
+
+  /**
+   * The least size of a card with tabs of these kinds: the largest least of the kinds; a kind without one, or a card
+   * without tabs, counts as the default.
+   */
+  private minSizeOfKinds(kinds: readonly string[]): Extent {
+    if (kinds.length === 0) return DEFAULT_MIN_SIZE
+    const sizes = kinds.map(kind => this.options.registry.effective(kind)?.minSize ?? DEFAULT_MIN_SIZE)
+    return { w: Math.max(...sizes.map(size => size.w)), h: Math.max(...sizes.map(size => size.h)) }
   }
 
   private topZ(): number {
@@ -1774,7 +1848,7 @@ export class CanvasModel implements CanvasService {
     const maximized = this.maximized.getSnapshot()
     if (maximized === card.id) return
     if (maximized !== undefined) this.restore()
-    this.options.camera.reveal({ cardId: card.id, rect: rectOf(card), isPinned: isPinned(card) }, { userInitiated: true, center })
+    this.options.camera.reveal({ cardId: card.id, rect: this.drawnRectOf(card), isPinned: isPinned(card) }, { userInitiated: true, center })
   }
 
   private bumpLocal(): void {
@@ -1802,6 +1876,7 @@ export class CanvasModel implements CanvasService {
   }
 
   private computeDrawn(): DrawnCard[] {
+    const scale = this.fitScale()
     const drawn: DrawnCard[] = []
     for (const card of this.canvasCards().toSorted((left, right) => left.z - right.z)) {
       if (!this.isDrawn(card)) continue
@@ -1820,7 +1895,8 @@ export class CanvasModel implements CanvasService {
       const isDrawnInPlace = (placeholder: Placeholder): boolean =>
         stored.some(record => record.id === placeholder.replaces || record.id === placeholder.rightOf)
       tabs.push(...placeholders.filter(placeholder => !isDrawnInPlace(placeholder)).map(drawnPlaceholder))
-      drawn.push({ record: card, tabs, selected: this.shownTabOf(card) })
+      const minSize = this.minSizeOfKinds(this.kindsOf(card.id))
+      drawn.push({ record: card, rect: this.drawnRectOf(card, scale), minSize, tabs, selected: this.shownTabOf(card) })
     }
     return drawn
   }
@@ -1832,7 +1908,7 @@ export class CanvasModel implements CanvasService {
         id: card.id,
         canvasId: card.canvasId,
         status: card.status === 'closed' ? 'closed' : 'open',
-        rect: rectOf(card),
+        rect: this.drawnRectOf(card),
         componentIds: this.componentsOf(card.id).map(component => component.id),
         selected: this.selectedOf(card),
         placed: true,
@@ -1906,13 +1982,18 @@ function sameTab(left: DrawnTab, right: DrawnTab): boolean {
   return right.kind === 'placeholder' && left.placeholder === right.placeholder && left.failed === right.failed
 }
 
+function sameRect(left: WorldRect, right: WorldRect): boolean {
+  return left.x === right.x && left.y === right.y && left.w === right.w && left.h === right.h
+}
+
 function sameDrawnCard(left: DrawnCard, right: DrawnCard): boolean {
-  return left.record === right.record && left.selected === right.selected && sameItemsBy(sameTab)(left.tabs, right.tabs)
+  return left.record === right.record && sameRect(left.rect, right.rect) && left.minSize.w === right.minSize.w
+    && left.minSize.h === right.minSize.h && left.selected === right.selected && sameItemsBy(sameTab)(left.tabs, right.tabs)
 }
 
 function sameCardSummary(left: CardSummary, right: CardSummary): boolean {
   return left.id === right.id && left.status === right.status && left.selected === right.selected && left.z === right.z
-    && left.rect.x === right.rect.x && left.rect.y === right.rect.y && left.rect.w === right.rect.w && left.rect.h === right.rect.h
+    && sameRect(left.rect, right.rect)
     && sameItems(left.componentIds, right.componentIds)
 }
 

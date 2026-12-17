@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  cards, editor, focus, reply, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
+  cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
+  VIEW_SAVED_TIMEOUT_MS,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 
@@ -555,6 +556,51 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   await expect.poll(() => more.count()).toBe(0)
   expect(await strip.getAttribute('data-fade')).toBeNull()
   expect(await strip.evaluate(element => element.scrollLeft)).toBe(0)
+})
+
+it('draws a one-screen canvas\'s cards to scale in a smaller window, keeps them where they are seen when it goes back to unlimited, and a second window draws what is stored (C8b)', async () => {
+  const { page, sandbox } = await openCanvas()
+  const setMode = (mode: 'free' | 'fixed') => page.evaluate(next => window.__OA_PROBE__.setMode(next), mode)
+  await setMode('fixed')
+  await page.evaluate(() => window.__OA_PROBE__.createCards([{ x: 300, y: 200 }, { x: 900, y: 200 }]))
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const ids = await page.locator(cards).evaluateAll(elements => elements.map(element => element.getAttribute('data-oa-card') ?? ''))
+  const boxesOf = (window: Page) => Promise.all(ids.map(async (id) => {
+    const box = await window.locator(`[data-oa-card="${id}"]`).boundingBox()
+    if (box === null) throw new Error(`card ${id} is not drawn`)
+    return box
+  }))
+  const wide = await boxesOf(page)
+  // A smaller window: the range follows it and the cards are drawn to scale (S14 五, 图 13).
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await expect.poll(async () => (await boxesOf(page))[0]?.width).toBeLessThan(wide[0]?.width ?? 0)
+  const scaled = await boxesOf(page)
+  // A second window of another size draws the cards to its own scale meanwhile.
+  const other = await openAnotherWindow(page, { width: 1440, height: 900 })
+  await expect.poll(() => other.locator(cards).count()).toBe(2)
+  // Back to unlimited: no card moves or changes size (S14 三「换回无限画布：卡都不动」).
+  await setMode('free')
+  await page.waitForTimeout(300)
+  const after = await boxesOf(page)
+  after.forEach((box, index) => {
+    const seen = scaled[index]
+    expect(Math.abs(box.x - (seen?.x ?? 0))).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.y - (seen?.y ?? 0))).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.width - (seen?.width ?? 0))).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.height - (seen?.height ?? 0))).toBeLessThanOrEqual(1)
+  })
+  // Stored as seen, in whole pixels; the second window follows the change and draws just that.
+  await expect.poll(() => storedRecord(sandbox.home, ids[0] ?? '')?.w).toBe(Math.round(scaled[0]?.width ?? 0))
+  const stored = ids.map(id => storedRecord(sandbox.home, id))
+  for (const record of stored) for (const value of [record?.x, record?.y, record?.w, record?.h]) expect(Number.isInteger(value)).toBe(true)
+  await expect.poll(async () => (await boxesOf(other))[0]?.width).toBeCloseTo(stored[0]?.w ?? 0, 0)
+  const inOther = await boxesOf(other)
+  inOther.forEach((box, index) => {
+    expect(box.width).toBeCloseTo(stored[index]?.w ?? 0, 0)
+    expect(box.height).toBeCloseTo(stored[index]?.h ?? 0, 0)
+  })
+  expect((inOther[1]?.x ?? 0) - (inOther[0]?.x ?? 0)).toBeCloseTo((stored[1]?.x ?? 0) - (stored[0]?.x ?? 0), 0)
+  expect((inOther[1]?.y ?? 0) - (inOther[0]?.y ?? 0)).toBeCloseTo((stored[1]?.y ?? 0) - (stored[0]?.y ?? 0), 0)
 })
 
 it('measures the header as the spec says: its box, buttons, icons, tip, tabs and the title line (K3)', async () => {

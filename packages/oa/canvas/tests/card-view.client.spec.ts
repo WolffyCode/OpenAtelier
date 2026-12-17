@@ -16,8 +16,8 @@ const AT_ORIGIN: Camera = { x: 0, y: 0, zoom: 1 }
 
 function card(id: string, x: number, y: number, options: { readonly pinned?: boolean } = {}): ViewedCard {
   const pinned = { x: 10, y: 10, w: 300, h: 200, scale: 1 }
-  const record = { id: brandString<CardId>(id), x, y, w: 400, h: 300, ...options.pinned === true ? { pinned } : {} }
-  return { record }
+  const record = { id: brandString<CardId>(id), ...options.pinned === true ? { pinned } : {} }
+  return { record, rect: { x, y, w: 400, h: 300 } }
 }
 
 /** A clock the test moves by hand. */

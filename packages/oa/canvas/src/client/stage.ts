@@ -19,7 +19,7 @@ import { FileDrops } from './file-drop.ts'
 import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
-import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit } from '../layout/placement.ts'
+import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit, type FitMove } from '../layout/placement.ts'
 import type { UnstackMove } from '../layout/unstack.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
@@ -38,8 +38,17 @@ import type { PageCommandTarget } from './page-commands.ts'
 
 /** A pointer has to move this far before a press becomes a drag (spec「平移」). */
 export const DRAG_THRESHOLD_PX = 4
-/** Minimum card size when none of its kinds names one (spec 4-07, 卡片实现规格 10.2: 260 × 180). */
-export const DEFAULT_MIN_SIZE: Extent = { w: 260, h: 180 }
+/** How long a card a change of mode moves into the range slides there (S14 三「换的时候」). */
+export const FIT_SLIDE_MS = 240
+
+/** Why a card slides to a new place, which says how long it takes. */
+export type CardSlide = 'unstack' | 'fit'
+
+const SLIDE_MS: Readonly<Record<CardSlide, number>> = { unstack: UNSTACK_SLIDE_MS, fit: FIT_SLIDE_MS }
+
+function sameSlides(left: ReadonlyMap<CardId, CardSlide>, right: ReadonlyMap<CardId, CardSlide>): boolean {
+  return left.size === right.size && [...left].every(([cardId, slide]) => right.get(cardId) === slide)
+}
 /** How near an edge of the canvas area the pointer of a moved card scrolls the canvas that way (演示页 EDGE_PAN_ZONE). */
 export const EDGE_PAN_ZONE_PX = 28
 /**
@@ -731,8 +740,11 @@ export class StageController {
     return tab === undefined ? undefined : this.registry.effective(tab.kind)
   }
 
-  /** Cards sliding to where taking stacks apart, or its undo, puts them (S10 三): drawn with their place eased. */
-  readonly slidingCards = new ValueSource<ReadonlySet<CardId>>(new Set(), sameSet)
+  /**
+   * Cards sliding to a new place, drawn with their place eased: where taking stacks apart, or its undo, puts them (S10
+   * 三), and into the range a change of mode gives (S14 三).
+   */
+  readonly slidingCards = new ValueSource<ReadonlyMap<CardId, CardSlide>>(new Map(), sameSlides)
 
   /**
    * Why the stacks cannot be taken apart now, for the 「叠着 N」 badge and the menu rows (S10 固定、放大着).
@@ -758,7 +770,7 @@ export class StageController {
     const moves = this.model.unstackPlan()
     if (moves.length === 0) return
     const before = moves.map(move => this.placeOf(move.id)).filter(place => place !== undefined)
-    this.slide(moves.map(move => move.id))
+    this.slide(moves.map(move => move.id), 'unstack')
     await this.model.moveCards(moves.map(move => ({ ...move, isOnTop: false })))
     this.shell.toasts.show({
       kind: 'undo', text: this.shell.stackingCopy.unstacked(moves.length), ms: UNSTACK_UNDO_MS,
@@ -768,24 +780,40 @@ export class StageController {
 
   /** Put the cards taken apart back, all but the ones the user has moved since: those stay where they put them. */
   private undoUnstack(moves: readonly UnstackMove<CardId>[], before: readonly CardPlace[]): void {
+    // The moves are where the cards were drawn; a scaled range stores them elsewhere, so compare with where they are drawn.
     const isStillWhereMoved = (place: CardPlace): boolean => {
       const moved = moves.find(move => move.id === place.id)
-      const now = this.placeOf(place.id)
+      const now = this.drawnCard(place.id)?.rect
       return moved !== undefined && now !== undefined && now.x === moved.rect.x && now.y === moved.rect.y
     }
     const untouched = before.filter(isStillWhereMoved)
     if (untouched.length === 0) return
-    this.slide(untouched.map(place => place.id))
+    this.slide(untouched.map(place => place.id), 'unstack')
     this.model.restoreCards(untouched).catch(reportFailure)
   }
 
   /** Let cards ease to their new place; with reduced motion they jump. */
-  private slide(cardIds: readonly CardId[]): void {
+  private slide(cardIds: readonly CardId[], slide: CardSlide): void {
     if (this.shell.isMotionReduced()) return
-    this.slidingCards.set(new Set([...this.slidingCards.getSnapshot(), ...cardIds]))
+    const sliding = new Map(this.slidingCards.getSnapshot())
+    for (const cardId of cardIds) sliding.set(cardId, slide)
+    this.slidingCards.set(sliding)
     setTimeout(() => {
-      this.slidingCards.set(new Set([...this.slidingCards.getSnapshot()].filter(sliding => !cardIds.includes(sliding))))
-    }, UNSTACK_SLIDE_MS)
+      const stillSliding = new Map(this.slidingCards.getSnapshot())
+      // A later slide of the same card keeps it sliding for its own time.
+      for (const cardId of cardIds) if (stillSliding.get(cardId) === slide) stillSliding.delete(cardId)
+      this.slidingCards.set(stillSliding)
+    }, SLIDE_MS[slide])
+  }
+
+  /**
+   * Move cards into the range a change of mode gives (S14 三): they slide there, or jump with reduced motion.
+   * @param moves - from the model's planFitInto, once the mode is changed.
+   * @returns the write.
+   */
+  moveCardsIn(moves: readonly FitMove<CardId>[]): Promise<void> {
+    this.slide(moves.map(move => move.id), 'fit')
+    return this.model.moveCards(moves)
   }
 
   /** Where an open card of the shown canvas lies and how high. */
@@ -938,7 +966,7 @@ export class StageController {
     const inSight = this.camera.viewport()
     return this.model.drawn.getSnapshot()
       .filter(card => card.record.id !== cardId && card.record.status === 'open' && !isPinned(card.record))
-      .map(card => ({ x: card.record.x, y: card.record.y, w: card.record.w, h: card.record.h }))
+      .map(card => card.rect)
       .filter(rect => rectsOverlap(rect, inSight))
   }
 
@@ -1187,11 +1215,11 @@ export class StageController {
     const view = camera.getSnapshot()
     const pinned = card.record.pinned
     if (pinned === undefined) {
-      const seen = { ...screenRectOf(card.record, view), scale: view.zoom }
+      const seen = { ...screenRectOf(card.rect, view), scale: view.zoom }
       this.model.pinCard(cardId, clampedIntoArea(seen, area.getSnapshot())).catch(reportFailure)
       return
     }
-    const min = this.minSizeOf(card)
+    const min = card.minSize
     const world = worldRectOf(clampedIntoArea(pinned, area.getSnapshot()), view)
     this.model.unpinCard(cardId, { ...world, w: Math.max(world.w, min.w), h: Math.max(world.h, min.h) }).catch(reportFailure)
   }
@@ -1217,20 +1245,6 @@ export class StageController {
   /** Clear the focus: a click on the empty canvas. */
   clearFocus(): void {
     this.model.focus(undefined, false)
-  }
-
-  /**
-   * The smallest size a card may have: the largest minimum of its tabs' kinds; a kind without one counts as the default.
-   * @param card - the card.
-   * @returns its minimum size.
-   */
-  minSizeOf(card: DrawnCard): Extent {
-    if (card.tabs.length === 0) return DEFAULT_MIN_SIZE
-    const sizes = card.tabs.map((tab) => {
-      const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
-      return this.registry.effective(kind)?.minSize ?? DEFAULT_MIN_SIZE
-    })
-    return { w: Math.max(...sizes.map(size => size.w)), h: Math.max(...sizes.map(size => size.h)) }
   }
 
   /**

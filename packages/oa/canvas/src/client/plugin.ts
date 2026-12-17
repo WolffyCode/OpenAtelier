@@ -208,8 +208,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const registry = new TypeRegistry()
   // The canvas shown's mode and range (S14): the camera and the cards keep inside it.
   const range = new CanvasRange({ records, canvas: canvases.current, area, insets: ctx.barInsets })
-  // The cards that sit on the world, pinned ones left out; read only once the model below is made.
-  const unpinnedCards = () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card))
+  // Where the cards that sit on the world are drawn, pinned ones left out; read only once the model below is made.
+  const unpinnedCards = () => model.drawn.getSnapshot().filter(card => !isPinned(card.record)).map(card => card.rect)
   // The camera reads the model only when it moves, after both are made.
   const camera: CameraController = new CameraController({
     camera: cameraSource,
@@ -285,7 +285,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     camera,
     cards: unpinnedCards,
     planFitInto: bounds => model.planFitInto(bounds),
-    moveCards: moves => model.moveCards(moves),
+    drawnPlaceChanges: () => model.drawnPlaceChanges(),
+    moveCards: moves => stage.moveCardsIn(moves),
     cardNameOf: cardId => model.cardNameOf(cardId)?.name,
     confirm: ctx.confirm,
     t,

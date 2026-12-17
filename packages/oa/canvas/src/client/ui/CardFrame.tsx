@@ -394,7 +394,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
-  const rect: WorldRect = { x: record.x, y: record.y, w: record.w, h: record.h }
+  const { rect } = card
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   // The strip's 新增页签 shows once there is a strip; a title row adds tabs from the card menu (K3 moves it to the header).
   const hasTabStrip = tabs.length > 1
@@ -421,7 +421,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // The focused tab's content is open here too (S12 6.1): a dashed ring says the two cards are one.
   const isPaired = useObserved(stage.model.pairedCards).has(cardId)
   const isClosing = useObserved(stage.closingCards).has(cardId)
-  const isSliding = useObserved(stage.slidingCards).has(cardId)
+  const slide = useObserved(stage.slidingCards).get(cardId)
   const merge = useObserved(stage.mergePreview)
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
@@ -820,7 +820,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const onResizePointerDown = (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLElement>): void => {
     if (event.button !== 0 || event.metaKey) return
     event.stopPropagation()
-    const min = stage.minSizeOf(card)
+    const min = card.minSize
     if (pinned !== undefined) {
       // On the screen a pinned card's least size is its kinds' least size drawn at its scale.
       const screenMin = { w: min.w * pinned.scale, h: min.h * pinned.scale }
@@ -899,7 +899,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-oa-closing={isClosing ? '' : undefined}
     // A card on its way out takes no keyboard, pointer or reader any more (卡片实现规格 8.1 第 4 条).
     inert={isClosing}
-    data-oa-sliding={isSliding ? '' : undefined}
+    data-oa-sliding={slide}
     data-oa-paired={isPaired ? '' : undefined}
     data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}

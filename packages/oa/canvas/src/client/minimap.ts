@@ -32,9 +32,10 @@ export type MappedTab =
   | { readonly kind: 'component'; readonly record: { readonly id: ComponentId; readonly kind: string } }
   | { readonly kind: 'placeholder'; readonly placeholder: { readonly id: ComponentId; readonly type: { readonly kind: string } } }
 
-/** A card as far as the minimap reads it: where it is, its tabs and the one shown. */
+/** A card as far as the minimap reads it: where it is drawn, its tabs and the one shown. */
 export interface MappedCard {
-  readonly record: Pick<CardRecord, 'id' | 'x' | 'y' | 'w' | 'h' | 'pinned'>
+  readonly record: Pick<CardRecord, 'id' | 'pinned'>
+  readonly rect: WorldRect
   readonly tabs: readonly MappedTab[]
   readonly selected: ComponentId | undefined
 }
@@ -96,10 +97,9 @@ export class MinimapModel {
         .map((card): MinimapCard => {
           const shown = card.tabs.find(tab => (tab.kind === 'component' ? tab.record.id : tab.placeholder.id) === card.selected)
           const kind = shown?.kind === 'component' ? shown.record.kind : shown?.placeholder.type.kind
-          const { x, y, w, h } = card.record
           return {
             id: card.record.id,
-            rect: { x, y, w, h },
+            rect: card.rect,
             color: kind === undefined ? undefined : registry.effective(kind)?.color,
             isFocused: card.record.id === focusedCard,
           }
