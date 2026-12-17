@@ -939,11 +939,11 @@
   background-color: var(--dsw-alias-scrollbar-bg-l2);
 }
 
-.body [data-oa-scrolling]::-webkit-scrollbar-thumb:hover {
-  background-color: var(--dsw-alias-scrollbar-hover-l2);
-}
-
 @media (hover: hover) {
+  .body [data-oa-scrolling]::-webkit-scrollbar-thumb:hover {
+    background-color: var(--dsw-alias-scrollbar-hover-l2);
+  }
+
   .body .content:hover ::-webkit-scrollbar-thumb {
     background-color: var(--dsw-alias-scrollbar-bg-l2);
   }
