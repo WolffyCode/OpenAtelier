@@ -667,12 +667,20 @@
   border-radius: var(--oa-radius-island);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), 0 16px 40px rgba(0, 0, 0, 0.55);
-  opacity: 0.92;
   pointer-events: none;
 }
 
 .detachedTab > .head {
   flex: none;
+}
+
+/* The still picture of the dragged tab's content (卡片实现规格 11.3): laid out once at the body's size, cut by the card
+   as it opens. */
+.detachedBody {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0 0 var(--oa-radius-island) var(--oa-radius-island);
 }
 
 .mergeChip {
