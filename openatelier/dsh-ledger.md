@@ -663,6 +663,7 @@
 | 0313-D24 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约的 glyph 回到 IconName、新卡加了 pointer 落点，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了页签菜单目标 canvas-tab，画布插槽的出处行号跟着移 |
 | 0313-D25 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储的 CanvasChange 加了 component-alias（页签名），说明跟着改 |
+| 0313-D27 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：菜单图标多了 value、画布登记了按种类画的菜单图标，画布契约加了「⌄ n」菜单目标 canvas-card-tabs，画布插槽的出处行号跟着移 |
 
 ## 迁走
 
