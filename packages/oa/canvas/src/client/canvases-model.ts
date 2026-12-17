@@ -11,7 +11,7 @@ import {
 } from '@openatelier/ui-brand/client/palette'
 import {
   type CanvasesService, type CanvasRemoval, type CanvasRemoveResult, type CanvasSummary,
-  type CanvasSwitcher, type DeletedCanvasSummary,
+  type CanvasMenu, type DeletedCanvasSummary,
 } from '../canvases-contract.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
@@ -41,7 +41,7 @@ const REMOVED: CanvasRemoveResult = { status: 'removed' }
 export class CanvasesModel implements CanvasesService {
   readonly list: HostObservable<readonly CanvasSummary[]>
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
-  readonly switcher = new ValueSource<CanvasSwitcher | undefined>(undefined)
+  readonly menu = new ValueSource<CanvasMenu | undefined>(undefined)
   readonly removal = new ValueSource<CanvasRemoval | undefined>(undefined)
   private readonly shown: ValueSource<CanvasId>
   /** The open canvases as last seen, so a canvas deleted elsewhere still has neighbours to fall back to. */
@@ -70,11 +70,22 @@ export class CanvasesModel implements CanvasesService {
   }
 
   openSwitcher(): void {
-    if (this.switcher.getSnapshot() === undefined) {
-      this.switcher.set({ selected: this.shown.getSnapshot() })
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined) {
+      this.menu.set({ via: 'keys', page: 'list', selected: this.shown.getSnapshot() })
       return
     }
+    // ⇧⌘J on a menu opened by a click goes on by keys from there.
+    if (menu.via !== 'keys') this.menu.set({ ...menu, via: 'keys' })
     this.pickNext()
+  }
+
+  toggleMenu(): void {
+    if (this.menu.getSnapshot() !== undefined) {
+      this.menu.set(undefined)
+      return
+    }
+    this.menu.set({ via: 'pointer', page: 'list', selected: this.shown.getSnapshot() })
   }
 
   pickNext(): void {
@@ -85,15 +96,35 @@ export class CanvasesModel implements CanvasesService {
     this.pickBy(-1)
   }
 
-  confirmSwitcher(): void {
-    const switcher = this.switcher.getSnapshot()
-    if (switcher === undefined) return
-    this.switcher.set(undefined)
-    this.switchTo(switcher.selected)
+  pick(id: CanvasId): void {
+    const menu = this.menu.getSnapshot()
+    const isOnPage = menu !== undefined && this.rowsOf(menu.page).includes(id)
+    if (!isOnPage || menu.selected === id) return
+    this.menu.set({ ...menu, selected: id })
   }
 
-  closeSwitcher(): void {
-    this.switcher.set(undefined)
+  async confirmPick(): Promise<void> {
+    const menu = this.menu.getSnapshot()
+    if (menu?.selected === undefined) return
+    this.menu.set(undefined)
+    if (menu.page === 'list') this.switchTo(menu.selected)
+    else await this.restore(menu.selected)
+  }
+
+  showTrash(): void {
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined || menu.page === 'trash') return
+    this.menu.set({ ...menu, page: 'trash', selected: this.rowsOf('trash')[0] })
+  }
+
+  showList(): void {
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined || menu.page === 'list') return
+    this.menu.set({ ...menu, page: 'list', selected: this.shown.getSnapshot() })
+  }
+
+  closeMenu(): void {
+    this.menu.set(undefined)
   }
 
   askRemove(id: CanvasId): void {
@@ -174,12 +205,21 @@ export class CanvasesModel implements CanvasesService {
 
   /** Pick the canvas some steps away in the open menu, going round at either end. */
   private pickBy(step: number): void {
-    const switcher = this.switcher.getSnapshot()
-    const open = this.openCanvases()
-    if (switcher === undefined || open.length === 0) return
-    const index = open.findIndex(canvas => canvas.id === switcher.selected)
-    const next = open[(index + step + open.length) % open.length]
-    if (next !== undefined) this.switcher.set({ selected: next.id })
+    const menu = this.menu.getSnapshot()
+    if (menu === undefined) return
+    const rows = this.rowsOf(menu.page)
+    if (rows.length === 0) return
+    const index = menu.selected === undefined ? -1 : rows.indexOf(menu.selected)
+    // Nothing picked yet: ↓ starts at the first row, ↑ at the last.
+    const start = index === -1 && step < 0 ? 0 : index
+    const next = rows[(start + step + rows.length) % rows.length]
+    if (next !== undefined) this.menu.set({ ...menu, selected: next })
+  }
+
+  /** The rows of a page of the menu, in their order there. */
+  private rowsOf(page: CanvasMenu['page']): CanvasId[] {
+    if (page === 'list') return this.openCanvases().map(canvas => canvas.id)
+    return this.computeTrash().map(canvas => canvas.id)
   }
 
   private firstShown(): CanvasId {
@@ -224,10 +264,12 @@ export class CanvasesModel implements CanvasesService {
       if (fallback !== undefined) this.shown.set(fallback)
     }
     this.lastOpen = open
-    // A canvas deleted meanwhile, here or in another window, is not picked nor asked about any more.
-    const picked = this.switcher.getSnapshot()?.selected
-    const isPickedOpen = open.some(canvas => canvas.id === picked)
-    if (picked !== undefined && !isPickedOpen) this.switcher.set({ selected: this.shown.getSnapshot() })
+    // A canvas deleted or brought back meanwhile, here or in another window, is not picked on its old page any more.
+    const menu = this.menu.getSnapshot()
+    const isPickedGone = menu?.selected !== undefined && !this.rowsOf(menu.page).includes(menu.selected)
+    if (menu !== undefined && isPickedGone) {
+      this.menu.set({ ...menu, selected: menu.page === 'list' ? this.shown.getSnapshot() : this.rowsOf('trash')[0] })
+    }
     const asked = this.removal.getSnapshot()?.canvasId
     const isAskedOpen = open.some(canvas => canvas.id === asked)
     if (asked !== undefined && !isAskedOpen) this.removal.set(undefined)

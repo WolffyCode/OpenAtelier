@@ -161,27 +161,61 @@ describe('the canvas list (C7)', () => {
     expect(listOf([home, a, gone], [], first.storage).model.current.getSnapshot()).toBe('home')
   })
 
-  it('opens the switcher on the canvas shown, walks it round both ways, and switches only on confirm (⇧⌘J)', () => {
+  it('opens the menu by ⇧⌘J on the canvas shown, walks it round both ways, and switches only on confirm', async () => {
     const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
     const { model } = listOf([home, a, b])
     model.openSwitcher()
-    expect(model.switcher.getSnapshot()).toEqual({ selected: 'home' })
+    expect(model.menu.getSnapshot()).toEqual({ via: 'keys', page: 'list', selected: 'home' })
     model.openSwitcher()
     model.pickNext()
-    expect(model.switcher.getSnapshot()).toEqual({ selected: 'b' })
+    expect(model.menu.getSnapshot()?.selected).toBe('b')
     model.pickNext()
-    expect(model.switcher.getSnapshot()).toEqual({ selected: 'home' })
+    expect(model.menu.getSnapshot()?.selected).toBe('home')
     model.pickPrevious()
-    expect(model.switcher.getSnapshot()).toEqual({ selected: 'b' })
+    expect(model.menu.getSnapshot()?.selected).toBe('b')
     expect(model.current.getSnapshot()).toBe('home')
-    model.confirmSwitcher()
+    await model.confirmPick()
     expect(model.current.getSnapshot()).toBe('b')
-    expect(model.switcher.getSnapshot()).toBeUndefined()
+    expect(model.menu.getSnapshot()).toBeUndefined()
     model.openSwitcher()
     model.pickNext()
-    model.closeSwitcher()
+    model.closeMenu()
     expect(model.current.getSnapshot()).toBe('b')
-    expect(model.switcher.getSnapshot()).toBeUndefined()
+    expect(model.menu.getSnapshot()).toBeUndefined()
+  })
+
+  it('opens and closes the same menu by a click, picks the row pointed at, and goes on by keys on ⇧⌘J', () => {
+    const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
+    const { model } = listOf([home, a, b])
+    model.toggleMenu()
+    expect(model.menu.getSnapshot()).toEqual({ via: 'pointer', page: 'list', selected: 'home' })
+    model.pick(b.id)
+    expect(model.menu.getSnapshot()?.selected).toBe('b')
+    // Only a row of the page shown can be picked.
+    model.pick(brandString<CanvasId>('elsewhere'))
+    expect(model.menu.getSnapshot()?.selected).toBe('b')
+    model.openSwitcher()
+    expect(model.menu.getSnapshot()).toEqual({ via: 'keys', page: 'list', selected: 'home' })
+    model.toggleMenu()
+    expect(model.menu.getSnapshot()).toBeUndefined()
+  })
+
+  it('turns to the recently deleted canvases, walks them, brings the picked one back and shows it', async () => {
+    const gone = canvasOf('gone', 1, { status: 'deleted', deletedAt: 5, deletedIndex: 1 })
+    const older = canvasOf('older', 2, { status: 'deleted', deletedAt: 2, deletedIndex: 2 })
+    const { model } = listOf([home, gone, older])
+    model.toggleMenu()
+    model.showTrash()
+    expect(model.menu.getSnapshot()).toEqual({ via: 'pointer', page: 'trash', selected: 'gone' })
+    model.pickNext()
+    expect(model.menu.getSnapshot()?.selected).toBe('older')
+    model.showList()
+    expect(model.menu.getSnapshot()).toEqual({ via: 'pointer', page: 'list', selected: 'home' })
+    model.showTrash()
+    await model.confirmPick()
+    expect(model.menu.getSnapshot()).toBeUndefined()
+    expect(model.current.getSnapshot()).toBe('gone')
+    expect(model.trash.getSnapshot().map(canvas => canvas.id)).toEqual(['older'])
   })
 
   it('picks the canvas shown again when the picked one is deleted elsewhere', () => {
@@ -190,7 +224,7 @@ describe('the canvas list (C7)', () => {
     model.openSwitcher()
     model.pickNext()
     memory.externalWrite([{ type: 'delete-canvas', id: a.id }])
-    expect(model.switcher.getSnapshot()).toEqual({ selected: 'home' })
+    expect(model.menu.getSnapshot()?.selected).toBe('home')
   })
 
   it('asks before deleting, deletes on yes, and only says no for the default canvas (⇧⌘⌫)', async () => {

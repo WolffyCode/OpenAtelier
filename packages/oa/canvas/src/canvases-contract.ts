@@ -33,9 +33,16 @@ export interface DeletedCanvasSummary {
   readonly deletedAt: number
 }
 
-/** The canvas menu opened to switch canvases (⇧⌘J, S13 §3), and the canvas picked in it. */
-export interface CanvasSwitcher {
-  readonly selected: CanvasId
+/**
+ * The canvas menu under the canvas button (S13 §2, §3, §7), one per window. A click on the button and ⇧⌘J open the same
+ * menu; opened by keys, its bottom line explains them.
+ */
+export interface CanvasMenu {
+  readonly via: 'pointer' | 'keys'
+  /** The canvas list, or its second page with the recently deleted canvases. */
+  readonly page: 'list' | 'trash'
+  /** The row picked by the keys or the pointer: an open canvas on the list, a deleted one on the trash page. */
+  readonly selected: CanvasId | undefined
 }
 
 /**
@@ -61,20 +68,31 @@ export interface CanvasesService {
   readonly current: HostObservable<CanvasId>
   /** The recently deleted canvases, the most recent first. Nothing deletes them for good. */
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
-  /** The canvas menu opened to switch, while it is open. */
-  readonly switcher: HostObservable<CanvasSwitcher | undefined>
+  /** The canvas menu, while it is open. */
+  readonly menu: HostObservable<CanvasMenu | undefined>
   /** A delete waiting for the user's answer. */
   readonly removal: HostObservable<CanvasRemoval | undefined>
   /** ⇧⌘J: open the canvas menu with the canvas shown picked; while it is open, pick the next one. */
   openSwitcher(): void
-  /** Pick the next canvas in the open menu, or the first after the last. */
+  /** A click on the canvas button: open the menu with the canvas shown picked, or close it when open. */
+  toggleMenu(): void
+  /** Pick the next row of the page shown, or the first after the last. */
   pickNext(): void
-  /** Pick the canvas before, or the last before the first. */
+  /** Pick the row before, or the last before the first. */
   pickPrevious(): void
-  /** Show the canvas picked and close the menu. */
-  confirmSwitcher(): void
+  /**
+   * Pick a row, as the pointer does by resting on it.
+   * @param id - an open canvas on the list, a deleted one on the trash page.
+   */
+  pick(id: CanvasId): void
+  /** ↩ or a click on the row picked: show that canvas, or bring a deleted one back; the menu closes. */
+  confirmPick(): Promise<void>
+  /** Turn the menu to the recently deleted canvases. */
+  showTrash(): void
+  /** Turn the menu back to the canvas list. */
+  showList(): void
   /** Close the menu, showing the same canvas. */
-  closeSwitcher(): void
+  closeMenu(): void
   /**
    * Ask before deleting a canvas (⇧⌘⌫ asks about the canvas shown).
    * @param id - the canvas.

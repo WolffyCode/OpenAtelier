@@ -25,7 +25,7 @@ interface CanvasListProbe {
   current: string
   list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
   trash: { id: string; name: string }[]
-  switcher: { selected: string } | null
+  menu: { via: string; page: string; selected?: string } | null
   removal: { canvasId: string; refused?: string } | null
 }
 
@@ -35,7 +35,7 @@ function canvasList(page: Page) {
 }
 
 /** Send a canvas list command the menu will send once it is drawn (S13, 乙 item 8). */
-function canvasCommand(page: Page, name: 'confirmSwitcher' | 'confirmRemoval' | 'switchTo' | 'restore', id?: string) {
+function canvasCommand(page: Page, name: 'confirmPick' | 'confirmRemoval' | 'switchTo' | 'restore', id?: string) {
   return page.evaluate(([command, canvasId]) => {
     const probe = (window as unknown as { __OA_PROBE__: Record<string, (id?: string) => unknown> }).__OA_PROBE__
     return probe[command]!(canvasId)
@@ -125,10 +125,10 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   expect((await canvasList(page)).list).toHaveLength(2)
   // ⇧⌘J opens the switcher on the canvas shown; a second press picks the next, going round.
   await page.keyboard.press('Shift+Meta+KeyJ')
-  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: second })
+  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: second })
   await page.keyboard.press('Shift+Meta+KeyJ')
-  await expect.poll(async () => (await canvasList(page)).switcher).toEqual({ selected: home })
-  await canvasCommand(page, 'confirmSwitcher')
+  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: home })
+  await canvasCommand(page, 'confirmPick')
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   await page.locator(cards + '[data-focused]').waitFor()
   expect(await cameraOf(page)).toEqual(panned)
