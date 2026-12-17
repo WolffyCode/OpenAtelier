@@ -48,6 +48,8 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   closedAt: z.number().exactOptional(),
   pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict().exactOptional(),
   linkGroups: z.array(z.string().min(1)).min(1).exactOptional(),
+  tabStripCollapsed: z.literal(true).exactOptional(),
+  name: z.string().min(1).exactOptional(),
 }).strict()
 
 const linkRuleSchema: z.ZodType<LinkRule> = z.discriminatedUnion('choice', [
@@ -82,7 +84,7 @@ export function newComponentRecord(fields: Omit<ComponentRecord, 'release' | 'al
 
 /** The card fields a patch can carry, in a fixed order. */
 const PATCHABLE_CARD_FIELDS = [
-  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned',
+  'x', 'y', 'w', 'h', 'z', 'selected', 'status', 'closedAt', 'pinned', 'tabStripCollapsed', 'name',
 ] as const satisfies readonly (keyof CardPatchFields)[]
 
 /**

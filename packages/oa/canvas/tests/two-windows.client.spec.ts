@@ -237,6 +237,28 @@ describe('two windows on one real Host', () => {
     for (const window of [a, b]) expect(window.model.cards.getSnapshot()).toMatchObject([{ rect: { x: 600, y: 150, w: 520 } }])
   })
 
+  it('keeps a card\'s name one window gave while another folded its strip from an old view, and the other way round', async () => {
+    const { store, a, b, cardId } = await twoWindowsWithCard(['x', 'y'])
+    await b.model.renameCard(cardId, '修登录')
+    // A has not seen the name and folds the strip: only the fold goes.
+    await a.model.collapseTabStrip(cardId, true)
+    expect((await storedOf(store)).cards).toMatchObject([{ name: '修登录', tabStripCollapsed: true }])
+    await a.deliver()
+    await b.deliver()
+    await b.model.collapseTabStrip(cardId, false)
+    // A has not seen B open the strip and clears the name: only the name goes, the strip stays open.
+    await a.model.renameCard(cardId, '')
+    const [stored] = (await storedOf(store)).cards
+    expect(stored).not.toHaveProperty('name')
+    expect(stored).not.toHaveProperty('tabStripCollapsed')
+    await a.deliver()
+    await b.deliver()
+    for (const window of [a, b]) {
+      expect(window.model.cardNameOf(cardId)?.name).toBe(window.model.tabsCardNameOf(cardId))
+      expect(window.model.cardNameOf(cardId)?.namedBy).toBeDefined()
+    }
+  })
+
   it('N4: closes the card when two windows close its two tabs from the same old view', async () => {
     const { store, a, b, cardId, tab } = await twoWindowsWithCard(['x', 'y'])
     const [x, y] = [tab(0), tab(1)]

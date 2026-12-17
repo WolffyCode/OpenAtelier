@@ -5,6 +5,7 @@
  * @module @openatelier/canvas/client/contract
  */
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
@@ -102,6 +103,25 @@ export type Availability =
   /** The kind the state refers to has no registered implementation (its plugin was removed); not corrupt state. */
   | { readonly kind: 'needs-plugin'; readonly label: () => string }
 
+/**
+ * One item a kind puts at the top of its own tabs' 「页签特有」 (卡片实现规格 3.1, 3.3). Its keys show beside it when
+ * `commandId` names a registered shortcut command; the key itself is registered with the shortcuts.
+ */
+export interface CanvasTabMenuItem {
+  /** Unique among the kind's items for one tab. */
+  readonly id: string
+  /** Localized; ends with 「…」 when it asks for more input or a choice. */
+  readonly label: string
+  /** By its name in the icon table; without one the row keeps the icon's room, so the words still line up. */
+  readonly icon?: IconName
+  /** The shortcut command whose keys the row shows; display only, picking the row runs `run`. */
+  readonly commandId?: ShortcutCommandId
+  /** True while it can run; a localized reason greys it and is written on its right (卡片实现规格 9.1). */
+  readonly enabled?: () => true | string
+  readonly separatorBefore?: boolean
+  readonly run: () => void | Promise<void>
+}
+
 /** One component kind's implementation, registered with {@link CanvasService.registerType}. */
 export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   /** `<package>#<name>`, unique; the keyed slots dispatch on it. */
@@ -150,6 +170,13 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    * the card leaves it out (a chat's draft is kept with its session, a running session goes on).
    */
   readonly unfinished?: (ref: ComponentRef<K>) => HostObservable<UnfinishedWork | undefined>
+  /**
+   * The kind's own items on its tab's right-click menu, first in 「页签特有」 (卡片实现规格 3.3, 9.2). Only its own tabs
+   * show them: a grid tab, and a tab whose kind is gone (「打不开」), show only the canvas's own items. Asked each time
+   * the menu opens; a kind whose items come from elsewhere (a chat's session actions) answers with a promise, and the
+   * menu opens once it settles.
+   */
+  readonly tabMenu?: (ref: ComponentRef<K>) => readonly CanvasTabMenuItem[] | Promise<readonly CanvasTabMenuItem[]>
 }
 
 /** A request to open a scene; omitting `host` means the local host. */
@@ -282,6 +309,7 @@ export interface ComponentKindLook {
 /** A card's name and the tab it comes from: its first tab that is not a grid, none for a card of grids only. */
 export interface CardName {
   readonly name: string
+  /** The tab the name comes from; undefined when the user named the card or it holds only grids. */
   readonly namedBy: ComponentId | undefined
 }
 

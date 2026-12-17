@@ -103,6 +103,10 @@ export interface CardRecord {
    * opens a new one next time, and reopening the card brings the group back.
    */
   readonly linkGroups?: readonly string[]
+  /** The tab strip folded to the tab shown and 「⌄ n」 (卡片实现规格 21); each card keeps its own. */
+  readonly tabStripCollapsed?: true
+  /** The card's name as the user gave it (重命名卡片…), over the one its tabs give (8.1); it no longer follows them. */
+  readonly name?: string
 }
 
 /** A stored component, one tab of a card. Only the layout fields are checked here; the kind's own schema checks `state`. */
@@ -148,6 +152,8 @@ export interface CardPatchFields {
   readonly status?: CardRecord['status']
   readonly closedAt?: number | null
   readonly pinned?: PinnedPlace | null
+  readonly tabStripCollapsed?: true | null
+  readonly name?: string | null
 }
 
 /**

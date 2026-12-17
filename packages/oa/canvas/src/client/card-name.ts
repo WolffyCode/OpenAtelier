@@ -1,6 +1,6 @@
 /**
- * A card's name (卡片实现规格 8.1): its first tab that is not a grid; with more tabs,「名字 等 N 个」; with only grids,
- * 「空白卡 N」, N the card's place among the canvas's cards.
+ * A card's name (卡片实现规格 8.1): the one the user gave it; else its first tab that is not a grid, with more tabs
+ * 「名字 等 N 个」; with only grids 「空白卡 N」, N the card's place among the canvas's cards.
  * @module
  */
 import type { CardName } from '../contract.ts'
@@ -24,9 +24,11 @@ export interface CardNameCopy {
  * @param tabs - the card's tabs in order.
  * @param ordinal - the card's place among the canvas's cards, from 1.
  * @param copy - how it is written.
- * @returns the name and the tab it comes from.
+ * @param given - the name the user gave the card (S7 重命名卡片), if any.
+ * @returns the name and the tab it comes from; no tab for a name the user gave.
  */
-export function cardName(tabs: readonly NamedTab[], ordinal: number, copy: CardNameCopy): CardName {
+export function cardName(tabs: readonly NamedTab[], ordinal: number, copy: CardNameCopy, given?: string): CardName {
+  if (given !== undefined) return { name: given, namedBy: undefined }
   const named = tabs.find(tab => tab.kind !== GRID_KIND)
   if (named === undefined) return { name: copy.blank(ordinal), namedBy: undefined }
   return { name: tabs.length > 1 ? copy.many(named.title, tabs.length) : named.title, namedBy: named.id }

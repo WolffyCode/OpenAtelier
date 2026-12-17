@@ -1,32 +1,32 @@
 /**
- * The canvas's own menu items (0310 §6.2): on the empty canvas only 新增卡片 (卡片实现规格 9.4); on a card header
- * maximizing, 新增页签 and closing; on a tab its own actions (卡片实现规格 9.2 页签特有 通用、关闭; K4 lays the tab menu out
- * in its two parts); in a card's 「⌄ n」 its tabs (卡片实现规格 4.3); in a narrow card's 「⋯」 the header buttons folded
- * into it (5.1). The zoom chip's menu is in `zoom-menu.ts`.
+ * The canvas's own menu items (0310 §6.2): on the empty canvas only 新增卡片 (卡片实现规格 9.4); on a tab its two parts,
+ * 「页签特有」 (the kind's own items, then the tab's own actions) over 「卡片公共」 (9.2); on a card header's blank
+ * 「卡片公共」 alone (D6), which has no extension point (3.3 D7); in a card's 「⌄ n」 its tabs (4.3) and folding the strip
+ * (21); in a narrow card's 「⋯」 the header buttons folded into it (5.1). The zoom chip's menu is in `zoom-menu.ts`.
  * @module
  */
-import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmService } from '@openatelier/shell/client/contract'
+import { NAMED_MENU_ICON, type IconName } from '@openatelier/ui-brand/client/icons'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
-  type CanvasTabMenuTarget,
+  type CanvasTabMenuItem, type CanvasTabMenuTarget,
 } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
+import { CAMERA_COMMANDS } from './camera-commands.ts'
+import { CLOSE_CARD_COMMAND } from './close-card-command.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { MAXIMIZE_COMMAND } from './maximize-command.ts'
 import type { StageController } from './stage.ts'
-import { KIND_MENU_ICON } from './ui/KindGlyph.tsx'
+import { KIND_HEADING_ICON, KIND_MENU_ICON } from './ui/KindGlyph.tsx'
 
-/** The card menu opens with Maximize (spec 4-12), below the chat card's workspace line (order 0). */
-const MAXIMIZE_ORDER = 5
-/** 卡片实现规格 9.2 卡片公共: 卡片联动… after pinning, before 新增页签. */
-const LINK_CARD_ORDER = 7
 const NEW_CARD_ORDER = 10
-const CLOSE_ORDER = 90
 const TAB_ORDER = 10
-/** 联动设置… comes before the tab's common actions (卡片实现规格 9.2 页签特有). */
-const LINK_TAB_ORDER = 9
+/** 「卡片公共」 goes under 「页签特有」 on a tab (卡片实现规格 9.2 D5). */
+const CARD_COMMON_ORDER = 50
+/** A tab's menu is at least this wide (卡片实现规格 9.1). */
+const TAB_MENU_MIN_WIDTH = 264
 /** How a question asked from a menu grows: from the point the menu opened at. */
 const POINT_SIZE = 1
 
@@ -77,56 +77,187 @@ async function closeOtherTabs(
 }
 
 /**
- * A tab's own actions (卡片实现规格 9.2 通用 · 关闭, 9.3 灰着的条件).
+ * An icon of the table on a menu row.
+ * @param name - its name.
+ * @returns the row's icon.
+ */
+function iconOf(name: IconName) {
+  return { key: NAMED_MENU_ICON, value: name }
+}
+
+/**
+ * A row greyed with its reason on the right (卡片实现规格 9.1, 9.3), or an ordinary one.
+ * @param reason - why it cannot run now; undefined when it can.
+ * @returns the row's fields.
+ */
+function greyedFor(reason: string | undefined) {
+  return reason === undefined ? {} : { disabled: true, disabledReason: reason }
+}
+
+/**
+ * The kind's own items, first in 「页签特有」 (卡片实现规格 3.3): its icon, its keys, greyed with its reason.
+ * @param items - what the kind gives.
+ * @returns the rows.
+ */
+function kindRows(items: readonly CanvasTabMenuItem[]): MenuAction[] {
+  return items.map((item) => {
+    const enabled = item.enabled?.() ?? true
+    return {
+      id: `kind:${item.id}`,
+      label: item.label,
+      ...item.icon === undefined ? {} : { icon: iconOf(item.icon) },
+      ...item.commandId === undefined ? {} : { commandId: item.commandId },
+      ...item.separatorBefore === true ? { separatorBefore: true } : {},
+      ...greyedFor(enabled === true ? undefined : enabled),
+      run: item.run,
+    }
+  })
+}
+
+/**
+ * 「页签特有」 (卡片实现规格 9.2): under its heading the kind's own items and 联动设置…, then 通用, then 关闭, each block
+ * after a line. A grid tab and a tab whose kind is gone have no first block.
  * @param target - the tab right-clicked.
  * @param stage - the canvas view.
  * @param confirm - the shell's question.
  * @param t - the canvas's copy.
- * @returns the items.
+ * @returns the rows.
  */
-function tabActions(target: CanvasTabMenuTarget, stage: StageController, confirm: ConfirmService, t: Translate<CanvasLocaleKey>) {
+async function tabPart(
+  target: CanvasTabMenuTarget, stage: StageController, confirm: ConfirmService, t: Translate<CanvasLocaleKey>,
+): Promise<MenuAction[]> {
   const { cardId, tabId } = target
   const isOnlyTab = stage.tabsOf(cardId).length < 2
-  return [
+  const onlyTabReason = isOnlyTab ? t('menu.onlyTab') : undefined
+  const kind = stage.kindOfTab(tabId)
+  // A tab that opens nothing has no link settings, unless a link opened it: its panel leads back to where it came from
+  // (S9 四 跳回来源). The card's panel shows every other one as 「不联动」.
+  const opens = stage.model.links.featuresOf(tabId).getSnapshot().length > 0
+  const components = stage.model.components.getSnapshot()
+  const openedFrom = components.find(component => component.id === tabId)?.openedFrom
+  const isOpenedByLink = components.some(component => component.id === openedFrom)
+  const linkSettings: MenuAction[] = opens || isOpenedByLink
+    ? [{ id: 'link-tab', label: t('link.menuTab'), run: () => { stage.model.links.showPanel({ cardId, componentId: tabId }) } }]
+    : []
+  const own = [...kindRows(await stage.kindTabMenuOf(tabId)), ...linkSettings]
+  const common: MenuAction[] = [
     {
-      id: 'rename-tab', label: isOnlyTab ? t('menu.rename') : t('menu.renameTab'),
+      id: 'rename-tab', label: t('menu.renameTab'), icon: iconOf('general/edit'), separatorBefore: own.length > 0,
       run: afterMenuGivesBackKeyboard(() => { stage.startRename(tabId) }),
     },
     {
-      id: 'duplicate-tab', label: t('menu.duplicateTab'), disabled: !stage.canDuplicate(tabId),
+      id: 'duplicate-tab', label: t('menu.duplicateTab'), icon: iconOf('general/copy'), disabled: !stage.canDuplicate(tabId),
       run: afterMenuGivesBackKeyboard(() => { stage.duplicateTab(tabId) }),
     },
     {
-      id: 'split-tab', label: t('menu.splitTab'), disabled: isOnlyTab || stage.isPinned(cardId),
+      id: 'split-tab', label: t('menu.splitTab'), icon: iconOf('general/splitVertically'),
+      ...greyedFor(onlyTabReason ?? (stage.isPinned(cardId) ? t('menu.whilePinned') : undefined)),
       run: afterMenuGivesBackKeyboard(() => { stage.splitTab(tabId) }),
     },
-    { id: 'close-tab', label: t('tab.close'), separatorBefore: true, run: () => { stage.closeTab(tabId) } },
+    { id: 'close-tab', label: t('tab.close'), icon: iconOf('general/close'), separatorBefore: true, run: () => { stage.closeTab(tabId) } },
     {
-      id: 'close-other-tabs', label: t('menu.closeOtherTabs'), disabled: isOnlyTab,
+      id: 'close-other-tabs', label: t('menu.closeOtherTabs'), ...greyedFor(onlyTabReason),
       run: () => closeOtherTabs(stage, confirm, tabId, t),
     },
   ]
+  const [first, ...rest] = [...own, ...common]
+  if (first === undefined || kind === undefined) return []
+  const name = stage.tabNameOf(tabId)
+  const heading = {
+    label: t('menu.tabSection'),
+    icon: { key: KIND_HEADING_ICON, value: kind.kind },
+    detail: t('menu.tabSectionDetail', { kind: kind.name, name }),
+  }
+  return [{ ...first, headingBefore: heading }, ...rest]
+}
+
+/**
+ * Why a card cannot be revealed now (卡片实现规格 9.3): maximized, it is in sight already; pinned, it does not move.
+ * @param stage - the canvas view.
+ * @param cardId - the card.
+ * @param t - the canvas's copy.
+ * @returns the reason; undefined when it can be.
+ */
+function revealReasonOf(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): string | undefined {
+  if (stage.isMaximized()) return t('menu.whileMaximized')
+  if (stage.isPinned(cardId)) return t('menu.whilePinned')
+  return undefined
+}
+
+/**
+ * 「卡片公共」 (卡片实现规格 9.2): what goes with the whole card, the same on every tab and on the header's blank. A card
+ * of several tabs has one more block, folding the strip and naming the card (S7).
+ * @param stage - the canvas view.
+ * @param cardId - the card.
+ * @param t - the canvas's copy.
+ * @returns the rows, the first carrying the heading after a line.
+ */
+function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
+  const isMaximized = stage.isMaximized()
+  const isPinned = stage.isPinned(cardId)
+  const linked = stage.model.links.linkedCardCount(cardId).getSnapshot()
+  const heading = { label: t('menu.cardSection'), icon: iconOf('oi/general/layers'), detail: t('menu.cardSectionDetail') }
+  const pin: MenuAction = {
+    id: 'pin', label: isPinned ? t('card.unpin') : t('menu.pinCard'), icon: iconOf(isPinned ? 'pin-filled' : 'general/pin'),
+    separatorBefore: true, headingBefore: heading, ...greyedFor(isMaximized ? t('menu.whileMaximized') : undefined),
+    run: () => { stage.togglePin(cardId) },
+  }
+  const rows: MenuAction[] = [
+    pin,
+    {
+      id: 'link-card', label: t('link.menuCard'), icon: iconOf('link-chain'),
+      ...linked > 0 ? { note: t('menu.linked', { count: linked }) } : {},
+      run: () => { stage.model.links.showPanel({ cardId }) },
+    },
+    { id: 'add-tab', label: t('card.add'), icon: iconOf('general/add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) },
+    {
+      id: 'maximize', label: isMaximized ? t('card.restore') : t('card.maximize'),
+      icon: iconOf(isMaximized ? 'restore-arrows' : 'max-arrows'), commandId: MAXIMIZE_COMMAND,
+      run: () => { stage.toggleMaximize(cardId) },
+    },
+    {
+      id: 'reveal', label: t('menu.reveal'), icon: iconOf('general/locate'), commandId: CAMERA_COMMANDS.revealFocused,
+      ...greyedFor(revealReasonOf(stage, cardId, t)), run: () => { stage.revealCard(cardId) },
+    },
+  ]
+  if (stage.tabsOf(cardId).length > 1) {
+    const strip = stage.isTabStripCollapsed(cardId) ? t('menu.expandStrip') : t('menu.collapseStrip')
+    rows.push(
+      { id: 'collapse-strip', label: strip, separatorBefore: true, run: () => { stage.toggleTabStrip(cardId) } },
+      {
+        id: 'rename-card', label: t('menu.renameCard'), icon: iconOf('general/edit'),
+        run: afterMenuGivesBackKeyboard(() => { stage.startCardRename(cardId) }),
+      },
+    )
+  }
+  rows.push({
+    id: 'close-card', label: t('card.close'), icon: iconOf('general/close'), commandId: CLOSE_CARD_COMMAND, separatorBefore: true,
+    run: () => { stage.closeCard(cardId) },
+  })
+  return rows
 }
 
 /**
  * A card's tabs in its 「⌄ n」 (卡片实现规格 4.3): under 「这张卡的 N 个页签」, each tab's kind glyph and name, the one shown
- * checked; picking one shows it and scrolls it into sight.
+ * checked; picking one shows it and scrolls it into sight. Last, after a line, folding or opening the strip (21).
  * @param stage - the canvas view.
  * @param cardId - the card.
  * @param t - the canvas's copy.
  * @returns the items.
  */
-function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>) {
+function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
   const tabs = stage.tabListOf(cardId)
-  const heading = t('tabs.list', { count: tabs.length })
-  return tabs.map((tab, index) => ({
+  const heading = { label: t('tabs.list', { count: tabs.length }) }
+  const rows: MenuAction[] = tabs.map((tab, index) => ({
     id: tab.tabId,
     label: tab.name,
     icon: { key: KIND_MENU_ICON, value: tab.kind },
     checked: tab.isShown,
-    ...index === 0 ? { headingBefore: { label: heading } } : {},
+    ...index === 0 ? { headingBefore: heading } : {},
     run: afterMenuGivesBackKeyboard(() => { stage.pickTab(cardId, tab.tabId) }),
   }))
+  const strip = stage.isTabStripCollapsed(cardId) ? t('menu.expandStrip') : t('menu.collapseStrip')
+  return [...rows, { id: 'collapse-strip', label: strip, separatorBefore: true, run: () => { stage.toggleTabStrip(cardId) } }]
 }
 
 /**
@@ -137,7 +268,7 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
  * @param t - the canvas's copy.
  * @returns the items.
  */
-function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>) {
+function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
   const links = { id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId }) } }
   const addTab = { id: 'add-tab', label: t('card.add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) }
   if (stage.isPinned(cardId)) return [links, addTab]
@@ -163,51 +294,23 @@ export function registerCanvasMenus(
       resolve: target => [{ id: 'new-card', label: t('menu.newCard'), run: () => { stage.newCardAt(target.at) } }],
     }),
     menus.register({
-      id: 'openatelier.canvas.maximize',
-      target: CANVAS_CARD_MENU_TARGET,
-      order: MAXIMIZE_ORDER,
-      resolve: (target) => {
-        const label = stage.isMaximized() ? t('card.restore') : t('card.maximize')
-        const maximize = { id: 'maximize', label, commandId: MAXIMIZE_COMMAND, run: () => { stage.toggleMaximize(target.cardId) } }
-        // A maximized card shows no pin action; it comes back pinned when restored.
-        if (stage.isMaximized()) return [maximize]
-        const pinLabel = stage.isPinned(target.cardId) ? t('card.unpin') : t('card.pin')
-        return [maximize, { id: 'pin', label: pinLabel, run: () => { stage.togglePin(target.cardId) } }]
-      },
-    }),
-    menus.register({
-      id: 'openatelier.canvas.link-card',
-      target: CANVAS_CARD_MENU_TARGET,
-      order: LINK_CARD_ORDER,
-      resolve: target => [{ id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId: target.cardId }) } }],
-    }),
-    menus.register({
-      id: 'openatelier.canvas.link-tab',
-      target: CANVAS_TAB_MENU_TARGET,
-      order: LINK_TAB_ORDER,
-      // A tab that opens nothing has no settings, unless a link opened it: its panel leads back to where it came from
-      // (S9 四 跳回来源). The card's panel shows every other one as 「不联动」.
-      resolve: (target) => {
-        const opens = stage.model.links.featuresOf(target.tabId).getSnapshot().length > 0
-        const components = stage.model.components.getSnapshot()
-        const openedFrom = components.find(component => component.id === target.tabId)?.openedFrom
-        const isOpenedByLink = components.some(component => component.id === openedFrom)
-        if (!opens && !isOpenedByLink) return []
-        const panel = { cardId: target.cardId, componentId: target.tabId }
-        return [{ id: 'link-tab', label: t('link.menuTab'), run: () => { stage.model.links.showPanel(panel) } }]
-      },
-    }),
-    menus.register({
-      id: 'openatelier.canvas.add-tab',
-      target: CANVAS_CARD_MENU_TARGET,
-      order: NEW_CARD_ORDER,
-      resolve: target => [{ id: 'add-tab', label: t('card.add'), run: () => { stage.addTab(target.cardId) } }],
-    }),
-    menus.register({
       id: 'openatelier.canvas.tab',
       target: CANVAS_TAB_MENU_TARGET,
       order: TAB_ORDER,
-      resolve: target => tabActions(target, stage, confirm, t),
+      minWidth: TAB_MENU_MIN_WIDTH,
+      resolve: target => tabPart(target, stage, confirm, t),
+    }),
+    menus.register({
+      id: 'openatelier.canvas.tab-card',
+      target: CANVAS_TAB_MENU_TARGET,
+      order: CARD_COMMON_ORDER,
+      resolve: ({ cardId }) => cardCommon(stage, cardId, t),
+    }),
+    menus.register({
+      id: 'openatelier.canvas.card',
+      target: CANVAS_CARD_MENU_TARGET,
+      order: CARD_COMMON_ORDER,
+      resolve: ({ cardId }) => cardCommon(stage, cardId, t),
     }),
     menus.register({
       id: 'openatelier.canvas.card-tabs',
@@ -220,12 +323,6 @@ export function registerCanvasMenus(
       target: CANVAS_CARD_MORE_MENU_TARGET,
       order: TAB_ORDER,
       resolve: ({ cardId }) => foldedHeadButtons(stage, cardId, t),
-    }),
-    menus.register({
-      id: 'openatelier.canvas.close-card',
-      target: CANVAS_CARD_MENU_TARGET,
-      order: CLOSE_ORDER,
-      resolve: target => [{ id: 'close-card', label: t('menu.closeCard'), separatorBefore: true, run: () => { stage.closeCard(target.cardId) } }],
     }),
   ]
   return () => {

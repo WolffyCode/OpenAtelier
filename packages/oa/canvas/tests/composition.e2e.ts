@@ -760,7 +760,7 @@ it('interrupts only the focused run on double Escape', async () => {
   await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
 })
 
-it('opens the header menu on a right click, below the header, with the conversation actions above closing', async () => {
+it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title, both at the pointer, the conversation\'s actions first in 「页签特有」 (K4)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await say(page, 'menu')
@@ -772,25 +772,44 @@ it('opens the header menu on a right click, below the header, with the conversat
   const menu = page.getByRole('menu')
   const readMenu = async () => {
     await menu.waitFor()
+    await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const box = await menu.boundingBox()
-    const items = await menu.getByRole('menuitem').allInnerTexts()
-    await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'detached' })
-    return { box, items: items.map(item => item.split('\n')[0]?.trim()) }
+    const rows = await menu.locator('[role="menuitem"], [role="menuitemradio"]').allInnerTexts()
+    const headings = await menu.locator('[role="presentation"]').allInnerTexts()
+    return { box, rows: rows.map(row => row.split('\n').map(part => part.trim()).filter(part => part !== '')), headings }
   }
-  const blankX = header.x + header.width - 160
-  await page.mouse.click(blankX, header.y + header.height / 2, { button: 'right' })
-  const fromRightClick = await readMenu()
-  const headerBottom = header.y + header.height
-  expect(fromRightClick.items).toEqual([
-    'default-workspace · This computer', 'Maximize', 'Pin to screen', 'Card links…', 'Add another tab',
-    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Open in', 'Archive session',
-    'Close this card',
+  // The header's blank: 「卡片公共」 alone under its heading (卡片实现规格 9.2 D6), 2 below the pointer (第 18 节).
+  const blank = { x: header.x + header.width - 160, y: header.y + header.height / 2 }
+  await page.mouse.click(blank.x, blank.y, { button: 'right' })
+  const common = await readMenu()
+  expect(common.headings.filter(text => text.trim() !== '')).toEqual(['Whole card'])
+  expect(common.rows.map(row => row[0])).toEqual(['Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card'])
+  expect(common.rows.find(row => row[0] === 'Close card')?.slice(1).join('')).toBe('⇧⌘W')
+  expect(Math.round(common.box?.x ?? 0)).toBe(Math.round(blank.x))
+  expect(Math.round((common.box?.y ?? 0) - blank.y)).toBe(2)
+  expect(Math.round(common.box?.width ?? 0)).toBeGreaterThanOrEqual(200)
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  // A one-tab card's title: its tab menu, the title outlined while it is open (9.2 右键时), at least 264 wide.
+  const title = head.locator('[data-oa-title-tab]')
+  const titleBox = await title.boundingBox()
+  if (!titleBox) throw new Error('No title')
+  await page.mouse.click(titleBox.x + 30, titleBox.y + titleBox.height / 2, { button: 'right' })
+  const tabMenu = await readMenu()
+  expect(await title.getAttribute('data-menu-open')).toBe('')
+  expect(Math.round(tabMenu.box?.width ?? 0)).toBeGreaterThanOrEqual(264)
+  expect(tabMenu.headings.filter(text => text.trim() !== '')).toEqual(['This tab', 'Whole card'])
+  expect(tabMenu.rows.map(row => row[0])).toEqual([
+    'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Copy Session ID', 'Archive session',
+    'Rename tab…', 'Duplicate tab', 'Move to new card', 'Close tab', 'Close other tabs',
+    'Pin card', 'Card links…', 'Add another tab', 'Maximize', 'Reveal this card', 'Close card',
   ])
-  expect(fromRightClick.box?.x).toBe(blankX)
-  expect(fromRightClick.box?.y).toBeGreaterThanOrEqual(headerBottom)
-  await page.mouse.click(blankX, header.y + header.height / 2, { button: 'right' })
-  await menu.getByRole('menuitem', { name: 'Rename' }).click()
+  // Greyed, with why on the right instead of keys (9.3).
+  expect(tabMenu.rows.find(row => row[0] === 'Move to new card')?.slice(1)).toEqual(['Only one tab'])
+  expect(await menu.getByRole('menuitem', { name: 'Close other tabs' }).getAttribute('aria-disabled')).toBe('true')
+  await menu.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+  await menu.waitFor({ state: 'detached' })
+  expect(await title.getAttribute('data-menu-open')).toBeNull()
   const name = page.getByRole('dialog').locator('input')
   await name.fill('菜单 改名')
   await name.press('Enter')

@@ -360,13 +360,26 @@ describe('tab actions (K11)', () => {
     expect(menu?.target).toEqual({ kind: 'canvas-tab', value: { canvasId, cardId, tabId } })
     if (menu === undefined) return
     const items = await menus.actions(menu.target)
-    expect(items.map(item => [item.id, item.label, item.disabled ?? false])).toEqual([
-      ['rename-tab', 'Rename tab…', false],
-      ['duplicate-tab', 'Duplicate tab', false],
-      ['split-tab', 'Move to new card', false],
-      ['close-tab', 'Close tab', false],
-      ['close-other-tabs', 'Close other tabs', false],
+    // 「页签特有」 over 「卡片公共」 (卡片实现规格 9.2), each under its heading; a card of several tabs folds its strip
+    // and takes a name.
+    expect(items.map(item => [item.id, item.label, item.disabled ?? false, item.headingBefore?.label])).toEqual([
+      ['rename-tab', 'Rename tab…', false, 'This tab'],
+      ['duplicate-tab', 'Duplicate tab', false, undefined],
+      ['split-tab', 'Move to new card', false, undefined],
+      ['close-tab', 'Close tab', false, undefined],
+      ['close-other-tabs', 'Close other tabs', false, undefined],
+      ['pin', 'Pin card', false, 'Whole card'],
+      ['link-card', 'Card links…', false, undefined],
+      ['add-tab', 'Add another tab', false, undefined],
+      ['maximize', 'Maximize', false, undefined],
+      ['reveal', 'Reveal this card', false, undefined],
+      ['collapse-strip', 'Collapse tab strip', false, undefined],
+      ['rename-card', 'Rename card…', false, undefined],
+      ['close-card', 'Close card', false, undefined],
     ])
+    // What each part is for waits in its heading's tooltip; the tab's names its kind and the tab.
+    expect(items[0]?.headingBefore).toMatchObject({ detail: 'Only this tab: Note “Note”', icon: { key: 'openatelier.canvas.kind-heading', value: TEST_NOTE_KIND } })
+    expect(items.find(item => item.id === 'pin')?.headingBefore?.detail).toBe('Goes with the whole card, the same on every tab')
     await act(async () => { await items.find(item => item.id === 'split-tab')?.run?.() })
     await act(async () => { await runtime.flush() })
     expect(store.snapshot.cards.filter(stored => stored.status === 'open')).toHaveLength(2)
@@ -380,8 +393,12 @@ describe('tab actions (K11)', () => {
     expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)
     const onlyMenu = { kind: 'canvas-tab', value: { canvasId, cardId, tabId: store.snapshot.components.find(c => c.cardId === cardId)?.id } }
     const lone = await menus.actions(onlyMenu as never)
-    expect(lone.filter(item => item.disabled === true).map(item => item.id)).toEqual(['split-tab', 'close-other-tabs'])
-    expect(lone[0]?.label).toBe('Rename…')
+    // Greyed with why, on the right (卡片实现规格 9.3); a card of one tab has no strip to fold and no name of its own.
+    expect(lone.filter(item => item.disabled === true).map(item => [item.id, item.disabledReason])).toEqual([
+      ['split-tab', 'Only one tab'], ['close-other-tabs', 'Only one tab'],
+    ])
+    expect(lone[0]?.label).toBe('Rename tab…')
+    expect(lone.map(item => item.id)).not.toContain('collapse-strip')
   })
 
   it('lists the card\'s tabs in 「⌄ n」 under a title, each with its kind\'s glyph, the shown one checked; a pick shows it', async () => {
@@ -391,14 +408,95 @@ describe('tab actions (K11)', () => {
     const shown = tabs().map(tab => tab.getAttribute('aria-selected') === 'true')
     const items = await menus.actions(target as never)
     const icon = { key: 'openatelier.canvas.kind', value: TEST_NOTE_KIND }
-    expect(items.map(item => [item.id, item.label, item.icon, item.checked, item.headingBefore])).toEqual(ids.map((id, index) => [
+    expect(items.map(item => [item.id, item.label, item.icon, item.checked, item.headingBefore])).toEqual([...ids.map((id, index) => [
       id, 'Note', icon, shown[index], index === 0 ? { label: 'This card’s 3 tabs' } : undefined,
-    ]))
+    ]), ['collapse-strip', 'Collapse tab strip', undefined, undefined, undefined]])
+    // The last row folds the strip (卡片实现规格 21), after a line.
+    expect(items.at(-1)?.separatorBefore).toBe(true)
     const first = items[0]
     if (first?.run === undefined || shown[0] === true) throw new Error('the first tab should be one not shown')
     await act(async () => { await first.run?.() })
     await act(async () => { await runtime.flush() })
     expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('puts a kind\'s own items first in 「页签特有」, with their icon, greyed with the kind\'s reason (卡片实现规格 3.3)', async () => {
+    const { canvas, runtime, menus, store } = await mountCanvasUi()
+    const saved = vi.fn()
+    act(() => {
+      canvas.registerType(testNoteType({
+        tabMenu: ref => Promise.resolve([
+          { id: 'save', label: 'Save', icon: 'general/edit', enabled: () => ref.state.note === 'dirty' ? true : 'No changes', run: saved },
+          { id: 'copy', label: 'Copy path', separatorBefore: true, run: () => {} },
+        ]),
+      }))
+      runtime.slots.register({ name: 'canvas.component.body', key: NOTE }, NoteBody)
+    })
+    const menuOf = async (note: { cardId: CardId; componentId: unknown }) => menus.actions({
+      kind: 'canvas-tab', value: { canvasId: store.snapshot.canvases[0]?.id, cardId: note.cardId, tabId: note.componentId },
+    } as never)
+    const clean = await addNote(canvas, 'clean', false)
+    const items = await menuOf(clean)
+    const rows = items.slice(0, 3)
+    expect(rows.map(item => [item.id, item.label, item.disabledReason, item.separatorBefore ?? false, item.headingBefore?.label]))
+      .toEqual([
+        ['kind:save', 'Save', 'No changes', false, 'This tab'],
+        ['kind:copy', 'Copy path', undefined, true, undefined],
+        ['rename-tab', 'Rename tab…', undefined, true, undefined],
+      ])
+    expect(items[0]?.icon).toEqual({ key: 'openatelier.brand.icon', value: 'general/edit' })
+    const dirty = await addNote(canvas, 'dirty', false)
+    const fresh = await menuOf(dirty)
+    expect(fresh[0]?.disabled).toBeUndefined()
+    await act(async () => { await fresh[0]?.run?.() })
+    expect(saved).toHaveBeenCalledOnce()
+  })
+
+  it('folds a card\'s strip to the tab shown and keeps it folded in the card\'s record (卡片实现规格 21)', async () => {
+    const { menus, card, tabs, cardId, store, runtime } = await threeNotes()
+    const target = { kind: 'canvas-card', value: { canvasId: store.snapshot.canvases[0]?.id, cardId } }
+    const fold = (await menus.actions(target as never)).find(item => item.id === 'collapse-strip')
+    await act(async () => { await fold?.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.cards.find(stored => stored.id === cardId)?.tabStripCollapsed).toBe(true)
+    expect(tabs().map(tab => tab.getAttribute('aria-selected'))).toEqual(['true'])
+    expect(card.querySelector('[role="tablist"]')?.hasAttribute('data-collapsed')).toBe(true)
+    const unfold = (await menus.actions(target as never)).find(item => item.id === 'collapse-strip')
+    expect(unfold?.label).toBe('Expand tab strip')
+    await act(async () => { await unfold?.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.cards.find(stored => stored.id === cardId)).not.toHaveProperty('tabStripCollapsed')
+    expect(tabs()).toHaveLength(3)
+  })
+
+  it('names a card over its strip: what is typed stays its name, nothing typed gives back the one its tabs give (S7)', async () => {
+    const { card, tabs, cardId, store, runtime, canvas, menus } = await threeNotes()
+    const target = { kind: 'canvas-card', value: { canvasId: store.snapshot.canvases[0]?.id, cardId } }
+    const startRename = async () => {
+      const rename = (await menus.actions(target as never)).find(item => item.id === 'rename-card')
+      await act(async () => { await rename?.run?.() })
+    }
+    await startRename()
+    const field = card.querySelector<HTMLInputElement>('[data-oa-card-name-field] input')
+    if (field === null) throw new Error('no card name field')
+    expect(tabs()).toHaveLength(0)
+    expect(document.activeElement).toBe(field)
+    expect(card.querySelector('[data-oa-card-name-default]')?.textContent).toBe('Note and 3 tabs')
+    fireEvent.change(field, { target: { value: '修登录' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.cards.find(stored => stored.id === cardId)?.name).toBe('修登录')
+    expect(canvas.cardNameOf(cardId)).toEqual({ name: '修登录', namedBy: undefined })
+    expect(tabs()).toHaveLength(3)
+    await startRename()
+    const again = card.querySelector<HTMLInputElement>('[data-oa-card-name-field] input')
+    if (again === null) throw new Error('no card name field')
+    expect(again.value).toBe('修登录')
+    fireEvent.change(again, { target: { value: '' } })
+    fireEvent.keyDown(again, { key: 'Enter' })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.cards.find(stored => stored.id === cardId)).not.toHaveProperty('name')
+    expect(canvas.cardNameOf(cardId)?.name).toBe('Note and 3 tabs')
   })
 
   it('asks before closing other tabs that have something unfinished, and closes nothing on no', async () => {

@@ -42,7 +42,8 @@ import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
 import { CanvasName } from './ui/CanvasName.tsx'
 import { CanvasStage } from './ui/CanvasStage.tsx'
-import { KIND_MENU_ICON, KindMenuIcon } from './ui/KindGlyph.tsx'
+import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
+import { KIND_HEADING_ICON, KIND_MENU_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 
 /** The canvas's copy namespace. */
@@ -257,6 +258,13 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       key: KIND_MENU_ICON,
       inject: () => ({ registry }),
     }, KindMenuIcon)),
+    ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+      name: 'contextMenu.icon',
+      key: KIND_HEADING_ICON,
+      inject: () => ({ registry }),
+    }, KindHeadingIcon)),
+    // The table's icons by name, for every menu; the canvas registers it until the shell does (乙 E1).
+    ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: NAMED_MENU_ICON }, NamedMenuIcon)),
     ctx.slots.inject(ISLAND_CANVAS_SLOT, () => ctx.slots.register({
       name: ISLAND_CANVAS_SLOT,
       inject: () => ({ hooks: { canvasLabel } }),

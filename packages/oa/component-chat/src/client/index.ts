@@ -17,7 +17,7 @@ import { IslandSearch, IslandSessions, NewSession, type IslandKeys } from './isl
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
-import { registerCardMenu } from './card-menu.ts'
+import { chatTabMenu } from './tab-menu.ts'
 import { conversationsTab } from './search-provider.ts'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
@@ -38,7 +38,7 @@ const en = {
   sessionsUnread: 'Sessions · {count} unread', search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
   chat: 'Chat', newSession: 'New session',
   unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
-  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.', thisMachine: 'This computer',
+  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.',
   'starting.placeholder': 'Describe what you want to build',
   'search.placeholder': 'Search sessions', 'search.replied': 'Replied', 'search.onCanvas': '{count} on this canvas',
   'search.openNew': '↩ Not open — opens in a new card', 'search.openChoose': '↩ Already open — choose where',
@@ -59,7 +59,7 @@ const zh = {
   sessionsUnread: '会话 · {count} 个未读', search: '搜索', searchHint: '找会话、卡片、画布和命令',
   chat: '对话', newSession: '新会话',
   unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
-  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区', thisMachine: '本机',
+  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区',
   'starting.placeholder': '描述你想要构建的内容',
   'search.placeholder': '搜会话', 'search.replied': '回了话', 'search.onCanvas': '这张画布上 {count} 张',
   'search.openNew': '↩ 没开着，新建卡片打开', 'search.openChoose': '↩ 已经开着，先选去哪',
@@ -134,6 +134,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         return session === undefined ? undefined : { target: conversationTargetOf(session) }
       },
     },
+    tabMenu: chatTabMenu(ctx),
     // What a conversation opens all goes into one card of its own out of the box (S9 出厂默认, owner 2026-12-17).
     opens: [
       { scene: 'openatelier.core/code', rule: 'pin' },
@@ -202,6 +203,5 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       hooks: { searchKeys: commandKeys(ctx, SEARCH_TOGGLE_COMMAND), searchOpen: ctx.search.isOpen },
     }),
   }, IslandSearch)), 'component-chat: search')
-  ctx.effect(() => registerCardMenu(ctx, targets, t), 'component-chat: card menu')
   ctx.effect(() => ctx.uiWorkspace.registerNavigationOwner(sessions), 'component-chat: navigation')
 }

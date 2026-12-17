@@ -280,6 +280,25 @@ export class CanvasModel implements CanvasService {
   }
 
   cardNameOf(cardId: CardId): CardName | undefined {
+    return this.cardNameFrom(cardId, this.cardRecord(cardId)?.name)
+  }
+
+  /**
+   * The name a card's tabs give it (卡片实现规格 8.1), whatever the user named it: a cleared name goes back to it.
+   * @param cardId - the card.
+   * @returns the name; undefined for a card not on the canvas.
+   */
+  tabsCardNameOf(cardId: CardId): string | undefined {
+    return this.cardNameFrom(cardId, undefined)?.name
+  }
+
+  /**
+   * A card's name (卡片实现规格 8.1) from its tabs, or the one given.
+   * @param cardId - the card.
+   * @param given - the name the user gave it, if any.
+   * @returns the name; undefined for a card not on the canvas.
+   */
+  private cardNameFrom(cardId: CardId, given: string | undefined): CardName | undefined {
     const cards = this.cards.getSnapshot()
     const at = cards.findIndex(card => card.id === cardId)
     const card = cards[at]
@@ -288,7 +307,7 @@ export class CanvasModel implements CanvasService {
     const tabs = card.componentIds.map(id => components.find(component => component.id === id))
       .filter(tab => tab !== undefined)
       .map(tab => ({ id: tab.id, kind: tab.kind, title: this.titleOf(tab.id)?.getSnapshot() || tab.title }))
-    return cardName(tabs, at + 1, this.options.cardNameCopy)
+    return cardName(tabs, at + 1, this.options.cardNameCopy, given)
   }
 
   kindOf(kind: string): ComponentKindLook | undefined {
@@ -743,6 +762,37 @@ export class CanvasModel implements CanvasService {
   private restoreDroppedFocus(target: FocusTarget): void {
     const focus = this.focused.getSnapshot()
     if (focus === undefined || sameFocus(focus, target)) this.focus(target, true)
+  }
+
+  /**
+   * Rename a card (S7 重命名卡片): what the user typed becomes its name, cut like a tab's, and stops following its tabs;
+   * nothing typed, or the name its tabs give, gives it back that one.
+   * @param cardId - the card.
+   * @param typed - what the user typed.
+   * @returns the write; nothing when the name does not change.
+   */
+  renameCard(cardId: CardId, typed: string): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined) return NOTHING_WRITTEN
+    const { name: _given, ...unnamed } = card
+    const fromTabs = this.tabsCardNameOf(cardId)
+    const name = tabNameWithin(typed.trim())
+    const isGiven = name !== '' && name !== fromTabs
+    if ((card.name ?? '') === (isGiven ? name : '')) return NOTHING_WRITTEN
+    return this.write([{ type: 'card', value: isGiven ? { ...unnamed, name } : unnamed }])
+  }
+
+  /**
+   * Fold a card's tab strip to the tab shown and 「⌄ n」, or open it again (卡片实现规格 21).
+   * @param cardId - the card.
+   * @param isCollapsed - whether the strip is folded.
+   * @returns the write; nothing when it already is.
+   */
+  collapseTabStrip(cardId: CardId, isCollapsed: boolean): Promise<void> {
+    const card = this.cardRecord(cardId)
+    if (card === undefined || (card.tabStripCollapsed === true) === isCollapsed) return NOTHING_WRITTEN
+    const { tabStripCollapsed: _collapsed, ...open } = card
+    return this.write([{ type: 'card', value: isCollapsed ? { ...open, tabStripCollapsed: true } : open }])
   }
 
   /**
