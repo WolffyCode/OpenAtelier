@@ -14,6 +14,7 @@ import {
   CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
 } from '../contract.ts'
 import { FileDrops } from './file-drop.ts'
+import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET } from './zoom-menu.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
@@ -232,6 +233,7 @@ export class StageController {
       return new Set(cards.filter(cardId => cardId !== undefined))
     }, sameSet)
     this.mounted = model.view.mountedAround(held)
+    this.minimap = new MinimapModel({ drawn: model.drawn, focused: model.focused, maximized: model.maximized, registry })
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
       // Files let go on the empty canvas: the menu asks where they go (S9 L6).
@@ -243,6 +245,9 @@ export class StageController {
 
   /** Files dragged in from the system: the card that would take them now. */
   readonly fileDrops: FileDrops
+
+  /** The map of the canvas that comes up while it or a card is moved (C4). */
+  readonly minimap: MinimapModel
 
   /**
    * The cards drawn now (C11): the ones near the viewport, and the ones the window works with wherever they are — the

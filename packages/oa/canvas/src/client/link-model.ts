@@ -18,7 +18,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LinkOpening, LinkPointing, SceneKind } from '../contract.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
 import { linkClassRank } from './link-classes.ts'
-import { derived, ValueSource } from './observable.ts'
+import { derived, sameItemsBy, ValueSource } from './observable.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import type { TypeRegistry } from './registry.ts'
 
@@ -144,9 +144,6 @@ function sameEdge(left: LinkEdge, right: LinkEdge): boolean {
     && left.scenes.length === right.scenes.length && left.scenes.every((scene, index) => scene === right.scenes[index])
 }
 
-function sameItemsBy<T>(same: (left: T, right: T) => boolean): (left: readonly T[], right: readonly T[]) => boolean {
-  return (left, right) => left.length === right.length && left.every((item, index) => same(item, right[index] as T))
-}
 
 /** The linkage of one window's canvas. */
 export class LinkModel {

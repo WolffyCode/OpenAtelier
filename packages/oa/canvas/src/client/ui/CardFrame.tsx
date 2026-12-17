@@ -606,7 +606,10 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     }
     const stopFollowing = followDrag(event, {
       move: (_dx, _dy, next) => {
-        if (!isMoving) stage.startMove(cardId, rect)
+        if (!isMoving) {
+          stage.startMove(cardId, rect)
+          stage.minimap.reportArranging(true)
+        }
         isMoving = true
         canvas.dataset.arranging = ''
         if (frame.current !== null) frame.current.dataset.dragging = ''
@@ -623,6 +626,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.sourceId === cardId ? merge.targetId : undefined
         const isMerged = hasMoved && !isCancelled && mergeTarget !== undefined
+        if (isMoving) stage.minimap.reportArranging(false)
         // The chip, going with the preview, flies to where the tabs go (卡片实现规格 11.2 并入).
         if (isMerged) stage.land({ targetId: mergeTarget, tabIds: tabs.map(tabIdOf), line: insertLineOf(canvas, mergeTarget) })
         stage.endMove()
@@ -677,6 +681,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       const other = tabs.length === 2 ? tabs.map(tabIdOf).find(id => id !== tabId) : undefined
       const otherElement = other === undefined ? undefined : tabElementIn(stripElement, other)
       leaving = { close: closeTab(tabElement), toTitleLine: otherElement === undefined ? undefined : fadeToTitleLine(otherElement) }
+      // Out of its strip, the tab is a card being moved: the minimap comes up (C4).
+      stage.minimap.reportArranging(true)
     }
     // The tab comes back to its strip (动画二 放回): the card it was out as flies home as a faint chip, and its place opens
     // again a little later.
@@ -692,6 +698,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         look.reverse()
       }
       leaving = undefined
+      stage.minimap.reportArranging(false)
       openTab(tabElement, RETURN_OPEN_DELAY_MS)
     }
     const otherTabs = (): TabSpan[] => [...stripElement.querySelectorAll<HTMLElement>('[role="tab"]')]
@@ -760,6 +767,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         // Should the write leave the tab where it was, its place opens again.
         const left = leaving
         if (left !== undefined) {
+          stage.minimap.reportArranging(false)
           setTimeout(() => {
             if (!tabElement.isConnected) return
             left.close?.cancel()

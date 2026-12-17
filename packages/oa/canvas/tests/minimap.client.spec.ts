@@ -1,0 +1,91 @@
+/**
+ * The minimap's model (C4, S11 1.7): up while the canvas or a card moves, a second more after the last move, then 300 ms
+ * fading; not while a card is maximized; every open card of the canvas but the pinned ones, in its shown kind's color.
+ */
+import { describe, expect, it } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { FocusTarget } from '../src/contract.ts'
+import type { DrawnCard } from '../src/client/canvas-model.ts'
+import { MINIMAP_FADE_MS, MINIMAP_LINGER_MS, MinimapModel } from '../src/client/minimap.ts'
+import { ValueSource } from '../src/client/observable.ts'
+import type { TypeRegistry } from '../src/client/registry.ts'
+import type { CardId, ComponentId } from '../src/types.ts'
+
+function card(id: string, kind: string, options: { readonly pinned?: boolean } = {}): DrawnCard {
+  const tabId = brandString<ComponentId>(`${id}-tab`)
+  const pinned = options.pinned === true ? { x: 0, y: 0, w: 300, h: 200, scale: 1 } : undefined
+  const record = { id: brandString<CardId>(id), x: 10, y: 20, w: 400, h: 300, z: 1, pinned }
+  return { record, tabs: [{ kind: 'component', record: { id: tabId, kind } }], selected: tabId } as unknown as DrawnCard
+}
+
+function modelWith(cards: readonly DrawnCard[]) {
+  const registry = {
+    revision: new ValueSource(0),
+    effective: (kind: string) => (kind === 'chat' ? { color: 'sky' } : undefined),
+  } as unknown as TypeRegistry
+  let now = 0
+  const waits: { at: number; run: () => void }[] = []
+  const after = (ms: number, run: () => void): (() => void) => {
+    const wait = { at: now + ms, run }
+    waits.push(wait)
+    return () => { waits.splice(waits.indexOf(wait), 1) }
+  }
+  const advance = (ms: number): void => {
+    now += ms
+    for (const wait of waits.filter(pending => pending.at <= now)) {
+      waits.splice(waits.indexOf(wait), 1)
+      wait.run()
+    }
+  }
+  const sources = {
+    drawn: new ValueSource<readonly DrawnCard[]>(cards),
+    focused: new ValueSource<FocusTarget | undefined>(undefined),
+    maximized: new ValueSource<CardId | undefined>(undefined),
+    registry,
+  }
+  return { ...sources, minimap: new MinimapModel({ ...sources, after }), advance }
+}
+
+describe('minimap', () => {
+  it('comes up with a move, stays a second after the last one ends, then fades out', () => {
+    const { minimap, advance } = modelWith([card('a', 'chat')])
+    expect(minimap.phase.getSnapshot()).toBe('hidden')
+    minimap.reportArranging(true)
+    expect(minimap.phase.getSnapshot()).toBe('shown')
+    minimap.reportArranging(false)
+    advance(MINIMAP_LINGER_MS - 1)
+    expect(minimap.phase.getSnapshot()).toBe('shown')
+    advance(1)
+    expect(minimap.phase.getSnapshot()).toBe('fading')
+    // A move while it fades brings it back, and it stays while any move goes on.
+    minimap.reportArranging(true)
+    minimap.reportArranging(true)
+    expect(minimap.phase.getSnapshot()).toBe('shown')
+    minimap.reportArranging(false)
+    advance(MINIMAP_LINGER_MS + MINIMAP_FADE_MS)
+    expect(minimap.phase.getSnapshot()).toBe('shown')
+    minimap.reportArranging(false)
+    advance(MINIMAP_LINGER_MS)
+    expect(minimap.phase.getSnapshot()).toBe('fading')
+    advance(MINIMAP_FADE_MS)
+    expect(minimap.phase.getSnapshot()).toBe('hidden')
+  })
+
+  it('is not up while a card is maximized', () => {
+    const { minimap, maximized } = modelWith([card('a', 'chat')])
+    minimap.reportArranging(true)
+    maximized.set(brandString<CardId>('a'))
+    expect(minimap.phase.getSnapshot()).toBe('hidden')
+    maximized.set(undefined)
+    expect(minimap.phase.getSnapshot()).toBe('shown')
+  })
+
+  it('maps every card but the pinned ones, in its shown kind\'s color, and marks the focused one', () => {
+    const { minimap, focused } = modelWith([card('a', 'chat'), card('gone', 'nowhere'), card('pin', 'chat', { pinned: true })])
+    focused.set({ cardId: brandString<CardId>('a'), componentId: brandString<ComponentId>('a-tab') })
+    expect(minimap.cards.getSnapshot()).toEqual([
+      { id: 'a', rect: { x: 10, y: 20, w: 400, h: 300 }, color: 'sky', isFocused: true },
+      { id: 'gone', rect: { x: 10, y: 20, w: 400, h: 300 }, color: undefined, isFocused: false },
+    ])
+  })
+})
