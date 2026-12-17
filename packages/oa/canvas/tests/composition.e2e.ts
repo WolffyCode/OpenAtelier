@@ -557,7 +557,7 @@ it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out b
   await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
 })
 
-it('asks before closing other tabs while a conversation there is still running, and closes nothing on Cancel (K11)', async () => {
+it('closes the other tabs without asking while a conversation there is still running: closing never stops a Session (卡片实现规格 8.1)', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
   await say(page, 'scenario-hold')
@@ -567,20 +567,10 @@ it('asks before closing other tabs while a conversation there is still running, 
   await page.getByText('Chat', { exact: true }).click()
   await page.locator(focus).waitFor()
   await expect.poll(() => head.getByRole('tab').count()).toBe(2)
-  const question = page.getByText('Close the other tabs?', { exact: true })
-  const closeOthers = async () => {
-    await head.getByRole('tab').last().click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Close other tabs' }).click()
-    await question.waitFor()
-  }
-  await closeOthers()
-  expect(await page.getByText('Still running', { exact: true }).count()).toBe(1)
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await question.waitFor({ state: 'detached' })
-  expect(await head.getByRole('tab').count()).toBe(2)
-  await closeOthers()
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await head.getByRole('tab').last().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Close other tabs' }).click()
   await expect.poll(() => head.getByRole('tab').count()).toBe(0)
+  expect(await page.getByText('Close the other tabs?', { exact: true }).count()).toBe(0)
   expect(await page.locator(cards).count()).toBe(1)
 })
 
