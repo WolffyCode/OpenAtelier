@@ -156,15 +156,9 @@ describe('conversation card', () => {
     expect(count('a')).toBe(0)
   })
 
-  it('says a conversation whose agent is on its turn is not finished, and a resting one or a draft is', async () => {
-    const { canvas, first, runtime } = await bench()
-    const { componentId, cardId } = await first()
-    const work = canvas.type.unfinished!({ id: componentId, cardId, hostId: undefined, state: state('a') })
-    expect(work.getSnapshot()).toBeUndefined()
-    await runtime.sessions.updateSummary('a', { running: true })
-    expect(work.getSnapshot()).toEqual({ kind: 'running', detail: 'Still running' })
-    await runtime.sessions.updateSummary('a', { running: false })
-    expect(work.getSnapshot()).toBeUndefined()
+  it('reports no unfinished work: closing a conversation never stops its Session (卡片实现规格 8.1)', async () => {
+    const { canvas } = await bench()
+    expect(canvas.type.unfinished).toBeUndefined()
   })
 
   it('observes the archived catalog, restores through Workspace and marks a missing target', async () => {

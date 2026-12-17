@@ -62,10 +62,12 @@ export interface ContextMenuButtonProps {
 
 /** Pointer position in CSS pixels; keyboard gestures use the trigger's bottom edge. */
 export interface MenuPoint { readonly x: number; readonly y: number }
-/** Keyed icon renderer and optional image URL captured with the action. */
+/** Keyed icon renderer, optional image URL and owner value captured with the action. */
 export interface ContextMenuIcon {
   readonly key: string
   readonly src?: string
+  /** Owner-defined value for the keyed renderer, such as which of its glyphs to draw and in what color. */
+  readonly value?: string
 }
 /** Client presentation fields; callbacks stay in the registry. */
 export interface MenuActionView {
@@ -77,6 +79,10 @@ export interface MenuActionView {
   readonly icon?: ContextMenuIcon
   readonly danger?: boolean
   readonly separatorBefore?: boolean
+  /** Localized heading drawn above this action, after its separator: the title of the group it starts. */
+  readonly headingBefore?: string
+  /** One choice among the actions around it, read out as checked or not; true marks the current one with a trailing check. */
+  readonly checked?: boolean
   /** Render after legacy component contributions in the shared Web popup. */
   readonly afterContent?: boolean
   readonly children?: readonly MenuActionView[]

@@ -8,9 +8,10 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenus, ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
-  CANVAS_CARD_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET, type UnfinishedTab,
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
+  CANVAS_TAB_MENU_TARGET, type UnfinishedTab,
 } from '../contract.ts'
 import { FileDrops } from './file-drop.ts'
 import type { CameraController } from './camera-controller.ts'
@@ -143,6 +144,23 @@ export function resizedFields(rect: WorldRect, edge: ResizeEdge): Partial<WorldR
   }
 }
 
+/** What the stage needs of the shared menu: opening one, closing it, and which control opened it. */
+export type StageMenus = Pick<ContextMenus, 'open' | 'close' | 'opener'>
+
+/** One tab in its card's 「⌄ n」 list. */
+export interface TabListEntry {
+  readonly tabId: ComponentId
+  readonly name: string
+  readonly kind: string
+  readonly isShown: boolean
+}
+
+/** A tab to scroll into sight in its card's strip. */
+export interface TabToReveal {
+  readonly cardId: CardId
+  readonly tabId: ComponentId
+}
+
 /** The view's handle on the canvas: the model plus the gestures that change it. */
 export class StageController {
   /**
@@ -157,7 +175,7 @@ export class StageController {
     readonly registry: TypeRegistry,
     readonly camera: CameraController,
     readonly foreground: HostObservable<boolean>,
-    private readonly openMenu: (target: ContextMenuTarget, point: Point) => void,
+    private readonly menus: StageMenus,
   ) {
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
@@ -170,6 +188,20 @@ export class StageController {
 
   /** Files dragged in from the system: the card that would take them now. */
   readonly fileDrops: FileDrops
+
+  /**
+   * Open the shared menu for a target.
+   * @param target - what the menu is about.
+   * @param point - where it opens, in viewport pixels.
+   */
+  private openMenu(target: ContextMenuTarget, point: Point): void {
+    this.menus.open(target, point)
+  }
+
+  /** The control whose menu is open now, as its opener id; null without one. */
+  get menuOpener(): HostObservable<string | null> {
+    return this.menus.opener
+  }
 
   /** The canvas shown now; a card's header reads it when its menu opens. */
   get canvasId(): CanvasId {
@@ -220,12 +252,64 @@ export class StageController {
   tabMenuPoint: Point = { x: 0, y: 0 }
 
   /**
+   * Open the list of a card's tabs from its 「⌄ n」, from the button's bottom-left corner across to the right
+   * (卡片实现规格 4.3, 第 18 节).
+   * @param cardId - the card.
+   * @param anchor - the button's bottom-left corner in viewport pixels.
+   */
+  openCardTabsMenu(cardId: CardId, anchor: Point): void {
+    this.openMenu({ kind: CANVAS_CARD_TABS_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, anchor)
+  }
+
+  /**
+   * Open or close the header's 「⋯」 on a narrow card: the buttons folded into it (卡片实现规格 5.1), 4 below it and from
+   * its left edge across; a second press closes it, as the menu's own buttons do.
+   * @param cardId - the card.
+   * @param anchor - the button's bottom-left corner in viewport pixels.
+   * @param opener - the button's id, which the menu publishes while it is open.
+   */
+  openCardMoreMenu(cardId: CardId, anchor: Point, opener: string): void {
+    if (this.menus.opener.getSnapshot() === opener) {
+      this.menus.close()
+      return
+    }
+    this.focusCard(cardId, false)
+    this.menus.open({ kind: CANVAS_CARD_MORE_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, anchor, { opener })
+  }
+
+  /**
+   * Show a tab picked from its card's 「⌄ n」 and scroll it into sight, even when it is shown already.
+   * @param cardId - the card.
+   * @param tabId - the tab.
+   */
+  pickTab(cardId: CardId, tabId: ComponentId): void {
+    this.clickTab(cardId, tabId)
+    this.tabToReveal.set({ cardId, tabId })
+  }
+
+  /** The tab last picked from a 「⌄ n」, for its strip to scroll into sight: a new value each pick. */
+  readonly tabToReveal = new ValueSource<TabToReveal | undefined>(undefined)
+
+  /**
    * The stored tabs of a card, in strip order.
    * @param cardId - the card.
    * @returns their ids; none for a card not drawn.
    */
   tabsOf(cardId: CardId): readonly ComponentId[] {
     return this.drawnCard(cardId)?.tabs.flatMap(tab => tab.kind === 'component' ? [tab.record.id] : []) ?? []
+  }
+
+  /**
+   * A card's stored tabs as 「⌄ n」 lists them, in strip order (卡片实现规格 4.3).
+   * @param cardId - the card.
+   * @returns each tab's name and kind, and whether it is the one shown; none for a card not drawn.
+   */
+  tabListOf(cardId: CardId): readonly TabListEntry[] {
+    const card = this.drawnCard(cardId)
+    if (card === undefined) return []
+    return card.tabs.flatMap(tab => tab.kind === 'component'
+      ? [{ tabId: tab.record.id, name: this.tabNameOf(tab.record.id), kind: tab.record.kind, isShown: tab.record.id === card.selected }]
+      : [])
   }
 
   /**
@@ -388,7 +472,7 @@ export class StageController {
 
   /**
    * Maximize a card, or restore the maximized one (spec 4-11): the header's buttons, a double click on the header,
-   * ⇧⌘↩ and the card menu.
+   * ⇧⌘Space and the card menu.
    * @param cardId - the card asking.
    */
   toggleMaximize(cardId: CardId): void {

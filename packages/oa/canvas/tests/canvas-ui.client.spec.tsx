@@ -251,9 +251,67 @@ describe('tabs', () => {
     fireEvent.click(stage.view.getAllByRole('button', { name: 'Close tab' })[0] ?? card)
     await act(async () => { await runtime.flush() })
     expect(card.querySelectorAll('[role="tab"]')).toHaveLength(0)
-    fireEvent.click(stage.view.getByRole('button', { name: 'Close this card' }))
+    fireEvent.click(stage.view.getByRole('button', { name: 'Close card' }))
     await act(async () => { await runtime.flush() })
     expect(stage.container.querySelectorAll('[data-oa-card]')).toHaveLength(0)
+  })
+})
+
+describe('the header (K3)', () => {
+  const labels = (head: HTMLElement) => [...head.querySelectorAll<HTMLButtonElement>('button[data-control]')]
+    .filter(button => button.closest('[role="tab"]') === null && !button.hasAttribute('data-oa-tabs-more'))
+    .map(button => button.getAttribute('aria-label'))
+
+  it('keeps its buttons in one order on a title line and a strip, the ones a narrow card folds marked', async () => {
+    const { canvas, stage, runtime } = await mountWithNotes()
+    const first = await addNote(canvas, 'a')
+    const head = headOf(cardElement(stage.container, first.cardId))
+    expect(head.hasAttribute('data-title-line')).toBe(true)
+    const order = ['Pin to screen', 'Card links', 'Add another tab', 'More', 'Maximize', 'Close card']
+    expect(labels(head)).toEqual(order)
+    const folded = [...head.querySelectorAll('[data-oa-folds]')]
+      .map(folding => (folding.matches('button') ? folding : folding.querySelector('button'))?.getAttribute('aria-label'))
+    expect(folded).toEqual(['Pin to screen', 'Card links', 'Add another tab'])
+    expect(head.querySelector('[data-oa-head-more]')?.getAttribute('aria-haspopup')).toBe('menu')
+    await opened(canvas.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
+    await act(async () => { await runtime.flush() })
+    expect(head.hasAttribute('data-title-line')).toBe(false)
+    expect(labels(head)).toEqual(order)
+  })
+
+  it('greys the pin of a maximized card, which keeps saying why instead of pinning', async () => {
+    const { canvas, stage, store, runtime } = await mountWithNotes()
+    const first = await addNote(canvas, 'a')
+    const head = () => headOf(cardElement(stage.container, first.cardId))
+    const pin = () => head().querySelector<HTMLButtonElement>('button[aria-label="Pin to screen"]')
+    expect(pin()?.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(head().querySelector('button[aria-label="Maximize"]') ?? document.body)
+    await act(async () => { await runtime.flush() })
+    expect(pin()?.getAttribute('aria-disabled')).toBe('true')
+    expect(pin()?.disabled).toBe(false)
+    fireEvent.click(pin() ?? document.body)
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.cards.find(card => card.id === first.cardId)?.pinned).toBeUndefined()
+    expect(head().querySelector('button[aria-label="Restore"]')).not.toBeNull()
+  })
+
+  it('opens 「⋯」 below it with the buttons folded into it: pin, card links and a new tab', async () => {
+    const { canvas, stage, menus, store, runtime } = await mountWithNotes()
+    const first = await addNote(canvas, 'a')
+    const more = headOf(cardElement(stage.container, first.cardId)).querySelector<HTMLButtonElement>('[data-oa-head-more]')
+    if (more === null) throw new Error('no 「⋯」')
+    fireEvent.click(more)
+    const [menu] = menus.opened.slice(-1)
+    expect(menu?.target).toEqual({ kind: 'canvas-card-more', value: { canvasId: store.snapshot.canvases[0]?.id, cardId: first.cardId } })
+    expect(menu?.point.y).toBe(more.getBoundingClientRect().bottom)
+    if (menu === undefined) return
+    const items = await menus.actions(menu.target)
+    expect(items.map(item => [item.id, item.label])).toEqual([
+      ['pin', 'Pin to screen'], ['link-card', 'Card links…'], ['add-tab', 'Add another tab'],
+    ])
+    await act(async () => { await items[2]?.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(store.snapshot.components.filter(component => component.cardId === first.cardId)).toHaveLength(2)
   })
 })
 
@@ -324,6 +382,23 @@ describe('tab actions (K11)', () => {
     const lone = await menus.actions(onlyMenu as never)
     expect(lone.filter(item => item.disabled === true).map(item => item.id)).toEqual(['split-tab', 'close-other-tabs'])
     expect(lone[0]?.label).toBe('Rename…')
+  })
+
+  it('lists the card\'s tabs in 「⌄ n」 under a title, each with its kind\'s glyph, the shown one checked; a pick shows it', async () => {
+    const { menus, cardId, store, tabs, runtime } = await threeNotes()
+    const target = { kind: 'canvas-card-tabs', value: { canvasId: store.snapshot.canvases[0]?.id, cardId } }
+    const ids = tabs().map(tab => tab.dataset.tab)
+    const shown = tabs().map(tab => tab.getAttribute('aria-selected') === 'true')
+    const items = await menus.actions(target as never)
+    const icon = { key: 'openatelier.canvas.kind', value: TEST_NOTE_KIND }
+    expect(items.map(item => [item.id, item.label, item.icon, item.checked, item.headingBefore])).toEqual(ids.map((id, index) => [
+      id, 'Note', icon, shown[index], index === 0 ? 'This card’s 3 tabs' : undefined,
+    ]))
+    const first = items[0]
+    if (first?.run === undefined || shown[0] === true) throw new Error('the first tab should be one not shown')
+    await act(async () => { await first.run?.() })
+    await act(async () => { await runtime.flush() })
+    expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true')
   })
 
   it('asks before closing other tabs that have something unfinished, and closes nothing on no', async () => {

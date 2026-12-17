@@ -13,6 +13,20 @@ import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
 
 /**
+ * How many cards a card is linked with, as a badge on the button that opens its links: the link button, or a narrow
+ * card's 「⋯」 that folds it (卡片实现规格 5.1). Nothing while it is linked with none.
+ * @param props - the card and the card context.
+ * @returns the badge, or nothing.
+ */
+export function LinkCount({ cardId, context }: { readonly cardId: CardId; readonly context: CardContext }) {
+  const links = context.stage.model.links
+  const countSource = useMemo(() => links.linkedCardCount(cardId), [links, cardId])
+  const count = useObserved(countSource)
+  if (count === 0) return null
+  return <span className={css.count} data-oa-link-count=''>{count}</span>
+}
+
+/**
  * The link button of a card.
  * @param props - the card and the card context.
  * @returns the button.
@@ -38,6 +52,6 @@ export function LinkButton({ cardId, context }: { readonly cardId: CardId; reado
     }}
   >
     <Icon name='link-chain' size={16} />
-    {count > 0 && <span className={css.count} data-oa-link-count=''>{count}</span>}
+    <LinkCount cardId={cardId} context={context} />
   </button>
 }

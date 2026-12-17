@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { BAR_CANVAS_SLOT, SHELL_STAGE_SLOT } from '@openatelier/shell/client/contract'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, type CanvasService, type CardId,
@@ -25,7 +25,8 @@ import type { DeviceStorage } from './device-storage.ts'
 import { CanvasModel } from './canvas-model.ts'
 import { connectCanvasStore, type CanvasStoreRemote } from './connection.ts'
 import { dictionaries, type CanvasLocaleKey } from './locales.ts'
-import { maximizeCommand } from './maximize-command.ts'
+import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
+import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
@@ -42,6 +43,7 @@ import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
 import { CanvasName } from './ui/CanvasName.tsx'
 import { CanvasStage } from './ui/CanvasStage.tsx'
+import { KIND_MENU_ICON, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 
 /** The canvas's copy namespace. */
@@ -200,9 +202,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
-  const stage = new StageController(model, registry, camera, foreground.source, (target, point) => {
-    ctx.contextMenus.open(target, point)
-  })
+  const stage = new StageController(model, registry, camera, foreground.source, ctx.contextMenus)
   const canvasLabel = derived([canvases.list, canvases.current], () => {
     const shownId = canvases.current.getSnapshot()
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
@@ -210,6 +210,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
   const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
+  const keysOf = (command: ShortcutCommandId): readonly string[] => ctx.shortcuts.catalog.getSnapshot()
+    .find(entry => entry.id === command)?.keys ?? []
+  const headKeys = derived([ctx.shortcuts.catalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -228,6 +231,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registerZoomMenu(ctx.contextMenus, camera, t),
     camera.followZoomTier(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('card.maximize'), reasons.noFocus)),
+    ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ...cameraCommands(stage, {
       zoomIn: () => t('menu.zoomIn'),
       zoomOut: () => t('menu.zoomOut'),
@@ -262,8 +266,14 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         },
         stage,
         hints,
+        headKeys,
       }),
     }, CanvasStage)),
+    ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+      name: 'contextMenu.icon',
+      key: KIND_MENU_ICON,
+      inject: () => ({ registry }),
+    }, KindMenuIcon)),
     ctx.slots.inject(BAR_CANVAS_SLOT, () => ctx.slots.register({
       name: BAR_CANVAS_SLOT,
       inject: () => ({ hooks: { canvasLabel } }),
