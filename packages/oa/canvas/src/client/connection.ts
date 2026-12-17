@@ -9,11 +9,16 @@ import {
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
-import { OA_CANVAS_STORE_FAILED } from '../error-codes.ts'
+import { OA_CANVAS_HOST_UNREACHABLE, OA_CANVAS_STORE_FAILED } from '../error-codes.ts'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, WriteTicket } from '../types.ts'
-import { CanvasRecords } from './records.ts'
+import { CanvasRecords, type WaitingWritesReport, type WriteChannel } from './records.ts'
+import { OUTBOX_LIMIT, type WriteOutbox } from './write-outbox.ts'
 
 const STREAM_NAME = 'Canvas state stream'
+/** The Remote code of a call that did not get through (the Gateway folds an offline carrier into it). */
+const CARRIER_LOST = 'gateway/carrier-lost'
+/** How long a write that could not get through waits before it tries again, when no frame from the Host comes first. */
+export const WAITING_RETRY_MS = 5000
 
 /** The `canvasStore` methods the browser calls. */
 export interface CanvasStoreRemote {
@@ -26,6 +31,11 @@ export interface CanvasStoreRemote {
 export interface CanvasConnection {
   readonly records: CanvasRecords
   readonly canvasId: CanvasId
+  /**
+   * Show and send what windows that are gone left waiting on the device (S16 三). Call it before anything draws the
+   * records, so no card goes and comes back, and once whoever is told about refused writes can name their cards.
+   */
+  restoreWaiting(): Promise<void>
   /** Stop following. */
   dispose(): Promise<void>
 }
@@ -51,6 +61,10 @@ export interface CanvasConnectionOptions {
   readonly now: () => number
   /** This window's name among the writers of the store, new for each window. */
   readonly writerId: string
+  /** Where this window's writes wait while the Host is away, on the device. */
+  readonly outbox: WriteOutbox
+  /** Who tells the user what became of the writes that waited. */
+  readonly waitingReport: WaitingWritesReport
 }
 
 /**
@@ -99,16 +113,24 @@ type BaselineFrame = Extract<CanvasFollowFrame, { readonly type: 'baseline' }>
 export async function connectCanvasStore(
   remote: Pick<ClientRemote, '$stream'>, store: CanvasStoreRemote, options: CanvasConnectionOptions,
 ): Promise<CanvasConnection> {
-  const { firstCanvasName, now, writerId } = options
+  const { firstCanvasName, now, writerId, outbox, waitingReport } = options
   const numbering = new WriteNumbering(writerId)
-  const records = new CanvasRecords(async (changes) => {
-    const ticket = numbering.next()
-    try {
-      return valueOf(await store.write(changes, ticket), 'writing cards')
-    } finally {
-      numbering.answered(ticket.seq)
-    }
-  }, now)
+  const channel: WriteChannel = {
+    ticket: () => numbering.next(),
+    send: async (changes, ticket) => {
+      const result = await store.write(changes, ticket)
+      // The request or its answer did not get through, not a refusal of the Host: the write waits and goes again
+      // under the same number (records.ts), and the Host takes a copy of one it applied as that write.
+      if (!result.ok && result.error.code === CARRIER_LOST) {
+        throw new HarnessError('canvas: a write did not get through to the Host', OA_CANVAS_HOST_UNREACHABLE, { cause: result.error })
+      }
+      return valueOf(result, 'writing cards')
+    },
+    // Only this window's own numbers: a write read back from a window that is gone keeps that window's.
+    answered: (ticket) => { if (ticket.writer === writerId) numbering.answered(ticket.seq) },
+  }
+  const retryLater = (run: () => void): void => { setTimeout(run, WAITING_RETRY_MS) }
+  const records = new CanvasRecords(channel, now, { store: outbox, report: waitingReport, limit: OUTBOX_LIMIT, retryLater })
   const first = Promise.withResolvers<undefined>()
   const physical = remote.$stream<CanvasFollowFrame>({
     name: STREAM_NAME,
@@ -132,7 +154,8 @@ export async function connectCanvasStore(
   try {
     await first.promise
     const canvasId = valueOf(await store.ensureCanvas(firstCanvasName, DEFAULT_PROJECT_COLOR), 'opening the canvas')
-    return { records, canvasId, dispose: () => stream.dispose() }
+    const restoreWaiting = async (): Promise<void> => { records.restore(await outbox.claimOrphans()) }
+    return { records, canvasId, restoreWaiting, dispose: () => stream.dispose() }
   } catch (error) {
     await stream.dispose()
     throw error

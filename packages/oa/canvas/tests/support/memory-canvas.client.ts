@@ -17,6 +17,8 @@ import { committedChanges, isPinned, type StoredRecords } from '../../src/record
 import type {
   CanvasChange, CanvasId, CanvasRecord, CanvasSnapshot, CardRecord, ComponentRecord, StoredChange,
 } from '../../src/types.ts'
+import { channelOf, NOWHERE_WAITING } from './waiting-writes.client.ts'
+import type { WaitingWrites } from '../../src/client/records.ts'
 
 /** A card's name as the tests write it: 「名字 等 N 个」and 「空白卡 N」 (卡片实现规格 8.1). */
 export const TEST_CARD_NAME_COPY = {
@@ -56,6 +58,8 @@ export interface MemoryCanvasOptions {
   readonly notifyUnsupported: () => void
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
+  /** Where writes wait when a send cannot reach the Host; nowhere by default. */
+  readonly waiting?: WaitingWrites
   /** The window's link to each host (K9); every host connected when not given. */
   readonly linkOf?: CanvasModelOptions['linkOf']
 }
@@ -98,7 +102,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
   // Writes take their turn one at a time, each settled against what is stored when it comes, as the Host's own write
   // does (index.ts exclusive): a window sends each write at once, without waiting for the one before.
   let hostTurn: Promise<unknown> = Promise.resolve()
-  const records: CanvasRecords = new CanvasRecords((changes) => {
+  const records: CanvasRecords = new CanvasRecords(channelOf((changes) => {
     const turn = hostTurn.then(async () => {
       const failure = failures.shift()
       if (failure !== undefined) throw failure
@@ -110,7 +114,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     })
     hostTurn = turn.catch(() => undefined)
     return turn
-  }, () => MEMORY_NOW)
+  }), () => MEMORY_NOW, options.waiting ?? NOWHERE_WAITING)
   records.replace(options.snapshot ?? { canvases: [], cards: [], components: [] }, { epoch: MEMORY_EPOCH, seq })
   const registry = new TypeRegistry()
   // The canvas plugin registers its grid kind before anything opens; so does this canvas.
