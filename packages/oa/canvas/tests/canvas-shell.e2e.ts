@@ -1201,6 +1201,8 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
     { text: ['Canvas 2', '0 cards'], shown: true, picked: 'true', height: 40 },
   ])
   expect(await menu.innerText()).toContain('makes one at once')
+  // The delete key is written as macOS writes it: ⌥⇧⌘⌫ on the web, not the key's name.
+  expect(await menu.innerText()).toMatch(/⌥\s*⇧\s*⌘\s*⌫\s*deletes the canvas shown/u)
 
   // The default canvas's 「⋯」: its menu opens beside the canvas menu, level with the row, delete greyed out.
   const first = rows.nth(0)
