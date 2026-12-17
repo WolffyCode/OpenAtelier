@@ -221,6 +221,8 @@ it('opens one tab\'s panel from its menu, without the footer; a grid tab opens n
   await expect.poll(() => card.getByRole('tab').count()).toBe(2)
   // The grid tab is current and opens nothing: every tab head starts closed, the grid's says 不联动 and does not open.
   await openCardPanel(page, card)
+  // The header names the card as its name rule says: its first tab that is not a grid, and how many tabs it has.
+  await expect.poll(() => page.locator('[data-oa-link-header]').textContent()).toContain('New session and 2 tabs')
   expect(await page.locator('[data-oa-link-scene]').count()).toBe(0)
   const grid = page.locator('[data-oa-link-tab-head][data-linking="false"]')
   await expect.poll(() => grid.textContent()).toContain('No links')

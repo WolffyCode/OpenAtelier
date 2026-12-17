@@ -9,7 +9,6 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import { placePopup, type PopupAnchor, type PopupPlacement } from '../../layout/popup-placement.ts'
 import type { CardId, ComponentId } from '../../types.ts'
-import type { DrawnCard } from '../canvas-model.ts'
 import { linkClassOf } from '../link-classes.ts'
 import type { LinkEdge, LinkFeature, LinkFeatureRef, OpenLinkPanel } from '../link-model.ts'
 import type { CardContext } from './CardContent.tsx'
@@ -66,16 +65,12 @@ interface Names {
   kind(componentId: ComponentId): string
 }
 
-function namesOf(context: CardContext, cards: readonly DrawnCard[]): Names {
+function namesOf(context: CardContext): Names {
   const { stage } = context
-  const tab = (componentId: ComponentId): string => stage.tabNameOf(componentId)
   return {
-    tab,
-    // A card goes by the tab it shows (the card name rule of 卡片实现规格 8.1 comes with E4's cardNameOf).
-    card: (cardId) => {
-      const card = cards.find(candidate => candidate.record.id === cardId)
-      return card?.selected === undefined ? '' : tab(card.selected)
-    },
+    tab: componentId => stage.tabNameOf(componentId),
+    // 卡片实现规格 8.1: the card's name, as the search panel and the card head say it.
+    card: cardId => stage.model.cardNameOf(cardId)?.name ?? '',
     kind: (componentId) => {
       const record = stage.model.component(componentId)
       return record === undefined ? '' : stage.registry.effective(record.kind)?.label() ?? record.kind
@@ -397,7 +392,7 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
   const current = panel.componentId ?? card?.selected
   const isCurrentLinking = features.some(feature => feature.componentId === current)
   const [openTab, setOpenTab] = useState<ComponentId | undefined>(isCurrentLinking ? current : undefined)
-  const names = namesOf(context, cards)
+  const names = namesOf(context)
 
   useLayoutEffect(() => {
     const element = root.current
@@ -453,7 +448,8 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
   const style: CSSProperties = placement === undefined
     ? { visibility: 'hidden', left: 0, top: 0, width: PANEL_WIDTH }
     : { left: placement.left, top: placement.top, width: placement.width }
-  const sourceTab = current ?? tabIds[0]
+  // The source the header names: the card by the tab its name comes from, or the one tab of a tab's panel.
+  const sourceTab = panel.componentId ?? stage.model.cardNameOf(card.record.id)?.namedBy ?? current ?? tabIds[0]
   return <div
     ref={root}
     className={css.panel}
@@ -472,7 +468,7 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
       <b>{t('link.title')}</b>
       {sourceTab !== undefined && <span className={css.source}>
         <KindIcon componentId={sourceTab} context={context} size={14} />
-        {names.tab(sourceTab)}
+        {panel.componentId === undefined ? names.card(card.record.id) : names.tab(sourceTab)}
       </span>}
       <span className={css.spacer} />
       <button type='button' className={css.headerButton} data-oa-link-help='' title={t('link.help')} aria-label={t('link.help')}>?</button>
