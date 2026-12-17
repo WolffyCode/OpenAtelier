@@ -92,7 +92,7 @@ async function mount(options: {
       ...registry.fixedCatalog.getSnapshot().filter(row => row.bindings.some(binding => overlappingBindings(binding, normalized)))
         .map(row => row.id)] }
   }
-  for (const command of fixedCommands(makeTranslate(en))) registry.registerFixed(command)
+  for (const command of fixedCommands(makeTranslate(en), describeBinding)) registry.registerFixed(command)
   registry.registerFixed({ id: 'composer.inputs' as ShortcutCommandId, label: () => 'Composer input', keys: ['Enter'], group: 'input',
     bindings: [{ code: 'Enter', modifiers: ['shift'] }, { code: 'Enter', modifiers: ['control'] },
       { code: 'Enter', modifiers: ['meta'] }, { code: 'Slash', modifiers: [] }, { code: 'Digit2', modifiers: ['shift'] }] })
