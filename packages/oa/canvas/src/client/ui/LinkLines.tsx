@@ -9,9 +9,9 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { linkLineShape, type LinkLineShape } from '../../layout/link-lines.ts'
+import { linkLineShape, type LineEnd, type LinkLineShape } from '../../layout/link-lines.ts'
 import type { Camera } from '../../layout/world.ts'
-import type { CardId, CardRecord, ScreenRect } from '../../types.ts'
+import type { CardId, CardRecord } from '../../types.ts'
 import { linkClassOf } from '../link-classes.ts'
 import type { LinkEdge, LinkLineRef } from '../link-model.ts'
 import { screenRectOf } from '../screen-rect.ts'
@@ -46,10 +46,10 @@ function colorOf(edge: LinkEdge): string {
   return (first === undefined ? undefined : linkClassOf(first)?.color) ?? 'var(--oa-link-line)'
 }
 
-/** A card where it is seen: a pinned card where it is pinned, any other through the camera. */
-function seenRect(card: CardRecord, camera: Camera): ScreenRect {
-  if (card.pinned !== undefined) return { x: card.pinned.x, y: card.pinned.y, w: card.pinned.w, h: card.pinned.h }
-  return screenRectOf(card, camera)
+/** A card where it is seen: a pinned card where it is pinned and at its own size, any other through the camera. */
+function seenEnd(card: CardRecord, camera: Camera): LineEnd {
+  if (card.pinned !== undefined) return { x: card.pinned.x, y: card.pinned.y, w: card.pinned.w, h: card.pinned.h, zoom: 1 }
+  return { ...screenRectOf(card, camera), zoom: camera.zoom }
 }
 
 /** Follow the pointer and ⌥ for the lines they ask for. */
@@ -137,9 +137,9 @@ function LineLayer({ context, edges, shown, targetsOfPanel, selected }: {
   const drawn = useObserved(stage.model.drawn)
   const [hovered, setHovered] = useState<{ readonly key: string; readonly x: number; readonly y: number } | undefined>(undefined)
   const root = useRef<SVGSVGElement>(null)
-  const rectOf = (cardId: CardId): ScreenRect | undefined => {
+  const rectOf = (cardId: CardId): LineEnd | undefined => {
     const card = drawn.find(candidate => candidate.record.id === cardId)?.record
-    return card === undefined ? undefined : seenRect(card, camera)
+    return card === undefined ? undefined : seenEnd(card, camera)
   }
   const lines: DrawnLine[] = shown.flatMap((edge) => {
     const from = rectOf(edge.fromCard)
