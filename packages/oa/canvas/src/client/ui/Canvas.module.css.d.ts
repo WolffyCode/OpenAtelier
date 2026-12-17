@@ -1,6 +1,6 @@
 /** Class names exported by the canvas stylesheet. */
 declare const classes: Record<
-  'badge' | 'banner' | 'body' | 'button' | 'cannotOpen' | 'canvasName' | 'card' | 'content' | 'detachedTab' | 'grid' | 'gridArea' | 'gridGlyph' | 'gridName' | 'gridTile' | 'gridTiles' | 'grow' | 'guide' | 'guides' | 'head' | 'headButton' | 'icon' | 'mergeChip' | 'mergeInsert' | 'message' | 'resize' | 'shade' | 'sizeBadge' | 'stage' | 'syncBadge' | 'tab' | 'tabClose' | 'tabInsert' | 'tabNameField' | 'tabs' | 'title' | 'world' | 'zoomButton' | 'zoomChip',
+  'badge' | 'banner' | 'body' | 'button' | 'cannotOpen' | 'canvasName' | 'card' | 'content' | 'detachedTab' | 'grid' | 'gridArea' | 'gridGlyph' | 'gridName' | 'gridTile' | 'gridTiles' | 'grow' | 'guide' | 'guides' | 'head' | 'headButton' | 'icon' | 'mergeChip' | 'mergeInsert' | 'message' | 'resize' | 'shade' | 'sizeBadge' | 'stage' | 'syncBadge' | 'tab' | 'tabClose' | 'tabInsert' | 'tabNameField' | 'tabs' | 'tabsMore' | 'title' | 'world' | 'zoomButton' | 'zoomChip',
   string
 >
 export default classes

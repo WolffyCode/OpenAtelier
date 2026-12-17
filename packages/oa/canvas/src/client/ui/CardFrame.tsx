@@ -10,7 +10,6 @@ import {
 } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
 import { TAB_NAME_MAX_LENGTH } from '../../records.ts'
@@ -25,10 +24,14 @@ import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { PINNED_Z_BASE, placementStyle, screenPlacement, type ScreenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
-import { insertionBefore, revealedScrollLeft, type TabSpan } from './tab-strip.ts'
+import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
+import { useTabStrip, type TabStripFit } from './use-tab-strip.ts'
+import { KindGlyph } from './KindGlyph.tsx'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+/** How far below 「⌄ n」 its list opens (卡片实现规格 第 18 节). */
+const TABS_MENU_GAP = 6
 /** A tab leaves its place once it is pulled this far (卡片设计稿 动画二: 挪 > 6px 脱出). */
 const TAB_DRAG_THRESHOLD_PX = 6
 /** The style property each side of a card's world rectangle is drawn with. */
@@ -36,6 +39,17 @@ const STYLE_OF_FIELD: readonly (readonly [keyof WorldRect, 'left' | 'top' | 'wid
   ['x', 'left'], ['y', 'top'], ['w', 'width'], ['h', 'height'],
 ]
 const NO_TITLE: HostObservable<string | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
+
+/**
+ * The strip's ends that fade, as its stylesheet reads them.
+ * @param fades - the fading ends.
+ * @returns the attribute value; none without a fade.
+ */
+function fadeAttributeOf(fades: TabStripFit['fades']): 'both' | 'left' | 'right' | undefined {
+  if (fades.left && fades.right) return 'both'
+  if (fades.left) return 'left'
+  return fades.right ? 'right' : undefined
+}
 
 /**
  * @param tab - a drawn tab.
@@ -77,11 +91,6 @@ function RestoreIcon() {
   </svg>
 }
 
-/**
- * A tab's icon and title, in the header and on the merge chip.
- * @param props - the tab and the card context.
- * @returns the label.
- */
 /**
  * Where a content is open besides here, for the sync badge's tip: this canvas first, then each other canvas by name.
  * @param places - every tab showing the content.
@@ -178,6 +187,25 @@ function TabNameField({ tabId, shown, given, context }: {
   />
 }
 
+/**
+ * A tab's kind glyph in its kind's color; the warning in its place for a kind whose plugin is gone or a tab that could
+ * not be made (卡片实现规格 3.4).
+ * @param props - the tab and the card context.
+ * @returns the glyph.
+ */
+function TabGlyph({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
+  const { stage } = context
+  useObserved(stage.registry.revision)
+  const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
+  const hasFailed = tab.kind === 'placeholder' && tab.failed
+  return <KindGlyph type={hasFailed ? undefined : stage.registry.effective(kind)} />
+}
+
+/**
+ * A tab's icon and title, in the header and on the merge chip.
+ * @param props - the tab and the card context.
+ * @returns the label.
+ */
 export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
   const { stage, t } = context
   useObserved(stage.registry.revision)
@@ -190,15 +218,11 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
   }, [type, record])
   const title = useObserved(titleSource)
   const renaming = useObserved(stage.renaming)
-  const hasFailed = tab.kind === 'placeholder' && tab.failed
-  // A kind whose plugin is gone, or a tab that could not be made, shows the warning in its kind's place (卡片实现规格 3.4).
-  const isWarning = type === undefined || hasFailed
   const given = title ?? type?.label() ?? kind
   const shown = record?.alias ?? given
   const isRenaming = record !== undefined && renaming === record.id
   return <>
-    {isWarning && <span className={css.icon}><Icon name='status/warning' size={16} /></span>}
-    {!isWarning && <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={16} /></span>}
+    <TabGlyph tab={tab} context={context} />
     {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
     {!isRenaming && <span
       className={css.title}
@@ -264,6 +288,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const frame = useRef<HTMLDivElement>(null)
   const suppressClick = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
+  const grow = useRef<HTMLSpanElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
@@ -326,13 +351,23 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   }, [stage, pinned, record.z])
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
 
+  const picked = useObserved(stage.tabToReveal)
+  const fit = useTabStrip(strip, grow, {
+    tabKey: tabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
+  })
+  // A vertical wheel over the strip scrolls it sideways (卡片实现规格 4.3); not passive, to keep it from the content.
   useEffect(() => {
-    const tab = strip.current?.querySelector<HTMLElement>(`[data-tab="${String(selected)}"]`)
-    if (strip.current === null || tab === null || tab === undefined) return
-    strip.current.scrollLeft = revealedScrollLeft({
-      scrollLeft: strip.current.scrollLeft, width: strip.current.clientWidth, tabLeft: tab.offsetLeft, tabWidth: tab.offsetWidth,
-    })
-  }, [selected, tabs.length])
+    const element = strip.current
+    if (element === null) return undefined
+    const onWheel = (event: WheelEvent): void => {
+      const isVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX)
+      if (!isVertical || event.metaKey || event.ctrlKey) return
+      event.preventDefault()
+      element.scrollLeft += event.deltaY
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => { element.removeEventListener('wheel', onWheel) }
+  }, [hasTabStrip])
 
   // A gesture holds only the sides it moves: the preview writes those, and React keeps the others on the card record,
   // so a size or place another window sets meanwhile shows at once and stays after the release (review R4).
@@ -639,7 +674,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       {...headMenu}
     >
       {tabs.length > 1
-        ? <div ref={strip} className={css.tabs} role='tablist'>
+        ? <div
+          ref={strip}
+          className={css.tabs}
+          role='tablist'
+          data-fade={fadeAttributeOf(fit.fades)}
+          data-crowded-out={fit.isCrowdedOut ? '' : undefined}
+        >
           {tabs.map(tab => <div
             key={tabIdOf(tab)}
             className={css.tab}
@@ -673,6 +714,24 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           </div>)}
         </div>
         : shown !== undefined && <TabLabel tab={shown} context={context} />}
+      {hasTabStrip && fit.unseen > 0 && <button
+        type='button'
+        className={css.tabsMore}
+        data-control=''
+        data-oa-tabs-more={fit.unseen}
+        aria-haspopup='menu'
+        aria-label={t('tabs.more')}
+        title={t('tabs.more')}
+        onClick={(event) => {
+          event.stopPropagation()
+          const button = event.currentTarget.getBoundingClientRect()
+          stage.openCardTabsMenu(cardId, { x: button.left, y: button.bottom + TABS_MENU_GAP })
+        }}
+      >
+        {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
+        <Icon name='general/chevronDown' size={12} />
+        {fit.unseen}
+      </button>}
       {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
       {hasTabStrip && <button
@@ -687,7 +746,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           stage.addTab(cardId)
         }}
       ><Icon name='general/add' size={16} /></button>}
-      <span className={css.grow} />
+      <span ref={grow} className={css.grow} data-oa-head-blank='' />
       {!isMaximized && <button
         type='button'
         className={css.headButton}

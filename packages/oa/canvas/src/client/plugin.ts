@@ -40,6 +40,7 @@ import { TypeRegistry } from './registry.ts'
 import { StageController } from './stage.ts'
 import { CanvasName } from './ui/CanvasName.tsx'
 import { CanvasStage } from './ui/CanvasStage.tsx'
+import { KIND_MENU_ICON, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 
 /** The canvas's copy namespace. */
@@ -233,6 +234,11 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         hints,
       }),
     }, CanvasStage)),
+    ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+      name: 'contextMenu.icon',
+      key: KIND_MENU_ICON,
+      inject: () => ({ registry }),
+    }, KindMenuIcon)),
     ctx.slots.inject(ISLAND_CANVAS_SLOT, () => ctx.slots.register({
       name: ISLAND_CANVAS_SLOT,
       inject: () => ({ hooks: { canvasLabel } }),

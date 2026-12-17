@@ -324,6 +324,83 @@ it('renames, copies, splits a tab and closes the others from its own menu (K11)'
   expect(await firstHead.innerText()).toContain('Plan B')
 })
 
+it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and lists them there; a narrow card shows icons, the narrowest only 「⌄ n」 (K6)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  const strip = head.getByRole('tablist')
+  const more = head.locator('[data-oa-tabs-more]')
+  // The other tabs whose icon or name is cut by the strip or lies under a fade (20 on the left, 28 on the right).
+  const unseenOnScreen = () => strip.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const fade = element.dataset.fade ?? ''
+    const from = box.left + (fade === 'left' || fade === 'both' ? 20 : 0) - 0.5
+    const to = box.right - (fade === 'right' || fade === 'both' ? 28 : 0) + 0.5
+    return [...element.querySelectorAll('[role="tab"][aria-selected="false"]')].filter((tab) => {
+      const parts = [...tab.children].filter(part => part.tagName !== 'BUTTON').map(part => part.getBoundingClientRect())
+      return parts.some(part => part.left < from || part.right > to)
+    }).length
+  })
+  await head.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Add another tab' }).click()
+  for (let added = 0; added < 4; added += 1) await head.locator('[data-oa-add-tab]').click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(6)
+  // A 480 card: the other tabs narrow to 112, the strip scrolls, the last tab added shows, the blank keeps 40.
+  const widths = await head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
+  expect(widths.slice(0, 5)).toEqual([112, 112, 112, 112, 112])
+  expect(await strip.getAttribute('data-fade')).toBe('left')
+  expect(Number(await more.getAttribute('data-oa-tabs-more'))).toBe(await unseenOnScreen())
+  expect((await head.locator('[data-oa-head-blank]').boundingBox())?.width).toBe(40)
+  // A vertical wheel over the strip scrolls it sideways: both ends fade.
+  await head.getByRole('tab').first().click()
+  await expect.poll(() => strip.getAttribute('data-fade')).toBe('right')
+  await strip.hover()
+  await page.mouse.wheel(0, 120)
+  await expect.poll(() => strip.getAttribute('data-fade')).toBe('both')
+  const counted = await more.getAttribute('data-oa-tabs-more')
+  expect(Number(counted)).toBe(await unseenOnScreen())
+  // Pointing at a tab shows its × but does not change the count.
+  await head.getByRole('tab').nth(1).hover()
+  expect(await more.getAttribute('data-oa-tabs-more')).toBe(counted)
+  // 「⌄ n」 lists all six under its title, the shown one checked; picking the last shows it and scrolls it into sight.
+  await more.click()
+  await page.getByText('This card’s 6 tabs', { exact: true }).waitFor()
+  expect(await page.getByRole('menuitem').count()).toBe(6)
+  await page.getByRole('menuitem').last().click()
+  await expect.poll(() => head.getByRole('tab').last().getAttribute('aria-selected')).toBe('true')
+  const [stripBox, lastBox] = await Promise.all([strip.boundingBox(), head.getByRole('tab').last().boundingBox()])
+  expect((lastBox?.x ?? 0) + (lastBox?.width ?? 0)).toBeLessThanOrEqual((stripBox?.x ?? 0) + (stripBox?.width ?? 0))
+  // Wide enough for all: no 「⌄ n」, no fade.
+  const widenTo = async (width: number) => {
+    const box = await card.boundingBox()
+    const edge = await card.locator('[data-edge="e"]').boundingBox()
+    if (!box || !edge) throw new Error('No card edge')
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+    await page.mouse.down()
+    await page.keyboard.down('Meta')
+    await page.mouse.move(edge.x + edge.width / 2 + width - box.width, edge.y + edge.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await page.keyboard.up('Meta')
+    await expect.poll(async () => Math.round((await card.boundingBox())?.width ?? 0)).toBe(width)
+  }
+  await widenTo(1000)
+  await expect.poll(() => more.count()).toBe(0)
+  expect(await strip.getAttribute('data-fade')).toBeNull()
+  // A narrow card: the other tabs show their icons alone, the selected one stays in sight with nothing faded over it.
+  await widenTo(340)
+  const narrow = await head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
+  expect(narrow.slice(0, 5)).toEqual([30, 30, 30, 30, 30])
+  const [narrowStrip, selectedBox] = await Promise.all([strip.boundingBox(), head.getByRole('tab').last().boundingBox()])
+  expect(selectedBox?.x).toBeGreaterThanOrEqual(narrowStrip?.x ?? 0)
+  expect((selectedBox?.x ?? 0) + (selectedBox?.width ?? 0)).toBeLessThanOrEqual((narrowStrip?.x ?? 0) + (narrowStrip?.width ?? 0) + 0.5)
+  // The narrowest: every tab in 「⌄ n」, the selected tab's icon before its count.
+  await widenTo(260)
+  await expect.poll(() => strip.isVisible()).toBe(false)
+  expect(await more.getAttribute('data-oa-tabs-more')).toBe('6')
+  expect(await more.locator('svg').count()).toBe(2)
+})
+
 it('asks before closing other tabs while a conversation there is still running, and closes nothing on Cancel (K11)', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
@@ -689,8 +766,11 @@ it('takes a chat tab out of its card into a new card on the real Host, and keeps
   await expect.poll(() => strip.count()).toBe(2)
   const leaving = String(await strip.nth(0).getAttribute('data-tab'))
   const box = await strip.nth(0).boundingBox()
-  if (!box) throw new Error('No tab to take out')
-  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2)
+  const stripBox = await page.locator('[data-oa-card="' + secondId + '"] [role="tablist"]').boundingBox()
+  if (!box || !stripBox) throw new Error('No tab to take out')
+  // Two tabs may not fit the strip: it shows the selected one, and this tab is grabbed where it shows.
+  const shownLeft = Math.max(box.x, stripBox.x)
+  await page.mouse.move(shownLeft + (box.x + box.width - shownLeft) * 0.4, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * 0.4 - 300, box.y + 420, { steps: 12 })
   await page.locator('[data-oa-detached-tab]').waitFor()

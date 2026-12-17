@@ -330,6 +330,8 @@ export const CANVAS_MENU_TARGET = 'canvas'
 export const CANVAS_CARD_MENU_TARGET = 'canvas-card'
 /** Context menu target of a tab. */
 export const CANVAS_TAB_MENU_TARGET = 'canvas-tab'
+/** Context menu target of a card's 「⌄ n」: the list of its tabs, which the canvas fills (卡片实现规格 4.3). */
+export const CANVAS_CARD_TABS_MENU_TARGET = 'canvas-card-tabs'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -368,5 +370,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
     canvas: CanvasMenuTarget
     'canvas-card': CanvasCardMenuTarget
     'canvas-tab': CanvasTabMenuTarget
+    'canvas-card-tabs': CanvasCardMenuTarget
   }
 }

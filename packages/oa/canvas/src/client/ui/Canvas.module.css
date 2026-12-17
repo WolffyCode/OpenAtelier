@@ -116,6 +116,8 @@
   cursor: default;
   user-select: none;
   touch-action: none;
+  /* Below 360 at the 13px type, wider as the type grows (卡片实现规格 4.4), the strip shows its other tabs as icons. */
+  container: card-head / inline-size;
 }
 
 .title {
@@ -153,27 +155,48 @@
   align-items: center;
 }
 
+/* Tabs that no longer fit first narrow, then scroll sideways with no visible scrollbar (卡片实现规格 4.3). The ends fade
+   where more tabs are out of sight: a mask, as the header's ground is not one flat color. */
 .tabs {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
-  /* Tabs that no longer fit scroll sideways (wheel or trackpad), with no visible scrollbar, so every tab stays reachable. */
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
   position: relative;
 }
 
+.tabs[data-fade='right'] {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+
+.tabs[data-fade='left'] {
+  mask-image: linear-gradient(270deg, #000 calc(100% - 20px), transparent);
+}
+
+.tabs[data-fade='both'] {
+  mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 28px), transparent);
+}
+
+/* Too narrow even for the selected tab: every tab is in 「⌄ n」 (卡片实现规格 4.4). */
+.tabs[data-crowded-out] {
+  display: none;
+}
+
+/* The other tabs narrow together down to 112, a long name ending in an ellipsis; the selected one keeps its width and
+   only shortens when it is wider than the strip itself, its × still inside (卡片实现规格 4.2, 4.3). */
 .tab {
+  box-sizing: border-box;
   height: 26px;
   display: inline-flex;
-  /* A long title shrinks its tab down to a readable minimum and ends in an ellipsis rather than pushing the others out. */
   flex: 0 1 auto;
-  min-width: 64px;
-  max-width: 200px;
+  min-width: 112px;
+  max-width: 220px;
   align-items: center;
   gap: 5px;
-  padding: 0 6px 0 8px;
+  padding: 0 4px 0 8px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -188,6 +211,55 @@
   flex: 1 1 auto;
   color: inherit;
   font-weight: 400;
+}
+
+.tab[aria-selected='true'] {
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: min(220px, 100%);
+}
+
+/* A narrow card shows its other tabs as their icons alone, and its selected one at most 150 wide (卡片实现规格 4.4). */
+@container card-head (width < 27.6923em) {
+  .tab[aria-selected='false'] {
+    flex: none;
+    min-width: 0;
+    padding: 0 7px;
+  }
+
+  .tab[aria-selected='false'] > :not(:first-child) {
+    display: none;
+  }
+
+  .tab[aria-selected='true'] {
+    max-width: min(150px, 100%);
+  }
+}
+
+/* 「⌄ n」: how many other tabs are out of sight, right after the strip; it opens the list of the card's tabs. When
+   every tab is in it, the selected tab's icon goes before it (卡片实现规格 4.3, 4.4). */
+.tabsMore {
+  flex: none;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tabsMore:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 @media (hover: hover) {
@@ -251,9 +323,11 @@
   }
 }
 
+/* The header's blank stays at least 40 wide whatever the card's width, to drag the card by and double-click
+   (卡片实现规格 4.1): the strip narrows first. The strip's measures read this least width from here. */
 .grow {
   flex: 1;
-  min-width: 4px;
+  min-width: 40px;
 }
 
 /* The maximize button shows on the card under the pointer and on the focused card (整窗画布.html .hover-only). */

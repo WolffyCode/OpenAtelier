@@ -83,6 +83,9 @@ async function start(): Promise<void> {
   const pending = model.drawn.getSnapshot().find(card => card.record.status === 'pending')
   if (pending === undefined || c.status !== 'opened' || a.status !== 'opened' || b.status !== 'opened') throw new Error('fixture: cards not opened')
   await model.addComponent(c.cardId, note('c2'), { userInitiated: false })
+  // C carries two tabs: wide enough for its strip beside the header's buttons, which a narrower card puts all into
+  // 「⌄ n」 (卡片实现规格 4.4).
+  await model.moveCard(c.cardId, { w: 440 })
   const menus: string[] = []
   const stage = new StageController(model, registry, cameraControl, new ValueSource(true), (target: ContextMenuTarget) => {
     menus.push(target.kind)

@@ -4,6 +4,18 @@
  * @module
  */
 
+/** Room a tab scrolled into sight keeps on its left, and on its right where the next tab peeks out (卡片实现规格 4.3). */
+export const REVEAL_ROOM = { left: 4, right: 22 } as const
+/** How wide the strip fades out where it has more tabs: on the right, and on the left once scrolled (卡片实现规格 4.3). */
+export const FADE_WIDTH = { left: 20, right: 28 } as const
+/** A part of a tab nearer than this to an edge or a fade still counts as seen: measures are fractional. */
+const SEEN_TOLERANCE = 0.5
+/**
+ * The least a selected tab shows: its icon, one character and an ellipsis, and its ×. Below that the strip leaves the
+ * header and every tab goes into 「⌄ n」 (卡片实现规格 4.4; 《卡的状态》 卡变宽变窄 draws the selected tab 76 wide).
+ */
+export const SELECTED_TAB_LEAST_WIDTH = 76
+
 /** A strip's scroll position and width, and one tab's place in it. */
 export interface StripView {
   readonly scrollLeft: number
@@ -13,15 +25,68 @@ export interface StripView {
 }
 
 /**
- * The scroll position that shows the whole tab, moving as little as possible.
+ * Whether a strip is too narrow for a tab and the room around it: the tab then fills the strip by itself, flush and
+ * without fades over it, and 「⌄ n」 holds the rest.
+ * @param tabWidth - the tab's width.
+ * @param stripWidth - the strip's width.
+ * @returns whether the tab fills the strip.
+ */
+export function fillsStrip(tabWidth: number, stripWidth: number): boolean {
+  return tabWidth + REVEAL_ROOM.left + REVEAL_ROOM.right > stripWidth
+}
+
+/**
+ * The scroll position that shows the whole tab with room around it, moving as little as possible; a tab that fills
+ * the strip shows flush.
  * @param view - the strip and the tab.
  * @returns the new `scrollLeft`.
  */
 export function revealedScrollLeft(view: StripView): number {
-  if (view.tabLeft < view.scrollLeft) return view.tabLeft
-  const tabRight = view.tabLeft + view.tabWidth
-  if (tabRight > view.scrollLeft + view.width) return tabRight - view.width
+  if (fillsStrip(view.tabWidth, view.width)) return view.tabLeft
+  const shownFrom = view.tabLeft - REVEAL_ROOM.left
+  const shownTo = view.tabLeft + view.tabWidth + REVEAL_ROOM.right
+  if (shownFrom < view.scrollLeft) return Math.max(0, shownFrom)
+  if (shownTo > view.scrollLeft + view.width) return shownTo - view.width
   return view.scrollLeft
+}
+
+/** Where a scrolled strip has more tabs out of sight. */
+export interface StripFades {
+  readonly left: boolean
+  readonly right: boolean
+}
+
+/**
+ * Which ends of the strip fade: the right while tabs go on past it, the left once it is scrolled.
+ * @param scroll - the strip's `scrollLeft`, `clientWidth` and `scrollWidth`.
+ * @returns the fading ends.
+ */
+export function stripFades(scroll: { readonly left: number; readonly width: number; readonly contentWidth: number }): StripFades {
+  return {
+    left: scroll.left > SEEN_TOLERANCE,
+    right: scroll.left + scroll.width < scroll.contentWidth - SEEN_TOLERANCE,
+  }
+}
+
+/** A span along the strip, in one set of coordinates. */
+export interface Span {
+  readonly left: number
+  readonly right: number
+}
+
+/**
+ * How many tabs 「⌄ n」 counts (卡片实现规格 4.3): those whose content is cut by the strip's ends or lies under a fade.
+ * Each tab's content is what must show: its icon, name and marks, and its × only where the × is drawn.
+ * @param strip - the strip's visible span.
+ * @param fades - its fading ends.
+ * @param scale - screen pixels per CSS pixel, as the spans are measured on the screen.
+ * @param contents - each tab's content span.
+ * @returns the count.
+ */
+export function unseenTabCount(strip: Span, fades: StripFades, scale: number, contents: readonly Span[]): number {
+  const seenFrom = strip.left + (fades.left ? FADE_WIDTH.left * scale : 0) - SEEN_TOLERANCE
+  const seenTo = strip.right - (fades.right ? FADE_WIDTH.right * scale : 0) + SEEN_TOLERANCE
+  return contents.filter(content => content.left < seenFrom || content.right > seenTo).length
 }
 
 /** One tab of a strip on the screen, for placing a dragged tab. */
