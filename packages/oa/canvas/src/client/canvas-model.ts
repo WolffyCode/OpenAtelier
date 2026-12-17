@@ -17,7 +17,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { HostId, HostLink } from '@openatelier/hosts/client/contract'
+import type { HostId, HostLink, HostLinkState } from '@openatelier/hosts/client/contract'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
@@ -228,6 +228,13 @@ export class CanvasModel implements CanvasService {
   private readonly placeholderSelection = new Map<CardId, ComponentId>()
   /** The tabs being made whose `init` failed; they wait for a retry. */
   private readonly failedStarts = new Set<ComponentId>()
+  /**
+   * Tabs whose `init` failed while this window was cut off from their host: they stay being made, and run again once it
+   * is back; they fail only when it cannot be reached (S7 正在创建, S16).
+   */
+  private readonly startsAwaitingHost = new Set<ComponentId>()
+  /** The links followed for tabs waiting on their host, by host; undefined while the model is not following them. */
+  private hostWatches: Map<string, () => void> | undefined
   private readonly focusRequests = new Map<ComponentId, ValueSource<FocusRequest>>()
   /** The focus and maximized card of each canvas this window is not showing now. */
   private readonly heldOnCanvas = new Map<CanvasId, HeldOnCanvas>()
@@ -493,6 +500,25 @@ export class CanvasModel implements CanvasService {
     this.failedStarts.delete(placeholderId)
     this.bumpLocal()
     void this.settle(this.runInit(placeholder))
+  }
+
+  /**
+   * Keep the tabs that failed to be made while their host was cut off waiting on it: back, they run their `init` again;
+   * unreachable, they fail. Until this follows, such a tab fails at once.
+   * @returns the disposer.
+   */
+  followHostLinks(): () => void {
+    const watches = new Map<string, () => void>()
+    this.hostWatches = watches
+    for (const placeholderId of this.startsAwaitingHost) {
+      const placeholder = this.placeholders.get(placeholderId)
+      if (placeholder !== undefined) this.watchHostOf(placeholder)
+    }
+    return () => {
+      for (const release of watches.values()) release()
+      watches.clear()
+      if (this.hostWatches === watches) this.hostWatches = undefined
+    }
   }
 
   /**
@@ -1147,6 +1173,13 @@ export class CanvasModel implements CanvasService {
     // A late result, success or failure, of a placeholder the user already closed changes nothing.
     const isGone = this.placeholders.get(placeholder.id) !== placeholder
     if (isGone) return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
+    if (!outcome.ok && this.awaitsHost(placeholder)) {
+      // Cut off from its host, the tab keeps being made and runs again once the host is back (S7 正在创建).
+      this.startsAwaitingHost.add(placeholder.id)
+      this.watchHostOf(placeholder)
+      this.bumpLocal()
+      return { result: { status: 'cancelled' }, written: NOTHING_WRITTEN }
+    }
     if (!outcome.ok) {
       // The tab stays, with what was typed into it, and says it could not be made; a retry runs its init again
       // (负责人 12-17: 没建成，请重试). Closing it withdraws it as before.
@@ -1493,9 +1526,48 @@ export class CanvasModel implements CanvasService {
     return this.write([{ type: 'release-card', id: cardId }])
   }
 
+  /**
+   * Whether a tab that failed to be made waits on its host: the model follows the links, and this window's link to the
+   * tab's host is down but not given up on.
+   */
+  private awaitsHost(placeholder: Placeholder): boolean {
+    if (this.hostWatches === undefined || this.options.linkOf === undefined) return false
+    const state = this.options.linkOf(placeholder.hostId)?.status.getSnapshot().state
+    return state === 'starting' || state === 'reconnecting'
+  }
+
+  /** Follow the link to a waiting tab's host, once per host. */
+  private watchHostOf(placeholder: Placeholder): void {
+    const watches = this.hostWatches
+    const link = this.options.linkOf?.(placeholder.hostId)
+    const hostKey = placeholder.hostId ?? this.options.localHost
+    if (watches === undefined || link === undefined || watches.has(hostKey)) return
+    watches.set(hostKey, link.status.subscribe(() => { this.settleStartsOn(hostKey, link.status.getSnapshot().state) }))
+  }
+
+  /** A host's link changed: its waiting tabs run again once it is back, and fail once it cannot be reached. */
+  private settleStartsOn(hostKey: string, state: HostLinkState): void {
+    const isBack = state === 'connected'
+    const isUnreachable = state === 'failed'
+    if (!isBack && !isUnreachable) return
+    const settled = [...this.startsAwaitingHost]
+      .map(placeholderId => this.placeholders.get(placeholderId))
+      .filter((placeholder): placeholder is Placeholder => placeholder !== undefined
+        && (placeholder.hostId ?? this.options.localHost) === hostKey)
+    if (settled.length === 0) return
+    for (const placeholder of settled) {
+      this.startsAwaitingHost.delete(placeholder.id)
+      // The same way as a retry: the init runs again and its result goes through the queue (K12).
+      if (isBack) void this.settle(this.runInit(placeholder))
+      else this.failedStarts.add(placeholder.id)
+    }
+    this.bumpLocal()
+  }
+
   private dropPlaceholder(placeholder: Placeholder): void {
     this.placeholders.delete(placeholder.id)
     this.failedStarts.delete(placeholder.id)
+    this.startsAwaitingHost.delete(placeholder.id)
     if (this.placeholderSelection.get(placeholder.cardId) === placeholder.id) this.placeholderSelection.delete(placeholder.cardId)
     placeholder.controller.abort()
     this.bumpLocal()

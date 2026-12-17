@@ -15,6 +15,8 @@ export interface HarnessOptions {
   readonly decidePlacement?: MemoryCanvasOptions['decidePlacement']
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
+  /** The window's link to each host; every host connected when not given. */
+  readonly linkOf?: MemoryCanvasOptions['linkOf']
 }
 
 /**

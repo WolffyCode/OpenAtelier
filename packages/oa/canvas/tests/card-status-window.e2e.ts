@@ -40,3 +40,20 @@ it('keeps a chat card read only while the Host is down: ↩ does not send, the d
   await expect.poll(() => card.locator(editor).textContent()).not.toContain('断开时打的字')
   await expect.poll(() => page.locator('p').filter({ hasText: reply }).count()).toBe(2)
 })
+
+it('keeps a chat tab made while the Host is down being made, and makes it by itself once the Host is back (S7 正在创建)', async () => {
+  const { page, stopHost, startHost } = await openCanvas()
+  await stopHost()
+  // A blank card needs no Host (S16 三): it opens and its grid shows while the Host is down.
+  await page.mouse.click(350, 200, { button: 'right' })
+  await page.getByText('New card', { exact: true }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  const card = page.locator(cards).first()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('creating')
+  await page.waitForTimeout(SEND_SETTLE_MS)
+  expect(await card.getAttribute('data-oa-status')).toBe('creating')
+  expect(await card.locator('[data-oa-start-failed]').count()).toBe(0)
+  await startHost()
+  await card.locator(editor).waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
+  expect(await card.locator('[data-oa-start-failed]').count()).toBe(0)
+})
