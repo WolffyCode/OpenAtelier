@@ -633,6 +633,26 @@ describe('the card\'s state (K9, S16)', () => {
   })
 })
 
+describe('a host not reached yet (K9 补)', () => {
+  it('mounts no body until the window has reached the tab\'s host, shows nothing on the card meanwhile, then mounts it', async () => {
+    const { canvas, stage, hostLink } = await mountWithNotes()
+    act(() => { hostLink.set({ state: 'starting', since: 0 }) })
+    const note = await addNote(canvas, 'a', false)
+    const card = cardElement(stage.container, note.cardId)
+    expect(card.querySelector('[data-testid="note-body"]')).toBeNull()
+    expect(card.querySelector('[data-oa-connecting]')).not.toBeNull()
+    expect(card.hasAttribute('data-oa-status')).toBe(false)
+    expect(card.querySelector('[data-oa-status-chip]')).toBeNull()
+    act(() => { hostLink.set({ state: 'connected', since: 1 }) })
+    expect(card.querySelector('[data-testid="note-body"]')).not.toBeNull()
+    expect(card.querySelector('[data-oa-connecting]')).toBeNull()
+    // Reached once, a drop keeps the body read only (S16 三).
+    act(() => { hostLink.set({ state: 'reconnecting', since: 2 }) })
+    expect(card.querySelector('[data-testid="note-body"]')).not.toBeNull()
+    expect(card.getAttribute('data-oa-status')).toBe('offline')
+  })
+})
+
 describe('camera', () => {
   it('starts from the camera the canvas was left at', async () => {
     const left: CanvasRecord = {

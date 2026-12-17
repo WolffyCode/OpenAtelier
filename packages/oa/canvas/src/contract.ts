@@ -141,6 +141,11 @@ export type TabStatus =
   | { readonly kind: 'cannot-open'; readonly why: CannotOpen }
   | { readonly kind: 'archived'; readonly restore: () => Promise<void> }
   | { readonly kind: 'offline'; readonly connection: 'reconnecting' | 'failed' }
+  /**
+   * The window has not reached the tab's host since it opened, so it knows nothing of the tab yet: its body is not
+   * mounted, a skeleton stands in, and nothing shows on the card. Once reached, a drop is `offline`.
+   */
+  | { readonly kind: 'connecting' }
 
 /** A card's state: its most urgent tab's (S7: 出错、没建成 > 等你批准 > 回了话 > 执行中、正在创建 > 打不开、不在线 > 已归档). */
 export interface CardStatus {

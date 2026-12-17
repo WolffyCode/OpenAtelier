@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostLink, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import type { Availability, TabActivity } from '../src/contract.ts'
-import { CardStatusModel, judgeTab, mostUrgent, type TabFacts } from '../src/client/card-status.ts'
+import { CardStatusModel, connectionOf, judgeTab, mostUrgent, type TabFacts } from '../src/client/card-status.ts'
 import { GRID_KIND } from '../src/client/grid-kind.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import type { ComponentId } from '../src/types.ts'
@@ -36,6 +36,25 @@ describe('judgeTab', () => {
     expect(judgeTab(facts({ activity: { kind: 'approval' }, connection: 'failed' }))).toEqual({ kind: 'offline', connection: 'failed' })
     // A grid tab does not run on a host: it stays as it is.
     expect(judgeTab(facts({ connection: undefined }))).toBeUndefined()
+  })
+})
+
+describe('a host not reached yet (K9 补)', () => {
+  it('reads a link that never got through as starting, given up on at the start or not, and a drop after that as offline', () => {
+    expect(connectionOf({ state: 'starting', since: 0 })).toBe('starting')
+    expect(connectionOf({ state: 'failed', since: 0, atStart: true })).toBe('starting')
+    expect(connectionOf({ state: 'reconnecting', since: 0 })).toBe('reconnecting')
+    expect(connectionOf({ state: 'failed', since: 0, atStart: false })).toBe('failed')
+    expect(connectionOf({ state: 'connected', since: 0 })).toBe('connected')
+    expect(connectionOf(undefined)).toBe('failed')
+  })
+
+  it('says connecting before what the kind says, which the window cannot know yet, and never stands for the card', () => {
+    expect(judgeTab(facts({ connection: 'starting', availability: { kind: 'missing' }, activity: { kind: 'approval' } })))
+      .toEqual({ kind: 'connecting' })
+    expect(mostUrgent([{ status: { kind: 'connecting' } }])).toBeUndefined()
+    expect(mostUrgent([{ status: { kind: 'connecting' } }, { status: { kind: 'archived', restore: async () => {} } }])?.status.kind)
+      .toBe('archived')
   })
 })
 
