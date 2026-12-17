@@ -1021,6 +1021,7 @@
 | 0313-D105 | `pnpm-lock.yaml` | ui-reference、ui-session、ui-sidebar-right、ui-theme、ui-workspace 加 dsh-error 依赖（D104） |
 | 0313-D125 | `pnpm-lock.yaml` | 快捷键服务多一个开发依赖 dsh-client-ui-slots |
 | 0313-D133 | `pnpm-lock.yaml` | 画布插件加 dsh-client-web 开发依赖（窗口外框用例用 DSH 的 isDraggableAt 判点，G5） |
+| 0313-D137 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了 barVisibility 和 BarVisibility，画布卡片上下文多了 barVisibility，出处行号跟着移 |
 | 0313-D106 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：卡内对话正文 body.tsx 多了两行 import（HarnessError 和错误码），插槽出处行号跟着移（静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
