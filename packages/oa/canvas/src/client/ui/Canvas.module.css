@@ -537,6 +537,15 @@
   transition: box-shadow 220ms cubic-bezier(0.2, 0, 0, 1) 110ms;
 }
 
+/* With reduced motion every part of a merge goes straight to its end (K5, as the camera's do, S3 2.10). */
+@media (prefers-reduced-motion: reduce) {
+  .card[data-merge-source],
+  .card[data-merge-landing],
+  .card[data-merge-landing] .head {
+    transition: none;
+  }
+}
+
 /* The place a moved card left (卡片实现规格 11.1 虚影). */
 .ghost {
   position: absolute;
