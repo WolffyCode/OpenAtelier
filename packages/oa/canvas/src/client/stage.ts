@@ -1148,7 +1148,8 @@ export class StageController {
       const box = clampedIntoArea(pinned, this.camera.area.getSnapshot())
       return { id, box, z: PINNED_Z_BASE + z, headBottom: box.y + CARD_HEAD_HEIGHT * pinned.scale }
     }
-    const box = screenRectOf(card.record, camera)
+    // Where the card is drawn, scaled on a range that follows the window (C8b); its header keeps its height.
+    const box = screenRectOf(card.rect, camera)
     // From far away a card is one face, all of it header (C1, C5).
     const tier = this.camera.tier.getSnapshot()
     const isAllHead = tier === 'summary' || tier === 'block'

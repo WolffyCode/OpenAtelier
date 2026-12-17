@@ -69,3 +69,33 @@ it('merges nothing under a bar that a drag brought out at the edge, and merges a
   await page.keyboard.press('Escape')
   await page.mouse.up()
 })
+
+it('merges a dragged-out tab into a card drawn smaller on a fixed screen in a smaller window, where it is drawn (C8b)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  await first.locator('[data-oa-card-head]').getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await expect.poll(() => first.getByRole('tab').count()).toBe(2)
+  await page.evaluate(() => window.__OA_PROBE__.setMode('fixed'))
+  const wide = await second.boundingBox()
+  // A smaller window: the range follows it and the cards are drawn to scale (S14 五, 图 13).
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await expect.poll(async () => (await second.boundingBox())?.width).toBeLessThan(wide?.width ?? 0)
+  const drawnHead = await second.locator('[data-oa-card-head]').first().boundingBox()
+  if (drawnHead === null || wide === null) throw new Error('not drawn')
+  // Near the left end of the header as drawn: the stored place, wider and further right, does not reach here.
+  const onDrawnHead = { x: drawnHead.x + 12, y: drawnHead.y + drawnHead.height / 2 }
+  expect(onDrawnHead.x).toBeLessThan(wide.x)
+
+  const tab = await first.getByRole('tab').last().boundingBox()
+  if (tab === null) throw new Error('no tab')
+  await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(tab.x + tab.width / 2, tab.y + 160, { steps: 8 })
+  await page.locator('[data-oa-detached-tab]').waitFor()
+  await page.mouse.move(onDrawnHead.x, onDrawnHead.y, { steps: 12 })
+  await page.waitForTimeout(MERGE_WAIT_MS)
+  expect(await second.locator('[data-oa-merge-insert]').count()).toBe(1)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+})

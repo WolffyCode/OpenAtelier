@@ -122,4 +122,16 @@ describe('the card header under a dragged card or tab, from the model (拖出页
     expect(stage.headerCardAt(belowHead, dragged, NOTHING_OVER)).toBe(isFace ? other : undefined)
   })
 
+  it('finds a header where a fixed screen draws its card, scaled down for a smaller window, not where it is stored (C8b)', async () => {
+    const harness = canvasHarness()
+    const stage = stageOf(harness)
+    const dragged = await cardAt(harness, 100, 900)
+    const other = await cardAt(harness, 1000, 800)
+    // The range was laid out twice as large as it is now: cards are drawn at half their stored places.
+    harness.extent.set({ mode: 'fixed', bounds: { left: 0, top: 0, right: 1000, bottom: 800 }, base: { left: 0, top: 0, right: 2000, bottom: 1600 } })
+    const drawn = harness.model.drawn.getSnapshot().find(card => card.record.id === other)
+    expect(drawn?.rect).toMatchObject({ x: 500, y: 400 })
+    expect(stage.headerCardAt({ x: 510, y: 400 + CARD_HEAD_HEIGHT / 2 }, dragged, NOTHING_OVER)).toBe(other)
+    expect(stage.headerCardAt({ x: 1010, y: 800 + CARD_HEAD_HEIGHT / 2 }, dragged, NOTHING_OVER)).toBeUndefined()
+  })
 })
