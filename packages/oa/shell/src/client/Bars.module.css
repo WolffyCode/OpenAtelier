@@ -10,6 +10,24 @@
   font-size: var(--oa-shell-font-size);
 }
 
+/*
+ * The band that moves the window (S15 一): the whole top row, the window buttons' corner too; the left, right and bottom
+ * bars do not move it. It takes no pointer, so in a browser the canvas under it still gets the press. A full-screen
+ * window does not move (S15 五), so the band is gone there and a double click does nothing.
+ */
+.windowDrag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  pointer-events: none;
+}
+
+:global(html[data-fullscreen]) .windowDrag {
+  display: none;
+}
+
 .topRow {
   top: 0;
   left: 84px;
