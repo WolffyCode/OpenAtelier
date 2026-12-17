@@ -937,6 +937,7 @@
 | 0313-D74 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 KIND_MENU_ICON、对话插件删了自己的两个菜单图标渲染器，插槽的出处行号跟着移（C1 这一批） |
 | 0313-D84 | `pnpm-lock.yaml` | 外壳插件加 dsh-client-shortcuts 开发依赖（⇧⌘\ 藏起所有栏，E1 第三合） |
 | 0313-D38 | `pnpm-lock.yaml` | 我们插件的依赖段照 verify-package-dependencies 改（插件互引只放开发依赖、workspace:~；hosts 补 zod），锁文件跟着重记（静态检查清零） |
+| 0313-D103 | `pnpm-lock.yaml` | 画布、对话、卡内正文、搜索加 dsh-error 依赖（预料中的失败改用 HarnessError，静态检查清零） |
 | 0313-D87 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加了栏按钮描述 `BarButtonInfo`、`BarButtonsService`，外壳插槽的出处行号跟着下移（E1 第四合） |
 | 0313-D88 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳确认框的清单项加了「去看看」`go`（C7 第二合） |
 | 0313-D89 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布列表契约加了起名挑色小卡的 `naming` 和命令，插槽出处行号跟着移（C7 第三合） |
