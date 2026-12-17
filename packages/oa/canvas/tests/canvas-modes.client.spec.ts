@@ -41,7 +41,9 @@ async function modesWith(answer: boolean) {
     records: harness.records,
     canvas: harness.shownCanvas,
     camera: harness.cameraControl,
-    cards: () => harness.model.drawn.getSnapshot().filter(card => !isPinned(card.record)).map(card => card.rect),
+    cards: () => harness.model.drawn.getSnapshot()
+      .filter(card => !isPinned(card.record))
+      .map(card => ({ ...card.rect, id: card.record.id })),
     planFitInto: bounds => harness.model.planFitInto(bounds),
     drawnPlaceChanges: () => harness.model.drawnPlaceChanges(),
     moveCards: moves => harness.model.moveCards(moves),

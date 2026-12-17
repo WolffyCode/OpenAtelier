@@ -277,7 +277,8 @@ describe('cards on screen', () => {
       ['Infinite canvas', undefined, true], ['Grow right', 'As tall as the window', false],
       ['Grow down', 'As wide as the window', false], ['One screen', 'This one screen', false],
     ])
-    expect(unlimited.filter(item => item.disabled === true).map(item => item.id)).toEqual(['reveal-focused'])
+    // Nothing focused and nothing stacked (S10 三: the row shows greyed with why).
+    expect(unlimited.filter(item => item.disabled === true).map(item => item.id)).toEqual(['reveal-focused', 'unstack'])
     await settled(async () => { await unlimited.find(item => item.id === 'mode-fixed')?.run?.() })
     const fixed = await menus.actions(zoom.target)
     expect(modeRows(fixed).map(([, note, isChecked]) => [note, isChecked])).toEqual([
@@ -285,7 +286,7 @@ describe('cards on screen', () => {
     ])
     expect(fixed.filter(item => item.disabled === true).map(item => [item.id, item.disabledReason])).toEqual([
       ['fit-all', 'Only the infinite canvas zooms'], ['reveal-focused', 'Every card is on this screen'],
-      ['actual-size', 'Only the infinite canvas zooms'],
+      ['actual-size', 'Only the infinite canvas zooms'], ['unstack', 'No cards are stacked'],
     ])
     await settled(async () => { await fixed.find(item => item.id === 'mode-right')?.run?.() })
     const growing = await menus.actions(zoom.target)
