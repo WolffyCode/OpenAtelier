@@ -21,7 +21,12 @@ interface Hold {
   readonly cancel: () => void
 }
 
-function address(target: SessionTarget): ConversationTargetOf<'session'> {
+/**
+ * The conversation target a Session is shown by: a subagent with its parent, which routes it.
+ * @param target - the Session, or a subagent's address.
+ * @returns the target a conversation tab's state holds.
+ */
+export function conversationTargetOf(target: SessionTarget): ConversationTargetOf<'session'> {
   if (typeof target === 'string') return { type: 'session', session: toOaSessionId(target) }
   return { type: 'session', session: toOaSessionId(target.childSessionId), parent: toOaSessionId(target.parentSessionId) }
 }
@@ -114,7 +119,8 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   }
 
   open(target: SessionTarget): void {
-    void this.openOnCanvas(conversationScene(address(target))).catch((error: unknown) => { console.error('Cannot open conversation', error) })
+    void this.openOnCanvas(conversationScene(conversationTargetOf(target)))
+      .catch((error: unknown) => { console.error('Cannot open conversation', error) })
   }
 
   async openRecent(id: SessionId): Promise<boolean> {
@@ -129,7 +135,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
    * @returns the request.
    */
   sceneOf(id: SessionId): SceneRequest {
-    return conversationScene(address(this.ctx.sessions.subagentAddress(id) ?? id))
+    return conversationScene(conversationTargetOf(this.ctx.sessions.subagentAddress(id) ?? id))
   }
 
   /**
@@ -156,7 +162,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
     try {
       request.prepare?.(id)
-      return { target: address(id) }
+      return { target: conversationTargetOf(id) }
     } catch (error) {
       cancel()
       throw error

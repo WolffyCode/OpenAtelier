@@ -54,6 +54,8 @@ export type UsePresentation = SnapshotSelectorHook<ChatPresentationPolicy>
 export interface OpenFileOptions {
   /** 1-based line to reveal; absent = the file's beginning. */
   readonly line?: number
+  /** Open beside, in a new pane, rather than where the Sidebar would place it (⇧-click, middle click). */
+  readonly preferNewPane?: boolean
 }
 
 /** Owner currency of the completed-Turn extension chain. */
@@ -356,6 +358,11 @@ export interface ChatViewInjected {
   /** Open one HTTP(S) message link at the selected destination, using an external tab if Sidebar Browser is unavailable. */
   openExternalLink: (url: string) => void
   openFile: (path: string, options?: OpenFileOptions) => Promise<void>
+  /**
+   * The pointer came onto a file link in a message or left it, so whoever routes this Session's opens can show where
+   * it would go; absent, pointing shows nothing.
+   */
+  pointFile?: ((path: string | undefined) => void) | undefined
   /** Prepare one older page without publishing it. */
   loadOlder: () => void
   /** Consume the prepared page synchronously; false when none is ready. */

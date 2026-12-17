@@ -48,6 +48,8 @@ function overlay(home: string, scripted: boolean) {
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             accepts:{'openatelier.core/code':target=>({note:target.address})}})},
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
+          openBeside:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address,{preferNewPane:true}),
+          pointAt:(origin,address)=>ctx.sidebarRight.pointResource(address,{origin}),
           addresses:origin=>{
             const nav=ctx.sidebarRight
             nav.openResource('dsh-resource://file/one',{origin})

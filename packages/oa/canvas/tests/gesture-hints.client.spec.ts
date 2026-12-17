@@ -32,6 +32,25 @@ describe('gesture hints', () => {
     expect(shown).toHaveLength(HINT_LIMIT + 1)
   })
 
+  it('leaves a linkage hint in sight alone: the next waits, uncounted, until it has gone; a ⌘ hint still shows', () => {
+    const storage = memoryStorage()
+    const { shown, toasts } = toastsSeen()
+    let time = 0
+    const hints = new GestureHints(storage, toasts, copyKey, () => time)
+    hints.offer('link-always-new')
+    time += HINT_SHOWN_MS - 1
+    hints.offer('link-lines')
+    expect(shown.map(request => request.text)).toEqual(['link.hint.alwaysNew'])
+    time += 1
+    hints.offer('link-lines')
+    expect(shown.map(request => [request.icon, request.text])).toEqual([
+      ['link', 'link.hint.alwaysNew'], ['link', 'link.hint.lines'],
+    ])
+    expect(storage.getItem('openatelier.canvas.hint.link-lines')).toBe('1')
+    hints.offer('drag-blank')
+    expect(shown.at(-1)).toMatchObject({ icon: 'lock', text: 'hint.dragBlank' })
+  })
+
   it('still shows a hint when the count cannot be saved', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { shown, toasts } = toastsSeen()

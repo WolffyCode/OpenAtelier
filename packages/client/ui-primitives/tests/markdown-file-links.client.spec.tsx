@@ -88,6 +88,40 @@ describe('Markdown file links', () => {
     expect(openFile).toHaveBeenCalledExactlyOnceWith(path, options)
   })
 
+  it('opens beside on ⇧-click and on a middle click, keeping the line', () => {
+    const openFile = vi.fn()
+    const view = render(
+      <MarkdownDelegateProvider openFile={openFile}>
+        <MarkdownText text={'[source](src/index.ts:24) and [plain](src/a.ts)'} />
+      </MarkdownDelegateProvider>,
+    )
+    fireEvent.click(view.getByRole('button', { name: 'source' }), { shiftKey: true })
+    expect(openFile).toHaveBeenLastCalledWith('src/index.ts', { line: 24, preferNewPane: true })
+    const plain = view.getByRole('button', { name: 'plain' })
+    expect(fireEvent.mouseDown(plain, { button: 1 })).toBe(false)
+    fireEvent(plain, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
+    expect(openFile).toHaveBeenLastCalledWith('src/a.ts', { preferNewPane: true })
+    fireEvent(plain, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 2 }))
+    expect(openFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the owner which link the pointer is on, and when it leaves or the link goes away', () => {
+    const pointFile = vi.fn()
+    const view = render(
+      <MarkdownDelegateProvider openFile={vi.fn()} pointFile={pointFile}>
+        <MarkdownText text={'[source](src/index.ts:24)'} />
+      </MarkdownDelegateProvider>,
+    )
+    const link = view.getByRole('button', { name: 'source' })
+    fireEvent.pointerEnter(link)
+    expect(pointFile).toHaveBeenLastCalledWith('src/index.ts')
+    fireEvent.pointerLeave(link)
+    expect(pointFile).toHaveBeenLastCalledWith(undefined)
+    fireEvent.pointerEnter(link)
+    view.unmount()
+    expect(pointFile.mock.calls).toEqual([['src/index.ts'], [undefined], ['src/index.ts'], [undefined]])
+  })
+
   it.each([parseGfm, parseGfmWithMath])('keeps Windows image destinations in %o', (parse) => {
     const [paragraph] = parse('![chart](D:\\img\\.cache\\a.png)').children
     expect(paragraph).toMatchObject({ children: [{ type: 'image', url: 'D:\\img\\.cache\\a.png' }] })

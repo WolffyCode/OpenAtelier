@@ -15,6 +15,7 @@ import type { DrawnCard } from '../canvas-model.ts'
 import type { DetachedTab } from '../stage.ts'
 import type { CardContext } from './CardContent.tsx'
 import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
+import { LinkLines } from './LinkLines.tsx'
 import { LinkPanelLayer, LinkPickLayer } from './LinkPanel.tsx'
 import type { StageInjected } from './CanvasStage.tsx'
 import { placementStyle, screenPlacement } from './screen-placement.ts'
@@ -197,7 +198,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
 }
 
 /**
- * What is drawn over the world: the snap guides and the merge chip of a card move, the linkage panel and picking.
+ * What is drawn over the world: the snap guides and the merge chip of a card move, the linkage lines, panel and picking.
  * @param props - the stage's hooks and the card context.
  * @returns the guides and the chip, while there are any.
  */
@@ -214,6 +215,7 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
       {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
     </div>}
     {mergeSource !== undefined && <MergeChip card={mergeSource} tabId={mergePreview?.tabId} context={context} />}
+    <LinkLines context={context} />
     <LinkPanelLayer context={context} />
     <LinkPickLayer context={context} />
   </>

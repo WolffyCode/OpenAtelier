@@ -16,8 +16,8 @@
  * may add node types this renderer has no mapping for.
  */
 
-import type { HTMLAttributes } from 'react'
-import { Fragment, createElement, useCallback, useState } from 'react'
+import type { HTMLAttributes, MouseEvent } from 'react'
+import { Fragment, createElement, useCallback, useEffect, useRef, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import clsx from 'clsx'
 import type * as Md from 'mdast'
@@ -28,7 +28,7 @@ import { isExplicitFilePath, parseFileLink } from './file-link.ts'
 import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
-import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
+import { useMarkdownDelegate, type MarkdownOpenFileOptions } from './MarkdownDelegate.tsx'
 import { HoverCard } from '../HoverCard.tsx'
 import { DraggableImage } from '../DraggableImage.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
@@ -631,14 +631,32 @@ function renderAnchor(url: string, children: ReactNode[], key: Key, glyph = true
   return renderSafeLink(normalizeUri(url), children, key, glyph)
 }
 
+/** `MouseEvent.button` of the middle button. */
+const MIDDLE_BUTTON = 1
+
+/** The options a local link's open carries; none for a plain click on a link without a line. */
+function openFileOptions(line: number | undefined, isBeside: boolean): MarkdownOpenFileOptions | undefined {
+  if (line === undefined && !isBeside) return undefined
+  return { ...line === undefined ? {} : { line }, ...isBeside ? { preferNewPane: true } : {} }
+}
+
 function MarkdownFileLink({ file, glyph, children }: {
   readonly file: { path: string; line?: number }
   readonly glyph: boolean
   readonly children: ReactNode[]
 }): ReactNode {
-  const { openFile, fileImages, getTriggerProps } = useMarkdownDelegate()
+  const { openFile, pointFile, fileImages, getTriggerProps } = useMarkdownDelegate()
   const [load] = useState(nextImageLoad)
+  // A link that goes away under the pointer gets no pointerleave: let its owner know it is no longer pointed at.
+  const isPointed = useRef(false)
+  useEffect(() => () => {
+    if (isPointed.current) pointFile?.(undefined)
+  }, [pointFile])
   if (openFile === undefined) return <>{children}</>
+  const open = (event: MouseEvent): void => {
+    const isBeside = event.shiftKey || event.button === MIDDLE_BUTTON
+    openFile(file.path, openFileOptions(file.line, isBeside))
+  }
   // Pure-image anchors already contain their preview and keep one navigation target.
   const preview = glyph && classifyLinkPath(file.path) === 'image' ? fileImages : undefined
   const resolved = preview?.resolve(file.path)
@@ -649,7 +667,24 @@ function MarkdownFileLink({ file, glyph, children }: {
       className={clsx(css.fileMention, css.fileLink)}
       title={src === undefined ? file.path : undefined}
       {...getTriggerProps?.({ kind: 'file', ...file })}
-      onClick={() => { openFile(file.path, file.line === undefined ? undefined : { line: file.line }) }}
+      onClick={open}
+      // A middle press would start the browser's autoscroll; the middle click opens the link beside instead.
+      onMouseDown={(event) => {
+        if (event.button === MIDDLE_BUTTON) event.preventDefault()
+      }}
+      onAuxClick={(event) => {
+        if (event.button !== MIDDLE_BUTTON) return
+        event.preventDefault()
+        open(event)
+      }}
+      onPointerEnter={() => {
+        isPointed.current = true
+        pointFile?.(file.path)
+      }}
+      onPointerLeave={() => {
+        isPointed.current = false
+        pointFile?.(undefined)
+      }}
     >
       {glyph && <LinkIconMedium kind={classifyLinkPath(file.path)} className={css.linkIcon} />}
       {children}

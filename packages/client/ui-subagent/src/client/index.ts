@@ -29,6 +29,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
+export { parseSubagentChatAddress } from './sidebar-chat/index.tsx'
 export type { SubagentCatalogInjected } from './SubagentCatalog.tsx'
 export type { SubagentHeaderLineageProps } from './SubagentHeaderLineage.tsx'
 export type { SubagentRowActionsInjected, SubagentRowActionsProps } from './SubagentRowActions.tsx'

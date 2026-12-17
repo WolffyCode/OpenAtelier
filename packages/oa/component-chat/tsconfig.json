@@ -58,6 +58,9 @@
       "path": "../../client/ui-primitives"
     },
     {
+      "path": "../../client/ui-subagent"
+    },
+    {
       "path": "../../api/session-controller/tsconfig.client.json"
     },
     {

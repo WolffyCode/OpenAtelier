@@ -107,6 +107,14 @@ export const zh = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} 等 {count} 个',
   'card.nameBlank': '空白卡 {n}',
+  'link.hint.lines': '按住 ⌥ 看全部联动线',
+  'link.hint.alwaysNew': '⇧ 点总是新开一张',
+  'link.openedFrom': '从『{source}』打开',
+  'link.revealSource': '对准『{source}』',
+  'link.revealDetail': '镜头居中，焦点给它',
+  'link.line.rules': '改规则…',
+  'link.line.cut': '断开',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<string, string>
 
 /** Keys of the `oaCanvas` namespace. */
@@ -219,6 +227,14 @@ export const en = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} and {count} tabs',
   'card.nameBlank': 'Blank card {n}',
+  'link.hint.lines': 'Hold ⌥ to see every link line',
+  'link.hint.alwaysNew': '⇧-click always opens a new card',
+  'link.openedFrom': 'Opened from “{source}”',
+  'link.revealSource': 'Go to “{source}”',
+  'link.revealDetail': 'Centres it and gives it the focus',
+  'link.line.rules': 'Change rule…',
+  'link.line.cut': 'Disconnect',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Japanese dictionary. */
@@ -328,6 +344,14 @@ export const ja = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} ほか計 {count} 個',
   'card.nameBlank': '空のカード {n}',
+  'link.hint.lines': '⌥ を押すとすべての連動線を表示',
+  'link.hint.alwaysNew': '⇧ クリックで常に新しいカードに開く',
+  'link.openedFrom': '「{source}」から開いた',
+  'link.revealSource': '「{source}」へ移動',
+  'link.revealDetail': '中央に寄せてフォーカスを渡す',
+  'link.line.rules': 'ルールを変更…',
+  'link.line.cut': '切断',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Spanish dictionary. */
@@ -437,6 +461,14 @@ export const es = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} y {count} pestañas',
   'card.nameBlank': 'Tarjeta vacía {n}',
+  'link.hint.lines': 'Mantén ⌥ para ver todas las líneas de enlace',
+  'link.hint.alwaysNew': '⇧ + clic siempre abre una tarjeta nueva',
+  'link.openedFrom': 'Abierto desde «{source}»',
+  'link.revealSource': 'Ir a «{source}»',
+  'link.revealDetail': 'La centra y le da el foco',
+  'link.line.rules': 'Cambiar regla…',
+  'link.line.cut': 'Desconectar',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** French dictionary. */
@@ -546,6 +578,14 @@ export const fr = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} et {count} onglets',
   'card.nameBlank': 'Carte vide {n}',
+  'link.hint.lines': 'Maintenez ⌥ pour voir toutes les lignes de liens',
+  'link.hint.alwaysNew': '⇧ + clic ouvre toujours une nouvelle carte',
+  'link.openedFrom': 'Ouvert depuis « {source} »',
+  'link.revealSource': 'Aller à « {source} »',
+  'link.revealDetail': 'La centre et lui donne le focus',
+  'link.line.rules': 'Changer la règle…',
+  'link.line.cut': 'Déconnecter',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** German dictionary. */
@@ -655,6 +695,14 @@ export const de = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} und {count} Tabs',
   'card.nameBlank': 'Leere Karte {n}',
+  'link.hint.lines': '⌥ halten zeigt alle Verknüpfungslinien',
+  'link.hint.alwaysNew': '⇧-Klick öffnet immer eine neue Karte',
+  'link.openedFrom': 'Geöffnet aus „{source}“',
+  'link.revealSource': 'Zu „{source}“',
+  'link.revealDetail': 'Zentriert sie und gibt ihr den Fokus',
+  'link.line.rules': 'Regel ändern…',
+  'link.line.cut': 'Trennen',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Russian dictionary. */
@@ -764,6 +812,14 @@ export const ru = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} и ещё, всего {count}',
   'card.nameBlank': 'Пустая карточка {n}',
+  'link.hint.lines': 'Удерживайте ⌥, чтобы увидеть все линии связей',
+  'link.hint.alwaysNew': '⇧ + щелчок всегда открывает новую карточку',
+  'link.openedFrom': 'Открыто из «{source}»',
+  'link.revealSource': 'Перейти к «{source}»',
+  'link.revealDetail': 'Ставит её в центр и передаёт ей фокус',
+  'link.line.rules': 'Изменить правило…',
+  'link.line.cut': 'Отсоединить',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** Portuguese dictionary. */
@@ -873,6 +929,14 @@ export const pt = {
   'link.dotTip': '{name} / {state}',
   'card.nameMany': '{name} e {count} abas',
   'card.nameBlank': 'Cartão vazio {n}',
+  'link.hint.lines': 'Segure ⌥ para ver todas as linhas de vínculo',
+  'link.hint.alwaysNew': '⇧ + clique sempre abre um novo cartão',
+  'link.openedFrom': 'Aberto de “{source}”',
+  'link.revealSource': 'Ir para “{source}”',
+  'link.revealDetail': 'Centraliza e dá o foco a ele',
+  'link.line.rules': 'Mudar regra…',
+  'link.line.cut': 'Desconectar',
+  'link.line.title': '{from} → {to}',
 } satisfies Record<CanvasLocaleKey, string>
 
 /** All dictionaries, registered under `oaCanvas`. */
