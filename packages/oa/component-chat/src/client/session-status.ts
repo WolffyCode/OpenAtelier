@@ -1,0 +1,104 @@
+/**
+ * What a conversation is doing, worked out once from DSH's Session status table (`ctx.uiSession.sessionStatus`): its
+ * chat tabs' chips and frames (K9) and the chat notices (E6) read this one place, so the two never disagree.
+ * @module
+ */
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { TabActivity } from '@openatelier/canvas/client/contract'
+import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
+
+/**
+ * A Session's activity by S7's order: an error first, then waiting on the user (a permission or a question with choices,
+ * both 「等你批准」 this phase), then a reply not yet seen, then running.
+ * @param status - its row of the table.
+ * @param runningSince - when this window first saw it running.
+ * @returns the activity; undefined while it is idle.
+ */
+export function activityOf(status: SessionStatus | undefined, runningSince: number | undefined): TabActivity | undefined {
+  if (status === undefined) return undefined
+  if (status.completionFailed) return { kind: 'error' }
+  if (status.pendingInteraction !== undefined) return { kind: 'approval' }
+  if (status.completionUnread) return { kind: 'replied' }
+  if (status.running === true && runningSince !== undefined) return { kind: 'running', since: runningSince }
+  return undefined
+}
+
+function sameActivity(left: TabActivity | undefined, right: TabActivity | undefined): boolean {
+  if (left === undefined || right === undefined) return left === right
+  if (left.kind === 'running' && right.kind === 'running') return left.since === right.since
+  return left.kind === right.kind
+}
+
+/** The activity of every Session this window knows. */
+export class SessionStatusModel {
+  /**
+   * When this window first saw each Session running, while it still is. DSH does not say when a turn began, so the
+   * 「执行中」 time counts from here; a window opened later counts from when it opened (负责人 12-18).
+   */
+  private readonly runningSince = new Map<SessionId, number>()
+  private readonly sources = new Map<SessionId, HostObservable<TabActivity | undefined>>()
+  private readonly listeners = new Set<() => void>()
+  private activities: ReadonlyMap<SessionId, TabActivity> = new Map()
+
+  /**
+   * @param table - DSH's Session status table.
+   * @param now - the clock the running time counts on.
+   */
+  constructor(private readonly table: HostObservable<SessionStatusSnapshot>, private readonly now: () => number) {}
+
+  /**
+   * What a conversation is doing.
+   * @param sessionId - the conversation's Session.
+   * @returns its activity, the same observable for the same Session.
+   */
+  statusOf(sessionId: OaSessionId): HostObservable<TabActivity | undefined> {
+    const id = toDshSessionId(sessionId)
+    const known = this.sources.get(id)
+    if (known !== undefined) return known
+    const source: HostObservable<TabActivity | undefined> = {
+      getSnapshot: () => this.activities.get(id),
+      subscribe: (listener) => {
+        this.listeners.add(listener)
+        return () => { this.listeners.delete(listener) }
+      },
+    }
+    this.sources.set(id, source)
+    return source
+  }
+
+  /**
+   * Keep following the table, so a running time starts when the Session starts, whether a tab shows it or not.
+   * @returns the disposer.
+   */
+  follow(): () => void {
+    const release = this.table.subscribe(() => { this.update() })
+    this.update()
+    return () => {
+      release()
+      this.runningSince.clear()
+      this.activities = new Map()
+    }
+  }
+
+  private update(): void {
+    const table = this.table.getSnapshot()
+    for (const id of this.runningSince.keys()) {
+      if (table.get(id)?.running !== true) this.runningSince.delete(id)
+    }
+    const next = new Map<SessionId, TabActivity>()
+    for (const [id, status] of table) {
+      if (status.running === true && !this.runningSince.has(id)) this.runningSince.set(id, this.now())
+      const activity = activityOf(status, this.runningSince.get(id))
+      if (activity === undefined) continue
+      const previous = this.activities.get(id)
+      next.set(id, previous !== undefined && sameActivity(previous, activity) ? previous : activity)
+    }
+    const isChanged = next.size !== this.activities.size || [...next].some(([id, activity]) => this.activities.get(id) !== activity)
+    this.activities = next
+    if (!isChanged) return
+    for (const listener of [...this.listeners]) listener()
+  }
+}
