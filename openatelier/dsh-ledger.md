@@ -859,6 +859,7 @@
 | 0313-D132 | `apps/desktop/src/main.ts` | S15 四：红绿灯组左上角 (16, 18) → (16, 13)，竖直居中在 OpenAtelier 高 40 的顶上一行（直径 14，圆心 y = 20） |
 | 0313-D132 | `apps/desktop/tests/welcome-startup.spec.ts` | 窗口选项里的红绿灯位置跟着改成 (16, 13) |
 | 0313-D132 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | CHROME_ROWS 加 OpenAtelier 顶上一行的拖动带（`oa/shell` 的 `.windowDrag`，高 40，S15 一） |
+| 0313-D135 | `scripts/gen-cordis-catalog.ts` | 栏藏没藏、哪一边栏滑出来 `ctx.barVisibility`（拖卡时画布重读盖住画布的框）是浏览器服务，登记由外壳包 README 承担文档 |
 | 0313-D127 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 画布交互规格 6.5：搜会话（⌘K）、加工作区（⌘O）两条命令不再登记（会话从 ⇧⌘F 搜；OpenAtelier 还没有目录选择器，等有了再从 ⇧⌘F 加回来）；只给加工作区用的 addReason 删掉 |
 | 0313-D127 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 去掉找这两条命令键帽的查找和 aria-keyshortcuts（命令不在了） |
 | 0313-D127 | `packages/client/ui-workspace/src/client/locales.ts` | 删只有 addReason 用的 shortcut.noPicker、shortcut.directoryBusy（八语） |
