@@ -336,10 +336,20 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           openCreating: () => { canvases.openCreating() },
           showTrash: () => { canvases.showTrash() },
           showList: () => { canvases.showList() },
+          movePicked: (step: -1 | 1) => {
+            canvases.movePicked(step).catch((error: unknown) => { console.error('canvas: moving the canvas failed', error) })
+          },
+          startDragging: (id: CanvasId) => { canvases.startDragging(id) },
+          dragTo: (gap: number) => { canvases.dragTo(gap) },
+          dropDragged: () => {
+            canvases.dropDragged().catch((error: unknown) => { console.error('canvas: moving the canvas failed', error) })
+          },
+          cancelDragging: () => { canvases.cancelDragging() },
         },
         now: environment.now,
         hooks: {
           canvasMenu: canvases.menu,
+          canvasMenuDrag: canvases.menuDrag,
           canvasList: canvases.list,
           canvasShown: canvases.current,
           canvasTrash: canvases.trash,
