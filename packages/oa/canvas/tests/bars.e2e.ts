@@ -249,7 +249,8 @@ it('folds the buttons a narrow window has no room for into the top row\'s 「⋯
   const top = page.locator('[data-oa-bar="top"]')
   await top.getByRole('button', { name: 'Settings', exact: true }).waitFor()
   expect(await top.locator('[data-oa-bar-overflow]').count()).toBe(0)
-  await page.setViewportSize({ width: 520, height: 900 })
+  // The canvas button holds its color, its name and a chevron (S13 一), about 120 wide.
+  await page.setViewportSize({ width: 540, height: 900 })
   const overflow = top.locator('[data-oa-bar-overflow]')
   await overflow.waitFor()
   // Settings went first, then new session; the rest keep their places and the drag stretch stays at least 120.
@@ -262,10 +263,16 @@ it('folds the buttons a narrow window has no room for into the top row\'s 「⋯
   expect(gap).toBeGreaterThanOrEqual(120)
   const overflowBox = await overflow.boundingBox()
   expect(overflowBox && { width: overflowBox.width, height: overflowBox.height, right: overflowBox.x + overflowBox.width })
-    .toEqual({ width: 28, height: 28, right: 520 - 8 })
+    .toEqual({ width: 28, height: 28, right: 540 - 8 })
   await overflow.click()
   await page.getByRole('menuitem').first().waitFor()
   expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
+  // Under its heading, each row with its button's icon; the faint last line says a wider window brings them back.
+  expect(await page.getByRole('menuitem').evaluateAll(list => list.map(item => item.querySelector('[data-oa-icon]')?.getAttribute('data-oa-icon'))))
+    .toEqual(['general/settings', 'session-new'])
+  const menuText = await page.getByRole('menu').innerText()
+  expect(menuText.startsWith('Buttons that do not fit')).toBe(true)
+  expect(menuText.trim().endsWith('Widen the window to bring them back')).toBe(true)
   // The menu opens right under the top row, into the canvas.
   const menuBox = await page.getByRole('menu').boundingBox()
   expect(menuBox && Math.round(menuBox.y)).toBe(40)
@@ -301,6 +308,7 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
   await overflow.click()
   await page.getByRole('menuitem').first().waitFor()
   expect(await overflowRows(page)).toEqual(['Settings', 'New session'])
+  expect((await page.getByRole('menu').innerText()).trim().endsWith('Make the window taller to bring them back')).toBe(true)
   // Beside the bar, 6 past its inner edge, opening upward from the 「⋯」's bottom; the shared menu keeps 12 from the
   // window's edge, the 「⋯」 sits 8 from it, so the menu's bottom ends 4 above the 「⋯」's.
   const menuBox = await page.getByRole('menu').boundingBox()

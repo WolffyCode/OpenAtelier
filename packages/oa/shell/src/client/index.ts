@@ -13,6 +13,7 @@ import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/clien
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import { BarLayoutStore, registeredBarButtons } from './bar-layout.ts'
 import { BAR_OVERFLOW_MENU_TARGET, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
 import { BarButtonDescriptionStore } from './bar-buttons.ts'
@@ -103,6 +104,10 @@ export function apply(ctx: Context): void {
       return () => { contextMenus = undefined }
     }, 'shell: overflow menu opener')
   })
+  // The table's icons by name, for every plugin's menu rows: the shell is there from the start, under every menu.
+  ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+    name: 'contextMenu.icon', key: NAMED_MENU_ICON,
+  }, NamedMenuIcon)), 'shell: menu icons by name')
   ctx.inject(['shortcuts'], (scope) => {
     scope.effect(() => {
       const t = scope.locale.bind(SHELL_LOCALE)

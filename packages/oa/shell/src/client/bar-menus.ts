@@ -7,8 +7,9 @@
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import type { BarEdge } from '../contract.ts'
-import { buttonName, type BarButtonDescriptions } from './bar-buttons.ts'
+import { buttonName, UNDESCRIBED_ICON, type BarButtonDescriptions } from './bar-buttons.ts'
 import type { RegisteredBarButtons } from './bar-layout.ts'
 import { BAR_EDGES, spotOf, type BarLayoutStore } from './bar-layout.ts'
 import { TOGGLE_BARS_COMMAND, type BarVisibilityStore } from './bar-visibility.ts'
@@ -104,8 +105,9 @@ export interface FoldedButtonSource {
 }
 
 /**
- * Register the 「⋯」 menu (S11 1.9): one row per folded button, in folding order, with its icon and its key, pressing
- * it as a click on the button would, from the 「⋯」.
+ * Register the 「⋯」 menu (S11 1.9): under the heading 「放不下的按钮」, one row per folded button, in folding order,
+ * with its icon and its key, pressing it as a click on the button would, from the 「⋯」; the last line says a bigger
+ * window brings them back: wider for a top or bottom bar, taller for a side bar.
  * @param menus - where menus are registered.
  * @param buttons - the buttons' descriptions and names.
  * @param t - the shell's copy.
@@ -119,19 +121,36 @@ export function registerOverflowMenu(
     target: BAR_OVERFLOW_MENU_TARGET,
     order: BAR_MENU_ORDER,
     observe: () => [buttons.descriptions, buttons.registered],
-    resolve: ({ edge, ids }) => ids.map((id): MenuAction => {
-      const info = buttons.descriptions.getSnapshot().get(id)
-      const name = buttonName(id, buttons.registered.getSnapshot(), t)
-      if (info === undefined) return { id, label: name, disabled: true }
-      return {
-        id,
-        label: name,
-        ...info.command === undefined ? {} : { commandId: info.command },
-        run: () => {
-          const anchor = document.querySelector<HTMLElement>(`[data-oa-bar="${edge}"] [${OVERFLOW_ATTRIBUTE}]`)
-          if (anchor !== null) info.press(anchor)
-        },
+    resolve: ({ edge, ids }) => {
+      const rows = ids.map((id): MenuAction => foldedButtonRow(id, edge, buttons, t))
+      const isSideBar = edge === 'left' || edge === 'right'
+      const hint: MenuAction = {
+        id: 'openatelier.shell.bar-overflow.hint',
+        label: t(isSideBar ? 'bar.overflowTaller' : 'bar.overflowWider'),
+        hint: true,
+        separatorBefore: true,
       }
-    }),
+      const [first, ...rest] = rows
+      if (first === undefined) return []
+      return [{ ...first, headingBefore: { label: t('bar.overflow') } }, ...rest, hint]
+    },
   })
+}
+
+function foldedButtonRow(id: string, edge: BarEdge, buttons: FoldedButtonSource, t: Translate<ShellLocaleKey>): MenuAction {
+  const info = buttons.descriptions.getSnapshot().get(id)
+  const name = buttonName(id, buttons.registered.getSnapshot(), t)
+  if (info === undefined) {
+    return { id, label: name, icon: namedMenuIcon(UNDESCRIBED_ICON), disabled: true }
+  }
+  return {
+    id,
+    label: name,
+    icon: namedMenuIcon(info.icon),
+    ...info.command === undefined ? {} : { commandId: info.command },
+    run: () => {
+      const anchor = document.querySelector<HTMLElement>(`[data-oa-bar="${edge}"] [${OVERFLOW_ATTRIBUTE}]`)
+      if (anchor !== null) info.press(anchor)
+    },
+  }
 }

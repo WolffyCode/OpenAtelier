@@ -35,7 +35,7 @@ The user moves the buttons: dragging one past 4 pixels lifts it, the bars show w
 
 ⇧⌘\\ (also the last item of both menus) hides all the bars: only the window buttons and the canvas button stay, and the edges give their room back to the canvas. The pointer resting 0.3 seconds within 6 pixels of an edge, or anywhere in the top row, brings that bar out over the cards, drawn on the card body with a shadow toward the canvas; it goes away 1 second after the pointer leaves it. The same key or item shows the bars again. Whether they are hidden is kept on the device too.
 
-A bar too short for its buttons folds them into a 「⋯」 at its end, one at a time until the rest fit: plugins' buttons first, from the end of the bar back, then settings, new session, sessions, search, notifications and zoom last. The top row always keeps 120 pixels free for dragging the window. The 「⋯」 menu opens from the bar into the canvas; a wider or taller window brings the buttons back in their order, and the layout itself never changes.
+A bar too short for its buttons folds them into a 「⋯」 at its end, one at a time until the rest fit: plugins' buttons first, from the end of the bar back, then settings, new session, sessions, search, notifications and zoom last. The top row always keeps 120 pixels free for dragging the window. The 「⋯」 menu opens from the bar into the canvas, under the heading 「放不下的按钮」: one row per folded button with its icon and key, and a faint last line saying a wider window (a taller one, for a side bar) brings them back; a wider or taller window brings the buttons back in their order, and the layout itself never changes.
 
 ## Model Experience
 
@@ -48,7 +48,6 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The canvas button and the bar buttons are supplied by separate plugins.
-- The 「⋯」 menu does not show its heading, the buttons' icons and the closing line yet.
 
 ### Dev Note
 

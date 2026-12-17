@@ -145,6 +145,15 @@ export function Icon({ name, size, className, label }: IconProps) {
 /** The context-menu icon key under which a row's icon is drawn by its name in this table, given as the icon's `value`. */
 export const NAMED_MENU_ICON = 'openatelier.brand.icon'
 
+/**
+ * A menu row's icon drawn by its name in this table.
+ * @param name - the icon's name.
+ * @returns the row's icon, for a menu action's `icon`.
+ */
+export function namedMenuIcon(name: IconName): { readonly key: typeof NAMED_MENU_ICON; readonly value: IconName } {
+  return { key: NAMED_MENU_ICON, value: name }
+}
+
 /** Menu rows draw their icons 16 square (卡片实现规格 9.1). */
 const MENU_ICON_SIZE = 16
 

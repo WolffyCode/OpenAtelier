@@ -78,7 +78,7 @@ describe('what the buttons tell the shell', () => {
 })
 
 describe('the 「⋯」 menu', () => {
-  it('lists the folded buttons in folding order with their keys, and presses them from the 「⋯」', () => {
+  it('lists the folded buttons under its heading in folding order with their icons and keys, says a wider window brings them back, and presses them from the 「⋯」', () => {
     let contribution: MenuContribution<typeof BAR_OVERFLOW_MENU_TARGET> | undefined
     const menus: Pick<ContextMenus, 'register'> = {
       register: (registered) => {
@@ -94,8 +94,18 @@ describe('the 「⋯」 menu', () => {
     registerOverflowMenu(menus, { descriptions, registered }, t)
     document.body.innerHTML = `<div data-oa-bar="top"><button ${OVERFLOW_ATTRIBUTE}>⋯</button></div>`
     const items = contribution?.resolve({ edge: 'top', ids: [settings, newSession, 'plugin.quiet'] }, new AbortController().signal) as readonly MenuAction[]
-    expect(items.map(item => [item.label, item.commandId, item.disabled === true]))
-      .toEqual([['button.settings', 'settings.open', false], ['button.new-session', undefined, false], ['plugin.quiet', undefined, true]])
+    expect(items.map(item => [item.label, item.icon?.value, item.commandId, item.disabled === true, item.hint === true]))
+      .toEqual([
+        ['button.settings', 'general/settings', 'settings.open', false, false],
+        ['button.new-session', 'session-new', undefined, false, false],
+        ['plugin.quiet', 'general/layout', undefined, true, false],
+        ['bar.overflowWider', undefined, undefined, false, true],
+      ])
+    expect(items[0]?.headingBefore).toEqual({ label: 'bar.overflow' })
+    expect(items.at(-1)?.separatorBefore).toBe(true)
+    const side = contribution?.resolve({ edge: 'left', ids: [settings] }, new AbortController().signal) as readonly MenuAction[]
+    expect(side.at(-1)?.label).toBe('bar.overflowTaller')
+    expect(contribution?.resolve({ edge: 'top', ids: [] }, new AbortController().signal)).toEqual([])
     void items[0]?.run?.()
     expect(pressSettings).toHaveBeenCalledWith(document.querySelector(`[${OVERFLOW_ATTRIBUTE}]`))
   })
