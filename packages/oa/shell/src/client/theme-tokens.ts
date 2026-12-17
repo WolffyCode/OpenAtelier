@@ -286,6 +286,8 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: 'color-mix(in srgb, var(--oa-attention) 38%, transparent)',
     dark: 'color-mix(in srgb, var(--oa-attention) 38%, transparent)',
   },
+  // The small block a search step's crumb sits in (搜索.html .pq .q .crumb).
+  '--oa-bg-crumb': { light: 'rgba(255, 255, 255, .06)', dark: 'rgba(255, 255, 255, .06)' },
   '--oa-bg-list-match': { light: '#ba9752', dark: '#ba9752' },
   '--oa-fg-list-match': { light: '#191a1c', dark: '#191a1c' },
   '--oa-separator': { light: '#3a3c41', dark: '#3a3c41' },
