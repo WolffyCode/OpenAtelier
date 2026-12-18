@@ -912,6 +912,7 @@
 | 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
+| 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
 
 ## 删除
 
