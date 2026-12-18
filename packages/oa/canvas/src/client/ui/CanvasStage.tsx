@@ -22,6 +22,8 @@ import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { useObserved } from './use-observed.ts'
 import { Minimap } from './Minimap.tsx'
+import { EdgeDots } from './EdgeDots.tsx'
+import type { EdgeDot } from '../edge-dots.ts'
 
 /** What the canvas registration injects. */
 export type StageInjected = {
@@ -37,6 +39,8 @@ export type StageInjected = {
     readonly canvasColor: HostObservable<string | undefined>
   }
   readonly stage: StageController
+  /** The dots at the edges for cards off screen that have something (S11 2.6). */
+  readonly edgeDots: HostObservable<readonly EdgeDot[]>
   readonly hints: GestureHints
   /** The keys of the header's commands as the user has them bound, for its tips. */
   readonly headKeys: HostObservable<HeadKeys>
@@ -97,8 +101,8 @@ function isPanSurface(target: Element): boolean {
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, hints, headKeys, barVisibility, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas,
-  useCanvasColor, useContextMenu,
+  renderSlot, t, stage, edgeDots, hints, headKeys, barVisibility, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides,
+  useCanvas, useCanvasColor, useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
@@ -321,6 +325,7 @@ export function CanvasStage({
     </div>
     <div className={css.barFade} aria-hidden='true' />
     <CardOverlays {...layer} />
+    <EdgeDots dots={edgeDots} stage={stage} />
     <Minimap stage={stage} />
   </div>
 }

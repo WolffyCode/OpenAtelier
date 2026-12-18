@@ -14,6 +14,7 @@ import type { BarEdge } from '@openatelier/shell/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId, CardId, ComponentId } from './types.ts'
+import type { CanvasMark } from './canvases-contract.ts'
 
 export type { CanvasId, CardId, ComponentId } from './types.ts'
 
@@ -503,6 +504,15 @@ export interface CanvasService {
    * @returns whether the tab took them.
    */
   dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean>
+  /**
+   * Say which cards of the canvas shown have something, for the dots at the canvas's edges (S11 2.6): a card with less
+   * than half of it in sight gets a dot on the edge toward it, colored by the level, and pointing at the dot shows the
+   * card's name and the mark's words. The canvas does not know what the marks are about.
+   * @param source - per card, its mark now and later; of several sources the highest level counts, at the same level
+   * the source registered first.
+   * @returns take the marks away again.
+   */
+  registerEdgeMarks(source: HostObservable<ReadonlyMap<CardId, CanvasMark>>): () => void
 }
 
 /** A link the pointer is on: the tab it is in, and the scene it opens. */

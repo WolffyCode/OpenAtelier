@@ -1,0 +1,86 @@
+/* The dots at the canvas's edges (S11 2.6, 全局入口.html .edot / .echip): over the world, under the bars. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+}
+
+.dot,
+.strip {
+  --oa-edge-dot: var(--oa-unread);
+  position: absolute;
+  border: 0;
+  font: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.dot[data-level='action'],
+.strip[data-level='action'] { --oa-edge-dot: var(--oa-attention); }
+
+/* 8 across, a 3px ring of its color at 24% and a 12px glow at 70%. */
+.dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-edge-dot);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--oa-edge-dot) 24%, transparent),
+    0 0 12px color-mix(in srgb, var(--oa-edge-dot) 70%, transparent);
+  transform: translate(-50%, -50%);
+}
+
+/* Several close together: 18 across with the count, 10px bold. */
+.dot[data-count] {
+  width: 18px;
+  height: 18px;
+  color: var(--oa-count-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.dot[data-count][data-level='action'] { color: var(--oa-fg-on-attention); }
+
+/* The strip a dot opens into: the popup material, 30 high, square on the edge's side. */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  background: var(--dsw-menu-surface-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.strip[data-side='right'] { border-radius: 8px 0 0 8px; transform: translate(-100%, -50%); }
+.strip[data-side='left'] { border-radius: 0 8px 8px 0; transform: translateY(-50%); }
+.strip[data-side='top'] { border-radius: 0 0 8px 8px; transform: translateX(-50%); }
+.strip[data-side='bottom'] { border-radius: 8px 8px 0 0; transform: translate(-50%, -100%); }
+
+.stripDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-edge-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oa-edge-dot) 22%, transparent);
+}
+
+.name { color: var(--dsw-alias-label-primary); }
+
+.word { color: var(--dsw-alias-label-tertiary); }
+
+.strip > svg {
+  flex: none;
+  color: var(--dsw-alias-menu-icon);
+}

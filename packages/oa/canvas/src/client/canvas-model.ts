@@ -43,6 +43,7 @@ import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
+import { EdgeMarks, type EdgeMarkSource } from './edge-dots.ts'
 import { GRID_KIND } from './grid-kind.ts'
 import { LinkModel, type LinkRoute } from './link-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
@@ -268,6 +269,8 @@ export class CanvasModel implements CanvasService {
   readonly links: LinkModel
   /** Which cards this window sees and looks at, and which it keeps drawn (C11). */
   readonly view: CardView
+  /** What plugins say of the cards of the canvas shown, for the dots at its edges (S11 2.6). */
+  readonly edgeMarks = new EdgeMarks()
   /** Every tab's and card's state, from the models alone (K9). */
   readonly statuses: CardStatusModel
 
@@ -380,6 +383,10 @@ export class CanvasModel implements CanvasService {
 
   pointLink(pointing: LinkPointing | undefined): void {
     this.links.point(pointing)
+  }
+
+  registerEdgeMarks(source: EdgeMarkSource): () => void {
+    return this.edgeMarks.register(source)
   }
 
   cardNameOf(cardId: CardId): CardName | undefined {
