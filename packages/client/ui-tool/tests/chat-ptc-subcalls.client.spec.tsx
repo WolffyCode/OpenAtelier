@@ -149,7 +149,7 @@ async function bench(snapshot: ChatSnapshot, transcriptView?: TranscriptViewMode
   const layout = { openDetails: vi.fn(), closeDetails: vi.fn() }
   const open = vi.fn(async () => ({ ok: true, value: { opened: true } }))
   ctx.provide('layout', layout as never)
-  const sidebarRight = { openResource: vi.fn<(address: string) => void>() }
+  const sidebarRight = { openResource: vi.fn<(address: string) => void>(), canOpen: () => createSnapshotStore(false) }
   ctx.provide('sidebarRight', sidebarRight as never)
   ctx.provide('uiWorkspace', {} as never)
   runtime.remote.provideNamespaces({ session: {}, desktopFiles: { open } })
@@ -450,7 +450,7 @@ describe('program sub-calls through the real chat machinery', () => {
     openProgramCall(view.container)
     view.getByText('notes/demo.txt').click()
     await vi.waitFor(() => {
-      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/notes/demo.txt')
+      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/notes/demo.txt', { origin: SID })
     })
     expect(b.open).not.toHaveBeenCalled()
     view.getByText('List notes').click()

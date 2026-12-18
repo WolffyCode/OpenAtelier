@@ -25,6 +25,7 @@ import { committedChanges } from '../../src/records.ts'
 import type {
   CanvasChange, CanvasFollowFrame, CanvasId, CanvasRecord, CanvasRevision, CanvasSnapshot, StoredChange,
 } from '../../src/types.ts'
+import { memoryOutbox } from './waiting-writes.client.ts'
 
 /** The clock of the UI tests, for the window and the in-memory Host alike. */
 export const UI_NOW = 5000
@@ -319,7 +320,7 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   let release: (() => Promise<void>) | undefined
   await act(async () => {
     release = await installCanvas(ctx, store, {
-      window, storage, newId: () => `ui-${String(++next)}`, now: () => UI_NOW, motion: INSTANT_MOTION,
+      window, storage, newId: () => `ui-${String(++next)}`, now: () => UI_NOW, motion: INSTANT_MOTION, outbox: memoryOutbox(),
     })
   })
   const canvas = ctx.get('canvas') as CanvasService

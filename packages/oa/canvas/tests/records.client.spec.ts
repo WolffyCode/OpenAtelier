@@ -4,6 +4,7 @@ import { WriteNumbering } from '../src/client/connection.ts'
 import { CanvasRecords } from '../src/client/records.ts'
 import { newComponentRecord } from '../src/records.ts'
 import type { CanvasChange, CanvasId, CanvasRevision, CardId, CardRecord, ComponentId } from '../src/types.ts'
+import { channelOf, NOWHERE_WAITING } from './support/waiting-writes.client.ts'
 
 const canvasId = brandString<CanvasId>('canvas')
 const cardId = brandString<CardId>('card')
@@ -21,11 +22,11 @@ const at = (seq: number, epoch = 'run-1'): CanvasRevision => ({ epoch, seq })
 /** Records whose sends wait until the test acknowledges or refuses them. */
 function controlled() {
   const sends: { changes: readonly CanvasChange[]; answer: PromiseWithResolvers<CanvasRevision> }[] = []
-  const records = new CanvasRecords((changes) => {
+  const records = new CanvasRecords(channelOf((changes) => {
     const answer = Promise.withResolvers<CanvasRevision>()
     sends.push({ changes, answer })
     return answer.promise
-  }, () => CLOSED_AT)
+  }), () => CLOSED_AT, NOWHERE_WAITING)
   return { records, sends }
 }
 

@@ -20,8 +20,8 @@ const t = ((key: string, vars?: Record<string, string>) => vars === undefined ? 
 const home = brandString<CanvasId>('home')
 const other = brandString<CanvasId>('other')
 const LIST: readonly CanvasSummary[] = [
-  { id: home, name: 'Canvas 1', color: 'purple', isDefault: true, cardCount: 1 },
-  { id: other, name: 'Old try', color: 'blue', isDefault: false, cardCount: 6 },
+  { id: home, name: 'Canvas 1', color: 'purple', isDefault: true, cardCount: 1, mode: 'free' },
+  { id: other, name: 'Old try', color: 'blue', isDefault: false, cardCount: 6, mode: 'fixed' },
 ]
 
 function fakeCanvases() {

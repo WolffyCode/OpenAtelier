@@ -18,6 +18,9 @@ interface IconDrawing {
 }
 
 /* jscpd:ignore-start */
+/** How the four arrows are stroked: a 1px line, round ends and joins. */
+const ARROW_ROOT: SVGProps<SVGSVGElement> = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' }
+
 const DRAWINGS = {
   'general/pin': { grid: 16, root: { fill: 'none' }, body: <><path fillRule='evenodd' clipRule='evenodd' d='M6.48057 5.70711L6.26727 7.20016C6.19763 7.68767 5.90122 8.07205 5.53634 8.29289C4.78518 8.74751 4.39847 9.41436 4.19857 10H11.8015C11.6016 9.41434 11.2149 8.74746 10.4637 8.29284C10.0988 8.07201 9.80236 7.68762 9.73272 7.20009L9.51943 5.70711C9.39072 4.80611 10.0899 4 11 4V3L5 3V4C5.91014 4 6.60928 4.80611 6.48057 5.70711ZM5.27732 7.05873C5.25463 7.2176 5.15585 7.35428 5.01856 7.43737C3.84968 8.14481 3.35768 9.22759 3.15058 10.0138C3.0099 10.5478 3.44776 11 4.00005 11H12C12.5523 11 12.9902 10.5478 12.8495 10.0138C12.6424 9.22757 12.1504 8.14475 10.9814 7.43732C10.8442 7.35423 10.7454 7.21754 10.7227 7.05867L10.5094 5.56569C10.4667 5.26712 10.6984 5 11 5C11.5523 5 12 4.55228 12 4V3C12 2.44772 11.5523 2 11 2H5C4.44772 2 4 2.44772 4 3V4C4 4.55228 4.44772 5 5 5C5.3016 5 5.53327 5.26712 5.49062 5.56569L5.27732 7.05873Z' fill='currentColor' /><path d='M7.5 11H8.5V14.5C8.5 14.7761 8.27614 15 8 15V15C7.72386 15 7.5 14.7761 7.5 14.5V11Z' fill='currentColor' /></> },
   'pin-filled': { grid: 16, root: { fill: 'none' }, body: <><path fill='currentColor' d='M5 2h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1 .5.5 0 0 0-.49.57l.21 1.49a.5.5 0 0 0 .24.36c1.17.71 1.66 1.79 1.87 2.58.14.53-.3.99-.85.99H4c-.55 0-.99-.46-.85-.99.21-.79.7-1.87 1.87-2.58a.5.5 0 0 0 .24-.36l.21-1.49A.5.5 0 0 0 5 5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z' /><path fill='currentColor' d='M7.5 11h1v3.5a.5.5 0 0 1-1 0z' /></> },
@@ -90,6 +93,12 @@ const DRAWINGS = {
   'general/chevronLeft': { grid: 16, root: { fill: 'none' }, body: <><path d='M9.5 11.5L6 8L9.5 4.5' stroke='currentColor' strokeLinecap='round' /></> },
   'oi/database/disconnect': { grid: 16, root: { fill: 'none' }, body: <><path d='M8.5 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V3.5C2.5 2.95 2.95 2.5 3.5 2.5H12.5C13.05 2.5 13.5 2.95 13.5 3.5V8.5' stroke='#DB5C5C' /><path d='M10.5 10.5H12.5V14.5H10.5C9.95 14.5 9.5 14.05 9.5 13.5V11.5C9.5 10.95 9.95 10.5 10.5 10.5Z' stroke='#CED0D6' /><path d='M12.5 11.5H14.5M12.5 13.5H14.5M9.5 12.5H8' stroke='#CED0D6' strokeLinecap='round' /></> },
   'drag-grip': { grid: 16, root: { fill: 'currentColor' }, body: <><circle cx='6' cy='4' r='1' /><circle cx='10' cy='4' r='1' /><circle cx='6' cy='8' r='1' /><circle cx='10' cy='8' r='1' /><circle cx='6' cy='12' r='1' /><circle cx='10' cy='12' r='1' /></> },
+  // Arrows: between the now and after sketches of a mode switch (S14 图 08), and the four ways ⇧⌘ + an arrow moves the
+  // canvas in the search panel's commands; one drawing turned four ways.
+  'arrow-right': { grid: 16, root: ARROW_ROOT, body: <path d='M3 8h9.5M9 4.5 12.5 8 9 11.5' /> },
+  'arrow-left': { grid: 16, root: ARROW_ROOT, body: <path d='M13 8H3.5M7 4.5 3.5 8 7 11.5' /> },
+  'arrow-up': { grid: 16, root: ARROW_ROOT, body: <path d='M8 13V3.5M4.5 7 8 3.5 11.5 7' /> },
+  'arrow-down': { grid: 16, root: ARROW_ROOT, body: <path d='M8 3v9.5M4.5 9 8 12.5 11.5 9' /> },
   'lock': { grid: 16, root: { fill: 'none' }, body: <><rect x='3.5' y='7' width='9' height='6.5' rx='1.5' stroke='currentColor' /><path d='M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7' stroke='currentColor' /></> },
   'nodes/plugin': { grid: 16, root: { fill: 'none' }, body: <><path fillRule='evenodd' clipRule='evenodd' d='M11 4H7C5.34315 4 4 5.34315 4 7V9C4 10.6569 5.34315 12 7 12H11V11V10V6V5V4ZM12 5V4C12 3.44772 11.5523 3 11 3H7C5.13616 3 3.57006 4.27477 3.12602 6H1C0.447715 6 0 6.44772 0 7V9C0 9.55228 0.447715 10 1 10H3.12602C3.57006 11.7252 5.13616 13 7 13H11C11.5523 13 12 12.5523 12 12V11H15.5C15.7761 11 16 10.7761 16 10.5C16 10.2239 15.7761 10 15.5 10H12V6H15.5C15.7761 6 16 5.77614 16 5.5C16 5.22386 15.7761 5 15.5 5H12ZM3 7V9H1V7L3 7Z' fill='#CED0D6' /><path d='M11 12H7C5.34315 12 4 10.6569 4 9V7C4 5.34315 5.34315 4 7 4H11V12Z' fill='#43454A' /><path d='M3 9H1V7H3V9Z' fill='#43454A' /></> },
   'general/hide': { grid: 16, root: { fill: 'none' }, body: <><path d='M2 8.5C1.72386 8.5 1.5 8.27614 1.5 8C1.5 7.72386 1.72386 7.5 2 7.5L2 8.5ZM14 7.5C14.2761 7.5 14.5 7.72386 14.5 8C14.5 8.27614 14.2761 8.5 14 8.5L14 7.5ZM2 7.5L14 7.5L14 8.5L2 8.5L2 7.5Z' fill='currentColor' /></> },

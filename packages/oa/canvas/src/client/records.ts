@@ -6,10 +6,12 @@
  * stale write hiding newer values from other windows.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import { OA_CANVAS_HOST_UNREACHABLE, OA_CANVAS_OUTBOX_FULL } from '../error-codes.ts'
 import { cardPatchOf, committedChanges, isCoveredBy, type StoredRecords } from '../records.ts'
 import type {
-  CanvasChange, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord, StoredChange,
+  CanvasChange, CanvasRecord, CanvasRevision, CanvasSnapshot, CanvasTable, CardRecord, ComponentRecord, StoredChange, WriteTicket,
 } from '../types.ts'
 
 /** What one record key holds: a record, or nothing after a delete. */
@@ -103,8 +105,71 @@ class TableMirror<T extends { readonly id: string }> {
   }
 }
 
-/** Sends one write to the Host, after this window's earlier ones; resolves with the revision the Host applied it at. */
-export type SendChanges = (changes: readonly CanvasChange[]) => Promise<CanvasRevision>
+/**
+ * How a window's writes reach the Host: each is numbered when it is first sent, and keeps its number when it is sent
+ * again, so the Host takes a copy of a write it already applied as that write (host/ordered-writes.ts).
+ */
+export interface WriteChannel {
+  /** @returns the number of a write sent for the first time, after every write numbered before. */
+  ticket(): WriteTicket
+  /**
+   * Send one write under its number.
+   * @returns the revision the Host applied it at; rejects with a `HarnessError` coded
+   * {@link OA_CANVAS_HOST_UNREACHABLE} when the request or its answer did not get through, and with the Host's
+   * refusal otherwise.
+   */
+  send(changes: readonly CanvasChange[], ticket: WriteTicket): Promise<CanvasRevision>
+  /** The write under this number had its answer, applied or refused: the Host no longer holds later ones for it. */
+  answered(ticket: WriteTicket): void
+}
+
+/** A write waiting for the Host as it is kept: its number once it was sent, and its changes. */
+export interface WaitingWriteRecord {
+  readonly ticket?: WriteTicket
+  readonly changes: readonly CanvasChange[]
+}
+
+/** Where the waiting writes are kept so a reload or a closed window loses none (write-outbox.ts). */
+export interface WaitingWritesStore {
+  save(writes: readonly WaitingWriteRecord[]): void
+}
+
+/** What becomes of the writes that waited for the Host, for the window to tell the user (S6 提示条). */
+export interface WaitingWritesReport {
+  /** The Host refused a write that waited, once it was sent; called before it reverts, while the window shows it. */
+  refused(changes: readonly CanvasChange[]): void
+  /** The waiting writes went out: what was refused on the way can be told now, once. */
+  sent(): void
+  /** A write found the waiting writes at their limit; it reverted at once. */
+  full(): void
+}
+
+/** How a window's writes wait while the Host cannot be reached. */
+export interface WaitingWrites {
+  readonly store: WaitingWritesStore
+  readonly report: WaitingWritesReport
+  /** How many writes may wait; one more reverts at once. */
+  readonly limit: number
+  /**
+   * Run this again after a while: a write that could not get through tries again even when no frame from the Host
+   * comes to say it is back (its answer was lost while the stream stayed up).
+   */
+  readonly retryLater: (run: () => void) => void
+}
+
+/** One write waiting for the Host, in the order it was made. */
+interface WaitingWrite {
+  readonly batch: number
+  readonly changes: readonly CanvasChange[]
+  /** Its number from its first send; none before it was sent. The Host may have applied it under this number. */
+  ticket: WriteTicket | undefined
+  /** The caller's promise; none for a write read back from the device. */
+  readonly settle: PromiseWithResolvers<void> | undefined
+}
+
+function isUnreachable(error: unknown): boolean {
+  return error instanceof HarnessError && error.code === OA_CANVAS_HOST_UNREACHABLE
+}
 
 export class CanvasRecords {
   private readonly canvases = new TableMirror<CanvasRecord>()
@@ -119,12 +184,17 @@ export class CanvasRecords {
   /** Host runs a baseline of a later run replaced; their acknowledged writes are durable and read back. */
   private readonly endedRuns = new Set<string>()
   private readonly isEndedRun = (epoch: string): boolean => this.endedRuns.has(epoch)
+  /** The writes that could not reach the Host, in order; while any wait, later writes wait behind them (S16 三). */
+  private readonly waiting: WaitingWrite[] = []
+  private isSendingWaiting = false
+  private isRetryScheduled = false
 
   /**
-   * @param send - delivers one ordered write to the Host.
+   * @param channel - numbers this window's writes and delivers them to the Host.
    * @param now - the time a card this window closes shows as closed at, until the Host's own time comes back.
+   * @param waitingWrites - where writes that cannot reach the Host wait, and who is told what becomes of them.
    */
-  constructor(private readonly send: SendChanges, private readonly now: () => number) {}
+  constructor(private readonly channel: WriteChannel, private readonly now: () => number, private readonly waitingWrites: WaitingWrites) {}
 
   /** Read the current view; the same object until something changes. */
   readonly getSnapshot = (): CanvasRecordsView => this.snapshot
@@ -149,7 +219,9 @@ export class CanvasRecords {
     this.cards.replace(snapshot.cards)
     this.components.replace(snapshot.components)
     this.see(revision)
+    // The waiting writes are still shown over the baseline (they have no revision yet), and go out now.
     this.publish()
+    this.sendWaiting()
   }
 
   /**
@@ -161,6 +233,28 @@ export class CanvasRecords {
     this.apply(change, (table, key, value) => { table.confirm(key, value) })
     this.see(revision)
     this.publish()
+    // A frame from the Host says it can be reached again.
+    this.sendWaiting()
+  }
+
+  /**
+   * Show writes read back from the device, which a window that is gone could not send (write-outbox.ts), and send
+   * them after the ones waiting here. Shown before anything is drawn from the records, so no card goes and comes back.
+   * One the view refuses now is dropped with a log line.
+   * @param writes - the writes, in the order they were made.
+   */
+  restore(writes: readonly WaitingWriteRecord[]): void {
+    for (const { ticket, changes } of writes) {
+      const shown = this.show(changes)
+      if (shown instanceof Error) {
+        console.error('canvas: dropped a waiting write read back from the device: the records refuse it now', shown)
+        continue
+      }
+      // A write that was sent keeps its number, so the Host takes it as a copy if it applied it before.
+      this.waiting.push({ ...shown, ticket, settle: undefined })
+    }
+    this.saveWaiting()
+    this.sendWaiting()
   }
 
   /**
@@ -168,10 +262,40 @@ export class CanvasRecords {
    * fields it changed, so another window's changes to its other fields stay. What the window shows is what the Host's
    * own settlement makes of the write against this window's view; the Host settles it again against what is stored
    * and its commits replace the guess. A write this window's view already refuses is not sent; a refused write reverts.
+   * A write that cannot reach the Host stays shown and waits, with every later one behind it, until a frame from the
+   * Host says it is back (S16 三: a grid card works while the Host is away).
    * @param changes - the changes, in the order they must become durable.
    * @returns settles when the Host applied them; rejects with the refusal.
    */
   write(changes: readonly CanvasChange[]): Promise<void> {
+    const shown = this.show(changes)
+    if (shown instanceof Error) return Promise.reject(shown)
+    // Behind writes still waiting for the Host it waits too, so the Host gets this window's writes in order.
+    if (this.waiting.length > 0) return this.wait(shown)
+    // Sent at once, so a page closing just after a write does not take it along; the Host puts this window's writes
+    // back in order (host/ordered-writes.ts).
+    const ticket = this.channel.ticket()
+    return this.channel.send(shown.changes, ticket).then(
+      (revision) => {
+        this.channel.answered(ticket)
+        this.acknowledged(shown.batch, revision)
+      },
+      (error: unknown) => {
+        // Not answered: the Host may have applied it, and holds the later writes for this number until it comes again.
+        if (isUnreachable(error)) {
+          const waited = this.wait({ ...shown, ticket })
+          this.retryLater()
+          return waited
+        }
+        this.channel.answered(ticket)
+        this.revertBatch(shown.batch)
+        throw error
+      },
+    )
+  }
+
+  /** Show one write at once, settled against the view, and give what is sent for it; an error when the view refuses it. */
+  private show(changes: readonly CanvasChange[]): { readonly batch: number; readonly changes: readonly CanvasChange[] } | Error {
     const batch = this.nextBatch++
     const sending: CanvasChange[] = []
     try {
@@ -179,36 +303,105 @@ export class CanvasRecords {
         const sent = this.asSent(change)
         sending.push(sent)
         // Settled one by one against the view, which already shows the earlier changes of this write.
-        for (const shown of committedChanges([sent], this.shownRecords(), this.now())) {
-          this.apply(shown, (table, key, value) => { table.write(key, value, batch) })
+        for (const settled of committedChanges([sent], this.shownRecords(), this.now())) {
+          this.apply(settled, (table, key, value) => { table.write(key, value, batch) })
         }
       }
     } catch (error) {
-      this.forEachTable((table) => { table.revert(batch) })
-      this.publish()
-      if (error instanceof Error) return Promise.reject(error)
-      return Promise.reject(/* plain-error: Wraps a thrown non-Error value, which only a defect throws. */ new Error(String(error)))
+      this.revertBatch(batch)
+      if (error instanceof Error) return error
+      return /* plain-error: Wraps a thrown non-Error value, which only a defect throws. */ new Error(String(error))
     }
     this.publish()
-    // Sent at once, so a page closing just after a write does not take it along; the Host puts this window's writes
-    // back in order (host/ordered-writes.ts).
-    const sent = this.send(sending)
-    return sent.then(
-      (revision) => {
-        this.knownRuns.add(revision.epoch)
-        this.forEachTable((table) => { table.acknowledge(batch, revision) })
-        // An acknowledgement that arrives after the baseline or commit holding the write lets it go now.
-        const seen = this.seen
-        if (seen === undefined) return
-        this.forEachTable((table) => { table.dropCovered(seen, this.isEndedRun) })
-        this.publish()
-      },
-      (error: unknown) => {
-        this.forEachTable((table) => { table.revert(batch) })
-        this.publish()
-        throw error
-      },
-    )
+    return { batch, changes: sending }
+  }
+
+  /** Keep a write that could not reach the Host until it can, in the order it was made; past the limit it reverts. */
+  private wait(write: { readonly batch: number; readonly changes: readonly CanvasChange[]; readonly ticket?: WriteTicket }): Promise<void> {
+    if (this.waiting.length >= this.waitingWrites.limit) {
+      this.revertBatch(write.batch)
+      this.waitingWrites.report.full()
+      return Promise.reject(new HarnessError(
+        `canvas: ${String(this.waitingWrites.limit)} writes already wait for the Host; this one reverted`, OA_CANVAS_OUTBOX_FULL,
+      ))
+    }
+    const settle = Promise.withResolvers<void>()
+    const at = this.waiting.findIndex(waiting => waiting.batch > write.batch)
+    this.waiting.splice(at === -1 ? this.waiting.length : at, 0, { ...write, ticket: write.ticket, settle })
+    this.saveWaiting()
+    return settle.promise
+  }
+
+  /** Send the waiting writes one after another, while the Host takes them; refused ones revert and are told once. */
+  private sendWaiting(): void {
+    if (this.isSendingWaiting || this.waiting.length === 0) return
+    this.isSendingWaiting = true
+    void this.sendWaitingInOrder().finally(() => { this.isSendingWaiting = false })
+  }
+
+  private async sendWaitingInOrder(): Promise<void> {
+    let isAnyRefused = false
+    try {
+      for (let next = this.waiting[0]; next !== undefined; next = this.waiting[0]) {
+        // Numbered once, and kept with its number before it goes, so a reload sends it again under the same one.
+        if (next.ticket === undefined) {
+          next.ticket = this.channel.ticket()
+          this.saveWaiting()
+        }
+        const { ticket } = next
+        try {
+          const revision = await this.channel.send(next.changes, ticket)
+          this.channel.answered(ticket)
+          this.acknowledged(next.batch, revision)
+          this.waiting.shift()
+          this.saveWaiting()
+          next.settle?.resolve()
+        } catch (error) {
+          // Still away: the next frame from the Host, or the retry, tries again under the same number.
+          if (isUnreachable(error)) {
+            this.retryLater()
+            return
+          }
+          this.channel.answered(ticket)
+          this.waiting.shift()
+          this.saveWaiting()
+          this.waitingWrites.report.refused(next.changes)
+          isAnyRefused = true
+          this.revertBatch(next.batch)
+          next.settle?.reject(error)
+        }
+      }
+    } finally {
+      if (isAnyRefused) this.waitingWrites.report.sent()
+    }
+  }
+
+  private retryLater(): void {
+    if (this.isRetryScheduled) return
+    this.isRetryScheduled = true
+    this.waitingWrites.retryLater(() => {
+      this.isRetryScheduled = false
+      this.sendWaiting()
+    })
+  }
+
+  private acknowledged(batch: number, revision: CanvasRevision): void {
+    this.knownRuns.add(revision.epoch)
+    this.forEachTable((table) => { table.acknowledge(batch, revision) })
+    // An acknowledgement that arrives after the baseline or commit holding the write lets it go now.
+    const seen = this.seen
+    if (seen === undefined) return
+    this.forEachTable((table) => { table.dropCovered(seen, this.isEndedRun) })
+    this.publish()
+  }
+
+  private revertBatch(batch: number): void {
+    this.forEachTable((table) => { table.revert(batch) })
+    this.publish()
+  }
+
+  private saveWaiting(): void {
+    this.waitingWrites.store.save(this.waiting.map(({ ticket, changes }) => (ticket === undefined ? { changes } : { ticket, changes })))
   }
 
   private asSent(change: CanvasChange): CanvasChange {

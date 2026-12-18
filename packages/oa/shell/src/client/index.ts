@@ -20,7 +20,7 @@ import { BAR_OVERFLOW_MENU_TARGET, registerBarMenus, registerOverflowMenu } from
 import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
 import { followBarInsets } from './bar-insets.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
-import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from './bar-visibility.ts'
+import { BarVisibilityStore, TOGGLE_BARS_COMMAND, TOGGLE_BARS_ICON } from './bar-visibility.ts'
 import { shiftPrimaryKey } from '../command-keys.ts'
 import { ShellLayout } from './layout.ts'
 import { dictionaries, type ShellLocaleKey } from './locales.ts'
@@ -94,6 +94,7 @@ export function apply(ctx: Context): void {
       const t = scope.locale.bind(SHELL_LOCALE)
       return scope.shortcuts.register({
         id: TOGGLE_BARS_COMMAND,
+        icon: TOGGLE_BARS_ICON,
         label: () => t(barVisibility.getSnapshot().isHidden ? 'bar.showAll' : 'bar.hideAll'),
         aliases: ['hide bars', 'show bars', 'toggle bars'],
         defaults: shiftPrimaryKey('Backslash'),

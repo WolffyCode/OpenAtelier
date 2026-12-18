@@ -10,7 +10,7 @@ import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { FocusTarget } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
-import type { SearchItem, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
+import type { SearchItem, SearchOpenHint, SearchOpenHow, SearchProvider, SearchRow, SearchScope, SearchStep } from '../contract.ts'
 import { matchItems, type MatchedItem } from './matching.ts'
 import { OA_SEARCH_TAB_ALREADY_EXISTS } from './error-codes.ts'
 
@@ -67,6 +67,8 @@ export interface SearchView {
   readonly placeholder: string
   /** The crumbs of second steps, first to last (S12 三, 命令). */
   readonly steps: readonly string[]
+  /** The faint line over the rows: the last step's (S12 图 07), or the tab's over what it lists before typing (图 05). */
+  readonly heading: string | undefined
   readonly rows: readonly SearchViewRow[]
   readonly selected: number
   /** The line in the middle while the tab holds nothing on this canvas (S12 三). */
@@ -94,7 +96,7 @@ interface Choice {
 }
 
 const CLOSED: SearchView = {
-  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], rows: [], selected: 0, emptyHint: undefined,
+  isOpen: false, tabs: [], tabId: undefined, text: '', placeholder: '', steps: [], heading: undefined, rows: [], selected: 0, emptyHint: undefined,
   choice: undefined,
 }
 
@@ -289,7 +291,11 @@ export class SearchModel {
   }
 
   /** @returns the row selected and where it is open already, for ↩ and the footer. */
-  selection(): { readonly item: SearchItem; readonly targets: readonly FocusTarget[]; readonly describe: string } | undefined {
+  selection(): {
+    readonly item: SearchItem
+    readonly targets: readonly FocusTarget[]
+    readonly describe: SearchOpenHint | undefined
+  } | undefined {
     const provider = this.activeProvider()
     const item = this.view.getSnapshot().rows[this.selected]?.item
     if (provider === undefined || item === undefined) return undefined
@@ -299,7 +305,7 @@ export class SearchModel {
     } catch (error) {
       // The footer stays empty and ↩ opens a new card; the rest of the panel does not depend on this row.
       console.error('search: a tab could not say where a row is open', provider.id, error)
-      return { item, targets: [], describe: '' }
+      return { item, targets: [], describe: undefined }
     }
   }
 
@@ -389,6 +395,16 @@ export class SearchModel {
     this.text = ''
     this.selected = 0
     this.refresh()
+    this.selectStart(step)
+  }
+
+  /** Put the selection where a step asks to start, once its rows are drawn. */
+  private selectStart(step: SearchStep): void {
+    if (step.startsAt === undefined) return
+    const index = this.view.getSnapshot().rows.findIndex(row => row.item.id === step.startsAt)
+    if (index < 0) return
+    this.selected = index
+    this.publish()
   }
 
   /**
@@ -463,6 +479,13 @@ export class SearchModel {
     this.publish()
   }
 
+  /** The faint line over the rows: a step's own, else the tab's over what it lists before anything is typed. */
+  private headingOf(provider: SearchProvider | undefined, isBlank: boolean): string | undefined {
+    const step = this.steps.at(-1)
+    if (step !== undefined) return step.heading
+    return isBlank ? provider?.recentHeading?.() : undefined
+  }
+
   /** Draw the view from what is followed now. */
   private publish(): void {
     if (!this.isOpen) return
@@ -485,6 +508,7 @@ export class SearchModel {
       text: this.text,
       placeholder: provider?.placeholder() ?? '',
       steps: this.steps.map(step => step.title),
+      heading: this.headingOf(provider, isBlank),
       rows,
       selected: this.selected,
       emptyHint: provider?.emptyHint(scope),

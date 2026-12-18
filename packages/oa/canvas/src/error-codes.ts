@@ -16,5 +16,9 @@ export const OA_CANVAS_NOT_FOUND = 'OA_CANVAS_NOT_FOUND'
 export const OA_CANVAS_TYPE_ALREADY_EXISTS = 'OA_CANVAS_TYPE_ALREADY_EXISTS'
 /** A call to the Host's canvas store failed, or its follow stream ended before the opening snapshot. */
 export const OA_CANVAS_STORE_FAILED = 'OA_CANVAS_STORE_FAILED'
+/** A write did not reach the Host (it is away or the connection dropped); the window keeps it and sends it later. */
+export const OA_CANVAS_HOST_UNREACHABLE = 'OA_CANVAS_HOST_UNREACHABLE'
+/** Too many writes already wait for the Host; the one more reverted. */
+export const OA_CANVAS_OUTBOX_FULL = 'OA_CANVAS_OUTBOX_FULL'
 /** The Host's canvas store is not open yet, or no longer. */
 export const OA_CANVAS_STORE_UNAVAILABLE = 'OA_CANVAS_STORE_UNAVAILABLE'

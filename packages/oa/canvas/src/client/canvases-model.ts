@@ -47,7 +47,7 @@ const REFUSED_DEFAULT: CanvasRemoveResult = { status: 'refused', reason: 'defaul
 const REMOVED: CanvasRemoveResult = { status: 'removed' }
 
 /** The canvas list and the canvas shown; switching a canvas's mode is the canvas modes' (canvas-modes.ts). */
-export class CanvasesModel implements Omit<CanvasesService, 'setMode'> {
+export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeChoices'> {
   readonly list: HostObservable<readonly CanvasSummary[]>
   readonly trash: HostObservable<readonly DeletedCanvasSummary[]>
   readonly menu = new ValueSource<CanvasMenu | undefined>(undefined)
@@ -404,6 +404,7 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode'> {
       color: projectColorOf(canvas.color),
       isDefault: canvas.isDefault === true,
       cardCount: cardCounts.get(canvas.id) ?? 0,
+      mode: canvas.extent?.mode ?? 'free',
     }))
   }
 
@@ -464,7 +465,7 @@ function sameSummaries(left: readonly CanvasSummary[], right: readonly CanvasSum
   return left.length === right.length && left.every((summary, index) => {
     const other = right[index]
     return other !== undefined && summary.id === other.id && summary.name === other.name && summary.color === other.color
-      && summary.isDefault === other.isDefault && summary.cardCount === other.cardCount
+      && summary.isDefault === other.isDefault && summary.cardCount === other.cardCount && summary.mode === other.mode
   })
 }
 

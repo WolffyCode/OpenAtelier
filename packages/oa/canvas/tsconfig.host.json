@@ -21,6 +21,7 @@
     "src/layout/card-area.ts",
     "src/layout/placement.ts",
     "src/layout/fit-scale.ts",
+    "src/layout/sketch-frame.ts",
     "src/layout/unstack.ts",
     "src/layout/snap.ts"
   ],

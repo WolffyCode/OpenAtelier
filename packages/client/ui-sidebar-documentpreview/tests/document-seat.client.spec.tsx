@@ -70,7 +70,7 @@ async function boot() {
       if (!signal.aborted) yield { ok: true as const, value: { absolutePath: '/host/notes', version: 'v1', bytes: 18 } }
     },
   }))
-  await rt.mount({ inject: [...sidebarInject], apply: sidebarApply })
+  await rt.mount({ inject: [...sidebarInject], apply: sidebarApply }, syncedConfig({ hostPageCommands: false }))
   await rt.mount({ inject: [...inject], apply }, syncedConfig({}))
   const view = rt.renderSlot('rightbar', { width: 600, viewportWidth: 1440, canShow: true })
   const open = (name: string): void => {
