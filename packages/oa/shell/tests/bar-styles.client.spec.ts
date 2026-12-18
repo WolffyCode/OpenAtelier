@@ -6,12 +6,14 @@ const css = readFileSync(new URL('../src/client/Bars.module.css', import.meta.ur
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector, body]) => ({ selector: (selector ?? '').trim().replaceAll(/\s+/gu, ' '), body: body ?? '' }))
 const rule = (selector: string) => rules.find(entry => entry.selector === selector)?.body
 
-it('keeps the top row 40 high from the window buttons to 8 short of the right edge (S11 1.2)', () => {
+it('keeps the top row 40 high from the window buttons, or the left in full screen, to 8 short of the right edge (S11 1.2, S15 五)', () => {
   const top = rule('.topRow')
   expect(top).toContain('top: 0;')
-  expect(top).toContain('left: 84px;')
+  expect(top).toContain('left: var(--oa-top-row-start);')
   expect(top).toContain('right: 8px;')
   expect(top).toContain('height: 40px;')
+  expect(rule(':global(html)')).toContain('--oa-top-row-start: 84px;')
+  expect(rule(':global(html[data-fullscreen])')).toContain('--oa-top-row-start: 12px;')
 })
 
 it('draws the bars without a fill or a line, the buttons straight on the canvas (S11 1.3)', () => {

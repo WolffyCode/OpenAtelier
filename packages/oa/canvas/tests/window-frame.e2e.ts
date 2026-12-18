@@ -117,6 +117,46 @@ it('has no window drag at all in full screen: the window does not move and a dou
   expect(await middleOf(topButton(page, /^Search/u))).toEqual(before)
 })
 
+it('puts the canvas button at the left in full screen and after the window buttons in a window, its name 12px (S15 五, owner 2026-12-18)', async () => {
+  const { page } = await openOnMac()
+  const button = page.locator('[data-oa-canvas-name]')
+  const look = () => button.evaluate((element) => {
+    const [square, name] = element.querySelectorAll(':scope > span')
+    if (square === undefined || name === undefined) throw new Error('no square or name')
+    return {
+      button: Math.round(element.getBoundingClientRect().left),
+      square: Math.round(square.getBoundingClientRect().left),
+      name: [getComputedStyle(name).fontSize, getComputedStyle(name).fontWeight],
+    }
+  })
+  const sessions = () => middleOf(topButton(page, 'Sessions'))
+  const zoom = () => middleOf(topButton(page, /^Zoom/u))
+  const inWindow = { button: 84, square: 88, name: ['12px', '600'] }
+  expect(await look()).toEqual(inWindow)
+  const sessionsInWindow = await sessions()
+  const zoomInWindow = await zoom()
+  // The row's left part slides over in 160ms on the shared ease (S15 五).
+  expect(await page.locator('[data-oa-bar="top"]').evaluate(row => [getComputedStyle(row).transitionProperty, getComputedStyle(row).transitionDuration]))
+    .toEqual(['left', '0.16s'])
+
+  await page.evaluate(() => { document.documentElement.dataset.fullscreen = 'true' })
+  await expect.poll(look).toEqual({ ...inWindow, button: 12, square: 16 })
+  // The buttons after it come along; the right part stays.
+  const [sessionsX, sessionsY] = sessionsInWindow
+  expect(await sessions()).toEqual([sessionsX - 72, sessionsY])
+  expect(await zoom()).toEqual(zoomInWindow)
+  // The canvas menu grows from the button where it now stands.
+  await button.click()
+  const menu = page.locator('[data-oa-canvas-menu]')
+  await menu.waitFor()
+  expect((await menu.boundingBox())?.x).toBe(12)
+  await page.keyboard.press('Escape')
+  await expect.poll(() => menu.count()).toBe(0)
+
+  await page.evaluate(() => { delete document.documentElement.dataset.fullscreen })
+  await expect.poll(look).toEqual(inWindow)
+})
+
 it('marks no window drag outside the Mac desktop: in a browser the band takes no press', async () => {
   const { page } = await openCanvas()
   await newChat(page)

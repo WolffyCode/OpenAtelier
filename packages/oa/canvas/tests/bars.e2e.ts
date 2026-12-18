@@ -118,6 +118,23 @@ it('drags the search out of the centre to an empty edge, where it is a plain but
   expect(await barsOf(page)).toEqual(DEFAULT_BARS)
 })
 
+it('fades cards under every bar over a band of 16 past the bar, on all four edges (S11 1.3, owner 2026-12-18)', async () => {
+  const { page } = await openCanvas()
+  await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  // The default has the top row, the right and the bottom bar; the gear on the left makes the fourth.
+  await placeBarButtons(page, [['Settings', 'Left']])
+  expect(Object.keys(await barsOf(page)).sort()).toEqual(['bottom', 'left', 'right', 'top'])
+  // Each edge's gradient: opaque up to what the bar takes, gone 16 past it.
+  const bands = () => page.locator('[data-oa-canvas]').evaluate((stage) => {
+    const fade = [...stage.children].find(child => getComputedStyle(child).maskImage.includes('linear-gradient'))
+    if (fade === undefined) throw new Error('no fade under the bars')
+    const gradients = getComputedStyle(fade).maskImage.match(/linear-gradient\((?:[^()]|\([^()]*\))*\)/gu) ?? []
+    return gradients.map(gradient => [...gradient.matchAll(/(-?[\d.]+)px/gu)].map(match => Number(match[1])))
+  })
+  // Top, bottom, left, right, as the canvas writes them (Canvas.module.css .barFade).
+  expect(await bands()).toEqual([[40, 56], [36, 52], [44, 60], [44, 60]])
+})
+
 it('reorders on a side bar, puts a button back on Esc, and still opens it on a plain click (S11 1.4 第 1 条)', async () => {
   const { page } = await openCanvas()
   const right = page.locator('[data-oa-bar="right"]')

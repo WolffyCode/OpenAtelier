@@ -862,7 +862,7 @@ export class StageController {
 
   /**
    * Maximize a card, or restore the maximized one (spec 4-11): the header's buttons, a double click on the header,
-   * ⇧⌘Space and the card menu.
+   * ⇧⌘↩ and the card menu.
    * @param cardId - the card asking.
    */
   toggleMaximize(cardId: CardId): void {

@@ -115,8 +115,12 @@ it('renders the stage, the top row, bottom and overlay without mounting the orig
   expect([...view.container.querySelectorAll<HTMLElement>('[data-edge]')].map(part => `${part.dataset.edge ?? ''} ${part.dataset.part ?? ''}`))
     .toEqual(['top centre', 'right start'])
   const frame = bars[0]?.parentElement as HTMLElement
-  expect(['--oa-bar-top', '--oa-bar-right', '--oa-bar-bottom', '--oa-bar-bottom-fade', '--toast-bottom'].map(name => frame.style.getPropertyValue(name)))
-    .toEqual(['40px', '44px', '0px', '0px', '18px'])
+  // The top row always fades cards under it, 16 past its 40 (S11 1.3); the right bar too; an edge without a bar takes and
+  // fades nothing.
+  const variables = [
+    '--oa-bar-top', '--oa-bar-top-fade', '--oa-bar-right', '--oa-bar-right-fade', '--oa-bar-bottom', '--oa-bar-bottom-fade', '--toast-bottom',
+  ]
+  expect(variables.map(name => frame.style.getPropertyValue(name))).toEqual(['40px', '16px', '44px', '16px', '0px', '0px', '18px'])
 })
 
 it('opens a button\'s menu on the button, the bar\'s on its empty space, and the canvas button keeps its own', async () => {

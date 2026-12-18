@@ -21,8 +21,6 @@ const DEFAULT_CANVAS_HINT_MS = 2200
 const CONFIRM_WIDTH_PX = 420
 /** Attribute on the canvas button, which the confirmation grows from. */
 export const CANVAS_BUTTON_ATTRIBUTE = 'data-oa-canvas-button'
-/** Where the canvas button stands before it is drawn: from 84, in the 40 high top row (S11 1.2). */
-const CANVAS_BUTTON_FALLBACK: ConfirmAnchor = { x: 84, y: 6, width: 0, height: 28 }
 
 /** What the question reads about the canvas and its tabs. */
 export interface CanvasRemovalSource {
@@ -122,6 +120,10 @@ function unfinishedItem(
 /** The canvas button's box (S13 六.2: the confirmation grows from under it). */
 function canvasButtonBox(): ConfirmAnchor {
   const button = document.querySelector(`[${CANVAS_BUTTON_ATTRIBUTE}]`)?.getBoundingClientRect()
-  if (button === undefined) return CANVAS_BUTTON_FALLBACK
+  if (button === undefined) {
+    throw /* plain-error: A canvas is deleted only once the list is read, and then the top row always draws the canvas button. */ new Error(
+      'canvas: asked to delete a canvas before the canvas button is drawn',
+    )
+  }
   return { x: button.left, y: button.top, width: button.width, height: button.height }
 }

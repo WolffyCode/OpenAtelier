@@ -15,10 +15,11 @@ import css from './ShellFrame.module.css'
 
 /** The bar at the bottom centre sits this far above the window's bottom, or above the bottom bar (S11 1.8). */
 const TOAST_GAP_PX = 18
-/** How far past the top row cards fade in under it (S11 1.3: opaque to 40, gone by 76). */
-const TOP_FADE_PX = 36
-/** How far past a side or bottom bar cards fade in under it. */
-const EDGE_FADE_PX = 32
+/**
+ * How far past a bar cards fade in under it, the same on all four edges (S11 1.3, owner 2026-12-18: opaque to 40 at the
+ * top and gone by 56), so a card against a bar loses only a narrow strip.
+ */
+const BAR_FADE_PX = 16
 
 type TitleProps = Pick<PropsRuntime<'root'>, 'useSessions'> & PropsLocale<'common'>
   & InjectFace<{ hooks: { commandTarget: HostObservable<SessionId | undefined> } }>
@@ -66,10 +67,10 @@ function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
  */
 function insetVariables(insets: BarInsets): CSSProperties {
   const px = (value: number) => `${String(value)}px`
-  const fade = (inset: number) => px(inset > 0 ? EDGE_FADE_PX : 0)
+  const fade = (inset: number) => px(inset > 0 ? BAR_FADE_PX : 0)
   return {
     '--oa-bar-top': px(insets.top),
-    '--oa-bar-top-fade': px(TOP_FADE_PX),
+    '--oa-bar-top-fade': px(BAR_FADE_PX),
     '--oa-bar-left': px(insets.left),
     '--oa-bar-left-fade': fade(insets.left),
     '--oa-bar-right': px(insets.right),
