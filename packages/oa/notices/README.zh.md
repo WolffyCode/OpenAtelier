@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`NoticeModel`（`./client/model.ts`）持有所有通知，它就是 `ctx.noticeCenter`；铃铛、中心和小点只画它，所以它们不在的时候通知、计数和标记照样在。通知的键是它插件的 id 加它自己的 id。同一个会话的通知合成一行，最新的在上面；要用户处理的那条单独一行，处理完以后再留两秒写结果。正在看着的会话或卡（`ctx.canvas.view.seen`）发来的消息一到就算读过、不滚；要处理的只有打开或按了按钮才算读过。会话最后一张卡关掉时，它的消息清掉、要处理的留着。打开一条通知：只有一张卡就去那张，一张都没有就在当前画布开一张，有好几张就把这几张交回去让用户选，上次选的那张在前（`./client/canvas-places.ts` 经 `ctx.canvas`、`ctx.canvases` 切画布和露出）。滚出来的那一行（`./client/rolling.ts`）：1.5 秒内来的并成一行，同一来源的消息 10 秒只滚一次、要处理的每条都滚，勿扰时只滚要处理的，`info` 那一行 5 秒后收回、指着时不计时，琥珀那一行等处理了才走。每张画布、当前画布上的每张卡，有没读的就按最高一档标，字用那一档最新那条的；画布的标记经 `ctx.canvases.registerMarks` 交出去。通知存在 `localStorage` 的 `openatelier.notices.kept`（`./client/kept.ts`）：读过的消息 7 天后清掉，最多留 500 条、先清最早读过的，还在等的要处理的不跨重启留着（它的插件会再发），形状不对的数据直接不要。勿扰存在 `openatelier.notices.doNotDisturb`。
+`NoticeModel`（`./client/model.ts`）持有所有通知，它就是 `ctx.noticeCenter`；铃铛、中心和小点只画它，所以它们不在的时候通知、计数和标记照样在。通知的键是它插件的 id 加它自己的 id。一行最多画两个按钮，从选项里挑一个的提问最多四个（`NOTICE_ACTIONS_MAX`、`QUESTION_CHOICES_MAX`），多出来的宿主不画。同一个会话的通知合成一行，最新的在上面；要用户处理的那条单独一行，处理完以后再留两秒写结果。正在看着的会话或卡（`ctx.canvas.view.seen`）发来的消息一到就算读过、不滚；要处理的只有打开或按了按钮才算读过。会话最后一张卡关掉时，它的消息清掉、要处理的留着。打开一条通知：只有一张卡就去那张，一张都没有就在当前画布开一张，有好几张就把这几张交回去让用户选，上次选的那张在前（`./client/canvas-places.ts` 经 `ctx.canvas`、`ctx.canvases` 切画布和露出）。滚出来的那一行（`./client/rolling.ts`）：1.5 秒内来的并成一行，同一来源的消息 10 秒只滚一次、要处理的每条都滚，勿扰时只滚要处理的，`info` 那一行 5 秒后收回、指着时不计时，琥珀那一行等处理了才走。每张画布、当前画布上的每张卡，有没读的就按最高一档标，字用那一档最新那条的；画布的标记经 `ctx.canvases.registerMarks` 交出去。通知存在 `localStorage` 的 `openatelier.notices.kept`（`./client/kept.ts`）：读过的消息 7 天后清掉，最多留 500 条、先清最早读过的，还在等的要处理的不跨重启留着（它的插件会再发），形状不对的数据直接不要。勿扰存在 `openatelier.notices.doNotDisturb`。
 
 <a id="model-experience"></a>
 ## 模型体验

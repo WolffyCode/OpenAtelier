@@ -87,7 +87,10 @@ export interface NoticePost {
   readonly summary?: string
   readonly about?: NoticeAbout
   readonly target?: NoticeTarget
-  /** At most 2, drawn on the notice's row; the first is the main one. */
+  /**
+   * Drawn on the notice's row, the first the main one: at most {@link NOTICE_ACTIONS_MAX}; a question gives its choices,
+   * at most {@link QUESTION_CHOICES_MAX}. The host drops the ones past that.
+   */
   readonly actions?: readonly NoticeAction[]
   readonly ask?: NoticeAsk
   /** For an `approval`: what it would run. */
@@ -289,6 +292,14 @@ export interface NoticeCenterService {
   openPlace(key: NoticeKey, place: ContentPlace): Promise<void>
   setDoNotDisturb(isOn: boolean): void
 }
+
+/** A notice's row has at most this many buttons (S11 2.2). */
+export const NOTICE_ACTIONS_MAX = 2
+/**
+ * A question picked from its choices (`ask: 'question'`, one question, one pick) has a numbered button per choice, up to
+ * this many (S11 2.7); one with more, several picks or words to write is answered in its card (「去回答 ›」).
+ */
+export const QUESTION_CHOICES_MAX = 4
 
 /** Service name of {@link NoticesService}. */
 export const NOTICES_SERVICE = 'notices'

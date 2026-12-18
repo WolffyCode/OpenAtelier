@@ -10,7 +10,9 @@ import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-clie
 import type { PendingQuestion } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import type { NoticeAbout, NoticeAction, NoticeActionEvent, NoticeChannel, NoticeKind } from '@openatelier/notices/client/contract'
+import {
+  QUESTION_CHOICES_MAX, type NoticeAbout, type NoticeAction, type NoticeActionEvent, type NoticeChannel, type NoticeKind,
+} from '@openatelier/notices/client/contract'
 
 /** The plugin the conversation's notices are recorded from. */
 export const CHAT_NOTICE_PLUGIN = '@openatelier/component-chat'
@@ -61,14 +63,16 @@ function chatKinds(copy: () => ChatNoticeCopy): readonly NoticeKind[] {
 
 /**
  * @param pending - a question.
- * @returns its choices as buttons, when it is one question picked from its options; none otherwise (it is answered in
- * the card, 「去回答」).
+ * @returns its choices as buttons, when it is one question picked from at most {@link QUESTION_CHOICES_MAX} options;
+ * none otherwise (it is answered in the card, 「去回答 ›」).
  */
 function choiceActions(pending: PendingQuestion): readonly NoticeAction[] {
   const [only, ...others] = pending.questions
+  const options = only?.options ?? []
   const isOnePick = only !== undefined && others.length === 0 && only.multiSelect !== true
-  if (!isOnePick) return []
-  return (only.options ?? []).map((option, index) => ({ id: `${OPTION_ACTION_PREFIX}${String(index)}`, label: option.label }))
+  const isFewChoices = options.length > 0 && options.length <= QUESTION_CHOICES_MAX
+  if (!isOnePick || !isFewChoices) return []
+  return options.map((option, index) => ({ id: `${OPTION_ACTION_PREFIX}${String(index)}`, label: option.label }))
 }
 
 /** The conversation's notices, kept in step with the Session status table. */

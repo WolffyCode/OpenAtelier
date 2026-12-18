@@ -34,6 +34,20 @@ describe('posting', () => {
     expect(errors).toHaveBeenCalledTimes(2)
   })
 
+  it('draws at most 2 buttons, and up to 4 choices for a question, dropping the ones past that', () => {
+    const { model, chat } = noticeModel()
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const buttons = (count: number) => Array.from({ length: count }, (_, index) => ({ id: String(index), label: String(index) }))
+    chat.post({ ...approval('ask', 's1'), actions: buttons(3) })
+    vi.advanceTimersByTime(10)
+    chat.post({ id: 'q4', kind: 'chat.approval', title: 'x', about: { sessionId: 's2' }, ask: 'question', actions: buttons(4) })
+    vi.advanceTimersByTime(10)
+    chat.post({ id: 'q5', kind: 'chat.approval', title: 'x', about: { sessionId: 's3' }, ask: 'question', actions: buttons(5) })
+    const counts = Object.fromEntries(model.notices.getSnapshot().map(row => [row.key, row.actions.length]))
+    expect(counts).toEqual({ [key('ask')]: 2, [key('q4')]: 4, [key('q5')]: 4 })
+    expect(warnings).toHaveBeenCalledTimes(2)
+  })
+
   it('merges a Session’s news into one row, newest on top, while a request stands alone', () => {
     const { model, chat } = noticeModel()
     chat.post(reply('r1', 's'))

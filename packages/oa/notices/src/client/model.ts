@@ -10,9 +10,10 @@ import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type {
-  ClearedNotices, MergedNotice, NoticeActionEvent, NoticeCenterService, NoticeChannel, NoticeKey, NoticeKind, NoticeLevel, NoticeOpening,
-  NoticePatch, NoticePost, NoticeRoll, NoticeView, UnreadCount,
+import {
+  NOTICE_ACTIONS_MAX, QUESTION_CHOICES_MAX, type ClearedNotices, type MergedNotice, type NoticeActionEvent,
+  type NoticeCenterService, type NoticeChannel, type NoticeKey, type NoticeKind, type NoticeLevel, type NoticeOpening,
+  type NoticePatch, type NoticePost, type NoticeRoll, type NoticeView, type UnreadCount,
 } from '../contract.ts'
 import type { NoticePlaces } from './canvas-places.ts'
 import { isWaiting, keptByRules, KeptNotices, type NoticeRecord, type NoticeStorage } from './kept.ts'
@@ -99,6 +100,18 @@ function groupOf(record: NoticeRecord): string {
 function levelWithin(posted: NoticeLevel | undefined, kind: NoticeKind): NoticeLevel {
   if (posted === undefined) return kind.level
   return LEVEL_RANK[posted] <= LEVEL_RANK[kind.level] ? posted : kind.level
+}
+
+/**
+ * @param pluginId - the plugin posting, named when buttons are dropped.
+ * @param post - a notice as posted.
+ * @returns it with no more buttons than its row draws (S11 2.2, 2.7).
+ */
+function withinActions(pluginId: string, post: NoticePost): NoticePost {
+  const limit = post.ask === 'question' ? QUESTION_CHOICES_MAX : NOTICE_ACTIONS_MAX
+  if (post.actions === undefined || post.actions.length <= limit) return post
+  console.warn(`notices: ${pluginId} gave ${post.id} ${String(post.actions.length)} buttons; only the first ${String(limit)} are drawn`)
+  return { ...post, actions: post.actions.slice(0, limit) }
 }
 
 /**
@@ -316,7 +329,8 @@ export class NoticeModel implements NoticeCenterService {
     }
   }
 
-  private post(pluginId: string, notice: NoticePost): void {
+  private post(pluginId: string, posted: NoticePost): void {
+    const notice = withinActions(pluginId, posted)
     const registered = this.kinds.get(notice.kind)
     if (registered === undefined || registered.pluginId !== pluginId) {
       console.error(`notices: ${pluginId} posted ${notice.id} of the kind ${notice.kind} it has not registered; dropped`)
@@ -342,7 +356,7 @@ export class NoticeModel implements NoticeCenterService {
     const record = this.records.get(keyOf(pluginId, id))
     const registered = this.kinds.get(record?.post.kind ?? '')
     if (record === undefined || registered === undefined) return
-    const post: NoticePost = { ...record.post, ...patch }
+    const post = withinActions(pluginId, { ...record.post, ...patch })
     this.change([{ ...record, post, level: levelWithin(post.level, registered.kind), time: Date.now() }])
   }
 

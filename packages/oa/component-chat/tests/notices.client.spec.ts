@@ -114,6 +114,15 @@ describe('a question', () => {
     await vi.waitFor(() => { expect(channel.resolve).toHaveBeenCalledWith(id, '已回答') })
   })
 
+  it('gives a button to each of 4 choices, and none to 5, which are answered in the card', () => {
+    const { channel, set } = following()
+    const labels = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `选项 ${String(index + 1)}` }))
+    set({ pendingInteraction: new PendingQuestion(SESSION, [{ ...choose, options: labels(4) }]) })
+    expect(channel.post.mock.calls.at(-1)?.[0].actions?.map(action => action.id)).toEqual(['option/0', 'option/1', 'option/2', 'option/3'])
+    set({ pendingInteraction: new PendingQuestion(SESSION, [{ ...choose, options: labels(5) }]) })
+    expect(channel.post.mock.calls.at(-1)?.[0].actions).toEqual([])
+  })
+
   it('has no buttons when it is several questions or picks several, and stays open when answering fails', async () => {
     const { channel, press, set } = following()
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
