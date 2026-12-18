@@ -410,9 +410,10 @@ export interface CanvasView {
    */
   readonly visible: HostObservable<ReadonlySet<CardId>>
   /**
-   * 「正在看」: more than half of the card in sight for a second without a break, the window in front, and zoomed in to
-   * where its words can be read (50% and up, S7; a pinned or maximized card is drawn as usual, so it counts). Empty
-   * while the window is behind others; while a card is maximized only it can be.
+   * 「正在看」: more than half of the card in sight for a second without a break (the focused card at once: the user
+   * works in it), the window in front, and zoomed in to where its words can be read (50% and up, S7; a pinned or
+   * maximized card is drawn as usual, so it counts). Empty while the window is behind others; while a card is maximized
+   * only it can be.
    */
   readonly seen: HostObservable<ReadonlySet<CardId>>
 }
