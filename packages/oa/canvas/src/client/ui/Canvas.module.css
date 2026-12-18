@@ -321,13 +321,15 @@
   display: none;
 }
 
-/* The other tabs narrow together down to 112, a long name ending in an ellipsis; the selected one keeps its width and
-   only shortens when it is wider than the strip itself, its × still inside (卡片实现规格 4.2, 4.3). */
+/* The other tabs narrow together down to 112, a long name ending in an ellipsis; only then does the selected one narrow,
+   down to 112 as well, its × still inside, and below that the strip scrolls (卡片实现规格 4.3, 负责人 12-19). A flex
+   line takes the room it lacks from its items by their shrink factors, so the others' outweighs the selected tab's by so
+   much that it gives up less than a pixel while any other can still narrow. */
 .tab {
   box-sizing: border-box;
   height: 26px;
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 10000 auto;
   min-width: 112px;
   max-width: 220px;
   align-items: center;
@@ -353,7 +355,7 @@
 /* The selected tab's least is a plain 112: a share of the strip would count as nothing while the strip sizes itself to
    its tabs, and leave it a little too narrow for them. */
 .tab[aria-selected='true'] {
-  flex-shrink: 0;
+  flex-shrink: 1;
   min-width: 112px;
   max-width: min(220px, 100%);
 }
