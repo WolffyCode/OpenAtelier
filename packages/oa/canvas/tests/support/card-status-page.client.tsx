@@ -7,7 +7,7 @@
  * ↩, a send button and an approve button that count their clicks.
  * @module
  */
-import { createElement, useSyncExternalStore, type ReactNode } from 'react'
+import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -174,7 +174,7 @@ async function start(): Promise<void> {
     sends: () => ({ ...sends }),
     reconnects: () => [...reconnects],
   }
-  const props = {
+  const props: ComponentProps<typeof CanvasStage> = {
     renderSlot,
     t: translate,
     stage,
@@ -197,8 +197,7 @@ async function start(): Promise<void> {
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')
-  // The slot runtime's prop types are not built by hand here; the stage reads exactly these members.
-  createRoot(container).render(createElement(CanvasStage, props as never))
+  createRoot(container).render(createElement(CanvasStage, props))
 }
 
 start().catch((error: unknown) => { console.error('fixture failed', error) })

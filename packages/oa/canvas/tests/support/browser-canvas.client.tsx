@@ -5,7 +5,7 @@
  * P is a card whose first tab still waits for its `init`. The page publishes what the tests read on
  * `window.oaCanvasFixture`, and stands in for another window writing to the same Host.
  */
-import { createElement, useSyncExternalStore, type ReactNode } from 'react'
+import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DeviceStorage } from '../../src/client/device-storage.ts'
@@ -116,7 +116,7 @@ async function start(): Promise<void> {
     camera: () => camera.getSnapshot(),
     linkClicks: () => linkClicks,
   }
-  const props = {
+  const props: ComponentProps<typeof CanvasStage> = {
     renderSlot,
     t: (key: string) => key,
     stage,
@@ -142,8 +142,7 @@ async function start(): Promise<void> {
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')
-  // The slot runtime's prop types are not built by hand here; the stage reads exactly these members.
-  createRoot(container).render(createElement(CanvasStage, props as never))
+  createRoot(container).render(createElement(CanvasStage, props))
 }
 
 start().catch((error: unknown) => { console.error('fixture failed', error) })
