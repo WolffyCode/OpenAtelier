@@ -16,6 +16,7 @@ import {
   CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
 } from '../contract.ts'
 import { FileDrops } from './file-drop.ts'
+import { HINT_SHOWN_MS } from './gesture-hints.ts'
 import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
@@ -257,6 +258,10 @@ export class StageController {
     this.minimap = new MinimapModel({ drawn: model.drawn, focused: model.focused, maximized: model.maximized, registry })
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
+      isOutOfReach: cardId => model.isShownTabOutOfReach(cardId),
+      onRefusedDrop: () => {
+        this.shell.toasts.show({ kind: 'hint', text: this.shell.outOfReachDrop(), ms: HINT_SHOWN_MS })
+      },
       // Files let go on the empty canvas: the menu asks where they go (S9 L6).
       onBlankDrop: (files, point) => {
         this.openMenu({ kind: CANVAS_FILES_MENU_TARGET, value: { canvasId: this.canvasId, files } }, point)

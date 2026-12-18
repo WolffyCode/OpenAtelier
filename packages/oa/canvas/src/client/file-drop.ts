@@ -3,7 +3,8 @@
  * while they are over it, with what letting go does at its foot. A card takes them when the kind its shown tab is
  * registered as says so (`filesDropLabel`); the tab's own content takes the drop, so the canvas only lights the card,
  * and hands a drop on the card's head to the middle of that content. A drop on the empty canvas is kept, and the
- * canvas asks where the files go.
+ * canvas asks where the files go. A card whose shown tab's host is out of reach takes nothing (过目单 141): it does not
+ * light, its content never sees the drag, and letting go there says why.
  * @module
  */
 import { FILE_DRAG_TOKEN_TYPE } from '@deepseek-ai/dsh-util-file-drag'
@@ -29,9 +30,23 @@ export interface FileDropOptions {
    * @returns the line; undefined when the card does not take files.
    */
   readonly labelOf: (cardId: CardId) => string | undefined
+  /**
+   * Whether the tab a card shows is out of its host's reach, so the card refuses files it would take.
+   * @returns true while that host is not connected.
+   */
+  readonly isOutOfReach: (cardId: CardId) => boolean
   /** Files let go on the empty canvas: ask where they go. */
   readonly onBlankDrop: (files: readonly File[], point: DropPoint) => void
+  /** Files let go on a card that refuses them: say why. */
+  readonly onRefusedDrop: () => void
 }
+
+/** Where a drag is: on a card that takes files (in its content or not), on one that refuses them, on the empty canvas, or elsewhere. */
+type DragPlace =
+  | { readonly kind: 'card'; readonly card: Element; readonly cardId: CardId; readonly label: string; readonly isInContent: boolean }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'blank' }
+  | { readonly kind: 'other' }
 
 function sameTarget(left: FileDropTarget | undefined, right: FileDropTarget | undefined): boolean {
   return left?.cardId === right?.cardId && left?.label === right?.label
@@ -88,8 +103,12 @@ export class FileDrops {
       if (transfer === undefined) return
       const place = this.placeOf(event.target)
       this.target.set(place.kind === 'card' ? { cardId: place.cardId, label: place.label } : undefined)
-      // The content takes what falls on it; the canvas takes the head of a card that takes files, and the empty canvas.
-      const isTakenHere = place.kind === 'blank' || (place.kind === 'card' && !place.isInContent)
+      // The content's own drop handling never sees a refused drag, so it does not light; the drop is still let through to
+      // the canvas, for letting go there to say why.
+      if (place.kind === 'refused') event.stopPropagation()
+      // The content takes what falls on it; the canvas takes the head of a card that takes files, a card that refuses
+      // them, and the empty canvas.
+      const isTakenHere = place.kind === 'blank' || place.kind === 'refused' || (place.kind === 'card' && !place.isInContent)
       if (!isTakenHere) return
       event.preventDefault()
       transfer.dropEffect = 'copy'
@@ -107,6 +126,12 @@ export class FileDrops {
       if (place.kind === 'blank') {
         event.preventDefault()
         if (files.length > 0) this.options.onBlankDrop(files, { x: event.clientX, y: event.clientY })
+        return
+      }
+      if (place.kind === 'refused') {
+        event.preventDefault()
+        event.stopPropagation()
+        this.options.onRefusedDrop()
         return
       }
       if (place.kind !== 'card' || place.isInContent) return
@@ -131,11 +156,7 @@ export class FileDrops {
     }
   }
 
-  /** Where a drag is: on a card that takes files (in its content or not), on the empty canvas, or elsewhere. */
-  private placeOf(target: EventTarget | null):
-    | { readonly kind: 'card'; readonly card: Element; readonly cardId: CardId; readonly label: string; readonly isInContent: boolean }
-    | { readonly kind: 'blank' }
-    | { readonly kind: 'other' } {
+  private placeOf(target: EventTarget | null): DragPlace {
     const element = elementOf(target)
     const card = element?.closest<HTMLElement>('[data-oa-card]')
     if (card === null || card === undefined) {
@@ -145,6 +166,7 @@ export class FileDrops {
     const cardId = card.dataset.oaCard as CardId
     const label = this.options.labelOf(cardId)
     if (label === undefined) return { kind: 'other' }
+    if (this.options.isOutOfReach(cardId)) return { kind: 'refused' }
     const isInContent = element?.closest('[data-oa-card-body]') !== null
     return { kind: 'card', card, cardId, label, isInContent }
   }

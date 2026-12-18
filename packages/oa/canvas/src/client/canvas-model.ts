@@ -23,6 +23,7 @@ import type {
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
   OpenResult, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
 } from '../contract.ts'
+import { isOutOfReach } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import {
@@ -334,6 +335,17 @@ export class CanvasModel implements CanvasService {
     if (shown === undefined) return undefined
     const place = { id: shown.id, cardId: shown.cardId, hostId: shown.hostId }
     return this.options.registry.effective(shown.kind)?.filesDropLabel(place, shown.state)
+  }
+
+  /**
+   * Whether the tab a card shows is out of its host's reach (过目单 141): files let go on the card are refused.
+   * @param cardId - an open card.
+   * @returns true while that tab's host is not connected.
+   */
+  isShownTabOutOfReach(cardId: CardId): boolean {
+    const card = this.openCard(cardId)
+    const shownId = card === undefined ? undefined : this.selectedOf(card)
+    return shownId !== undefined && isOutOfReach(this.tabStatusOf(shownId).getSnapshot())
   }
 
   async dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean> {

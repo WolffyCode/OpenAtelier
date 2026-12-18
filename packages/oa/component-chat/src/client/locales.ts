@@ -23,6 +23,7 @@ export const zh = {
   'addTo.new': '新开一个对话', 'addTo.choose': '添加到对话…', 'drop.into': '放进「{name}」的输入框',
   'addTo.heading': '把 {name} 添加到哪个对话', 'addTo.lastUsed': '上次用的', 'addTo.viewing': '正在看',
   'addTo.cannotTake': '现在收不了文件', 'addTo.files': '{count} 个文件', 'addTo.blank': '放在空白处',
+  'addTo.offline': '不在线',
 } satisfies Record<string, string>
 
 /** Keys of the `oaChat` namespace. */
@@ -51,6 +52,7 @@ export const en = {
   'addTo.new': 'New conversation', 'addTo.choose': 'Add to chat…', 'drop.into': 'Into the input of “{name}”',
   'addTo.heading': 'Add {name} to which chat', 'addTo.lastUsed': 'Last used', 'addTo.viewing': 'Viewing',
   'addTo.cannotTake': 'Can’t take files now', 'addTo.files': '{count} files', 'addTo.blank': 'On the empty canvas',
+  'addTo.offline': 'Offline',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
@@ -76,6 +78,7 @@ export const ja = {
   'addTo.new': '新しい会話', 'addTo.choose': 'チャットに追加…', 'drop.into': '「{name}」の入力欄に入れる',
   'addTo.heading': '{name} をどのチャットに追加しますか', 'addTo.lastUsed': '前回使用', 'addTo.viewing': '表示中',
   'addTo.cannotTake': '今はファイルを受け取れません', 'addTo.files': 'ファイル {count} 個', 'addTo.blank': '空いている場所に置く',
+  'addTo.offline': 'オフライン',
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
@@ -101,6 +104,7 @@ export const es = {
   'addTo.new': 'Nueva conversación', 'addTo.choose': 'Añadir al chat…', 'drop.into': 'En la entrada de «{name}»',
   'addTo.heading': '¿A qué chat añadir {name}?', 'addTo.lastUsed': 'Último usado', 'addTo.viewing': 'En pantalla',
   'addTo.cannotTake': 'Ahora no puede recibir archivos', 'addTo.files': '{count} archivos', 'addTo.blank': 'En el lienzo vacío',
+  'addTo.offline': 'Sin conexión',
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
@@ -126,6 +130,7 @@ export const fr = {
   'addTo.new': 'Nouvelle conversation', 'addTo.choose': 'Ajouter au chat…', 'drop.into': 'Dans la saisie de « {name} »',
   'addTo.heading': 'Ajouter {name} à quel chat', 'addTo.lastUsed': 'Dernier utilisé', 'addTo.viewing': 'Affiché',
   'addTo.cannotTake': 'Ne peut pas recevoir de fichiers pour l’instant', 'addTo.files': '{count} fichiers', 'addTo.blank': 'Sur le canevas vide',
+  'addTo.offline': 'Hors ligne',
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
@@ -151,6 +156,7 @@ export const de = {
   'addTo.new': 'Neue Unterhaltung', 'addTo.choose': 'Zum Chat hinzufügen…', 'drop.into': 'In die Eingabe von „{name}“',
   'addTo.heading': '{name} zu welchem Chat hinzufügen', 'addTo.lastUsed': 'Zuletzt verwendet', 'addTo.viewing': 'Angezeigt',
   'addTo.cannotTake': 'Kann gerade keine Dateien annehmen', 'addTo.files': '{count} Dateien', 'addTo.blank': 'Auf der leeren Leinwand',
+  'addTo.offline': 'Offline',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
@@ -176,6 +182,7 @@ export const ru = {
   'addTo.new': 'Новая беседа', 'addTo.choose': 'Добавить в чат…', 'drop.into': 'В поле ввода «{name}»',
   'addTo.heading': 'В какой чат добавить {name}', 'addTo.lastUsed': 'Последний', 'addTo.viewing': 'На экране',
   'addTo.cannotTake': 'Сейчас не может принять файлы', 'addTo.files': 'Файлов: {count}', 'addTo.blank': 'На пустом холсте',
+  'addTo.offline': 'Не в сети',
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
@@ -201,6 +208,7 @@ export const pt = {
   'addTo.new': 'Nova conversa', 'addTo.choose': 'Adicionar ao chat…', 'drop.into': 'Na entrada de "{name}"',
   'addTo.heading': 'Adicionar {name} a qual chat', 'addTo.lastUsed': 'Último usado', 'addTo.viewing': 'Em exibição',
   'addTo.cannotTake': 'Não pode receber arquivos agora', 'addTo.files': '{count} arquivos', 'addTo.blank': 'Na tela vazia',
+  'addTo.offline': 'Offline',
 } satisfies Record<ChatLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }
