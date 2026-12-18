@@ -26,6 +26,39 @@ export interface NoticeStorage {
   setItem(key: string, value: string): void
 }
 
+/**
+ * Read from this device's storage; a blocked one reads as nothing kept (审查 3.2).
+ * @param storage - this device's storage.
+ * @param key - what to read.
+ * @returns the value; null when none is kept or it cannot be read.
+ */
+export function readKept(storage: NoticeStorage, key: string): string | null {
+  try {
+    return storage.getItem(key)
+  } catch (error) {
+    console.warn(`notices: ${key} cannot be read from this device, starting without it`, error)
+    return null
+  }
+}
+
+/**
+ * Write to this device's storage; a full or blocked one only loses it for the next start, the window goes on as asked
+ * (审查 3.2).
+ * @param storage - this device's storage.
+ * @param key - what to write.
+ * @param value - its value.
+ * @returns whether it was written.
+ */
+export function writeKept(storage: NoticeStorage, key: string, value: string): boolean {
+  try {
+    storage.setItem(key, value)
+    return true
+  } catch (error) {
+    console.warn(`notices: ${key} cannot be kept on this device`, error)
+    return false
+  }
+}
+
 /** A notice as the model holds it: what its plugin posted, and what the host knows of it. */
 export interface NoticeRecord {
   readonly key: NoticeKey
@@ -109,7 +142,7 @@ export class KeptNotices {
 
   /** @param storage - this device's storage. */
   constructor(private readonly storage: NoticeStorage) {
-    this.lastText = storage.getItem(KEPT_STORAGE_KEY)
+    this.lastText = readKept(storage, KEPT_STORAGE_KEY)
   }
 
   /** @returns the notices kept last time; none when there are none or they cannot be read (old data is not repaired). */
@@ -152,8 +185,8 @@ export class KeptNotices {
     const pending = this.pending
     this.pending = undefined
     if (pending === undefined || sameRecords(pending, this.written)) return
-    this.storage.setItem(KEPT_STORAGE_KEY, JSON.stringify(pending))
-    this.written = pending
+    // Not written, the list is tried again with the next change.
+    if (writeKept(this.storage, KEPT_STORAGE_KEY, JSON.stringify(pending))) this.written = pending
   }
 }
 

@@ -10,22 +10,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { PlaceChooser, type PlaceChoiceRow } from '@openatelier/shell/client/place-chooser'
 import { iconNamed } from '@openatelier/ui-brand/client/icons'
-import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { FocusTarget, PlaceDescription } from '../../contract.ts'
 import { placePopup } from '../../layout/popup-placement.ts'
 import type { Point } from '../../layout/world.ts'
 import type { OpenChoice } from '../canvas-model.ts'
 import { POINTER_MENU_GAP } from '../stage.ts'
+import type { CanvasLabel } from './CanvasMenu.tsx'
 import type { CardContext } from './CardContent.tsx'
 import type { StageInjected } from './CanvasStage.tsx'
 import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
-
-/** The shown canvas as its button names it: the chooser's one group. */
-export interface CanvasLabel {
-  readonly name: string
-  readonly color: ProjectColorName
-}
 
 /** The number keys reach the first nine. */
 const MOST_NUMBERED = 9

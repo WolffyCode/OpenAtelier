@@ -43,10 +43,19 @@ const TOP_ONLY: BarLayout = {
   left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
 }
 
+/** What each ResizeObserver the bars make calls when what it watches changes size. */
+const observed: (() => void)[] = []
+
 /** The shell, mounted with a link to the backend the test sets, showing a canvas with every button on its top row. */
 async function mountShell(link: HostLinkStatus) {
   // jsdom lays nothing out and has no ResizeObserver; the bars hear their sizes through one (watchBarSizes).
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  observed.length = 0
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(changed: () => void) { observed.push(changed) }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
   onTestFinished(() => { vi.unstubAllGlobals() })
   window.localStorage.clear()
   const runtime = await SlotTestRuntime.create()
@@ -137,5 +146,17 @@ describe('the snapshot for the boot screen', () => {
     expect(readBootSnapshot(window.localStorage)).toBeUndefined()
     await act(async () => { fonts.resolve(undefined) })
     expect(Object.keys(readBootSnapshot(window.localStorage)?.buttons ?? {})).toContain(BAR_BUTTON_IDS.search)
+  })
+})
+
+describe('measuring the bars (审查 3.1)', () => {
+  it('measures again when a bar or its buttons change size, not when the bars draw again for something else', async () => {
+    const { status } = await mountShell({ state: 'starting', since: 0 })
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    act(() => { status.set({ state: 'connected', since: 1 }) })
+    act(() => { status.set({ state: 'reconnecting', since: 2 }) })
+    expect(measured).not.toHaveBeenCalled()
+    act(() => { for (const resized of observed) resized() })
+    expect(measured).toHaveBeenCalled()
   })
 })
