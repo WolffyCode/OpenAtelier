@@ -204,3 +204,45 @@ it('greys only 新会话 while the backend is down in use, says why when pointed
   await startHost()
   await newSession.locator('[data-oa-offline]').waitFor({ state: 'detached', timeout: HOST_BACK_TIMEOUT_MS })
 })
+
+/** S16 二: 60 seconds from opening the window without the canvas out, and a second's tick to show it. */
+const FAILED_PAGE_TIMEOUT_MS = 62_000
+/** Long enough for this whole start-over to run: a 60-second wait, a restart of the backend, a reload. */
+const START_OVER_TEST_MS = 150_000
+/** The plugins' bundles, served combined under /plugins/??; the module loader itself, served there too, still comes. */
+const isBundle = (url: URL) => url.href.includes('/plugins/??') && !url.href.includes('dsh-client-modules')
+
+it('fails 60 seconds after opening while the plugins hang, waits again without reloading while the backend is down, and starts the whole boot over once it answers (S16 二, 过目单 154)', async () => {
+  const { page, stopHost, startHost, allowErrors } = await openCanvas()
+  await page.locator('[data-oa-canvas]').waitFor()
+  // The plugins failing to load is what this test brings about.
+  allowErrors(/did not activate/u)
+  // The backend is there, but the plugins' bundles never come: the boot hangs past the backend.
+  const held: import('playwright').Route[] = []
+  await page.route(isBundle, (route) => { held.push(route) })
+  await page.reload({ waitUntil: 'commit' })
+  const bootPage = page.locator('[data-oa-boot-phase]')
+  await expect.poll(() => bootPage.getAttribute('data-oa-boot-phase')).toBe('waiting')
+  await expect.poll(() => bootPage.getAttribute('data-oa-boot-phase'), { timeout: FAILED_PAGE_TIMEOUT_MS }).toBe('unreachable')
+  // With the backend down 「重试」 does not reload into the browser's error page: the page waits again, attempt 2.
+  await stopHost()
+  await page.evaluate(() => { (window as unknown as { __samePage: boolean }).__samePage = true })
+  await bootPage.getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(() => bootPage.getAttribute('data-oa-boot-phase')).toBe('waiting')
+  expect(await bootPage.innerText()).toContain('attempt 2')
+  await page.waitForTimeout(4000)
+  expect(await page.evaluate(() => (window as unknown as { __samePage?: boolean }).__samePage)).toBe(true)
+  // The backend is back; the hung bundles now fail outright, so the boot reports the plugins that did not load.
+  await startHost()
+  await page.unroute(isBundle)
+  await page.route(isBundle, route => route.abort())
+  for (const route of held) await route.abort().catch(() => {})
+  await expect.poll(() => bootPage.getAttribute('data-oa-boot-phase'), { timeout: FAILED_PAGE_TIMEOUT_MS }).toMatch(/^(failed|unreachable)$/u)
+  // The bundles come again: 「重试」 starts the whole boot over, and this time every plugin loads.
+  await page.unroute(isBundle)
+  await bootPage.getByRole('button', { name: 'Retry' }).click()
+  await page.locator('[data-oa-canvas]').waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
+  await page.locator('[data-oa-boot]').waitFor({ state: 'detached' })
+  expect(await page.evaluate(() => (window as unknown as { __samePage?: boolean }).__samePage)).toBeUndefined()
+  expect(await page.evaluate(() => window.sessionStorage.getItem('openatelier.boot.attempt'))).toBeNull()
+}, START_OVER_TEST_MS)
