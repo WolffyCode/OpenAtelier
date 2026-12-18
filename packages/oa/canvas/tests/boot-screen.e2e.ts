@@ -18,6 +18,8 @@ import { cards, openCanvas } from './support/composition-window.ts'
 const SHOTS = process.env.OA_BOOT_SHOTS
 /** Where the shell keeps what the boot screen draws (shell/src/boot/snapshot.ts). */
 const SNAPSHOT_KEY = 'openatelier.shell.boot-snapshot'
+/** The snapshot keeps widths to a hundredth of a pixel (boot-look.tsx). */
+const KEPT_WIDTH_STEP_PX = 0.01
 /** How long the window takes to see the Host gone, and to reach it again once it is back (card-status-window.e2e). */
 const HOST_DOWN_TIMEOUT_MS = 15_000
 const HOST_BACK_TIMEOUT_MS = 30_000
@@ -164,10 +166,15 @@ it('hands off to the shell without moving anything on the top row, the canvas bu
   const first = await context.newPage()
   await first.goto(page.url())
   await first.locator('[data-oa-canvas-name]').waitFor()
-  await expect.poll(() => first.evaluate((key) => {
+  // The shell keeps what it draws: drawn first in the fallback font, the canvas button is kept again once the web font
+  // is in and draws it wider, so the boot screen is read only once the kept width is the one drawn now.
+  await first.evaluate(() => document.fonts.ready)
+  const keptCanvasWidth = () => first.evaluate((key) => {
     const kept = localStorage.getItem(key)
     return kept === null ? undefined : (JSON.parse(kept) as { canvasWidth?: number }).canvasWidth
-  }, SNAPSHOT_KEY)).toBeGreaterThan(0)
+  }, SNAPSHOT_KEY)
+  const drawnCanvasWidth = async () => (await shellBoxes(first)).find(part => part.id === 'canvas')?.width ?? 0
+  await expect.poll(async () => Math.abs((await keptCanvasWidth() ?? 0) - await drawnCanvasWidth())).toBeLessThan(KEPT_WIDTH_STEP_PX)
   const drawn = await shellBoxes(first)
   await first.close()
 

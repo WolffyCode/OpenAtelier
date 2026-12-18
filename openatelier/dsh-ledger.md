@@ -531,6 +531,7 @@
 | 0313-D214 | `apps/web/src/main.ts` | 启动屏的「重启后台」不再在这里拼：改由 `@openatelier/hosts/client/desktop-boot` 一处读 `dshDesktopBoot`（启动屏、断线通知共用，G8） |
 | 0313-D214 | `tsconfig.base.json` | 加 `@openatelier/hosts/client/desktop-boot` 的源码路径 |
 | 0313-D216 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：连接加 `retry` 源、主机连接带 `attempt` / `nextAt` 和 `restart`（G8） |
+| 0313-D281 | `scripts/test-dom-environment.ts` | jsdom 没有字体加载：每个环境默认给一份 `document.fonts`，`ready` 一开始就落定（OA 外壳等字体到齐才记启动屏快照，过目单 156） |
 
 ## 定制
 
