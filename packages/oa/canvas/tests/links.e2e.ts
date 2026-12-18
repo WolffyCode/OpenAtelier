@@ -377,8 +377,11 @@ it('lays the lines on the canvas under the cards: seen in the gap between two ca
   await line.waitFor()
   // The stage draws the layer under the cards, then the world of cards, then the bars' fade over both.
   expect(await page.locator('[data-oa-canvas]').evaluate((stage) => {
-    const order = [...stage.children].map(child => child.hasAttribute('data-oa-under-cards') ? 'under' : child.hasAttribute('data-oa-world') ? 'world' : '')
-    return order.filter(name => name !== '')
+    return [...stage.children].flatMap((child) => {
+      if (child.hasAttribute('data-oa-under-cards')) return ['under']
+      if (child.hasAttribute('data-oa-world')) return ['world']
+      return []
+    })
   })).toEqual(['under', 'world'])
   expect(await page.locator('[data-oa-under-cards] [data-oa-link-lines]').count()).toBe(1)
   const [from, to] = [await card.boundingBox(), await target.boundingBox()]
