@@ -183,6 +183,15 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     expect(opened(again).cardId).not.toBe(shown.cardId)
   })
 
+  it('opens a new card each time under 「每次新增」, even for what one already shows, as the rule says (S9)', async () => {
+    const { tabsOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(DOCUMENT, 'notes.md'))
+    const second = await openFrom(from.componentId, address(DOCUMENT, 'notes.md'))
+    expect(second.cardId).not.toBe(first.cardId)
+    expect([tabsOf(first.cardId), tabsOf(second.cardId)].map(tabs => tabs.map(tab => tab.state))).toEqual([[{ note: 'notes.md' }], [{ note: 'notes.md' }]])
+  })
+
   it('leaves opens that are not linked as they were: no source, a scene the kind does not open, or a card named', async () => {
     const { harness, cardOf, source, openFrom } = linkingHarness()
     const shown = opened(await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true }))
