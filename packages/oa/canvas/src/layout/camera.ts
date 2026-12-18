@@ -88,14 +88,25 @@ export function nextZoomStep(zoom: number, direction: 1 | -1): number {
 
 /** The parts of a wheel event that decide a zoom. */
 export interface WheelDelta {
+  readonly deltaX: number
   readonly deltaY: number
   readonly deltaMode: number
+}
+
+/**
+ * How far the wheel turned, negative to zoom in. macOS sends a mouse wheel turned with ⇧ held as a sideways scroll, and
+ * the zoom wheel holds ⇧⌘ (owner 2026-12-18), so the longer axis is the turn.
+ * @param wheel - the event's deltas.
+ * @returns the turn.
+ */
+function wheelTurn(wheel: WheelDelta): number {
+  return Math.abs(wheel.deltaX) > Math.abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY
 }
 
 /** A pinch that comes this near 100% rests there (owner 2026-12-16: ±3%), so a hand can stop on the exact actual size. */
 const ACTUAL_SIZE_DETENT = 0.03
 
-/** What one ⌘ + wheel or pinch event does: the camera to show, and the zoom the hand has pinched to. */
+/** What one ⇧⌘ + wheel or pinch event does: the camera to show, and the zoom the hand has pinched to. */
 export interface WheelZoom {
   readonly camera: Camera
   /** Differs from the camera's zoom while a pinch rests at 100%; the next pinch event goes on from here. */
@@ -103,7 +114,7 @@ export interface WheelZoom {
 }
 
 /**
- * Zoom by one ⌘ + wheel or pinch event around the pointer: a wheel notch goes one 10% step, a pinch zooms smoothly and
+ * Zoom by one ⇧⌘ + wheel or pinch event around the pointer: a wheel notch goes one 10% step, a pinch zooms smoothly and
  * rests at 100% while the hand is within 3% of it.
  * @param camera - the camera.
  * @param wheel - the event's delta and delta mode.
@@ -112,12 +123,13 @@ export interface WheelZoom {
  * @returns the camera to show and the hand's zoom.
  */
 export function wheelZoomedCamera(camera: Camera, wheel: WheelDelta, anchor: Point, handZoom: number): WheelZoom {
-  const isWheelNotch = wheel.deltaMode !== PIXEL_DELTA_MODE || Math.abs(wheel.deltaY) >= WHEEL_NOTCH_DELTA
+  const turn = wheelTurn(wheel)
+  const isWheelNotch = wheel.deltaMode !== PIXEL_DELTA_MODE || Math.abs(turn) >= WHEEL_NOTCH_DELTA
   if (isWheelNotch) {
-    const stepped = zoomCameraAt(camera, anchor, nextZoomStep(camera.zoom, wheel.deltaY < 0 ? 1 : -1))
+    const stepped = zoomCameraAt(camera, anchor, nextZoomStep(camera.zoom, turn < 0 ? 1 : -1))
     return { camera: stepped, handZoom: stepped.zoom }
   }
-  const pinched = zoomCameraAt(camera, anchor, handZoom * Math.exp(-wheel.deltaY * PINCH_ZOOM_RATE))
+  const pinched = zoomCameraAt(camera, anchor, handZoom * Math.exp(-turn * PINCH_ZOOM_RATE))
   const isNearActualSize = Math.abs(pinched.zoom - ACTUAL_SIZE) <= ACTUAL_SIZE_DETENT
   const shown = isNearActualSize ? zoomCameraAt(camera, anchor, ACTUAL_SIZE) : pinched
   return { camera: shown, handZoom: pinched.zoom }

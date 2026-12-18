@@ -90,13 +90,15 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   await newChat(page)
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   const home = (await canvasList(page)).current
-  // A real ⌘ + drag moves the camera of the first canvas.
+  // A real ⇧⌘ + drag moves the camera of the first canvas.
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(900, 600)
   await page.mouse.down()
   await page.mouse.move(700, 500, { steps: 6 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   const panned = await cameraOf(page)
   expect(panned.transform).not.toBe('translate(0px, 0px) scale(1)')
   const focusedCard = await page.locator(cards + '[data-focused]').getAttribute('data-oa-card')
@@ -252,9 +254,11 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   const box = await stage.boundingBox()
   if (!box) throw new Error('canvas stage has no box')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   for (let notch = 0; notch < 5; notch += 1) await page.mouse.wheel(0, 100)
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   const zoomLabel = page.locator('[data-oa-zoom-chip]')
   await expect.poll(() => zoomLabel.innerText()).not.toBe('100%')
   const percent = Number.parseInt(await zoomLabel.innerText(), 10)
@@ -461,12 +465,14 @@ it('zooms the canvas with ⇧⌘+ ⇧⌘− (the keypad\'s too) ⇧⌘0, frames 
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
   // Pan the card out of sight, then ⇧⌘2 brings the focused card back whole.
   const card = page.locator(cards)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(900, 600)
   await page.mouse.down()
   await page.mouse.move(-900, 600, { steps: 8 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   const outOfSight = await card.evaluate((element) => {
     const box = element.getBoundingClientRect()
     return box.right < 0 || box.left > window.innerWidth
@@ -481,14 +487,16 @@ it('zooms the canvas with ⇧⌘+ ⇧⌘− (the keypad\'s too) ⇧⌘0, frames 
   await expect.poll(async () => (await cameraOf(page)).zoom).toBe('100%')
 })
 
-/** Pan the focused card about two and a half windows off to the left with ⌘ + drag. */
+/** Pan the focused card about two and a half windows off to the left with ⇧⌘ + drag. */
 async function sendCardFarAway(page: Page) {
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(1600, 600)
   await page.mouse.down()
   await page.mouse.move(-1000, 600, { steps: 10 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
 }
 
 /** The world's zoom on every frame for a while, read from its transform. */
@@ -589,7 +597,7 @@ it('stops a flight where it is on a wheel, and jumps with reduced motion (C9)', 
   expect(await offMiddle(page, card)).toBeLessThan(2)
 })
 
-it('draws a ⌘ + drag pan at once while a key zoom is still gliding, without sliding after it', async () => {
+it('draws a ⇧⌘ + drag pan at once while a key zoom is still gliding, without sliding after it', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const world = page.locator('[data-oa-world]')
@@ -622,12 +630,14 @@ it('keeps the canvas still when focus lands in a card out of sight, by Tab or by
   const lefts = await page.locator(cards).evaluateAll(elements => elements.map(element => element.getBoundingClientRect().left))
   const leftmost = Math.min(...lefts)
   const width = await page.evaluate(() => window.innerWidth)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(100, 800)
   await page.mouse.down()
   await page.mouse.move(100 + width + 40 - leftmost, 800, { steps: 6 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   expect(await page.locator(cards).evaluateAll(elements => elements.every((element) => {
     const box = element.getBoundingClientRect()
     return box.right < 0 || box.left > window.innerWidth
@@ -646,7 +656,7 @@ it('keeps the canvas still when focus lands in a card out of sight, by Tab or by
   expect(await chip.boundingBox()).toEqual(chipBefore)
 })
 
-it('pans with ⌘ from a chat card\'s header and title, and rests a trackpad pinch at exactly 100% within 3%', async () => {
+it('pans with ⇧⌘ from a chat card\'s header and title, and rests a trackpad pinch at exactly 100% within 3%', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards).first()
@@ -658,11 +668,13 @@ it('pans with ⌘ from a chat card\'s header and title, and rests a trackpad pin
   for (const start of [head, { x: title.x + 4, y: title.y + title.height / 2 }]) {
     const before = await cameraOf(page)
     await page.mouse.move(start.x, start.y)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(start.x + 50, start.y + 30, { steps: 6 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     expect((await cameraOf(page)).transform).not.toBe(before.transform)
     expect(await placeOf()).toEqual(place)
   }
@@ -687,7 +699,7 @@ it('does nothing for a plain wheel or a plain drag on the empty canvas, and says
   const hint = page.locator('[data-oa-toast="hint"]')
   await page.mouse.move(700, 500)
   await page.mouse.wheel(0, 300)
-  await expect.poll(() => hint.innerText()).toContain('⌘ + drag to pan · ⌘ + scroll to zoom')
+  await expect.poll(() => hint.innerText()).toContain('⇧⌘ + drag to pan · ⇧⌘ + scroll to zoom')
   expect(await hint.innerText()).toContain('Scrolling on empty canvas does not move it')
   for (let wheel = 0; wheel < 4; wheel += 1) await page.mouse.wheel(0, 300)
   expect(await cameraOf(page)).toEqual(before)
@@ -1131,23 +1143,25 @@ it('opens a session from the Sessions panel beside the focused card, or brings i
     await row.click()
     await panel.waitFor({ state: 'detached' })
   }
-  const metaDrag = async (fromX: number, toX: number) => {
+  const chordDrag = async (fromX: number, toX: number) => {
     await page.mouse.move(fromX, 900)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(toX, 900, { steps: 12 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
   }
   // With the card in the middle of the screen a free spot in view would be on its left; beside it is on its right.
-  await metaDrag(300, 900)
+  await chordDrag(300, 900)
   await openFromPanel(rows.filter({ hasNot: page.getByLabel('On this canvas') }))
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const opened = page.locator('[data-oa-card]:not([data-oa-card="' + homeId + '"])')
   expect(await worldRect(opened)).toMatchObject({ x: origin.x + origin.w + 12, y: origin.y })
   await opened.locator(focus).waitFor()
   // Pan the first card out of sight, then open its session again: the camera brings that card back, no third card.
-  await metaDrag(1500, 100)
+  await chordDrag(1500, 100)
   const isInView = (card: Locator) => card.evaluate((element) => {
     const box = element.getBoundingClientRect()
     return box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight
@@ -1160,7 +1174,7 @@ it('opens a session from the Sessions panel beside the focused card, or brings i
   expect(await page.locator(cards).count()).toBe(2)
 })
 
-it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×, buttons, body, edge, empty canvas (owner 2026-12-17)', async () => {
+it('keeps the focused card through a ⇧⌘ pan from anywhere: header, tab, its ×, buttons, body, edge, empty canvas (owner 2026-12-17)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
@@ -1175,18 +1189,22 @@ it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×,
     if (!box) throw new Error('No place to start the pan')
     const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(from.x + 90, from.y + 40, { steps: 10 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     // Back again from the empty canvas below the cards, so the next start is where it was.
     await page.mouse.move(800, 900)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(710, 860, { steps: 10 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
   }
   const starts: [string, Locator][] = [
     ['header blank', second.locator('[data-oa-card-head] > [class*="grow"]')],
@@ -1208,7 +1226,7 @@ it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×,
     expect(await second.getByRole('tab').count(), name).toBe(2)
     expect(await second.getAttribute('data-pinned'), name).toBeNull()
   }
-  // With no card focused, a ⌘ pan from a card brings no focus with it.
+  // With no card focused, a ⇧⌘ pan from a card brings no focus with it.
   await page.mouse.click(800, 900)
   expect(await focusedCards()).toEqual([])
   for (const [name, start] of starts) {
@@ -1217,7 +1235,7 @@ it('keeps the focused card through a ⌘ pan from anywhere: header, tab, its ×,
   }
 })
 
-it('pans with ⌘ + left drag across a real chat card and from inside it', async () => {
+it('pans with ⇧⌘ + left drag across a real chat card and from inside it', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards).first()
@@ -1228,26 +1246,81 @@ it('pans with ⌘ + left drag across a real chat card and from inside it', async
   })
   const box = await card.boundingBox()
   if (!box) throw new Error('No chat card')
-  const metaDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const chordDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
     await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(to.x, to.y, { steps: 16 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
   }
   const start = await offset()
   const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  await metaDrag(center, { x: center.x + 150, y: center.y - 60 })
+  await chordDrag(center, { x: center.x + 150, y: center.y - 60 })
   const fromInside = await offset()
   expect({ dx: fromInside.x - start.x, dy: fromInside.y - start.y }).toEqual({ dx: 150, dy: -60 })
   const moved = await card.boundingBox()
   if (!moved) throw new Error('No panned card')
   const middle = moved.y + moved.height / 2
-  await metaDrag({ x: moved.x + moved.width + 120, y: middle }, { x: moved.x + 40, y: middle + 20 })
+  await chordDrag({ x: moved.x + moved.width + 120, y: middle }, { x: moved.x + 40, y: middle + 20 })
   const crossed = await offset()
   expect({ dx: crossed.x - fromInside.x, dy: crossed.y - fromInside.y }).toEqual({ dx: -Math.round(moved.width + 80), dy: 20 })
   expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
+})
+
+it('pans and zooms only with ⇧⌘ (owner 2026-12-18): ⌘ alone drags and wheels move no canvas; ⇧⌘ + wheel zooms around the pointer over a card, ⇧⌘ + drag pans', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const box = await card.boundingBox()
+  if (!box) throw new Error('No chat card')
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const blank = { x: 1500, y: 900 }
+  const dragHolding = async (keys: readonly string[], from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y)
+    for (const key of keys) await page.keyboard.down(key)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 12 })
+    await page.mouse.up()
+    for (const key of [...keys].reverse()) await page.keyboard.up(key)
+  }
+  const wheelHolding = async (keys: readonly string[], at: { x: number; y: number }, deltaY: number) => {
+    await page.mouse.move(at.x, at.y)
+    for (const key of keys) await page.keyboard.down(key)
+    await page.mouse.wheel(0, deltaY)
+    for (const key of [...keys].reverse()) await page.keyboard.up(key)
+  }
+  const before = await cameraOf(page)
+  expect(before.zoom).toBe('100%')
+
+  // ⌘ without ⇧: a drag from the empty canvas and one from inside the card, then a wheel on each.
+  await dragHolding(['Meta'], blank, { x: blank.x - 200, y: blank.y - 100 })
+  await dragHolding(['Meta'], center, { x: center.x + 150, y: center.y - 60 })
+  await wheelHolding(['Meta'], blank, -100)
+  await wheelHolding(['Meta'], center, -100)
+  // Give a pan or a zoom that should not happen the time to show.
+  await page.waitForTimeout(300)
+  expect(await cameraOf(page)).toEqual(before)
+  expect(await page.locator('[data-oa-canvas]').getAttribute('data-panning')).toBeNull()
+
+  // ⇧⌘ + wheel over the card: one 10% step around the pointer, so the card's middle stays under it.
+  await wheelHolding(['Shift', 'Meta'], center, -100)
+  await expect.poll(async () => (await cameraOf(page)).zoom).toBe('110%')
+  const zoomed = await card.boundingBox()
+  if (!zoomed) throw new Error('No zoomed card')
+  expect(zoomed.x + zoomed.width / 2).toBeCloseTo(center.x, 0)
+  expect(zoomed.y + zoomed.height / 2).toBeCloseTo(center.y, 0)
+
+  // ⇧⌘ + drag from the empty canvas pans by the pointer's move.
+  const beforePan = await card.boundingBox()
+  if (!beforePan) throw new Error('No card before the pan')
+  await dragHolding(['Shift', 'Meta'], blank, { x: blank.x - 200, y: blank.y - 100 })
+  await expect.poll(async () => {
+    const panned = await card.boundingBox()
+    return panned && { dx: Math.round(panned.x - beforePan.x), dy: Math.round(panned.y - beforePan.y) }
+  }).toEqual({ dx: -200, dy: -100 })
 })
 
 it('opens the canvas menu from the canvas button: 40-high rows, the shown one checked, the default tagged; a row switches, its 「⋯」 deletes (C7, S13 一、二)', async () => {
@@ -1577,7 +1650,7 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
   await expect.poll(() => chip.innerText()).toBe('100%')
 })
 
-it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ drag there with a hint, asks before moving a card in, and back unlimited zooms again (C8, S14 三～五)', async () => {
+it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⇧⌘ drag there with a hint, asks before moving a card in, and back unlimited zooms again (C8, S14 三～五)', async () => {
   const { page, sandbox } = await openCanvas()
   const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
   await chip.waitFor()
@@ -1595,12 +1668,14 @@ it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ d
   await hint.waitFor()
   expect(await hint.innerText()).toContain('One screen cannot be panned or zoomed')
   expect(await cameraOf(page)).toEqual(before)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(900, 700)
   await page.mouse.down()
   await page.mouse.move(700, 500, { steps: 4 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   expect(await cameraOf(page)).toEqual(before)
   // Back to unlimited nothing is asked; a card far off to the right is then outside a range that grows right only
   // from its own top: the switch asks, naming it, and Esc leaves the canvas as it was.

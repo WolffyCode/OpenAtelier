@@ -14,8 +14,9 @@ interface CanvasView {
 
 const viewOf = (page: Page): Promise<CanvasView> => page.evaluate<CanvasView>('window.__OA_PROBE__.view()')
 
-/** ⌘ + drag across the empty canvas: the world follows the pointer. */
+/** ⇧⌘ + drag across the empty canvas: the world follows the pointer. */
 async function pan(page: Page, dx: number, times: number) {
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   for (let time = 0; time < times; time += 1) {
     const from = dx < 0 ? 1300 : 100
@@ -25,6 +26,7 @@ async function pan(page: Page, dx: number, times: number) {
     await page.mouse.up()
   }
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
 }
 
 it('destroys a card far out of sight and brings it back with its conversation, half-typed words and scroll', async () => {

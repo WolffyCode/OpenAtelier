@@ -268,12 +268,14 @@ describe('drags capture the pointer only while they drag', () => {
     await page.mouse.up()
     expect(await dots()).not.toContain('radial-gradient')
     await page.mouse.move(700, 800)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(640, 760, { steps: 6 })
     expect(await dots()).not.toContain('radial-gradient')
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
   })
 
   it('snaps a moved card to the top of the card beside it and moves it freely once ⌘ is held during the move (spec 4-06)', async () => {
@@ -288,7 +290,7 @@ describe('drags capture the pointer only while they drag', () => {
     await page.mouse.up()
     expect(await guides()).toBe(0)
     await expect.poll(async () => (await cardOf(a))?.y).toBe(top)
-    // A press with ⌘ pans (owner 2026-12-16); ⌘ held once the card is moving still lets it go free of the snap.
+    // A press with ⇧⌘ pans (owner 2026-12-18); ⌘ held once the card is moving still lets it go free of the snap.
     const again = await headSpot(a)
     await page.mouse.move(again.x, again.y)
     await page.mouse.down()
@@ -301,14 +303,16 @@ describe('drags capture the pointer only while they drag', () => {
     await expect.poll(async () => (await cardOf(a))?.y).toBe((top ?? 0) + 5)
   })
 
-  it('pans with ⌘ and left drag on the empty canvas', async () => {
+  it('pans with ⇧⌘ and left drag on the empty canvas', async () => {
     const before = await fixture(canvas => canvas.camera())
     await page.mouse.move(700, 800)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(640, 760, { steps: 6 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     const after = await fixture(canvas => canvas.camera())
     const moved = { dx: Math.round((after.x - before.x) * after.zoom), dy: Math.round((after.y - before.y) * after.zoom) }
     expect(moved).toEqual({ dx: 60, dy: 40 })
@@ -316,7 +320,7 @@ describe('drags capture the pointer only while they drag', () => {
   })
 })
 
-describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () => {
+describe('⇧⌘ + left drag pans the whole canvas (spec 1, owner 2026-12-18)', () => {
   /** How far the camera moved on screen since `before`; it moves against the pointer, as the cards follow it. */
   const pannedSince = async (before: { x: number; y: number }) => {
     const after = await fixture(canvas => canvas.camera())
@@ -336,12 +340,14 @@ describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () =>
     const placeBefore = await cardOf(p)
     const start = { x: card.x + card.width + 80, y: card.y + card.height / 2 }
     await page.mouse.move(start.x, start.y)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(card.x + 20, start.y + 10, { steps: 16 })
     expect(await isPanning()).toBe(true)
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     expect(await pannedSince(before)).toEqual({ dx: Math.round(start.x - card.x - 20), dy: -10 })
     expect(await isPanning()).toBe(false)
     expect(await cardOf(p)).toEqual(placeBefore)
@@ -353,32 +359,36 @@ describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () =>
     const before = await fixture(canvas => canvas.camera())
     const placeBefore = await cardOf(a)
     await page.mouse.move(body.x + 10, body.y + body.height / 2)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(body.x + 90, body.y + body.height / 2 + 50, { steps: 10 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     expect(await pannedSince(before)).toEqual({ dx: -80, dy: -50 })
     expect(await cardOf(a)).toEqual(placeBefore)
     expect(await page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('')
     expect(await fixture(canvas => canvas.linkClicks())).toBe(0)
   })
 
-  it('leaves a ⌘ click that does not drag to the card: the link gets it and the card is focused', async () => {
+  it('leaves a ⇧⌘ click that does not drag to the card: the link gets it and the card is focused', async () => {
     const { a } = await ids()
     const link = await boxOf(`[data-oa-card="${a}"] [data-fixture-link]`)
     const before = await fixture(canvas => canvas.camera())
     await page.mouse.move(link.x + link.width / 2, link.y + link.height / 2)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     expect(await fixture(canvas => canvas.linkClicks())).toBe(1)
     expect(await pannedSince(before)).toEqual({ dx: 0, dy: 0 })
     expect(await focusedCard()).toBe(a)
   })
 
-  it('pans from anywhere on a card with ⌘: the bare header, the title, a pinned card\'s header and a resize edge', async () => {
+  it('pans from anywhere on a card with ⇧⌘: the bare header, the title, a pinned card\'s header and a resize edge', async () => {
     const { a, b } = await ids()
     await page.locator(`[data-oa-card="${b}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(b))?.pinned).toBeDefined()
@@ -394,6 +404,7 @@ describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () =>
       const before = await fixture(canvas => canvas.camera())
       const cardsBefore = [await cardOf(a), await cardOf(b)]
       await page.mouse.move(start.at.x, start.at.y)
+      await page.keyboard.down('Shift')
       await page.keyboard.down('Meta')
       await page.mouse.down()
       await page.mouse.move(start.at.x - 60, start.at.y - 30, { steps: 6 })
@@ -401,21 +412,24 @@ describe('⌘ + left drag pans the whole canvas (frozen spec 1-01, 1-02)', () =>
       expect(await page.locator('[data-oa-canvas]').getAttribute('data-arranging'), start.name).toBeNull()
       await page.mouse.up()
       await page.keyboard.up('Meta')
+      await page.keyboard.up('Shift')
       expect(await pannedSince(before), start.name).toEqual({ dx: 60, dy: 30 })
       expect([await cardOf(a), await cardOf(b)], start.name).toEqual(cardsBefore)
     }
   })
 
-  it('stops the moment ⌘ is released, though the button stays down', async () => {
+  it('stops the moment ⇧ is released, though ⌘ and the button stay down', async () => {
     const before = await fixture(canvas => canvas.camera())
     await page.mouse.move(700, 800)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(660, 780, { steps: 6 })
-    await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     expect(await isPanning()).toBe(false)
     await page.mouse.move(600, 740, { steps: 6 })
     await page.mouse.up()
+    await page.keyboard.up('Meta')
     expect(await pannedSince(before)).toEqual({ dx: 40, dy: 20 })
   })
 })
@@ -426,13 +440,15 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     if (box === null) throw new Error(`no box for ${id}`)
     return { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) }
   }
-  const metaPan = async (dx: number, dy: number) => {
+  const chordPan = async (dx: number, dy: number) => {
     await page.mouse.move(700, 800)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.down()
     await page.mouse.move(700 + dx, 800 + dy, { steps: 6 })
     await page.mouse.up()
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
   }
 
   it('stays put on the screen while the canvas pans and zooms, moves on the screen, and lands where it is seen', async () => {
@@ -440,12 +456,14 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
     const pinnedBox = await boxOf(a)
-    await metaPan(-120, -60)
+    await chordPan(-120, -60)
     expect(await boxOf(a)).toEqual(pinnedBox)
     await page.mouse.move(900, 600)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.wheel(0, 300)
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeLessThan(1)
     expect(await boxOf(a)).toEqual(pinnedBox)
     const spot = await headSpot(a)
@@ -496,9 +514,11 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
   const zoomOut = async () => {
     const before = await zoom()
     await page.mouse.move(900, 600)
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.wheel(0, 300)
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     await expect.poll(zoom).toBeLessThan(before)
   }
   const pin = async (id: string) => {
@@ -616,7 +636,7 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
     const { a } = await ids()
     const before = await camera()
     const grabbed = await screenBoxOf(a)
-    // ⌘ held once the card moves frees it from snapping, so it sits exactly under the pointer; ⌘ at the press would pan.
+    // ⌘ held once the card moves frees it from snapping, so it sits exactly under the pointer; ⇧⌘ at the press would pan.
     const spot = await pressHead(a)
     const offset = { x: spot.x - grabbed.x, y: spot.y - grabbed.y }
     await page.mouse.move(spot.x + 10, spot.y, { steps: 2 })
@@ -1048,19 +1068,21 @@ describe('a tab dragged along its strip, off its card or onto another card (卡�
   })
 })
 
-describe('⌘ + wheel over a card only zooms the canvas (owner 2026-12-16)', () => {
+describe('⇧⌘ + wheel over a card only zooms the canvas (owner 2026-12-16, 12-18)', () => {
   const scrollerOf = (id: string) => page.locator(`[data-oa-card="${id}"] [data-fixture-scroller]`)
   const scrollTopOf = (id: string) => scrollerOf(id).evaluate(element => element.scrollTop)
 
-  it('leaves content that scrolls itself alone under ⌘ + wheel and pinch, and scrolls it under a plain wheel', async () => {
+  it('leaves content that scrolls itself alone under ⇧⌘ + wheel and pinch, and scrolls it under a plain wheel', async () => {
     const { a } = await ids()
     const box = await scrollerOf(a).boundingBox()
     if (box === null) throw new Error('no scroller')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     const before = await fixture(canvas => canvas.camera())
+    await page.keyboard.down('Shift')
     await page.keyboard.down('Meta')
     await page.mouse.wheel(0, 200)
     await page.keyboard.up('Meta')
+    await page.keyboard.up('Shift')
     await expect.poll(() => fixture(canvas => canvas.camera().zoom)).toBeLessThan(before.zoom)
     expect(await scrollTopOf(a)).toBe(0)
     const zoomed = await fixture(canvas => canvas.camera())
