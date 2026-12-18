@@ -13,7 +13,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserContext, Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { cards, openCanvas } from './support/composition-window.ts'
+import { cards, openCanvas, placeBarButtons } from './support/composition-window.ts'
 
 const SHOTS = process.env.OA_BOOT_SHOTS
 /** Where the shell keeps what the boot screen draws (shell/src/boot/snapshot.ts). */
@@ -197,6 +197,8 @@ it('hands off to the shell without moving anything on the top row, the canvas bu
 
 it('greys only 新会话 while the backend is down in use, says why when pointed at, and gives it back once the backend is back', async () => {
   const { page, stopHost, startHost } = await openCanvas()
+  // On no bar by default (S11 1.1): put it on one.
+  await placeBarButtons(page, [['New session', 'Top']])
   const newSession = page.locator('[data-oa-bar-unit="new-session"]')
   await newSession.locator('button').waitFor()
   await stopHost()
