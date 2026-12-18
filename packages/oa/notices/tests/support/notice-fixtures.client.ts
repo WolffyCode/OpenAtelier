@@ -44,6 +44,9 @@ export class FakeCanvases implements NoticePlaces {
   ])
 
   sessionPlaces = (sessionId: string): readonly ContentPlace[] => this.sessions.get(sessionId) ?? []
+  /** The Sessions the model asked last to keep worked out. */
+  retained: ReadonlySet<string> = new Set()
+  retainSessions = (sessionIds: ReadonlySet<string>): void => { this.retained = sessionIds }
   seenCards = (): ReadonlySet<CardId> => this.seen
   currentCanvas = (): CanvasId => this.current
   canvasOf = (canvasId: CanvasId): NoticeCanvas | undefined => this.canvases.get(canvasId)

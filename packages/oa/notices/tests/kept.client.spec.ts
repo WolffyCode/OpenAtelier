@@ -1,9 +1,9 @@
 /** Which notices are kept on this device (S11 2.4 第 4 条) and what survives a restart. */
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { NoticeKey, NoticeLevel } from '../src/contract.ts'
-import { KEEP_READ_MS, KeptNotices, keptByRules, MAX_KEPT, type NoticeRecord } from '../src/client/kept.ts'
+import { KEEP_READ_MS, KEPT_WRITE_DELAY_MS, KeptNotices, keptByRules, MAX_KEPT, type NoticeRecord } from '../src/client/kept.ts'
 import { memoryStorage } from './support/notice-fixtures.client.ts'
 
 const NOW = new Date(2026, 11, 18, 9, 0).getTime()
@@ -47,10 +47,40 @@ it('keeps at most 500, dropping the earliest read ones first, then the earliest 
 it('keeps everything but a waiting request across a restart, and starts with none from unreadable data', () => {
   const storage = memoryStorage()
   const resolved = record('resolved', 'action', { resolvedAt: NOW, outcome: '已允许一次' })
-  new KeptNotices(storage).write([record('waiting', 'action'), record('news', 'info'), resolved])
+  const kept = new KeptNotices(storage)
+  kept.write([record('waiting', 'action'), record('news', 'info'), resolved])
+  kept.flush()
   expect(new KeptNotices(storage).read().map(kept => kept.post.id)).toEqual(['news', 'resolved'])
   storage.setItem('openatelier.notices.kept', '[{"key":1}]')
   expect(new KeptNotices(storage).read()).toEqual([])
   storage.setItem('openatelier.notices.kept', '{')
   expect(new KeptNotices(storage).read()).toEqual([])
+})
+
+it('writes a burst of changes once, a moment after the last, and the same records not again (审查 4.2)', () => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const storage = memoryStorage()
+  const setItem = vi.spyOn(storage, 'setItem')
+  const kept = new KeptNotices(storage)
+  const records: NoticeRecord[] = []
+  for (let index = 0; index < 50; index += 1) {
+    records.push(record(`n${String(index)}`, 'info'))
+    kept.write([...records])
+  }
+  vi.advanceTimersByTime(KEPT_WRITE_DELAY_MS - 1)
+  expect(setItem).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1)
+  expect(setItem).toHaveBeenCalledTimes(1)
+  expect(new KeptNotices(storage).read()).toHaveLength(50)
+  kept.write([...records])
+  vi.advanceTimersByTime(KEPT_WRITE_DELAY_MS)
+  expect(setItem).toHaveBeenCalledTimes(1)
+  const reread = new KeptNotices(storage)
+  reread.write(reread.read())
+  vi.advanceTimersByTime(KEPT_WRITE_DELAY_MS)
+  expect(setItem).toHaveBeenCalledTimes(1)
+  kept.write([...records, record('last', 'info')])
+  kept.flush()
+  expect(setItem).toHaveBeenCalledTimes(2)
 })

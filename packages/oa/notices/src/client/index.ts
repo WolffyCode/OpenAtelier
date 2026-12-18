@@ -45,7 +45,11 @@ export function apply(ctx: Context): void {
     }))
     const releaseHostNotices = hostNotices.follow()
     const releaseUi = registerNoticeUi(ctx, model)
+    // What is kept is written a moment after it changes; a window going away writes it at once.
+    const keepNow = () => { model.keepNow() }
+    window.addEventListener('pagehide', keepNow)
     return async () => {
+      window.removeEventListener('pagehide', keepNow)
       releaseUi()
       releaseHostNotices()
       releaseLocale()

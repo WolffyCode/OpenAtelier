@@ -22,6 +22,8 @@ export interface NoticePlaces {
   readonly changes: readonly HostObservable<unknown>[]
   /** @returns every open tab showing the Session, on every canvas. */
   sessionPlaces(sessionId: string): readonly ContentPlace[]
+  /** Keep the places of these Sessions worked out, and let the others go. */
+  retainSessions(sessionIds: ReadonlySet<string>): void
   /** @returns the cards being looked at (「正在看」) on the canvas shown. */
   seenCards(): ReadonlySet<CardId>
   currentCanvas(): CanvasId
@@ -77,6 +79,9 @@ function until(source: HostObservable<unknown>, holds: () => boolean, what: stri
  */
 export function canvasPlaces(ctx: Context): NoticePlaces {
   const canvas = ctx.canvas
+  // One source per Session the notices name, held while they name it: reading it is a lookup, and the canvas works it
+  // out again only when the places change, not on every refresh of every notice (审查 4.2).
+  const sessionSources = new Map<string, { readonly places: HostObservable<readonly ContentPlace[]>; readonly release: () => void }>()
   const switchTo = async (canvasId: CanvasId | undefined, isThere: () => boolean, what: string) => {
     if (canvasId === undefined || canvas.currentCanvas.getSnapshot() === canvasId) return
     ctx.canvases.switchTo(canvasId)
@@ -84,7 +89,21 @@ export function canvasPlaces(ctx: Context): NoticePlaces {
   }
   return {
     changes: [canvas.components, canvas.view.seen, canvas.currentCanvas, ctx.canvases.list],
-    sessionPlaces: sessionId => canvas.placesOf(sessionScene(sessionId)).getSnapshot(),
+    sessionPlaces: (sessionId) => {
+      const held = sessionSources.get(sessionId)
+      if (held !== undefined) return held.places.getSnapshot()
+      const places = canvas.placesOf(sessionScene(sessionId))
+      // Held by a listener: the notices refresh on the canvases' changes, so it has nothing to do itself.
+      sessionSources.set(sessionId, { places, release: places.subscribe(() => {}) })
+      return places.getSnapshot()
+    },
+    retainSessions: (sessionIds) => {
+      for (const [sessionId, held] of sessionSources) {
+        if (sessionIds.has(sessionId)) continue
+        held.release()
+        sessionSources.delete(sessionId)
+      }
+    },
     seenCards: () => canvas.view.seen.getSnapshot(),
     currentCanvas: () => canvas.currentCanvas.getSnapshot(),
     canvasOf: (canvasId) => {
