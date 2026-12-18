@@ -1181,6 +1181,7 @@
 | 0313-D288 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`conversation.chat.text-interaction` 多了对话组件的 NothingOffered（只读对话选字什么都不出，过目单 157） |
 | 0313-D320 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 alwaysNew 说明写长（联动 A1）、加 placeWords / sideWords / PlaceWords（地方的说法收归画布），插槽的出处行号跟着移 |
 | 0313-D321 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 whereChooserWords / WhereChooserWords（「去哪一张」外框的字收归画布），插槽的出处行号跟着移 |
+| 0313-D322 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：合进 alpha-2.0（边栏三单）后画布契约和外壳契约的行号叠在一起，插槽的出处行号重算 |
 | 0313-D342 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布记录、canvas-patch、create-canvas 多了栏的摆法（barLayout、barsHidden，CanvasBarLayout / CanvasBarRow） |
 | 0313-D342 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 多了 segment（顶栏正中段） |
 
