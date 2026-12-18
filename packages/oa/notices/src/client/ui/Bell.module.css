@@ -116,21 +116,28 @@
   box-shadow: 0 0 8px var(--line-tone);
 }
 
+/* Past 332 the words give way, never the buttons (S11 2.8): the summary first, then what happened, the name last. */
+.title,
+.event,
+.summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .title {
-  flex: none;
+  flex: 0 1 auto;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .event {
-  flex: none;
+  flex: 0 10 auto;
   color: var(--dsw-alias-label-secondary);
 }
 
 .summary {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 1000 auto;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -149,6 +156,9 @@
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }
+
+/* Several buttons: only the last one reaches into the line's end padding. */
+.go:not(:last-child) { margin-right: 0; }
 
 @keyframes roll-out {
   from { opacity: 0; clip-path: inset(0 0 0 100% round 13px); }

@@ -9,7 +9,7 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_ICON_BUTTON_ATTRIBUTE, towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import type { NoticeRoll, UnreadCount } from '../../contract.ts'
+import type { NoticeKey, NoticeRoll, UnreadCount } from '../../contract.ts'
 import type { CenterPanelState } from './center-panel.ts'
 import css from './Bell.module.css'
 import type {} from './locales.ts'
@@ -30,6 +30,8 @@ export type BellInjected = {
   readonly toggleCenter: (anchor: HTMLElement) => void
   /** Open what the line says: its one notice, or the center off the bell for several. */
   readonly openRoll: (roll: NoticeRoll, bell: HTMLElement) => void
+  /** Press one of the application's own notice's buttons, drawn on the line (S16:「重试」「重启后台」). */
+  readonly runAction: (key: NoticeKey, actionId: string) => void
   readonly holdRoll: (isHeld: boolean) => void
   readonly hooks: {
     readonly unread: HostObservable<UnreadCount>
@@ -76,7 +78,7 @@ function useRollingOut(roll: NoticeRoll | undefined): { readonly shown: NoticeRo
  * @returns the bell.
  */
 export function Bell({
-  edge, t, toggleCenter, openRoll, holdRoll, useUnread, useRolling, useCenterPanel,
+  edge, t, toggleCenter, openRoll, runAction, holdRoll, useUnread, useRolling, useCenterPanel,
 }: BarButtonProps & Copy & InjectFace<BellInjected>) {
   const unread = useUnread(value => value)
   const roll = useRolling(value => value)
@@ -101,6 +103,7 @@ export function Bell({
     isLeaving={isLeaving}
     t={t}
     onOpen={openShown}
+    onAction={runAction}
     onHold={holdRoll}
   />
   return <span
@@ -139,10 +142,11 @@ export function Bell({
  * @param props - the line, whether it rolls back in, the copy and what it does.
  * @returns the line.
  */
-function RollLine({ roll, isLeaving, t, onOpen, onHold }: {
+function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
   readonly roll: NoticeRoll
   readonly isLeaving: boolean
   readonly onOpen: () => void
+  readonly onAction: (key: NoticeKey, actionId: string) => void
   readonly onHold: (isHeld: boolean) => void
 } & Copy) {
   const [first] = roll.notices
@@ -150,7 +154,10 @@ function RollLine({ roll, isLeaving, t, onOpen, onHold }: {
   const isOne = roll.notices.length === 1
   const title = isOne ? first.title : t('roll.many', { count: roll.notices.length })
   const names = roll.notices.map(notice => notice.title).join(t('roll.separator'))
-  const hasGoButton = isOne && roll.level === 'action'
+  const isOneAction = isOne && roll.level === 'action'
+  // A plugin's notice gets the one button that opens it (S11 2.8); the application's own, its own buttons (S16).
+  const appActions = isOneAction && first.isFromApp ? first.actions : []
+  const hasGoButton = isOneAction && appActions.length === 0
   return <div
     role='status'
     className={css.line}
@@ -174,5 +181,15 @@ function RollLine({ roll, isLeaving, t, onOpen, onHold }: {
         onOpen()
       }}
     >{first.goLabel ?? t('row.goSee')}</button>}
+    {appActions.map(action => <button
+      key={action.id}
+      type='button'
+      className={css.go}
+      onClick={(event) => {
+        // The press answers here; the line itself would open the notice.
+        event.stopPropagation()
+        onAction(first.key, action.id)
+      }}
+    >{action.label}</button>)}
   </div>
 }

@@ -25,7 +25,7 @@ function bell(edge: 'top' | 'left' = 'top') {
   const panel = centerPanelStore()
   const unread = createSnapshotStore<UnreadCount>({ count: 0, hasAction: false })
   const rolling = createSnapshotStore<NoticeRoll | undefined>(undefined)
-  const calls = { openRoll: vi.fn(), holdRoll: vi.fn() }
+  const calls = { openRoll: vi.fn(), runAction: vi.fn(), holdRoll: vi.fn() }
   render(<Bell
     edge={edge}
     t={t as never}
@@ -113,4 +113,18 @@ it('keeps the line drawn while it rolls back in, and hides it while the center i
 it('marks a bell on a side bar, where the line goes across into the canvas with a tip', () => {
   bell('left')
   expect(screen.getByRole('button', { name: '通知' }).parentElement?.closest('[data-side-bar]')).not.toBeNull()
+})
+
+it('draws the application\'s own notice with its own buttons, each pressed without opening the notice (S16)', () => {
+  const { rolling, calls } = bell()
+  const unreachable = noticeView('后台', {
+    kind: 'host.unreachable', level: 'action', tone: 'attention', event: '连不上后台', isFromApp: true,
+    actions: [{ id: 'retry', label: '重试' }, { id: 'restart', label: '重启后台' }],
+  })
+  act(() => { rolling.set({ notices: [unreachable], level: 'action' }) })
+  const line = screen.getByRole('status')
+  expect([...line.querySelectorAll('button')].map(button => button.textContent)).toEqual(['重试', '重启后台'])
+  fireEvent.click(screen.getByRole('button', { name: '重启后台' }))
+  expect(calls.runAction).toHaveBeenCalledWith(unreachable.key, 'restart')
+  expect(calls.openRoll).not.toHaveBeenCalled()
 })

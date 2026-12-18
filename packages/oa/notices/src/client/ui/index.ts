@@ -50,6 +50,7 @@ export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () 
     inject: () => ({
       toggleCenter: panel.toggle,
       openRoll,
+      runAction: (key: NoticeKey, actionId: string) => { center.runAction(key, actionId) },
       holdRoll: (isHeld: boolean) => { center.holdRoll(isHeld) },
       hooks: { unread: center.unread, rolling: center.rolling, centerPanel: panel.store },
     }),

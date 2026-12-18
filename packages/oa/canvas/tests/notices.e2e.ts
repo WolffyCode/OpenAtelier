@@ -277,3 +277,32 @@ it('works on the selected row: opened on the first one needing the user, ⌘↩ 
   await expect.poll(() => page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([['approve', 'allow'], ['ask', 'option/3']])
   expect(await page.locator(CENTER).count()).toBe(1)
 })
+
+it('keeps a long line\'s button whole inside it and clear of the bell: the words give way (S11 2.8)', async () => {
+  const { page } = await openCanvas()
+  await notify(page, {
+    id: 'long', kind: 'fixture.approval', ask: 'approval', title: 'Cannot reach the backend on this machine',
+    event: 'Tried for 2 minutes and still nothing back', summary: 'The window keeps trying in the background every few seconds',
+    actions: [{ id: 'allow', label: 'Allow once' }],
+  })
+  const line = page.locator('[data-oa-notice-roll]')
+  await line.waitFor()
+  await line.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => undefined))))
+  await shot(page, '07-long-line')
+  const boxes = await page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect()
+    const rolled = box('[data-oa-notice-roll]')
+    const button = document.querySelector('[data-oa-notice-roll] button')?.getBoundingClientRect()
+    const bellBox = box('[data-oa-notice-bell]')
+    if (rolled === undefined || button === undefined || bellBox === undefined) return undefined
+    return {
+      lineLeft: rolled.left, lineRight: rolled.right, width: rolled.width, buttonLeft: button.left, buttonRight: button.right,
+      bellLeft: bellBox.left,
+    }
+  })
+  if (boxes === undefined) throw new Error('the line, its button or the bell is not drawn')
+  expect(boxes.width).toBeLessThanOrEqual(332)
+  expect(boxes.buttonLeft).toBeGreaterThanOrEqual(boxes.lineLeft)
+  expect(boxes.buttonRight).toBeLessThanOrEqual(boxes.lineRight)
+  expect(boxes.lineRight).toBeLessThanOrEqual(boxes.bellLeft)
+})
