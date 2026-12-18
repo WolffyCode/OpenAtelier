@@ -25,7 +25,7 @@ This package owns the browser service `ctx.hosts` for the local host identity an
 
 Import `HostId` from `@openatelier/hosts/types` in Host code and from `./client/contract` in browser code. Inject `hosts` to read `ctx.hosts.local` and `ctx.hosts.list`.
 
-Inject `hostStatus` for the window's link to a host: `ctx.hostStatus.local` from the moment the window starts, and `ctx.hostStatus.of(hostId)` per host. A link has a `status` (`starting`, `connected`, `reconnecting` or `failed`, with the time it began; a `failed` one also says whether it failed at start) and `reconnect()`, which tries again at once.
+Inject `hostStatus` for the window's link to a host: `ctx.hostStatus.local` from the moment the window starts, and `ctx.hostStatus.of(hostId)` per host. A link has a `status` (`starting`, `connected`, `reconnecting` or `failed`, with the time it began; a waiting one also says which automatic attempt comes next and when, `attempt` and `nextAt`, from the connection's retry source; a `failed` one also says whether it failed at start), `reconnect()`, which tries again at once, and, in the desktop application only, `restart()`, which restarts the application with its backend. That restart is read in one place, `./client/desktop-boot` (`desktopBackendRestart()`), which the startup screen uses too.
 
 ## Understand the implementation
 

@@ -45,6 +45,12 @@ export type ConnectionState =
   | 'disconnected'
   | 'connecting'
 
+/** The attempt the loop waits to start after the connection was lost: its number and when it starts (`Date.now()` time). */
+export interface ConnectionRetry {
+  readonly attempt: number
+  readonly nextAt: number
+}
+
 /** Connection-generation callbacks owned by API Gateway. */
 export interface ConnectionSinks {
   /** After the generation source reports ready, first connect included. */
@@ -53,6 +59,8 @@ export interface ConnectionSinks {
   onStateChange?: (state: ConnectionState) => void
   /** Start one fresh physical-carrier attempt before each logical retry. */
   onReconnectRequested?: () => void
+  /** The next attempt once one is scheduled after a loss; undefined again once connected. */
+  onRetryChange?: (retry: ConnectionRetry | undefined) => void
 }
 
 /**
@@ -190,10 +198,13 @@ export class ConnectionController {
         this.emitState('connecting')
         if (!this.isRunning()) return
         if (this.isRetryInterrupted(immediate)) continue
+        const delay = immediate ? 0 : this.backoffDelay(attempt)
+        this.emitRetry({ attempt, nextAt: Date.now() + delay })
+        if (!this.isRunning()) return
         if (!immediate) {
           const retryDelay = new AbortController()
           this.retryDelay = retryDelay
-          await sleep(this.backoffDelay(attempt), retryDelay.signal)
+          await sleep(delay, retryDelay.signal)
           if (this.retryDelay === retryDelay) this.retryDelay = null
           if (!this.isRunning()) return
           if (retryDelay.signal.aborted) continue
@@ -256,6 +267,7 @@ export class ConnectionController {
         ])
         if (ac.signal.aborted) throw new Error('generation aborted during readiness handshake')
         this.attempt = 0
+        this.emitRetry(undefined)
         this.emitState('connected')
         // A state sink may synchronously stop this controller.
         if (this.isGenerationActive(ac)) {
@@ -277,6 +289,11 @@ export class ConnectionController {
     if (this.lastState === state) return
     this.lastState = state
     this.callSink(() => this.sinks.onStateChange?.(state))
+  }
+
+  /** Report the scheduled attempt (sink isolation applies). */
+  private emitRetry(retry: ConnectionRetry | undefined): void {
+    this.callSink(() => this.sinks.onRetryChange?.(retry))
   }
 
   /** Sink exception isolation: a business-layer throw is logged only, never affecting pump or reconnect semantics. */

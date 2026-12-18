@@ -24,6 +24,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/desktop-boot": {
+      "types": "./lib/types/desktop-boot.d.ts",
+      "default": "./lib/types/desktop-boot.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./remote": {

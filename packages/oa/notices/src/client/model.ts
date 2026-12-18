@@ -203,9 +203,21 @@ export class NoticeModel implements NoticeCenterService {
    * @returns its channel.
    */
   channel(pluginId: string): NoticeChannel {
+    return this.channelOf(pluginId, false)
+  }
+
+  /**
+   * @param pluginId - the part of the application posting (the backend link, updates).
+   * @returns its channel; what it posts groups under 「软件和后台」.
+   */
+  appChannel(pluginId: string): NoticeChannel {
+    return this.channelOf(pluginId, true)
+  }
+
+  private channelOf(pluginId: string, isFromApp: boolean): NoticeChannel {
     return {
       registerKind: kind => this.registerKind(pluginId, kind),
-      post: (notice) => { this.post(pluginId, notice) },
+      post: (notice) => { this.post(pluginId, notice, isFromApp) },
       update: (id, patch) => { this.update(pluginId, id, patch) },
       withdraw: (id) => { this.withdraw(pluginId, id) },
       resolve: (id, outcome) => { this.resolve(pluginId, id, outcome) },
@@ -329,7 +341,7 @@ export class NoticeModel implements NoticeCenterService {
     }
   }
 
-  private post(pluginId: string, posted: NoticePost): void {
+  private post(pluginId: string, posted: NoticePost, isFromApp: boolean): void {
     const notice = withinActions(pluginId, posted)
     const registered = this.kinds.get(notice.kind)
     if (registered === undefined || registered.pluginId !== pluginId) {
@@ -341,9 +353,12 @@ export class NoticeModel implements NoticeCenterService {
     // A plugin posts what still holds again when it starts; the same notice again changes nothing.
     if (existing !== undefined && JSON.stringify(existing.post) === JSON.stringify(notice)) return
     const level = levelWithin(notice.level, registered.kind)
-    const fresh: NoticeRecord = { key, pluginId, hostId: this.options.host, post: notice, level, time: Date.now(), isRead: false }
-    // Something to read about a Session or card being looked at is read as it comes (S11 2.1); a request is not.
-    const isReadOnArrival = level !== 'action' && this.isLookedAt(this.spotOf(fresh))
+    const fresh: NoticeRecord = {
+      key, pluginId, hostId: this.options.host, post: notice, level, time: Date.now(), isRead: false, isFromApp,
+    }
+    // Something to read about a Session or card being looked at is read as it comes (S11 2.1); a request is not; a
+    // quiet one always is (2.4: it is only kept, never counted or shown as unread).
+    const isReadOnArrival = level === 'quiet' || (level !== 'action' && this.isLookedAt(this.spotOf(fresh)))
     const record = isReadOnArrival ? { ...fresh, isRead: true } : fresh
     this.records.set(key, record)
     this.rollingLine.offer({
@@ -357,7 +372,10 @@ export class NoticeModel implements NoticeCenterService {
     const registered = this.kinds.get(record?.post.kind ?? '')
     if (record === undefined || registered === undefined) return
     const post = withinActions(pluginId, { ...record.post, ...patch })
-    this.change([{ ...record, post, level: levelWithin(post.level, registered.kind), time: Date.now() }])
+    const level = levelWithin(post.level, registered.kind)
+    // Turned quiet, it is read as a quiet one coming is (S11 2.4).
+    const isRead = record.isRead || level === 'quiet'
+    this.change([{ ...record, post, level, isRead, time: Date.now() }])
   }
 
   private withdraw(pluginId: string, id: string): void {
@@ -587,7 +605,7 @@ export class NoticeModel implements NoticeCenterService {
       isSettling: isSettlingAt(head, now),
       ...head.outcome === undefined ? {} : { outcome: head.outcome },
       isRead: head.isRead && group.merged.every(record => record.isRead),
-      isFromApp: false,
+      isFromApp: head.isFromApp,
       merged,
       cardCount: spot.sessionPlaces.length,
       ...canvas === undefined ? {} : { canvas },

@@ -7,8 +7,6 @@ interface DesktopBootGlobal {
   dshDesktopBoot?: {
     failed(message: string): Promise<void>
     ready(): Promise<{ injections: Parameters<typeof applyIndexInjections>[0]; streamBaseUrl: string }>
-    /** Restart the application with its Host, as the menu's 「重启应用与 Host」. */
-    restart(): Promise<void>
   }
 }
 const desktop = (globalThis as DesktopBootGlobal).dshDesktopBoot
@@ -39,10 +37,8 @@ const reportFailure = (reason: unknown): void => {
 try {
   const el = document.getElementById('root')
   if (el === null) throw new Error('web app: missing #root')
-  // Only the desktop shell can restart the backend; a browser's boot screen offers just 「重试」 (S16 二).
-  const restart = desktop === undefined ? undefined : () => { void desktop.restart().catch(console.error) }
   const screen = new OpenAtelierBootScreen(el, {
-    restart, storage: window.localStorage, session: window.sessionStorage,
+    storage: window.localStorage, session: window.sessionStorage,
     isSourceReachable, reload: () => { window.location.reload() },
   })
   const entry = new AppWebEntry(el, screen)

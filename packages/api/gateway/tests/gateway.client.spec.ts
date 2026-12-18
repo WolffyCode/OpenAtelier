@@ -362,6 +362,7 @@ async function benchFiber(
     isLoopback: true,
     generation: { getSnapshot: () => undefined, subscribe: () => () => {} },
     state: { getSnapshot: () => undefined, subscribe: () => () => {} },
+    retry: { getSnapshot: () => undefined, subscribe: () => () => {} },
     reconnect: () => {},
     rpc,
     registerGenerationSource: generation.register,
@@ -471,6 +472,7 @@ async function loaderReadinessBench(
     isLoopback: true,
     generation: { getSnapshot: () => undefined, subscribe: () => () => {} },
     state: { getSnapshot: () => undefined, subscribe: () => () => {} },
+    retry: { getSnapshot: () => undefined, subscribe: () => () => {} },
     reconnect: () => {},
     rpc: carrier === 'web' ? { call } : { call, open: () => unexpectedInProcessStream() },
     registerGenerationSource: generation.register,
@@ -614,6 +616,7 @@ describe('Client Remote transport readiness', () => {
       isLoopback: true,
       generation: { getSnapshot: () => live.snapshot, subscribe: () => () => {} },
       state: { getSnapshot: () => undefined, subscribe: () => () => {} },
+      retry: { getSnapshot: () => undefined, subscribe: () => () => {} },
       reconnect: () => {},
       rpc: {
         call: vi.fn<ConnectionHandle['rpc']['call']>(),

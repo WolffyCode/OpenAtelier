@@ -16,6 +16,7 @@
  * @module
  */
 import { FAILED_AT_START_MS } from '@openatelier/hosts/client/contract'
+import { desktopBackendRestart } from '@openatelier/hosts/client/desktop-boot'
 import {
   BAR_EDGES, BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, PLAIN_BUTTON_PX, TOP_ROW_PX, hasButtons, readStoredBarLayout, type BarLayout,
 } from '../client/bar-layout.ts'
@@ -54,8 +55,6 @@ type Phase =
 
 /** What the screen is given beside its container. */
 export interface BootScreenOptions {
-  /** Restart the application with its backend, as the desktop menu's 「重启应用与 Host」; none in a browser. */
-  readonly restart?: (() => void) | undefined
   /** The device's storage, where the shell keeps the bar layout and the snapshot. */
   readonly storage: Pick<Storage, 'getItem'>
   /** This window's session storage, where the attempt is kept across a reload. */
@@ -130,12 +129,13 @@ export class OpenAtelierBootScreen {
   /**
    * Draw the screen at once, over the application's mount point.
    * @param container - the application's mount point; the screen goes right after it, so mounting does not clear it.
-   * @param options - where the device keeps things, and how to restart the backend.
+   * @param options - where the device keeps things, and how to start the boot over.
    */
   constructor(container: HTMLElement, options: BootScreenOptions) {
     this.snapshot = readBootSnapshot(options.storage)
     this.copy = dictionaryFor(this.snapshot)
-    this.restart = options.restart
+    // Only the desktop application can restart the backend; a browser's screen offers just 「重试」 (S16 二).
+    this.restart = desktopBackendRestart()
     this.session = options.session
     this.isSourceReachable = options.isSourceReachable
     this.reload = options.reload

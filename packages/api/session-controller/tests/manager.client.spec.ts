@@ -1423,6 +1423,30 @@ describe('remaining branches', () => {
 })
 
 describe('connected generation', () => {
+  it('keeps a title through a reconnection until the new list lands, then shows the new list\'s', async ({ mock, remote }) => {
+    const manager = makeManager(mock, remote)
+    onTestFinished(() => manager.dispose())
+    remote.session.list.mockResolvedValueOnce(ok({ items: [{ ...summary(S1), projections: {
+      kind: 'cached', asOfSeq: 3, values: { title: 'Durable title' },
+    } }] as never[] }))
+    await manager.refreshList()
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof remote.session.list>>>()
+    const next = Promise.withResolvers<Awaited<ReturnType<typeof remote.session.list>>>()
+    remote.session.list.mockReturnValueOnce(pending.promise).mockReturnValueOnce(next.promise)
+    // The Host comes back, goes again before its list answers, and comes back once more.
+    manager.handleConnected()
+    expect(manager.getListSnapshot().items[0]?.title).toBe('Durable title')
+    manager.handleConnected()
+    const pull = manager.refreshList()
+    expect(manager.getListSnapshot().items[0]?.title).toBe('Durable title')
+    pending.resolve(ok({ items: [] }))
+    next.resolve(ok({ items: [{ ...summary(S1), projections: {
+      kind: 'cached', asOfSeq: 1, values: { title: 'Renamed' },
+    } }] as never[] }))
+    await pull
+    expect(manager.getListSnapshot().items[0]?.title).toBe('Renamed')
+  })
+
   it('does not prune running observations from a superseded empty list response', async ({ mock, remote }) => {
     const manager = makeManager(mock, remote)
     onTestFinished(() => manager.dispose())

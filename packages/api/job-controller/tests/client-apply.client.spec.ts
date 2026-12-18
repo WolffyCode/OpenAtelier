@@ -26,6 +26,7 @@ async function mount(): Promise<{ ctx: Context; observeCalls: unknown[]; rowsCal
     isLoopback: true,
     generation: { getSnapshot: () => ({ id: 1, host: { home: '/home/fixture' } }), subscribe: () => () => {} },
     state: { getSnapshot: () => 'connected' as const, subscribe: () => () => {} },
+    retry: { getSnapshot: () => undefined, subscribe: () => () => {} },
     rpc: { call: () => Promise.reject(new Error('unexpected generic RPC call')) },
     reconnect: () => {},
     registerGenerationSource: () => () => {},

@@ -104,6 +104,7 @@ async function bench(call: ConnectionHandle['rpc']['call'], beforeMount?: (ctx: 
     openWebSocket: () => { throw new Error('This test uses in-process RPC') },
     generation,
     state: { getSnapshot: () => undefined, subscribe: () => () => {} },
+    retry: { getSnapshot: () => undefined, subscribe: () => () => {} },
     reconnect: () => {}, rpc: { call },
     registerGenerationSource: () => () => {},
     start: () => ({ stop: () => {} }),

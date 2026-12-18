@@ -13,7 +13,7 @@ const HOST_BACK_TIMEOUT_MS = 30_000
 /** Long enough for an Enter that went through to have taken the message out of the input. */
 const SEND_SETTLE_MS = 1500
 
-it('keeps a chat card read only while the Host is down: ↩ does not send, the draft stays, and it sends once it is back', async () => {
+it('keeps a chat card read only while the Host is down: its input gives way to the strip, and comes back with the draft once the Host is back (S16 三、五)', async () => {
   const { page, stopHost, startHost } = await openCanvas()
   await newChat(page)
   await say(page, '你好')
@@ -25,15 +25,23 @@ it('keeps a chat card read only while the Host is down: ↩ does not send, the d
   await stopHost()
   await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('offline')
   expect(await card.locator('[data-oa-status-chip]').getAttribute('title')).toBe('Offline')
-  expect(await card.locator('[data-oa-status-strip="offline"]').innerText()).toContain('Backend offline')
+  const strip = card.locator('[data-oa-status-strip="offline"]')
+  expect(await strip.innerText()).toContain('Backend offline')
+  // The input is not there to type in: no editable input shows; the old content still does, under the strip.
+  await expect.poll(() => card.locator(editor).isVisible()).toBe(false)
+  expect(await card.locator('[contenteditable="true"]:visible').count()).toBe(0)
+  expect(await card.locator('p').filter({ hasText: reply }).isVisible()).toBe(true)
+  const [stripBox, cardBox] = [await strip.boundingBox(), await card.boundingBox()]
+  expect(stripBox !== null && cardBox !== null && stripBox.y + stripBox.height <= cardBox.y + cardBox.height).toBe(true)
   await page.keyboard.press('Enter')
   await page.waitForTimeout(SEND_SETTLE_MS)
-  expect(await card.locator(editor).textContent()).toContain('断开时打的字')
   expect(await page.locator('p').filter({ hasText: reply }).count()).toBe(1)
   await startHost()
   await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_BACK_TIMEOUT_MS }).not.toBe('offline')
   expect(await card.locator('[data-oa-status-strip]').count()).toBe(0)
-  // The draft is still there; the user sends it.
+  // The input is back with what was typed before the Host went; the user sends it.
+  await expect.poll(() => card.locator(editor).isVisible()).toBe(true)
+  expect(await card.locator(editor).textContent()).toContain('断开时打的字')
   await card.locator(editor).click()
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
@@ -109,4 +117,34 @@ it('keeps a chat tab made while the Host is down being made, and makes it by its
   await startHost()
   await card.locator(editor).waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
   expect(await card.locator('[data-oa-start-failed]').count()).toBe(0)
+})
+
+/** Long enough after the Host is back for its Session list to have landed and settled. */
+const BACK_WATCH_MS = 5000
+
+it('keeps a conversation card named after its Session while the Host is down and comes back (S16 三, K9)', async () => {
+  const { page, stopHost, startHost } = await openCanvas()
+  await newChat(page)
+  await say(page, '你好')
+  const card = page.locator(cards).first()
+  await card.locator('p').filter({ hasText: reply }).waitFor()
+  const cardId = await card.getAttribute('data-oa-card') ?? ''
+  await expect.poll(() => page.evaluate(id => window.__OA_PROBE__.cardName(id), cardId)).toBe(reply)
+  // Stopped the moment the reply came: the Host's list has to come back for the title.
+  await stopHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('offline')
+  await startHost()
+  // Every name the card has, frame by frame, from now until well after the Host is back.
+  const names = await page.evaluate(async ({ id, ms }) => {
+    const seen: string[] = []
+    const start = performance.now()
+    while (performance.now() - start < ms) {
+      const name = window.__OA_PROBE__.cardName(id) ?? ''
+      if (seen.at(-1) !== name) seen.push(name)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    return seen
+  }, { id: cardId, ms: BACK_WATCH_MS })
+  expect(names).toEqual([reply])
+  expect(await card.getAttribute('data-oa-status')).not.toBe('offline')
 })

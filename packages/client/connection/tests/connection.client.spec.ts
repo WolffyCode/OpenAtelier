@@ -1,13 +1,37 @@
 /** Connection generation readiness, loss, retry, and sink isolation. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { ConnectionGenerationSource, ConnectionState } from '../src/client/connection.ts'
+import type { ConnectionGenerationSource, ConnectionRetry, ConnectionState } from '../src/client/connection.ts'
 import { ConnectionController } from '../src/client/connection.ts'
 import { FakeGenerationSource } from './fake-generation.client.ts'
 
 const FAST = { backoffBaseMs: 10, backoffFactor: 2, backoffMaxMs: 80, generationReadyTimeoutMs: 500 }
 
 describe('connection lifecycle', () => {
+  it('reports which attempt comes next and when while it waits to reconnect, and clears it once connected', async () => {
+    const source = new FakeGenerationSource()
+    const retries: (ConnectionRetry | undefined)[] = []
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const controller = new ConnectionController(source.source, { onRetryChange: (retry) => { retries.push(retry) } }, FAST)
+    controller.start()
+    try {
+      await vi.waitFor(() => { expect(source.activeCount).toBe(1) })
+      expect(retries).toEqual([undefined])
+      const lostAt = Date.now()
+      source.fail(new Error('stream torn'))
+      await vi.waitFor(() => { expect(retries.length).toBeGreaterThanOrEqual(3) })
+      const [, scheduled, cleared] = retries
+      expect(scheduled?.attempt).toBe(1)
+      // The first delay is within the jittered cap: half the base to the base.
+      expect(scheduled?.nextAt).toBeGreaterThanOrEqual(lostAt + FAST.backoffBaseMs / 2)
+      expect(scheduled?.nextAt).toBeLessThanOrEqual(Date.now() + FAST.backoffBaseMs)
+      expect(cleared).toBeUndefined()
+    } finally {
+      controller.stop()
+      warnSpy.mockRestore()
+    }
+  })
+
   it('announces connected with the Host facts from generation readiness', async () => {
     const source = new FakeGenerationSource()
     const homes: string[] = []
