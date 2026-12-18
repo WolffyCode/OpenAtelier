@@ -51,10 +51,6 @@ async function mergeAt(page: Page, card: Locator, onto: { x: number; y: number }
   await page.mouse.move(onto.x, onto.y, { steps: 12 })
   await page.locator('[data-oa-merge-chip]').waitFor()
   await page.mouse.up()
-  // The tabs that arrive open over 110 + 200 ms, drawn from nothing: a press on one before then lands beside it.
-  await page.evaluate(() => Promise.all(document.getAnimations()
-    .filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().endTime !== Infinity)
-    .map(animation => animation.finished)))
 }
 
 it('opens an untitled chat at 440 by 360 without showing its workspace name', async () => {
@@ -1272,6 +1268,30 @@ it('takes a chat tab out of its card into a new card on the real Host, and keeps
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   expect(await page.locator('[data-oa-card="' + newId + '"]').count()).toBe(1)
   expect(leaving).not.toBe('')
+})
+
+it('lets the tab that has just arrived be pressed and dragged out while it is still opening (测试员 12-19 T-O8)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const secondId = String(await second.getAttribute('data-oa-card'))
+  await mergeAt(page, first, await headerPoint(second))
+  const strip = page.locator('[data-oa-card="' + secondId + '"] [role="tab"]')
+  await expect.poll(() => strip.count()).toBe(2)
+  // While it still opens, the pointer over the middle of the tab that came is over that tab: it is in its place at once.
+  const pressed = await strip.last().evaluate((tab: HTMLElement) => {
+    const box = tab.getBoundingClientRect()
+    const point = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    const hit = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[role="tab"]')
+    return { point, isOpening: tab.getAnimations().length > 0, isHit: hit === tab }
+  })
+  expect(pressed).toMatchObject({ isOpening: true, isHit: true })
+  await page.mouse.move(pressed.point.x, pressed.point.y)
+  await page.mouse.down()
+  await page.mouse.move(pressed.point.x - 300, pressed.point.y + 420, { steps: 12 })
+  await page.locator('[data-oa-detached-tab]').waitFor()
+  await page.mouse.up()
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
 })
 
 /**
