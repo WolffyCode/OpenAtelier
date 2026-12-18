@@ -30,6 +30,7 @@ export type BellInjected = {
   readonly toggleCenter: (anchor: HTMLElement) => void
   /** Open what the line says: its one notice, or the center off the bell for several. */
   readonly openRoll: (roll: NoticeRoll, bell: HTMLElement) => void
+  /** Press one of the application's own notice's buttons, drawn on the line (S16:「重试」「重启后台」). */
   readonly runAction: (key: NoticeKey, actionId: string) => void
   readonly holdRoll: (isHeld: boolean) => void
   readonly hooks: {
@@ -135,7 +136,9 @@ export function Bell({
 
 /**
  * One line out of the bell (S11 2.8): a dot, the card's name in bold, what happened, the summary as far as it fits, and
- * for one notice needing the user its buttons. Several notices come as 「n 条新通知」 and their names.
+ * for one notice needing the user one button, its kind's `goLabel` (「去看看」 without one), going where the line goes.
+ * The plugin's own buttons are drawn only in the center: an approval is read there before it is given. Several
+ * notices come as 「n 条新通知」 and their names.
  * @param props - the line, whether it rolls back in, the copy and what it does.
  * @returns the line.
  */
@@ -151,7 +154,10 @@ function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
   const isOne = roll.notices.length === 1
   const title = isOne ? first.title : t('roll.many', { count: roll.notices.length })
   const names = roll.notices.map(notice => notice.title).join(t('roll.separator'))
-  const actions = isOne && roll.level === 'action' ? first.actions : []
+  const isOneAction = isOne && roll.level === 'action'
+  // A plugin's notice gets the one button that opens it (S11 2.8); the application's own, its own buttons (S16).
+  const appActions = isOneAction && first.isFromApp ? first.actions : []
+  const hasGoButton = isOneAction && appActions.length === 0
   return <div
     role='status'
     className={css.line}
@@ -166,13 +172,21 @@ function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
     <b className={css.title}>{title}</b>
     {isOne && <span className={css.event}>{first.event}</span>}
     <span className={css.summary}>{isOne ? first.summary : names}</span>
-    {actions.map((action, index) => <button
+    {hasGoButton && <button
+      type='button'
+      className={css.go}
+      onClick={(event) => {
+        // The press is the line's own: open the notice once, not again as it reaches the line.
+        event.stopPropagation()
+        onOpen()
+      }}
+    >{first.goLabel ?? t('row.goSee')}</button>}
+    {appActions.map(action => <button
       key={action.id}
       type='button'
       className={css.go}
-      data-secondary={index > 0 ? '' : undefined}
       onClick={(event) => {
-        // The button answers here; the line itself would open the notice.
+        // The press answers here; the line itself would open the notice.
         event.stopPropagation()
         onAction(first.key, action.id)
       }}

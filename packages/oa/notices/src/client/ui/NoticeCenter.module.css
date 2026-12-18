@@ -176,7 +176,10 @@
   outline: none;
 }
 
-/* The row with the keyboard: ⌘↩ and the number keys answer it (S11 2.7「选中这一行时」). */
+/* The selected row (S11 2.7「选中哪一行」): ⌘↩ and the number keys answer it; lit as a row pointed at is. */
+.row[data-selected] { background: var(--dsw-alias-interactive-bg-hover); }
+
+/* A row reached with Tab. */
 .row:focus-visible { box-shadow: inset 0 0 0 1px var(--oa-tone-primary); }
 
 /* An older notice unfolded under the newest one of its Session: read, not opened from here. */

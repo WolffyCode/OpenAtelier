@@ -196,3 +196,113 @@ it('opens the center from the rolling line with「去哪一张」beside the row,
   await chooser.waitFor({ state: 'detached' })
   expect(await page.locator(CENTER).count()).toBe(1)
 })
+
+/** How long the line takes to roll back into the bell (S11 2.8), with a frame to spare. */
+const ROLL_IN_MS = 300
+
+it('takes the amber line away once the center opens: closed again, it stays gone and the next notice rolls out alone (S11 2.1)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'collected')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  const line = page.locator('[data-oa-notice-roll]')
+  await notify(page, {
+    id: 'first', kind: 'fixture.approval', ask: 'approval', title: 'First one', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }],
+  })
+  await line.waitFor()
+  expect(await line.getAttribute('data-level')).toBe('action')
+  await openCenter(page)
+  await page.keyboard.press('Escape')
+  await page.locator(CENTER).waitFor({ state: 'detached' })
+  await page.waitForTimeout(ROLL_IN_MS)
+  expect(await line.count()).toBe(0)
+  // Within the 1.5 seconds a line gathers notices in: the one taken into the center is not among them.
+  await notify(page, { id: 'second', kind: 'fixture.replied', title: 'Second one', about: { sessionId: 'elsewhere' } })
+  await line.waitFor()
+  expect(await line.locator('b').innerText()).toBe('Second one')
+})
+
+it('rolls out an approval with one button, its kind\'s 「去批准」, going where the line goes; the plugin\'s buttons are the center\'s (S11 2.8)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'one button')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  const line = page.locator('[data-oa-notice-roll]')
+  await notify(page, {
+    id: 'approve', kind: 'fixture.approval', ask: 'approval', title: 'localhost:5173', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }, { id: 'deny', label: 'No' }],
+  })
+  await line.waitFor()
+  await shot(page, '07-roll-one-button')
+  expect(await line.getByRole('button').allInnerTexts()).toEqual(['Go and approve'])
+  // The card is put out of the way first, so going there is seen: the Session is open in that one card only.
+  await page.locator(`${cards}[data-focused]`).waitFor()
+  await page.mouse.click(1400, 900)
+  await expect.poll(() => page.locator(`${cards}[data-focused]`).count()).toBe(0)
+  await line.getByRole('button', { name: 'Go and approve' }).click()
+  await expect.poll(() => page.locator(`${cards}[data-focused]`).count()).toBe(1)
+  expect(await page.locator(CENTER).count()).toBe(0)
+  expect(await page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([])
+  await page.waitForTimeout(ROLL_IN_MS)
+  expect(await line.count()).toBe(0)
+})
+
+it('works on the selected row: opened on the first one needing the user, ⌘↩ allows it, ↓ and 4 answer the question\'s fourth (S11 2.7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'keys')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  await notify(page, {
+    id: 'ask', kind: 'fixture.question', ask: 'question', title: 'How long', about: { sessionId: 'question-session' },
+    actions: ['5 min', '15 min', '30 min', '1 hour'].map((label, at) => ({ id: `option/${String(at)}`, label })),
+  })
+  await notify(page, {
+    id: 'approve', kind: 'fixture.approval', ask: 'approval', title: 'localhost:5173', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }, { id: 'deny', label: 'No' }],
+  })
+  await openCenter(page)
+  const waiting = page.locator(CENTER).getByRole('group', { name: 'Needs you' })
+  const selected = waiting.locator('[data-oa-notice-row][data-selected]')
+  expect(await selected.innerText()).toContain('localhost:5173')
+  await shot(page, '08-center-selected')
+  await page.keyboard.press('Meta+Enter')
+  await expect.poll(() => page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([['approve', 'allow']])
+  await page.keyboard.press('ArrowDown')
+  expect(await selected.innerText()).toContain('How long')
+  await page.keyboard.press('Digit4')
+  await expect.poll(() => page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([['approve', 'allow'], ['ask', 'option/3']])
+  expect(await page.locator(CENTER).count()).toBe(1)
+})
+
+it('keeps a long line\'s button whole inside it and clear of the bell: the words give way (S11 2.8)', async () => {
+  const { page } = await openCanvas()
+  await notify(page, {
+    id: 'long', kind: 'fixture.approval', ask: 'approval', title: 'Cannot reach the backend on this machine',
+    event: 'Tried for 2 minutes and still nothing back', summary: 'The window keeps trying in the background every few seconds',
+    actions: [{ id: 'allow', label: 'Allow once' }],
+  })
+  const line = page.locator('[data-oa-notice-roll]')
+  await line.waitFor()
+  await line.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => undefined))))
+  await shot(page, '07-long-line')
+  const boxes = await page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect()
+    const rolled = box('[data-oa-notice-roll]')
+    const button = document.querySelector('[data-oa-notice-roll] button')?.getBoundingClientRect()
+    const bellBox = box('[data-oa-notice-bell]')
+    if (rolled === undefined || button === undefined || bellBox === undefined) return undefined
+    return {
+      lineLeft: rolled.left, lineRight: rolled.right, width: rolled.width, buttonLeft: button.left, buttonRight: button.right,
+      bellLeft: bellBox.left,
+    }
+  })
+  if (boxes === undefined) throw new Error('the line, its button or the bell is not drawn')
+  expect(boxes.width).toBeLessThanOrEqual(332)
+  expect(boxes.buttonLeft).toBeGreaterThanOrEqual(boxes.lineLeft)
+  expect(boxes.buttonRight).toBeLessThanOrEqual(boxes.lineRight)
+  expect(boxes.lineRight).toBeLessThanOrEqual(boxes.bellLeft)
+})

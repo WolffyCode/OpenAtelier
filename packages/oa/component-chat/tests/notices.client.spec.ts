@@ -14,7 +14,8 @@ afterEach(() => { vi.restoreAllMocks() })
 const SESSION = brandString<SessionId>('s1')
 const IDLE: SessionStatus = { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false }
 const COPY: ChatNoticeCopy = {
-  replied: '回了话', approval: '等你批准', question: '问你', error: '出错停下', allowOnce: '允许一次', reject: '不行',
+  replied: '回了话', approval: '等你批准', question: '问你', error: '出错停下', goApprove: '去批准', goAnswer: '去回答',
+  allowOnce: '允许一次', reject: '不行',
   allowedOnce: '已允许一次', rejected: '已拒绝', answered: '已回答',
 }
 

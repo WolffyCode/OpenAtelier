@@ -19,9 +19,14 @@ type Key = keyof typeof zh
 /** The Chinese copy with its placeholders filled, as the host's `t` does. */
 const t = (key: Key, values: Record<string, unknown> = {}) => zh[key].replaceAll(/\{(\w+)\}/gu, (_, name: string) => String(values[name]))
 
+// jsdom has no scrollIntoView; the center calls it on the row the keyboard steps to.
+const scrollIntoView = vi.fn()
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   vi.setSystemTime(NOW)
+  Element.prototype.scrollIntoView = scrollIntoView
+  scrollIntoView.mockClear()
 })
 
 afterEach(() => {
@@ -308,4 +313,52 @@ it('draws up to four answers of a question as numbered buttons, the fourth press
   expect(worded(within(row).getAllByRole('button'))).toEqual(['15 分钟', '215 分钟', '330 分钟', '41 小时', '去回答'])
   fireEvent.keyDown(row, { key: '4' })
   expect(calls.runAction).toHaveBeenLastCalledWith(row.dataset.oaNoticeRow, 'option/3')
+})
+
+it('selects the first row needing the user as it opens, and none without one (S11 2.7「选中哪一行」)', () => {
+  center([approval('localhost:5173'), noticeView('修登录被踢出')])
+  expect(rowOf('localhost:5173').hasAttribute('data-selected')).toBe(true)
+  expect(rowOf('修登录被踢出').hasAttribute('data-selected')).toBe(false)
+  cleanup()
+  center([noticeView('修登录被踢出')])
+  expect(document.querySelector('[data-selected]')).toBeNull()
+})
+
+it('steps the selection with ↑↓ and answers the selected row with ⌘↩ and the number keys, wherever the keyboard is', () => {
+  const answers = ['5 分钟', '15 分钟', '30 分钟', '1 小时'].map((label, at) => ({ id: `option/${String(at)}`, label }))
+  const { calls } = center([
+    approval('多久算过期', { ask: 'question', event: '问你', actions: answers }),
+    approval('localhost:5173', { ask: 'approval', time: NOW - 2 * 60_000 }),
+  ])
+  const question = rowOf('多久算过期')
+  const asking = rowOf('localhost:5173')
+  fireEvent.keyDown(window, { key: '4' })
+  expect(calls.runAction).toHaveBeenLastCalledWith(question.dataset.oaNoticeRow, 'option/3')
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  expect(asking.hasAttribute('data-selected')).toBe(true)
+  expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' })
+  expect(scrollIntoView.mock.instances.at(-1)).toBe(asking)
+  // The last row stays selected at the end.
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  expect(asking.hasAttribute('data-selected')).toBe(true)
+  fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+  expect(calls.runAction).toHaveBeenLastCalledWith(asking.dataset.oaNoticeRow, 'allow')
+  // A number on the approval presses nothing.
+  fireEvent.keyDown(window, { key: '1' })
+  expect(calls.runAction).toHaveBeenCalledTimes(2)
+  fireEvent.keyDown(window, { key: 'ArrowUp' })
+  expect(question.hasAttribute('data-selected')).toBe(true)
+})
+
+it('selects the row the pointer moves over, not one only entered under a resting pointer; ↩ on a row\'s button is the button\'s', () => {
+  const { calls } = center([approval('localhost:5173'), noticeView('修登录被踢出')])
+  const reply = rowOf('修登录被踢出')
+  fireEvent.pointerEnter(reply)
+  expect(reply.hasAttribute('data-selected')).toBe(false)
+  fireEvent.pointerMove(reply)
+  expect(reply.hasAttribute('data-selected')).toBe(true)
+  fireEvent.keyDown(within(rowOf('localhost:5173')).getByRole('button', { name: '允许一次' }), { key: 'Enter' })
+  expect(calls.open).not.toHaveBeenCalled()
+  fireEvent.keyDown(window, { key: 'Enter' })
+  expect(calls.open).toHaveBeenCalledWith(reply.dataset.oaNoticeRow)
 })

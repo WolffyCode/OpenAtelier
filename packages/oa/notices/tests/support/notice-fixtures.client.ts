@@ -76,7 +76,9 @@ export class FakeCanvases implements NoticePlaces {
 }
 
 export const REPLIED: NoticeKind = { kind: 'chat.replied', level: 'info', icon: 'github/comment', tone: 'primary', defaultEvent: () => '回了话' }
-export const APPROVAL: NoticeKind = { kind: 'chat.approval', level: 'action', icon: 'status/warning', tone: 'attention', defaultEvent: () => '等你批准' }
+export const APPROVAL: NoticeKind = {
+  kind: 'chat.approval', level: 'action', icon: 'status/warning', tone: 'attention', defaultEvent: () => '等你批准', goLabel: () => '去批准',
+}
 export const SYNCED: NoticeKind = { kind: 'chat.synced', level: 'quiet', icon: 'github/comment', tone: 'muted', defaultEvent: () => '同步完了' }
 
 /**
