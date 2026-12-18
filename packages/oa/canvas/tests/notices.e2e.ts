@@ -196,3 +196,30 @@ it('opens the center from the rolling line with「去哪一张」beside the row,
   await chooser.waitFor({ state: 'detached' })
   expect(await page.locator(CENTER).count()).toBe(1)
 })
+
+/** How long the line takes to roll back into the bell (S11 2.8), with a frame to spare. */
+const ROLL_IN_MS = 300
+
+it('takes the amber line away once the center opens: closed again, it stays gone and the next notice rolls out alone (S11 2.1)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'collected')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  const line = page.locator('[data-oa-notice-roll]')
+  await notify(page, {
+    id: 'first', kind: 'fixture.approval', ask: 'approval', title: 'First one', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }],
+  })
+  await line.waitFor()
+  expect(await line.getAttribute('data-level')).toBe('action')
+  await openCenter(page)
+  await page.keyboard.press('Escape')
+  await page.locator(CENTER).waitFor({ state: 'detached' })
+  await page.waitForTimeout(ROLL_IN_MS)
+  expect(await line.count()).toBe(0)
+  // Within the 1.5 seconds a line gathers notices in: the one taken into the center is not among them.
+  await notify(page, { id: 'second', kind: 'fixture.replied', title: 'Second one', about: { sessionId: 'elsewhere' } })
+  await line.waitFor()
+  expect(await line.locator('b').innerText()).toBe('Second one')
+})
