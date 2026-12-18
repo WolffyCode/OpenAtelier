@@ -5,11 +5,13 @@
  *
  * - The bars sit where the device keeps them, every button grey; the icons are the ones the shell kept, else grey
  *   blocks. Nothing on them can be pressed, and they say nothing when pointed at (负责人 12-18, 过目单 122).
- * - Waiting for the backend: 「正在连接后台」, after 15 seconds how long it has waited, after 60 seconds the failed
- *   page with 「重试」 and, where the shell can do it, 「重启后台」. 「重试」 goes back to waiting and counts the 60
- *   seconds again; the backend is still the same one starting (负责人 12-18).
- * - Once the backend is there the plugins load; the page keeps waiting but no longer fails. A plugin that fails is
- *   reported on the page, which stays.
+ * - Waiting: 「正在连接后台」, after 15 seconds how long it has waited; 60 seconds from opening the window without the
+ *   canvas out, whether the backend or the plugins are waited for, the failed page with 「重试」 and, where the shell
+ *   can do it, 「重启后台」 (S16 二, 过目单 154). A plugin that fails is reported on the page, with 「重试」 too.
+ * - 「重试」 starts the whole boot over: the page reloads once its source answers, so the backend is reached again and
+ *   every plugin loads anew; a source that does not answer leaves the page waiting again, counting the 60 seconds
+ *   anew, and an application that came up while the source was asked is not reloaded under the user. Which attempt it
+ *   is survives the reload in the session's storage and goes once the application is up.
  * - Handed off, the page fades out and the graphite gives way to the canvas underneath.
  * @module
  */
@@ -42,17 +44,34 @@ const SIGN_FALLBACK = '!'
 /** A dictionary of the shell's copy. */
 type Dictionary = Readonly<Record<ShellLocaleKey, string>>
 
-/** What the screen shows: waiting for the backend, waiting for the plugins, the backend not there, or a failed boot. */
+/** Where the screen keeps which attempt this is, across the reload 「重试」 makes. */
+const ATTEMPT_KEY = 'openatelier.boot.attempt'
+
+/** What the screen shows: waiting for the canvas, 60 seconds of it gone by, or a failed boot. */
 type Phase =
   | { readonly kind: 'waiting'; readonly attempt: number; readonly since: number }
-  | { readonly kind: 'loading'; readonly attempt: number; readonly since: number }
   | { readonly kind: 'unreachable'; readonly attempt: number }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly attempt: number; readonly message: string }
 
 /** What the screen is given beside its container. */
 export interface BootScreenOptions {
   /** The device's storage, where the shell keeps the bar layout and the snapshot. */
   readonly storage: Pick<Storage, 'getItem'>
+  /** This window's session storage, where the attempt is kept across a reload. */
+  readonly session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+  /** Ask the page's source whether it answers, so a reload would come back to the page rather than an error. */
+  readonly isSourceReachable: () => Promise<boolean>
+  /** Reload the page, so the backend is reached again and every plugin loads anew. */
+  readonly reload: () => void
+}
+
+/**
+ * @param session - the window's session storage.
+ * @returns which attempt this boot is: 1, or the one a 「重试」 before the reload counted.
+ */
+function keptAttempt(session: BootScreenOptions['session']): number {
+  const kept = Number(session.getItem(ATTEMPT_KEY))
+  return Number.isInteger(kept) && kept > 1 ? kept : 1
 }
 
 /**
@@ -99,6 +118,10 @@ export class OpenAtelierBootScreen {
   private readonly snapshot: BootSnapshot | undefined
   private readonly copy: Dictionary
   private readonly restart: (() => void) | undefined
+  private readonly session: BootScreenOptions['session']
+  private readonly isSourceReachable: () => Promise<boolean>
+  private readonly reload: () => void
+  private isGone = false
   private phase: Phase
   private ticker: ReturnType<typeof setInterval> | undefined
   private leaving: ReturnType<typeof setTimeout> | undefined
@@ -106,14 +129,18 @@ export class OpenAtelierBootScreen {
   /**
    * Draw the screen at once, over the application's mount point.
    * @param container - the application's mount point; the screen goes right after it, so mounting does not clear it.
-   * @param options - where the device keeps things.
+   * @param options - where the device keeps things, and how to start the boot over.
    */
   constructor(container: HTMLElement, options: BootScreenOptions) {
     this.snapshot = readBootSnapshot(options.storage)
     this.copy = dictionaryFor(this.snapshot)
     // Only the desktop application can restart the backend; a browser's screen offers just 「重试」 (S16 二).
     this.restart = desktopBackendRestart()
-    this.phase = { kind: 'waiting', attempt: 1, since: Date.now() }
+    this.session = options.session
+    this.isSourceReachable = options.isSourceReachable
+    this.reload = options.reload
+    // The 60 seconds count from the window opening, here, until the hand-off.
+    this.phase = { kind: 'waiting', attempt: keptAttempt(options.session), since: Date.now() }
     this.root = element('div', css.screen)
     this.root.dataset.oaBoot = ''
     for (const [name, value] of Object.entries(OPENATELIER_THEME_TOKENS)) this.root.style.setProperty(name, value.dark)
@@ -126,22 +153,14 @@ export class OpenAtelierBootScreen {
     this.ticker = setInterval(() => { this.tick() }, TICK_MS)
   }
 
-  /** The backend is there; the plugins load next. The page keeps waiting but no longer fails after 60 seconds. */
-  hostReady(): void {
-    const phase = this.phase
-    if (phase.kind === 'failed') return
-    // Reached after the failed page showed: what is waited for from here on is the plugins.
-    const since = phase.kind === 'unreachable' ? Date.now() : phase.since
-    this.phase = { kind: 'loading', attempt: phase.attempt, since }
-    this.render()
-  }
-
   /**
    * The application has mounted: the screen fades out over it, or goes at once with reduced motion. Fading, it takes no
    * pointer and no keys, so what the user does in those 220ms reaches the application under it.
    */
   handOff(): void {
+    this.isGone = true
     this.stopTicking()
+    this.session.removeItem(ATTEMPT_KEY)
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (isReduced) {
       this.root.remove()
@@ -158,12 +177,13 @@ export class OpenAtelierBootScreen {
    */
   fail(message: string): void {
     this.stopTicking()
-    this.phase = { kind: 'failed', message }
+    this.phase = { kind: 'failed', attempt: this.phase.attempt, message }
     this.render()
   }
 
   /** Take the screen off the page, whatever it shows. */
   dispose(): void {
+    this.isGone = true
     this.stopTicking()
     if (this.leaving !== undefined) clearTimeout(this.leaving)
     this.root.remove()
@@ -174,20 +194,31 @@ export class OpenAtelierBootScreen {
     this.ticker = undefined
   }
 
-  /** A second went by: the waited seconds move on, and waiting for the backend fails after 60 seconds. */
+  /** A second went by: the waited seconds move on, and 60 seconds without the canvas out fail. */
   private tick(): void {
     const phase = this.phase
-    if (phase.kind !== 'waiting' && phase.kind !== 'loading') return
-    const isOverdue = phase.kind === 'waiting' && Date.now() - phase.since >= FAILED_AT_START_MS
+    if (phase.kind !== 'waiting') return
+    const isOverdue = Date.now() - phase.since >= FAILED_AT_START_MS
     if (isOverdue) this.phase = { kind: 'unreachable', attempt: phase.attempt }
     this.render()
   }
 
-  /** 「重试」: back to waiting, the next attempt, counting from now. */
+  /**
+   * 「重试」: the next attempt. The page waits again at once, counting from now, and reloads when its source answers;
+   * one that does not leaves it waiting, the connection reaching the backend once it is back. The boot can get through
+   * while the source is asked: the application is up then, and is not reloaded under the user.
+   */
   private retry(): void {
-    if (this.phase.kind !== 'unreachable') return
-    this.phase = { kind: 'waiting', attempt: this.phase.attempt + 1, since: Date.now() }
+    if (this.phase.kind === 'waiting') return
+    const attempt = this.phase.attempt + 1
+    this.session.setItem(ATTEMPT_KEY, String(attempt))
+    this.phase = { kind: 'waiting', attempt, since: Date.now() }
     this.render()
+    this.stopTicking()
+    this.ticker = setInterval(() => { this.tick() }, TICK_MS)
+    this.isSourceReachable().then((isReachable) => {
+      if (isReachable && !this.isGone) this.reload()
+    }).catch((error: unknown) => { console.error('boot screen: starting over failed', error) })
   }
 
   private render(): void {
@@ -195,7 +226,7 @@ export class OpenAtelierBootScreen {
     this.page.dataset.oaBootPhase = phase.kind
     if (phase.kind === 'failed') {
       const report = element('div', css.report, phase.message)
-      this.page.replaceChildren(this.sign(), element('b', css.title, this.copy['boot.pluginsFailed']), report)
+      this.page.replaceChildren(this.sign(), element('b', css.title, this.copy['boot.pluginsFailed']), report, this.actions())
       return
     }
     if (phase.kind === 'unreachable') {

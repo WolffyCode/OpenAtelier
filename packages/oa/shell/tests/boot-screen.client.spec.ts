@@ -31,19 +31,29 @@ function deviceStorage(entries: Readonly<Record<string, string>> = {}): Storage 
   }
 }
 
-/** The screen over a mount point, with a kept snapshot when given. */
-function open(options: { readonly snapshot?: BootSnapshot; readonly restart?: () => void } = {}) {
+/**
+ * The screen over a mount point, with a kept snapshot when given; the page's source answers 「重试」 when told so.
+ */
+function open(options: {
+  readonly snapshot?: BootSnapshot
+  readonly restart?: () => void
+  readonly session?: Storage
+  readonly isReachable?: boolean
+} = {}) {
   const storage = deviceStorage()
+  const session = options.session ?? deviceStorage()
   if (options.snapshot !== undefined) keepBootSnapshot(storage, options.snapshot)
   const container = document.createElement('div')
   document.body.append(container)
+  const isSourceReachable = vi.fn(async () => options.isReachable ?? false)
+  const reload = vi.fn()
   const bridge = options.restart === undefined ? undefined : { restart: async () => { options.restart?.() } }
   // The desktop application's preload puts its boot bridge on the window; a browser has none.
   vi.stubGlobal('dshDesktopBoot', bridge)
-  const screen = new OpenAtelierBootScreen(container, { storage })
+  const screen = new OpenAtelierBootScreen(container, { storage, session, isSourceReachable, reload })
   const root = () => document.querySelector<HTMLElement>('[data-oa-boot]')
   const page = () => document.querySelector<HTMLElement>('[data-oa-boot-phase]')
-  return { screen, container, root, page }
+  return { screen, container, root, page, session, isSourceReachable, reload }
 }
 
 beforeEach(() => {
@@ -140,9 +150,9 @@ describe('the boot screen', () => {
     expect(page()?.textContent).toContain('Connecting to the backend')
   })
 
-  it('says how long it has waited past 15 seconds, fails at 60, and waits again on 「重试」, the second attempt', () => {
+  it('says how long it has waited past 15 seconds, fails at 60, and waits again on 「重试」, the second attempt', async () => {
     const restart = vi.fn()
-    const { page } = open({ snapshot: SNAPSHOT, restart })
+    const { page, isSourceReachable, reload } = open({ snapshot: SNAPSHOT, restart })
     expect(page()?.dataset.oaBootPhase).toBe('waiting')
     expect(page()?.textContent).toBe('正在连接后台请稍等')
     vi.advanceTimersByTime(16_000)
@@ -157,10 +167,33 @@ describe('the boot screen', () => {
     restartButton?.click()
     expect(restart).toHaveBeenCalledOnce()
     retry?.click()
+    // The source does not answer, so the page stays: waiting again as the next attempt, counting the 60 seconds anew.
+    expect(isSourceReachable).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reload).not.toHaveBeenCalled()
     expect(page()?.dataset.oaBootPhase).toBe('waiting')
     expect(page()?.textContent).toBe('正在连接后台第 2 次连接，请稍等')
     vi.advanceTimersByTime(FAILED_AT_START_MS - 1000)
     expect(page()?.dataset.oaBootPhase).toBe('waiting')
+    vi.advanceTimersByTime(1000)
+    expect(page()?.dataset.oaBootPhase).toBe('unreachable')
+  })
+
+  it('keeps the attempt across the reload 「重试」 makes, and lets it go once the application is up', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    const first = open({ isReachable: true })
+    vi.advanceTimersByTime(FAILED_AT_START_MS)
+    first.page()?.querySelector('button')?.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(first.reload).toHaveBeenCalledOnce()
+    first.screen.dispose()
+    // The reloaded page opens on the attempt the 「重试」 counted.
+    const second = open({ session: first.session })
+    expect(second.page()?.textContent).toBe('正在连接后台第 2 次连接，请稍等')
+    second.screen.handOff()
+    second.screen.dispose()
+    expect(open({ session: first.session }).page()?.textContent).toBe('正在连接后台请稍等')
+    vi.unstubAllGlobals()
   })
 
   it('offers only 「重试」 where nothing can restart the backend, and a plain sign without a kept icon', () => {
@@ -170,25 +203,40 @@ describe('the boot screen', () => {
     expect(page()?.querySelector('svg')).toBeNull()
   })
 
-  it('no longer fails once the backend is there, and reports a failed boot and stays', () => {
-    const { screen, page, root } = open()
-    screen.hostReady()
-    vi.advanceTimersByTime(FAILED_AT_START_MS * 2)
-    expect(page()?.dataset.oaBootPhase).toBe('loading')
-    expect(page()?.textContent).toContain('正在连接后台')
+  it('counts the 60 seconds until the application is up, the plugins loading too, and reports a failed boot with 「重试」', () => {
+    const { screen, page, root, isSourceReachable } = open()
+    vi.advanceTimersByTime(FAILED_AT_START_MS)
+    expect(page()?.dataset.oaBootPhase).toBe('unreachable')
     screen.fail('@openatelier/canvas (required): failed')
     expect(page()?.dataset.oaBootPhase).toBe('failed')
     expect(page()?.textContent).toContain('有插件没加载成功')
     expect(page()?.textContent).toContain('@openatelier/canvas (required): failed')
     vi.advanceTimersByTime(FAILED_AT_START_MS)
     expect(root()).not.toBeNull()
+    const retry = [...page()?.querySelectorAll('button') ?? []].find(button => button.textContent === '重试')
+    retry?.click()
+    expect(isSourceReachable).toHaveBeenCalledOnce()
+    expect(page()?.textContent).toBe('正在连接后台第 2 次连接，请稍等')
+  })
+
+  it('does not reload an application that came up while 「重试」 asked the source', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    const answer = Promise.withResolvers<boolean>()
+    const { screen, page, isSourceReachable, reload } = open()
+    isSourceReachable.mockReturnValueOnce(answer.promise)
+    vi.advanceTimersByTime(FAILED_AT_START_MS)
+    page()?.querySelector('button')?.click()
+    screen.handOff()
+    answer.resolve(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reload).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it('fades out when handed off, taking no keys meanwhile, and is gone right after; at once with reduced motion', () => {
     const matchMedia = vi.fn(() => ({ matches: false }))
     vi.stubGlobal('matchMedia', matchMedia)
     const first = open()
-    first.screen.hostReady()
     first.screen.handOff()
     expect(first.root()?.hasAttribute('data-leaving')).toBe(true)
     expect(first.root()?.inert).toBe(true)

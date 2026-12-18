@@ -231,10 +231,12 @@ async function launch(page: Page, url: string, first: boolean) {
 /**
  * Make a test window fail its test on a page error, a boot warning or a request off this machine, which it blocks.
  * @param page - the window, before it loads the canvas.
+ * @returns letting through the errors a test brings about on purpose, matched by a pattern.
  */
-async function watchWindow(page: Page): Promise<void> {
+async function watchWindow(page: Page): Promise<(expected: RegExp) => void> {
   page.setDefaultTimeout(8000)
   const errors: string[] = []
+  const expected: RegExp[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', (line) => {
     if (/web boot: warning:|did not activate|is not declared|layout compat:/u.test(line.text())) errors.push(line.text())
@@ -245,8 +247,9 @@ async function watchWindow(page: Page): Promise<void> {
     await route.abort()
   })
   onTestFinished(() => {
-    expect(errors).toEqual([])
+    expect(errors.filter(error => !expected.some(pattern => pattern.test(error)))).toEqual([])
   })
+  return (pattern) => { expected.push(pattern) }
 }
 
 /**
@@ -279,13 +282,13 @@ export async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', c
   const browser = await chromium.launch({ headless: true })
   onTestFinished(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: 'en-US', colorScheme })
-  await watchWindow(page)
+  const allowErrors = await watchWindow(page)
   await launch(page, web.url, true)
   const stopHost = () => web.stop()
   const startHost = async () => {
     web = await startCanvasWeb(sandbox, { ...options, port: new URL(web.url).port })
   }
-  return { page, sandbox, model, stopHost, startHost, restart: async () => {
+  return { page, sandbox, model, stopHost, startHost, allowErrors, restart: async () => {
     await page.goto('about:blank')
     await stopHost()
     await startHost()

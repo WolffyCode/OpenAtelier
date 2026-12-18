@@ -294,7 +294,6 @@ describe('plugin activation', () => {
       }],
     ])
     const screen = new PlainBootScreen(container)
-    const hostReady = vi.spyOn(screen, 'hostReady').mockImplementation(() => { events.push('host ready') })
     const handOff = vi.spyOn(screen, 'handOff').mockImplementation(() => { events.push('hand off') })
     const entry = new AppWebEntry(container, screen, {
       loadBundle: async (url) => {
@@ -306,16 +305,15 @@ describe('plugin activation', () => {
     await entry.run()
 
     expect(target.mode).toBe('live')
-    // No bootstrap owns this document, so the Host counts as there at once; the screen steps aside after the mount.
-    expect(events).toEqual(['host ready', 'consumer', 'mount', 'hand off'])
-    expect(hostReady).toHaveBeenCalledOnce()
+    // The screen steps aside after the mount.
+    expect(events).toEqual(['consumer', 'mount', 'hand off'])
     expect(handOff).toHaveBeenCalledOnce()
     expect(container.textContent).toBe('mounted')
     await entry.dispose()
   })
 })
 
-it('keeps the boot screen while the bootstrap applies the Host injections, tells it once they are in, and resumes without replacing the document', async () => {
+it('keeps the boot screen while the bootstrap applies the Host injections, and resumes without replacing the document once they are in', async () => {
   const gate = Promise.withResolvers<undefined>()
   vi.stubGlobal('__DSH_BOOT_READY__', gate)
   const container = document.createElement('div')
@@ -323,7 +321,6 @@ it('keeps the boot screen while the bootstrap applies the Host injections, tells
   const create = vi.fn(() => { throw new Error('injections consumed') })
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   const screen = new PlainBootScreen(container)
-  const hostReady = vi.spyOn(screen, 'hostReady')
   const entry = new AppWebEntry(container, screen)
   const boot = entry.run()
   try {
@@ -331,12 +328,10 @@ it('keeps the boot screen while the bootstrap applies the Host injections, tells
     expect(page).not.toBeNull()
     await Promise.resolve()
     expect(create).not.toHaveBeenCalled()
-    expect(hostReady).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
     installFacade(create)
     gate.resolve(undefined)
     await boot
-    expect(hostReady).toHaveBeenCalledOnce()
     expect(create).toHaveBeenCalledOnce()
     expect(container.querySelector('[data-dsh-boot]')).toBe(page)
     expect(container.textContent).toContain('injections consumed')

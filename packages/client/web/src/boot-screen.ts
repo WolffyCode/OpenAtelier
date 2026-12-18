@@ -6,11 +6,6 @@
 
 /** The page from the first frame until the application takes over. */
 export interface BootScreen {
-  /**
-   * The bootstrap that owns the document has its Host (the desktop shell waits for it to start); the plugins load
-   * next. Called at once when no bootstrap owns the document.
-   */
-  hostReady(): void
   /** The application has mounted: the screen gets out of its way. */
   handOff(): void
   /**
@@ -32,8 +27,6 @@ export class PlainBootScreen implements BootScreen {
     this.root.dataset.dshBoot = ''
     container.append(this.root)
   }
-
-  hostReady(): void {}
 
   handOff(): void {}
 

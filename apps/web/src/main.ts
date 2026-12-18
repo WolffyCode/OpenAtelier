@@ -10,6 +10,25 @@ interface DesktopBootGlobal {
   }
 }
 const desktop = (globalThis as DesktopBootGlobal).dshDesktopBoot
+/** How long 「重试」 waits for the page's source to answer before it leaves the page as it is. */
+const SOURCE_PROBE_MS = 3000
+
+/**
+ * Whether the page's source answers, before the boot screen's 「重试」 (S16 二) reloads the page. A browser's page comes
+ * from the backend, so with the backend down a reload would land on the browser's own error page; the desktop serves the
+ * page itself and answers at once, its boot waiting for the backend.
+ * @returns whether a reload would come back to the page.
+ */
+async function isSourceReachable(): Promise<boolean> {
+  try {
+    const answer = await fetch(window.location.href, { cache: 'no-store', signal: AbortSignal.timeout(SOURCE_PROBE_MS) })
+    return answer.ok
+  } catch (error) {
+    // The source did not answer in time or at all: the screen keeps waiting and the connection retries meanwhile.
+    console.warn('web app: the page source did not answer; not reloading', error)
+    return false
+  }
+}
 const reportFailure = (reason: unknown): void => {
   if (desktop === undefined) throw reason
   void desktop.failed(reason instanceof Error ? reason.message : String(reason)).catch(console.error)
@@ -18,7 +37,11 @@ const reportFailure = (reason: unknown): void => {
 try {
   const el = document.getElementById('root')
   if (el === null) throw new Error('web app: missing #root')
-  const entry = new AppWebEntry(el, new OpenAtelierBootScreen(el, { storage: window.localStorage }))
+  const screen = new OpenAtelierBootScreen(el, {
+    storage: window.localStorage, session: window.sessionStorage,
+    isSourceReachable, reload: () => { window.location.reload() },
+  })
+  const entry = new AppWebEntry(el, screen)
   if (desktop !== undefined) {
     const gate = (globalThis as { __DSH_BOOT_READY__?: PromiseWithResolvers<void> }).__DSH_BOOT_READY__
     if (gate === undefined) throw new Error('desktop web: boot readiness is missing')

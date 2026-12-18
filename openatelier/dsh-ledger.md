@@ -975,6 +975,14 @@
 | 0313-D263 | `apps/desktop/docs/diagnostics/README.md` | 删端口被占对话框那句 |
 | 0313-D263 | `apps/desktop/docs/diagnostics/README.zh.md` | 同上（中文） |
 | 0313-D263 | `apps/desktop/docs/diagnostics/README.i18n.yaml` | 重记翻译对照 |
+| 0313-D238 | `packages/client/web/src/boot-screen.ts` | `BootScreen` 去掉 `hostReady`：产品的启动屏从打开窗口一直数到交接，不再分等后台、加载插件（S16 二，过目单 154）；`PlainBootScreen` 跟着删 |
+| 0313-D238 | `packages/client/web/src/boot.ts` | `run()` 等到 `__DSH_BOOT_READY__` 后不再调 `hostReady` |
+| 0313-D238 | `packages/client/web/tests/boot.client.spec.ts` | 去掉 `hostReady` 的时机断言 |
+| 0313-D238 | `packages/client/web/README.md` | 启动屏只收 handOff / fail |
+| 0313-D238 | `packages/client/web/README.zh.md` | 同上，中文 |
+| 0313-D238 | `packages/client/web/README.i18n.yaml` | 重记翻译对 |
+| 0313-D238 | `apps/web/src/main.ts` | 交给启动屏 `session`（sessionStorage）和 `reloadWhenReachable`：「重试」先用同源请求探页面的来源（不走缓存、3 秒超时），答得上才重新载入整页 |
+| 0313-D284 | `apps/web/src/main.ts` | `reloadWhenReachable` 拆成 `isSourceReachable`（只探来源）和 `reload`：要不要重新载入由启动屏定，问来源那会儿应用已经起来了就不再重新载入（测试员四任 12-18：重试后放开启动关卡，画布出来又被整页重载） |
 | 0313-D232 | `packages/api/session-controller/src/client/sessions/projection-store.ts` | 投影仓加第三种行 previous（上一代 Host 留下的）：读得到、不带序号、新一代的任何写入都压过它；`keepUntilAnswered` 把行降成 previous，`dropUnanswered` 丢掉剩下的；seed 连 previous 一起丢。重连时卡名、会话标题不再闪成默认名 |
 | 0313-D232 | `packages/api/session-controller/src/client/sessions/manager.ts` | `handleConnected` 不再清空投影仓，改成降成 previous；`refreshList` 新一代结果落地时同一拍先 `dropUnanswered` 再写列表块，新一代不认的标题照样丢 |
 | 0313-D232 | `packages/api/session-controller/tests/projection-store.client.spec.ts` | 加：previous 行读得到、连着两次重连不叠、比旧序号低的新写入也压过它、新列表落地丢剩下的；seed 丢 previous |
