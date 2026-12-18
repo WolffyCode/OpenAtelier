@@ -164,8 +164,11 @@ export class CanvasModes {
     const place = from ?? { anchor: zoomChipBox(), align: 'end' }
     if (moves.length > 0 && !(await this.ask(mode, record.name, moves, sketch, place))) return
     camera.jumpTo(cameraInExtent(atActualSize, extent, cardArea))
-    await records.write([...this.options.drawnPlaceChanges(), { type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
-    if (moves.length > 0) await this.options.moveCards(moves)
+    // Both show at once and go to the Host in this order; the moves do not wait for the range to be written, which
+    // while the Host is away would leave the cards outside it (S16 一).
+    const rangeWritten = records.write([...this.options.drawnPlaceChanges(), { type: 'canvas-patch', id: canvasId, fields: { extent: stored } }])
+    const movesWritten = moves.length > 0 ? this.options.moveCards(moves) : rangeWritten
+    await Promise.all([rangeWritten, movesWritten])
   }
 
   /** Ask before moving cards in (S14 三, 图 08): a sketch of now and after, what the mode is, and the cards moved. */
