@@ -18,7 +18,7 @@ import type { CardContext } from './CardContent.tsx'
 import { CardFrame, TabLabel, tabIdOf } from './CardFrame.tsx'
 import {
   cardElementIn, DRAG_EASE, DRAG_MS, growChipInto, isMotionReduced, landChip, MERGE_CHIP, openTabCard, screenBoxOf,
-  showContentPicture, shrinkIntoChip, tabElementIn,
+  showContentPicture, shrinkIntoChip, tabElementIn, tabWidthOf,
 } from './drag-motion.ts'
 import { LinkLines } from './LinkLines.tsx'
 import { OpenChoiceLayer } from './OpenChoice.tsx'
@@ -73,8 +73,7 @@ function MergeChip({ card, tabId, targetId, context }: {
     if (element === null) return undefined
     const place = (): void => {
       const pointer = stage.mergePointer.getSnapshot()
-      element.style.left = `${String(pointer.x - MERGE_CHIP.grabX)}px`
-      element.style.top = `${String(pointer.y - MERGE_CHIP.height / 2)}px`
+      element.style.translate = `${String(pointer.x - MERGE_CHIP.grabX)}px ${String(pointer.y - MERGE_CHIP.height / 2)}px`
     }
     place()
     // A moved card is still drawn (faded out) where it is; a dragged-out tab's card has just gone, and said where it was.
@@ -132,7 +131,7 @@ function DetachedTabCard({ card, detached, zIndex, context }: {
     if (drawn === null || holder === null) return undefined
     const sourceCard = cardElementIn(drawn.ownerDocument, detached.cardId)
     const source = sourceCard === undefined ? undefined : tabElementIn(sourceCard, detached.tabId)
-    const tabWidth = source?.offsetWidth ?? 0
+    const tabWidth = source === undefined ? 0 : tabWidthOf(source)
     // The card the tab leaves still shows it (the press selected it); at a zoom that draws no body, there is no picture.
     const body = sourceCard?.querySelector<HTMLElement>('[data-oa-card-body]')
     if (body !== null && body !== undefined) showContentPicture(holder, body)
@@ -140,7 +139,7 @@ function DetachedTabCard({ card, detached, zIndex, context }: {
     return () => { stage.lastDetachedBox = screenBoxOf(drawn) }
   }, [stage, detached.cardId, detached.tabId])
   const { x, y, w, h } = detached.rect
-  return <div ref={element} className={css.detachedTab} data-oa-detached-tab='' style={{ left: x, top: y, width: w, height: h, zIndex }}>
+  return <div ref={element} className={css.detachedTab} data-oa-detached-tab='' style={{ translate: `${String(x)}px ${String(y)}px`, width: w, height: h, zIndex }}>
     <div className={css.head}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
     <div ref={pictureHolder} className={css.detachedBody} />
   </div>
@@ -274,9 +273,10 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
   const shade = maximizedView === undefined
     ? undefined
     : screenPlacement(maximizedView, { x: 0, y: 0, w: area.width, h: area.height }, SHADE_Z)
+  // What comes and goes while a card is dragged or maximized is drawn after the cards: a node inserted before them
+  // restyles every card after it, chats and all, under the stylesheets' sibling rules (+, ~) that Chrome can only
+  // follow to every later sibling (0313 第六单: 3094 elements on the first move of a drag between two 20-turn chats).
   return <>
-    {shade !== undefined && <div className={css.shade} data-oa-shade='' style={placementStyle(shade)} />}
-    {ghost !== undefined && <MoveGhostMark ghost={ghost} context={context} />}
     {cards.map(card => <MemoCardFrame
       key={card.record.id}
       card={card}
@@ -286,6 +286,8 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
       menus={menus}
       context={context}
     />)}
+    {shade !== undefined && <div className={css.shade} data-oa-shade='' style={placementStyle(shade)} />}
+    {ghost !== undefined && <MoveGhostMark ghost={ghost} context={context} />}
     {detachedTab !== undefined && detachedFrom !== undefined
       && <DetachedTabCard card={detachedFrom} detached={detachedTab} zIndex={aboveEveryCard} context={context} />}
   </>
@@ -310,18 +312,24 @@ export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuid
   const mergePreview = useObserved(stage.mergePreview)
   const cards = useDrawn(drawn => drawn)
   const mergeSource = cards.find(card => card.record.id === mergePreview?.sourceId)
+  // The guides, the lit edges and the chip come and go while a card is dragged. They go into a holder that is always
+  // there and holds nothing else: inserted in front of the stage's other parts, they would restyle all of those after
+  // them, the world's cards and their chats too, under the sibling rules (+, ~) Chrome can only follow to every later
+  // sibling (0313 第六单: 3098 elements when the chip showed). The holder draws no box, so they stack as before.
   return <>
-    {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
-      {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
-    </div>}
-    {boundsCamera !== undefined && boundsHits.map((hit, index) => <span
-      key={`${hit.side}-${index}`}
-      className={css.boundsEdge}
-      data-oa-bounds-edge={hit.side}
-      style={boundsEdgeStyle(hit, boundsCamera)}
-    />)}
-    {mergeSource !== undefined && mergePreview !== undefined
-      && <MergeChip card={mergeSource} tabId={mergePreview.tabId} targetId={mergePreview.targetId} context={context} />}
+    <div className={css.transient}>
+      {guideCamera !== undefined && <div className={css.guides} data-oa-guides=''>
+        {guides.map(guide => <GuideMark key={guideKey(guide)} guide={guide} camera={guideCamera} />)}
+      </div>}
+      {boundsCamera !== undefined && boundsHits.map((hit, index) => <span
+        key={`${hit.side}-${index}`}
+        className={css.boundsEdge}
+        data-oa-bounds-edge={hit.side}
+        style={boundsEdgeStyle(hit, boundsCamera)}
+      />)}
+      {mergeSource !== undefined && mergePreview !== undefined
+        && <MergeChip card={mergeSource} tabId={mergePreview.tabId} targetId={mergePreview.targetId} context={context} />}
+    </div>
     <LinkLines context={context} underCards={underCards} />
     <LinkPanelLayer context={context} />
     <LinkPickLayer context={context} />
