@@ -599,7 +599,8 @@ it('asks before closing a linked card, listing the line it breaks, Cancel first;
   expect(await lines.count()).toBe(1)
   // The pinned group carries the code with the sub-agents: one line for the card, its kinds in S9's order.
   expect(await lines.first().innerText()).toBe('Code files, Sub-agents → “Code”')
-  expect(await dialog.innerText()).toContain('Linked cards: 1.')
+  // One card: the singular form of the sentence (S9 规则表「关有联动的卡」).
+  expect(await dialog.innerText()).toContain('Linked cards: 1. Closing it breaks this line; that card stays:')
   // Cancel has the keyboard: ↩ keeps the card (S9 规则表「关有联动的卡」).
   expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Cancel/u)
   await page.keyboard.press('Escape')
