@@ -290,15 +290,17 @@ async function linkedPair(page: Page) {
   return { ...linked, target, targetId, line: page.locator(`[data-oa-link-line="${linked.componentId}>${targetId}"]`) }
 }
 
-/** ⌘ + wheel over the empty canvas until the cards are summaries (below 30%). */
+/** ⇧⌘ + wheel over the empty canvas until the cards are summaries (below 30%). */
 async function zoomOutToSummary(page: Page) {
   await page.mouse.move(1400, 900)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   for (let notch = 0; notch < 40; notch += 1) {
     if (await page.locator('[data-oa-canvas]').getAttribute('data-oa-tier') === 'summary') break
     await page.mouse.wheel(0, 200)
   }
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   await expect.poll(() => page.locator('[data-oa-canvas]').getAttribute('data-oa-tier')).toBe('summary')
 }
 
@@ -351,7 +353,7 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   expect(startX).toBeCloseTo(from.x + from.width - stage.x, 0)
   expect(startY).toBeCloseTo(from.y + 56 - stage.y, 0)
   expect(d.endsWith(`${String(to.x - stage.x)},${String(to.y + 56 - stage.y)}`)).toBe(true)
-  // Zoomed far out, to the summary tier (⌘ + wheel): the line still leaves 56 world units below the card's top, inside
+  // Zoomed far out, to the summary tier (⇧⌘ + wheel): the line still leaves 56 world units below the card's top, inside
   // its head, and is still drawn 1.5 wide.
   await page.keyboard.up('Alt')
   await zoomOutToSummary(page)
