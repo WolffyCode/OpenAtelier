@@ -717,7 +717,7 @@ export class StageController {
       if (!isSure) return
     }
     await this.fadeOut(cardId)
-    const isClosed = await this.model.close(cardId)
+    const isClosed = await this.model.closeHere(cardId)
     if (!isClosed) return
     const copy = this.shell.closingCopy
     this.shell.toasts.show({
