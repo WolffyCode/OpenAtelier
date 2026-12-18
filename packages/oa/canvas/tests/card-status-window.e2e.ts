@@ -110,3 +110,33 @@ it('keeps a chat tab made while the Host is down being made, and makes it by its
   await card.locator(editor).waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
   expect(await card.locator('[data-oa-start-failed]').count()).toBe(0)
 })
+
+/** Long enough after the Host is back for its Session list to have landed and settled. */
+const BACK_WATCH_MS = 5000
+
+it('keeps a conversation card named after its Session while the Host is down and comes back (S16 三, K9)', async () => {
+  const { page, stopHost, startHost } = await openCanvas()
+  await newChat(page)
+  await say(page, '你好')
+  const card = page.locator(cards).first()
+  await card.locator('p').filter({ hasText: reply }).waitFor()
+  const cardId = await card.getAttribute('data-oa-card') ?? ''
+  await expect.poll(() => page.evaluate(id => window.__OA_PROBE__.cardName(id), cardId)).toBe(reply)
+  // Stopped the moment the reply came: the Host's list has to come back for the title.
+  await stopHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('offline')
+  await startHost()
+  // Every name the card has, frame by frame, from now until well after the Host is back.
+  const names = await page.evaluate(async ({ id, ms }) => {
+    const seen: string[] = []
+    const start = performance.now()
+    while (performance.now() - start < ms) {
+      const name = window.__OA_PROBE__.cardName(id) ?? ''
+      if (seen.at(-1) !== name) seen.push(name)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    return seen
+  }, { id: cardId, ms: BACK_WATCH_MS })
+  expect(names).toEqual([reply])
+  expect(await card.getAttribute('data-oa-status')).not.toBe('offline')
+})
