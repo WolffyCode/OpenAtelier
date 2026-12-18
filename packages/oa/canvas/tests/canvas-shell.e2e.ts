@@ -698,6 +698,9 @@ it('pans with ⇧⌘ from a chat card\'s header and title, and rests a trackpad 
   await page.keyboard.up('Control')
 })
 
+/** Longer than the gap between two events of one gesture (gesture-hints.ts GESTURE_GAP_MS). */
+const GESTURE_PAUSE_MS = 500
+
 it('does nothing for a plain wheel or a plain drag on the empty canvas, and says so the first 3 times only', async () => {
   const { page } = await openCanvas()
   const before = await cameraOf(page)
@@ -706,7 +709,11 @@ it('does nothing for a plain wheel or a plain drag on the empty canvas, and says
   await page.mouse.wheel(0, 300)
   await expect.poll(() => hint.innerText()).toContain('⇧⌘ + drag to pan · ⇧⌘ + scroll to zoom')
   expect(await hint.innerText()).toContain('Scrolling on empty canvas does not move it')
-  for (let wheel = 0; wheel < 4; wheel += 1) await page.mouse.wheel(0, 300)
+  // Each a gesture of its own: wheels closer than a gesture's gap are one time (审查 2.2).
+  for (let wheel = 0; wheel < 4; wheel += 1) {
+    await page.waitForTimeout(GESTURE_PAUSE_MS)
+    await page.mouse.wheel(0, 300)
+  }
   expect(await cameraOf(page)).toEqual(before)
   expect(await page.evaluate(() => localStorage.getItem('openatelier.canvas.hint.wheel-blank'))).toBe('3')
   await page.mouse.move(600, 400)
