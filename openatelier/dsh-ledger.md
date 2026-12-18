@@ -949,6 +949,7 @@
 | 0313-D238 | `packages/client/web/README.zh.md` | 同上，中文 |
 | 0313-D238 | `packages/client/web/README.i18n.yaml` | 重记翻译对 |
 | 0313-D238 | `apps/web/src/main.ts` | 交给启动屏 `session`（sessionStorage）和 `reloadWhenReachable`：「重试」先用同源请求探页面的来源（不走缓存、3 秒超时），答得上才重新载入整页 |
+| 0313-D284 | `apps/web/src/main.ts` | `reloadWhenReachable` 拆成 `isSourceReachable`（只探来源）和 `reload`：要不要重新载入由启动屏定，问来源那会儿应用已经起来了就不再重新载入（测试员四任 12-18：重试后放开启动关卡，画布出来又被整页重载） |
 
 ## 删除
 
