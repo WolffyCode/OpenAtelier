@@ -89,7 +89,7 @@ async function main(): Promise<void> {
   if (receiverPath !== undefined && !isAbsolute(receiverPath)) throw new Error('--frame-receiver-path must be absolute')
   const port = values.port === undefined ? undefined : Number(values.port)
   if (port !== undefined && !(Number.isSafeInteger(port) && port >= 0 && port <= MAX_PORT)) {
-    throw new Error('--port must be an integer from 0 through 65535')
+    throw /* plain-error: Electron's main process writes this argument; another value is a launcher defect the startup diagnostic names. */ new Error('--port must be an integer from 0 through 65535')
   }
   // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
