@@ -27,6 +27,9 @@ export interface ChatNoticeCopy {
   readonly approval: string
   readonly question: string
   readonly error: string
+  /** 「去批准」「去回答」: the one button of the line an approval or a question rolls out (S11 2.8). */
+  readonly goApprove: string
+  readonly goAnswer: string
   readonly allowOnce: string
   readonly reject: string
   readonly allowedOnce: string
@@ -55,8 +58,15 @@ type Pending = NonNullable<SessionStatus['pendingInteraction']>
 function chatKinds(copy: () => ChatNoticeCopy): readonly NoticeKind[] {
   return [
     { kind: 'chat.replied', level: 'info', icon: 'github/comment', tone: 'primary', defaultEvent: () => copy().replied },
-    { kind: 'chat.approval', level: 'action', icon: 'status/warning', tone: 'attention', defaultEvent: () => copy().approval },
-    { kind: 'chat.question', level: 'action', icon: 'status/warning', tone: 'attention', defaultEvent: () => copy().question },
+    {
+      kind: 'chat.approval', level: 'action', icon: 'status/warning', tone: 'attention',
+      defaultEvent: () => copy().approval, goLabel: () => copy().goApprove,
+    },
+    {
+      kind: 'chat.question', level: 'action', icon: 'status/warning', tone: 'attention',
+      defaultEvent: () => copy().question, goLabel: () => copy().goAnswer,
+    },
+    // Stopped on an error, the line's button says the notices' own 「去看看」.
     { kind: 'chat.error', level: 'action', icon: 'status/error', tone: 'danger', defaultEvent: () => copy().error },
   ]
 }

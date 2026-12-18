@@ -30,8 +30,15 @@ describe('posting', () => {
     const [notice] = model.notices.getSnapshot()
     expect(model.notices.getSnapshot()).toHaveLength(1)
     expect(notice).toMatchObject({ key: key('a'), level: 'info', event: '回了话', icon: 'github/comment', tone: 'primary' })
+    expect(notice?.goLabel).toBeUndefined()
     expect(Array.from(notice?.title ?? '')).toHaveLength(24)
     expect(errors).toHaveBeenCalledTimes(2)
+  })
+
+  it('carries its kind\'s words for the button of the line it rolls out', () => {
+    const { model, chat } = noticeModel()
+    chat.post({ id: 'ask', kind: 'chat.approval', title: 'localhost:5173', ask: 'approval' })
+    expect(model.notices.getSnapshot()[0]?.goLabel).toBe('去批准')
   })
 
   it('draws at most 2 buttons, and up to 4 choices for a question, dropping the ones past that', () => {

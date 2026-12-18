@@ -25,6 +25,7 @@ export const zh = {
   'addTo.cannotTake': '现在收不了文件', 'addTo.files': '{count} 个文件', 'addTo.blank': '放在空白处',
   'addTo.offline': '不在线',
   'notice.replied': '回了话', 'notice.approval': '等你批准', 'notice.question': '问你', 'notice.error': '出错停下',
+  'notice.goApprove': '去批准', 'notice.goAnswer': '去回答',
   'notice.allowOnce': '允许一次', 'notice.reject': '不行', 'notice.allowedOnce': '已允许一次', 'notice.rejected': '已拒绝', 'notice.answered': '已回答',
   'search.offline': '后台不在线，连上以后能搜',
 } satisfies Record<string, string>
@@ -57,6 +58,7 @@ export const en = {
   'addTo.cannotTake': 'Can’t take files now', 'addTo.files': '{count} files', 'addTo.blank': 'On the empty canvas',
   'addTo.offline': 'Offline',
   'notice.replied': 'replied', 'notice.approval': 'waiting for approval', 'notice.question': 'has a question', 'notice.error': 'stopped on an error',
+  'notice.goApprove': 'Go and approve', 'notice.goAnswer': 'Go and answer',
   'notice.allowOnce': 'Allow once', 'notice.reject': 'Deny', 'notice.allowedOnce': 'Allowed once', 'notice.rejected': 'Denied', 'notice.answered': 'Answered',
   'search.offline': 'The backend is offline; search once it is back',
 } satisfies Record<ChatLocaleKey, string>
@@ -86,6 +88,7 @@ export const ja = {
   'addTo.cannotTake': '今はファイルを受け取れません', 'addTo.files': 'ファイル {count} 個', 'addTo.blank': '空いている場所に置く',
   'addTo.offline': 'オフライン',
   'notice.replied': '返信しました', 'notice.approval': '承認待ち', 'notice.question': '質問があります', 'notice.error': 'エラーで停止',
+  'notice.goApprove': '承認しに行く', 'notice.goAnswer': '答えに行く',
   'notice.allowOnce': '今回だけ許可', 'notice.reject': '拒否', 'notice.allowedOnce': '今回だけ許可しました', 'notice.rejected': '拒否しました', 'notice.answered': '回答しました',
   'search.offline': 'バックエンドがオフラインです。つながったら検索できます',
 } satisfies Record<ChatLocaleKey, string>
@@ -115,6 +118,7 @@ export const es = {
   'addTo.cannotTake': 'Ahora no puede recibir archivos', 'addTo.files': '{count} archivos', 'addTo.blank': 'En el lienzo vacío',
   'addTo.offline': 'Sin conexión',
   'notice.replied': 'respondió', 'notice.approval': 'espera aprobación', 'notice.question': 'tiene una pregunta', 'notice.error': 'se detuvo por un error',
+  'notice.goApprove': 'Ir a aprobar', 'notice.goAnswer': 'Ir a responder',
   'notice.allowOnce': 'Permitir una vez', 'notice.reject': 'Denegar', 'notice.allowedOnce': 'Permitido una vez', 'notice.rejected': 'Denegado', 'notice.answered': 'Respondido',
   'search.offline': 'El servidor no está en línea; podrás buscar cuando vuelva',
 } satisfies Record<ChatLocaleKey, string>
@@ -144,6 +148,7 @@ export const fr = {
   'addTo.cannotTake': 'Ne peut pas recevoir de fichiers pour l’instant', 'addTo.files': '{count} fichiers', 'addTo.blank': 'Sur le canevas vide',
   'addTo.offline': 'Hors ligne',
   'notice.replied': 'a répondu', 'notice.approval': 'attend une approbation', 'notice.question': 'a une question', 'notice.error': 's’est arrêté sur une erreur',
+  'notice.goApprove': 'Aller approuver', 'notice.goAnswer': 'Aller répondre',
   'notice.allowOnce': 'Autoriser une fois', 'notice.reject': 'Refuser', 'notice.allowedOnce': 'Autorisé une fois', 'notice.rejected': 'Refusé', 'notice.answered': 'Répondu',
   'search.offline': 'Le serveur est hors ligne ; la recherche reviendra avec lui',
 } satisfies Record<ChatLocaleKey, string>
@@ -173,6 +178,7 @@ export const de = {
   'addTo.cannotTake': 'Kann gerade keine Dateien annehmen', 'addTo.files': '{count} Dateien', 'addTo.blank': 'Auf der leeren Leinwand',
   'addTo.offline': 'Offline',
   'notice.replied': 'hat geantwortet', 'notice.approval': 'wartet auf Freigabe', 'notice.question': 'hat eine Frage', 'notice.error': 'wegen eines Fehlers gestoppt',
+  'notice.goApprove': 'Freigeben', 'notice.goAnswer': 'Antworten',
   'notice.allowOnce': 'Einmal erlauben', 'notice.reject': 'Ablehnen', 'notice.allowedOnce': 'Einmal erlaubt', 'notice.rejected': 'Abgelehnt', 'notice.answered': 'Beantwortet',
   'search.offline': 'Das Backend ist offline; gesucht werden kann, sobald es wieder da ist',
 } satisfies Record<ChatLocaleKey, string>
@@ -202,6 +208,7 @@ export const ru = {
   'addTo.cannotTake': 'Сейчас не может принять файлы', 'addTo.files': 'Файлов: {count}', 'addTo.blank': 'На пустом холсте',
   'addTo.offline': 'Не в сети',
   'notice.replied': 'ответил', 'notice.approval': 'ждёт подтверждения', 'notice.question': 'задаёт вопрос', 'notice.error': 'остановился из-за ошибки',
+  'notice.goApprove': 'Подтвердить', 'notice.goAnswer': 'Ответить',
   'notice.allowOnce': 'Разрешить один раз', 'notice.reject': 'Запретить', 'notice.allowedOnce': 'Разрешено один раз', 'notice.rejected': 'Запрещено', 'notice.answered': 'Отвечено',
   'search.offline': 'Сервер не в сети; искать можно будет, когда он вернётся',
 } satisfies Record<ChatLocaleKey, string>
@@ -231,6 +238,7 @@ export const pt = {
   'addTo.cannotTake': 'Não pode receber arquivos agora', 'addTo.files': '{count} arquivos', 'addTo.blank': 'Na tela vazia',
   'addTo.offline': 'Offline',
   'notice.replied': 'respondeu', 'notice.approval': 'aguarda aprovação', 'notice.question': 'tem uma pergunta', 'notice.error': 'parou por um erro',
+  'notice.goApprove': 'Ir aprovar', 'notice.goAnswer': 'Ir responder',
   'notice.allowOnce': 'Permitir uma vez', 'notice.reject': 'Negar', 'notice.allowedOnce': 'Permitido uma vez', 'notice.rejected': 'Negado', 'notice.answered': 'Respondido',
   'search.offline': 'O servidor está offline; dá para buscar quando ele voltar',
 } satisfies Record<ChatLocaleKey, string>

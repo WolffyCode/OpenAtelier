@@ -25,6 +25,13 @@ export const NOTICE_CENTER_LOCALE = 'oaNoticeCenter'
 export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () => void {
   const releaseLocale = ctx.locale.register(NOTICE_CENTER_LOCALE, dictionaries)
   const panel = centerPanelStore()
+  // Opening the center takes the line away, however it was opened (S11 2.1「打开通知中心才收」: the bell, its 「⋯」 entry,
+  // a line asking which card); one rolling out while the center shows goes at once, the center showing it already.
+  const collectRollIntoCenter = () => {
+    if (panel.store.getSnapshot().isOpen && center.rolling.getSnapshot() !== undefined) center.dismissRoll()
+  }
+  const releasePanelFollow = panel.store.subscribe(collectRollIntoCenter)
+  const releaseRollingFollow = center.rolling.subscribe(collectRollIntoCenter)
   // One notice goes where it points, opening the center when its Session is open in several cards; several open it.
   const openRoll = (roll: NoticeRoll, bell: HTMLElement) => {
     const [only] = roll.notices
@@ -72,6 +79,8 @@ export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () 
     id: BAR_BUTTON_IDS.notifications, icon: BELL_ICON, press: (anchor) => { panel.toggle(anchor) },
   })
   return () => {
+    releaseRollingFollow()
+    releasePanelFollow()
     releaseDescription()
     releaseCenter()
     releaseBell()

@@ -587,6 +587,7 @@ export class NoticeModel implements NoticeCenterService {
       tone: kind.tone,
       title: cutTitle(post.title),
       event: post.event ?? kind.defaultEvent(),
+      ...kind.goLabel === undefined ? {} : { goLabel: kind.goLabel() },
       ...post.summary === undefined ? {} : { summary: post.summary },
       time: head.time,
       source: { pluginId: head.pluginId, hostId: head.hostId, ...post.about },
