@@ -521,6 +521,7 @@
 | 0313-D110 | `packages/test-support/client-runtime/tests/assembly-remote-proxies.client.spec.ts` | 替身照生成的客户端折叠：规则抛错的两条期望改成 `gateway/carrier-lost` |
 | 0313-D111 | `packages/api/session-controller/tests/session.client.spec.ts` | 三条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost`（替身照生成的客户端折叠断线） |
 | 0313-D111 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 一条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost` |
+| 0313-D281 | `scripts/test-dom-environment.ts` | jsdom 没有字体加载：每个环境默认给一份 `document.fonts`，`ready` 一开始就落定（OA 外壳等字体到齐才记启动屏快照，过目单 156） |
 
 ## 定制
 
