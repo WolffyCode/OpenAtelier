@@ -1020,6 +1020,8 @@
 | 0313-D232 | `packages/api/session-controller/README.zh.md` | 同上，中文 |
 | 0313-D232 | `packages/api/session-controller/README.i18n.yaml` | 重记翻译对 |
 | 0313-D234 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 重新生成：会话投影仓多了 `keepUntilAnswered`、`dropUnanswered`（D232） |
+| 0313-D324 | `apps/desktop/src/main.ts` | 审查 7.1：「重启后台」boot-restart 只收主窗口主框架的（跟产品 IPC 一样走 assertProductSender）；boot-failed 原来自己写的那份同样检查也改成它 |
+| 0313-D324 | `apps/desktop/tests/main-startup.spec.ts` | 加：别的框架、别的窗口要重启被拒、主框架能重启；boot-failed 子框架被拒的说法跟着变成 unowned renderer |
 
 ## 删除
 

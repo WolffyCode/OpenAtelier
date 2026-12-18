@@ -936,16 +936,15 @@ async function main(): Promise<void> {
     return { injections, streamBaseUrl: windowHostOrigin }
   })
 
+  // Restarting the whole application, and reporting it could not start, are the main window's own page's to ask, not
+  // any frame of the app origin's (审查 7.1).
   ipcMain.handle(DESKTOP_IPC.bootRestart, (event) => {
-    assertDesktopSender(event, ['app'])
+    assertProductSender(event)
     restartApplicationAndHost()
   })
 
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
-    assertDesktopSender(event, ['app'])
-    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
-      throw new Error('dsh desktop: rejected startup failure from a non-primary frame')
-    }
+    assertProductSender(event)
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
   })
