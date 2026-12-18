@@ -35,7 +35,7 @@ const HOLD_BOOT_GATE = `(() => {
 })()`
 
 /** A Chinese user's window at the pictures' size, over the same Host as the page opened first. */
-async function chineseWindow(opened: Page, storageState?: Awaited<ReturnType<BrowserContext['storageState']>>) {
+async function chineseWindow(opened: Page, storageState: Awaited<ReturnType<BrowserContext['storageState']>>) {
   const browser = opened.context().browser()
   if (browser === null) throw new Error('the window has no browser')
   const context = await browser.newContext({
