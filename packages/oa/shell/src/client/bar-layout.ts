@@ -1,19 +1,10 @@
 /**
- * Where the bar buttons are (S11 1.1): per edge, the buttons at its two ends, in order. The shell owns the layout;
- * a bar is drawn only when a registered button is placed on it.
+ * Where the bar buttons are (S11 1.1): per edge, the buttons at its two ends, in order, the search alone in the top
+ * bar's centre, and the rules that move them. Each canvas keeps its own layout (bar-arrangement.ts); a bar is drawn
+ * only when a registered button is placed on it.
  * @module
  */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_BUTTON_IDS, type BarEdge } from '../contract.ts'
-
-/** A bar's two ends: left and right on a top or bottom bar, top and bottom on a side bar. */
-export type BarSegment = 'start' | 'end'
-
-/** The buttons on one bar, by end, in order from the start of each end. */
-export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
-
-/** The whole layout: every edge, with nothing on an edge whose bar is not drawn. */
-export type BarLayout = Readonly<Record<BarEdge, BarRow>>
+import { BAR_BUTTON_IDS, type BarEdge, type BarLayout, type BarRow, type BarSegment } from '../contract.ts'
 
 /** The top row's height: it is always there (S11 1.2). */
 export const TOP_ROW_PX = 40
@@ -23,22 +14,48 @@ export const SIDE_BAR_PX = 44
 export const BOTTOM_BAR_PX = 36
 /** A plain bar button's length along its bar, for a button not measured yet; the 「⋯」 is one too. */
 export const PLAIN_BUTTON_PX = 28
+/** The top bar's centre field (S11 1.2): 300 wide while the window has room, down to 160 before it folds. */
+export const CENTRE_FIELD_WIDEST_PX = 300
+export const CENTRE_FIELD_NARROWEST_PX = 160
 
 /** The edges in the order the shell draws them. */
 export const BAR_EDGES: readonly BarEdge[] = ['top', 'left', 'right', 'bottom']
+/** A bar's parts in the order they run along it. */
+export const BAR_SEGMENTS: readonly BarSegment[] = ['start', 'centre', 'end']
+
+/** The one button the top bar's centre holds, drawn there as a field (S11 1.2). */
+export const CENTRE_BUTTON: string = BAR_BUTTON_IDS.search
 
 /** A bar with nothing on it. */
-export const EMPTY_ROW: BarRow = { start: [], end: [] }
+export const EMPTY_ROW: BarRow = { start: [], centre: [], end: [] }
 
-/** The default layout: everything on the top bar, the canvas-wide buttons left and the window ones right (S11 1.1). */
+/**
+ * The system default (S11 1.1, 主人 12-18): the search in the top bar's centre, settings then notifications at the top
+ * of the right bar, the zoom last on the bottom bar's right; sessions and new session on no bar.
+ */
 export const DEFAULT_BAR_LAYOUT: BarLayout = {
-  top: {
-    start: [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search],
-    end: [BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom],
-  },
+  top: { ...EMPTY_ROW, centre: [CENTRE_BUTTON] },
   left: EMPTY_ROW,
-  right: EMPTY_ROW,
-  bottom: EMPTY_ROW,
+  right: { ...EMPTY_ROW, start: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications] },
+  bottom: { ...EMPTY_ROW, end: [BAR_BUTTON_IDS.zoom] },
+}
+
+/**
+ * @param row - one bar's buttons.
+ * @returns them all, start, centre and end in order.
+ */
+export function idsOn(row: BarRow): string[] {
+  return BAR_SEGMENTS.flatMap(segment => row[segment])
+}
+
+/**
+ * @param layout - where the buttons go.
+ * @param keep - whether a button stays.
+ * @returns the same layout with only the buttons kept.
+ */
+function filteredLayout(layout: BarLayout, keep: (id: string) => boolean): BarLayout {
+  const rowOf = (row: BarRow): BarRow => ({ start: row.start.filter(keep), centre: row.centre.filter(keep), end: row.end.filter(keep) })
+  return { top: rowOf(layout.top), left: rowOf(layout.left), right: rowOf(layout.right), bottom: rowOf(layout.bottom) }
 }
 
 /**
@@ -48,9 +65,7 @@ export const DEFAULT_BAR_LAYOUT: BarLayout = {
  * @returns the same layout without the ids nobody registered.
  */
 export function placedLayout(layout: BarLayout, registered: RegisteredBarButtons): BarLayout {
-  const keep = (ids: readonly string[]) => ids.filter(id => registered.has(id))
-  const rowOf = (row: BarRow): BarRow => ({ start: keep(row.start), end: keep(row.end) })
-  return { top: rowOf(layout.top), left: rowOf(layout.left), right: rowOf(layout.right), bottom: rowOf(layout.bottom) }
+  return filteredLayout(layout, id => registered.has(id))
 }
 
 /**
@@ -58,7 +73,16 @@ export function placedLayout(layout: BarLayout, registered: RegisteredBarButtons
  * @returns whether the bar has a button and so is drawn.
  */
 export function hasButtons(row: BarRow): boolean {
-  return row.start.length > 0 || row.end.length > 0
+  return idsOn(row).length > 0
+}
+
+/**
+ * @param id - a button.
+ * @param edge - a bar.
+ * @returns whether the button may stand in that bar's centre: only the search, only on the top bar.
+ */
+export function canStandInCentre(id: string, edge: BarEdge): boolean {
+  return id === CENTRE_BUTTON && edge === 'top'
 }
 
 /** The registered bar buttons: each registration id with the label it registered, for the 「栏里放什么…」 rows. */
@@ -78,7 +102,7 @@ export interface BarSpot {
  */
 export function spotOf(layout: BarLayout, id: string): BarSpot | undefined {
   for (const edge of BAR_EDGES) {
-    for (const segment of ['start', 'end'] as const) {
+    for (const segment of BAR_SEGMENTS) {
       const index = layout[edge][segment].indexOf(id)
       if (index !== -1) return { edge, segment, index }
     }
@@ -93,20 +117,22 @@ export function spotOf(layout: BarLayout, id: string): BarSpot | undefined {
  * @returns the layout without it.
  */
 export function withoutButton(layout: BarLayout, id: string): BarLayout {
-  const keep = (ids: readonly string[]) => ids.filter(other => other !== id)
-  const rowOf = (row: BarRow): BarRow => ({ start: keep(row.start), end: keep(row.end) })
-  return { top: rowOf(layout.top), left: rowOf(layout.left), right: rowOf(layout.right), bottom: rowOf(layout.bottom) }
+  return filteredLayout(layout, other => other !== id)
 }
 
 /**
- * Put a button at a spot, taking it from where it was; an index past the end puts it last.
+ * Put a button at a spot, taking it from where it was; an index past the end puts it last. A centre takes only the
+ * search, on the top bar, and nothing else beside it.
  * @param layout - where the buttons go.
  * @param id - the button.
  * @param spot - where it goes, counted among the buttons there once it has left its old place.
- * @returns the new layout.
+ * @returns the new layout; the same one for a centre that cannot take the button.
  */
 export function withButtonAt(layout: BarLayout, id: string, spot: BarSpot): BarLayout {
+  const isCentre = spot.segment === 'centre'
+  if (isCentre && !canStandInCentre(id, spot.edge)) return layout
   const without = withoutButton(layout, id)
+  if (isCentre) return { ...without, top: { ...without.top, centre: [id] } }
   const ids = without[spot.edge][spot.segment]
   const index = Math.max(0, Math.min(spot.index, ids.length))
   const placed = [...ids.slice(0, index), id, ...ids.slice(index)]
@@ -114,8 +140,9 @@ export function withButtonAt(layout: BarLayout, id: string, spot: BarSpot): BarL
 }
 
 /**
- * Move a button to the end of an edge's bar, as the menu's 移到 does: a top or bottom bar takes it at the end of the
- * end the button is on now (a button coming from a side bar goes to the start), a side bar at the end of its start.
+ * Move a button to the end of an edge's bar, as the menu's 移到 does: the search to the top bar goes in its centre; a
+ * top or bottom bar takes any other at the end of the end the button is on now (a button coming from a side bar, or
+ * from the centre, goes to the start), a side bar at the end of its start.
  * @param layout - where the buttons go.
  * @param id - the button.
  * @param edge - the bar it goes to.
@@ -124,115 +151,29 @@ export function withButtonAt(layout: BarLayout, id: string, spot: BarSpot): BarL
 export function movedToEdge(layout: BarLayout, id: string, edge: BarEdge): BarLayout {
   const spot = spotOf(layout, id)
   if (spot?.edge === edge) return layout
+  if (canStandInCentre(id, edge)) return withButtonAt(layout, id, { edge, segment: 'centre', index: 0 })
   const isToCrossBar = edge === 'top' || edge === 'bottom'
   const isFromCrossBarEnd = spot !== undefined && spot.segment === 'end' && (spot.edge === 'top' || spot.edge === 'bottom')
   const segment: BarSegment = isToCrossBar && isFromCrossBarEnd ? 'end' : 'start'
   return withButtonAt(layout, id, { edge, segment, index: Number.POSITIVE_INFINITY })
 }
 
-/** Where the layout is kept on this device. */
-const STORAGE_KEY = 'openatelier.shell.bar-layout'
-
-/** The device's key-value storage. */
-export type DeviceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-
 /**
- * @param value - what was stored.
- * @returns the layout it holds, or undefined when it holds none (nothing stored, or something that is not a layout).
+ * Read a layout from what was kept (the boot snapshot): anything that is not one counts as none.
+ * @param value - what was kept.
+ * @returns the layout it holds, or undefined.
  */
-function storedLayout(value: unknown): BarLayout | undefined {
+export function layoutOf(value: unknown): BarLayout | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const record = value as Record<string, unknown>
   const rowOf = (raw: unknown): BarRow | undefined => {
     if (typeof raw !== 'object' || raw === null) return undefined
-    const { start, end } = raw as Record<string, unknown>
+    const { start, centre, end } = raw as Record<string, unknown>
     const isIds = (ids: unknown): ids is string[] => Array.isArray(ids) && ids.every(id => typeof id === 'string')
-    return isIds(start) && isIds(end) ? { start, end } : undefined
+    return isIds(start) && isIds(centre) && isIds(end) ? { start, centre, end } : undefined
   }
   const rows = BAR_EDGES.map(edge => rowOf(record[edge]))
   if (rows.some(row => row === undefined)) return undefined
   const [top, left, right, bottom] = rows as [BarRow, BarRow, BarRow, BarRow]
   return { top, left, right, bottom }
-}
-
-/**
- * The layout kept on this device, for the store and for the startup screen before any plugin runs (S16 二).
- * @param storage - the device's storage.
- * @returns the kept layout; undefined when none is kept, it is not a layout, or the storage refuses.
- */
-export function readStoredBarLayout(storage: Pick<Storage, 'getItem'>): BarLayout | undefined {
-  try {
-    const raw = storage.getItem(STORAGE_KEY)
-    return raw === null ? undefined : storedLayout(JSON.parse(raw))
-  } catch (error) {
-    // Storage off, or the stored text is not JSON: start from the default.
-    console.warn('oa-shell: cannot read the bar layout', error)
-    return undefined
-  }
-}
-
-/**
- * The bar layout of this client (S11 1.4 第 6 条): every canvas and window of the device the same, kept on the device
- * only. The shell is its only writer; the menus, the drag and the 「栏里放什么…」 dialog all change it here.
- */
-export class BarLayoutStore implements HostObservable<BarLayout> {
-  private layout: BarLayout
-  private readonly listeners = new Set<() => void>()
-
-  /** @param storage - the device's storage. */
-  constructor(private readonly storage: DeviceStorage) {
-    this.layout = readStoredBarLayout(storage) ?? DEFAULT_BAR_LAYOUT
-  }
-
-  getSnapshot = (): BarLayout => this.layout
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
-  }
-
-  /**
-   * Put a button somewhere, or take it off the bars.
-   * @param id - the button.
-   * @param spot - where it goes; undefined takes it off.
-   */
-  place(id: string, spot: BarSpot | undefined): void {
-    this.write(spot === undefined ? withoutButton(this.layout, id) : withButtonAt(this.layout, id, spot))
-  }
-
-  /**
-   * Move a button to the end of another bar.
-   * @param id - the button.
-   * @param edge - the bar.
-   */
-  moveToEdge(id: string, edge: BarEdge): void {
-    this.write(movedToEdge(this.layout, id, edge))
-  }
-
-  /** Back to the default layout, forgetting the stored one. */
-  reset(): void {
-    try {
-      this.storage.removeItem(STORAGE_KEY)
-    } catch (error) {
-      // The device refused (storage off or full): the default still shows; it just is not remembered.
-      console.warn('oa-shell: cannot forget the bar layout', error)
-    }
-    this.publish(DEFAULT_BAR_LAYOUT)
-  }
-
-  private write(layout: BarLayout): void {
-    if (layout === this.layout) return
-    try {
-      this.storage.setItem(STORAGE_KEY, JSON.stringify(layout))
-    } catch (error) {
-      // The device refused: the new layout still shows for this window; it just is not remembered.
-      console.warn('oa-shell: cannot keep the bar layout', error)
-    }
-    this.publish(layout)
-  }
-
-  private publish(layout: BarLayout): void {
-    this.layout = layout
-    for (const listener of this.listeners) listener()
-  }
 }

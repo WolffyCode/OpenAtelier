@@ -133,7 +133,7 @@ async function start(): Promise<void> {
     // No shortcut service here: the header tips show no keys.
     headKeys: new ValueSource({ maximize: [], close: [] }),
     // No shell here: the bars never hide or peek.
-    barVisibility: new ValueSource({ isHidden: false, peeking: undefined }),
+    barVisibility: new ValueSource({ isHidden: false }),
     // Nothing posts notices here: no dots at the edges.
     edgeDots: new ValueSource([]),
   }

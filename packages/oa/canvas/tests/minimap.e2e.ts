@@ -28,10 +28,11 @@ it('comes up while the canvas is dragged with ⇧⌘, maps both cards in the zoo
   expect(box.width).toBeLessThanOrEqual(236.5)
   expect(box.height).toBeLessThanOrEqual(156.5)
   expect(box.width > 235 || box.height > 155).toBe(true)
-  // The zoom chip ends the top row's right end: the minimap takes the top-right corner, 12 under the top row and 12 in
-  // from the window's right edge, where no side bar is (C2: the shell's bar insets).
-  expect(box.y).toBeCloseTo(40 + 12, 0)
-  expect(box.x + box.width).toBeCloseTo((page.viewportSize()?.width ?? 0) - 12, 0)
+  // The zoom chip ends the bottom bar's right end (the default): the minimap takes the canvas's bottom-right corner, 12
+  // above the bottom bar and 12 in from the right bar (S11 1.7, C2: the shell's bar insets).
+  const viewport = page.viewportSize() ?? { width: 0, height: 0 }
+  expect(box.y + box.height).toBeCloseTo(viewport.height - 36 - 12, 0)
+  expect(box.x + box.width).toBeCloseTo(viewport.width - 44 - 12, 0)
   await page.mouse.up()
   await page.keyboard.up('Meta')
   await page.keyboard.up('Shift')

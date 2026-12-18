@@ -96,6 +96,19 @@ it('draws a heading above the action that starts a group and a check on the chec
   expect(view.getByRole('menuitem', { name: 'Third' }).hasAttribute('aria-checked')).toBe(false)
 })
 
+it('ends the menu at the point when the point asks for its right edge, and starts it there otherwise', () => {
+  const store = createMenuStore().create()
+  const view = render(<MenuOverlay t={key => key} useCatalog={select => select([])} useStore={bindSnapshotSelector(store)}
+    actions={store.actions} close={() => { store.actions.close() }} select={vi.fn()} renderSlot={() => null} />)
+  const target: ContextMenuTarget = { kind: 'session', value: { sessionId: brandString<SessionId>('a'), displayTitle: 'A' } }
+  act(() => { store.actions.open(target, { x: 950, y: 120, align: 'end' }, undefined) })
+  act(() => { store.actions.items([{ id: 'one', label: 'One' }]) })
+  expect(view.getByRole('menu').dataset.anchorAlign).toBe('end')
+  act(() => { store.actions.open(target, { x: 50, y: 120 }, undefined) })
+  act(() => { store.actions.items([{ id: 'one', label: 'One' }]) })
+  expect(view.getByRole('menu').dataset.anchorAlign).toBe('start')
+})
+
 it('writes why a greyed action cannot run on its right instead of its keys, and a note in their place', () => {
   const store = createMenuStore().create(), select = vi.fn()
   store.actions.open({ kind: 'session', value: { sessionId: brandString<SessionId>('clicked'), displayTitle: 'Clicked' } }, { x: 20, y: 30 }, undefined)

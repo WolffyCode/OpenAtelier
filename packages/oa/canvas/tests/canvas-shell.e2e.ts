@@ -6,7 +6,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, verifyBoot, openCanvas, newChat, addSecondCard, say, headerPoint, storedRecord, VIEW_SAVED_TIMEOUT_MS,
-  type ProbeCanvasCommand,
+  sessionsButton, placeBarButtons, type ProbeCanvasCommand,
 } from './support/composition-window.ts'
 
 /** A beat after the rows stop sliding, for the browser to hit-test the row now under a resting pointer. */
@@ -338,7 +338,7 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.keyboard.press('Meta+Alt+KeyW')
   // The only tab closes its card, which fades out for 140ms first (卡片实现规格 8.1 第 4 条).
   await page.locator('[data-oa-card]').waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await (await sessionsButton(page)).click()
   await page.getByRole('button', { name: /^Archived/u }).click()
   await page.locator('[data-archived=true]').filter({ hasText: '山 谷' }).waitFor()
   await page.getByText('Unarchive', { exact: true }).click()
@@ -347,19 +347,14 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.locator(focus).waitFor()
 })
 
-it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, New session, Search, then the gear and the zoom chip on the right (S11 1.2)', async () => {
+it('draws the top row 40 high: the canvas button from 84 alone at its start, the search field in its centre; settings and the bell on the right bar, the zoom chip on the bottom (S11 1.1, 1.2)', async () => {
   const { page } = await openCanvas()
   const top = page.locator('[data-oa-bar="top"]')
   await top.locator('[data-oa-canvas-name]').waitFor()
   const layout = await top.evaluate((element) => {
     const box = element.getBoundingClientRect()
-    // Slots render inside layout-neutral anchors; the parts are what the flex rows actually lay out. The zoom chip comes
-    // in one unit with what the canvas puts before it (「叠着 N」, S10 二), so the unit is read by its parts and the chip
-    // is the button itself.
-    const isZoomUnit = (node: Element): boolean => !node.hasAttribute('data-oa-zoom-chip') && node.querySelector('[data-oa-zoom-chip]') !== null
-    const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' || isZoomUnit(node)
-      ? [...node.children].flatMap(laidOut)
-      : [node]
+    // Slots render inside layout-neutral anchors; the parts are what the flex rows actually lay out.
+    const laidOut = (node: Element): Element[] => getComputedStyle(node).display === 'contents' ? [...node.children].flatMap(laidOut) : [node]
     const parts = [...element.children].flatMap(segment => [...segment.children].flatMap(laidOut))
     const style = getComputedStyle(element)
     return {
@@ -368,9 +363,8 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
       badgeLeft: element.querySelector('[data-oa-canvas-name] > span')?.getBoundingClientRect().left,
       parts: parts.map((part) => {
         const rect = part.getBoundingClientRect()
-        // The bell sits in a unit with the line that rolls out of it (S11 2.8): the unit is read by its button.
-        const name = part.getAttribute('aria-label') ?? part.querySelector('button')?.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
-        return { name, decoration: part.getAttribute('aria-hidden') === 'true', width: rect.width, height: rect.height, middle: rect.top + rect.height / 2, right: rect.right }
+        const name = part.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
+        return { name, width: rect.width, height: rect.height, middle: rect.top + rect.height / 2, centre: rect.left + rect.width / 2 }
       }),
     }
   })
@@ -378,29 +372,30 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
   // No fill and no line: the buttons sit on the canvas (S11 1.3).
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
-  const names = layout.parts.map(part => part.decoration ? '|' : part.name)
-  expect(names).toEqual([
-    'Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), expect.stringMatching(/^Notifications/u), 'Settings',
-    'Zoom 100%',
-  ])
-  const [, divider, sessions, newSession, search, bell, gear, zoom] = layout.parts
-  expect([divider?.width, divider?.height]).toEqual([1, 16])
-  for (const button of [sessions, newSession, bell, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
-  expect(search?.height).toBe(28)
-  // The zoom chip ends the row's right end, 8 short of the window edge: 24 high, at least 40 wide (S11 1.2).
-  expect(zoom?.right).toBe((page.viewportSize()?.width ?? 0) - 8)
-  expect(zoom?.height).toBe(24)
-  expect(zoom?.width).toBeGreaterThanOrEqual(40)
+  expect(layout.parts.map(part => part.name)).toEqual(['Canvas: Canvas 1', 'Search'])
+  const [, search] = layout.parts
+  expect(search && { width: search.width, height: search.height, centre: search.centre }).toEqual({ width: 300, height: 28, centre: 840 })
   // Every part sits on the row's centre line, y = 20.
   for (const part of layout.parts) expect(Math.abs(part.middle - 20)).toBeLessThanOrEqual(0.5)
-  // No other bar is drawn with nothing on it, and the island is gone.
-  expect(await page.locator('[data-oa-bar]').count()).toBe(1)
+  // The right bar and the bottom bar, and the island is gone.
+  expect(await page.locator('[data-oa-bar]').evaluateAll(bars => bars.map(bar => bar.getAttribute('data-oa-bar')))).toEqual(['top', 'right', 'bottom'])
+  const [gear, bell, chip] = [
+    await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).boundingBox(),
+    await page.locator('[data-oa-bar-unit="notifications"] [data-oa-bar-icon-button]').boundingBox(),
+    await page.locator('[data-oa-bar="bottom"] [data-oa-zoom-chip]').boundingBox(),
+  ]
+  for (const button of [gear, bell]) expect(button && [button.width, button.height]).toEqual([28, 28])
+  // The zoom chip ends the bottom bar's right end, 8 short of the window edge: 24 high, at least 40 wide (S11 1.2).
+  expect(chip && Math.round(chip.x + chip.width)).toBe((page.viewportSize()?.width ?? 0) - 8)
+  expect(chip?.height).toBe(24)
+  expect(chip?.width).toBeGreaterThanOrEqual(40)
   // No count on the Sessions button, ever (S11 1.1).
-  expect(await top.getByRole('button', { name: 'Sessions', exact: true }).textContent()).toBe('')
+  expect(await (await sessionsButton(page)).textContent()).toBe('')
 })
 
 it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip, and swaps to the next button at once (G3)', async () => {
   const { page } = await openCanvas()
+  await placeBarButtons(page, [['Sessions', 'Top'], ['Settings', 'Top']])
   const top = page.locator('[data-oa-bar="top"]')
   const sessions = top.getByRole('button', { name: 'Sessions', exact: true })
   const gear = top.getByRole('button', { name: 'Settings', exact: true })
@@ -728,7 +723,8 @@ it('holds the undo bar while the pointer is on it, undoes once, and closes on ×
   await bar.waitFor()
   const box = await bar.boundingBox()
   const viewport = page.viewportSize()
-  expect(box === null || viewport === null ? undefined : Math.round(viewport.height - box.y - box.height)).toBe(18)
+  // 18 above the bottom bar, which the default puts the zoom chip on (S11 1.1, 1.8).
+  expect(box === null || viewport === null ? undefined : Math.round(viewport.height - box.y - box.height)).toBe(36 + 18)
   expect(box === null || viewport === null ? undefined : Math.round(box.x + box.width / 2)).toBe((viewport?.width ?? 0) / 2)
   await bar.hover()
   await page.waitForTimeout(2200)
@@ -957,8 +953,11 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   // With no card focused, the new card opens in the middle of the view outside the bars (S12 一, K13 ①).
   const stage = await page.locator('[data-oa-canvas]').boundingBox()
   const topBar = await page.locator('[data-oa-bar="top"]').boundingBox()
-  if (stage === null || topBar === null) throw new Error('no canvas')
+  const [rightBar, bottomBar] = [await page.locator('[data-oa-bar="right"]').boundingBox(), await page.locator('[data-oa-bar="bottom"]').boundingBox()]
+  if (stage === null || topBar === null || rightBar === null || bottomBar === null) throw new Error('no canvas')
+  // What the bars leave of the view: under the top row, left of the right bar, above the bottom bar.
   const usableTop = topBar.y + topBar.height
+  const usable = { left: stage.x, right: rightBar.x, top: usableTop, bottom: bottomBar.y }
   await page.mouse.click(stage.x + 40, stage.y + stage.height - 60)
   await expect.poll(() => page.locator(cards + '[data-focused]').count()).toBe(0)
   const shown = new Set(await page.locator(cards).evaluateAll(list => list.map(card => (card as HTMLElement).dataset.oaCard)))
@@ -975,8 +974,8 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
     const box = await newCard.boundingBox()
     // How far the card's middle is from the view's, in whole pixels either way.
     return box === null ? undefined : [
-      Math.abs(Math.round(box.x + box.width / 2 - stage.x - stage.width / 2)),
-      Math.abs(Math.round(box.y + box.height / 2 - (usableTop + stage.y + stage.height) / 2)),
+      Math.abs(Math.round(box.x + box.width / 2 - (usable.left + usable.right) / 2)),
+      Math.abs(Math.round(box.y + box.height / 2 - (usable.top + usable.bottom) / 2)),
     ]
   }).toEqual([0, 0])
 })
@@ -1041,7 +1040,7 @@ it('asks which mode for 换画布模式… in the panel under what the canvas is
   expect(await rows.nth(1).innerText()).toContain('Grows right only, as tall as the window')
   await rows.nth(3).click()
   await panel.waitFor({ state: 'detached' })
-  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  const chip = page.locator('[data-oa-zoom-chip]')
   await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom fixed at 100%')
 })
 
@@ -1067,7 +1066,7 @@ it('opens the Sessions panel off the top row against the left edge, in a card\'s
   await newChat(page)
   await say(page, 'panel record')
   await page.locator('p').filter({ hasText: reply }).waitFor()
-  const sessions = page.getByRole('button', { name: 'Sessions', exact: true })
+  const sessions = await sessionsButton(page)
   await sessions.click()
   const panel = page.getByRole('region', { name: 'Sessions', exact: true })
   const filter = panel.getByRole('searchbox', { name: 'Find sessions' })
@@ -1138,7 +1137,7 @@ it('opens a session from the Sessions panel beside the focused card, or brings i
   const panel = page.getByRole('region', { name: 'Sessions', exact: true })
   const rows = panel.locator('[data-session-row]')
   const openFromPanel = async (row: Locator) => {
-    await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+    await (await sessionsButton(page)).click()
     await rows.nth(1).waitFor()
     await row.click()
     await panel.waitFor({ state: 'detached' })
@@ -1604,9 +1603,9 @@ it('keeps ⌥↑ / ⌥↓ on the canvas they moved while the pointer rests: a ro
   await expect.poll(picked).toContain('Canvas 3')
 })
 
-it('opens the zoom menu from the chip on the top row: under it, its right edge on the chip\'s, the zoom bar first; a second press shuts it (C2, S11 1.6)', async () => {
+it('opens the zoom menu from the chip on the bottom bar: above it, its right edge on the chip\'s, the zoom bar first; a second press shuts it (C2, S11 1.5、1.6)', async () => {
   const { page } = await openCanvas()
-  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  const chip = page.locator('[data-oa-zoom-chip]')
   await chip.waitFor()
   expect(await chip.innerText()).toBe('100%')
   await chip.click()
@@ -1620,14 +1619,15 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
   expect(await fill()).toBe(pressedUnderPointer)
   expect(pressedUnderPointer).not.toBe('rgba(0, 0, 0, 0)')
   await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
-  // Right below the top row, ending at the chip's right edge as far as the shared menu goes: it keeps 12 from the
+  // Right above the bottom bar, ending at the chip's right edge as far as the shared menu goes: it keeps 12 from the
   // window's edge, the chip sits 8 from it. At least 248 wide (S14 图 07); the English words make it wider.
-  const [chipBox, menuBox] = [await chip.boundingBox(), await menu.boundingBox()]
+  const [chipBox, menuBox, barBox] = [await chip.boundingBox(), await menu.boundingBox(), await page.locator('[data-oa-bar="bottom"]').boundingBox()]
+  if (chipBox === null || menuBox === null || barBox === null) throw new Error('the chip, its menu or the bottom bar is not drawn')
   const windowWidth = page.viewportSize()?.width ?? 0
-  expect(chipBox && Math.round(chipBox.x + chipBox.width)).toBe(windowWidth - 8)
-  expect(menuBox && { right: Math.round(menuBox.x + menuBox.width), top: Math.round(menuBox.y) })
-    .toEqual({ right: windowWidth - 12, top: 40 })
-  expect(menuBox?.width).toBeGreaterThanOrEqual(248)
+  expect(Math.round(chipBox.x + chipBox.width)).toBe(windowWidth - 8)
+  expect({ right: Math.round(menuBox.x + menuBox.width), bottom: Math.round(menuBox.y + menuBox.height) })
+    .toEqual({ right: windowWidth - 12, bottom: Math.round(barBox.y) })
+  expect(menuBox.width).toBeGreaterThanOrEqual(248)
   // The zoom bar comes first, then the three items with their keys, then taking stacks apart: there with nothing
   // stacked too, greyed with why (S10 规则「解开」).
   const bar = menu.locator('[data-oa-zoom-bar]')
@@ -1652,7 +1652,7 @@ it('opens the zoom menu from the chip on the top row: under it, its right edge o
 
 it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⇧⌘ drag there with a hint, asks before moving a card in, and back unlimited zooms again (C8, S14 三～五)', async () => {
   const { page, sandbox } = await openCanvas()
-  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  const chip = page.locator('[data-oa-zoom-chip]')
   await chip.waitFor()
   await page.keyboard.press('Meta+Shift+Equal')
   await expect.poll(() => chip.innerText()).toBe('110%')
@@ -1700,7 +1700,7 @@ it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⇧�
 
 it('switches the canvas mode from the zoom menu: a lock on the chip, the zoom bar and framing greyed with why, and back (C8, S14 三、四)', async () => {
   const { page } = await openCanvas()
-  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  const chip = page.locator('[data-oa-zoom-chip]')
   const menu = page.getByRole('menu')
   const openMenu = async () => {
     await chip.click()

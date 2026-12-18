@@ -58,11 +58,13 @@ it('draws a card view only from 50% down to 30%: no input, moved from anywhere, 
   await cover.dblclick()
   await expect.poll(() => zoomOf(page)).toBeCloseTo(1, 3)
   expect(await tierOf(page)).toBe('normal')
-  // The middle of the canvas the bars leave free: the top row's 40 are not part of it (C2, ctx.barInsets).
+  // The middle of the canvas the bars leave free: the top row's 40, the right and the bottom bar are not part of it
+  // (C2, ctx.barInsets).
   const stage = await page.locator('[data-oa-canvas]').evaluate((element) => {
     const area = element.getBoundingClientRect()
-    const top = Number.parseFloat(getComputedStyle(element).getPropertyValue('--oa-bar-top')) || 0
-    return { x: area.left + area.width / 2, y: area.top + top + (area.height - top) / 2 }
+    const inset = (name: string) => Number.parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0
+    const [top, right, bottom, left] = [inset('--oa-bar-top'), inset('--oa-bar-right'), inset('--oa-bar-bottom'), inset('--oa-bar-left')]
+    return { x: area.left + left + (area.width - left - right) / 2, y: area.top + top + (area.height - top - bottom) / 2 }
   })
   const landed = await centerOf(first)
   expect(Math.abs(landed.x - stage.x)).toBeLessThan(2)

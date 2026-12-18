@@ -27,7 +27,7 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
 
 /** Where the zoom items sit in their menu. */
 export const ZOOM_MENU_ORDER = 80
-/** The zoom menu is this wide (S14 图 07); the chip lines its right edge up with the menu's. */
+/** The zoom menu is at least this wide (S14 图 07). */
 export const ZOOM_MENU_WIDTH_PX = 248
 /** The zoom chip's opener id: while its menu is up the chip shows open, and a press on it shuts the menu. */
 export const ZOOM_CHIP_OPENER = 'openatelier.canvas.zoom-chip'

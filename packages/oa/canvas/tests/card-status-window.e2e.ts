@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { addSecondCard, cards, editor, newChat, openCanvas, reply, say, storedRecord } from './support/composition-window.ts'
+import { addSecondCard, cards, editor, newChat, openCanvas, placeBarButtons, reply, say, sessionsButton, storedRecord } from './support/composition-window.ts'
 
 /** How long the window takes to see the Host gone (G8: the link notices at once, the retries start). */
 const HOST_DOWN_TIMEOUT_MS = 15_000
@@ -108,7 +108,7 @@ it('counts a reply in the focused card as seen at once: closed right away and re
   await page.keyboard.press('Meta+Alt+KeyW')
   await card.waitFor({ state: 'detached' })
   // With no card showing it, the conversation's row says whether the Host has it read.
-  await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await (await sessionsButton(page)).click()
   await page.locator('[data-archived=false]').first().waitFor()
   expect(await page.getByLabel('Unread', { exact: true }).count()).toBe(0)
   await page.keyboard.press('Escape')
@@ -150,6 +150,8 @@ it('keeps a chat tab made while the Host is down being made, and makes it by its
   await page.getByText('Chat', { exact: true }).waitFor()
   const cardId = await page.locator(cards).first().getAttribute('data-oa-card')
   await expect.poll(() => cardId === null ? undefined : storedRecord(sandbox.home, cardId)).toBeDefined()
+  // 新会话 greys once the window has seen the Host go; it is on no bar by default.
+  await placeBarButtons(page, [['New session', 'Top']])
   await stopHost()
   await page.locator('[data-oa-bar-unit="new-session"] [data-oa-offline]').waitFor({ timeout: HOST_DOWN_TIMEOUT_MS })
   await page.getByText('Chat', { exact: true }).click()

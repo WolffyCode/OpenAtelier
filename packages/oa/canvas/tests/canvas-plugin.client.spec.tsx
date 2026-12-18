@@ -253,7 +253,7 @@ describe('cards on screen', () => {
     const items = await menus.actions(zoom.target)
     expect(items.map(item => [item.id, item.icon?.value, item.afterContent])).toEqual([
       ['fit-all', 'image/fitContent', true], ['reveal-focused', 'general/locate', true], ['actual-size', 'general/refresh', true],
-      ['unstack', 'oi/general/layers', true],
+      ['unstack', 'stack-cards', true],
       ['mode-free', 'canvas-infinite', true], ['mode-right', 'canvas-grow-right', true],
       ['mode-down', 'canvas-grow-down', true], ['mode-fixed', 'canvas-fixed', true],
     ])

@@ -11,8 +11,8 @@ import { namedMenuIcon, type IconName } from '@openatelier/ui-brand/client/icons
 export const UNSTACK_SLIDE_MS = 420
 /** How long the bar after taking stacks apart offers to undo it (S10 UNSTACK.undoSeconds). */
 export const UNSTACK_UNDO_MS = 6000
-/** The stack's icon: the 「叠着 N」 badge and the row that takes the stacks apart show the same one. */
-export const STACK_ICON: IconName = 'oi/general/layers'
+/** The stack's icon (S11 1.2): the zoom, the 「叠着 N」 badge and the row that takes the stacks apart show the same one. */
+export const STACK_ICON: IconName = 'stack-cards'
 
 /** The words of taking stacks apart: its menu row, its bar and why it is greyed, in the window's language. */
 export interface CardStackingCopy {

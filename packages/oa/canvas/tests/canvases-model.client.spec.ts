@@ -75,6 +75,19 @@ describe('the canvas list (C7)', () => {
     expect(model.list.getSnapshot().at(-1)).toMatchObject({ id, name: 'Release', color: BLUE })
   })
 
+  it('makes a new canvas with the bars of the one shown, and one shown with the default bars without any (S11 1.4 第 6 条)', async () => {
+    const barLayout = {
+      top: { start: [], centre: [], end: [] }, left: { start: ['search'], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+    }
+    const { model, memory } = listOf([canvasOf('home', 0, { isDefault: true, name: 'Canvas 1', barLayout, barsHidden: true })])
+    const copied = await model.create({ name: 'B', color: BLUE })
+    expect(memory.records.getSnapshot().canvases.get(copied)).toMatchObject({ barLayout, barsHidden: true })
+    const { model: plain, memory: plainMemory } = listOf([home])
+    const fresh = await plain.createDefault()
+    const record = plainMemory.records.getSnapshot().canvases.get(fresh)
+    expect(record && [Object.hasOwn(record, 'barLayout'), Object.hasOwn(record, 'barsHidden')]).toEqual([false, false])
+  })
+
   it('shows the canvas shown before when the Host refuses a new one', async () => {
     const { model, memory } = listOf([home])
     memory.failures.push(new Error('no disk'))

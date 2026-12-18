@@ -1,19 +1,18 @@
 /**
- * The bars' right-click menus (S11 1.4 第 2、3 条): on a button, move it to another bar, take it off, choose what goes
- * on the bars, go back to the default layout, or hide all the bars; on a bar's empty space, the last three. While
- * the bars are hidden, the last item shows them again, from the bar that peeks. The canvas button has its own menu,
- * from the canvas.
+ * The bars' right-click menus (S11 1.4 第 2、3 条): on a button, move it to another bar, take it off, open
+ * 「边栏图标设置…」, go back to the default layout, or hide the bars; on a bar's empty space, the last three. The
+ * canvas button has its own menu, from the canvas, whose blank space takes 「显示边栏 / 隐藏边栏」 and
+ * 「边栏图标设置…」 from here too (第 9 条).
  * @module
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
-import type { BarEdge } from '../contract.ts'
+import type { BarControlsService, BarEdge } from '../contract.ts'
 import { buttonName, UNDESCRIBED_ICON, type BarButtonDescriptions } from './bar-buttons.ts'
-import type { RegisteredBarButtons } from './bar-layout.ts'
-import { BAR_EDGES, spotOf, type BarLayoutStore } from './bar-layout.ts'
+import { TOGGLE_BARS_COMMAND, type BarArrangementStore } from './bar-arrangement.ts'
+import { BAR_EDGES, spotOf, type RegisteredBarButtons } from './bar-layout.ts'
 import { offlineReasonOf, type HostReach } from './bar-offline.ts'
-import { TOGGLE_BARS_COMMAND, type BarVisibilityStore } from './bar-visibility.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
 /** A bar button's menu target, by the button's registration id; private to the shell. */
@@ -38,50 +37,75 @@ const BAR_MENU_ORDER = 10
 
 /** What the menus do outside the layout. */
 export interface BarMenuActions {
-  /** Open 「栏里放什么…」. */
+  /** Open 「边栏图标设置…」. */
   readonly chooseButtons: () => void
+}
+
+/** After the name of an item that opens a dialog, in every language. */
+const OPENS_DIALOG_MARK = '…'
+
+/** 「隐藏边栏」, or 「显示边栏」 while they are hidden, with its key: the one item that flips them, wherever it shows. */
+function toggleBarsItem(bars: BarArrangementStore, t: Translate<ShellLocaleKey>): MenuAction {
+  return {
+    id: 'toggle-bars',
+    label: t(bars.visibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
+    commandId: TOGGLE_BARS_COMMAND,
+    run: () => { bars.toggleHidden() },
+  }
+}
+
+/** 「边栏图标设置…」, wherever it shows. */
+function chooserItem(actions: BarMenuActions, t: Translate<ShellLocaleKey>): MenuAction {
+  return { id: 'choose', label: `${t('chooser.title')}${OPENS_DIALOG_MARK}`, run: actions.chooseButtons }
+}
+
+/**
+ * The bars' items for the menus outside the bars, `ctx.barControls`.
+ * @param bars - the shown canvas's bars, which the first item hides or shows.
+ * @param actions - what the items do outside the layout.
+ * @param t - the shell's copy.
+ * @returns the service.
+ */
+export function barControls(bars: BarArrangementStore, actions: BarMenuActions, t: Translate<ShellLocaleKey>): BarControlsService {
+  return {
+    menuItems: () => [toggleBarsItem(bars, t), chooserItem(actions, t)],
+    chooserName: () => t('chooser.title'),
+  }
 }
 
 /**
  * Register both menus.
  * @param menus - where menus are registered.
- * @param layout - the bar layout, which the items change.
- * @param visibility - whether the bars are hidden, which the last item flips.
+ * @param bars - the shown canvas's bars, which the items change.
  * @param actions - what the items do outside the layout.
  * @param t - the shell's copy.
  * @returns the disposer.
  */
 export function registerBarMenus(
-  menus: Pick<ContextMenus, 'register'>, layout: BarLayoutStore, visibility: BarVisibilityStore, actions: BarMenuActions,
-  t: Translate<ShellLocaleKey>,
+  menus: Pick<ContextMenus, 'register'>, bars: BarArrangementStore, actions: BarMenuActions, t: Translate<ShellLocaleKey>,
 ): () => void {
   const layoutItems = (): MenuAction[] => [
-    { id: 'choose', label: t('bar.choose'), separatorBefore: true, run: actions.chooseButtons },
-    { id: 'reset', label: t('bar.reset'), run: () => { layout.reset() } },
-    {
-      id: 'hide-all',
-      label: t(visibility.getSnapshot().isHidden ? 'bar.showAll' : 'bar.hideAll'),
-      commandId: TOGGLE_BARS_COMMAND,
-      run: () => { visibility.toggleHidden() },
-    },
+    { ...chooserItem(actions, t), separatorBefore: true },
+    { id: 'reset', label: t('bar.reset'), run: () => { bars.reset() } },
+    toggleBarsItem(bars, t),
   ]
   const releaseButton = menus.register({
     id: 'openatelier.shell.bar-button',
     target: BAR_BUTTON_MENU_TARGET,
     order: BAR_MENU_ORDER,
-    observe: () => [layout, visibility],
+    observe: () => [bars.layout, bars.visibility],
     resolve: ({ id }) => {
-      const current = spotOf(layout.getSnapshot(), id)?.edge
+      const current = spotOf(bars.layout.getSnapshot(), id)?.edge
       // One choice among the four: the bar the button is on now is checked (S11 1.4 第 2 条).
       const moves: MenuAction[] = BAR_EDGES.map(edge => ({
         id: `move-${edge}`,
         label: t(`bar.edge.${edge}`),
         checked: edge === current,
-        run: () => { layout.moveToEdge(id, edge) },
+        run: () => { bars.moveToEdge(id, edge) },
       }))
       return [
         { id: 'move', label: t('bar.moveTo'), children: moves },
-        { id: 'remove', label: t('bar.remove'), run: () => { layout.place(id, undefined) } },
+        { id: 'remove', label: t('bar.remove'), run: () => { bars.place(id, undefined) } },
         ...layoutItems(),
       ]
     },
@@ -90,7 +114,7 @@ export function registerBarMenus(
     id: 'openatelier.shell.bar',
     target: BAR_MENU_TARGET,
     order: BAR_MENU_ORDER,
-    observe: () => [visibility],
+    observe: () => [bars.visibility],
     resolve: () => layoutItems().map((item, index) => index === 0 ? { ...item, separatorBefore: false } : item),
   })
   return () => {
