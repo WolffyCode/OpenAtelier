@@ -953,6 +953,28 @@
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
+| 0313-D261 | `apps/desktop/src/backend-revival.ts` | 新增：后台退出或起不来不弹框，写诊断报告，一秒后重新拉起；两分钟里第 3 次退出就不再拉，窗口照 S16 四说连不上后台（S16 三） |
+| 0313-D261 | `apps/desktop/src/main.ts` | 后台状态变 error 交给重拉，不进原生恢复框；重拉沿用上次就绪的端口，被别的程序占了才换空闲端口并重新加载页面；刚打开起不来先把窗口（等待页）显示出来，boot IPC 等到后台下一次就绪；装更新失败后拉回后台又失败也照此重拉 |
+| 0313-D261 | `apps/desktop/src/host-process.ts` | 宿主进程选项加 `port`，有就给后台传 `--port` |
+| 0313-D261 | `apps/desktop/src/startup-error.ts` | 加 `isAddressInUse`：认出后台监听端口被占 |
+| 0313-D261 | `apps/desktop-host/src/index.ts` | 后台认 `--port`（0 到 65535，默认 0 随机），重拉时沿用旧端口 |
+| 0313-D261 | `apps/desktop/tests/backend-revival.spec.ts` | 钉住：退出写报告、一秒后重拉；停机时只记不拉；两分钟里第 3 次不再拉、只数两分钟内的；等下一次就绪 |
+| 0313-D261 | `apps/desktop/tests/main-startup.spec.ts` | 后台退出、起不来、装更新后拉回失败都不弹框：同端口重拉不重载页面、第 3 次不再拉、端口被占换端口重载、起不来显示等待页且 boot IPC 等下一次就绪；恢复框按钮那组改由渲染进程崩溃触发 |
+| 0313-D261 | `apps/desktop/tests/host-process.spec.ts` | 钉住 `port` 传成后台的 `--port` |
+| 0313-D261 | `apps/desktop/README.md` | 原生恢复只管窗口本身的故障；后台退出或起不来不弹框、直接重拉 |
+| 0313-D261 | `apps/desktop/README.zh.md` | 同上（中文） |
+| 0313-D261 | `apps/desktop/README.i18n.yaml` | 重记翻译对照 |
+| 0313-D261 | `apps/desktop/docs/diagnostics/README.md` | 恢复框的触发去掉后端；加一段后台退出、起不来怎么重拉（端口、等待页、两分钟三次） |
+| 0313-D261 | `apps/desktop/docs/diagnostics/README.zh.md` | 同上（中文） |
+| 0313-D261 | `apps/desktop/docs/diagnostics/README.i18n.yaml` | 重记翻译对照 |
+| 0313-D262 | `apps/desktop-host/src/index.ts` | `--port` 不合法时的内置错误标上 `plain-error`：这个参数只由桌面主进程写 |
+| 0313-D263 | `apps/desktop/src/fatal-recovery.ts` | 删「端口被占」那一支（专门文案、少一个按钮）：只有后台监听失败才会走到，后台失败已不进这个框（D261） |
+| 0313-D263 | `apps/desktop/src/locale.ts` | 删八种语言的 `startupAddressInUse` 和它的产品名替换 |
+| 0313-D263 | `apps/desktop/tests/fatal-recovery.spec.ts` | 删端口被占的三条用例 |
+| 0313-D263 | `apps/desktop/tests/locale.spec.ts` | 删 `startupAddressInUse` 的三条断言 |
+| 0313-D263 | `apps/desktop/docs/diagnostics/README.md` | 删端口被占对话框那句 |
+| 0313-D263 | `apps/desktop/docs/diagnostics/README.zh.md` | 同上（中文） |
+| 0313-D263 | `apps/desktop/docs/diagnostics/README.i18n.yaml` | 重记翻译对照 |
 | 0313-D232 | `packages/api/session-controller/src/client/sessions/projection-store.ts` | 投影仓加第三种行 previous（上一代 Host 留下的）：读得到、不带序号、新一代的任何写入都压过它；`keepUntilAnswered` 把行降成 previous，`dropUnanswered` 丢掉剩下的；seed 连 previous 一起丢。重连时卡名、会话标题不再闪成默认名 |
 | 0313-D232 | `packages/api/session-controller/src/client/sessions/manager.ts` | `handleConnected` 不再清空投影仓，改成降成 previous；`refreshList` 新一代结果落地时同一拍先 `dropUnanswered` 再写列表块，新一代不认的标题照样丢 |
 | 0313-D232 | `packages/api/session-controller/tests/projection-store.client.spec.ts` | 加：previous 行读得到、连着两次重连不叠、比旧序号低的新写入也压过它、新列表落地丢剩下的；seed 丢 previous |
@@ -984,6 +1006,8 @@
 | 0313-D154 | `packages/client/web/src/boot-page.ts` | HARNESS 启动页，换成产品画的启动屏（G8，S16 二） |
 | 0313-D154 | `packages/client/web/src/boot-page.module.css` | 同上 |
 | 0313-D154 | `packages/client/web/tests/boot-page.client.spec.ts` | 同上 |
+| 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-en.txt` | 端口被占对话框的快照（那一支已删） |
+| 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-zh-CN.txt` | 端口被占对话框的快照（那一支已删） |
 
 ## 生成物
 

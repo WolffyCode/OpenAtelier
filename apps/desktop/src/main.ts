@@ -57,7 +57,7 @@ import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
-import { desktopErrorState } from './startup-error.ts'
+import { desktopErrorState, isAddressInUse } from './startup-error.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
@@ -73,6 +73,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { DesktopBackendRevival } from './backend-revival.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -418,6 +419,16 @@ async function main(): Promise<void> {
     quitWithoutConfirmation()
   }
   let startup: Promise<void> | undefined
+  /** The port the last ready Host listened on; a Host started again after an exit keeps it (S16 三). */
+  let lastHostPort: number | undefined
+  /** Whether the Host being started keeps {@link lastHostPort}. */
+  let reusesHostPort = false
+  /** Another program took {@link lastHostPort}: later Hosts take any free port, and the window loads again. */
+  let isHostPortTaken = false
+  /** The Host origin the window's page booted against; a Host on another one leaves its connection unanswered. */
+  let windowHostOrigin: string | undefined
+  /** Whether the startup preparation (release and login-shell environment) has finished once. */
+  let isStartupPrepared = false
   let workspaceRecovery: Promise<void> | undefined
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
@@ -545,6 +556,14 @@ async function main(): Promise<void> {
   const platformView = new DesktopPlatformView(join(app.getAppPath(), 'lib', 'preload-platform-account.cjs'),
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' || process.platform === 'linux' ? process.platform : 'darwin',
     owner => isMandatory() || updateOverlays.input(owner).blocked)
+  const revival = new DesktopBackendRevival({
+    restart: () => reviveBackend(),
+    record: (failure) => {
+      console.error(failure)
+      void persistCrashReport(failure, 'host')
+    },
+    isStopping: () => quitting || shuttingDown,
+  })
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
@@ -552,6 +571,7 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
+      port: reusesHostPort ? lastHostPort : undefined,
       channels: [textures.channel],
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
@@ -571,6 +591,7 @@ async function main(): Promise<void> {
         const cookie = ready.authenticationCookie
         hostCookie = cookie
         hostUrl = ready.url
+        lastHostPort = Number(new URL(ready.url).port)
         void removeLegacyHostCookies(session.defaultSession.cookies, ready.url)
           .catch((error: unknown) => { console.error('desktop: legacy Host cookie cleanup failed', error) })
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
@@ -644,9 +665,11 @@ async function main(): Promise<void> {
       resolveDragResource: (address: string, signal?: AbortSignal) => host.resolveDragResource(address, signal),
     }
   }, (state) => {
-    if (state.phase === 'error') reportFatal(state.failure, 'host')
-    else if (!shuttingDown) backendReady = state.phase === 'ready'
+    // An exit is not fatal: the revival writes its report and starts the backend again (S16 三).
+    revival.follow(state)
+    if (state.phase !== 'error' && !shuttingDown) backendReady = state.phase === 'ready'
   })
+  app.on('will-quit', () => { revival.dispose() })
 
   const updateErrors = new WeakMap<DesktopUpdateState, Promise<void>>()
   const showUpdateFailure = (state: DesktopUpdateState): Promise<void> => {
@@ -690,6 +713,8 @@ async function main(): Promise<void> {
           navigation = undefined
           await navigateMain(applicationUrl)
           if (backend.host !== undefined) updateJournal?.action('workspace-ready')
+        }, () => {
+          // A Host that fails to come back is started again by the revival, which moves the window to it (S16 三).
         })
         workspaceRecovery = recovery
         void recovery.catch((error: unknown) => { reportFatal(error, 'main') }).finally(() => {
@@ -712,12 +737,51 @@ async function main(): Promise<void> {
     finally { await Promise.all([operationJournal?.drain(500), reports]) }
   }
 
+  const prepareStartup = async (): Promise<void> => {
+    await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
+    isStartupPrepared = true
+  }
+  /** The waiting page (S16 二) while a Host that failed to start is started again: the window shows, not a dialog. */
+  const showWaitingPage = (): void => {
+    const window = mainWindow
+    if (quitting || window === undefined || window.isDestroyed() || window.isVisible()) return
+    window.show()
+  }
+  /** A ready Host after the first: open the window as a first start would, or move a booted page to its address. */
+  const resumeAfterRevival = async (): Promise<void> => {
+    if (quitting || hostUrl === undefined) return
+    if (windowHostOrigin !== undefined && windowHostOrigin !== new URL(hostUrl).origin) {
+      // The page's connection keeps asking the address it booted with; it boots again against this Host.
+      windowHostOrigin = undefined
+      navigation = undefined
+      await navigateMain(applicationUrl)
+    }
+    if (!enteredWorkspace) await openInitialWindow()
+    if (backend.host !== undefined) updateJournal?.action('workspace-ready')
+  }
+  const reviveBackend = async (): Promise<void> => {
+    reusesHostPort = lastHostPort !== undefined && !isHostPortTaken
+    try {
+      await backend.start(isStartupPrepared ? prepareHostEnvironment : prepareStartup)
+    } catch (error) {
+      if (reusesHostPort && isAddressInUse(error)) isHostPortTaken = true
+      throw error
+    } finally {
+      reusesHostPort = false
+    }
+    await resumeAfterRevival()
+  }
+
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
-      await backend.start(async () => {
-        await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
-      })
+      const isStarted = await backend.start(prepareStartup).then(() => true, () => false)
+      if (!isStarted) {
+        // The revival writes the report and starts the Host again; the boot IPC answers once one is ready.
+        updateJournal?.action('workspace-failed')
+        showWaitingPage()
+        return
+      }
       if (backend.host !== undefined) await openInitialWindow()
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')
       // The existing Web document resumes through the boot IPC response.
@@ -865,8 +929,11 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     await startup
+    // A Host that exited or failed to start is started again; the page keeps its waiting page meanwhile (S16 二).
+    await revival.whenReady()
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
-    return { injections, streamBaseUrl: new URL(hostUrl).origin }
+    windowHostOrigin = new URL(hostUrl).origin
+    return { injections, streamBaseUrl: windowHostOrigin }
   })
 
   ipcMain.handle(DESKTOP_IPC.bootRestart, (event) => {

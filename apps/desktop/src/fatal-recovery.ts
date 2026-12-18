@@ -75,19 +75,14 @@ export class DesktopFatalRecovery {
     let detail = desktopErrorState(error).message
     let message = messages.fatalSummary
     for (;;) {
-      const addressInUse = /\blisten EADDRINUSE\b/u.test(detail)
-      const buttons = addressInUse
-        ? [messages.exitApplication, messages.restartApplication]
-        : [messages.exitApplication, messages.restartApplication, messages.disableThirdPartyPlugins]
+      const buttons = [messages.exitApplication, messages.restartApplication, messages.disableThirdPartyPlugins]
       const reportButton = this.reportState.kind === 'failed' ? undefined : buttons.length
       if (reportButton !== undefined) buttons.push(messages.getDiagnosticReport)
       const { response } = await this.operations.show({
         type: 'error',
         title: messages.startupFailed,
         message,
-        detail: addressInUse
-          ? `${messages.startupAddressInUse}${reportLine(messages, this.reportState)}`
-          : dialogDetail(detail, messages, this.reportState),
+        detail: dialogDetail(detail, messages, this.reportState),
         buttons,
         defaultId: 1,
         cancelId: 0,

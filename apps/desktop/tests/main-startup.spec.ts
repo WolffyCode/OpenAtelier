@@ -16,6 +16,7 @@ import { en, zh } from '../src/locale.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
+import { REVIVAL_DELAY_MS, REVIVAL_LIMIT } from '../src/backend-revival.ts'
 
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
@@ -478,6 +479,14 @@ function invoke(channel: string, origin = channel === DESKTOP_IPC.boot ? 'app' :
     return handler({ sender, senderFrame: sender.mainFrame }, ...args)
   }
   return handler({ senderFrame: { url: `dsh-app://${origin}/index.html` } }, ...args)
+}
+
+/** Whether the native recovery dialog (「… is unavailable」) was opened. */
+function hasFatalDialog(): boolean {
+  return harness.dialog.showMessageBox.mock.calls.some((call) => {
+    const title = (call.at(-1) as MessageBoxOptions).title
+    return title === en.startupFailed || title === zh.startupFailed
+  })
 }
 
 function applicationMenuItems(): MenuItemConstructorOptions[] {
@@ -1542,7 +1551,7 @@ describe('desktop main startup', () => {
     expect(harness.menu.setApplicationMenu).toHaveBeenCalledTimes(3)
   })
 
-  it('retains cached Chinese for a Host startup crash after the loading page reports English', async () => {
+  it('retains cached Chinese in the report of a Host startup crash after the loading page reports English', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const directory = join(harness.app.getPath('userData'), 'desktop')
     mkdirSync(directory, { recursive: true })
@@ -1560,9 +1569,9 @@ describe('desktop main startup', () => {
     host.ready.reject(failure)
     await host.stopping.promise
     host.exited.resolve()
-    await harness.dialogShown.promise
+    await vi.waitFor(() => { expect(writeCrashReport).toHaveBeenCalledOnce() })
     expect(vi.mocked(writeCrashReport).mock.calls[0]![1].app.locale).toBe('zh-CN')
-    expect((harness.dialog.showMessageBox.mock.calls[0]![0] as MessageBoxOptions).message).toBe(zh.fatalSummary)
+    expect(hasFatalDialog()).toBe(false)
   })
 
   it('maps Windows caption menus to localized native commands and rejects foreign popup requests', async () => {
@@ -2899,7 +2908,7 @@ describe('desktop main startup', () => {
     expect(host.updateTasks.mock.calls).toEqual([['inspect'], ['lock'], ['unlock']])
   })
 
-  it('reports replacement startup failure without authorizing installation or retrying automatically', async () => {
+  it('records a replacement startup failure without a dialog, without authorizing installation, and starts it again', async () => {
     const host = await readyForUpdate()
     harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 })
     const preparing = harness.prepareUpdate()
@@ -2912,14 +2921,18 @@ describe('desktop main startup', () => {
     harness.publishUpdate({ phase: 'error', version: '1.0.1-nightly.1', failedOperation: 'install', message: 'Task teardown failed' })
     await restarted
     const replacement = harness.hosts[1]!
-    harness.dialog.showMessageBox.mockImplementation(() => { harness.dialogShown.resolve(); return new Promise(() => {}) })
     replacement.ready.reject(new Error('replacement startup failed'))
     replacement.exited.resolve()
-    await harness.dialogShown.promise
-    expect(harness.dialog.showMessageBox.mock.calls.some(call =>
-      (call.at(-1) as MessageBoxOptions).detail?.includes('replacement startup failed'))).toBe(true)
-    await expect(harness.prepareUpdate()).rejects.toThrow('replacement startup failed')
+    await vi.waitFor(() => {
+      expect(writeCrashReport).toHaveBeenCalledWith(harness.app.getPath('logs'), expect.objectContaining({ source: 'host' }))
+    })
+    expect(hasFatalDialog()).toBe(false)
+    await expect(harness.prepareUpdate()).rejects.toThrow(en.updateTasksUnavailable)
     expect(harness.hosts).toHaveLength(2)
+    const revived = harness.nextHostStart()
+    await vi.advanceTimersByTimeAsync(REVIVAL_DELAY_MS)
+    await revived
+    expect(harness.hosts).toHaveLength(3)
   })
 
   it('opens fatal recovery when the replacement page cannot reload', async () => {
@@ -2990,14 +3003,21 @@ describe('desktop main startup', () => {
     expect(writeCrashReport).toHaveBeenCalledWith(harness.app.getPath('logs'), expect.objectContaining({ source: 'renderer' }))
   })
 
-  it('offers all recovery choices when resources fail before the Host starts', async () => {
+  it(`shows the waiting page when resources fail before the Host starts, and stops trying at the ${String(REVIVAL_LIMIT)}rd failure`, async () => {
     await import('../src/main.ts')
     await harness.preparing.promise
+    const window = harness.windows[0]!
+    window.visible = false
     harness.prepared.reject(new Error('runtime resources missing'))
-    await harness.dialogShown.promise
-    expect((harness.dialog.showMessageBox.mock.calls[0]![0] as MessageBoxOptions).detail).toContain('runtime resources missing')
-    expect((harness.dialog.showMessageBox.mock.calls[0]![0] as MessageBoxOptions).buttons).toEqual(['Exit', 'Restart', 'Disable third-party plugins, back up profile patch, and restart', 'Get diagnostic report'])
-    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+    await window.shown.promise
+    for (let attempt = 1; attempt < REVIVAL_LIMIT; attempt++) await vi.advanceTimersByTimeAsync(REVIVAL_DELAY_MS)
+    await vi.advanceTimersByTimeAsync(REVIVAL_DELAY_MS)
+    expect(harness.applyRelease).toHaveBeenCalledTimes(REVIVAL_LIMIT)
+    expect(writeCrashReport).toHaveBeenCalledTimes(REVIVAL_LIMIT)
+    expect(vi.mocked(writeCrashReport).mock.calls[0]![1].error).toMatchObject({ message: 'runtime resources missing' })
+    expect(harness.hosts).toHaveLength(0)
+    expect(hasFatalDialog()).toBe(false)
+    expect(window.urls).toEqual(['dsh-app://app/'])
   })
 
   it.each(['preload', 'renderer'])('retains the document after a fatal %s failure and reports only the first error', async (kind) => {
@@ -3085,7 +3105,7 @@ describe('desktop main startup', () => {
     host.ready.reject(failure)
     await host.stopping.promise
     host.exited.resolve()
-    await harness.dialogShown.promise
+    await vi.waitFor(() => { expect(writeCrashReport).toHaveBeenCalledOnce() })
     const [directory, report] = vi.mocked(writeCrashReport).mock.calls[0]!
     expect(directory).toBe(harness.app.getPath('logs'))
     expect(report.source).toBe('host')
@@ -3096,11 +3116,10 @@ describe('desktop main startup', () => {
       reportPath: join(harness.app.getPath('logs'), 'crash-test.log'), directory: join(harness.app.getPath('userData'), 'plugin-operations'),
       limits: { bytes: 65536, recordBytes: 4096, records: 100, outputBytes: 65536 }, journal: null,
     }, { timeoutMs: 500, cancellationGraceMs: 100 }, expect.any(AbortSignal))
-    expect((harness.dialog.showMessageBox.mock.calls[0]![0] as MessageBoxOptions).detail).toContain('profile has no cordis.yml')
+    expect(hasFatalDialog()).toBe(false)
   })
 
   it('attaches the primary window\'s error-level console output to a running-phase Host crash report', async () => {
-    harness.dialog.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
     await import('../src/main.ts')
     await harness.preparing.promise
     harness.prepared.resolve()
@@ -3126,8 +3145,7 @@ describe('desktop main startup', () => {
     expect(report.rendererConsole).toEqual(['dsh-app://app/assets/entry.js:12 client-modules: bundle script plugins/??a/client.js&rev=1 failed to load'])
     expect(report.app).toMatchObject({ name: 'Desktop test', version: '1.0.0', platform: process.platform, locale: 'en' })
     expect(report.time).toBeInstanceOf(Date)
-    host.exited.resolve()
-    await harness.quitCompleted.promise
+    expect(hasFatalDialog()).toBe(false)
   })
 
   it.each([{ rejectCleanup: false, stuck: false }, { rejectCleanup: true, stuck: false },
@@ -3208,7 +3226,8 @@ describe('desktop main startup', () => {
     const host = harness.hosts[0]!
     host.ready.resolve()
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
-    host.options.onFailure!(new Error('backend exited'))
+    // A backend exit is revived without the dialog (S16 三); the window's own failure still opens it.
+    harness.windows[0]!.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
     await host.stopping.promise
     expect(harness.app.relaunch).not.toHaveBeenCalled()
     expect(harness.disableAllPlugins).not.toHaveBeenCalled()
@@ -3326,22 +3345,99 @@ describe('desktop main startup', () => {
     expect(harness.hosts).toHaveLength(0)
   })
 
-  it('keeps startup errors in the existing window without a retry handler', async () => {
+  /** Start the first Host and boot the window's page against it. @returns The Host. */
+  async function bootedHost() {
     await import('../src/main.ts')
     await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const host = harness.hosts[0]!
+    host.ready.resolve()
+    await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    await harness.windows[0]!.shown.promise
+    return host
+  }
+
+  /** Let the revival start the next Host. @returns It. */
+  async function revivedHost() {
+    const started = harness.nextHostStart()
+    await vi.advanceTimersByTimeAsync(REVIVAL_DELAY_MS)
+    await started
+    return harness.hosts.at(-1)!
+  }
+
+  it('starts the Host again on its port after it exits in use, without a dialog or loading the page again', async () => {
+    const host = await bootedHost()
+    host.options.onFailure!(new Error('dsh desktop host stopped'))
+    await host.stopping.promise
+    host.exited.resolve()
+    const replacement = await revivedHost()
+    expect(replacement.options.port).toBe(3080)
+    replacement.ready.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+    expect(writeCrashReport).toHaveBeenCalledWith(harness.app.getPath('logs'), expect.objectContaining({ source: 'host', phase: 'running' }))
+    expect(hasFatalDialog()).toBe(false)
+  })
+
+  it(`leaves the Host down at its ${String(REVIVAL_LIMIT)}rd exit within two minutes`, async () => {
+    let host = await bootedHost()
+    for (let exit = 1; exit < REVIVAL_LIMIT; exit++) {
+      host.options.onFailure!(new Error(`exit ${String(exit)}`))
+      host.exited.resolve()
+      host = await revivedHost()
+      host.ready.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    host.options.onFailure!(new Error(`exit ${String(REVIVAL_LIMIT)}`))
+    host.exited.resolve()
+    await vi.advanceTimersByTimeAsync(REVIVAL_DELAY_MS * 2)
+    expect(harness.hosts).toHaveLength(REVIVAL_LIMIT)
+    expect(writeCrashReport).toHaveBeenCalledTimes(REVIVAL_LIMIT)
+    expect(hasFatalDialog()).toBe(false)
+  })
+
+  it('takes any free port when another program took the Host\'s, and loads the page again on the new address', async () => {
+    const host = await bootedHost()
+    host.options.onFailure!(new Error('dsh desktop host stopped'))
+    host.exited.resolve()
+    const blocked = await revivedHost()
+    expect(blocked.options.port).toBe(3080)
+    blocked.ready.reject(new Error('dsh desktop host exited with 1: Error: listen EADDRINUSE: address already in use 127.0.0.1:3080'))
+    blocked.exited.resolve()
+    const moved = await revivedHost()
+    expect(moved.options.port).toBeUndefined()
+    moved.url = 'http://127.0.0.1:3081/'
+    moved.ready.resolve()
+    await vi.waitFor(() => { expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/', 'dsh-app://app/']) })
+    expect(hasFatalDialog()).toBe(false)
+  })
+
+  it('keeps a Host startup error in the existing window, shown on its waiting page, and starts the Host again', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    const window = harness.windows[0]!
+    window.visible = false
     harness.prepared.resolve()
     await harness.hostStarted.promise
     const first = harness.hosts[0]!
     first.exited.resolve()
     first.ready.reject(new Error('plugin composition failed'))
-    await harness.dialogShown.promise
-    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
-    expect(harness.dialog.showMessageBox).toHaveBeenCalledOnce()
+    await window.shown.promise
+    let isBooted = false
+    const boot = Promise.resolve(invoke(DESKTOP_IPC.boot)).then((answer) => { isBooted = true; return answer })
+    const second = await revivedHost()
+    // It never got ready, so there is no port to keep.
+    expect(second.options.port).toBeUndefined()
+    expect(isBooted).toBe(false)
+    second.ready.resolve()
+    await expect(boot).resolves.toMatchObject({ streamBaseUrl: 'http://127.0.0.1:3080' })
+    expect(window.urls).toEqual(['dsh-app://app/'])
+    expect(hasFatalDialog()).toBe(false)
     expect(harness.handlers.has('dsh-desktop:backend-retry')).toBe(false)
-    expect(harness.hosts).toHaveLength(1)
   })
 
-  it('keeps recovery visible when the backend fails during the welcome preference read', async () => {
+  it('starts the Host again when it exits during the welcome preference read, and the window opens on the new one', async () => {
     const preferences = Promise.withResolvers<Response>()
     await import('../src/main.ts')
     await harness.preparing.promise
@@ -3349,18 +3445,20 @@ describe('desktop main startup', () => {
     await harness.hostStarted.promise
     const host = harness.hosts[0]!
     host.fetch.mockReturnValueOnce(preferences.promise)
-    const startup = expect(Promise.resolve(invoke(DESKTOP_IPC.boot))).rejects.toThrow('Desktop Host is unavailable')
+    const boot = Promise.resolve(invoke(DESKTOP_IPC.boot))
     host.ready.resolve()
     await vi.waitFor(() => { expect(host.fetch).toHaveBeenCalledOnce() })
     host.exited.resolve()
     host.options.onFailure!(new Error('backend exited during startup preferences'))
-    await harness.dialogShown.promise
     preferences.resolve(Response.json({ hasApiKey: true, localePreference: null }))
-    await startup
-    expect(harness.windows[0]!.urls).not.toContain('http://127.0.0.1:3080/')
-    const failureDialog = harness.dialog.showMessageBox.mock.calls[0]![0] as { detail: string }
-    expect(failureDialog.detail).toContain('backend exited during startup preferences')
+    const replacement = await revivedHost()
+    expect(replacement.options.port).toBe(3080)
     expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+    replacement.ready.resolve()
+    await expect(boot).resolves.toMatchObject({ streamBaseUrl: 'http://127.0.0.1:3080' })
+    await harness.windows[0]!.shown.promise
+    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+    expect(hasFatalDialog()).toBe(false)
   })
 
   it('waits for a pending child to exit on quit without late window navigation', async () => {

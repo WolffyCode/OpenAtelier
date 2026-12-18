@@ -398,18 +398,20 @@ process.send({ type: 'starting', runId: randomUUID() })
     expect(failure).not.toHaveBeenCalled()
   })
 
-  it('passes external dependencies, package-manager paths and the named receiver path to the Host', async () => {
+  it('passes external dependencies, package-manager paths, the named receiver path and the kept port to the Host', async () => {
     const runtime = projectWithHost(HTTP_HOST.replace('runtime: process.argv[2]',
       'receiverArgs: process.argv.slice(7), pnpm: process.argv[5], nodeBin: process.argv[6], primaryRuntime: process.argv[4], runtime: process.argv[2]'))
     const primaryRuntime = join(runtime, 'external-primary-runtime')
     const receiverPath = join(runtime, 'Desktop resources', 'frame-forwarding.node')
     const host = new DesktopHostProcess(process.execPath, runtime, runtime, {
       primaryRuntime, frameReceiverPath: receiverPath, packageManager: { pnpm: join(runtime, 'pnpm.mjs'), nodeBin: join(runtime, 'bin') },
+      port: 4567,
     })
     hosts.push(host)
     const { url } = await host.start()
     expect(await (await fetch(url)).json()).toMatchObject({
-      primaryRuntime, pnpm: join(runtime, 'pnpm.mjs'), nodeBin: join(runtime, 'bin'), receiverArgs: ['--frame-receiver-path', receiverPath],
+      primaryRuntime, pnpm: join(runtime, 'pnpm.mjs'), nodeBin: join(runtime, 'bin'),
+      receiverArgs: ['--frame-receiver-path', receiverPath, '--port', '4567'],
     })
   })
 

@@ -21,14 +21,21 @@ import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
+/** The highest TCP port. */
+const MAX_PORT = 65_535
+
 /**
  * Build the application-owned desktop launch options.
  * @param resolvedProfile - Profile loaded from the desktop installation.
  * @param pnpm - Bundled package manager entry.
  * @param nodeBin - Directory of the Node executable for package scripts.
+ * @param port - Loopback port to listen on; 0, the default, takes any free one. A replacement Host keeps its
+ * predecessor's, so an open window reconnects to the same address.
  * @returns Options passed to the CLI profile runner.
  */
-export function desktopProfileOptions(resolvedProfile: NonNullable<RunProfileOptions['resolvedProfile']>, pnpm?: string, nodeBin?: string) {
+export function desktopProfileOptions(
+  resolvedProfile: NonNullable<RunProfileOptions['resolvedProfile']>, pnpm?: string, nodeBin?: string, port = 0,
+) {
   return {
     environment: loadLayeredEnv('dsh'),
     includeHarnessIdentity: false,
@@ -36,7 +43,7 @@ export function desktopProfileOptions(resolvedProfile: NonNullable<RunProfileOpt
     profile: 'desktop',
     resolvedProfile,
     patchFiles: [],
-    args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
+    args: ['--no-open', '--host', '127.0.0.1', '--port', String(port)],
     ...(pnpm === undefined ? {} : {
       packageManager: {
         command: process.execPath,
@@ -76,16 +83,20 @@ async function main(): Promise<void> {
   const { values, positionals: [pnpm, nodeBin] } = parseArgs({
     args: process.argv.slice(5),
     allowPositionals: true,
-    options: { 'frame-receiver-path': { type: 'string' } },
+    options: { 'frame-receiver-path': { type: 'string' }, port: { type: 'string' } },
   })
   const receiverPath = values['frame-receiver-path']
   if (receiverPath !== undefined && !isAbsolute(receiverPath)) throw new Error('--frame-receiver-path must be absolute')
+  const port = values.port === undefined ? undefined : Number(values.port)
+  if (port !== undefined && !(Number.isSafeInteger(port) && port >= 0 && port <= MAX_PORT)) {
+    throw /* plain-error: Electron's main process writes this argument; another value is a launcher defect the startup diagnostic names. */ new Error('--port must be an integer from 0 through 65535')
+  }
   // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
-  const application = runProfile(desktopProfileOptions({ profile, installAnchor }, pnpm, nodeBin))
+  const application = runProfile(desktopProfileOptions({ profile, installAnchor }, pnpm, nodeBin, port))
   let stopping: Promise<void> | undefined
   const dragReads = new Map<number, AbortController>()
   const dragTasks = new Set<Promise<void>>()

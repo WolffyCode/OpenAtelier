@@ -32,39 +32,6 @@ const REPORT_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\DeepSeek Harness\\log
 
 afterEach(() => { vi.restoreAllMocks() })
 
-it.each(['en', 'zh-CN'])('offers exit and restart for a listener conflict without a saved report in %s', async (locale) => {
-  const { operations, choice, stopped, recovery } = fixture(locale)
-  const pending = recovery.report(new AggregateError([
-    new Error('webserver (@deepseek-ai/dsh-host-webserver): Error: listen EADDRINUSE: address already in use 127.0.0.1:19387'),
-  ], 'required startup failure'), 'host')
-  await shown(operations)
-  const options = operations.show.mock.calls[0]![0]
-  expect(options.buttons).toEqual([
-    operations.messages().exitApplication, operations.messages().restartApplication,
-  ])
-  await expect([options.title, options.message, options.detail, ...options.buttons!].join('\n') + '\n')
-    .toMatchFileSnapshot(`expected/fatal-address-in-use-${locale}.txt`)
-  choice.resolve({ response: 1, checkboxChecked: false })
-  stopped.resolve(undefined)
-  await pending
-  expect(operations.restart).toHaveBeenCalledOnce()
-  expect(operations.disablePlugins).not.toHaveBeenCalled()
-})
-
-it.each(['win32', 'darwin', 'linux'] as const)('offers the same listener conflict recovery on %s', async (platform) => {
-  vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
-  const { operations, choice, stopped, recovery } = fixture()
-  const pending = recovery.report(new Error('listen EADDRINUSE: address already in use'), 'main')
-  await shown(operations)
-  expect(operations.show.mock.calls[0]![0].buttons).toEqual([
-    operations.messages().exitApplication, operations.messages().restartApplication,
-  ])
-  expect(operations.show.mock.calls[0]![0].detail).toBe(`${operations.messages().startupAddressInUse}\n${operations.messages().reportUnavailable}`)
-  choice.resolve({ response: 0, checkboxChecked: false })
-  stopped.resolve(undefined)
-  await pending
-})
-
 it.each(['en', 'zh-CN'])('records the %s native recovery dialog', async (locale) => {
   const { operations, choice, stopped, recovery } = fixture(locale)
   const pending = recovery.report(new AggregateError([new Error('Plugin initialization failed')], 'Desktop Host failed'), 'main')
@@ -180,19 +147,6 @@ it('keeps the report line inside the detail budget when the error is long', asyn
   expect(detail).toContain('final backend failure')
   expect(detail).toContain(REPORT_PATH)
   expect(detail.indexOf(REPORT_PATH)).toBeLessThan(detail.indexOf(operations.messages().startupReinstallAdvice))
-  choice.resolve({ response: 0, checkboxChecked: false })
-  stopped.resolve(undefined)
-  await pending
-})
-
-it('names the report file in the listener-conflict dialog too', async () => {
-  const { operations, choice, stopped, recovery } = fixture('en', async () => REPORT_PATH)
-  const pending = recovery.report(new Error('listen EADDRINUSE: address already in use 127.0.0.1:19387'), 'host')
-  await shown(operations)
-  await vi.waitFor(() => { expect(operations.show).toHaveBeenCalledOnce() })
-  const options = operations.show.mock.calls[0]![0]
-  expect(options.buttons).toHaveLength(3)
-  expect(options.detail).toBe(`${operations.messages().startupAddressInUse}\n${operations.messages().reportWrittenTo.replace('{path}', REPORT_PATH)}`)
   choice.resolve({ response: 0, checkboxChecked: false })
   stopped.resolve(undefined)
   await pending
