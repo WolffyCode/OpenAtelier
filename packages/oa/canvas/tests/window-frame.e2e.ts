@@ -146,6 +146,9 @@ it('puts the canvas button at the left in full screen and after the window butto
     .toEqual(['left', '0.16s'])
 
   await page.evaluate(() => { document.documentElement.dataset.fullscreen = 'true' })
+  // Measured once the row's slide is over: in its last frame a button still stands a pixel short.
+  const rowSettled = () => page.locator('[data-oa-bar="top"]').evaluate(row => row.getAnimations().length === 0)
+  await expect.poll(rowSettled).toBe(true)
   await expect.poll(look).toEqual({ ...inWindow, button: 12, square: 16 })
   // The buttons after it come along; the right part and the search field in the centre stay.
   const [sessionsX, sessionsY] = sessionsInWindow
@@ -161,6 +164,7 @@ it('puts the canvas button at the left in full screen and after the window butto
   await expect.poll(() => menu.count()).toBe(0)
 
   await page.evaluate(() => { delete document.documentElement.dataset.fullscreen })
+  await expect.poll(rowSettled).toBe(true)
   await expect.poll(look).toEqual(inWindow)
 })
 

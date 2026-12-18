@@ -26,7 +26,6 @@ import { ModeSketches } from './ui/ModeSketch.tsx'
 const TITLE_ICON_PX = 14
 /** The confirmation is a little wider than the shell's default (S14 三). */
 const CONFIRM_WIDTH_PX = 420
-/** Where the zoom chip is, which the question grows from (S14 三: under the chip, its right edge on the chip's). */
 /** Before the chip is drawn, the top row's right end. */
 const ZOOM_CHIP_FALLBACK: ConfirmAnchor = { x: 0, y: 6, width: 0, height: 28 }
 /** The four modes in the order the zoom menu lists them (S14 三, 图 01). */
