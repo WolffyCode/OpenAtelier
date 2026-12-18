@@ -10,6 +10,7 @@ import { installCanvas } from '../src/client/plugin.ts'
 import { INSTANT_MOTION } from './support/memory-canvas.client.ts'
 import { prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { memoryOutbox } from './support/waiting-writes.client.ts'
 
 function NoteBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
   const info = useComponentInfo<typeof TEST_NOTE_KIND>()
@@ -25,7 +26,7 @@ it('draws the canvas in the shell stage and its name on the canvas button, and o
   let next = 0
   await act(async () => {
     release = await installCanvas(runtime.ctx, store, {
-      window, storage, newId: () => `smoke-${String(++next)}`, now: () => 1, motion: INSTANT_MOTION,
+      window, storage, newId: () => `smoke-${String(++next)}`, now: () => 1, motion: INSTANT_MOTION, outbox: memoryOutbox(),
     })
   })
   const canvas = runtime.ctx.get('canvas') as CanvasService

@@ -22,6 +22,8 @@ import { HOME_CAMERA, NO_INSETS, type AreaSize, type Camera } from '../src/layou
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId, WriteTicket } from '../src/types.ts'
 import { INSTANT_MOTION, LOCAL_HOST, TEST_CARD_NAME_COPY } from './support/memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { NOWHERE_WAITING, recordingReport, unreachable } from './support/waiting-writes.client.ts'
+import type { WaitingWrites } from '../src/client/records.ts'
 
 const contexts: Context[] = []
 const follows: AbortController[] = []
@@ -91,6 +93,7 @@ async function storedOf(store: HostCanvasStore) {
 /** One window: its records and model, and the frames the Host sent it that the test has not delivered yet. */
 interface CanvasWindow {
   readonly model: CanvasModel
+  readonly records: CanvasRecords
   /** Hand the window everything the Host sent it so far. */
   deliver(): Promise<void>
   /** Errors the next writes of this window fail with instead of reaching the Host, one per write. */
@@ -102,15 +105,15 @@ interface CanvasWindow {
   readonly lostReplies: { readonly error: Error; readonly followFirst: boolean }[]
 }
 
-async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: string): Promise<CanvasWindow> {
+async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: string, waiting?: WaitingWrites): Promise<CanvasWindow> {
   const inbox: CanvasFollowFrame[] = []
   const refusals: Error[] = []
   const lostReplies: CanvasWindow['lostReplies'][number][] = []
   // Numbered the way the browser end numbers them (connection.ts), so the Host takes each window's writes in order.
   const numbering = new WriteNumbering(name)
-  const records = new CanvasRecords(async (changes) => {
-    const ticket = numbering.next()
-    try {
+  const records = new CanvasRecords({
+    ticket: () => numbering.next(),
+    send: async (changes, ticket) => {
       const refusal = refusals.shift()
       if (refusal !== undefined) throw refusal
       const revision = await store.write(changes, ticket)
@@ -118,10 +121,9 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
       if (loss === undefined) return revision
       if (loss.followFirst) await deliver()
       throw loss.error
-    } finally {
-      numbering.answered(ticket.seq)
-    }
-  }, () => Date.now())
+    },
+    answered: (ticket) => { numbering.answered(ticket.seq) },
+  }, () => Date.now(), waiting ?? NOWHERE_WAITING)
   const follow = new AbortController()
   follows.push(follow)
   void (async () => {
@@ -166,7 +168,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     newId: () => `${name}-${String(++next)}`,
   })
   model.registerType(testNoteType())
-  return { model, deliver, refusals, lostReplies }
+  return { model, records, deliver, refusals, lostReplies }
 }
 
 /** Two windows that both show a card with these tabs; the last tab is the one the card shows. */
@@ -404,5 +406,27 @@ describe('two windows on one real Host', () => {
     expect(a.model.cards.getSnapshot()).toEqual([])
     const restarted = await startHost(root)
     expect((await storedOf(restarted)).cards).toEqual([])
+  })
+})
+
+describe('a write whose answer was lost while the Host went away (S16 三)', () => {
+  it('goes again under its first number once the Host is back, and the Host takes it as the write it applied: stored once, answered as then', async () => {
+    const store = await startHost()
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const report = recordingReport()
+    const window = await openWindow(store, canvasId, 'left', { store: { save: () => {} }, report, limit: 200, retryLater: (run) => { setTimeout(run, 0) } })
+    // Applied by the Host, its answer lost on the way back: a second application would be refused as already there.
+    window.lostReplies.push({ error: unreachable(), followFirst: false })
+    const made = window.records.write([{ type: 'create-canvas', id: 'second' as CanvasId, name: 'Second', color: 'red' }])
+    const settled = vi.fn()
+    made.then(settled, settled)
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(settled).not.toHaveBeenCalled()
+    expect(window.records.getSnapshot().canvases.get('second')).toMatchObject({ name: 'Second' })
+    // The Host's frames say it is back: the write goes again under the same number.
+    await window.deliver()
+    await expect(made).resolves.toBeUndefined()
+    expect(report.told).toEqual([])
+    expect((await storedOf(store)).canvases.filter(canvas => canvas.id === 'second')).toHaveLength(1)
   })
 })

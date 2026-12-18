@@ -89,7 +89,7 @@ async function bench(nodes: ToolResultNode[]) {
   const layout = { openDetails: vi.fn(), closeDetails: vi.fn() }
   runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
   runtime.ctx.provide('layout', layout)
-  const sidebarRight = { openResource: vi.fn<(address: string) => void>() }
+  const sidebarRight = { openResource: vi.fn<(address: string) => void>(), canOpen: () => createSnapshotStore(false) }
   runtime.ctx.provide('sidebarRight', sidebarRight as never)
   runtime.ctx.provide('uiWorkspace', {
     openWorkspace: vi.fn(async (_workspaceId: WorkspaceId, beforeOpen: (id: SessionId) => void) => {
@@ -293,7 +293,7 @@ describe('keyed toolview hole through the real machinery', () => {
     const view = b.runtime.renderRoot()
     view.getByText('src/a.ts').click()
     await vi.waitFor(() => {
-      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/src/a.ts')
+      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/src/a.ts', { origin: SID })
     })
     // Nothing on this path reaches the local machine any more.
     expect(b.open).not.toHaveBeenCalled()
@@ -371,7 +371,7 @@ describe('registrant declaration injection', () => {
     runtime.ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
     runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
     runtime.ctx.provide('layout', { openDetails: vi.fn(), closeDetails: vi.fn() })
-    runtime.ctx.provide('sidebarRight', { openResource: vi.fn() } as never)
+    runtime.ctx.provide('sidebarRight', { openResource: vi.fn(), canOpen: () => createSnapshotStore(false) } as never)
     runtime.ctx.provide('uiWorkspace', {
       openWorkspace: vi.fn(async (_workspaceId: WorkspaceId, beforeOpen: (id: SessionId) => void) => {
         beforeOpen(SID)

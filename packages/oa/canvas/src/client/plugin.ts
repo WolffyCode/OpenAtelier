@@ -63,6 +63,9 @@ import { CLOSE_UNDO_MS } from './card-closing.ts'
 import { UNSTACK_UNDO_MS } from './card-stacking.ts'
 import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
+import type { CanvasRecordsView, WaitingWritesReport } from './records.ts'
+import { WaitingWritesNotice } from './waiting-writes-notice.ts'
+import { WriteOutbox, type OutboxStorage, type WriterPresence } from './write-outbox.ts'
 
 const MS_PER_SECOND = 1000
 
@@ -84,6 +87,8 @@ export interface CanvasEnvironment {
   readonly now: () => number
   /** The camera's clock: animation frames, the time and the reduced-motion preference. */
   readonly motion: CameraMotion
+  /** Where writes wait while the Host is away, and which windows are alive to own them. */
+  readonly outbox: { readonly storage: OutboxStorage; readonly presence: WriterPresence }
 }
 
 /** `ctx.canvas` exposes the service contract only, not the model's view-facing members. */
@@ -202,7 +207,17 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const defaultName = (n: number) => t('canvas.defaultName', { n })
   // How long an undo bar's undo works, one wording for every bar (G3): closing a card, taking stacks apart.
   const undoValidFor = (ms: number) => t('undo.validFor', { seconds: ms / MS_PER_SECOND })
-  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now, writerId: environment.newId() }
+  const writerId = environment.newId()
+  // Tells the user what became of the writes that waited for the Host; it reads the records and the model only once a
+  // waiting write is refused, after both are made (restoreWaiting below runs after the model).
+  const waitingReport: WaitingWritesReport = new WaitingWritesNotice({
+    show: request => ctx.toasts.show(request),
+    t,
+    records: (): CanvasRecordsView => records.getSnapshot(),
+    cardNameOf: cardId => model.cardNameOf(cardId)?.name,
+  })
+  const outbox = new WriteOutbox(environment.outbox.storage, environment.outbox.presence, writerId)
+  const connectionOptions = { firstCanvasName: defaultName(1), now: environment.now, writerId, outbox, waitingReport }
   const connection = await connectCanvasStore(ctx.remote, store, connectionOptions).catch((error: unknown) => {
     releaseLocale()
     throw error
@@ -260,6 +275,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const views = new CameraStore({
     camera: cameraSource, canvas: canvases.current, records, focusedCardOn: canvasId => model.focusedCardOn(canvasId),
   })
+  // Before anything draws the cards: what a reloaded or closed window left waiting shows at once (S16 三).
+  await connection.restoreWaiting()
   // Taken while the plugin applies: a tip read later, after a close, no longer reaches the service through ctx.
   const shortcutCatalog = ctx.shortcuts.catalog
   const keysOf = (command: ShortcutCommandId): readonly string[] => shortcutCatalog.getSnapshot()

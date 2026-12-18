@@ -1056,14 +1056,14 @@ describe('prompt and cancel errors', () => {
     })
   })
 
-  it('receives a carrier throw while cancelling as the client\'s gateway/internal fold, landing op=stop', async ({ mock, start }) => {
+  it('receives a carrier throw while cancelling as the client\'s gateway/carrier-lost fold, landing op=stop', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
     mock.remote.session.cancel.mockImplementation(() => Promise.reject(new Error('cancel transport down')))
     const cancelled = await session.cancel()
     expect(cancelled).toMatchObject({
-      ok: false, error: { code: 'gateway/internal', message: 'client api: session/cancel failed: cancel transport down' },
+      ok: false, error: { code: 'gateway/carrier-lost', message: 'client api: session/cancel failed: cancel transport down' },
     })
-    expect(session.getSnapshot().promptError).toMatchObject({ op: 'stop', error: { code: 'gateway/internal' } })
+    expect(session.getSnapshot().promptError).toMatchObject({ op: 'stop', error: { code: 'gateway/carrier-lost' } })
   })
 
   it('sends the complete image reference and decodes the gateway response', async ({ mock, start }) => {
@@ -1125,7 +1125,7 @@ describe('rename', () => {
     expect(session.projections.faceOf('title').getSnapshot()).toBe('正名')
   })
 
-  it('returns the business error untouched and a carrier throw as the client\'s gateway/internal fold', async ({ mock, start }) => {
+  it('returns the business error untouched and a carrier throw as the client\'s gateway/carrier-lost fold', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
     mock.remote.session.rename.mockResolvedValue(err(new RemoteError('session/title-invalid', 'empty', { sessionId: SID })))
     const rejected = await session.rename('   ')
@@ -1133,20 +1133,20 @@ describe('rename', () => {
     expect(session.projections.faceOf('title').getSnapshot()).toBeUndefined()
     mock.remote.session.rename.mockImplementation(() => Promise.reject(new Error('rename transport down')))
     const folded = await session.rename('x')
-    expect(folded).toMatchObject({ ok: false, error: { code: 'gateway/internal', message: 'client api: session/rename failed: rename transport down' } })
+    expect(folded).toMatchObject({ ok: false, error: { code: 'gateway/carrier-lost', message: 'client api: session/rename failed: rename transport down' } })
     expect(session.projections.faceOf('title').getSnapshot()).toBeUndefined()
   })
 })
 
 describe('remaining branches', () => {
-  it('receives a carrier throw while prompting as the client\'s gateway/internal fold, landing op=send', async ({ mock, start }) => {
+  it('receives a carrier throw while prompting as the client\'s gateway/carrier-lost fold, landing op=send', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
     mock.remote.session.prompt.mockImplementation(() => Promise.reject(new Error('prompt wire down')))
     const prompted = await session.prompt([{ type: 'text', text: 'x' }], 'queue')
     expect(prompted).toMatchObject({
-      ok: false, error: { code: 'gateway/internal', message: 'client api: session/prompt failed: prompt wire down' },
+      ok: false, error: { code: 'gateway/carrier-lost', message: 'client api: session/prompt failed: prompt wire down' },
     })
-    expect(session.getSnapshot().promptError).toMatchObject({ op: 'send', error: { code: 'gateway/internal' } })
+    expect(session.getSnapshot().promptError).toMatchObject({ op: 'send', error: { code: 'gateway/carrier-lost' } })
   })
 
   it('cancel business error also lands op=stop promptError', async ({ mock, start }) => {

@@ -13,6 +13,7 @@ import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-h
 import { DECLINED_SESSION, TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import { channelOf, NOWHERE_WAITING } from './support/waiting-writes.client.ts'
 
 function sessionTarget(session: string): ConversationTarget {
   return { type: 'session', session: brandString<OaSessionId>(session) }
@@ -1366,7 +1367,7 @@ function twoWindows() {
   let seq = 0
   const inboxes: (() => void)[][] = [[], []]
   const windows = [0, 1].map((index) => {
-    const records: CanvasRecords = new CanvasRecords(async (changes) => {
+    const records: CanvasRecords = new CanvasRecords(channelOf(async (changes) => {
       const committed = committedChanges(changes, stored, MEMORY_NOW)
       for (const change of committed) {
         stored.put(change)
@@ -1375,7 +1376,7 @@ function twoWindows() {
       }
       await Promise.resolve()
       return { epoch: 'shared', seq }
-    }, () => MEMORY_NOW)
+    }), () => MEMORY_NOW, NOWHERE_WAITING)
     records.replace({ canvases: [], cards: [], components: [] }, { epoch: 'shared', seq: 0 })
     return { records, deliver: () => { for (const frame of inboxes[index]?.splice(0) ?? []) frame() } }
   })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -12,6 +12,7 @@ import { newComponentRecord } from '../src/records.ts'
 import type { CanvasId, CardId, ComponentId } from '../src/types.ts'
 import { capturedPointers, cardFadedOut, mountCanvasUi, MemoryCanvasStore, prepareCanvasRuntime } from './support/canvas-ui.client.tsx'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { stubWebLocks } from './support/waiting-writes.client.ts'
 
 const NOTE = testNoteType().implementation
 
@@ -314,6 +315,7 @@ describe('cards on screen', () => {
 
 describe('the plugin entry', () => {
   it('mounts its Remote first, installs on it, and unmounts both', async () => {
+    onTestFinished(stubWebLocks())
     const { runtime, store } = await prepareCanvasRuntime()
     const unmount = vi.fn(async () => {})
     runtime.remote.$mount = vi.fn(async () => {
