@@ -1,7 +1,7 @@
 /** What the notice center lists under each filter and in which groups (S11 2.7). */
 import { expect, it } from 'vitest'
 import { centerGroups, filterCounts, needsUser } from '../src/client/ui/center-groups.ts'
-import { approval, noticeView, NOW } from './support/notice-views.ts'
+import { approval, noticeView, NOW } from './support/notice-views.client.ts'
 
 const yesterday = new Date(2026, 11, 15, 22).getTime()
 const notices = [

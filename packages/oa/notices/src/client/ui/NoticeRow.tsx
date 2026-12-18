@@ -14,6 +14,7 @@ import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { MergedNotice, NoticeAction, NoticeKey, NoticeView } from '../../contract.ts'
 import { needsUser } from './center-groups.ts'
 import css from './NoticeCenter.module.css'
+import type {} from './locales.ts'
 
 type Copy = PropsLocale<'oaNoticeCenter'>
 

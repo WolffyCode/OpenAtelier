@@ -4,7 +4,7 @@
  * along a top or bottom bar beside the bell, off a side bar across into the canvas with a tip pointing at the bell.
  * @module
  */
-import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_ICON_BUTTON_ATTRIBUTE, towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
@@ -12,6 +12,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { NoticeKey, NoticeRoll, UnreadCount } from '../../contract.ts'
 import type { CenterPanelState } from './center-panel.ts'
 import css from './Bell.module.css'
+import type {} from './locales.ts'
 
 type Copy = PropsLocale<'oaNoticeCenter'>
 
@@ -93,11 +94,14 @@ export function Bell({
   const isSideBar = edge === 'left' || edge === 'right'
   const label = unread.count > 0 ? t('bell.unread', { count: unread.count }) : t('bell')
   const press = (event: MouseEvent<HTMLButtonElement>) => { toggleCenter(event.currentTarget) }
+  const openShown = useCallback(() => {
+    if (shown !== undefined && bell.current !== null) openRoll(shown, bell.current)
+  }, [shown, openRoll])
   const line = shown === undefined || isOpen ? undefined : <RollLine
     roll={shown}
     isLeaving={isLeaving}
     t={t}
-    onOpen={() => { if (bell.current !== null) openRoll(shown, bell.current) }}
+    onOpen={openShown}
     onAction={runAction}
     onHold={holdRoll}
   />

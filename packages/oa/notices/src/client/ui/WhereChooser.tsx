@@ -9,6 +9,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import { PlaceChooser, type PlaceChoiceGroup } from '@openatelier/shell/client/place-chooser'
 import css from './NoticeCenter.module.css'
+import type {} from './locales.ts'
 
 type Copy = PropsLocale<'oaNoticeCenter'>
 

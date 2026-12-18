@@ -12,8 +12,8 @@ import type { ClearedNotices, NoticeOpening, NoticeView, UnreadCount } from '../
 import { centerPanelStore } from '../src/client/ui/center-panel.ts'
 import { zh } from '../src/client/ui/locales.ts'
 import { NoticeCenter } from '../src/client/ui/NoticeCenter.tsx'
-import { hookOf } from './support/hooks.ts'
-import { approval, noticeView, NOW, PURPLE_CANVAS } from './support/notice-views.ts'
+import { hookOf } from './support/hooks.client.ts'
+import { approval, noticeView, NOW, PURPLE_CANVAS } from './support/notice-views.client.ts'
 
 type Key = keyof typeof zh
 /** The Chinese copy with its placeholders filled, as the host's `t` does. */
@@ -253,8 +253,9 @@ it('goes straight to a notice\'s only card and closes; asks which of several, th
   expect(calls.open).toHaveBeenCalledWith(key)
   expect(panel.store.getSnapshot()).toEqual({ isOpen: false })
   cleanup()
-  const places = [at(OTHER, 'c'), at(SHOWN, 'a'), at(SHOWN, 'b')]
-  const asked = center([noticeView('修登录被踢出', { cardCount: 3 })], { opening: { kind: 'choose', places, preferred: places[2] } })
+  const lastUsed = at(SHOWN, 'b')
+  const places = [at(OTHER, 'c'), at(SHOWN, 'a'), lastUsed]
+  const asked = center([noticeView('修登录被踢出', { cardCount: 3 })], { opening: { kind: 'choose', places, preferred: lastUsed } })
   await act(async () => { fireEvent.click(rowOf('修登录被踢出')) })
   const chooser = screen.getByRole('dialog', { name: '去哪一张？' })
   expect(chooser.textContent).toContain('「修登录被踢出」开在 3 张卡里')

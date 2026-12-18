@@ -8,8 +8,8 @@ import type { NoticeRoll, UnreadCount } from '../src/contract.ts'
 import { Bell } from '../src/client/ui/Bell.tsx'
 import { centerPanelStore } from '../src/client/ui/center-panel.ts'
 import { zh } from '../src/client/ui/locales.ts'
-import { hookOf } from './support/hooks.ts'
-import { approval, noticeView } from './support/notice-views.ts'
+import { hookOf } from './support/hooks.client.ts'
+import { approval, noticeView } from './support/notice-views.client.ts'
 
 type Key = keyof typeof zh
 const t = (key: Key, values: Record<string, unknown> = {}) => zh[key].replaceAll(/\{(\w+)\}/gu, (_, name: string) => String(values[name]))

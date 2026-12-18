@@ -77,6 +77,14 @@ export const zh = {
 /** A key of the notice center's copy. */
 export type NoticeCenterLocaleKey = keyof typeof zh
 
+// Beside the keys, so every file that draws with the center's copy sees its namespace, its tests too.
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface LocaleNamespaceMap {
+    /** The notice center, the bell and the line rolling out of it. */
+    oaNoticeCenter: NoticeCenterLocaleKey
+  }
+}
+
 export const en = {
   'bell': 'Notifications',
   'bell.unread': 'Notifications · {count} unread',

@@ -20,6 +20,7 @@ import { NoticeRow, type RowActions } from './NoticeRow.tsx'
 import css from './NoticeCenter.module.css'
 import { whereChoices } from './where-chooser.ts'
 import { WhereChooser, type WhereAsking } from './WhereChooser.tsx'
+import type {} from './locales.ts'
 
 type Copy = PropsLocale<'oaNoticeCenter'>
 

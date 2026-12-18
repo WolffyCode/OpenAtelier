@@ -7,5 +7,5 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
  * @returns the hook reading it through a selector.
  */
 export function hookOf<V>(store: SnapshotStore<V>) {
-  return <T,>(select: (value: V) => T): T => select(useSyncExternalStore(store.subscribe, store.getSnapshot))
+  return <T>(select: (value: V) => T): T => select(useSyncExternalStore(store.subscribe, store.getSnapshot))
 }

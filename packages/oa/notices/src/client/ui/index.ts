@@ -9,18 +9,12 @@ import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import type { NoticeCenterService, NoticeKey, NoticeRoll } from '../../contract.ts'
 import { Bell, BELL_ICON } from './Bell.tsx'
 import { centerPanelStore } from './center-panel.ts'
-import { dictionaries, type NoticeCenterLocaleKey } from './locales.ts'
+import { dictionaries } from './locales.ts'
 import { NoticeCenter } from './NoticeCenter.tsx'
 
 /** The notice center's copy namespace. */
 export const NOTICE_CENTER_LOCALE = 'oaNoticeCenter'
 
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap {
-    /** The notice center, the bell and the line rolling out of it. */
-    oaNoticeCenter: NoticeCenterLocaleKey
-  }
-}
 
 /**
  * Register the bell and the notice center; the notices plugin calls this once its center is provided.
