@@ -545,6 +545,7 @@
 | 0313-D340 | `packages/client/ui-context-menu/README.md` | 说明打开点的 align |
 | 0313-D340 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D340 | `packages/client/ui-context-menu/README.i18n.yaml` | 中英对照重记 |
+| 0313-D341 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的两个浏览器服务 barControls、barArrangement 写进不投影的服务表（文档归外壳 README）；barVisibility 的说明去掉「贴边滑出」 |
 
 ## 定制
 
