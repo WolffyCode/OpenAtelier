@@ -805,11 +805,13 @@ export class StageController {
     if (moves.length === 0) return
     const before = moves.map(move => this.placeOf(move.id)).filter(place => place !== undefined)
     this.slide(moves.map(move => move.id), 'unstack')
-    await this.model.moveCards(moves.map(move => ({ ...move, isOnTop: false })))
+    // The cards move here at once; the undo bar comes with them, not with the Host's answer, which waits while it is away.
+    const written = this.model.moveCards(moves.map(move => ({ ...move, isOnTop: false })))
     this.shell.toasts.show({
       kind: 'undo', text: this.shell.stackingCopy.unstacked(moves.length), ms: UNSTACK_UNDO_MS, undoTitle: this.shell.stackingCopy.undoTip(),
       onUndo: () => { this.undoUnstack(moves, before) },
     })
+    await written
   }
 
   /** Put the cards taken apart back, all but the ones the user has moved since: those stay where they put them. */
