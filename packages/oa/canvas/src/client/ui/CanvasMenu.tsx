@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type {
@@ -62,14 +63,6 @@ interface RowPress {
   hasDragged: boolean
 }
 
-/** The color square: the canvas color as a diagonal gradient, the default canvas icon in white on it. */
-function ColorSquare({ color, size }: { readonly color: string; readonly size: 'button' | 'row' }) {
-  const style = { '--oa-square-color': projectColorVar(color) } as CSSProperties
-  return <span className={size === 'button' ? css.square : css.rowSquare} style={style} aria-hidden='true'>
-    <Icon name='canvas-default' size={size === 'button' ? 13 : 14} />
-  </span>
-}
-
 /** What the canvas button injects: the shown canvas, the menu, the last arrival and what a click does. */
 export type CanvasButtonInjected = {
   readonly toggleMenu: () => void
@@ -112,7 +105,7 @@ export function CanvasButton({
     onClick={toggleMenu}
     onContextMenu={openOnRightClick}
   >
-    <ColorSquare color={label.color} size='button' />
+    <CanvasSquare color={label.color} size='button' />
     <span className={css.name}>{label.name}</span>
     {markLevel !== undefined && <span className={css.buttonDot} data-oa-canvas-mark={markLevel} aria-hidden='true' />}
     <Icon name='general/chevronDown' size={12} className={css.chevron} />
@@ -416,7 +409,7 @@ function TrashPage({ trash, menu, actions, now, t }: {
         actions.confirmPick()
       }}
     >
-      <ColorSquare color={canvas.color} size='row' />
+      <CanvasSquare color={canvas.color} size='row' />
       <span className={css.rowText}>
         <span className={css.rowName}><span className={css.rowTitle}>{canvas.name}</span></span>
         <small>{t('canvasTrash.meta', { cards: cardsOf(canvas.cardCount, t), when: deletedWhen(canvas.deletedAt, now(), t) })}</small>
@@ -475,7 +468,7 @@ function withDropLine(rows: readonly ReactElement[], drag: CanvasMenuDrag | unde
 function RowBody({ canvas, mark, t }: { readonly canvas: CanvasSummary; readonly mark: CanvasMark | undefined; readonly t: Copy['t'] }) {
   const state = mark === undefined ? t(MODE_NAMES[canvas.mode]) : mark.word
   return <>
-    <ColorSquare color={canvas.color} size='row' />
+    <CanvasSquare color={canvas.color} size='row' />
     <span className={css.rowText}>
       <span className={css.rowName}>
         <span className={css.rowTitle}>{canvas.name}</span>

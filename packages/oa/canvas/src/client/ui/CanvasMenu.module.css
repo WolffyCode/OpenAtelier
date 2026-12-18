@@ -67,28 +67,6 @@
   height: 7px;
 }
 
-/* The color square: the canvas color as a diagonal gradient, the default canvas icon in white (S13 一). */
-.square,
-.rowSquare {
-  display: grid;
-  flex: none;
-  place-items: center;
-  color: var(--dsw-alias-label-on-color);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-square-color) 85%, var(--dsw-alias-label-on-color)), var(--oa-square-color));
-}
-
-.square {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-}
-
-.rowSquare {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-}
-
 /* Made by a key or brought back: the button lights in the canvas color and fades in 600ms (S13 一). */
 .flash {
   position: absolute;
@@ -376,7 +354,7 @@
 .back svg { color: var(--dsw-alias-label-tertiary); }
 
 /* A deleted canvas's square: saturation 55%, brightness 85%, so it reads as gone (S13 七). */
-.row[data-deleted] .rowSquare { filter: saturate(0.55) brightness(0.85); }
+.row[data-deleted] [data-oa-canvas-square] { filter: saturate(0.55) brightness(0.85); }
 
 .restore {
   display: inline-grid;

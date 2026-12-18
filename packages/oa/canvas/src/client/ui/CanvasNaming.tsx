@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, type ChangeEvent, type CSSProperties, type KeyboardEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
+import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { PROJECT_COLOR_NAMES, projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasNaming, CanvasSummary } from '../../canvases-contract.ts'
 import css from './CanvasNaming.module.css'
@@ -79,7 +79,6 @@ function OpenCard({ naming, actions, useCanvasList, t }: NamingProps & { readonl
     else actions.confirm()
   }, [actions])
   const onName = useCallback((event: ChangeEvent<HTMLInputElement>) => { actions.setName(event.target.value) }, [actions])
-  const square = { '--oa-square-color': projectColorVar(shown) } as CSSProperties
   const isCreating = naming.mode === 'create'
 
   return <div
@@ -90,7 +89,7 @@ function OpenCard({ naming, actions, useCanvasList, t }: NamingProps & { readonl
     onKeyDown={onKeyDown}
   >
     <div className={css.head}>
-      <span className={css.square} style={square} aria-hidden='true'><Icon name='canvas-default' size={13} /></span>
+      <CanvasSquare color={shown} size='naming' />
       {t(isCreating ? 'naming.createTitle' : 'naming.renameTitle')}
     </div>
     <div className={css.body}>

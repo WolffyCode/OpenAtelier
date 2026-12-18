@@ -28,6 +28,10 @@
       "types": "./lib/types/relative-time.d.ts",
       "default": "./lib/types/relative-time.js"
     },
+    "./client/place-chooser": {
+      "types": "./lib/types/client/place-chooser.d.ts",
+      "default": "./lib/types/client/place-chooser.js"
+    },
     "./assets/*": "./lib/assets/*",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"

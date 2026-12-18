@@ -27,6 +27,8 @@ Draw interface icons with `Icon` from `@openatelier/ui-brand/client/icons`: `<Ic
 
 Name colors from the palette in `@openatelier/ui-brand/client/palette`: `PALETTE_NAMES` lists its ten hues (`sky`, `lime` and `apricot` with their shades, `orchid`, `paper`, `graphite`), and `paletteVar(name)` gives the CSS value to draw with; a name outside the palette draws in graphite. The shell's theme defines each hue under the variable `paletteToken(name)` names. A canvas takes one of nine other colors, openIdea's project colors: `PROJECT_COLOR_NAMES` lists them in the order a new canvas takes them (`purple` first), and `projectColorVar(name)` draws one; a name outside the set draws in purple.
 
+Draw a canvas's color square with `CanvasSquare` from `@openatelier/ui-brand/client/canvas-square`: `<CanvasSquare color={canvas.color} size='button' />` draws the canvas color as a diagonal gradient with the default canvas icon in white, at 16 (`chip`, a chooser's group head), 20 (`button`, the canvas button), 22 (`naming`, the naming card, fading to the color pointed at) or 24 (`row`, a canvas menu row). It is the one drawing of it; draw it from here rather than keeping a copy.
+
 ## Understand the implementation
 
 The Host entry loads no services. The browser fills the conversation mark and a frame that passes through its children. Disposing the plugin removes the rules and both occupants.

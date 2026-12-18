@@ -28,6 +28,8 @@ kind: "package-reference"
 
 颜色一律从 `@openatelier/ui-brand/client/palette` 的色板取名：`PALETTE_NAMES` 列出十种色（`sky`、`lime`、`apricot` 和它们的深浅档，`orchid`、`paper`、`graphite`），`paletteVar(name)` 给出画的时候用的 CSS 值；色板以外的名字画成石墨色。外壳的主题按 `paletteToken(name)` 给的变量名定义每一种色。画布另有九种色，是 openIdea 的项目色：`PROJECT_COLOR_NAMES` 按新画布取色的顺序列出（`purple` 在最前），`projectColorVar(name)` 画其中一种；不在这九种里的名字画成紫色。
 
+画布色块用 `@openatelier/ui-brand/client/canvas-square` 的 `CanvasSquare` 画：`<CanvasSquare color={canvas.color} size='button' />` 把画布色画成斜向渐变、中间白色默认画布图标，大小有 16（`chip`，选择器的组头）、20（`button`，画布按钮）、22（`naming`，取名卡，换色时渐变过去）、24（`row`，画布下拉的一行）。全软件只这一份，别处要画就从这里拿，不另存一份。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
