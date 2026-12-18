@@ -89,6 +89,23 @@ function shellBoxes(page: Page): Promise<BarBox[]> {
   })
 }
 
+/**
+ * Mark the window full screen as the desktop preload marks it (S15 五), from the moment the page has its root element:
+ * an init script runs before the document has one.
+ */
+const MARK_FULL_SCREEN = `(() => {
+  const mark = () => { document.documentElement.dataset.fullscreen = 'true' }
+  if (document.documentElement !== null) return mark()
+  const observer = new MutationObserver(() => {
+    if (document.documentElement === null) return
+    mark()
+    observer.disconnect()
+  })
+  observer.observe(document, { childList: true })
+})()`
+/** Where the top row starts: after the window buttons, or at the left in full screen (S15 一、五). */
+const TOP_ROW_START_PX = { window: 84, 'full screen': 12 } as const
+
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return
   mkdirSync(SHOTS, { recursive: true })
@@ -157,12 +174,13 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   await shot(boot, '07-handed-off')
 })
 
-it('hands off to the shell without moving anything on the top row, the canvas button included', async () => {
+it.each(['window', 'full screen'] as const)('hands off to the shell without moving anything on the top row, the canvas button included, in a %s', async (shown) => {
   const { page } = await openCanvas()
   // The window opened once in Chinese, past the first start's notice, so the snapshot holds what the shell drew then.
   const storage = await page.context().storageState()
   for (const origin of storage.origins) origin.localStorage = origin.localStorage.filter(item => item.name !== SNAPSHOT_KEY)
   const context = await chineseWindow(page, storage)
+  if (shown === 'full screen') await context.addInitScript(MARK_FULL_SCREEN)
   const first = await context.newPage()
   await first.goto(page.url())
   await first.locator('[data-oa-canvas-name]').waitFor()
@@ -186,6 +204,7 @@ it('hands off to the shell without moving anything on the top row, the canvas bu
   await boot.evaluate(() => { (globalThis as { __oaReleaseBoot?: () => void }).__oaReleaseBoot?.() })
   await boot.locator('[data-oa-canvas-name]').waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
   const handedOff = await shellBoxes(boot)
+  expect(waited[0]?.left).toBe(TOP_ROW_START_PX[shown])
   // The shell draws as it did the first time, and the boot screen drew each part where it then stands.
   expect(handedOff.map(part => part.id)).toEqual(drawn.map(part => part.id))
   expect(waited.map(part => part.id)).toEqual(handedOff.map(part => part.id))
