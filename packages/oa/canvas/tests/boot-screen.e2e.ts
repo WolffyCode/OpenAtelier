@@ -205,6 +205,13 @@ it('greys only 新会话 while the backend is down in use, says why when pointed
   await newSession.locator('[data-oa-offline]').waitFor({ state: 'detached', timeout: HOST_BACK_TIMEOUT_MS })
 })
 
+declare global {
+  interface Window {
+    /** Set on a page a test expects not to be reloaded; a reload clears it. */
+    __samePage?: boolean
+  }
+}
+
 /** S16 二: 60 seconds from opening the window without the canvas out, and a second's tick to show it. */
 const FAILED_PAGE_TIMEOUT_MS = 62_000
 /** Long enough for this whole start-over to run: a 60-second wait, a restart of the backend, a reload. */
@@ -226,12 +233,12 @@ it('fails 60 seconds after opening while the plugins hang, waits again without r
   await expect.poll(() => bootPage.getAttribute('data-oa-boot-phase'), { timeout: FAILED_PAGE_TIMEOUT_MS }).toBe('unreachable')
   // With the backend down 「重试」 does not reload into the browser's error page: the page waits again, attempt 2.
   await stopHost()
-  await page.evaluate(() => { (window as unknown as { __samePage: boolean }).__samePage = true })
+  await page.evaluate(() => { window.__samePage = true })
   await bootPage.getByRole('button', { name: 'Retry' }).click()
   await expect.poll(() => bootPage.getAttribute('data-oa-boot-phase')).toBe('waiting')
   expect(await bootPage.innerText()).toContain('attempt 2')
   await page.waitForTimeout(4000)
-  expect(await page.evaluate(() => (window as unknown as { __samePage?: boolean }).__samePage)).toBe(true)
+  expect(await page.evaluate(() => window.__samePage)).toBe(true)
   // The backend is back; the hung bundles now fail outright, so the boot reports the plugins that did not load.
   await startHost()
   await page.unroute(isBundle)
@@ -243,6 +250,6 @@ it('fails 60 seconds after opening while the plugins hang, waits again without r
   await bootPage.getByRole('button', { name: 'Retry' }).click()
   await page.locator('[data-oa-canvas]').waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
   await page.locator('[data-oa-boot]').waitFor({ state: 'detached' })
-  expect(await page.evaluate(() => (window as unknown as { __samePage?: boolean }).__samePage)).toBeUndefined()
+  expect(await page.evaluate(() => window.__samePage)).toBeUndefined()
   expect(await page.evaluate(() => window.sessionStorage.getItem('openatelier.boot.attempt'))).toBeNull()
 }, START_OVER_TEST_MS)
