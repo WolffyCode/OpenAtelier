@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /** The canvas list's questions and row menu (C7, S13 二、六、八): what is asked, what is said, what each answer does. */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ContextMenus, ContextMenuTargetMap, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmRequest } from '@openatelier/shell/client/contract'
 import type { CanvasRemoval, CanvasSummary } from '../src/canvases-contract.ts'
 import type { CardId, ComponentId, UnfinishedTab } from '../src/contract.ts'
-import { presentCanvasRemoval, type CanvasRemovalSource } from '../src/client/canvas-removal.ts'
+import { CANVAS_BUTTON_ATTRIBUTE, presentCanvasRemoval, type CanvasRemovalSource } from '../src/client/canvas-removal.ts'
 import { CANVAS_ROW_MENU_TARGET, registerCanvasRowMenu } from '../src/client/canvas-row-menu.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { deletedWhen } from '../src/client/ui/CanvasMenu.tsx'
@@ -49,8 +49,17 @@ function source(canvases: ReturnType<typeof fakeCanvases>, unfinished: readonly 
   }
 }
 
+/** The canvas button the question grows from, as the top row draws it. */
+function drawCanvasButton(): void {
+  const button = document.createElement('button')
+  button.setAttribute(CANVAS_BUTTON_ATTRIBUTE, '')
+  document.body.append(button)
+  onTestFinished(() => { button.remove() })
+}
+
 describe('asking before a canvas is deleted', () => {
   it('asks from the canvas button, without saying it is gone for good, and deletes only on yes', async () => {
+    drawCanvasButton()
     const canvases = fakeCanvases()
     const asked: ConfirmRequest[] = []
     const answers = [false, true]
@@ -66,6 +75,7 @@ describe('asking before a canvas is deleted', () => {
       warning: false,
       confirmLabel: 'canvasRemove.confirm',
       danger: true,
+      anchor: { x: 0, y: 0, width: 0, height: 0 },
       align: 'start',
       width: 420,
     })
@@ -76,6 +86,7 @@ describe('asking before a canvas is deleted', () => {
   })
 
   it('lists what is unfinished: not saved in amber and kept, running stops; 「去看看」 flies to the tab', async () => {
+    drawCanvasButton()
     const canvases = fakeCanvases()
     const asked: ConfirmRequest[] = []
     const confirm = { ask: vi.fn(async (request: ConfirmRequest) => { asked.push(request); return false }) }
