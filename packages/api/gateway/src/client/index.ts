@@ -456,15 +456,9 @@ class ClientRemoteService extends Service implements ClientRemote {
     const prepared = this.prepareInvocation(descriptor, projection, token, callerCtx, values, boundIdentity)
     const connection = this.ownerCtx.get('connection') as ConnectionHandle | undefined
     if (connection === undefined) throw new Error(`client api: ${endpoint} has no active Connection`)
+    let result: Awaited<ReturnType<ConnectionHandle['rpc']['call']>>
     try {
-      const result = await connection.rpc.call('/api', endpoint, { args: prepared.args }, prepared.signal)
-      if (!mountActive(token)) return withdrawn(endpoint)
-      prepared.signal.throwIfAborted()
-      if (!result.ok) return { ok: false, error: rebuiltFailure(result.error) }
-      const value = descriptor.result.mode === 'strict' && descriptor.result.decode !== undefined
-        ? descriptor.result.decode(result.value)
-        : result.value
-      return { ok: true, value }
+      result = await connection.rpc.call('/api', endpoint, { args: prepared.args }, prepared.signal)
     } catch (error) {
       // Carrier throws (offline or abort) are outcomes of the call, not assembly
       // faults, so they join the same error branch. A caller-aborted call is a
@@ -472,6 +466,18 @@ class ClientRemoteService extends Service implements ClientRemote {
       // round-trip, so it gets the same code the Host would have produced.
       if (prepared.signal.aborted) return cancelledFailure(endpoint, error)
       return carrierFailure(endpoint, error)
+    }
+    if (!mountActive(token)) return withdrawn(endpoint)
+    if (prepared.signal.aborted) return cancelledFailure(endpoint, prepared.signal.reason)
+    if (!result.ok) return { ok: false, error: rebuiltFailure(result.error) }
+    try {
+      const value = descriptor.result.mode === 'strict' && descriptor.result.decode !== undefined
+        ? descriptor.result.decode(result.value)
+        : result.value
+      return { ok: true, value }
+    } catch (error) {
+      // The answer came back and does not decode: a fault of the result, not of the carrier.
+      return internalFailure(`client api: ${endpoint} failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -825,14 +831,17 @@ function withdrawn(endpoint: string): Extract<RemoteResult<never>, { readonly ok
 }
 
 /**
- * The error branch a carrier throw (offline, transport fault) folds into: `gateway/internal` naming the endpoint and
- * the thrown message. Exported so a stand-in for this face folds identically.
+ * The error branch a carrier throw (offline, transport fault) folds into: `gateway/carrier-lost` naming the endpoint
+ * and the thrown message, the code a stream's carrier loss carries too. The request may not have reached the Host, or
+ * its answer may not have come back, so a caller that can send it again knows to; a failure the Host returned keeps
+ * its own code. Exported so a stand-in for this face folds identically.
  * @param endpoint - `<namespace>/<method>` that was called.
  * @param error - what the carrier threw.
  * @returns the failed result.
  */
 export function carrierFailure(endpoint: string, error: unknown): Extract<RemoteResult<never>, { readonly ok: false }> {
-  return internalFailure(`client api: ${endpoint} failed: ${error instanceof Error ? error.message : String(error)}`)
+  const message = `client api: ${endpoint} failed: ${error instanceof Error ? error.message : String(error)}`
+  return { ok: false, error: new RemoteError('gateway/carrier-lost', message, { endpoint }, { cause: error }) }
 }
 
 /**

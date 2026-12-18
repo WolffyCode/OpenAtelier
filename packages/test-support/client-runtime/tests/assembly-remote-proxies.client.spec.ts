@@ -72,25 +72,25 @@ describe('remote proxies over a booted client', () => {
     expect((remote.session as Record<symbol, unknown>)[Symbol.toStringTag]).toBeUndefined()
   }, 60_000)
 
-  it('folds a call without a rule into gateway/internal and leaves the miss in the log for dispose() to report', async () => {
+  it('folds a call without a rule into gateway/carrier-lost, as a carrier throw, and leaves the miss in the log for dispose() to report', async () => {
     const mock = RemoteMock.create().load(remoteDefaultResponses)
     const client = await TestClient.start({ roster: API_ROSTER }, mock)
     const remote = (client.ctx as unknown as { remote: RemoteFace }).remote
     await expect(remote.session!.search!({ query: 'x' })).resolves.toMatchObject({
       ok: false,
-      error: { code: 'gateway/internal', message: expect.stringMatching(/^client api: session\/search failed: remote-mock: no rule for session\/search; registered: \$events, /) as string },
+      error: { code: 'gateway/carrier-lost', message: expect.stringMatching(/^client api: session\/search failed: remote-mock: no rule for session\/search; registered: \$events, /) as string },
     })
     expect(mock.log.unmatched()).toEqual([{ endpoint: 'session/search', mode: 'unary' }])
     await expect(client.dispose()).rejects.toThrow('session/search (unary)')
   })
 
-  it('folds a rule rejection like the generated client: gateway/internal, or gateway/cancelled once the signal aborted', async () => {
+  it('folds a rule rejection like the generated client: gateway/carrier-lost, or gateway/cancelled once the signal aborted', async () => {
     const { mock, remote } = await booted((m) => {
       m.unary('session/rename', () => Promise.reject(new Error('wire down')))
       m.unary('session/cancel', () => new Promise(() => {}))
     })
     await expect(remote.session!.rename!({ sessionId: 's1', title: 't' })).resolves.toMatchObject({
-      ok: false, error: { code: 'gateway/internal', message: 'client api: session/rename failed: wire down' },
+      ok: false, error: { code: 'gateway/carrier-lost', message: 'client api: session/rename failed: wire down' },
     })
     const controller = new AbortController()
     const cancelling = remote.session!.cancel!({ sessionId: 's1' }, controller.signal) as Promise<unknown>

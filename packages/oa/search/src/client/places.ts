@@ -11,7 +11,8 @@ import { iconNamed } from '@openatelier/ui-brand/client/icons'
 import type { SearchLocaleKey } from './locales.ts'
 import type { SearchPlace } from './search-model.ts'
 
-const SIDE_COPY: Readonly<Record<CardSight['side'], SearchLocaleKey>> = {
+/** How the panel says where a card is from the view (S12 5.1 and 图 05: 「右上」). */
+export const SIDE_COPY: Readonly<Record<CardSight['side'], SearchLocaleKey>> = {
   'center': 'place.side.center',
   'left': 'place.side.left',
   'right': 'place.side.right',

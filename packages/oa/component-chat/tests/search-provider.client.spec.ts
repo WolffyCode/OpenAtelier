@@ -64,9 +64,9 @@ describe('the conversations tab', () => {
     const { tab } = tabWith()
     const [, quiet, replied, running] = tab.candidates(scope).getSnapshot()
     expect(tab.openTargets(replied!)).toEqual([{ cardId: 'k2', componentId: 'p2' }, { cardId: 'k3', componentId: 'p3' }])
-    expect(tab.describeOpen(replied!, tab.openTargets(replied!))).toBe('search.openChooseMany {"count":2}')
-    expect(tab.describeOpen(quiet!, tab.openTargets(quiet!))).toBe('search.openChoose')
-    expect(tab.describeOpen(running!, tab.openTargets(running!))).toBe('search.openNew')
+    expect(tab.describeOpen(replied!, tab.openTargets(replied!))).toEqual({ icon: 'sync-cards', text: 'search.openChooseMany {"count":2}' })
+    expect(tab.describeOpen(quiet!, tab.openTargets(quiet!))).toEqual({ icon: 'sync-cards', text: 'search.openChoose' })
+    expect(tab.describeOpen(running!, tab.openTargets(running!))).toEqual({ icon: 'general/add', text: 'search.openNew' })
   })
 
   it('goes to a card it is open in, or opens it in a new card beside the focused one', () => {

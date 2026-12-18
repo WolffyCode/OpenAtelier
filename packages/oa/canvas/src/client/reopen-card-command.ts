@@ -5,9 +5,12 @@
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { browserReservedShiftPrimaryKey } from '@openatelier/shell/client/command-keys'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 
 /** The command id; the undo bar's tip shows its live binding. */
 export const REOPEN_CARD_COMMAND = 'canvas.reopenCard' as ShortcutCommandId
+/** The command's icon (S8): the history clock, as reopening what was closed last. */
+export const REOPEN_CARD_ICON: IconName = 'general/history'
 
 /** What the command uses of the stage: whether a card closed, and opening it again. The stage controller is one. */
 export interface ReopenCardStage {
@@ -27,6 +30,7 @@ export function reopenCardCommand(stage: ReopenCardStage, label: () => string, n
   return {
     id: REOPEN_CARD_COMMAND,
     label,
+    icon: REOPEN_CARD_ICON,
     aliases: ['reopen card', 'undo close card'],
     // The browser keeps ⇧⌘T for reopening a tab, so the web adds ⌥; Linux on the web has no default.
     defaults: browserReservedShiftPrimaryKey('KeyT'),

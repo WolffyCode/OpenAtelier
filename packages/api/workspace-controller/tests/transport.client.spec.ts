@@ -448,7 +448,7 @@ describe('WorkspaceController', () => {
       .rejects.toThrow('workspace move failed: workspace/move-invalid: invalid move')
   })
 
-  it('receives a carrier throw as the client\'s gateway/internal fold, never as a rejection', async ({ mock, start }) => {
+  it('receives a carrier throw as the client\'s gateway/carrier-lost fold, never as a rejection', async ({ mock, start }) => {
     const { remote, client } = await gatewayClient(mock, start)
     const controller = new WorkspaceController(client.ctx, new ClientWorkspaceModel(remote.workspace))
 
@@ -456,7 +456,7 @@ describe('WorkspaceController', () => {
     const create = controller.create({ path: '/work/created' })
     await expect(create).rejects.toBeInstanceOf(WorkspaceCreateError)
     await expect(create).rejects.toThrow(
-      'workspace create failed: gateway/internal: client api: workspace/create failed: create wire down',
+      'workspace create failed: gateway/carrier-lost: client api: workspace/create failed: create wire down',
     )
     expect(mock.log.calls('workspace/create').map(call => call.state)).toEqual(['failed'])
   })

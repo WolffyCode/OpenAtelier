@@ -135,6 +135,7 @@ export class ShortcutRegistry {
       }
       const shown = presentBinding(row.binding, this.platform, spoken)
       return { ...row, label: command.label(), aliases: command.aliases,
+        ...command.icon === undefined ? {} : { icon: command.icon },
         ...shown,
         aria: enabled ? shown.aria : undefined }
     })

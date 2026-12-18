@@ -58,15 +58,30 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* A second step's crumb (搜索.html .pq .q .crumb): a small block with the step glyph before the input. */
 .crumb {
   flex: none;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--oa-bg-crumb);
+  font-size: 12.5px;
   color: var(--dsw-alias-label-secondary);
 }
 
-.crumbArrow {
-  flex: none;
-  color: var(--dsw-alias-label-dimmed);
+/* The faint line over the rows (搜索.html .pgh). */
+.heading {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 4px 10px 0;
+  font-size: 11px;
+  letter-spacing: .02em;
+  color: var(--dsw-alias-label-caption);
 }
 
 .input {
@@ -176,15 +191,16 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* A row (搜索.html .prow): the icon in --fg-icon, the name in --fg, what follows fainter. */
 .row {
   height: 34px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 0 10px;
   border-radius: 6px;
   font-size: 13px;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-primary-dimmed);
   cursor: pointer;
 }
 
@@ -197,14 +213,22 @@
   padding: 0 10px 0 45px;
   border-radius: 6px;
   font-size: 12.5px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-primary-dimmed);
   cursor: pointer;
 }
 
+/* The selected row (.prow.sel): --bg-selected, the name in --fg-on-accent, what follows in --fg-on-selected-muted. */
 .row[data-selected],
 .childRow[data-selected] {
-  background: var(--dsw-alias-appearance-selected-fill);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-menu-hover);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.row[data-selected] .rowSubtitle,
+.childRow[data-selected] .rowSubtitle,
+.row[data-selected] .badge,
+.childRow[data-selected] .badge {
+  color: var(--oa-fg-on-selected-muted);
 }
 
 .stripe {
@@ -220,11 +244,11 @@
   height: 16px;
   display: grid;
   place-items: center;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--oa-fg-icon);
 }
 
 .rowIcon[data-accent] {
-  color: var(--dsw-alias-brand-primary);
+  color: var(--oa-tone-primary);
 }
 
 .rowIcon[data-spinning] > svg {
@@ -243,9 +267,22 @@
   }
 }
 
+/* A command's keys at the right of its row are plain glyphs in --fg-faint (.prow .m .kb), not caps. */
 .rowKeys {
   display: flex;
-  gap: 2px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.rowKeys > .key {
+  padding: 0;
+  box-shadow: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+.row[data-selected] .rowKeys {
+  color: var(--oa-fg-on-selected-muted);
 }
 
 .rowTitle {
@@ -263,7 +300,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: var(--dsw-alias-label-dimmed);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .rowRight {
@@ -273,12 +310,13 @@
   gap: 8px;
 }
 
+/* A mark at the right (.prow .m): 12px in --fg-faint, its icon 13. */
 .badge {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  color: var(--dsw-alias-label-caption);
 }
 
 .badge[data-tone='accent'] {
@@ -291,6 +329,41 @@
 
 .badge[data-tone='secondary'] {
   color: var(--oa-tone-secondary);
+}
+
+/* A state (.prow .m .dt): faint words after a 7px dot in its tone. */
+.badge[data-look='dot'] {
+  color: var(--dsw-alias-label-caption);
+}
+
+.badgeDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-unread);
+  box-shadow: 0 0 6px var(--oa-unread);
+}
+
+.badge[data-tone='attention'] > .badgeDot {
+  background: var(--oa-attention);
+  box-shadow: 0 0 6px var(--oa-attention);
+}
+
+/* What is current (.prow .m .cur): a small tag. */
+.badge[data-look='tag'] {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--oa-bg-tag);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row[data-selected] .badge[data-look='tag'] {
+  background: var(--oa-bg-tag-selected);
 }
 
 .match {
@@ -307,23 +380,40 @@
   gap: 12px;
   padding: 0 12px;
   box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1);
-  font-size: 11.5px;
-  color: var(--dsw-alias-label-dimmed);
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .footerKeys {
   display: flex;
   align-items: center;
-  gap: 4px;
+}
+
+/* The footer's keys are plain glyphs before their words (.pfoot .k), not caps. */
+.footerKeys > .key {
+  padding: 0;
+  box-shadow: none;
+  margin-right: 3px;
+  font-size: inherit;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .footerKeys > .key:not(:first-child) {
-  margin-left: 8px;
+  margin-left: 14px;
 }
 
+/* What ↩ does (.pfoot .hint): in --fg after the action's icon in the primary tone. */
 .footerAction {
   margin-left: auto;
-  color: var(--dsw-alias-label-tertiary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-primary-dimmed);
+}
+
+.actionIcon {
+  flex: none;
+  color: var(--oa-tone-primary);
 }
 
 /* The「已经开着」chooser (S12 5.1): right of the panel, top aligned, 12 apart, 340 wide, popup material. In a window too

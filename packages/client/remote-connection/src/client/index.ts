@@ -53,7 +53,8 @@ export async function apply(ctx: Context): Promise<void> {
       const recheck = loginLink?.captureAccessCheck()
       const result = await call(...args)
       if (!result.ok && (
-        result.error.code === 'gateway/internal' || result.error.code === 'remote-access/denied' || result.error.code === 'remote-connection/owner-required'
+        result.error.code === 'gateway/internal' || result.error.code === 'gateway/carrier-lost'
+          || result.error.code === 'remote-access/denied' || result.error.code === 'remote-connection/owner-required'
       )) void recheck?.()
       return result
     }

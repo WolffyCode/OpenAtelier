@@ -19,6 +19,20 @@ const componentId = z.string().min(1).transform(brandString<ComponentId>)
 const hostId = z.string().min(1).transform(brandString<HostId>)
 const coordinate = z.number()
 const extent = z.number().positive()
+const canvasViewSchema = z.object({
+  camera: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).strict(),
+  focusCardId: cardId.exactOptional(),
+}).strict()
+const storedExtentSchema = z.object({
+  mode: z.enum(['right', 'down', 'fixed']),
+  base: z.object({
+    left: z.number().exactOptional(),
+    top: z.number().exactOptional(),
+    right: z.number().exactOptional(),
+    bottom: z.number().exactOptional(),
+  }).strict(),
+}).strict()
+const pinnedPlaceSchema = z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict()
 
 /** Validates a stored canvas. */
 export const canvasRecordSchema: z.ZodType<CanvasRecord> = z.object({
@@ -30,19 +44,8 @@ export const canvasRecordSchema: z.ZodType<CanvasRecord> = z.object({
   status: z.enum(['open', 'deleted']),
   deletedAt: z.number().exactOptional(),
   deletedIndex: z.number().int().nonnegative().exactOptional(),
-  view: z.object({
-    camera: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).strict(),
-    focusCardId: cardId.exactOptional(),
-  }).strict().exactOptional(),
-  extent: z.object({
-    mode: z.enum(['right', 'down', 'fixed']),
-    base: z.object({
-      left: z.number().exactOptional(),
-      top: z.number().exactOptional(),
-      right: z.number().exactOptional(),
-      bottom: z.number().exactOptional(),
-    }).strict(),
-  }).strict().exactOptional(),
+  view: canvasViewSchema.exactOptional(),
+  extent: storedExtentSchema.exactOptional(),
 }).strict()
 
 /** Validates a stored card. */
@@ -57,7 +60,7 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   selected: componentId.exactOptional(),
   status: z.enum(['pending', 'open', 'closed']),
   closedAt: z.number().exactOptional(),
-  pinned: z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict().exactOptional(),
+  pinned: pinnedPlaceSchema.exactOptional(),
   linkGroups: z.array(z.string().min(1)).min(1).exactOptional(),
   tabStripCollapsed: z.literal(true).exactOptional(),
   name: z.string().min(1).exactOptional(),
@@ -84,6 +87,49 @@ export const componentRecordSchema: z.ZodType<ComponentRecord> = z.object({
   openedFrom: componentId.exactOptional(),
   linkRules: z.record(z.string().min(1), linkRuleSchema).exactOptional(),
 }).strict()
+
+const cardPatchFieldsSchema: z.ZodType<CardPatchFields> = z.object({
+  x: coordinate.exactOptional(),
+  y: coordinate.exactOptional(),
+  w: extent.exactOptional(),
+  h: extent.exactOptional(),
+  z: z.number().exactOptional(),
+  selected: componentId.nullable().exactOptional(),
+  status: z.enum(['pending', 'open', 'closed']).exactOptional(),
+  closedAt: z.number().nullable().exactOptional(),
+  pinned: pinnedPlaceSchema.nullable().exactOptional(),
+  tabStripCollapsed: z.literal(true).nullable().exactOptional(),
+  name: z.string().min(1).nullable().exactOptional(),
+}).strict()
+
+const canvasPatchFieldsSchema: z.ZodType<CanvasPatchFields> = z.object({
+  name: z.string().exactOptional(),
+  color: z.string().exactOptional(),
+  view: canvasViewSchema.exactOptional(),
+  extent: storedExtentSchema.nullable().exactOptional(),
+}).strict()
+
+/**
+ * Validates one ordered write as a window sends it: what a window kept on its device to send later is read back
+ * through this before it goes anywhere (the Host checks what it receives with the Remote codec and the record schemas).
+ */
+export const canvasChangeSchema: z.ZodType<CanvasChange> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('card'), value: cardRecordSchema }).strict(),
+  z.object({ type: z.literal('card-patch'), id: cardId, fields: cardPatchFieldsSchema }).strict(),
+  z.object({ type: z.literal('component'), value: componentRecordSchema }).strict(),
+  z.object({ type: z.literal('component-state'), id: componentId, state: z.json() }).strict(),
+  z.object({ type: z.literal('component-alias'), id: componentId, alias: z.string().nullable() }).strict(),
+  z.object({ type: z.literal('component-links'), id: componentId, rules: z.record(z.string().min(1), linkRuleSchema.nullable()) }).strict(),
+  z.object({ type: z.literal('close-tab'), id: componentId, keepsCard: z.boolean() }).strict(),
+  z.object({ type: z.literal('close-card'), id: cardId }).strict(),
+  z.object({ type: z.literal('release-card'), id: cardId }).strict(),
+  z.object({ type: z.literal('move-tab'), id: componentId, cardId, before: componentId.nullable() }).strict(),
+  z.object({ type: z.literal('create-canvas'), id: canvasId, name: z.string(), color: z.string() }).strict(),
+  z.object({ type: z.literal('canvas-patch'), id: canvasId, fields: canvasPatchFieldsSchema }).strict(),
+  z.object({ type: z.literal('move-canvas'), id: canvasId, before: canvasId.nullable() }).strict(),
+  z.object({ type: z.literal('delete-canvas'), id: canvasId }).strict(),
+  z.object({ type: z.literal('restore-canvas'), id: canvasId }).strict(),
+])
 
 /**
  * The only way to build a new component record: a new component never starts releasing.

@@ -31,6 +31,18 @@ const URGENCY: Readonly<Record<TabStatus['kind'], number>> = {
   offline: 0,
   archived: -1,
   loading: -2,
+  connecting: -2,
+}
+
+/** The states that show nothing on the card and never stand for it: content still loading, a host not reached yet. */
+export type UnmarkedKind = 'loading' | 'connecting'
+
+/**
+ * @param kind - a tab's state's kind.
+ * @returns whether the state shows on its card (a chip, a mark, a light).
+ */
+export function isMarkedKind(kind: TabStatus['kind']): kind is Exclude<TabStatus['kind'], UnmarkedKind> {
+  return kind !== 'loading' && kind !== 'connecting'
 }
 
 /**
@@ -50,14 +62,14 @@ export function urgencyOf(status: TabStatus): number {
 export function mostUrgent<T extends { readonly status: TabStatus }>(statuses: readonly T[]): T | undefined {
   let found: T | undefined
   for (const item of statuses) {
-    if (item.status.kind === 'loading') continue
+    if (!isMarkedKind(item.status.kind)) continue
     if (found === undefined || urgencyOf(item.status) > urgencyOf(found.status)) found = item
   }
   return found
 }
 
 /** How the window's link to a tab's host stands, for a kind that runs on a host. */
-export type HostConnection = 'connected' | 'reconnecting' | 'failed'
+export type HostConnection = 'connected' | 'starting' | 'reconnecting' | 'failed'
 
 /** What one committed tab's state is judged from. */
 export interface TabFacts {
@@ -82,6 +94,8 @@ export interface TabFacts {
 export function judgeTab(facts: TabFacts): TabStatus | undefined {
   if (facts.type === undefined) return cannotOpen({ kind: 'no-plugin', plugin: facts.storedKind })
   if (!facts.isStateValid) return cannotOpen({ kind: 'broken-state' })
+  // Not reached yet since the window opened: nothing is known of the tab, so its body must not mount on a guess.
+  if (facts.connection === 'starting') return { kind: 'connecting' }
   const isOffline = facts.connection !== undefined && facts.connection !== 'connected'
   if (isOffline) return { kind: 'offline', connection: facts.connection === 'failed' ? 'failed' : 'reconnecting' }
   const availability = facts.availability
@@ -95,14 +109,17 @@ function cannotOpen(why: CannotOpen): TabStatus {
 }
 
 /**
- * How a link's status reads for the tabs on its host: still starting counts as not connected, like reconnecting (the
- * waiting page covers the canvas then, S16 二); a host the window has no link to cannot be reached.
+ * How a link's status reads for the tabs on its host: never reached since the window opened (still starting, or given
+ * up on at the start) is `starting`, a drop after that is `reconnecting` or `failed`; a host the window has no link to
+ * cannot be reached.
  * @param status - the link's status; undefined without a link.
  * @returns the connection.
  */
 export function connectionOf(status: HostLinkStatus | undefined): HostConnection {
   if (status === undefined) return 'failed'
   if (status.state === 'connected') return 'connected'
+  const isNeverReached = status.state === 'starting' || (status.state === 'failed' && status.atStart)
+  if (isNeverReached) return 'starting'
   return status.state === 'failed' ? 'failed' : 'reconnecting'
 }
 
