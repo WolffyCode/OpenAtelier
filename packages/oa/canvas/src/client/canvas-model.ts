@@ -19,10 +19,11 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId, HostLink, HostLinkState } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, PlaceDescription, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
+  OpenResult, PlaceDescription, PlaceWords, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
@@ -39,6 +40,8 @@ import { planUnstack, stackedCountOf, type StackedCard, type UnstackMove } from 
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { describePlace } from './place-description.ts'
+import { wordsOfPlace, wordsOfSide } from './place-words.ts'
+import type { CanvasLocaleKey } from './locales.ts'
 import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
@@ -72,6 +75,8 @@ export interface CanvasModelOptions {
   readonly notifyUnsupported: () => void
   /** How a card's name is written in the window's language (卡片实现规格 8.1). */
   readonly cardNameCopy: CardNameCopy
+  /** The canvas's copy, for saying places (place-words.ts). */
+  readonly placeCopy: Translate<CanvasLocaleKey>
   readonly newId: () => string
   /** Let files go into a card's content in this window (S9 L6); a window without content takes none. */
   readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
@@ -362,6 +367,14 @@ export class CanvasModel implements CanvasService {
       shown,
     })
   }
+  placeWords(place: PlaceDescription): PlaceWords {
+    return wordsOfPlace(place, this.options.placeCopy)
+  }
+
+  sideWords(side: CardSight['side']): string {
+    return wordsOfSide(side, this.options.placeCopy)
+  }
+
 
   /** The name a tab shows: its kind's title for it, else the name the user gave it, else its kind's name. */
   private tabTitleOf(component: ComponentRecord): string {

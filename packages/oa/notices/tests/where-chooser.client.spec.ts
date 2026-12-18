@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
-import type { ContentPlace, PlaceDescription } from '@openatelier/canvas/client/contract'
+import type { ContentPlace, PlaceDescription, PlaceWords } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
 import { zh } from '../src/client/ui/locales.ts'
 import { whereChoices } from '../src/client/ui/where-chooser.ts'
@@ -17,13 +17,14 @@ const described = (side: PlaceDescription['side'], index: number, count: number)
   glyph: 'github/comment', name: { tab: '修登录被踢出' }, side, sideOfTabs: { index, count }, state: 'seen',
 })
 
-it('writes only the side for a card with one tab, and the side with which tab for a card of several', () => {
+it('writes each row in the canvas\'s words for its place: where, which tab, and how it is drawn', () => {
   const descriptions: Record<string, PlaceDescription> = {
     'only-tab': described('center', 1, 1),
     'two-tab': described('left', 2, 2),
   }
+  const words = (place: PlaceDescription): PlaceWords => ({ where: `${String(place.side)} ${String(place.sideOfTabs.index)}`, state: place.state })
   const choices = whereChoices({
-    places: [at('only'), at('two')], describe: place => descriptions[place.componentId], canvases: CANVASES, shown: SHOWN,
+    places: [at('only'), at('two')], describe: place => descriptions[place.componentId], words, canvases: CANVASES, shown: SHOWN,
   }, t as never)
-  expect(choices.groups[0]?.rows.map(row => row.where)).toEqual(['正中', '左边 · 第 2 个页签'])
+  expect(choices.groups[0]?.rows.map(row => [row.where, row.state])).toEqual([['center 1', 'seen'], ['left 2', 'seen']])
 })

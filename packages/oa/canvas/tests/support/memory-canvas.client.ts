@@ -11,6 +11,7 @@ import { FREE_EXTENT, type CanvasExtent } from '../../src/extent.ts'
 import { CanvasRecords } from '../../src/client/records.ts'
 import { cardAreaOf } from '../../src/layout/card-area.ts'
 import { gridType } from '../../src/client/grid-kind.ts'
+import { zh, type CanvasLocaleKey } from '../../src/client/locales.ts'
 import { TypeRegistry } from '../../src/client/registry.ts'
 import { HOME_CAMERA, NO_INSETS, type AreaInsets, type AreaSize, type Camera } from '../../src/layout/world.ts'
 import { committedChanges, isPinned, type StoredRecords } from '../../src/records.ts'
@@ -24,6 +25,11 @@ import type { WaitingWrites } from '../../src/client/records.ts'
 export const TEST_CARD_NAME_COPY = {
   many: (name: string, count: number) => `${name} 等 ${String(count)} 个`,
   blank: (ordinal: number) => `空白卡 ${String(ordinal)}`,
+}
+
+/** The canvas's Chinese copy, its `{name}` params filled in, for what the model says itself (places). */
+export function testCanvasCopy(key: CanvasLocaleKey, params: Record<string, unknown> = {}): string {
+  return zh[key].replaceAll(/\{(\w+)\}/gu, (_, name: string) => String(params[name]))
 }
 
 /** The canvas every in-memory model shows. */
@@ -147,6 +153,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     hasStartingView: implementation => startingViews.has(implementation),
     notifyUnsupported: options.notifyUnsupported,
     cardNameCopy: TEST_CARD_NAME_COPY,
+    placeCopy: testCanvasCopy,
     newId: () => `id-${String(++next)}`,
     ...options.linkOf === undefined ? {} : { linkOf: options.linkOf },
   })

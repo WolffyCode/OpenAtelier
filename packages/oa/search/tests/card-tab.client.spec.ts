@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { CanvasId } from '@openatelier/canvas/types'
 import { cardsTab, focusOrder } from '../src/client/card-tab.ts'
+import { wordsOfSide } from '../../canvas/src/client/place-words.ts'
+import type { CardSight } from '@openatelier/canvas/client/contract'
 
 const t = ((key: string, values?: Record<string, unknown>) => values === undefined ? key : `${key} ${JSON.stringify(values)}`) as never
 
@@ -46,7 +48,7 @@ function tabWith() {
   const ctx = {
     canvas: {
       focused, cards, components, kindOf: (kind: string) => looks[kind], titleOf, cardNameOf, reveal,
-      sightOf: (id: string) => sides[id], statusOf, unfinishedOf, view,
+      sightOf: (id: string) => sides[id], sideWords: (side: CardSight['side']) => wordsOfSide(side, t), statusOf, unfinishedOf, view,
     },
   }
   const focus = focusOrder(ctx as never)

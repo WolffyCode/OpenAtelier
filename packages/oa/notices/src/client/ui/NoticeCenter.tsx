@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Switch, Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
-import type { ContentPlace, PlaceDescription } from '@openatelier/canvas/client/contract'
+import type { ContentPlace, PlaceDescription, PlaceWords } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
 import { BAR_PANEL_ATTRIBUTE, BAR_PANEL_HEAD_ATTRIBUTE, placeAgainstBar } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -55,8 +55,9 @@ export type NoticeCenterInjected = {
   readonly open: (key: NoticeKey) => Promise<NoticeOpening>
   /** Go to the card picked for a notice in the chooser. */
   readonly openPlace: (key: NoticeKey, place: ContentPlace) => Promise<void>
-  /** How the canvas says a place (the chooser's rows). */
+  /** How the canvas describes a place, and says it (the chooser's rows). */
   readonly describePlace: (place: ContentPlace) => PlaceDescription | undefined
+  readonly placeWords: (place: PlaceDescription) => PlaceWords
   readonly setDoNotDisturb: (isOn: boolean) => void
   readonly hooks: {
     readonly notices: HostObservable<readonly NoticeView[]>
@@ -104,7 +105,7 @@ function useUndoBar() {
  * @returns the center.
  */
 export function NoticeCenter({
-  t, close, markRead, markAllRead, clear, clearRead, runAction, open, openPlace, describePlace, setDoNotDisturb,
+  t, close, markRead, markAllRead, clear, clearRead, runAction, open, openPlace, describePlace, placeWords, setDoNotDisturb,
   useNotices, useUnread, useDoNotDisturb, useCenterPanel, useCanvasList, useCanvasShown,
 }: Copy & InjectFace<NoticeCenterInjected>) {
   const state = useCenterPanel(value => value)
@@ -149,12 +150,12 @@ export function NoticeCenter({
   }, [anchor, close])
   // 「去哪一张」beside a notice's row, the card used last picked first (S11 2.10).
   const askWhere = useCallback((key: NoticeKey, opening: CenterAsking['opening'], row: HTMLElement) => {
-    const choices = whereChoices({ places: opening.places, describe: describePlace, canvases, shown }, t)
+    const choices = whereChoices({ places: opening.places, describe: describePlace, words: placeWords, canvases, shown }, t)
     const preferred = opening.preferred
     const preferredAt = preferred === undefined ? -1 : choices.places.findIndex(place => place.componentId === preferred.componentId)
     const title = notices.find(notice => notice.key === key)?.title ?? ''
     setAsking({ key, title, ...choices, preferred: Math.max(0, preferredAt), row })
-  }, [describePlace, canvases, shown, notices, t])
+  }, [describePlace, placeWords, canvases, shown, notices, t])
   // A notice that took the user to its card closes the center; one open in several cards asks which first.
   const openNotice = useCallback((key: NoticeKey, row: HTMLElement) => {
     open(key).then((opening) => {

@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PlaceDescription } from '@openatelier/canvas/client/contract'
 import { placeDescriber } from '../src/client/places.ts'
+import { wordsOfPlace } from '../../canvas/src/client/place-words.ts'
 
 const t = ((key: string, values?: Record<string, unknown>) => values === undefined ? key : `${key} ${JSON.stringify(values)}`) as never
 
@@ -25,6 +26,8 @@ function describerWith(options: { readonly unsaved?: string } = {}) {
         return PLACES[place.componentId]
       },
       unfinishedOf: (id: string) => id === options.unsaved ? { kind: 'unsaved' } : undefined,
+      // The canvas says the place, here in the same keys-for-words copy.
+      placeWords: (place: PlaceDescription) => wordsOfPlace(place, t),
     },
   }
   return { describe: placeDescriber(ctx as never, t), asked }

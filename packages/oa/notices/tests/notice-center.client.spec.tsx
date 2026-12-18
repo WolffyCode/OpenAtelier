@@ -14,6 +14,8 @@ import { zh } from '../src/client/ui/locales.ts'
 import { NoticeCenter } from '../src/client/ui/NoticeCenter.tsx'
 import { hookOf } from './support/hooks.client.ts'
 import { approval, noticeView, NOW, PURPLE_CANVAS } from './support/notice-views.client.ts'
+import { wordsOfPlace } from '../../canvas/src/client/place-words.ts'
+import { zh as canvasZh, type CanvasLocaleKey } from '../../canvas/src/client/locales.ts'
 
 type Key = keyof typeof zh
 /** The Chinese copy with its placeholders filled, as the host's `t` does. */
@@ -41,6 +43,10 @@ const CANVASES: readonly CanvasSummary[] = [
   { id: SHOWN, name: '登录重构', color: 'purple', isDefault: true, cardCount: 2, mode: 'free' },
 ]
 const at = (canvasId: CanvasId, card: string): ContentPlace => ({ canvasId, cardId: card as never, componentId: `${card}-tab` as never })
+/** The canvas says the places, in its Chinese copy (place-words.ts). */
+const canvasCopy = (key: CanvasLocaleKey, params: Record<string, unknown> = {}) =>
+  canvasZh[key].replaceAll(/\{(\w+)\}/gu, (_, name: string) => String(params[name]))
+
 const DESCRIPTIONS: Record<string, PlaceDescription> = {
   'a-tab': { glyph: 'github/comment', name: { tab: '修登录被踢出' }, side: 'left', sideOfTabs: { index: 1, count: 1 }, state: 'seen' },
   'b-tab': { glyph: 'github/comment', name: { tab: '修登录被踢出' }, side: 'right', sideOfTabs: { index: 2, count: 2 }, state: 'offScreen' },
@@ -74,6 +80,7 @@ function center(list: readonly NoticeView[], options: {
     useDoNotDisturb={hookOf(doNotDisturb)}
     useCenterPanel={hookOf(panel.store)}
     describePlace={(place: ContentPlace) => DESCRIPTIONS[place.componentId]}
+    placeWords={(place: PlaceDescription) => wordsOfPlace(place, canvasCopy)}
     useCanvasList={hookOf(createSnapshotStore(CANVASES))}
     useCanvasShown={hookOf(createSnapshotStore(SHOWN))}
   />)

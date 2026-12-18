@@ -112,6 +112,8 @@ function serviceOf(model: CanvasModel): CanvasService {
     cardNameOf: cardId => model.cardNameOf(cardId),
     sightOf: cardId => model.sightOf(cardId),
     describePlace: place => model.describePlace(place),
+    placeWords: place => model.placeWords(place),
+    sideWords: side => model.sideWords(side),
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
@@ -267,6 +269,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     extent: range.extent,
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
+    placeCopy: t,
     cardNameCopy: {
       many: (name, count) => t('card.nameMany', { name, count }),
       blank: n => t('card.nameBlank', { n }),

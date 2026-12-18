@@ -398,8 +398,15 @@ export interface CardSight {
 export type PlaceState = 'seen' | 'offScreen' | 'summarized' | 'maximized' | 'otherCanvas'
 
 /**
- * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」): each panel writes it in its own copy.
+ * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」); {@link CanvasService.placeWords}
+ * says it.
  */
+/** A place in words: where the card is and which tab (「左边 · 第 2 个页签」), and how it is drawn (「正在看」). */
+export interface PlaceWords {
+  readonly where: string
+  readonly state: string
+}
+
 export interface PlaceDescription {
   /** The tab's kind's glyph. */
   readonly glyph: IconName
@@ -498,6 +505,19 @@ export interface CanvasService {
    * @returns the place as structure; undefined while there is no such open tab in that card on that canvas.
    */
   describePlace(place: ContentPlace): PlaceDescription | undefined
+  /**
+   * Say a place in the canvas's words, the one way every chooser writes it (「左边 · 第 2 个页签」「正在看」).
+   * @param place - a place as {@link describePlace} gives it.
+   * @returns where the card is and which tab, and how it is drawn; the state is empty on another canvas, whose group
+   *   already says the canvas is switched to first.
+   */
+  placeWords(place: PlaceDescription): PlaceWords
+  /**
+   * Say a side of the view in the canvas's words (「右上」).
+   * @param side - the side, as {@link sightOf} gives it.
+   * @returns the words.
+   */
+  sideWords(side: CardSight['side']): string
   /** Which cards this window sees and looks at (C11). */
   readonly view: CanvasView
   /**

@@ -3,9 +3,10 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardSummary, ContentPlace,
+  CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardSight, CardSummary, ContentPlace,
   ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
-  OpenResult, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind, CardStatus, TabStatus,
+  OpenResult, PlaceDescription, PlaceWords, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
+  CardStatus, TabStatus,
 } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
@@ -69,6 +70,14 @@ export class FakeCanvas implements CanvasService {
 
   describePlace(_place: ContentPlace) {
     return undefined
+  }
+
+  placeWords(_place: PlaceDescription): PlaceWords {
+    return { where: '', state: '' }
+  }
+
+  sideWords(_side: CardSight['side']) {
+    return ''
   }
 
   unfinishedOf(_componentId: ComponentId) {
