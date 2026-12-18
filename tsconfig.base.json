@@ -49,6 +49,7 @@
       "@openatelier/hosts/client": ["./packages/oa/hosts/src/client/index.ts"],
       "@openatelier/hosts/types": ["./packages/oa/hosts/src/types.ts"],
       "@openatelier/hosts/client/contract": ["./packages/oa/hosts/src/contract.ts"],
+      "@openatelier/hosts/client/desktop-boot": ["./packages/oa/hosts/src/desktop-boot.ts"],
       "@openatelier/canvas": ["./packages/oa/canvas/src/index.ts"],
       "@openatelier/canvas/client": ["./packages/oa/canvas/src/client/index.ts"],
       "@openatelier/canvas/types": ["./packages/oa/canvas/src/types.ts"],

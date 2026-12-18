@@ -528,6 +528,8 @@
 | 0313-D213 | `packages/api/job-controller/tests/client-apply.client.spec.ts` | 测试里手搓的连接补 `retry` |
 | 0313-D213 | `packages/api/gateway/tests/gateway.client.spec.ts` | 测试里手搓的连接补 `retry` |
 | 0313-D213 | `packages/client/remote-connection/tests/apply.client.spec.ts` | 测试里手搓的连接补 `retry` |
+| 0313-D214 | `apps/web/src/main.ts` | 启动屏的「重启后台」不再在这里拼：改由 `@openatelier/hosts/client/desktop-boot` 一处读 `dshDesktopBoot`（启动屏、断线通知共用，G8） |
+| 0313-D214 | `tsconfig.base.json` | 加 `@openatelier/hosts/client/desktop-boot` 的源码路径 |
 
 ## 定制
 
