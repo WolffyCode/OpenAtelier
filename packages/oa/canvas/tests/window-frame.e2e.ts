@@ -8,7 +8,7 @@
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import { isDraggableAt, type RegionRect } from '@deepseek-ai/dsh-client-web/src/window-drag/regions.ts'
-import { newChat, openCanvas, sessionsButton } from './support/composition-window.ts'
+import { newChat, openCanvas, placeBarButtons, sessionsButton } from './support/composition-window.ts'
 
 /**
  * The window drag regions as Electron collects them: every laid-out box whose app-region is drag or no-drag, in
@@ -119,6 +119,8 @@ it('has no window drag at all in full screen: the window does not move and a dou
 
 it('puts the canvas button at the left in full screen and after the window buttons in a window, its name 12px (S15 五, owner 2026-12-18)', async () => {
   const { page } = await openOnMac()
+  // A button at each end of the top row, the ones the default puts elsewhere (S11 1.1).
+  await placeBarButtons(page, [['Sessions', 'Top'], ['Zoom', 'Top']])
   const button = page.locator('[data-oa-canvas-name]')
   const look = () => button.evaluate((element) => {
     const [square, name] = element.querySelectorAll(':scope > span')
@@ -135,16 +137,18 @@ it('puts the canvas button at the left in full screen and after the window butto
   expect(await look()).toEqual(inWindow)
   const sessionsInWindow = await sessions()
   const zoomInWindow = await zoom()
+  const searchInWindow = await middleOf(topButton(page, /^Search/u))
   // The row's left part slides over in 160ms on the shared ease (S15 五).
   expect(await page.locator('[data-oa-bar="top"]').evaluate(row => [getComputedStyle(row).transitionProperty, getComputedStyle(row).transitionDuration]))
     .toEqual(['left', '0.16s'])
 
   await page.evaluate(() => { document.documentElement.dataset.fullscreen = 'true' })
   await expect.poll(look).toEqual({ ...inWindow, button: 12, square: 16 })
-  // The buttons after it come along; the right part stays.
+  // The buttons after it come along; the right part and the search field in the centre stay.
   const [sessionsX, sessionsY] = sessionsInWindow
   expect(await sessions()).toEqual([sessionsX - 72, sessionsY])
   expect(await zoom()).toEqual(zoomInWindow)
+  expect(await middleOf(topButton(page, /^Search/u))).toEqual(searchInWindow)
   // The canvas menu grows from the button where it now stands.
   await button.click()
   const menu = page.locator('[data-oa-canvas-menu]')
