@@ -13,6 +13,11 @@ import type { NoticeKey, NoticeLevel, NoticePost } from '../contract.ts'
 export const KEEP_READ_MS = 7 * 24 * 60 * 60 * 1000
 /** At most this many notices are kept. */
 export const MAX_KEPT = 500
+/**
+ * What is kept is written this long after the last change, so a burst of notices is written once rather than once per
+ * notice (审查 4.2: 400 notices wrote the whole list 342 times, 20.8MB in 3 seconds).
+ */
+export const KEPT_WRITE_DELAY_MS = 300
 const KEPT_STORAGE_KEY = 'openatelier.notices.kept'
 
 /** Where the notices are kept on this device. */
@@ -91,21 +96,28 @@ const keptRecords = z.array(z.object({
   outcome: z.string().exactOptional(),
 }))
 
-/** The notices on this device: read once when the window starts, written whenever what is kept changes. */
+/**
+ * The notices on this device: read once when the window starts, written a moment after what is kept changes, and at once
+ * when the window goes away (`flush`).
+ */
 export class KeptNotices {
-  private lastWritten: string | null
+  private readonly lastText: string | null
+  /** The records last written, by identity: a record that changes is a new object, so the same ones are the same list. */
+  private written: readonly NoticeRecord[] = []
+  private pending: readonly NoticeRecord[] | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
 
   /** @param storage - this device's storage. */
   constructor(private readonly storage: NoticeStorage) {
-    this.lastWritten = storage.getItem(KEPT_STORAGE_KEY)
+    this.lastText = storage.getItem(KEPT_STORAGE_KEY)
   }
 
   /** @returns the notices kept last time; none when there are none or they cannot be read (old data is not repaired). */
   read(): readonly NoticeRecord[] {
-    if (this.lastWritten === null) return []
+    if (this.lastText === null) return []
     let stored: unknown
     try {
-      stored = JSON.parse(this.lastWritten)
+      stored = JSON.parse(this.lastText)
     } catch (error) {
       // Unreadable notices are dropped rather than repaired; the next change writes them anew.
       console.warn('notices: the kept notices cannot be read, starting with none', error)
@@ -116,16 +128,37 @@ export class KeptNotices {
       console.warn('notices: the kept notices have another shape, starting with none', parsed.error)
       return []
     }
+    // What was read is what is on the device: the same records unchanged are not written again.
+    this.written = parsed.data
     return parsed.data
   }
 
-  /** @param records - every notice the model holds; the ones still waiting are not kept across a restart. */
+  /**
+   * Keep these, written after `KEPT_WRITE_DELAY_MS` unless more come first.
+   * @param records - every notice the model holds; the ones still waiting are not kept across a restart.
+   */
   write(records: readonly NoticeRecord[]): void {
-    const text = JSON.stringify(records.filter(record => !isWaiting(record)))
-    if (text === this.lastWritten) return
-    this.storage.setItem(KEPT_STORAGE_KEY, text)
-    this.lastWritten = text
+    const kept = records.filter(record => !isWaiting(record))
+    if (this.pending === undefined && sameRecords(kept, this.written)) return
+    this.pending = kept
+    if (this.timer !== undefined) clearTimeout(this.timer)
+    this.timer = setTimeout(() => { this.flush() }, KEPT_WRITE_DELAY_MS)
   }
+
+  /** Write what waits now. */
+  flush(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer)
+    this.timer = undefined
+    const pending = this.pending
+    this.pending = undefined
+    if (pending === undefined || sameRecords(pending, this.written)) return
+    this.storage.setItem(KEPT_STORAGE_KEY, JSON.stringify(pending))
+    this.written = pending
+  }
+}
+
+function sameRecords(left: readonly NoticeRecord[], right: readonly NoticeRecord[]): boolean {
+  return left.length === right.length && left.every((record, index) => record === right[index])
 }
 
 /**
