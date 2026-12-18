@@ -13,6 +13,7 @@ import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
+import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import type { CardId, CardPatchFields } from '../../src/types.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { memoryCanvas } from './memory-canvas.client.ts'
@@ -127,6 +128,8 @@ async function start(): Promise<void> {
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
+    // No canvas list here: the 「去哪一张」 chooser, which names the canvas, does not come up.
+    useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, (key: string) => key),
