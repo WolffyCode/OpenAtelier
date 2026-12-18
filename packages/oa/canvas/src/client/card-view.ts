@@ -14,7 +14,10 @@ import { derived, sameSet, ValueSource } from './observable.ts'
 
 /** A card is looked at once more than this share of it is in the viewport (露出一大半)… */
 export const SEEN_SHARE = 0.5
-/** …for this long without a break. */
+/**
+ * …for this long without a break, so cards a flight or a pan only sweeps past do not count (C11). The focused card does
+ * not wait: the user works in it, so what comes into it comes before their eyes (S7 正在看, 负责人 12-18).
+ */
 export const SEEN_AFTER_MS = 1000
 /** The drawn ring reaches this share of the canvas area beyond each side of the viewport (视野四周各多挂半屏). */
 const RING_REACH = 0.5
@@ -51,6 +54,8 @@ export interface CardViewSources {
   readonly maximized: HostObservable<CardId | undefined>
   /** Whether the window is in front. */
   readonly foreground: HostObservable<boolean>
+  /** The card the keyboard works in. */
+  readonly focused: HostObservable<CardId | undefined>
   readonly clock?: SeenClock
 }
 
@@ -86,9 +91,9 @@ export class CardView {
   /** Cards with any of them in the viewport (pinned ones always; only the maximized one while one is). */
   readonly visible: HostObservable<ReadonlySet<CardId>>
   /**
-   * Cards the user is looking at: more than half in sight for a second without a break, the window in front, zoomed in
-   * to where their words can be read (S7: 50% and up; view-only cards below that are too small to read; pinned and
-   * maximized cards are drawn as usual, so they count).
+   * Cards the user is looking at: more than half in sight for a second without a break (the focused card at once), the
+   * window in front, zoomed in to where their words can be read (S7: 50% and up; view-only cards below that are too small
+   * to read; pinned and maximized cards are drawn as usual, so they count).
    */
   readonly seen = new ValueSource<ReadonlySet<CardId>>(new Set(), sameSet)
 
@@ -122,9 +127,9 @@ export class CardView {
    * @returns the disposer.
    */
   follow(): () => void {
-    const { drawn, camera, area, maximized, foreground } = this.sources
+    const { drawn, camera, area, maximized, foreground, focused } = this.sources
     const update = (): void => { this.updateSeen() }
-    const releases = [drawn, camera, area, maximized, foreground].map(source => source.subscribe(update))
+    const releases = [drawn, camera, area, maximized, foreground, focused].map(source => source.subscribe(update))
     update()
     return () => {
       for (const release of releases) release()
@@ -165,12 +170,14 @@ export class CardView {
       : [])
     for (const cardId of this.lookingSince.keys()) if (!looked.has(cardId)) this.lookingSince.delete(cardId)
     for (const cardId of looked) if (!this.lookingSince.has(cardId)) this.lookingSince.set(cardId, now)
-    const seen = new Set([...this.lookingSince].filter(([, since]) => now - since >= SEEN_AFTER_MS).map(([cardId]) => cardId))
+    const focusedId = this.sources.focused.getSnapshot()
+    const isSeen = (cardId: CardId, since: number): boolean => cardId === focusedId || now - since >= SEEN_AFTER_MS
+    const seen = new Set([...this.lookingSince].filter(([cardId, since]) => isSeen(cardId, since)).map(([cardId]) => cardId))
     this.seen.set(seen)
     // One wait, for the next card to have been looked at long enough.
     this.cancelWait()
     this.cancelWait = () => {}
-    const pending = [...this.lookingSince.values()].filter(since => now - since < SEEN_AFTER_MS)
+    const pending = [...this.lookingSince].filter(([cardId, since]) => !isSeen(cardId, since)).map(([, since]) => since)
     if (pending.length === 0) return
     const wait = Math.min(...pending) + SEEN_AFTER_MS - now
     this.cancelWait = this.clock.after(wait, () => { this.updateSeen() })

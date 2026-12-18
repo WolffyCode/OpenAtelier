@@ -4,7 +4,7 @@
  * does not send, what was typed stays — and it sends again once the Host is back.
  */
 import { expect, it } from 'vitest'
-import { cards, editor, newChat, openCanvas, reply, say, storedRecord } from './support/composition-window.ts'
+import { addSecondCard, cards, editor, newChat, openCanvas, reply, say, storedRecord } from './support/composition-window.ts'
 
 /** How long the window takes to see the Host gone (G8: the link notices at once, the retries start). */
 const HOST_DOWN_TIMEOUT_MS = 15_000
@@ -39,6 +39,54 @@ it('keeps a chat card read only while the Host is down: ↩ does not send, the d
   await page.keyboard.press('Enter')
   await expect.poll(() => card.locator(editor).textContent()).not.toContain('断开时打的字')
   await expect.poll(() => page.locator('p').filter({ hasText: reply }).count()).toBe(2)
+})
+
+/** Past the second a card other than the focused one has to be in sight before its reply counts as seen (C11). */
+const SEEN_MS = 1500
+/** Well within that second. */
+const GLANCE_MS = 400
+
+it('counts a reply in the focused card as seen at once: closed right away and reopened, it does not light 「回了话」 (S7, K8)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, '你好')
+  const card = page.locator(cards).first()
+  await card.locator('p').filter({ hasText: reply }).waitFor()
+  expect(await card.getAttribute('data-oa-status')).toBeNull()
+  await page.keyboard.press('Meta+Alt+KeyW')
+  await card.waitFor({ state: 'detached' })
+  // With no card showing it, the conversation's row says whether the Host has it read.
+  await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await page.locator('[data-archived=false]').first().waitFor()
+  expect(await page.getByLabel('Unread', { exact: true }).count()).toBe(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+Shift+Meta+KeyT')
+  await card.locator('p').filter({ hasText: reply }).waitFor()
+  expect(await card.getAttribute('data-oa-status')).toBeNull()
+})
+
+/** How much of a card a narrowed window leaves in sight: less than the half that counts as looked at (C11). */
+const SHOWN_SHARE = 0.4
+
+it('keeps 「回了话」 on a card that is not focused until it has been in sight a whole second (C11, S7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const fullSize = page.viewportSize()
+  const box = await second.boundingBox()
+  if (fullSize === null || box === null) throw new Error('the second card is not drawn')
+  // A narrower window leaves less than half of the second card in sight: focused and typed in, but not looked at.
+  await page.setViewportSize({ width: Math.round(box.x + box.width * SHOWN_SHARE), height: fullSize.height })
+  await say(page, '你好')
+  await second.locator('p').filter({ hasText: reply }).waitFor()
+  await expect.poll(() => second.getAttribute('data-oa-status')).toBe('replied')
+  // The focus goes to the other card; then the window grows back and the second card is all in sight.
+  await first.locator('[data-oa-head-blank]').first().click()
+  await page.setViewportSize(fullSize)
+  await page.waitForTimeout(GLANCE_MS)
+  expect(await second.getAttribute('data-oa-status')).toBe('replied')
+  await page.waitForTimeout(SEEN_MS)
+  expect(await second.getAttribute('data-oa-status')).toBeNull()
 })
 
 it('keeps a chat tab made while the Host is down being made, and makes it by itself once the Host is back (S7 正在创建)', async () => {
