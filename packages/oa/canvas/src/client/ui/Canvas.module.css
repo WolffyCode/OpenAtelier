@@ -78,6 +78,14 @@
   user-select: none;
 }
 
+/* Under the cards, on the canvas (S9「线在画布那一层」): drawn before the world, so the cards go over it and the bars'
+   fade over both. */
+.underCards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .world {
   position: absolute;
   left: 0;

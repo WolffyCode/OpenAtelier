@@ -370,6 +370,32 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   await page.keyboard.up('Alt')
 })
 
+it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, faded under the bars (S9, A5)', async () => {
+  const { page } = await openCanvas()
+  const { card, target, line } = await linkedPair(page)
+  await page.keyboard.down('Alt')
+  await line.waitFor()
+  // The stage draws the layer under the cards, then the world of cards, then the bars' fade over both.
+  expect(await page.locator('[data-oa-canvas]').evaluate((stage) => {
+    const order = [...stage.children].map(child => child.hasAttribute('data-oa-under-cards') ? 'under' : child.hasAttribute('data-oa-world') ? 'world' : '')
+    return order.filter(name => name !== '')
+  })).toEqual(['under', 'world'])
+  expect(await page.locator('[data-oa-under-cards] [data-oa-link-lines]').count()).toBe(1)
+  const [from, to] = [await card.boundingBox(), await target.boundingBox()]
+  if (from === null || to === null) throw new Error('no boxes')
+  const lineY = from.y + 56
+  const hitAt = (x: number, y: number) => page.evaluate(([pointX, pointY]) => {
+    const hit = document.elementFromPoint(pointX ?? 0, pointY ?? 0)
+    if (hit?.closest('[data-oa-link-line]') !== null && hit?.closest('[data-oa-link-line]') !== undefined) return 'line'
+    return hit?.closest('[data-oa-card]')?.getAttribute('data-oa-card') ?? 'other'
+  }, [x, y])
+  // In the gap between the source and the card it opened, the line is what the pointer meets.
+  expect(await hitAt((from.x + from.width + to.x) / 2, lineY)).toBe('line')
+  // Just inside the source card where the line leaves it, the card is on top.
+  expect(await hitAt(from.x + from.width - 3, lineY)).toBe(await card.getAttribute('data-oa-card'))
+  await page.keyboard.up('Alt')
+})
+
 it('selects a drawn line with a click, shows its bar and tip, and 断开 it so the next open makes a new card (L2)', async () => {
   const { page, sandbox } = await openCanvas()
   const { componentId, session, targetId, line } = await linkedPair(page)

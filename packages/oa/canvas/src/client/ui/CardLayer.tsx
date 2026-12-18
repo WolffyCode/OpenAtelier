@@ -41,6 +41,8 @@ export type CardLayerProps = Pick<
   readonly menus: ContextMenuBindings
   /** The world the cards are drawn in; the stage moves it with the camera. */
   readonly world: RefObject<HTMLDivElement | null>
+  /** The layer under the cards, on the canvas: what is drawn there shows between the cards and goes under them. */
+  readonly underCards: HTMLElement | null
 }
 
 /** A maximized card and its shade stay above every card the records raise (CSS z-index limit). */
@@ -294,7 +296,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
  * @param props - the stage's hooks and the card context.
  * @returns the guides and the chip, while there are any.
  */
-export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLayerProps) {
+export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuides }: CardLayerProps) {
   const { stage } = context
   const guides = useGuides(drawn => drawn)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
@@ -319,7 +321,7 @@ export function CardOverlays({ context, useDrawn, useCamera, useGuides }: CardLa
     />)}
     {mergeSource !== undefined && mergePreview !== undefined
       && <MergeChip card={mergeSource} tabId={mergePreview.tabId} targetId={mergePreview.targetId} context={context} />}
-    <LinkLines context={context} />
+    <LinkLines context={context} underCards={underCards} />
     <LinkPanelLayer context={context} />
     <LinkPickLayer context={context} />
   </>
