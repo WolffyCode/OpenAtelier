@@ -29,10 +29,25 @@ export interface CardNameCopy {
  */
 export function cardName(tabs: readonly NamedTab[], ordinal: number, copy: CardNameCopy, given?: string): CardName {
   if (given !== undefined) return { name: given, namedBy: undefined }
-  // Grids are not counted: [Draft, grid] is just 「Draft」 (卡片实现规格 8.1).
-  const namedTabs = tabs.filter(tab => tab.kind !== GRID_KIND)
-  const [named] = namedTabs
+  const named = namingTab(tabs, undefined)
   if (named === undefined) return { name: copy.blank(ordinal), namedBy: undefined }
-  const name = namedTabs.length > 1 ? copy.many(named.title, namedTabs.length) : named.title
+  const namedCount = tabs.filter(isNaming).length
+  const name = namedCount > 1 ? copy.many(named.title, namedCount) : named.title
   return { name, namedBy: named.id }
+}
+
+/**
+ * The tab a card's name comes from.
+ * @param tabs - the card's tabs in order.
+ * @param given - the name the user gave the card, if any.
+ * @returns its first tab that is not a grid; none for a name the user gave or a card of grids only.
+ */
+export function namingTab<T extends NamedTab>(tabs: readonly T[], given: string | undefined): T | undefined {
+  if (given !== undefined) return undefined
+  return tabs.find(isNaming)
+}
+
+/** Grids are not counted: [Draft, grid] is just 「Draft」 (卡片实现规格 8.1). */
+function isNaming(tab: NamedTab): boolean {
+  return tab.kind !== GRID_KIND
 }

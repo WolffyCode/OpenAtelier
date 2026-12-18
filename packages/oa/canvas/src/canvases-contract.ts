@@ -86,6 +86,19 @@ export interface CanvasRemoval {
 /** The outcome of deleting a canvas: the default canvas is never deleted. */
 export type CanvasRemoveResult = { readonly status: 'removed' } | { readonly status: 'refused'; readonly reason: 'default' }
 
+/** How much a canvas's news asks of the user (S13 十): something waiting for them, or something to read. */
+export type CanvasMarkLevel = 'action' | 'info'
+
+/**
+ * Something new on a canvas the window is not showing, as a plugin says it (S13 十). The canvas draws a dot by the
+ * level and writes `word` after the card count in the canvas menu (「3 张卡 · 回了话」); it does not know what it is.
+ */
+export interface CanvasMark {
+  readonly level: CanvasMarkLevel
+  /** What it is, in a few words of the window's language (「回了话」「等你批准」). */
+  readonly word: string
+}
+
 /** A mode to choose, worded by the canvas: its name, icon and how far it reaches. */
 export interface CanvasModeChoice {
   readonly mode: CanvasMode
@@ -228,6 +241,13 @@ export interface CanvasesService {
   setMode(mode: CanvasMode, from?: CanvasModeQuestionPlace): Promise<void>
   /** The four modes as the canvas words them, in the zoom menu's order, the canvas shown's marked (S14 三). */
   readonly modeChoices: HostObservable<readonly CanvasModeChoice[]>
+  /**
+   * Say which canvases have something new (S13 十). Several sources can mark; a canvas shows the highest level, and at
+   * the same level the word of the source registered first. The canvas shown draws no dot.
+   * @param source - the marks per canvas, now and later.
+   * @returns take this source's marks away; the others stay.
+   */
+  registerMarks(source: HostObservable<ReadonlyMap<CanvasId, CanvasMark>>): () => void
 }
 
 /** Ids of the canvas list commands; the search panel's commands tab asks which canvas for the switcher in the panel. */
