@@ -282,7 +282,10 @@ export interface OpenOptions {
    * of the view, over any card there, when neither is given (S12 一). `card` and links do not apply.
    */
   readonly inNewCard?: boolean
-  /** Open a linked scene in a new card this once, whatever the tab's rule (S9: ⇧ 点、中键点), without changing it. */
+  /**
+   * Open it in a new card this once (S9: ⇧ 点、中键点), whatever the tab's rule and however many cards show it already,
+   * without changing the rule. A `card` named still takes it.
+   */
   readonly alwaysNew?: boolean
   readonly userInitiated: boolean
 }
@@ -394,8 +397,31 @@ export interface CardSight {
  */
 export type PlaceState = 'seen' | 'offScreen' | 'summarized' | 'maximized' | 'otherCanvas'
 
+/** The words around a 「去哪一张」 chooser (S11 2.10). */
+export interface WhereChooserWords {
+  /** 「去哪一张？」 */
+  readonly head: string
+  /** 「『名字』开在 n 张卡里」 */
+  readonly sub: string
+  /** Beside the canvas shown: 「当前画布」. */
+  readonly current: string
+  /** Beside another canvas: 「会先切过去」. */
+  readonly elsewhere: string
+  /** At the foot, after 「1～n」, 「↩」 and 「Esc」: 「选」「去」「不去」. */
+  readonly pick: string
+  readonly go: string
+  readonly back: string
+}
+
+/** A place in words: where the card is and which tab (「左边 · 第 2 个页签」), and how it is drawn (「正在看」). */
+export interface PlaceWords {
+  readonly where: string
+  readonly state: string
+}
+
 /**
- * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」): each panel writes it in its own copy.
+ * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」); {@link CanvasService.placeWords}
+ * says it.
  */
 export interface PlaceDescription {
   /** The tab's kind's glyph. */
@@ -449,6 +475,15 @@ export interface CardName {
 export interface CanvasService {
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void
   open(request: SceneRequest, options: OpenOptions): Promise<OpenResult>
+  /**
+   * Finish an open that came back `choosing` (several cards show it): go to the tab picked. The canvas asks with its own
+   * 「去哪一张」 chooser; a component that asks in its own way answers here.
+   * @param componentId - one of the candidates the open gave.
+   * @returns the reveal's result; rejected when it is not a candidate of the waiting open.
+   */
+  pickOpenChoice(componentId: ComponentId): Promise<OpenResult>
+  /** Give up an open that came back `choosing`: nothing moves, the chooser goes. */
+  dismissOpenChoice(): void
   canOpen(request: SceneRequest): HostObservable<boolean>
   createCard(options: CreateCardOptions): Promise<OpenResult>
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult>
@@ -495,6 +530,27 @@ export interface CanvasService {
    * @returns the place as structure; undefined while there is no such open tab in that card on that canvas.
    */
   describePlace(place: ContentPlace): PlaceDescription | undefined
+  /**
+   * Say a place in the canvas's words, the one way every chooser writes it (「左边 · 第 2 个页签」「正在看」).
+   * @param place - a place as {@link describePlace} gives it.
+   * @returns where the card is and which tab, and how it is drawn; the state is empty on another canvas, whose group
+   *   already says the canvas is switched to first.
+   */
+  placeWords(place: PlaceDescription): PlaceWords
+  /**
+   * Say a side of the view in the canvas's words (「右上」).
+   * @param side - the side, as {@link sightOf} gives it.
+   * @returns the words.
+   */
+  sideWords(side: CardSight['side']): string
+  /**
+   * The words around a 「去哪一张」 chooser (S11 2.10): every one that lists the cards something is open in says them
+   * the same way, in the canvas's language.
+   * @param name - what is open (a Session's title, a file's name).
+   * @param count - in how many cards.
+   * @returns the head, the line beside it, the canvases' notes and the keys' words.
+   */
+  whereChooserWords(name: string, count: number): WhereChooserWords
   /** Which cards this window sees and looks at (C11). */
   readonly view: CanvasView
   /**

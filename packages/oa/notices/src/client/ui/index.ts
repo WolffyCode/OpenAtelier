@@ -5,7 +5,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import type { ContentPlace } from '@openatelier/canvas/client/contract'
+import type { ContentPlace, PlaceDescription } from '@openatelier/canvas/client/contract'
 import type { NoticeCenterService, NoticeKey, NoticeRoll } from '../../contract.ts'
 import { Bell, BELL_ICON } from './Bell.tsx'
 import { centerPanelStore } from './center-panel.ts'
@@ -67,6 +67,8 @@ export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () 
       open: (key: NoticeKey) => center.open(key),
       openPlace: (key: NoticeKey, place: ContentPlace) => center.openPlace(key, place),
       describePlace: (place: ContentPlace) => ctx.canvas.describePlace(place),
+      placeWords: (place: PlaceDescription) => ctx.canvas.placeWords(place),
+      whereChooserWords: (name: string, count: number) => ctx.canvas.whereChooserWords(name, count),
       setDoNotDisturb: (isOn: boolean) => { center.setDoNotDisturb(isOn) },
       hooks: {
         notices: center.notices, unread: center.unread, doNotDisturb: center.doNotDisturb, centerPanel: panel.store,

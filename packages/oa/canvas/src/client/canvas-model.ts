@@ -19,10 +19,12 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId, HostLink, HostLinkState } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, PlaceDescription, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
+  OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords, SceneRequest, CardStatus, TabStatus, UnfinishedTab,
+  UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
@@ -39,6 +41,8 @@ import { planUnstack, stackedCountOf, type StackedCard, type UnstackMove } from 
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { describePlace } from './place-description.ts'
+import { wordsOfPlace, wordsOfSide, wordsOfWhereChooser } from './place-words.ts'
+import type { CanvasLocaleKey } from './locales.ts'
 import { derived, derivedList, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
@@ -72,6 +76,8 @@ export interface CanvasModelOptions {
   readonly notifyUnsupported: () => void
   /** How a card's name is written in the window's language (卡片实现规格 8.1). */
   readonly cardNameCopy: CardNameCopy
+  /** The canvas's copy, for saying places (place-words.ts). */
+  readonly placeCopy: Translate<CanvasLocaleKey>
   readonly newId: () => string
   /** Let files go into a card's content in this window (S9 L6); a window without content takes none. */
   readonly dropIntoCard?: (cardId: CardId, files: readonly File[]) => Promise<boolean>
@@ -362,6 +368,18 @@ export class CanvasModel implements CanvasService {
       shown,
     })
   }
+  placeWords(place: PlaceDescription): PlaceWords {
+    return wordsOfPlace(place, this.options.placeCopy)
+  }
+
+  sideWords(side: CardSight['side']): string {
+    return wordsOfSide(side, this.options.placeCopy)
+  }
+
+  whereChooserWords(name: string, count: number): WhereChooserWords {
+    return wordsOfWhereChooser(name, count, this.options.placeCopy)
+  }
+
 
   /** The name a tab shows: its kind's title for it, else the name the user gave it, else its kind's name. */
   private tabTitleOf(component: ComponentRecord): string {
@@ -1184,24 +1202,33 @@ export class CanvasModel implements CanvasService {
       const placement: Placement = nearCard === undefined ? { isInViewCentre: true } : { nearCard }
       return this.placeAnew(acceptor.type, parsed.state, hostId, { placement }, options.userInitiated)
     }
+    // ⇧ 点 and a middle click always open it anew (S9 规则表「新卡开在哪」), so they are decided before anything already
+    // showing it is looked at: no pick among the cards that show it, no reveal of the one that does.
+    const isAlwaysNew = options.alwaysNew === true
     // A newer open of the user's makes a waiting pick stale. Only the user is asked: a background open (an agent's)
     // reveals one of the cards as before and moves nothing.
     if (options.userInitiated) {
       this.openChoice.set(undefined)
-      const shownInOpenCards = this.sameComponents(this.currentCanvasId(), acceptor.type, hostId, parsed.state)
+      const shownInOpenCards = isAlwaysNew ? [] : this.sameComponents(this.currentCanvasId(), acceptor.type, hostId, parsed.state)
         .filter(component => this.openCard(component.cardId) !== undefined)
       if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
     }
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
     const from = explicit === undefined ? options.from : undefined
-    const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, options.alwaysNew === true)
+    const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, isAlwaysNew)
     if (linked === undefined) {
       const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
+      if (isAlwaysNew && explicit === undefined) return this.placeAnew(acceptor.type, parsed.state, hostId, target, options.userInitiated)
       return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
     }
     // The user opening by a rule is shown, the first times, that ⇧ opens a new card instead (卡片实现规格 20).
-    if (options.userInitiated && options.alwaysNew !== true) this.links.noteLinkedOpen()
-    return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
+    if (options.userInitiated && !isAlwaysNew) this.links.noteLinkedOpen()
+    const outcome = this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
+    const { result } = outcome
+    // Where the user's open went lights up; an agent's open in the background lights nothing (S9 L7).
+    const isArrival = result.status === 'opened' || result.status === 'revealed'
+    if (options.userInitiated && isArrival) this.links.noteArrival(result.cardId, request.scene, result.status === 'revealed')
+    return outcome
   }
 
   /** Several open cards show what the user opened: keep the pick for the selector, move nothing. */
@@ -1343,7 +1370,7 @@ export class CanvasModel implements CanvasService {
     }
     if (existing !== undefined) {
       const withdrawn = this.withdraw(placeholder)
-      const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated)
+      const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated, 'centre')
       return { result: revealed.result, written: Promise.all([withdrawn, revealed.written]).then(() => undefined) }
     }
     this.dropPlaceholder(placeholder)
@@ -1367,7 +1394,7 @@ export class CanvasModel implements CanvasService {
     target: ResolvedDestination, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
     const existing = this.findSame(this.currentCanvasId(), type, hostId, state)
-    if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated)
+    if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated, 'centre')
     return this.placeAnew(type, state, hostId, target, userInitiated)
   }
 
@@ -1395,7 +1422,8 @@ export class CanvasModel implements CanvasService {
   ): StepOutcome<OpenResult> {
     if (route.kind === 'into') {
       const shown = this.findSameIn(route.target.id, type, hostId, state)
-      if (shown !== undefined) return this.revealComponent(shown, userInitiated, userInitiated)
+      // Switching to it by a link keeps the source in sight: a card seen whole only takes the focus (镜头过渡规格 8).
+      if (shown !== undefined) return this.revealComponent(shown, userInitiated, userInitiated, 'least')
       return this.commitInto(route.target, type, hostId, state, userInitiated, { openedFrom: route.from })
     }
     const placed = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
@@ -1448,7 +1476,7 @@ export class CanvasModel implements CanvasService {
 
   private revealStep(target: CardId | ComponentId, options: RevealOptions): StepOutcome<OpenResult> {
     const component = this.options.records.getSnapshot().components.get(target)
-    if (component !== undefined) return this.revealComponent(component, options.userInitiated, options.focus)
+    if (component !== undefined) return this.revealComponent(component, options.userInitiated, options.focus, 'centre')
     const card = this.cardRecord(target)
     if (card === undefined || card.status === 'pending') {
       return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
@@ -1457,11 +1485,21 @@ export class CanvasModel implements CanvasService {
     const shown = selected === undefined ? undefined : this.options.records.getSnapshot().components.get(selected)
     // A card without a stored tab is an old one: cards are made with a grid tab now, and old data is not repaired.
     if (shown === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
-    return this.revealComponent(shown, options.userInitiated, options.focus)
+    return this.revealComponent(shown, options.userInitiated, options.focus, 'centre')
   }
 
-  /** Reveal a committed component: reopen its card when closed, select it, and bring it to the user if asked. */
-  private revealComponent(component: ComponentRecord, userInitiated: boolean, focus: boolean): StepOutcome<OpenResult> {
+  /**
+   * Reveal a committed component: reopen its card when closed, select it, and bring it to the user if asked.
+   * @param component - the component.
+   * @param userInitiated - whether the user asked, so it takes the focus and the camera goes to it.
+   * @param focus - whether its content takes the keyboard.
+   * @param camera - `centre` flies the card to the middle (the session panel, search, notices, aiming); `least` moves
+   *   only as far as shows it whole, and not at all when it shows whole already (a link switching to it).
+   * @returns the outcome.
+   */
+  private revealComponent(
+    component: ComponentRecord, userInitiated: boolean, focus: boolean, camera: 'centre' | 'least',
+  ): StepOutcome<OpenResult> {
     const card = this.cardRecord(component.cardId)
     if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
     const reopened = this.reopened(card)
@@ -1471,7 +1509,7 @@ export class CanvasModel implements CanvasService {
     const written = isUnchanged ? NOTHING_WRITTEN : this.write([{ type: 'card', value: selected }])
     if (userInitiated) {
       this.focused.set({ cardId: card.id, componentId: component.id })
-      this.bringIntoView(selected, true)
+      this.bringIntoView(selected, camera === 'centre')
     }
     if (focus) this.requestKeyboard(component.id)
     return { result: { status: 'revealed', cardId: card.id, componentId: component.id }, written }

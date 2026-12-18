@@ -15,7 +15,6 @@ import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { RowBadge, SearchItem, SearchProvider, SearchRow } from '../contract.ts'
 import type { SearchLocaleKey } from './locales.ts'
-import { SIDE_COPY } from './places.ts'
 
 /** Cards come after the content tabs and before plugin tabs and commands (S12 三). */
 export const CARDS_TAB_ORDER = 400
@@ -93,7 +92,7 @@ export function cardsTab(ctx: Context, t: TranslateNS<'oaSearch'>, order: ValueS
   // 「对话 · 左边」, 「工具区 · 右上 · 3 个页签」: where the card is from the view, read when the list is drawn again.
   const whereOf = (card: CardId, kind: string, tabCount: number): string => {
     const sight = ctx.canvas.sightOf(card)
-    const side = sight === undefined ? '' : t(SIDE_COPY[sight.side])
+    const side = sight === undefined ? '' : ctx.canvas.sideWords(sight.side)
     if (tabCount > 1) return t('card.whereTabs', { kind: kindLabel(kind), side, count: tabCount })
     return t('card.where', { kind: kindLabel(kind), side })
   }

@@ -5,10 +5,13 @@
  * (all), while a card's panel is open (all of that card's, its targets outlined), and into the focused card when it is a
  * target; never while a card is maximized.
  * A line drawn can be clicked: it glows and flows, with a bar to change its rule or 断开 it. Lines are drawn on the
- * screen from the cards' records, so they keep their width at every zoom and reach cards out of sight.
+ * screen from the cards' records, so they keep their width at every zoom and reach cards out of sight. They lie on the
+ * canvas under the cards (S9「线在画布那一层」): seen in the gaps between cards, going under them, and faded under the bars
+ * like the cards; what goes with a line (its tip, its bar, the panel's outlines) stays over the cards.
  * @module
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { linkLineShape, type LineEnd, type LinkLineShape } from '../../layout/link-lines.ts'
 import type { Camera } from '../../layout/world.ts'
@@ -97,7 +100,7 @@ interface DrawnLine {
  * @param props - the card context.
  * @returns the lines, the outlines of the open panel's targets, a hovered line's tip and a selected line's bar.
  */
-export function LinkLines({ context }: { readonly context: CardContext }) {
+export function LinkLines({ context, underCards }: { readonly context: CardContext; readonly underCards: HTMLElement | null }) {
   const { stage } = context
   const links = stage.model.links
   const edges = useObserved(links.edges)
@@ -123,12 +126,16 @@ export function LinkLines({ context }: { readonly context: CardContext }) {
   }, [isShown, asks.isAltDown, links])
   if (shown.length === 0) return null
   const targetsOfPanel = shown.filter(edge => edge.fromCard === panelCard)
-  return <LineLayer context={context} edges={edges} shown={shown} targetsOfPanel={targetsOfPanel} selected={selected} />
+  if (underCards === null) return null
+  return <LineLayer
+    context={context} underCards={underCards} edges={edges} shown={shown} targetsOfPanel={targetsOfPanel} selected={selected}
+  />
 }
 
 /** The lines and what goes with them; it follows the camera only while there are lines. */
-function LineLayer({ context, edges, shown, targetsOfPanel, selected }: {
+function LineLayer({ context, underCards, edges, shown, targetsOfPanel, selected }: {
   readonly context: CardContext
+  readonly underCards: HTMLElement
   readonly edges: readonly LinkEdge[]
   readonly shown: readonly LinkEdge[]
   readonly targetsOfPanel: readonly LinkEdge[]
@@ -186,7 +193,7 @@ function LineLayer({ context, edges, shown, targetsOfPanel, selected }: {
       const style = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, '--link-color': colorOf(edge) } as CSSProperties
       return <span key={lineKey(edge)} className={css.lineTarget} data-oa-link-target={edge.toCard} style={style} />
     })}
-    <svg ref={root} className={css.lines} data-oa-canvas-control='' data-oa-link-lines=''>
+    {createPortal(<svg ref={root} className={css.lines} data-oa-canvas-control='' data-oa-link-lines=''>
       {lines.map(({ edge, shape }) => <g
         key={lineKey(edge)}
         style={{ '--link-color': colorOf(edge) } as CSSProperties}
@@ -207,7 +214,7 @@ function LineLayer({ context, edges, shown, targetsOfPanel, selected }: {
           onClick={() => { links.selectLine({ fromComponent: edge.fromComponent, toCard: edge.toCard }) }}
         />
       </g>)}
-    </svg>
+    </svg>, underCards)}
     {hoveredLine !== undefined && hovered !== undefined && selectedLine === undefined && <div
       className={css.lineTip}
       data-oa-link-line-tip=''

@@ -90,6 +90,14 @@
   display: contents;
 }
 
+/* Under the cards, on the canvas (S9「线在画布那一层」): drawn before the world, so the cards go over it and the bars'
+   fade over both. */
+.underCards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* The cards' layer of its own: the camera moves it on the compositor, and what changes on the stage around it (the dots,
    the bars' fade) redraws none of the cards (0313 审查 1.2). */
 .world {

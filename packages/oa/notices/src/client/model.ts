@@ -5,6 +5,7 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import type { CanvasMark, CanvasMarkLevel } from '@openatelier/canvas/client/canvases-contract'
 import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
@@ -171,7 +172,8 @@ export class NoticeModel implements NoticeCenterService {
   private readonly roll = new ValueSource<NoticeRoll | undefined>(undefined)
   private readonly canvasMarks = new ValueSource<ReadonlyMap<CanvasId, CanvasMark>>(new Map(), sameMarks)
   private readonly cardMarks = new ValueSource<ReadonlyMap<CardId, CanvasMark>>(new Map(), sameMarks)
-  private viewSignatures = new Map<NoticeKey, { readonly signature: string; readonly view: NoticeView }>()
+  /** The rows drawn last, by key: a row whose view is the same keeps its object, so it is not drawn again. */
+  private drawnViews: ReadonlyMap<NoticeKey, NoticeView> = new Map()
   private settleTimer: ReturnType<typeof setTimeout> | undefined
   private readonly kept: KeptNotices
   private readonly releases: (() => void)[] = []
@@ -307,7 +309,9 @@ export class NoticeModel implements NoticeCenterService {
    * @param place - one of the places `open` offered.
    */
   async openPlace(key: NoticeKey, place: ContentPlace): Promise<void> {
-    const sessionId = this.records.get(key)?.post.about?.sessionId
+    // Kept under the Session `open` asked about, so the next open finds the pick there.
+    const record = this.records.get(key)
+    const sessionId = record === undefined ? undefined : sessionTargetOf(record.post)
     if (sessionId !== undefined) this.pickedPlace.set(sessionId, place)
     await this.options.places.go(place)
   }
@@ -318,11 +322,18 @@ export class NoticeModel implements NoticeCenterService {
     this.isDoNotDisturb.set(isOn)
   }
 
-  /** Stop listening to the canvases and the timers. */
+  /** Write what is kept now rather than a moment later: the window is going away. */
+  keepNow(): void {
+    this.kept.flush()
+  }
+
+  /** Stop listening to the canvases and the timers, and write what is kept. */
   dispose(): void {
     for (const release of this.releases.splice(0)) release()
     this.rollingLine.dispose()
     if (this.settleTimer !== undefined) clearTimeout(this.settleTimer)
+    this.options.places.retainSessions(new Set())
+    this.kept.flush()
   }
 
   private registerKind(pluginId: string, kind: NoticeKind): () => void {
@@ -351,7 +362,7 @@ export class NoticeModel implements NoticeCenterService {
     const key = keyOf(pluginId, notice.id)
     const existing = this.records.get(key)
     // A plugin posts what still holds again when it starts; the same notice again changes nothing.
-    if (existing !== undefined && JSON.stringify(existing.post) === JSON.stringify(notice)) return
+    if (existing !== undefined && deepEqualJson(existing.post, notice)) return
     const level = levelWithin(notice.level, registered.kind)
     const fresh: NoticeRecord = {
       key, pluginId, hostId: this.options.host, post: notice, level, time: Date.now(), isRead: false, isFromApp,
@@ -490,11 +501,16 @@ export class NoticeModel implements NoticeCenterService {
     this.readWhatIsLookedAt(spotOf)
     this.clearNewsOfClosedSessions(spotOf)
     this.records = new Map(keptByRules([...this.records.values()], now).map(record => [record.key, record]))
+    const drawn = this.drawnViews
     const rows = this.groups(now).flatMap((group): NoticeRow[] => {
       const spot = spotOf(group.head)
-      const view = this.viewOf(group, spot, now)
-      return view === undefined ? [] : [{ view, spot, mark: this.markOf(group) }]
+      const fresh = this.viewOf(group, spot, now)
+      if (fresh === undefined) return []
+      const before = drawn.get(fresh.key)
+      const view = before !== undefined && deepEqualJson(before, fresh) ? before : fresh
+      return [{ view, spot, mark: this.markOf(group) }]
     })
+    this.drawnViews = new Map(rows.map(row => [row.view.key, row.view]))
     this.views.set(rows.map(row => row.view))
     this.unreadCount.set(unreadOf(rows))
     this.canvasMarks.set(highestMarks(rows.map(row => ({ keys: row.spot.cards.map(card => card.canvasId), mark: row.mark }))))
@@ -508,6 +524,7 @@ export class NoticeModel implements NoticeCenterService {
     this.publishRoll()
     this.scheduleSettling(now)
     this.kept.write([...this.records.values()])
+    this.options.places.retainSessions(sessionsNamed(this.records.values()))
   }
 
   /** News about a Session or card being looked at is read (S11 2.4); a request waits to be opened or dealt with. */
@@ -583,7 +600,7 @@ export class NoticeModel implements NoticeCenterService {
       time: record.time,
       isRead: record.isRead,
     }))
-    const view: NoticeView = {
+    return {
       key: head.key,
       kind: kind.kind,
       level: head.level,
@@ -610,7 +627,6 @@ export class NoticeModel implements NoticeCenterService {
       cardCount: spot.sessionPlaces.length,
       ...canvas === undefined ? {} : { canvas },
     }
-    return this.stableView(view)
   }
 
   /**
@@ -626,15 +642,6 @@ export class NoticeModel implements NoticeCenterService {
     if (marking === undefined || marking.level === 'quiet') return undefined
     const level: CanvasMarkLevel = marking.level
     return { level, word: marking.post.event ?? this.kinds.get(marking.post.kind)?.kind.defaultEvent() ?? '' }
-  }
-
-  /** The same view object while nothing in it changed, so a row drawn from it is not drawn again. */
-  private stableView(view: NoticeView): NoticeView {
-    const signature = JSON.stringify(view)
-    const kept = this.viewSignatures.get(view.key)
-    if (kept?.signature === signature) return kept.view
-    this.viewSignatures.set(view.key, { signature, view })
-    return view
   }
 
   private publishRoll(): void {
@@ -664,6 +671,19 @@ export class NoticeModel implements NoticeCenterService {
     const nextEnd = Math.min(...settling.map(record => (record.resolvedAt ?? now) + SETTLE_MS))
     this.settleTimer = setTimeout(() => { this.refresh() }, nextEnd - now)
   }
+}
+
+/**
+ * @param records - every notice held.
+ * @returns the Sessions they are about, whose places the canvases keep worked out.
+ */
+function sessionsNamed(records: Iterable<NoticeRecord>): ReadonlySet<string> {
+  const sessions = new Set<string>()
+  for (const record of records) {
+    const sessionId = record.post.about?.sessionId
+    if (sessionId !== undefined) sessions.add(sessionId)
+  }
+  return sessions
 }
 
 /**

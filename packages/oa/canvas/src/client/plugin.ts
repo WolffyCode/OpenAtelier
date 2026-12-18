@@ -44,7 +44,7 @@ import { CanvasesModel } from './canvases-model.ts'
 import { edgeDots } from './edge-dots.ts'
 import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
-import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
+import { followLinkArrivalHint, followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CanvasBars } from './canvas-bars.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
@@ -98,6 +98,8 @@ function serviceOf(model: CanvasModel): CanvasService {
   return {
     registerType: type => model.registerType(type),
     open: (request, options) => model.open(request, options),
+    pickOpenChoice: componentId => model.pickOpenChoice(componentId),
+    dismissOpenChoice: () => { model.dismissOpenChoice() },
     canOpen: request => model.canOpen(request),
     createCard: options => model.createCard(options),
     addComponent: (cardId, component, options) => model.addComponent(cardId, component, options),
@@ -113,6 +115,9 @@ function serviceOf(model: CanvasModel): CanvasService {
     cardNameOf: cardId => model.cardNameOf(cardId),
     sightOf: cardId => model.sightOf(cardId),
     describePlace: place => model.describePlace(place),
+    placeWords: place => model.placeWords(place),
+    sideWords: side => model.sideWords(side),
+    whereChooserWords: (name, count) => model.whereChooserWords(name, count),
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
@@ -268,6 +273,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     extent: range.extent,
     hasStartingView: implementation => ctx.slots.entriesOfSlot(COMPONENT_STARTING_SLOT).some(entry => entry.options.key === implementation),
     notifyUnsupported: () => { ctx.contextMenus.notify(t('canvas.unsupported'), false) },
+    placeCopy: t,
     cardNameCopy: {
       many: (name, count) => t('card.nameMany', { name, count }),
       blank: n => t('card.nameBlank', { n }),
@@ -377,6 +383,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
+    followLinkArrivalHint(model.links, ctx.toasts, t),
     registerZoomMenu(ctx.contextMenus, stage, modes, t),
     ctx.shortcuts.register(chooseModeCommand({
       label: () => t('mode.choose'),
@@ -435,6 +442,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           drawn: model.drawn, focused: model.focused, camera: cameraSource, maximized: model.maximized, area, guides: stage.guides,
           canvas: model.currentCanvas,
           canvasColor,
+          canvasLabel,
         },
         stage,
         edgeDots: edgeDots({

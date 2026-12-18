@@ -6,6 +6,8 @@ import { CARD_GAP } from '../src/layout/world.ts'
 import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
+import { followLinkArrivalHint } from '../src/client/link-hints.ts'
+import type { ToastRequest, ToastService } from '@openatelier/shell/client/contract'
 
 const CODE: SceneKind = 'openatelier.core/code'
 const WEB: SceneKind = 'openatelier.core/web'
@@ -159,6 +161,86 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     expect(once.cardId).not.toBe(pinned.cardId)
     expect((await openFrom(from.componentId, address(CODE, 'c.ts'))).cardId).toBe(pinned.cardId)
     expect(rulesOf(from.componentId)).toBeUndefined()
+  })
+
+  it('opens in a new card on ⇧ 点 even when several cards show it already, asking nothing (S9 规则表「新卡开在哪」)', async () => {
+    const { harness, source, openFrom } = linkingHarness()
+    const from = await source()
+    const shownTwice = [
+      opened(await harness.model.open(address(CODE, 'b.ts'), { userInitiated: true, inNewCard: true })),
+      opened(await harness.model.open(address(CODE, 'b.ts'), { userInitiated: true, inNewCard: true })),
+    ]
+    // A plain click asks which of the two.
+    expect(await harness.model.open(address(CODE, 'b.ts'), { from: from.componentId, userInitiated: true })).toMatchObject({ status: 'choosing' })
+    const once = await openFrom(from.componentId, address(CODE, 'b.ts'), { alwaysNew: true })
+    expect(shownTwice.map(shown => shown.cardId)).not.toContain(once.cardId)
+    expect(harness.model.openChoice.getSnapshot()).toBeUndefined()
+  })
+
+  it('opens in a new card on ⇧ 点 what no rule links, rather than showing the card that has it', async () => {
+    const { harness } = linkingHarness()
+    const shown = opened(await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true }))
+    const again = await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true, alwaysNew: true })
+    expect(again.status).toBe('opened')
+    expect(opened(again).cardId).not.toBe(shown.cardId)
+  })
+
+  it('opens a new card each time under 「每次新增」, even for what one already shows, as the rule says (S9)', async () => {
+    const { tabsOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(DOCUMENT, 'notes.md'))
+    const second = await openFrom(from.componentId, address(DOCUMENT, 'notes.md'))
+    expect(second.cardId).not.toBe(first.cardId)
+    expect([tabsOf(first.cardId), tabsOf(second.cardId)].map(tabs => tabs.map(tab => tab.state))).toEqual([[{ note: 'notes.md' }], [{ note: 'notes.md' }]])
+  })
+
+  it('lights up where the user\'s link open went, says when it was there already, and lights nothing for an agent (S9, A3)', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(links.arrival.getSnapshot()).toMatchObject({ cardId: first.cardId, scene: CODE, wasOpen: false, count: 1 })
+    const again = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(again.cardId).toBe(first.cardId)
+    expect(links.arrival.getSnapshot()).toMatchObject({ cardId: first.cardId, scene: CODE, wasOpen: true, count: 2 })
+    await harness.model.open(address(WEB, 'https://example.com'), { from: from.componentId, userInitiated: false })
+    expect(links.arrival.getSnapshot()?.count).toBe(2)
+  })
+
+  it('switches by a link to a card seen whole without moving the camera, and to one out of sight only as far as shows it (镜头过渡规格 8)', async () => {
+    const { harness, cardOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    await settle()
+    const seenWhole = harness.camera.getSnapshot()
+    expect((await openFrom(from.componentId, address(CODE, 'a.ts'))).cardId).toBe(first.cardId)
+    expect(harness.camera.getSnapshot()).toBe(seenWhole)
+    harness.camera.set({ ...seenWhole, x: seenWhole.x + 5000 })
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    const moved = harness.camera.getSnapshot()
+    expect(moved.x).not.toBe(seenWhole.x + 5000)
+    // Not to the middle: the card comes in at the side it was off to, the least move.
+    const card = cardOf(first.cardId)
+    const area = harness.area.getSnapshot()
+    const middleOfView = moved.x + area.width / 2 / moved.zoom
+    expect(Math.abs((card?.x ?? 0) + (card?.w ?? 0) / 2 - middleOfView)).toBeGreaterThan(24)
+  })
+
+  it('says 「已开着 · 切过来了」 on the bottom bar only when the open showed again what a card had (S9, A3)', async () => {
+    const { links, source, openFrom } = linkingHarness()
+    const shown: ToastRequest[] = []
+    const toasts: ToastService = {
+      show: (toast) => {
+        shown.push(toast)
+        return { dismiss: () => {}, nudge: () => {} }
+      },
+    }
+    const release = followLinkArrivalHint(links, toasts, key => key)
+    const from = await source()
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(shown).toEqual([])
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(shown).toEqual([{ kind: 'hint', icon: 'link', text: 'link.alreadyOpen', ms: 2200 }])
+    release()
   })
 
   it('leaves opens that are not linked as they were: no source, a scene the kind does not open, or a card named', async () => {

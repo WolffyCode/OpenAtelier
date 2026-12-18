@@ -1,6 +1,7 @@
 /** The notice model (E6, S11 二): levels, merging by Session, reading, clearing, resolving, opening and the marks. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoticeKey } from '../src/contract.ts'
+import { KEPT_WRITE_DELAY_MS } from '../src/client/kept.ts'
 import { SETTLE_MS } from '../src/client/model.ts'
 import { filterCounts } from '../src/client/ui/center-groups.ts'
 import { INFO_ROLL_MS } from '../src/client/rolling.ts'
@@ -179,6 +180,27 @@ describe('clearing and resolving', () => {
     expect(second.model.notices.getSnapshot().map(row => row.key)).toEqual([key('r')])
     expect(second.model.doNotDisturb.getSnapshot()).toBe(true)
   })
+
+  it('writes a burst of notices to the device once, keeps the rows that did not change, and writes at once going away (审查 4.2)', () => {
+    const storage = memoryStorage()
+    const setItem = vi.spyOn(storage, 'setItem')
+    const { model, chat, canvases } = noticeModel(storage)
+    chat.post(reply('first', 's1'))
+    const [first] = model.notices.getSnapshot()
+    for (let index = 0; index < 50; index += 1) chat.post(reply(`n${String(index)}`, `s${String(index % 4)}`, { groupKey: `g${String(index)}` }))
+    expect(model.notices.getSnapshot().find(row => row.key === key('first'))).toBe(first)
+    expect(canvases.retained).toEqual(new Set(['s0', 's1', 's2', 's3']))
+    expect(setItem).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(KEPT_WRITE_DELAY_MS)
+    expect(setItem).toHaveBeenCalledTimes(1)
+    chat.post(reply('late', 's1', { groupKey: 'late' }))
+    model.keepNow()
+    expect(setItem).toHaveBeenCalledTimes(2)
+    chat.post(reply('last', 's1', { groupKey: 'last' }))
+    model.dispose()
+    expect(setItem).toHaveBeenCalledTimes(3)
+    expect(canvases.retained).toEqual(new Set())
+  })
 })
 
 describe('opening', () => {
@@ -199,6 +221,19 @@ describe('opening', () => {
     await expect(model.open(key('r'))).resolves.toEqual({ kind: 'choose', places: [left, right], preferred: left })
     await model.openPlace(key('r'), right)
     expect(canvases.go).toHaveBeenLastCalledWith(right)
+    await expect(model.open(key('r'))).resolves.toMatchObject({ preferred: right })
+  })
+
+  it('keeps the card picked under the Session the notice opens, its target, when it is about another (审查 4.3)', async () => {
+    const { model, chat, canvases } = noticeModel()
+    chat.post(reply('r', 'about-session', { target: { sessionId: 'target-session' } }))
+    const left = placeOn(CANVAS_A, 'left')
+    const right = placeOn(CANVAS_B, 'right')
+    canvases.open('target-session', [left, right])
+    canvases.look(['left'])
+    canvases.look([])
+    await expect(model.open(key('r'))).resolves.toMatchObject({ kind: 'choose', preferred: left })
+    await model.openPlace(key('r'), right)
     await expect(model.open(key('r'))).resolves.toMatchObject({ preferred: right })
   })
 

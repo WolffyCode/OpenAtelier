@@ -30,6 +30,8 @@ function overlay(home: string, scripted: boolean) {
           sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
           openAgain:session=>ctx.canvas.open({scene:'openatelier.core/conversation',target:{target:{type:'session',session}}},
             {userInitiated:true,inNewCard:true}).then(result=>result.status),
+          openSession:session=>ctx.canvas.open({scene:'openatelier.core/conversation',target:{target:{type:'session',session}}},
+            {userInitiated:true}).then(result=>result.status),
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
             menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
@@ -123,6 +125,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   ready(): boolean
   sessions(): [string, string | undefined][]
   openAgain(session: string): Promise<string>
+  /** Open a Session as the user does from a link, in no new card: several cards showing it ask which (S9, A2). */
+  openSession(session: string): Promise<string>
   hostLink(): string
   canvases(): CanvasListProbe
   /** A card's name as the card head, the menus and the link panel write it (卡片实现规格 8.1). */
