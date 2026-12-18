@@ -7,7 +7,6 @@ import {
 /** Override-layer source; one layer per source, so re-registering replaces it. */
 export const THEME_SOURCE = '@openatelier/shell'
 
-/** Theme colors, typography and canvas-specific tokens. */
 /** The palette's values (S6 色板, S8 种类色); only the dark ones are designed, light keeps the same. */
 const PALETTE_VALUES: Record<PaletteName, string> = {
   sky: '#33beeb',
@@ -203,8 +202,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: 'color-mix(in srgb, var(--oa-attention) 12%, transparent)',
     dark: 'color-mix(in srgb, var(--oa-attention) 12%, transparent)',
   },
-  // A card's depth (S2 edge light, strong): its header lit from above, the rim drawn on top of it, and the shadows of
-  // a dragged, pinned and maximized card.
   // A card's corners, wherever a card is drawn: the card, its header and body, a tab dragged off it, the ghost of a
   // moved one (令牌.css --radius-island).
   '--oa-radius-island': { light: '10px', dark: '10px' },

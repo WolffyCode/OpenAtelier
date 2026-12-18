@@ -505,6 +505,11 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   expect(await strip.getAttribute('data-fade')).toBe('left')
   expect(Number(await more.getAttribute('data-oa-tabs-more'))).toBe(await unseenOnScreen())
   expect((await head.locator('[data-oa-head-blank]').boundingBox())?.width).toBe(40)
+  // 「⌄ n」 says what it is in the shared bubble (审查 1.8).
+  expect(await more.getAttribute('title')).toBeNull()
+  await more.hover()
+  await expect.poll(() => page.getByRole('tooltip').count()).toBe(1)
+  await page.mouse.move(5, 500)
   // A vertical wheel over the strip scrolls it sideways: both ends fade.
   await head.getByRole('tab').first().click()
   await expect.poll(() => strip.getAttribute('data-fade')).toBe('right')
@@ -878,6 +883,12 @@ it('keeps one Session in two cards in step: what is typed, where it is typed, an
   const { first, second } = await openSessionAgain(page)
   await expect.poll(() => first.locator('[data-oa-sync-badge="2"]').count()).toBe(1)
   await expect.poll(() => second.locator('[data-oa-sync-badge="2"]').count()).toBe(1)
+  // Its tip is the shared bubble, as the header's buttons have, not the system's title (审查 1.8).
+  const badge = first.locator('[data-oa-sync-badge="2"]')
+  expect(await badge.getAttribute('title')).toBeNull()
+  await badge.hover()
+  await expect.poll(() => page.getByRole('tooltip').count()).toBe(1)
+  await page.mouse.move(5, 500)
   // The card opened again holds the keyboard from the start: typing there, the first card says so.
   await second.locator(focus).waitFor()
   await page.keyboard.type('hey, ')

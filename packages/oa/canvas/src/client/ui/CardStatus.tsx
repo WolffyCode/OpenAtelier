@@ -5,7 +5,9 @@
  * loading. Every piece reads the canvas model's states (`CardStatusModel`), never a mounted body.
  * @module
  */
-import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import {
+  useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+} from 'react'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { CannotOpen, CardStatus, ReadOnlyStatus, TabStatus } from '../../contract.ts'
 import type { CardId, ComponentId } from '../../types.ts'
@@ -109,7 +111,8 @@ function flowDelayOf(cardId: CardId): number {
 export function StatusFlow({ cardId, status }: { readonly cardId: CardId; readonly status: CardStatus | undefined }) {
   const kind = status?.status.kind
   if (kind === undefined || !isMarkedKind(kind) || LOOKS[kind].light !== 'flow') return null
-  return <span className={css.statusFlow} data-oa-status-flow='' style={{ animationDelay: `${String(flowDelayOf(cardId))}ms` }} />
+  const delay = { '--oa-flow-delay': `${String(flowDelayOf(cardId))}ms` } as CSSProperties
+  return <span className={css.statusFlow} data-oa-status-flow='' style={delay} />
 }
 
 /**

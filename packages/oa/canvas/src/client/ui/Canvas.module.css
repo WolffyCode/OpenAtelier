@@ -1317,35 +1317,48 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-@property --oa-flow-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
 @keyframes statusFlow {
-  to { --oa-flow-angle: 360deg; }
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
-/* A run of light going round a running card's edge, once in 4.8 s; the card sets where in the round it starts. */
+/*
+ * A run of light going round a running card's edge, once in 4.8 s; the card sets where in the round it starts
+ * (--oa-flow-delay). The ring is masked once; inside it the light stands still in a square wide enough to reach the
+ * card's corners and turns by transform, which the compositor plays without the card being painted again each frame
+ * (审查 1.9: an animated custom property repainted every running card, and the canvas under it, at 60 fps).
+ */
 .statusFlow {
   position: absolute;
   inset: 0;
   z-index: 4;
   padding: 1.5px;
+  overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
+  container-type: size;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.statusFlow::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100cqw + 100cqh);
+  aspect-ratio: 1;
+  content: '';
   background: conic-gradient(
-    from var(--oa-flow-angle),
     transparent 0 70%,
     color-mix(in srgb, var(--oa-st) 30%, transparent) 84%,
     var(--oa-st) 96%,
     color-mix(in srgb, var(--oa-st) 40%, var(--dsw-alias-label-primary-foreground)) 99%,
     transparent 100%
   );
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
+  transform: translate(-50%, -50%);
+  will-change: transform;
   animation: statusFlow 4.8s linear infinite;
+  animation-delay: var(--oa-flow-delay, 0ms);
 }
 
 @keyframes statusRing {
@@ -1721,7 +1734,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .statusFlow,
+  .statusFlow::before,
   .statusRing,
   .skeleton > i {
     animation: none;
