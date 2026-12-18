@@ -7,8 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  BAR_BUTTONS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge,
-  type ConfirmService, type ToastService,
+  BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE,
+  barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import { BarLayoutStore } from './bar-layout.ts'
-import { BAR_OVERFLOW_MENU_TARGET, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
+import { BAR_OVERFLOW_MENU_TARGET, barControls, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
 import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
 import { followBarInsets } from './bar-insets.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
@@ -64,19 +64,17 @@ export function apply(ctx: Context): void {
   const bars: BarControl = {
     openOverflow,
     place: (id, spot) => { barLayout.place(id, spot) },
-    peek: (edge) => { barVisibility.peek(edge) },
-    unpeek: (edge) => { barVisibility.unpeek(edge) },
     placeOn: (id, edge) => {
       if (edge === undefined) barLayout.place(id, undefined)
       else barLayout.moveToEdge(id, edge)
     },
     closeChooser: () => { barChooser.set(false) },
   }
+  const chooserActions = { chooseButtons: () => { barChooser.set(true) } }
   ctx.inject(['contextMenus'], (scope) => {
-    scope.effect(() => {
-      const chooseButtons = () => { barChooser.set(true) }
-      return registerBarMenus(scope.contextMenus, barLayout, barVisibility, { chooseButtons }, scope.locale.bind(SHELL_LOCALE))
-    }, 'shell: bar menus')
+    scope.effect(() => registerBarMenus(
+      scope.contextMenus, barLayout, barVisibility, chooserActions, scope.locale.bind(SHELL_LOCALE),
+    ), 'shell: bar menus')
     scope.effect(() => registerOverflowMenu(
       scope.contextMenus, { descriptions: barButtonDescriptions, registered: barButtons, hostReach }, scope.locale.bind(SHELL_LOCALE),
     ), 'shell: overflow menu')
@@ -95,7 +93,7 @@ export function apply(ctx: Context): void {
       return scope.shortcuts.register({
         id: TOGGLE_BARS_COMMAND,
         icon: TOGGLE_BARS_ICON,
-        label: () => t(barVisibility.getSnapshot().isHidden ? 'bar.showAll' : 'bar.hideAll'),
+        label: () => t(barVisibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
         aliases: ['hide bars', 'show bars', 'toggle bars'],
         defaults: shiftPrimaryKey('Backslash'),
         // A global key (画布交互 §6): it works from a card's input too.
@@ -117,6 +115,7 @@ export function apply(ctx: Context): void {
     const releaseDescriptions = ctx.reflect.provide(BAR_BUTTONS_SERVICE, barButtonDescriptions)
     const releaseInsets = ctx.reflect.provide(BAR_INSETS_SERVICE, barInsets)
     const releaseVisibility = ctx.reflect.provide(BAR_VISIBILITY_SERVICE, barVisibility)
+    const releaseControls = ctx.reflect.provide(BAR_CONTROLS_SERVICE, barControls(barVisibility, chooserActions, t))
     const layout = new ShellLayout()
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const releaseLayout = ctx.reflect.provide('layout', layout)
@@ -146,6 +145,7 @@ export function apply(ctx: Context): void {
       layout.dispose()
       await releaseLayout()
       await releaseInsets()
+      await releaseControls()
       await releaseVisibility()
       await releaseDescriptions()
       await releaseConfirm()

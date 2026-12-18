@@ -145,7 +145,7 @@ it('draws only the registered buttons of the layout, and a bar only with a butto
   expect(placedLayout(moved, registered).left).toEqual({ start: [BAR_BUTTON_IDS.sessions], end: [] })
 })
 
-it('hides all the bars but the canvas button, gives the canvas their room, and peeks the one the pointer rests on', async () => {
+it('hides the bars but the canvas button, gives the canvas their room, and brings nothing out at the edges (S11 1.4 第 8 条)', async () => {
   const leftBar = {
     ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] }, left: { start: [BAR_BUTTON_IDS.sessions], end: [] },
   }
@@ -159,35 +159,20 @@ it('hides all the bars but the canvas button, gives the canvas their room, and p
   vi.useFakeTimers()
   onTestFinished(() => { vi.useRealTimers() })
   const view = runtime.renderRoot()
-  const shownBars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
-    .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaPeek === undefined ? '' : ' peek'}:${bar.textContent}`)
+  // Laid out where they would be, so the bell's line still rolls out from its place, but marked hidden.
+  const bars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
+    .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaHidden === undefined ? '' : ' hidden'}:${bar.textContent}`)
   const frame = view.container.querySelector<HTMLElement>('[data-oa-bar="top"]')?.parentElement as HTMLElement
   const insets = () => ['--oa-bar-top', '--oa-bar-left', '--oa-bar-left-fade'].map(name => frame.style.getPropertyValue(name))
-  expect(shownBars()).toEqual(['top:Canvas'])
+  const hiddenBars = ['top hidden:CanvasSearch', 'left hidden:Sessions']
+  expect(bars()).toEqual(hiddenBars)
   expect(insets()).toEqual(['40px', '0px', '0px'])
-  const pointAt = (x: number, y: number) => {
+  for (const [x, y] of [[3, 400], [600, 20], [1020, 400], [600, 765]] as const) {
     act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y })) })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(bars()).toEqual(hiddenBars)
   }
-  pointAt(3, 400)
-  act(() => { vi.advanceTimersByTime(299) })
-  expect(shownBars()).toEqual(['top:Canvas'])
-  act(() => { vi.advanceTimersByTime(1) })
-  expect(shownBars()).toEqual(['top:Canvas', 'left peek:Sessions'])
-  // It shows over the cards: the canvas keeps the room it had.
   expect(insets()).toEqual(['40px', '0px', '0px'])
-  pointAt(30, 400)
-  pointAt(200, 400)
-  act(() => { vi.advanceTimersByTime(900) })
-  pointAt(30, 400)
-  act(() => { vi.advanceTimersByTime(2000) })
-  expect(shownBars()).toEqual(['top:Canvas', 'left peek:Sessions'])
-  pointAt(200, 400)
-  act(() => { vi.advanceTimersByTime(1000) })
-  expect(shownBars()).toEqual(['top:Canvas'])
-  // The top row's buttons come back after a rest anywhere in it.
-  pointAt(600, 20)
-  act(() => { vi.advanceTimersByTime(300) })
-  expect(shownBars()).toEqual(['top peek:CanvasSearch'])
 })
 
 it('opens tooltips and menus toward the canvas from every edge', () => {

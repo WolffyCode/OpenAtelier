@@ -58,7 +58,7 @@ export interface CardContext extends CardSlots {
   readonly t: Translate<CanvasLocaleKey>
   /** The keys of the header's commands as the user has them bound, for its tips. */
   readonly headKeys: HostObservable<HeadKeys>
-  /** Whether the shell's bars are hidden and which one peeks out over the cards: a drag reads what covers the canvas again. */
+  /** Whether the shell's bars are hidden: a drag reads what covers the canvas again. */
   readonly barVisibility: HostObservable<BarVisibility>
 }
 

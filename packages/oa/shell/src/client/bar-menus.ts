@@ -1,14 +1,14 @@
 /**
- * The bars' right-click menus (S11 1.4 第 2、3 条): on a button, move it to another bar, take it off, choose what goes
- * on the bars, go back to the default layout, or hide all the bars; on a bar's empty space, the last three. While
- * the bars are hidden, the last item shows them again, from the bar that peeks. The canvas button has its own menu,
- * from the canvas.
+ * The bars' right-click menus (S11 1.4 第 2、3 条): on a button, move it to another bar, take it off, open
+ * 「边栏图标设置…」, go back to the default layout, or hide the bars; on a bar's empty space, the last three. The
+ * canvas button has its own menu, from the canvas, whose blank space takes 「显示边栏 / 隐藏边栏」 and
+ * 「边栏图标设置…」 from here too (第 9 条).
  * @module
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
-import type { BarEdge } from '../contract.ts'
+import type { BarControlsService, BarEdge } from '../contract.ts'
 import { buttonName, UNDESCRIBED_ICON, type BarButtonDescriptions } from './bar-buttons.ts'
 import type { RegisteredBarButtons } from './bar-layout.ts'
 import { BAR_EDGES, spotOf, type BarLayoutStore } from './bar-layout.ts'
@@ -38,8 +38,42 @@ const BAR_MENU_ORDER = 10
 
 /** What the menus do outside the layout. */
 export interface BarMenuActions {
-  /** Open 「栏里放什么…」. */
+  /** Open 「边栏图标设置…」. */
   readonly chooseButtons: () => void
+}
+
+/** After the name of an item that opens a dialog, in every language. */
+const OPENS_DIALOG_MARK = '…'
+
+/** 「隐藏边栏」, or 「显示边栏」 while they are hidden, with its key: the one item that flips them, wherever it shows. */
+function toggleBarsItem(visibility: BarVisibilityStore, t: Translate<ShellLocaleKey>): MenuAction {
+  return {
+    id: 'toggle-bars',
+    label: t(visibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
+    commandId: TOGGLE_BARS_COMMAND,
+    run: () => { visibility.toggleHidden() },
+  }
+}
+
+/** 「边栏图标设置…」, wherever it shows. */
+function chooserItem(actions: BarMenuActions, t: Translate<ShellLocaleKey>): MenuAction {
+  return { id: 'choose', label: `${t('chooser.title')}${OPENS_DIALOG_MARK}`, run: actions.chooseButtons }
+}
+
+/**
+ * The bars' items for the menus outside the bars, `ctx.barControls`.
+ * @param visibility - whether the bars are hidden, which the first item flips.
+ * @param actions - what the items do outside the layout.
+ * @param t - the shell's copy.
+ * @returns the service.
+ */
+export function barControls(
+  visibility: BarVisibilityStore, actions: BarMenuActions, t: Translate<ShellLocaleKey>,
+): BarControlsService {
+  return {
+    menuItems: () => [toggleBarsItem(visibility, t), chooserItem(actions, t)],
+    chooserName: () => t('chooser.title'),
+  }
 }
 
 /**
@@ -56,14 +90,9 @@ export function registerBarMenus(
   t: Translate<ShellLocaleKey>,
 ): () => void {
   const layoutItems = (): MenuAction[] => [
-    { id: 'choose', label: t('bar.choose'), separatorBefore: true, run: actions.chooseButtons },
+    { ...chooserItem(actions, t), separatorBefore: true },
     { id: 'reset', label: t('bar.reset'), run: () => { layout.reset() } },
-    {
-      id: 'hide-all',
-      label: t(visibility.getSnapshot().isHidden ? 'bar.showAll' : 'bar.hideAll'),
-      commandId: TOGGLE_BARS_COMMAND,
-      run: () => { visibility.toggleHidden() },
-    },
+    toggleBarsItem(visibility, t),
   ]
   const releaseButton = menus.register({
     id: 'openatelier.shell.bar-button',

@@ -4,6 +4,7 @@
  * @module @openatelier/shell/client/contract
  */
 import type { ReactNode } from 'react'
+import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
@@ -64,8 +65,8 @@ export const BAR_BUTTONS_SERVICE = 'barButtons'
 
 /**
  * How many pixels of each window edge the bars take from the canvas (S11 1.3), as the window lays them out now: the
- * top row always, a side or the bottom bar only while it has buttons. With all the bars hidden only the top row
- * counts; a bar peeking out over the cards takes nothing. The canvas keeps what it frames inside the rest.
+ * top row always, a side or the bottom bar only while it has buttons. With the bars hidden only the top row counts.
+ * The canvas keeps what it frames inside the rest.
  */
 export interface BarInsets {
   readonly top: number
@@ -77,19 +78,37 @@ export interface BarInsets {
 /** The service name of `ctx.barInsets`, a `HostObservable<BarInsets>`. */
 export const BAR_INSETS_SERVICE = 'barInsets'
 
-/** Whether the bars are hidden, and which edge's bar peeks out while they are. */
+/** Whether the bars are hidden (S11 1.4 第 8 条, ⇧⌘\): only the window buttons and the canvas button show then. */
 export interface BarVisibility {
   readonly isHidden: boolean
-  /** The edge whose bar shows over the cards; always undefined while the bars are not hidden. */
-  readonly peeking: BarEdge | undefined
 }
 
 /**
- * The service name of `ctx.barVisibility`, a `HostObservable<BarVisibility>`: whether the bars are hidden and which one
- * peeks out over the cards. A bar peeking out takes nothing of the edge ({@link BarInsets}), so what lies over the
- * canvas there changes only here.
+ * The service name of `ctx.barVisibility`, a `HostObservable<BarVisibility>`. The bars take nothing of the edges while
+ * hidden ({@link BarInsets}), so what lies over the canvas changes when this does.
  */
 export const BAR_VISIBILITY_SERVICE = 'barVisibility'
+
+/**
+ * Put on what a bar button draws that still shows while the bars are hidden (S11 1.4 第 8 条): the bell's line rolling
+ * out, from where the bell is when the bars show. The rest of the bars is laid out as usual but not drawn.
+ */
+export const BAR_SHOWN_WHILE_HIDDEN_ATTRIBUTE = 'data-oa-bar-shown-while-hidden'
+
+/** `ctx.barControls`: the bars' own items for a menu outside the bars (S11 1.4 第 9 条), named by the shell. */
+export interface BarControlsService {
+  /**
+   * The items, for the canvas's blank space: 「显示边栏」 or 「隐藏边栏」 as the bars are now, with ⇧⌘\, and
+   * 「边栏图标设置…」; the menu re-reads them as {@link BarVisibility} changes.
+   * @returns the items, in order.
+   */
+  menuItems(): readonly MenuAction[]
+  /** @returns what 「边栏图标设置…」 is called in the window's language, for copy that sends the user there. */
+  chooserName(): string
+}
+
+/** The service name of {@link BarControlsService}. */
+export const BAR_CONTROLS_SERVICE = 'barControls'
 
 /** How far past a side bar's inner edge a menu from one of its buttons opens (S11 图 24: left = 栏宽 + 6). */
 const SIDE_MENU_GAP_PX = 6
@@ -392,7 +411,9 @@ declare module '@deepseek-ai/cordis' {
     barButtons: BarButtonsService
     /** What the bars take of each window edge, provided by `@openatelier/shell`. */
     barInsets: HostObservable<BarInsets>
-    /** Whether the bars are hidden and which one peeks out, provided by `@openatelier/shell`. */
+    /** Whether the bars are hidden, provided by `@openatelier/shell`. */
     barVisibility: HostObservable<BarVisibility>
+    /** The bars' items for menus outside the bars, provided by `@openatelier/shell`. */
+    barControls: BarControlsService
   }
 }

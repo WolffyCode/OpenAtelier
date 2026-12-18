@@ -18,7 +18,6 @@ import {
   type BarLayout, type BarRow, type BarSegment, type BarSpot,
 } from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
-import { isOverBar, peekEdgeAt, shownLayout } from './bar-visibility.ts'
 import { foldedButtons } from './bar-overflow.ts'
 import { offlineReasonOf, type HostReach } from './bar-offline.ts'
 import type { ShellLocaleKey } from './locales.ts'
@@ -28,11 +27,6 @@ import css from './Bars.module.css'
 const DRAG_THRESHOLD_PX = 4
 /** How near an edge of the window counts as over that edge's bar while dragging, past the bar itself. */
 const EDGE_REACH_PX = 24
-
-/** How long the pointer rests on a hidden bar's edge before the bar peeks out (S11 1.4 第 8 条). */
-const PEEK_DELAY_MS = 300
-/** How long after the pointer leaves a peeking bar it goes away again. */
-const UNPEEK_DELAY_MS = 1000
 
 /** Attribute on the element wrapping one bar button, valued with its registration id. */
 export const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
@@ -54,10 +48,6 @@ const SIDE_GAP_PX = 4
 export interface BarActions {
   /** Put the dragged button at a spot. */
   readonly place: (id: string, spot: BarSpot) => void
-  /** Let a hidden edge's bar peek out. */
-  readonly peek: (edge: BarEdge) => void
-  /** Put a peeking bar away. */
-  readonly unpeek: (edge: BarEdge) => void
   /**
    * Open the menu of a bar's folded buttons.
    * @param edge - the bar.
@@ -376,55 +366,14 @@ function Segments({ edge, row, before, overflow, dragged, offlineReason, onUnitP
 }
 
 /**
- * While the bars are hidden, let the bar the pointer rests on peek out, and put it away a while after the pointer
- * leaves it (S11 1.4 第 8 条).
- */
-function usePeeking(placed: BarLayout, visibility: BarVisibility, actions: BarActions): void {
-  const { isHidden, peeking } = visibility
-  useEffect(() => {
-    if (!isHidden) return
-    // The edge a timer is running for: the one the pointer rests on, or the peeking bar it has left.
-    let timedEdge: BarEdge | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const stopTimer = () => {
-      if (timer !== undefined) clearTimeout(timer)
-      timer = undefined
-      timedEdge = undefined
-    }
-    const startTimer = (edge: BarEdge, delay: number, run: () => void) => {
-      stopTimer()
-      timedEdge = edge
-      timer = setTimeout(run, delay)
-    }
-    const move = (event: PointerEvent) => {
-      const point = { x: event.clientX, y: event.clientY }
-      const size = { width: window.innerWidth, height: window.innerHeight }
-      if (peeking !== undefined) {
-        if (isOverBar(peeking, point, size)) stopTimer()
-        else if (timedEdge !== peeking) startTimer(peeking, UNPEEK_DELAY_MS, () => { actions.unpeek(peeking) })
-        return
-      }
-      const edge = peekEdgeAt(point, size, placed)
-      if (edge === timedEdge) return
-      if (edge === undefined) stopTimer()
-      else startTimer(edge, PEEK_DELAY_MS, () => { actions.peek(edge) })
-    }
-    window.addEventListener('pointermove', move)
-    return () => {
-      window.removeEventListener('pointermove', move)
-      stopTimer()
-    }
-  }, [actions, isHidden, peeking, placed])
-}
-
-/**
  * The top row, the bars with buttons on them and, while a button is dragged, where it can go. While the bars are
- * hidden, only the window buttons and the canvas button show, and the bar the pointer rests on peeks out.
- * @param props - the buttons as placed, whether the bars are hidden, what a drag and a peek do, the menu bindings, the
- *   copy and the slot renderer.
+ * hidden, only the window buttons and the canvas button show: the rest is laid out where it would be and not drawn,
+ * so the bell's line still rolls out from where the bell is (S11 1.4 第 8 条).
+ * @param props - the buttons as placed, whether the bars are hidden, what a drag does, the menu bindings, the copy and
+ *   the slot renderer.
  * @returns the bars.
  */
-export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
+export function Bars({ placed: layout, visibility, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
   readonly placed: BarLayout
   readonly visibility: BarVisibility
   /** How the window reaches the backend. */
@@ -435,8 +384,6 @@ export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, 
   readonly menus: ContextMenuBindings
   readonly t: Translate<ShellLocaleKey>
 } & PropsRenderSlots<typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT>) {
-  usePeeking(placed, visibility, actions)
-  const layout = shownLayout(placed, visibility)
   const folded = useFolding(layout)
   const [drag, setDrag] = useState<Drag>()
   const dragRef = useRef<Drag | undefined>(undefined)
@@ -488,12 +435,11 @@ export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, 
   }, [actions, pressKey])
 
   const onUnitPointerDown = useCallback((id: string) => (event: ReactPointerEvent<HTMLSpanElement>) => {
-    // A peeking bar shows only its own buttons, so it has nowhere to drag them to.
-    if (event.button !== 0 || event.pointerType === 'touch' || visibility.isHidden) return
+    if (event.button !== 0 || event.pointerType === 'touch') return
     const glyph = event.currentTarget.querySelector('svg')?.cloneNode(true) as Element | undefined
     const from = { x: event.clientX, y: event.clientY }
     setDrag({ id, pointerId: event.pointerId, from, isMoving: false, at: from, glyph, spot: undefined })
-  }, [visibility.isHidden])
+  }, [])
   const dragged = isDragging ? drag.id : undefined
   const offlineReason = useCallback((id: string) => offlineReasonOf(id, reach, t), [reach, t])
   // The canvas plugin draws its button once the backend is there; until then a placeholder holds its place.
@@ -538,7 +484,7 @@ export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, 
       {...{ [BAR_ATTRIBUTE]: edge }}
       data-window-drag-controls={edge === 'top' ? '' : undefined}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}
-      data-oa-peek={visibility.peeking === edge || undefined}
+      data-oa-hidden={visibility.isHidden || undefined}
       {...menuTrigger(menus, { kind: BAR_MENU_TARGET, value: { edge } })}
     >
       {segments(edge)}

@@ -15,9 +15,8 @@ it('keeps the top row 40 high from the window buttons to 8 short of the right ed
 })
 
 it('draws the bars without a fill or a line, the buttons straight on the canvas (S11 1.3)', () => {
-  // The bars themselves: not a peeking bar, and not the icon buttons on them, which are pressed and hovered.
-  const isBar = (selector: string) => /\.(?:topRow|bar)\b/u.test(selector)
-    && !selector.includes('[data-oa-peek]') && !selector.includes('data-oa-bar-icon-button')
+  // The bars themselves, not the icon buttons on them, which are pressed and hovered.
+  const isBar = (selector: string) => /\.(?:topRow|bar)\b/u.test(selector) && !selector.includes('data-oa-bar-icon-button')
   const bars = rules.filter(entry => isBar(entry.selector))
   expect(bars.length).toBeGreaterThan(0)
   for (const bar of bars) expect(bar.body, bar.selector).not.toMatch(/^\s*(?:background|box-shadow|border)[\w-]*\s*:/mu)
@@ -32,15 +31,11 @@ it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in 
   expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);')
 })
 
-it('draws a bar peeking out over the cards on the card body, with an edge and a shadow toward the canvas (S11 1.4 第 8 条)', () => {
-  expect(rule('.bar[data-oa-peek]')).toContain('background: var(--dsw-alias-bg-layer-1);')
-  expect(rule('.bar.left[data-oa-peek]')).toContain('box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);')
-  expect(rule('.bar.right[data-oa-peek]')).toContain('box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px')
-  // Each edge names its slide with the whole shorthand: a nameless one is minified away, its 160ms with it.
-  expect(rule('.bar.left[data-oa-peek]')).toContain('animation: peekFromLeft 160ms ease-out both;')
-  expect(rule('.bar.right[data-oa-peek]')).toContain('animation: peekFromRight 160ms ease-out both;')
-  expect(rule('.bar.bottom[data-oa-peek]')).toContain('animation: peekFromBottom 160ms ease-out both;')
-  expect(rule('.bar[data-oa-peek]')).not.toContain('animation')
+it('hides the bars without drawing anything in their place, but what a button keeps shown (S11 1.4 第 8 条)', () => {
+  const hidden = rule('.bar[data-oa-hidden], .topRow[data-oa-hidden] .unit, .topRow[data-oa-hidden] [data-oa-bar-divider], .topRow[data-oa-hidden] [data-oa-bar-overflow]')
+  expect(hidden?.trim()).toBe('visibility: hidden;')
+  expect(rule('[data-oa-hidden] :global([data-oa-bar-shown-while-hidden])')?.trim()).toBe('visibility: visible;')
+  expect(css).not.toMatch(/peek/u)
 })
 
 it('makes the side bars 44 wide under the top row and the bottom bar 36 high', () => {

@@ -7,7 +7,7 @@ import { BAR_BUTTON_IDS } from '../src/contract.ts'
 import {
   BarLayoutStore, DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton, type BarLayout, type DeviceStorage,
 } from '../src/client/bar-layout.ts'
-import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, registerBarMenus } from '../src/client/bar-menus.ts'
+import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, barControls, registerBarMenus } from '../src/client/bar-menus.ts'
 import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-visibility.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
 import { BarChooser } from '../src/client/BarChooser.tsx'
@@ -170,15 +170,15 @@ describe('the bar menus', () => {
     ...item.children ? { children: item.children.map(child => child.label) } : {},
   }))
 
-  it('offers moving to another bar, taking it off, choosing, the default and hiding all the bars', () => {
+  it('offers moving to another bar, taking it off, the bar icon settings, the default and hiding the bars', () => {
     const { store, visibility, chooseButtons, resolve } = registered()
     const items = resolve(BAR_BUTTON_MENU_TARGET, { id: search })
     expect(outline(items)).toEqual([
       { label: 'bar.moveTo', children: ['bar.edge.top', 'bar.edge.left', 'bar.edge.right', 'bar.edge.bottom'] },
       { label: 'bar.remove' },
-      { label: 'bar.choose', separatorBefore: true },
+      { label: 'chooser.title…', separatorBefore: true },
       { label: 'bar.reset' },
-      { label: 'bar.hideAll' },
+      { label: 'bar.hide' },
     ])
     // The item shows its key from the shell's command.
     expect(items[4]?.commandId).toBe(TOGGLE_BARS_COMMAND)
@@ -199,20 +199,32 @@ describe('the bar menus', () => {
   it('offers on a bar only choosing, the default and hiding, without a line above', () => {
     const { resolve } = registered()
     expect(outline(resolve(BAR_MENU_TARGET, { edge: 'left' })))
-      .toEqual([{ label: 'bar.choose' }, { label: 'bar.reset' }, { label: 'bar.hideAll' }])
+      .toEqual([{ label: 'chooser.title…' }, { label: 'bar.reset' }, { label: 'bar.hide' }])
   })
 
   it('shows the bars again from the same item while they are hidden', () => {
     const { visibility, resolve } = registered()
     visibility.toggleHidden()
     const item = resolve(BAR_MENU_TARGET, { edge: 'left' }).at(-1)
-    expect(item?.label).toBe('bar.showAll')
+    expect(item?.label).toBe('bar.show')
     void item?.run?.()
     expect(visibility.getSnapshot().isHidden).toBe(false)
   })
+
+  it('gives the canvas\'s blank space 「显示边栏 / 隐藏边栏」 and 「边栏图标设置…」 under the same names (S11 1.4 第 9 条)', () => {
+    const visibility = new BarVisibilityStore(memoryStorage())
+    const chooseButtons = vi.fn()
+    const controls = barControls(visibility, { chooseButtons }, t)
+    expect(controls.menuItems().map(item => [item.label, item.commandId])).toEqual([['bar.hide', TOGGLE_BARS_COMMAND], ['chooser.title…', undefined]])
+    void controls.menuItems()[0]?.run?.()
+    expect(controls.menuItems()[0]?.label).toBe('bar.show')
+    void controls.menuItems()[1]?.run?.()
+    expect(chooseButtons).toHaveBeenCalledOnce()
+    expect(controls.chooserName()).toBe('chooser.title')
+  })
 })
 
-describe('「栏里放什么…」', () => {
+describe('「边栏图标设置…」', () => {
   function open(layout: BarLayout, registeredIds: readonly [string, string | undefined][]) {
     const placeOn = vi.fn()
     const close = vi.fn()

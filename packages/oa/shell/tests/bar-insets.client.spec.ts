@@ -38,7 +38,7 @@ describe('what the bars take of the window', () => {
   it('follows the layout and the registered buttons, keeps the top row when hidden, and gives a new value only on a change', () => {
     const layout = source<BarLayout>(WITH_SIDES)
     const registered = source<RegisteredBarButtons>(ALL_REGISTERED)
-    const visibility = source<BarVisibility>({ isHidden: false, peeking: undefined })
+    const visibility = source<BarVisibility>({ isHidden: false })
     const insets = followBarInsets({ layout, registered, visibility })
     const listener = vi.fn()
     insets.subscribe(listener)
@@ -50,8 +50,8 @@ describe('what the bars take of the window', () => {
     registered.set(new Map([...ALL_REGISTERED].filter(([id]) => id !== search)))
     expect(insets.getSnapshot()).toEqual({ top: 40, right: 0, bottom: 36, left: 0 })
     registered.set(ALL_REGISTERED)
-    // Hidden, and a bar peeking out over the cards: only the top row is taken.
-    visibility.set({ isHidden: true, peeking: 'left' })
+    // Hidden: only the top row is taken.
+    visibility.set({ isHidden: true })
     expect(insets.getSnapshot()).toEqual({ top: 40, right: 0, bottom: 0, left: 0 })
     layout.set(DEFAULT_BAR_LAYOUT)
     expect(listener).toHaveBeenCalledTimes(5)

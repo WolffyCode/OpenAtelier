@@ -370,12 +370,15 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
     // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, pageTarget, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, t),
+    registerCanvasMenus(ctx.contextMenus, stage, { controls: ctx.barControls, visibility: ctx.barVisibility }, t),
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
     registerZoomMenu(ctx.contextMenus, stage, modes, t),
-    ctx.shortcuts.register(chooseModeCommand({ label: () => t('mode.choose'), noChip: () => t('mode.noChip') }, toggleZoomMenu)),
+    ctx.shortcuts.register(chooseModeCommand({
+      label: () => t('mode.choose'),
+      noChip: () => t('mode.noChip', { chooser: ctx.barControls.chooserName() }),
+    }, toggleZoomMenu)),
     camera.followZoomTier(),
     () => { keyPan.stop() },
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.

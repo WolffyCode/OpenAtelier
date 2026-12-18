@@ -8,7 +8,9 @@ import type { BarEdge, BarInsets, BarVisibility } from '../contract.ts'
 import {
   BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons,
 } from './bar-layout.ts'
-import { shownLayout } from './bar-visibility.ts'
+
+/** What hidden bars take: the top row alone, which is always there. */
+const HIDDEN_INSETS: BarInsets = { top: TOP_ROW_PX, right: 0, bottom: 0, left: 0 }
 
 /**
  * The insets of a layout as the window draws it: the top row always, a side or the bottom bar while it has buttons.
@@ -32,15 +34,14 @@ export interface BarInsetsSources {
 }
 
 /**
- * Follow the insets. A peeking bar shows over the cards, so the room stays what it was with the bars hidden.
+ * Follow the insets: the drawn bars', or the top row alone while the bars are hidden.
  * @param sources - the layout, the buttons and the visibility.
  * @returns the insets, a new value only when one edge changed.
  */
 export function followBarInsets(sources: BarInsetsSources): HostObservable<BarInsets> {
   const compute = () => {
-    const placed = placedLayout(sources.layout.getSnapshot(), sources.registered.getSnapshot())
-    const isHidden = sources.visibility.getSnapshot().isHidden
-    return insetsOf(shownLayout(placed, { isHidden, peeking: undefined }))
+    if (sources.visibility.getSnapshot().isHidden) return HIDDEN_INSETS
+    return insetsOf(placedLayout(sources.layout.getSnapshot(), sources.registered.getSnapshot()))
   }
   let insets = compute()
   return {
