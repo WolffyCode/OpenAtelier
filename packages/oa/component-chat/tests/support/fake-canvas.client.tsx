@@ -69,6 +69,12 @@ export class FakeCanvas implements CanvasService {
     return undefined
   }
 
+  pickOpenChoice(_componentId: ComponentId): Promise<OpenResult> {
+    return Promise.resolve({ status: 'rejected', reason: 'invalid-target' })
+  }
+
+  dismissOpenChoice() {}
+
   describePlace(_place: ContentPlace) {
     return undefined
   }

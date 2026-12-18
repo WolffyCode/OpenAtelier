@@ -612,3 +612,11 @@
 @media (prefers-reduced-motion: reduce) {
   .arrival { animation-timing-function: steps(1, end); }
 }
+
+/* The canvas's 「去哪一张」 (S11 2.10): where the pointer was, placed by placePopup; the shell's chooser draws inside. */
+.openChooser {
+  position: fixed;
+  z-index: 47;
+  display: flex;
+  overflow: auto;
+}

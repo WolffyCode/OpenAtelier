@@ -21,6 +21,7 @@ import {
   showContentPicture, shrinkIntoChip, tabElementIn,
 } from './drag-motion.ts'
 import { LinkLines } from './LinkLines.tsx'
+import { OpenChoiceLayer } from './OpenChoice.tsx'
 import { LinkPanelLayer, LinkPickLayer } from './LinkPanel.tsx'
 import type { StageInjected } from './CanvasStage.tsx'
 import { maximizedStyle, placementStyle, screenPlacement } from './screen-placement.ts'
@@ -35,7 +36,7 @@ const MemoCardFrame = memo(CardFrame)
 
 /** What the stage hands its card layer. */
 export type CardLayerProps = Pick<
-  InjectFace<StageInjected>, 'useDrawn' | 'useFocused' | 'useCamera' | 'useMaximized' | 'useArea' | 'useGuides'
+  InjectFace<StageInjected>, 'useDrawn' | 'useFocused' | 'useCamera' | 'useMaximized' | 'useArea' | 'useGuides' | 'useCanvasLabel'
 > & {
   readonly context: CardContext
   readonly menus: ContextMenuBindings
@@ -296,7 +297,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
  * @param props - the stage's hooks and the card context.
  * @returns the guides and the chip, while there are any.
  */
-export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuides }: CardLayerProps) {
+export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuides, useCanvasLabel }: CardLayerProps) {
   const { stage } = context
   const guides = useGuides(drawn => drawn)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
@@ -324,5 +325,6 @@ export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuid
     <LinkLines context={context} underCards={underCards} />
     <LinkPanelLayer context={context} />
     <LinkPickLayer context={context} />
+    <OpenChoiceLayer context={context} useCanvasLabel={useCanvasLabel} />
   </>
 }

@@ -415,6 +415,53 @@ it('lights the card a link opens into in its kind\'s colour for 900ms, and says 
   await expect.poll(() => target.locator('[data-oa-link-arrival]').evaluate(element => getComputedStyle(element).opacity)).toBe('1')
 })
 
+it('asks 「去哪一张」 where the pointer is when the user opens what two cards show, goes to the one picked, and gives up on Esc or a press outside (S9, A2)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const [[, session]] = await page.evaluate<[[string, string]]>('window.__OA_PROBE__.sessions()')
+  expect(await page.evaluate((id: string) => window.__OA_PROBE__.openAgain(id), session)).toBe('opened')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const byLayer = () => page.locator(cards).evaluateAll(list => list
+    .map(card => ({ id: card.getAttribute('data-oa-card') ?? '', z: Number(getComputedStyle(card).zIndex) }))
+    .toSorted((left, right) => left.z - right.z).map(card => card.id))
+  const [lowerId] = await byLayer()
+  const focusedCard = () => page.locator(`${cards}[data-focused]`).getAttribute('data-oa-card')
+  const chooser = page.locator('[data-oa-open-chooser]')
+  const ask = async () => {
+    await page.mouse.move(1200, 700)
+    expect(await page.evaluate((id: string) => window.__OA_PROBE__.openSession(id), session)).toBe('choosing')
+    await chooser.waitFor()
+  }
+  await ask()
+  // Under the pointer, 2 below it, as a right-click menu opens (卡片实现规格 18).
+  await expect.poll(async () => {
+    const box = await chooser.boundingBox()
+    return box && { x: Math.round(box.x), y: Math.round(box.y) }
+  }).toEqual({ x: 1200, y: 702 })
+  expect(await chooser.innerText()).toContain('Which card?')
+  expect(await chooser.locator('[data-oa-open-choice]').count()).toBe(2)
+  // The card on top is listed first and picked first; 2 goes straight to the other one.
+  expect(await chooser.locator('[data-oa-open-choice][data-selected]').getAttribute('data-oa-open-choice')).toBe('0')
+  await page.keyboard.press('2')
+  await expect.poll(() => chooser.count()).toBe(0)
+  await expect.poll(focusedCard).toBe(lowerId)
+  // Esc gives up and moves nothing; so does a press outside it.
+  await ask()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => chooser.count()).toBe(0)
+  expect(await focusedCard()).toBe(lowerId)
+  await ask()
+  await page.mouse.click(1500, 950)
+  await expect.poll(() => chooser.count()).toBe(0)
+  // ↓ and ↩ go to the second row: the card that is under the other one now.
+  const [lowerNow] = await byLayer()
+  await ask()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => chooser.count()).toBe(0)
+  await expect.poll(focusedCard).toBe(lowerNow)
+})
+
 it('selects a drawn line with a click, shows its bar and tip, and 断开 it so the next open makes a new card (L2)', async () => {
   const { page, sandbox } = await openCanvas()
   const { componentId, session, targetId, line } = await linkedPair(page)

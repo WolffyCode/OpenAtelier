@@ -97,6 +97,8 @@ function serviceOf(model: CanvasModel): CanvasService {
   return {
     registerType: type => model.registerType(type),
     open: (request, options) => model.open(request, options),
+    pickOpenChoice: componentId => model.pickOpenChoice(componentId),
+    dismissOpenChoice: () => { model.dismissOpenChoice() },
     canOpen: request => model.canOpen(request),
     createCard: options => model.createCard(options),
     addComponent: (cardId, component, options) => model.addComponent(cardId, component, options),
@@ -434,6 +436,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           drawn: model.drawn, focused: model.focused, camera: cameraSource, maximized: model.maximized, area, guides: stage.guides,
           canvas: model.currentCanvas,
           canvasColor,
+          canvasLabel,
         },
         stage,
         edgeDots: edgeDots({

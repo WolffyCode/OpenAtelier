@@ -10,6 +10,7 @@ import type { BarVisibility } from '@openatelier/shell/client/contract'
 import type { SnapGuide } from '../../layout/snap.ts'
 import type { AreaSize, Camera } from '../../layout/world.ts'
 import type { CanvasId, CardId } from '../../types.ts'
+import type { CanvasLabel } from './OpenChoice.tsx'
 import type { FocusTarget } from '../../contract.ts'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
@@ -38,6 +39,8 @@ export type StageInjected = {
     readonly canvas: HostObservable<CanvasId>
     /** The shown canvas's color, for the window's glow; undefined before the list has it. */
     readonly canvasColor: HostObservable<string | undefined>
+    /** The shown canvas's name and palette color, for the 「去哪一张」 chooser's group; undefined before the list has it. */
+    readonly canvasLabel: HostObservable<CanvasLabel | undefined>
   }
   readonly stage: StageController
   /** The dots at the edges for cards off screen that have something (S11 2.6). */
@@ -103,7 +106,7 @@ function isPanSurface(target: Element): boolean {
  */
 export function CanvasStage({
   renderSlot, t, stage, edgeDots, hints, headKeys, barVisibility, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides,
-  useCanvas, useCanvasColor, useContextMenu,
+  useCanvas, useCanvasColor, useCanvasLabel, useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
@@ -312,7 +315,7 @@ export function CanvasStage({
   }
   const onPointerLeave = (): void => { stage.trackPointer(undefined) }
   const context = { stage, t, renderSlot, headKeys, barVisibility }
-  const layer = { context, menus, world, underCards, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
+  const layer = { context, menus, world, underCards, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvasLabel }
 
   return <div
     ref={root}

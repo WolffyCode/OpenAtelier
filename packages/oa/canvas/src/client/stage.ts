@@ -60,8 +60,8 @@ export const EDGE_PAN_ZONE_PX = 28
  * faster (owner 2026-12-16): the step falls off in a straight line to nothing at {@link EDGE_PAN_ZONE_PX} from it.
  */
 export const EDGE_PAN_MAX_STEP_PX = 18
-/** A right-click menu opens this far below the pointer (卡片实现规格 第 18 节 gap 2). */
-const POINTER_MENU_GAP = 2
+/** A right-click menu, or the 「去哪一张」 chooser, opens this far below the pointer (卡片实现规格 第 18 节 gap 2). */
+export const POINTER_MENU_GAP = 2
 /** The shared menu opens this far below the point it is given. */
 const MENU_OWN_DROP = 4
 
@@ -554,6 +554,14 @@ export class StageController {
    */
   trackPointer(screen: Point | undefined): void {
     this.pointerInArea = screen
+  }
+
+  /**
+   * Where the pointer is over the canvas area now, in its pixels: the 「去哪一张」 chooser opens there.
+   * @returns the point; undefined while the pointer is elsewhere.
+   */
+  pointerOverArea(): Point | undefined {
+    return this.pointerInArea
   }
 
   /**

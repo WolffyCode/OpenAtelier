@@ -475,6 +475,15 @@ export interface CardName {
 export interface CanvasService {
   registerType<K extends ComponentKind>(type: CanvasComponentType<K>): () => void
   open(request: SceneRequest, options: OpenOptions): Promise<OpenResult>
+  /**
+   * Finish an open that came back `choosing` (several cards show it): go to the tab picked. The canvas asks with its own
+   * 「去哪一张」 chooser; a component that asks in its own way answers here.
+   * @param componentId - one of the candidates the open gave.
+   * @returns the reveal's result; rejected when it is not a candidate of the waiting open.
+   */
+  pickOpenChoice(componentId: ComponentId): Promise<OpenResult>
+  /** Give up an open that came back `choosing`: nothing moves, the chooser goes. */
+  dismissOpenChoice(): void
   canOpen(request: SceneRequest): HostObservable<boolean>
   createCard(options: CreateCardOptions): Promise<OpenResult>
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult>
