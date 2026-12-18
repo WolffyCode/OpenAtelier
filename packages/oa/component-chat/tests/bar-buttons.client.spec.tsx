@@ -62,7 +62,7 @@ it('turns its arc while a Session runs, never shows a count, toggles the panel a
   const useAnyRunning = <T,>(select: (value: boolean) => T): T => select(recent.anyRunning.getSnapshot())
   const useSessionsPanel = <T,>(select: (value: SessionsPanelState) => T): T => select(panel.store.getSnapshot())
   const item = (edge: 'top' | 'left') =>
-    <SessionsButton edge={edge} t={() => 'Sessions'} togglePanel={panel.toggle} useAnyRunning={useAnyRunning} useSessionsPanel={useSessionsPanel} />
+    <SessionsButton edge={edge} segment='start' t={() => 'Sessions'} togglePanel={panel.toggle} useAnyRunning={useAnyRunning} useSessionsPanel={useSessionsPanel} />
   const view = render(item('top'))
   const button = screen.getByRole('button', { name: 'Sessions' })
   expect(button.hasAttribute('data-oa-running')).toBe(false)
@@ -84,14 +84,19 @@ it('turns its arc while a Session runs, never shows a count, toggles the panel a
   expect(panel.store.getSnapshot()).toEqual({ open: false })
 })
 
-it('opens and closes the search panel from its button, pressed while the panel is open, marked as its opener', () => {
+it('draws search in the top bar\'s centre as a field and opens and closes the panel from it, pressed while open, marked as its opener', () => {
   const isOpen = createSnapshotStore(false)
   const toggle = () => { isOpen.set(!isOpen.getSnapshot()) }
   const useSearchOpen = <T,>(select: (value: boolean) => T): T => select(isOpen.getSnapshot())
   const useSearchKeys = <T,>(select: (value: readonly never[]) => T): T => select([])
-  const item = () => <SearchButton edge='top' t={(key: string) => key} toggle={toggle} useSearchOpen={useSearchOpen} useSearchKeys={useSearchKeys} />
+  const item = () => <SearchButton
+    edge='top' segment='centre' t={(key: string) => key} toggle={toggle} useSearchOpen={useSearchOpen} useSearchKeys={useSearchKeys}
+  />
   const view = render(item())
   const button = screen.getByRole('button', { name: /search/u })
+  // The faint word stands in the field (S11 1.2).
+  expect(button.textContent).toBe('search')
+  expect(button.hasAttribute('data-oa-bar-icon-button')).toBe(false)
   expect(button.getAttribute('aria-pressed')).toBe('false')
   expect(button.hasAttribute('data-oa-search-opener')).toBe(true)
   fireEvent.click(button)
@@ -100,11 +105,15 @@ it('opens and closes the search panel from its button, pressed while the panel i
   expect(button.getAttribute('aria-pressed')).toBe('true')
 })
 
-it.each(['left', 'right'] as const)('draws search as the magnifier alone on the %s bar, still the panel\'s opener', (edge) => {
+const OFF_CENTRE = [['left', 'start'], ['right', 'end'], ['top', 'end'], ['bottom', 'start']] as const
+
+it.each(OFF_CENTRE)('draws search as the magnifier alone on the %s bar\'s %s, still the panel\'s opener', (edge, segment) => {
   const toggle = vi.fn()
   const useSearchOpen = <T,>(select: (value: boolean) => T): T => select(false)
   const useSearchKeys = <T,>(select: (value: readonly never[]) => T): T => select([])
-  render(<SearchButton edge={edge} t={(key: string) => key} toggle={toggle} useSearchOpen={useSearchOpen} useSearchKeys={useSearchKeys} />)
+  render(<SearchButton
+    edge={edge} segment={segment} t={(key: string) => key} toggle={toggle} useSearchOpen={useSearchOpen} useSearchKeys={useSearchKeys}
+  />)
   const button = screen.getByRole('button', { name: 'search' })
   expect(button.textContent).toBe('')
   expect(button.hasAttribute('data-oa-search-opener')).toBe(true)

@@ -23,10 +23,13 @@ export const BAR_BUTTON_IDS = {
   sessions: 'sessions', newSession: 'new-session', search: 'search', notifications: 'notifications', settings: 'settings',
   zoom: 'zoom',
 } as const
-/** A bar's two ends: left and right on a top or bottom bar, top and bottom on a side bar. */
-export type BarSegment = 'start' | 'end'
+/**
+ * A part of a bar: its two ends, left and right on a top or bottom bar, top and bottom on a side bar; and the top bar's
+ * centre, which holds the search alone, drawn as a field (S11 1.2). The centre of any other bar stays empty.
+ */
+export type BarSegment = 'start' | 'centre' | 'end'
 
-/** The buttons on one bar, by end, in order from the start of each end, by registration id. */
+/** The buttons on one bar, by part, in order from the start of each, by registration id. */
 export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
 
 /** Where the bar buttons are (S11 1.1): every edge, with nothing on an edge whose bar is not drawn. */
@@ -74,9 +77,11 @@ export const BAR_ATTRIBUTE = 'data-oa-bar'
 
 /** A window edge a bar runs along. */
 export type BarEdge = 'top' | 'left' | 'right' | 'bottom'
-/** What the shell hands each bar button: the edge of the bar it is on. */
+/** What the shell hands each bar button: the edge of the bar it is on and the part of it. */
 export interface BarButtonProps {
   readonly edge: BarEdge
+  /** The top bar's centre, where the search is drawn as a field (S11 1.2); an end anywhere else. */
+  readonly segment: BarSegment
 }
 
 /**

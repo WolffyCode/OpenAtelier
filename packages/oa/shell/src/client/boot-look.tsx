@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { BOOT_GLYPHS, keepBootSnapshot, readBootSnapshot, type BootButton, type BootGlyph } from '../boot/snapshot.ts'
 import type { BarLayout } from '../contract.ts'
-import { BAR_EDGES } from './bar-layout.ts'
+import { BAR_EDGES, idsOn } from './bar-layout.ts'
 import { UNIT_ATTRIBUTE, drawnCanvasButtonWidth, unitBox, watchBarSizes } from './Bars.tsx'
 
 /** Attribute on the hidden copy of each glyph, valued with its name in the snapshot. */
@@ -46,7 +46,7 @@ function keptWidth(width: number): number {
  * @returns every button id on a bar.
  */
 function placedIds(layout: BarLayout): ReadonlySet<string> {
-  return new Set(BAR_EDGES.flatMap(edge => [...layout[edge].start, ...layout[edge].end]))
+  return new Set(BAR_EDGES.flatMap(edge => idsOn(layout[edge])))
 }
 
 /**

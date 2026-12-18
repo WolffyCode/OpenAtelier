@@ -6,7 +6,7 @@ import type { CanvasId, CanvasRecord } from '../src/types.ts'
 import { memoryCanvas } from './support/memory-canvas.client.ts'
 
 const LEFT_SEARCH = {
-  top: { start: [], end: [] }, left: { start: ['search'], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
+  top: { start: [], centre: [], end: [] }, left: { start: ['search'], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
 }
 
 function canvasOf(name: string, order: number, fields: Partial<CanvasRecord> = {}): CanvasRecord {

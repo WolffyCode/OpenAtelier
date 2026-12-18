@@ -19,7 +19,7 @@ import { FAILED_AT_START_MS } from '@openatelier/hosts/client/contract'
 import { desktopBackendRestart } from '@openatelier/hosts/client/desktop-boot'
 import type { BarLayout } from '../contract.ts'
 import {
-  BAR_EDGES, BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, EMPTY_ROW, PLAIN_BUTTON_PX, TOP_ROW_PX, hasButtons,
+  BAR_EDGES, BOTTOM_BAR_PX, CENTRE_FIELD_WIDEST_PX, DEFAULT_BAR_LAYOUT, EMPTY_ROW, PLAIN_BUTTON_PX, TOP_ROW_PX, hasButtons,
 } from '../client/bar-layout.ts'
 import bars from '../client/Bars.module.css'
 import { dictionaries, type ShellLocaleKey } from '../client/locales.ts'
@@ -299,9 +299,27 @@ export class OpenAtelierBootScreen {
       if (edge === 'top' && startButtons.length > 0) start.append(element('span', bars.divider))
       start.append(...startButtons)
       end.append(...this.buttonsOf(layout[edge].end))
-      bar.append(start, end)
+      bar.append(start, ...this.centreOf(layout[edge].centre), end)
       return bar
     })
+  }
+
+  /**
+   * The top bar's centre as the shell draws it (Bars.module.css .centre): the search as a grey field, as wide as it was
+   * last drawn, or as wide as it is drawn with room before it ever was.
+   */
+  private centreOf(ids: readonly string[]): HTMLElement[] {
+    const [id] = ids
+    if (id === undefined) return []
+    const kept = this.snapshot?.buttons[id]
+    if (this.snapshot !== undefined && kept === undefined) return []
+    const centre = element('span', bars.centre)
+    centre.style.setProperty('--oa-bar-centre-width', `${String(kept?.width ?? CENTRE_FIELD_WIDEST_PX)}px`)
+    const field = this.greyButton(id, kept ?? { width: CENTRE_FIELD_WIDEST_PX })
+    field.dataset.field = ''
+    field.style.removeProperty('width')
+    centre.append(field)
+    return [centre]
   }
 
   private buttonsOf(ids: readonly string[]): HTMLElement[] {

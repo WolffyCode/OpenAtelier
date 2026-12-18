@@ -281,7 +281,8 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
 
   it('keeps where a canvas\'s bar buttons are and whether its bars are hidden, back to the default with null (S11 1.4 第 6 条)', () => {
     const barLayout = {
-      top: { start: [], end: ['settings'] }, left: { start: ['search'], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
+      top: { start: [], centre: [], end: ['settings'] }, left: { start: ['search'], centre: [], end: [] },
+      right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
     }
     const moved = only([{ type: 'canvas-patch', id: a.id, fields: { barLayout, barsHidden: true } }], canvasesOf(a))
     expect(moved).toEqual({ ...a, barLayout, barsHidden: true })
@@ -290,11 +291,11 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
     const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'B', color: 'blue', barLayout }], canvasesOf(home, moved))
     expect(made).toEqual({ id: 'new', name: 'B', color: 'blue', order: 2, status: 'open', barLayout })
     // Not a layout, or one button in two places, is refused; so is a change to a deleted canvas.
-    const twice = { ...barLayout, right: { start: ['search'], end: [] } }
+    const twice = { ...barLayout, right: { start: ['search'], centre: [], end: [] } }
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: twice } }], canvasesOf(a))).toThrow()
     const noEdge = { top: barLayout.top } as never
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: noEdge } }], canvasesOf(a))).toThrow()
-    const emptyId = { ...barLayout, bottom: { start: [''], end: [] } }
+    const emptyId = { ...barLayout, bottom: { start: [''], centre: [], end: [] } }
     expect(() => settle([{ type: 'create-canvas', id: brandString<CanvasId>('n'), name: 'n', color: 'c', barLayout: emptyId }], canvasesOf(a))).toThrow()
     const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barsHidden: true } }], canvasesOf(gone))).toThrow(/is deleted/)

@@ -20,8 +20,15 @@ const SNAPSHOT: BootSnapshot = {
 
 /** A canvas whose search button went to the left bar. */
 const LEFT_SEARCH = {
-  top: { start: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] }, left: { start: [BAR_BUTTON_IDS.search], end: [] },
-  right: { start: [], end: [] }, bottom: { start: [], end: [] },
+  top: { start: [], centre: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
+  left: { start: [BAR_BUTTON_IDS.search], centre: [], end: [] },
+  right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+}
+
+/** The three kept buttons on the top row, in the snapshot's order. */
+const KEPT_TOP = {
+  top: { start: [BAR_BUTTON_IDS.search], centre: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
+  left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
 }
 
 /** A device storage the test fills. */
@@ -135,12 +142,14 @@ describe('the boot screen', () => {
     const { root, container } = open()
     expect(container.nextElementSibling).toBe(root())
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []].map(button => button.dataset.oaBootButton)
-    expect(drawn).toEqual([
-      BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search,
-      BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom,
-    ])
+    // The system default: the search in the top bar's centre, as a field 300 wide; settings and notifications on the
+    // right bar; the zoom on the bottom bar.
+    expect(drawn).toEqual([BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom])
+    const field = root()?.querySelector<HTMLElement>(`[data-oa-boot-button="${BAR_BUTTON_IDS.search}"]`)
+    expect(field?.hasAttribute('data-field')).toBe(true)
+    expect(field?.parentElement?.style.getPropertyValue('--oa-bar-centre-width')).toBe('300px')
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(0)
-    expect(root()?.querySelectorAll('[data-oa-boot-bar]')).toHaveLength(1)
+    expect([...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-bar]') ?? []].map(bar => bar.dataset.oaBootBar)).toEqual(['top', 'right', 'bottom'])
     // Not the shell's bar attribute: what finds the shell's bars by it finds none of these.
     expect(root()?.querySelectorAll('[data-oa-bar]')).toHaveLength(0)
     // The canvas button never drawn: its placeholder as wide as the shell draws it.
@@ -150,7 +159,7 @@ describe('the boot screen', () => {
   })
 
   it('draws the buttons it kept as wide as they were drawn, the canvas button\'s placeholder too, a block for one without an icon, in the kept language', () => {
-    const { root, page } = open({ snapshot: { ...SNAPSHOT, language: 'en' } })
+    const { root, page } = open({ snapshot: { ...SNAPSHOT, language: 'en', layout: KEPT_TOP } })
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []]
     expect(drawn.map(button => [button.dataset.oaBootButton, button.style.width, button.hasAttribute('data-wide')])).toEqual([
       [BAR_BUTTON_IDS.search, '96px', true], [BAR_BUTTON_IDS.settings, '28px', false], [BAR_BUTTON_IDS.zoom, '52px', false],

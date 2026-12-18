@@ -9,7 +9,7 @@ import { IconCloseOutlineRegular, useModalLayer } from '@deepseek-ai/dsh-client-
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { BarEdge, BarLayout } from '../contract.ts'
-import { BAR_EDGES, spotOf, type RegisteredBarButtons } from './bar-layout.ts'
+import { BAR_EDGES, hasButtons, spotOf, type RegisteredBarButtons } from './bar-layout.ts'
 import {
   BUILT_IN_BUTTONS, UNDESCRIBED_ICON, buttonName, isBuiltInButton, type BarButtonDescriptions,
 } from './bar-buttons.ts'
@@ -61,19 +61,20 @@ function ButtonRow({ id, name, icon, way, layout, placeOn, t }: {
   </div>
 }
 
-/** The window in small: the bars with buttons on them, a dot per button. */
+/** The window in small: the bars with buttons on them, a dot per button, the top bar's centre field as a bar. */
 function Preview({ layout, t }: Pick<BarChooserProps, 'layout' | 't'>) {
   return <div className={css.previewBox}>
     <span className={css.sec}>{t('chooser.preview')}</span>
     <div className={css.preview} aria-hidden='true'>
       {BAR_EDGES.map((edge) => {
         const row = layout[edge]
-        const count = row.start.length + row.end.length
-        if (edge !== 'top' && count === 0) return null
+        if (edge !== 'top' && !hasButtons(row)) return null
         return <span key={edge} className={css.miniBar} data-edge={edge}>
           {edge === 'top' && <i className={css.miniCanvas} />}
           {row.start.map(id => <i key={id} />)}
           <span className={css.miniGap} />
+          {row.centre.map(id => <i key={id} className={css.miniField} />)}
+          {row.centre.length > 0 && <span className={css.miniGap} />}
           {row.end.map(id => <i key={id} />)}
         </span>
       })}

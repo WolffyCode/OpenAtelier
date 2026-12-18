@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, barMenuPoint, type BarVisibility } from '../src/contract.ts'
-import { DEFAULT_BAR_LAYOUT, EMPTY_ROW, type BarLayout, type RegisteredBarButtons } from '../src/client/bar-layout.ts'
+import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, barMenuPoint, type BarLayout, type BarVisibility } from '../src/contract.ts'
+import { DEFAULT_BAR_LAYOUT, EMPTY_ROW, type RegisteredBarButtons } from '../src/client/bar-layout.ts'
 import { followBarInsets, insetsOf } from '../src/client/bar-insets.ts'
 
 const { sessions, search, settings, zoom } = BAR_BUTTON_IDS
@@ -26,12 +26,13 @@ function source<T>(initial: T): HostObservable<T> & { set(next: T): void } {
 
 const ALL_REGISTERED: RegisteredBarButtons = new Map(Object.values(BAR_BUTTON_IDS).map(id => [id, undefined]))
 const WITH_SIDES: BarLayout = {
-  top: { start: [sessions], end: [zoom] }, left: { start: [search], end: [] }, right: EMPTY_ROW, bottom: { start: [], end: [settings] },
+  top: { start: [sessions], centre: [], end: [zoom] }, left: { start: [search], centre: [], end: [] }, right: EMPTY_ROW,
+  bottom: { start: [], centre: [], end: [settings] },
 }
 
 describe('what the bars take of the window', () => {
   it('counts the top row always and a side or the bottom bar only while it has buttons', () => {
-    expect(insetsOf(DEFAULT_BAR_LAYOUT)).toEqual({ top: 40, right: 0, bottom: 0, left: 0 })
+    expect(insetsOf(DEFAULT_BAR_LAYOUT)).toEqual({ top: 40, right: 44, bottom: 36, left: 0 })
     expect(insetsOf(WITH_SIDES)).toEqual({ top: 40, right: 0, bottom: 36, left: 44 })
   })
 

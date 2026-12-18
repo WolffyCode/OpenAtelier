@@ -33,7 +33,7 @@ const storedExtentSchema = z.object({
   }).strict(),
 }).strict()
 const barIds = z.array(z.string().min(1))
-const barRowSchema = z.object({ start: barIds, end: barIds }).strict()
+const barRowSchema = z.object({ start: barIds, centre: barIds, end: barIds }).strict()
 const barLayoutSchema = z.object({ top: barRowSchema, left: barRowSchema, right: barRowSchema, bottom: barRowSchema }).strict()
   .refine(isEachButtonOnce, 'a bar button is in one place at most')
 const pinnedPlaceSchema = z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict()
@@ -389,7 +389,7 @@ function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: Se
 
 /** @returns whether no bar button id is in two places of a layout. */
 function isEachButtonOnce(layout: CanvasBarLayout): boolean {
-  const ids = Object.values(layout).flatMap(row => [...row.start, ...row.end])
+  const ids = Object.values(layout).flatMap(row => [...row.start, ...row.centre, ...row.end])
   return new Set(ids).size === ids.length
 }
 

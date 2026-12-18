@@ -9,7 +9,7 @@ import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { apply, inject } from '../src/client/index.ts'
 import { hostReachOf, offlineReasonOf } from '../src/client/bar-offline.ts'
 import { readBootSnapshot } from '../src/boot/snapshot.ts'
-import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT } from '../src/contract.ts'
+import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, type BarArrangementService, type BarLayout } from '../src/contract.ts'
 
 const t = (key: string) => key
 
@@ -34,7 +34,16 @@ describe('how the window reaches the backend', () => {
   })
 })
 
-/** The shell, mounted with a link to the backend the test sets. */
+/** A canvas with every built-in button on its top row. */
+const TOP_ONLY: BarLayout = {
+  top: {
+    start: [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search], centre: [],
+    end: [BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom],
+  },
+  left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+}
+
+/** The shell, mounted with a link to the backend the test sets, showing a canvas with every button on its top row. */
 async function mountShell(link: HostLinkStatus) {
   // jsdom lays nothing out and has no ResizeObserver; the bars hear their sizes through one (watchBarSizes).
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -52,6 +61,10 @@ async function mountShell(link: HostLinkStatus) {
   ctx.provide('hostStatus', { local: { status, reconnect: () => {} }, of: () => undefined } as never)
   runtime.slots.provideRoot({ props: { useContextMenu: contextMenuHook(() => {}) } })
   await runtime.mount({ inject, apply })
+  const bars = runtime.ctx.get('barArrangement') as BarArrangementService
+  bars.provide({
+    getSnapshot: () => ({ layout: TOP_ONLY, isHidden: false }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
+  })
   const button = (name: string) => () => <button onClick={() => { pressed.push(name) }}><svg viewBox='0 0 16 16'><path d={`M0 0h${String(name.length)}`} /></svg>{name}</button>
   const pressed: string[] = []
   for (const id of [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings]) {

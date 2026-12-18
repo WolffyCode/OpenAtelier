@@ -66,6 +66,26 @@
 
 .end { margin-left: auto; }
 
+/*
+ * The top bar's centre (S11 1.2): the search alone, drawn as a field at the window's middle whatever the two ends hold,
+ * as wide as the shell measured room for (300 down to 160). The stretches on either side still move the window.
+ */
+.centre {
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  display: flex;
+  width: var(--oa-bar-centre-width);
+  height: 28px;
+  transform: translateX(-50%);
+}
+
+.centre .offline,
+.centre .offlineInside {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* An icon bar button (S11 1.2, 演示页 .ibtn): 28 × 28, rounded 6, the same on all four bars; pressed and ringed in the
    accent while what it opened shows (.ibtn.hl). The button marks itself with BAR_ICON_BUTTON_ATTRIBUTE; the top bar is
    laid in the top row, so both hold it. */

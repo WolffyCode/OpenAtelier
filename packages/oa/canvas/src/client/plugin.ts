@@ -62,7 +62,7 @@ import { CanvasStage } from './ui/CanvasStage.tsx'
 import { ZoomBar, ZoomChip } from './ui/Zoom.tsx'
 import { StackChip } from './ui/StackChip.tsx'
 import { CLOSE_UNDO_MS } from './card-closing.ts'
-import { UNSTACK_UNDO_MS } from './card-stacking.ts'
+import { STACK_ICON, UNSTACK_UNDO_MS } from './card-stacking.ts'
 import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 import type { CanvasRecordsView, WaitingWritesReport } from './records.ts'
@@ -473,7 +473,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         hooks: { stackedCount: model.stackedCount, maximized: model.maximized },
       }),
     }, StackChip)),
-    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: 'oi/general/zoomIn', press: toggleZoomMenu }),
+    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: STACK_ICON, press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,

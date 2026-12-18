@@ -20,34 +20,55 @@
   .sessions[data-oa-running]::after { animation: none; }
 }
 
+/*
+ * The search in the top bar's centre (S11 1.2): a button drawn like a text field, as wide as the shell's centre, 28
+ * high, rounded 6, on the field fill inside a 1px field line; magnifier, the faint word, the keycaps at the far end.
+ */
 .search {
-  display: inline-flex;
-  flex: none;
+  display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  width: 100%;
   height: 28px;
   padding: 0 6px 0 8px;
   border: 0;
   border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-caption);
+  background: var(--oa-bg-field);
+  box-shadow: inset 0 0 0 1px var(--oa-border-field);
   font: inherit;
-  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .search > svg {
+  flex: none;
   color: var(--dsw-alias-label-tertiary);
 }
 
+.placeholder {
+  flex: 1;
+  overflow: hidden;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+/* Pressed while the panel is open: the pressed fill inside the accent line. */
 .search:active,
 .search[aria-pressed='true'] {
   background: var(--dsw-alias-interactive-bg-active);
 }
 
+.search[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
+}
+
 /* The whole combination sits in one box on the bar (演示页 kbd), unlike the plain keys ShortcutKeys draws. */
 .keys {
+  flex: none;
   gap: 1px;
   padding: 1px 5px;
   border-radius: 4px;
@@ -59,9 +80,9 @@
 }
 
 /* Open, a button stays pressed under the pointer too: the hover fill is only for a shut one. */
+/* Pointed at, the field lights one step: the hover fill over the field fill. */
 @media (hover: hover) {
   .search:not([aria-pressed='true']):hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-secondary);
+    background: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)), var(--oa-bg-field);
   }
 }
