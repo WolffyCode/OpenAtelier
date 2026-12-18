@@ -675,6 +675,7 @@
 | 0313-D200 | `apps/desktop-host/package.json` | 桌面宿主依赖通知插件 `@openatelier/notices`（E6） |
 | 0313-D200 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加通知插件（E6） |
 | 0313-D200 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具的私有插件清单加通知插件（E6） |
+| 0313-D202 | `tsconfig.base.json` | 加通知插件根入口 `@openatelier/notices` 的源码路径：开发时宿主（CLI、整窗用例）按它找到插件（E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
