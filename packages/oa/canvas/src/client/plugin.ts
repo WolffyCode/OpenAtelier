@@ -301,6 +301,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     .flatMap(scene => linkClassOf(scene) ?? [])
     .map(linkClass => t(linkClass.label))
     .join(t('close.classSeparator'))
+  // The zoom chip is the canvas's own button on a bar; where the bars draw it, the shell says (审查 2.4, 5.3).
+  const zoomChip = () => ctx.barButtons.anchorOf(BAR_BUTTON_IDS.zoom)
   const shell: StageShellServices = {
     confirm: ctx.confirm,
     toasts: ctx.toasts,
@@ -327,6 +329,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       nothingStacked: () => t('stack.nothingStacked'),
     },
     outOfReachDrop: () => t('drop.outOfReach'),
+    zoomChip,
     closeAnchorOf: origin => closeAnchorIn(environment.window.document, origin),
     isMotionReduced: () => environment.motion.isReduced(),
   }
@@ -354,6 +357,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     moveCards: moves => stage.moveCardsIn(moves),
     cardNameOf: cardId => model.cardNameOf(cardId)?.name,
     confirm: ctx.confirm,
+    zoomChip,
     t,
   })
   const canvasLabel = derived([canvases.list, canvases.current, canvases.naming], () => {
@@ -397,7 +401,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.shortcuts.register(chooseModeCommand({
       label: () => t('mode.choose'),
       noChip: () => t('mode.noChip', { chooser: ctx.barControls.chooserName() }),
-    }, toggleZoomMenu)),
+    }, zoomChip, toggleZoomMenu)),
     camera.followZoomTier(),
     () => { keyPan.stop() },
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.

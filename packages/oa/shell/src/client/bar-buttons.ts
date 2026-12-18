@@ -46,6 +46,9 @@ export class BarButtonDescriptionStore implements BarButtonsService, HostObserva
   private descriptions: BarButtonDescriptions = new Map()
   private readonly listeners = new Set<() => void>()
 
+  /** @param anchorOf - what the bars draw a button as now (Bars.tsx `drawnButtonAnchor`). */
+  constructor(readonly anchorOf: (id: string) => HTMLElement | undefined) {}
+
   getSnapshot = (): BarButtonDescriptions => this.descriptions
 
   subscribe = (listener: () => void): (() => void) => {

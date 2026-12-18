@@ -101,7 +101,7 @@ export interface BarButtonInfo {
   readonly press: (anchor: HTMLElement) => void
 }
 
-/** `ctx.barButtons`: how each bar button describes itself to the shell. */
+/** `ctx.barButtons`: how each bar button describes itself to the shell, and where the shell draws it. */
 export interface BarButtonsService {
   /**
    * Describe a bar button; one description per id, the newest winning.
@@ -109,6 +109,13 @@ export interface BarButtonsService {
    * @returns the disposer.
    */
   describe(info: BarButtonInfo): () => void
+  /**
+   * What a bar button is drawn as now, for what opens from it or keeps near it (a key opening the zoom chip's menu, the
+   * minimap's corner): the button, or the 「⋯」 of its bar while it is folded there; the same anchor `press` gets.
+   * @param id - its registration id in `oa.shell.bar.button`.
+   * @returns the element; undefined while it is on no bar.
+   */
+  anchorOf(id: string): HTMLElement | undefined
 }
 
 /** The service name of {@link BarButtonsService}. */
