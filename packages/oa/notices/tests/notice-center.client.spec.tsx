@@ -285,3 +285,18 @@ it('moves the choice with ↑↓, goes with ↩, and goes back to the center wit
   await act(async () => { fireEvent.keyDown(window, { key: 'Enter' }) })
   expect(calls.openPlace).toHaveBeenCalledWith(key, places[1])
 })
+
+it('opens from the rolling line with「去哪一张」beside the notice\'s row at once, and Esc keeps the center without asking again', () => {
+  const places = [at(SHOWN, 'a'), at(SHOWN, 'b')]
+  const { panel, bell } = center([noticeView('修登录被踢出', { cardCount: 2 })])
+  const key = rowOf('修登录被踢出').dataset.oaNoticeRow as never
+  act(() => { panel.ask(bell, { key, opening: { kind: 'choose', places, preferred: places[1] ?? places[0] ?? at(SHOWN, 'a') } }) })
+  const chooser = screen.getByRole('dialog', { name: '去哪一张？' })
+  expect(chooser.querySelectorAll('[data-oa-notice-choice]')[1]?.hasAttribute('data-selected')).toBe(true)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: '去哪一张？' })).toBeNull()
+  expect(panel.store.getSnapshot().isOpen).toBe(true)
+  // The notices changing under it does not bring the question back.
+  fireEvent.click(screen.getByRole('button', { name: /^未读\d/u }))
+  expect(screen.queryByRole('dialog', { name: '去哪一张？' })).toBeNull()
+})

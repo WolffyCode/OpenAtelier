@@ -34,7 +34,8 @@ export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () 
       return
     }
     center.open(only.key).then((opening) => {
-      if (opening.kind === 'choose') panel.toggle(bell)
+      // Several cards: the center opens with「去哪一张」beside the notice's row (S11 2.10); one card was gone to.
+      if (opening.kind === 'choose') panel.ask(bell, { key: only.key, opening })
     }).catch((error: unknown) => { console.error('notices: opening a notice failed', error) })
   }
   const releaseBell = ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({

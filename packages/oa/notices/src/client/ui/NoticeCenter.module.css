@@ -342,8 +342,10 @@
 }
 
 /* A notice's own buttons under it (.nxa .nbtn). */
+/* The buttons under a row; a question's answers that do not fit go on to the next line (.nbtn.opt). */
 .actions {
   display: flex;
+  flex-wrap: wrap;
   grid-column: 2 / span 2;
   align-items: center;
   gap: 6px;

@@ -163,3 +163,36 @@ it('marks the canvas button and the other canvas\'s row in the canvas menu when 
   await page.locator(CENTER).getByRole('button', { name: 'Mark all as read' }).first().click()
   await expect.poll(() => buttonDot.count()).toBe(0)
 })
+
+it('opens the center from the rolling line with「去哪一张」beside the row, goes with 2, and Esc keeps the center', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'rolled out')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  expect(await page.evaluate(id => window.__OA_PROBE__.openAgain(id), session)).toBe('opened')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const ask = (id: string) => notify(page, {
+    id, kind: 'fixture.approval', ask: 'approval', title: 'Login fix', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }, { id: 'deny', label: 'No' }],
+  })
+  const line = page.locator('[data-oa-notice-roll]')
+  const chooser = page.locator(CHOOSER)
+  await ask('first')
+  // A press on the line itself, left of its buttons: it opens what the line says.
+  await line.locator('b').click()
+  await chooser.waitFor()
+  await shot(page, '06-roll-chooser')
+  const row = page.locator(CENTER).locator('[data-oa-notice-row]').filter({ hasText: 'Login fix' }).first()
+  const [chooserBox, rowBox] = [await chooser.boundingBox(), await row.boundingBox()]
+  expect(chooserBox === null || rowBox === null ? undefined : Math.round(chooserBox.y - rowBox.y)).toBe(0)
+  await page.keyboard.press('Digit2')
+  await page.locator(CENTER).waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator(`${cards}[data-focused]`).count()).toBe(1)
+  await ask('second')
+  await line.locator('b').click()
+  await chooser.waitFor()
+  await page.keyboard.press('Escape')
+  await chooser.waitFor({ state: 'detached' })
+  expect(await page.locator(CENTER).count()).toBe(1)
+})

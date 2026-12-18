@@ -15,7 +15,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ClearedNotices, NoticeKey, NoticeOpening, NoticeView, UnreadCount } from '../../contract.ts'
 import { BELL_ICON } from './Bell.tsx'
 import { centerGroups, filterCounts, type CenterFilter, type CenterGroupName } from './center-groups.ts'
-import type { CenterPanelState } from './center-panel.ts'
+import type { CenterAsking, CenterPanelState } from './center-panel.ts'
 import { NoticeRow, type RowActions } from './NoticeRow.tsx'
 import css from './NoticeCenter.module.css'
 import { whereChoices } from './where-chooser.ts'
@@ -132,20 +132,33 @@ export function NoticeCenter({
     window.addEventListener('keydown', closeOnEscape)
     return () => { window.removeEventListener('keydown', closeOnEscape) }
   }, [anchor, close])
-  // A notice that took the user to its card closes the center; one open in several cards asks which first (S11 2.10).
+  // 「去哪一张」beside a notice's row, the card used last picked first (S11 2.10).
+  const askWhere = useCallback((key: NoticeKey, opening: CenterAsking['opening'], row: HTMLElement) => {
+    const choices = whereChoices({ places: opening.places, describe: describePlace, canvases, shown }, t)
+    const preferred = opening.preferred
+    const preferredAt = preferred === undefined ? -1 : choices.places.findIndex(place => place.componentId === preferred.componentId)
+    const title = notices.find(notice => notice.key === key)?.title ?? ''
+    setAsking({ key, title, ...choices, preferred: Math.max(0, preferredAt), row })
+  }, [describePlace, canvases, shown, notices, t])
+  // A notice that took the user to its card closes the center; one open in several cards asks which first.
   const openNotice = useCallback((key: NoticeKey, row: HTMLElement) => {
     open(key).then((opening) => {
-      if (opening.kind === 'went') {
-        close()
-        return
-      }
-      const choices = whereChoices({ places: opening.places, describe: describePlace, canvases, shown }, t)
-      const preferred = opening.preferred
-      const preferredAt = preferred === undefined ? -1 : choices.places.findIndex(place => place.componentId === preferred.componentId)
-      const title = notices.find(notice => notice.key === key)?.title ?? ''
-      setAsking({ key, title, ...choices, preferred: Math.max(0, preferredAt), row })
+      if (opening.kind === 'went') close()
+      else askWhere(key, opening, row)
     }).catch((error: unknown) => { console.error('notices: opening a notice failed', error) })
-  }, [open, close, describePlace, canvases, shown, notices, t])
+  }, [open, close, askWhere])
+  const pending = state.isOpen ? state.asking : undefined
+  // The question the line asked last, asked once: Esc keeps the center without asking again.
+  const asked = useRef<CenterAsking | undefined>(undefined)
+  // Opened from the line rolling out of the bell for a notice of several cards: ask beside its row once it is drawn.
+  useLayoutEffect(() => {
+    if (pending === undefined || asked.current === pending) return
+    const rows = [...panel.current?.querySelectorAll<HTMLElement>('[data-oa-notice-row]') ?? []]
+    const row = rows.find(candidate => candidate.dataset.oaNoticeRow === pending.key)
+    if (row === undefined) return
+    asked.current = pending
+    askWhere(pending.key, pending.opening, row)
+  }, [pending, askWhere])
   const pickPlace = useCallback((chosen: ContentPlace) => {
     if (asking === undefined) return
     openPlace(asking.key, chosen).then(close).catch((error: unknown) => { console.error('notices: going to a card failed', error) })
