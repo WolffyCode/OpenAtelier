@@ -100,6 +100,10 @@ export class FakeCanvas implements CanvasService {
     return true
   }
 
+  registerEdgeMarks() {
+    return () => {}
+  }
+
   publish() {
     for (const commit of this.publications.splice(0)) commit()
   }

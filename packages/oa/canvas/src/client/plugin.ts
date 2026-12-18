@@ -41,6 +41,7 @@ import { cameraCommands } from './camera-commands.ts'
 import { KeyPanModel } from './key-pan.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
+import { edgeDots } from './edge-dots.ts'
 import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
@@ -114,6 +115,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
+    registerEdgeMarks: source => model.registerEdgeMarks(source),
     view: { visible: model.view.visible, seen: model.view.seen },
     statusOf: cardId => model.statusOf(cardId),
     tabStatusOf: componentId => model.tabStatusOf(componentId),
@@ -427,6 +429,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           canvasColor,
         },
         stage,
+        edgeDots: edgeDots({
+          marks: model.edgeMarks.merged, drawn: model.drawn, camera: cameraSource, area, insets: ctx.barInsets,
+          maximized: model.maximized,
+        }),
         hints,
         headKeys,
       }),

@@ -31,7 +31,9 @@ export function apply(ctx: Context): void {
     const releaseNotices = ctx.reflect.provide(NOTICES_SERVICE, notices)
     const releaseCenter = ctx.reflect.provide(NOTICE_CENTER_SERVICE, model)
     const releaseCanvasMarks = ctx.canvases.registerMarks(model.unreadByCanvas)
+    const releaseEdgeMarks = ctx.canvas.registerEdgeMarks(model.unreadByCard)
     return async () => {
+      releaseEdgeMarks()
       releaseCanvasMarks()
       await releaseCenter()
       await releaseNotices()
