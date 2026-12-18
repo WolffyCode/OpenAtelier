@@ -35,6 +35,16 @@ function canvasCommand(page: Page, name: ProbeCanvasCommand, id?: string) {
   return page.evaluate(([command, canvasId]) => window.__OA_PROBE__[command](canvasId), [name, id] as const)
 }
 
+/**
+ * Wait for what an element and those in it play over time to finish: the menu's opening, the rows' slides. The list's
+ * fades follow its scroll, not the clock, and never finish.
+ */
+function playedOut(element: Locator) {
+  return element.evaluate(root => Promise.all(root.getAnimations({ subtree: true })
+    .filter(animation => animation.timeline === document.timeline)
+    .map(animation => animation.finished)))
+}
+
 // The zoom chip reads the camera's zoom; the world layer's transform is where the camera is.
 async function cameraOf(page: Page) {
   const zoom = await page.locator('[data-oa-zoom-chip]').innerText()
@@ -1378,7 +1388,8 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
   await page.getByRole('menuitem', { name: /^Delete canvas/u }).click()
   const confirm = page.locator('[data-oa-confirm]')
   await confirm.waitFor()
-  expect(await menu.count()).toBe(0)
+  // The canvas menu fades out in the shared menus' close (100ms) as the question grows in.
+  await expect.poll(() => menu.count()).toBe(0)
   const [confirmBox, buttonBox] = [await confirm.boundingBox(), await button.boundingBox()]
   expect(confirmBox && buttonBox && Math.round(confirmBox.x - buttonBox.x)).toBe(0)
   await confirm.getByRole('button', { name: 'Cancel' }).click()
@@ -1399,7 +1410,7 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
   await rows.nth(0).click()
   await button.filter({ hasText: 'Canvas 1' }).waitFor()
   expect(await page.locator('[data-oa-world]').evaluate(world => (world as HTMLElement & { fades?: unknown[] }).fades)).toEqual([160])
-  expect(await menu.count()).toBe(0)
+  await expect.poll(() => menu.count()).toBe(0)
   await button.click()
   await menu.waitFor()
   await page.mouse.click(900, 600)
@@ -1424,7 +1435,7 @@ it('names a new canvas in the card, previews a color while recoloring, and bring
   await menu.getByRole('option', { name: /^New canvas/u }).click()
   const card = page.locator('[data-oa-canvas-naming]')
   await card.waitFor()
-  expect(await menu.count()).toBe(0)
+  await expect.poll(() => menu.count()).toBe(0)
   const cardBox = await card.boundingBox()
   expect(cardBox && { x: cardBox.x, y: cardBox.y, width: cardBox.width }).toEqual({ x: 84, y: 44, width: 320 })
   const field = card.getByRole('textbox')
@@ -1476,7 +1487,7 @@ it('names a new canvas in the card, previews a color while recoloring, and bring
   await menu.getByRole('option', { name: /^Recently deleted canvases/u }).click()
   await deleted.click()
   await button.filter({ hasText: 'Release' }).waitFor()
-  expect(await menu.count()).toBe(0)
+  await expect.poll(() => menu.count()).toBe(0)
   expect(await button.locator('[data-oa-flash]').count()).toBe(1)
 })
 
@@ -1507,8 +1518,8 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   const menu = page.locator('[data-oa-canvas-menu]')
   const rows = menu.locator('[data-oa-canvas-row]')
   await rows.nth(2).waitFor()
-  // The menu drops in 3px over 110ms (S6); boxes are measured once it and whatever else it plays have finished.
-  const settled = () => menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  // The menu slides 4px in over 140ms (G2); boxes are measured once it and whatever else it plays have finished.
+  const settled = () => playedOut(menu)
   const rowBox = async (index: number) => {
     const box = await rows.nth(index).boundingBox()
     if (box === null) throw new Error(`row ${String(index)} is not drawn`)
@@ -1577,7 +1588,7 @@ it('keeps ⌥↑ / ⌥↓ on the canvas they moved while the pointer rests: a ro
   const menu = page.locator('[data-oa-canvas-menu]')
   const rows = menu.locator('[data-oa-canvas-row]')
   await rows.nth(2).waitFor()
-  const settled = () => menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  const settled = () => playedOut(menu)
   await settled()
   const picked = () => menu.locator('[data-oa-canvas-row][aria-selected="true"]').innerText()
   // The pointer comes to rest on the first row and stays there; only the keyboard acts from here.
@@ -1603,6 +1614,102 @@ it('keeps ⌥↑ / ⌥↓ on the canvas they moved while the pointer rests: a ro
   await expect.poll(picked).toContain('Canvas 3')
 })
 
+/** A window full of canvases: one more than fit in the canvas menu of a 900-high window. */
+const MANY_CANVASES = 30
+/** The fade at each end of a list that scrolls (QuietScroll.module.css). */
+const LIST_FADE = '16px'
+const SHOTS = process.env.OA_NOTICE_SHOTS
+
+it('keeps a long canvas menu in the window: the head and bottom lines stay, the rows scroll with a fade at the end that has more, keys and a drag bring a row into view, and it fades out as it shuts (0313 第七单)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  for (let made = 2; made <= MANY_CANVASES; made += 1) {
+    await page.keyboard.press('Shift+Meta+KeyE')
+    await button.filter({ hasText: `Canvas ${String(made)}` }).waitFor()
+  }
+  const ids = (await canvasList(page)).list.map(canvas => canvas.id)
+  await canvasCommand(page, 'switchTo', ids[0])
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  const menu = page.locator('[data-oa-canvas-menu]')
+  const list = menu.locator('[class*="list"]')
+  const rows = menu.locator('[data-oa-canvas-row]')
+  const look = () => menu.evaluate((element) => {
+    const scroller = element.querySelector<HTMLElement>('[class*="list"]')
+    const foot = element.querySelector('[class*="foot"]')
+    const head = element.querySelector('[class*="head"]')
+    if (!scroller || !foot || !head) throw new Error('The canvas menu has no list, head or foot')
+    const style = getComputedStyle(scroller)
+    return {
+      menu: element.getBoundingClientRect().toJSON() as DOMRect,
+      head: head.getBoundingClientRect().toJSON() as DOMRect,
+      foot: foot.getBoundingClientRect().toJSON() as DOMRect,
+      scrolls: scroller.scrollHeight > scroller.clientHeight,
+      fade: [style.getPropertyValue('--oa-scroll-fade-start'), style.getPropertyValue('--oa-scroll-fade-end')],
+    }
+  })
+  const opened = async (height: number) => {
+    await button.click()
+    await rows.nth(MANY_CANVASES - 1).waitFor({ state: 'attached' })
+    await playedOut(menu)
+    const seen = await look()
+    // Under the button, the bottom 8 or more above the window's, the head and the bottom lines inside it.
+    expect(Math.round(seen.menu.top)).toBe(40)
+    expect(seen.menu.bottom).toBeLessThanOrEqual(height - 8)
+    expect(seen.head.top).toBeGreaterThanOrEqual(seen.menu.top)
+    expect(seen.foot.bottom).toBeLessThanOrEqual(seen.menu.bottom)
+    expect(seen.scrolls).toBe(true)
+    return seen
+  }
+  const rowInView = (index: number) => rows.nth(index).evaluate((row) => {
+    const scroller = row.closest('[class*="list"]')
+    if (!scroller) throw new Error('The row is not in the list')
+    const port = scroller.getBoundingClientRect()
+    const box = row.getBoundingClientRect()
+    return box.top >= port.top && box.bottom <= port.bottom
+  })
+  const fade = async () => (await look()).fade
+
+  // The rows start at the top: no fade over the first, a fade under the last one seen.
+  expect((await opened(900)).fade).toEqual(['0px', LIST_FADE])
+  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/canvas-menu-1440x900.png` })
+  // ⇧⌘J walks down to the last canvas, which comes into view; the fade moves to the top.
+  for (let step = 1; step < MANY_CANVASES; step += 1) await page.keyboard.press('Shift+Meta+KeyJ')
+  await expect.poll(async () => (await canvasList(page)).menu?.selected).toBe(ids[MANY_CANVASES - 1])
+  await expect.poll(() => rowInView(MANY_CANVASES - 1)).toBe(true)
+  await expect.poll(fade).toEqual([LIST_FADE, '0px'])
+  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/canvas-menu-1440x900-last.png` })
+  // ↓ goes round to the first, which comes back into view.
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => rowInView(0)).toBe(true)
+  await expect.poll(fade).toEqual(['0px', LIST_FADE])
+
+  // A row dragged to the list's bottom edge scrolls the list under it, and drops past the rows that were out of view.
+  const first = await rows.nth(0).boundingBox()
+  const listBox = await list.boundingBox()
+  if (first === null || listBox === null) throw new Error('The canvas menu is not drawn')
+  await page.mouse.move(first.x + 100, first.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(first.x + 100, listBox.y + listBox.height - 4, { steps: 8 })
+  await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await expect.poll(() => rowInView(MANY_CANVASES - 1)).toBe(true)
+  await page.mouse.up()
+  const names = async () => (await canvasList(page)).list.map(canvas => canvas.name)
+  await expect.poll(async () => (await names()).at(-1)).toBe('Canvas 1')
+
+  // Esc: it fades out in the shared menus' close, taking no pointer, then goes.
+  await page.keyboard.press('Escape')
+  expect(await menu.evaluate(element => [element.getAttribute('data-menu-phase'), (element as HTMLElement).inert])).toEqual(['dismiss', true])
+  await expect.poll(() => menu.count()).toBe(0)
+
+  // In a smaller window it is cut to the room under the button the same way.
+  await page.setViewportSize({ width: 1180, height: 760 })
+  await opened(760)
+  if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/canvas-menu-1180x760.png` })
+})
+
 it('opens the zoom menu from the chip on the bottom bar: above it, its right edge on the chip\'s, the zoom bar first; a second press shuts it (C2, S11 1.5、1.6)', async () => {
   const { page } = await openCanvas()
   const chip = page.locator('[data-oa-zoom-chip]')
@@ -1618,7 +1725,7 @@ it('opens the zoom menu from the chip on the bottom bar: above it, its right edg
   await page.mouse.move(800, 600)
   expect(await fill()).toBe(pressedUnderPointer)
   expect(pressedUnderPointer).not.toBe('rgba(0, 0, 0, 0)')
-  await menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  await playedOut(menu)
   // Right above the bottom bar, ending at the chip's right edge as far as the shared menu goes: it keeps 12 from the
   // window's edge, the chip sits 8 from it. At least 248 wide (S14 图 07); the English words make it wider.
   const [chipBox, menuBox, barBox] = [await chip.boundingBox(), await menu.boundingBox(), await page.locator('[data-oa-bar="bottom"]').boundingBox()]

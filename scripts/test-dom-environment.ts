@@ -1,12 +1,19 @@
 /**
  * Initial resize delivery from jsdom's modeled offsets; geometry/timing suites supply their own observers. jsdom has no
- * font loading either: its fonts are in from the start, so code waiting on `document.fonts.ready` goes on at once.
+ * font loading either: its document gets a font set whose fonts are in from the start, an event target like the real
+ * one, so code waiting on `document.fonts.ready` goes on at once and code listening for `loadingdone` hears nothing.
  */
 import { afterAll, beforeEach } from 'vitest'
 
 const original = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
 let installed = false
 let fontsInstalled = false
+
+/** The font set of a document whose fonts never load: all in already, so it never fires an event. */
+class LoadedFontFaceSet extends EventTarget {
+  readonly status = 'loaded'
+  readonly ready: Promise<LoadedFontFaceSet> = Promise.resolve(this)
+}
 
 class TestResizeObserver implements ResizeObserver {
   private readonly targets = new Set<Element>()
@@ -37,7 +44,7 @@ beforeEach(() => {
     installed = true
   }
   if (typeof document !== 'undefined' && !('fonts' in document)) {
-    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } })
+    Object.defineProperty(document, 'fonts', { configurable: true, value: new LoadedFontFaceSet() })
     fontsInstalled = true
   }
 })

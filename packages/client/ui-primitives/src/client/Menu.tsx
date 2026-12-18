@@ -662,6 +662,7 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
       aria-hidden={visible ? undefined : true}
       data-context-menu={contextual ? '' : undefined}
       phase={contextual ? exiting ?? 'enter' : undefined}
+      opensAbove={side === 'top'}
       // React portals bubble synthetic events through the REACT tree: without
       // this stop, an item click re-fires the anchor row's own onClick
       // (open/toggle) after onSelect. The same bubble is where every row's

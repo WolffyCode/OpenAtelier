@@ -20,34 +20,10 @@ import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import { componentSignals } from '../view-signals.ts'
 import css from './Canvas.module.css'
+import { followScrolling } from './quiet-scroll.ts'
+import quietScroll from './QuietScroll.module.css'
 import { CannotOpenContent, FailedStartContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus } from './CardStatus.tsx'
 import { useObserved } from './use-observed.ts'
-
-const SCROLL_IDLE_MS = 800
-
-function trackScrolling(content: HTMLDivElement | null) {
-  if (content === null) return
-  const timers = new Map<HTMLElement, number>()
-  const onScroll = (event: Event): void => {
-    const target = event.target
-    if (!(target instanceof HTMLElement)) return
-    window.clearTimeout(timers.get(target))
-    target.dataset.oaScrolling = ''
-    const timer = window.setTimeout(() => {
-      delete target.dataset.oaScrolling
-      timers.delete(target)
-    }, SCROLL_IDLE_MS)
-    timers.set(target, timer)
-  }
-  content.addEventListener('scroll', onScroll, true)
-  return () => {
-    content.removeEventListener('scroll', onScroll, true)
-    for (const [target, timer] of timers) {
-      window.clearTimeout(timer)
-      delete target.dataset.oaScrolling
-    }
-  }
-}
 
 /** The slots a card renders into. */
 export type CardSlots = PropsRenderSlots<'canvas.component.body' | 'canvas.component.starting'>
@@ -136,7 +112,7 @@ export function ComponentContent({ record, isOnlyTab, context }: {
   const readOnly = isReadOnly(status) ? status : undefined
   const guards = readOnly === undefined ? {} : readOnlyGuards()
   return <div className={css.body} data-oa-card-body='' data-oa-read-only={readOnly?.kind}>
-    <div ref={trackScrolling} className={css.content} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
+    <div ref={followScrolling} className={`${css.content} ${quietScroll.quiet}`} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
       <MountedBody record={record} implementation={type.implementation} context={context} />
     </div>
     {readOnly !== undefined && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}

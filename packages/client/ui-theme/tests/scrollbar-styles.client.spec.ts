@@ -136,7 +136,10 @@ const thumbColourRules: { file: string; rule: CssRule }[] = []
 interface SheetSurfaces {
   /** Elevated surface tokens this sheet paints anywhere. */
   elevated: Set<string>
-  /** True when some rule declares `overflow*: auto|scroll`. */
+  /**
+   * True when some rule declares `overflow*: auto|scroll` and draws its bar: a rule that also says
+   * `scrollbar-width: none` (a tab strip that scrolls sideways under a fade) draws no thumb to colour.
+   */
   scrolls: boolean
   /**
    * True when some rule rebinds the indirection to an ELEVATION, or colours
@@ -151,6 +154,8 @@ const sheetSurfaces = new Map<string, SheetSurfaces>()
 
 /** Properties whose `auto`/`scroll` value makes a rule a scroll container. */
 const OVERFLOW_PROPERTIES = ['overflow', 'overflow-x', 'overflow-y']
+/** The declaration with which a scroll container draws no scrollbar at all. */
+const HIDDEN_BAR: readonly [string, string] = ['scrollbar-width', 'none']
 /** Properties that paint a surface, and so identify the elevation a rule sits on. */
 const SURFACE_PROPERTIES = ['background', 'background-color']
 /**
@@ -209,19 +214,22 @@ for (const file of packageStylesheets()) {
   for (const rule of rules) {
     let rebinds = false
     let rebindsElevation = false
+    let isScrollContainer = false
     const ruleSurfaces: string[] = []
+    const hidesBar = rule.declarations.some(([property, value]) => property === HIDDEN_BAR[0] && value === HIDDEN_BAR[1])
     for (const [property, value] of rule.declarations) {
       if (COLOUR_INDIRECTIONS.has(property) && file !== SCROLLBAR_SHEET) {
         rebinds = true
         if (value !== HIDDEN_THUMB) rebindsElevation = true
       }
-      if (OVERFLOW_PROPERTIES.includes(property) && /\b(?:auto|scroll)\b/.test(value)) surfaces.scrolls = true
+      if (OVERFLOW_PROPERTIES.includes(property) && /\b(?:auto|scroll)\b/.test(value)) isScrollContainer = true
       if (SURFACE_PROPERTIES.includes(property)) ruleSurfaces.push(...varReferences(value))
       for (const token of varReferences(value)) {
         if (!token.startsWith(TOKEN_PREFIX)) continue
         referencedTokens.set(token, [...referencedTokens.get(token) ?? [], file])
       }
     }
+    if (isScrollContainer && !hidesBar) surfaces.scrolls = true
     for (const token of ruleSurfaces) {
       if (elevatedSurfaces.has(token)) surfaces.elevated.add(token)
     }

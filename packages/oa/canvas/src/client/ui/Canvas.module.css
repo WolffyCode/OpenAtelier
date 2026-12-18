@@ -944,7 +944,7 @@
   }
 }
 
-/* Keep the gutter stable while the thumb grows from 4 to 6 px. */
+/* The card's body; its content draws the canvas's thin scrollbar (QuietScroll.module.css). */
 .body {
   position: relative;
   flex: 1;
@@ -953,37 +953,7 @@
   flex-direction: column;
   border-radius: 0 0 var(--oa-radius-island) var(--oa-radius-island);
   overflow: hidden;
-  --dsh-scrollbar-width: 10px;
-  --dsh-scrollbar-thumb-border: 3px;
-  --dsh-scrollbar-thumb: transparent;
-  --dsh-scrollbar-thumb-hover: transparent;
 }
-
-/* The thumb shows while its content scrolls or the pointer is over the content. It is coloured on the thumb itself: a
-   rebinding of the inherited --dsh-scrollbar-thumb on the content restyled every element in it each time the pointer
-   crossed its edge (a chat of 200 messages, 5567 elements: 25 to 33 ms, a long frame while a tab is dragged out). */
-.body [data-oa-scrolling]::-webkit-scrollbar-thumb {
-  background-color: var(--dsw-alias-scrollbar-bg-l2);
-}
-
-@media (hover: hover) {
-  .body [data-oa-scrolling]::-webkit-scrollbar-thumb:hover {
-    background-color: var(--dsw-alias-scrollbar-hover-l2);
-  }
-
-  .body .content:hover ::-webkit-scrollbar-thumb {
-    background-color: var(--dsw-alias-scrollbar-bg-l2);
-  }
-
-  .body .content:hover ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--dsw-alias-scrollbar-hover-l2);
-  }
-
-  .body ::-webkit-scrollbar-thumb:hover {
-    --dsh-scrollbar-thumb-border: 2px;
-  }
-}
-
 /* An inactive timeline (no overflow) leaves both edges unmasked. */
 @property --oa-fade-top {
   syntax: '<length>';

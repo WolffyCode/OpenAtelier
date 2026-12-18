@@ -4,8 +4,11 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import css from './MenuSurface.module.css'
 
-/** Context-menu transition durations in milliseconds, shared with its lifecycle owner. */
-export const MENU_TRANSITION_MS = Object.freeze({ enter: 110, dismiss: 80, replace: 10, prepare: 20 })
+/**
+ * Menu transition durations in milliseconds, shared with the lifecycle owners: every menu opens in 140ms and closes in
+ * 100ms (OpenAtelier G2, one way for every menu and dropdown).
+ */
+export const MENU_TRANSITION_MS = Object.freeze({ enter: 140, dismiss: 100, replace: 10, prepare: 20 })
 
 /** Menu containers preserve native div props and refs. */
 export interface MenuSurfaceProps extends ComponentPropsWithoutRef<'div'> {
@@ -13,6 +16,8 @@ export interface MenuSurfaceProps extends ComponentPropsWithoutRef<'div'> {
   compact?: boolean
   /** Fade direct content, material, and native backing without isolating the material's backdrop. */
   phase?: 'enter' | 'dismiss' | 'replace' | undefined
+  /** It opens above what it grows from: it slides in upward instead of downward. */
+  opensAbove?: boolean
 }
 
 /**
@@ -23,7 +28,7 @@ export interface MenuSurfaceProps extends ComponentPropsWithoutRef<'div'> {
  * @returns Menu content plus a backing portal removed with the menu.
  */
 export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function MenuSurface({
-  compact = false, phase, className, style, children, ...props
+  compact = false, phase, opensAbove = false, className, style, children, ...props
 }, ref) {
   const id = useId()
   const backingRef = useRef<HTMLDivElement>(null)
@@ -40,13 +45,14 @@ export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function
     '--dsh-menu-replace': `${MENU_TRANSITION_MS.replace}ms`,
   }
   return <>
-    <div {...props} ref={ref} data-menu-material="translucent" data-menu-phase={phase}
+    <div {...props} ref={ref} data-menu-material="translucent" data-menu-phase={phase} data-menu-opens-above={opensAbove ? '' : undefined}
       className={clsx(css.surface, compact && css.compact, className)} style={{ ...style, ...anchorStyle }}>
       <div aria-hidden="true" className={css.material} />
       {children}
     </div>
     {createPortal(
-      <div ref={backingRef} aria-hidden="true" data-menu-backing="" data-menu-phase={phase} className={clsx(css.backing, compact && css.compact)}
+      <div ref={backingRef} aria-hidden="true" data-menu-backing="" data-menu-phase={phase}
+        data-menu-opens-above={opensAbove ? '' : undefined} className={clsx(css.backing, compact && css.compact)}
         style={{ ...anchorStyle, visibility: style?.visibility }} />,
       document.body,
     )}
