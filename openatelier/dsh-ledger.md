@@ -1096,6 +1096,7 @@
 | 0313-D173 | `pnpm-lock.yaml` | 通知包加浏览器那一半的依赖（react、zod、ui-primitives、ui-layout、ui-renderer、store、locale、外壳等，E6，D172） |
 | 0313-D179 | `pnpm-lock.yaml` | 对话组件加开发依赖：通知包、ui-approval、ui-user-questions（对话发通知、在通知里批和答，E6，D178） |
 | 0313-D200 | `pnpm-lock.yaml` | 桌面宿主依赖通知插件（E6） |
+| 0313-D209 | `pnpm-lock.yaml` | 通知包的 zod 从 dependencies 挪到 devDependencies（E6，D207） |
 | 0313-D168 | `docs/config-catalog.md` | 新包 @openatelier/notices 的源入口（E6） |
 | 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
 | 0313-D170 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加通知包（E6） |
