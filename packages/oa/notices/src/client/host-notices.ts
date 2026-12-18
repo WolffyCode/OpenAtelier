@@ -1,8 +1,9 @@
 /**
  * The application's own notice about the link to the backend (G8, S16 三～五): one notice per drop, changed as the link
- * moves. Dropped, it tells (「后台断开了 · 正在重连 · 第 2 次 · 4 秒后再试」); 2 minutes without getting through, the
- * same notice asks for the user, with 「重试」 and, in the desktop application, 「重启后台」; through again, it goes and a
- * note 「重新连上了」 stays under 「软件和后台」. A link that never got through is the startup screen's, not a notice's.
+ * moves. Dropped, it tells (「后台断开了」「正在重连」「第 2 次 · 4 秒后再试」: title, what, summary); 2 minutes without
+ * getting through, the same notice asks for the user (「连不上后台」「试了 2 分钟」), with 「重试」 and, in the desktop
+ * application, 「重启后台」; through again, it goes and a note 「后台」「重新连上了」 stays under 「软件和后台」. A link that
+ * never got through is the startup screen's, not a notice's.
  * @module
  */
 import type { HostLink, HostLinkStatus } from '@openatelier/hosts/client/contract'
@@ -22,7 +23,7 @@ export interface HostNoticeCopy {
   readonly title: string
   readonly lost: string
   readonly retrying: string
-  readonly retryingAt: (attempt: number, seconds: number) => string
+  readonly nextAttempt: (attempt: number, seconds: number) => string
   readonly unreachable: string
   readonly unreachableFor: string
   readonly retry: string
@@ -94,14 +95,15 @@ export class HostNotices {
   /** Dropped and retrying: news, said once; the attempt and its time change the same notice without rolling it again. */
   private reconnecting(status: Extract<HostLinkStatus, { state: 'starting' | 'reconnecting' }>): void {
     const copy = this.copy()
-    const summary = status.attempt === undefined || status.nextAt === undefined
-      ? copy.retrying
-      : copy.retryingAt(status.attempt, Math.max(0, Math.ceil((status.nextAt - Date.now()) / MS_PER_SECOND)))
+    const isAttemptKnown = status.attempt !== undefined && status.nextAt !== undefined
+    const seconds = Math.max(0, Math.ceil(((status.nextAt ?? 0) - Date.now()) / MS_PER_SECOND))
+    const said = { level: 'info' as const, title: copy.lost, event: copy.retrying, actions: [] }
+    const notice = isAttemptKnown ? { ...said, summary: copy.nextAttempt(status.attempt ?? 0, seconds) } : said
     if (this.shown === undefined) {
-      this.channel.post({ id: LINK_NOTICE_ID, kind: 'app.host.link', level: 'info', title: copy.title, event: copy.lost, summary })
+      this.channel.post({ id: LINK_NOTICE_ID, kind: 'app.host.link', ...notice })
     } else {
       // Back from 「连不上」 after 「重试」: it counts the 2 minutes again, as news (S16 四).
-      this.channel.update(LINK_NOTICE_ID, { level: 'info', event: copy.lost, summary, actions: [] })
+      this.channel.update(LINK_NOTICE_ID, notice)
     }
     this.shown = 'info'
   }
@@ -113,8 +115,7 @@ export class HostNotices {
     const actions: NoticeAction[] = [{ id: RETRY_ACTION, label: copy.retry }]
     if (this.link.restart !== undefined) actions.push({ id: RESTART_ACTION, label: copy.restart })
     this.channel.post({
-      id: LINK_NOTICE_ID, kind: 'app.host.link', level: 'action', title: copy.title, event: copy.unreachable,
-      summary: copy.unreachableFor, actions,
+      id: LINK_NOTICE_ID, kind: 'app.host.link', level: 'action', title: copy.unreachable, event: copy.unreachableFor, actions,
     })
     this.shown = 'action'
   }

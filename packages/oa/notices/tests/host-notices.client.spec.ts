@@ -9,7 +9,7 @@ import { noticeModel } from './support/notice-fixtures.client.ts'
 const START = new Date(2026, 11, 18, 10, 0).getTime()
 const COPY: HostNoticeCopy = {
   title: '后台', lost: '后台断开了', retrying: '正在重连',
-  retryingAt: (attempt, seconds) => `正在重连 · 第 ${String(attempt)} 次 · ${String(seconds)} 秒后再试`,
+  nextAttempt: (attempt, seconds) => `第 ${String(attempt)} 次 · ${String(seconds)} 秒后再试`,
   unreachable: '连不上后台', unreachableFor: '试了 2 分钟', retry: '重试', restart: '重启后台', back: '重新连上了',
 }
 
@@ -43,12 +43,13 @@ describe('a dropped link', () => {
     const { model, set, rows } = following()
     set({ state: 'connected', since: START })
     set({ state: 'reconnecting', since: START + 1000 })
-    expect(rows()).toMatchObject([{ title: '后台', event: '后台断开了', summary: '正在重连', level: 'info', isFromApp: true }])
+    expect(rows()).toMatchObject([{ title: '后台断开了', event: '正在重连', level: 'info', isFromApp: true }])
+    expect(rows()[0]?.summary).toBeUndefined()
     expect(model.rolling.getSnapshot()?.level).toBe('info')
     vi.advanceTimersByTime(INFO_ROLL_MS)
     set({ state: 'reconnecting', since: START + 1000, attempt: 2, nextAt: Date.now() + 3600 })
     expect(rows()).toHaveLength(1)
-    expect(rows()[0]?.summary).toBe('正在重连 · 第 2 次 · 4 秒后再试')
+    expect(rows()[0]?.summary).toBe('第 2 次 · 4 秒后再试')
     expect(model.rolling.getSnapshot()).toBeUndefined()
     expect(model.unread.getSnapshot()).toEqual({ count: 1, hasAction: false })
   })
@@ -60,7 +61,7 @@ describe('a dropped link', () => {
     set({ state: 'reconnecting', since: START })
     set({ state: 'failed', since: START + 120_000, atStart: false })
     const [notice] = rows()
-    expect(notice).toMatchObject({ level: 'action', event: '连不上后台', summary: '试了 2 分钟' })
+    expect(notice).toMatchObject({ level: 'action', title: '连不上后台', event: '试了 2 分钟' })
     expect(notice?.actions.map(action => action.label)).toEqual(['重试', '重启后台'])
     expect(model.rolling.getSnapshot()?.level).toBe('action')
     if (notice === undefined) throw new Error('no notice')
@@ -69,7 +70,7 @@ describe('a dropped link', () => {
     model.runAction(notice.key, 'retry')
     expect(reconnect).toHaveBeenCalledOnce()
     set({ state: 'reconnecting', since: Date.now() })
-    expect(rows()).toMatchObject([{ level: 'info', event: '后台断开了', actions: [] }])
+    expect(rows()).toMatchObject([{ level: 'info', title: '后台断开了', event: '正在重连', actions: [] }])
   })
 
   it('offers only 「重试」 where nothing can restart the backend', () => {
@@ -86,7 +87,7 @@ describe('a dropped link', () => {
     set({ state: 'reconnecting', since: START })
     set({ state: 'failed', since: START + 120_000, atStart: false })
     set({ state: 'connected', since: START + 130_000 })
-    expect(rows()).toMatchObject([{ level: 'quiet', event: '重新连上了', isFromApp: true }])
+    expect(rows()).toMatchObject([{ level: 'quiet', title: '后台', event: '重新连上了', isFromApp: true }])
     expect(model.unread.getSnapshot()).toEqual({ count: 0, hasAction: false })
     expect(model.rolling.getSnapshot()).toBeUndefined()
   })

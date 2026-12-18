@@ -39,7 +39,7 @@ export function apply(ctx: Context): void {
     const t = ctx.locale.bind(NOTICES_LOCALE)
     const hostNotices = new HostNotices(model.appChannel(HOST_NOTICE_SOURCE), ctx.hostStatus.local, () => ({
       title: t('host.title'), lost: t('host.lost'), retrying: t('host.retrying'),
-      retryingAt: (attempt, seconds) => t('host.retryingAt', { attempt, seconds }),
+      nextAttempt: (attempt, seconds) => t('host.nextAttempt', { attempt, seconds }),
       unreachable: t('host.unreachable'), unreachableFor: t('host.unreachableFor'),
       retry: t('host.retry'), restart: t('host.restart'), back: t('host.back'),
     }))
