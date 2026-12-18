@@ -86,6 +86,26 @@
 
 .end { margin-left: auto; }
 
+/*
+ * The top bar's centre (S11 1.2): the search alone, drawn as a field at the window's middle whatever the two ends hold,
+ * as wide as the shell measured room for (300 down to 160). The stretches on either side still move the window.
+ */
+.centre {
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  display: flex;
+  width: var(--oa-bar-centre-width);
+  height: 28px;
+  transform: translateX(-50%);
+}
+
+.centre .offline,
+.centre .offlineInside {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* An icon bar button (S11 1.2, 演示页 .ibtn): 28 × 28, rounded 6, the same on all four bars; pressed and ringed in the
    accent while what it opened shows (.ibtn.hl). The button marks itself with BAR_ICON_BUTTON_ATTRIBUTE; the top bar is
    laid in the top row, so both hold it. */
@@ -261,43 +281,18 @@
 }
 
 /*
- * With all the bars hidden, the bar the pointer rests on slides out over the cards (S11 1.4 第 8 条): it is drawn on
- * the card's body colour, with a dark edge and a shadow toward the canvas (演示页 .r2bar.v.peek). The top row has
- * no fill of its own: its buttons come back in place, on the canvas they always sit on.
+ * The bars hidden (S11 1.4 第 8 条): laid out as they are, so the bell's line rolls out from where the bell is, but not
+ * drawn and not taking the pointer; the top row keeps the canvas button. What a button marks as still shown shows.
  */
-.bar[data-oa-peek] {
-  background: var(--dsw-alias-bg-layer-1);
+.bar[data-oa-hidden],
+.topRow[data-oa-hidden] .unit,
+.topRow[data-oa-hidden] [data-oa-bar-divider],
+.topRow[data-oa-hidden] [data-oa-bar-overflow] {
+  visibility: hidden;
 }
 
-.bar.left[data-oa-peek] {
-  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);
-  /* The whole shorthand on each edge: a shorthand without a name is minified to `animation: none`, losing its 160ms. */
-  animation: peekFromLeft 160ms ease-out both;
-}
-
-.bar.right[data-oa-peek] {
-  box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px rgba(0, 0, 0, 0.7);
-  animation: peekFromRight 160ms ease-out both;
-}
-
-/* The bottom bar spans the whole width when it peeks, like the side bars span their height. */
-.bar.bottom[data-oa-peek] {
-  left: 0;
-  right: 0;
-  padding: 0 8px;
-  box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5), 0 -18px 40px -12px rgba(0, 0, 0, 0.7);
-  animation: peekFromBottom 160ms ease-out both;
-}
-
-@keyframes peekFromLeft { from { transform: translateX(-100%); } }
-@keyframes peekFromRight { from { transform: translateX(100%); } }
-@keyframes peekFromBottom { from { transform: translateY(100%); } }
-
-@media (prefers-reduced-motion: reduce) {
-  /* As specific as each edge's rule, and later, so it wins. */
-  .bar.left[data-oa-peek],
-  .bar.right[data-oa-peek],
-  .bar.bottom[data-oa-peek] { animation: none; }
+[data-oa-hidden] :global([data-oa-bar-shown-while-hidden]) {
+  visibility: visible;
 }
 
 /* A button that needs the backend while the window is not connected to it (S16 一): 40%, its own press and tip off. */

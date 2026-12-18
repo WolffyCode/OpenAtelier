@@ -188,7 +188,7 @@ async function start(): Promise<void> {
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, translate),
     headKeys: new ValueSource({ maximize: [], close: [] }),
-    barVisibility: new ValueSource({ isHidden: false, peeking: undefined }),
+    barVisibility: new ValueSource({ isHidden: false }),
     // Nothing posts notices here: no dots at the edges.
     edgeDots: new ValueSource([]),
   }

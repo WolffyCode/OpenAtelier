@@ -47,6 +47,14 @@
   padding-left: 6px;
 }
 
+/* The search in the top bar's centre: a grey field across the centre, its icon at the start (S11 1.2). */
+.button[data-field] {
+  width: 100%;
+  border-radius: 6px;
+  background: var(--oa-bg-field);
+  box-shadow: inset 0 0 0 1px var(--oa-border-field);
+}
+
 /* The canvas button's placeholder as wide as the canvas button last was, its padding inside; its grey bar gives way. */
 .keptWidth {
   box-sizing: border-box;

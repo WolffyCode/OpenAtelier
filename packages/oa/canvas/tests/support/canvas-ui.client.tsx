@@ -298,8 +298,10 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
     ctx.provide('barInsets', { getSnapshot: () => NO_INSETS, subscribe: () => () => {} })
-    ctx.provide('barVisibility', { getSnapshot: () => ({ isHidden: false, peeking: undefined }), subscribe: () => () => {} })
+    ctx.provide('barVisibility', { getSnapshot: () => ({ isHidden: false }), subscribe: () => () => {} })
     ctx.provide('barButtons', { describe: () => () => {} })
+    ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
+    ctx.provide('barArrangement', { provide: () => () => {} })
     await runtime.declare({
       [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' },
       [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },
@@ -328,7 +330,7 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
   const canvasButton = runtime.renderSlot(BAR_CANVAS_SLOT, {})
   // The canvas's one bar button: the zoom chip, as the shell draws it on the top row.
-  const zoomChip = runtime.renderSlot(BAR_BUTTON_SLOT, { edge: 'top' })
+  const zoomChip = runtime.renderSlot(BAR_BUTTON_SLOT, { edge: 'top', segment: 'end' })
   const dispose = async (): Promise<void> => {
     await act(async () => { await release?.() })
   }

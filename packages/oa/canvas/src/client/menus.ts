@@ -6,7 +6,8 @@
  * @module
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { BarControlsService, BarVisibility } from '@openatelier/shell/client/contract'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
@@ -26,6 +27,8 @@ import { unstackItem } from './card-stacking.ts'
 const NEW_CARD_ORDER = 10
 // Under 新增卡片 on the empty canvas (S10 三).
 const UNSTACK_ORDER = 15
+// Last on the empty canvas, after a line: the shell's 「显示边栏 / 隐藏边栏」 and 「边栏图标设置…」 (S11 1.4 第 9 条).
+const BARS_ORDER = 20
 const TAB_ORDER = 10
 /** 「卡片公共」 goes under 「页签特有」 on a tab (卡片实现规格 9.2 D5). */
 const CARD_COMMON_ORDER = 50
@@ -245,14 +248,24 @@ function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<
   return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, links, addTab]
 }
 
+/** The shell's bars, whose items the empty canvas's menu ends with. */
+export interface CanvasMenuBars {
+  readonly controls: BarControlsService
+  /** Whether the bars are hidden, which names the first item. */
+  readonly visibility: HostObservable<BarVisibility>
+}
+
 /**
  * Register the canvas's menu items.
  * @param menus - the context menu service.
  * @param stage - the canvas view controller.
+ * @param bars - the shell's bar items for the empty canvas.
  * @param t - the canvas's copy.
  * @returns the disposer.
  */
-export function registerCanvasMenus(menus: ContextMenus, stage: StageController, t: Translate<CanvasLocaleKey>): () => void {
+export function registerCanvasMenus(
+  menus: ContextMenus, stage: StageController, bars: CanvasMenuBars, t: Translate<CanvasLocaleKey>,
+): () => void {
   const releases = [
     menus.register({
       id: 'openatelier.canvas.new-card',
@@ -268,6 +281,13 @@ export function registerCanvasMenus(menus: ContextMenus, stage: StageController,
       target: CANVAS_MENU_TARGET,
       order: UNSTACK_ORDER,
       resolve: () => [unstackItem(stage, t('stack.unstack'))],
+    }),
+    menus.register({
+      id: 'openatelier.canvas.bars',
+      target: CANVAS_MENU_TARGET,
+      order: BARS_ORDER,
+      observe: () => [bars.visibility],
+      resolve: () => bars.controls.menuItems().map((item, index) => index === 0 ? { ...item, separatorBefore: true } : item),
     }),
     menus.register({
       id: 'openatelier.canvas.tab',

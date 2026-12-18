@@ -175,6 +175,8 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     dark: '0 6px 20px rgba(0, 0, 0, .45)',
   },
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
+  // A text field's 1px inside line (令牌.css --border-field): the top bar's search field.
+  '--oa-border-field': { light: '#d3d5db', dark: '#33353b' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
   '--oa-link-line': { light: '#3574f0', dark: 'var(--oa-tone-primary)' },
   '--oa-card-shadow-focus': {

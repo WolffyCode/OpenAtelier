@@ -252,6 +252,38 @@ async function watchWindow(page: Page): Promise<(expected: RegExp) => void> {
   return (pattern) => { expected.push(pattern) }
 }
 
+/** Where 「边栏图标设置…」 puts a button, as its radio is named. */
+export type BarPlace = 'Top' | 'Left' | 'Right' | 'Bottom' | 'Off'
+
+/**
+ * Put bar buttons where a test needs them on the canvas shown, the way the user does: 「边栏图标设置…」 from the top
+ * row's empty space, one radio per button, then Esc.
+ * @param page - the window.
+ * @param places - each button's name with where it goes, in order.
+ */
+export async function placeBarButtons(page: Page, places: readonly (readonly [string, BarPlace])[]): Promise<void> {
+  const top = await page.locator('[data-oa-bar="top"]').boundingBox()
+  if (top === null) throw new Error('The top row is not drawn')
+  // Between the canvas button and the centre's search: the row's own empty space.
+  await page.mouse.click(top.x + 260, 20, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
+  for (const [name, place] of places) await dialog.getByRole('radiogroup', { name }).getByRole('radio', { name: place }).click()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+/**
+ * The Sessions button, put on the top bar first when it is on none: it is off the bars by default (S11 1.1).
+ * @param page - the window.
+ * @returns the button.
+ */
+export async function sessionsButton(page: Page): Promise<Locator> {
+  const button = page.locator('[data-oa-sessions-button]')
+  if (await button.count() === 0) await placeBarButtons(page, [['Sessions', 'Top']])
+  return button
+}
+
 /**
  * Another window on the canvas a test opened, the way a second browser tab shows it: the same Host, its own size.
  * @param page - the test's first window.
@@ -323,8 +355,12 @@ async function settledInput(page: Page) {
   }), { interval: INPUT_SETTLE_MS, timeout: 8000 }).toBe(true)
 }
 
+/**
+ * Start a session by its key, ⌥⇧⌘N in a browser (画布交互规格第 6 节): the new session button is on no bar by default.
+ * @param page - the page.
+ */
 export async function newChat(page: Page) {
-  await page.getByRole('button', { name: 'New session', exact: true }).click()
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
   await settledInput(page)
 }
 

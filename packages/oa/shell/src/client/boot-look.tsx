@@ -1,13 +1,15 @@
 /**
- * Keep what the boot screen draws on the next start (S16 二): after the bars are drawn, each bar button's width and
- * icon as drawn, the two other icons the boot screen needs, and the window's language. The boot screen has no React, so it
+ * Keep what the boot screen draws on the next start (S16 二): after the bars are drawn, the shown canvas's bars (where
+ * the buttons are, whether hidden), each bar button's width and icon as drawn, the two other icons the boot screen
+ * needs, and the window's language. The boot screen has no React, so it
  * gets the drawn markup; the icon table stays the one source.
  * @module
  */
 import { useEffect, useRef } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { BOOT_GLYPHS, keepBootSnapshot, readBootSnapshot, type BootButton, type BootGlyph } from '../boot/snapshot.ts'
-import { BAR_EDGES, type BarLayout } from './bar-layout.ts'
+import type { BarLayout } from '../contract.ts'
+import { BAR_EDGES, idsOn } from './bar-layout.ts'
 import { UNIT_ATTRIBUTE, drawnCanvasButtonWidth, unitBox, watchBarSizes } from './Bars.tsx'
 
 /** Attribute on the hidden copy of each glyph, valued with its name in the snapshot. */
@@ -19,8 +21,10 @@ const WIDTH_STEPS_PER_PX = 100
 
 /** What the shell keeps the snapshot from. */
 export interface BootLookSource {
-  /** Where the buttons are, so buttons no longer on any bar are not kept. */
+  /** Where the shown canvas's buttons are: kept, and buttons no longer on any of its bars are not. */
   readonly layout: BarLayout
+  /** Whether the shown canvas's bars are hidden. */
+  readonly isHidden: boolean
   /** The language the window speaks now; the frame draws again when it changes. */
   readonly languageOf: () => string
   /** The device's storage. */
@@ -42,7 +46,7 @@ function keptWidth(width: number): number {
  * @returns every button id on a bar.
  */
 function placedIds(layout: BarLayout): ReadonlySet<string> {
-  return new Set(BAR_EDGES.flatMap(edge => [...layout[edge].start, ...layout[edge].end]))
+  return new Set(BAR_EDGES.flatMap(edge => idsOn(layout[edge])))
 }
 
 /**
@@ -51,10 +55,10 @@ function placedIds(layout: BarLayout): ReadonlySet<string> {
  * fallback font, narrower, and a window closed then would leave the next boot screen's parts narrower than the shell's
  * (过目单 156). A button not drawn now (folded into 「⋯」) keeps the icon and width it
  * had when it last was, the canvas button its width while its placeholder stands in.
- * @param props - the layout, the window's language and the storage.
+ * @param props - the shown canvas's bars, the window's language and the storage.
  * @returns hidden copies of the glyphs the bars do not draw.
  */
-export function BootLookKeeper({ layout, languageOf, storage }: BootLookSource) {
+export function BootLookKeeper({ layout, isHidden, languageOf, storage }: BootLookSource) {
   const glyphs = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const frame = glyphs.current?.parentElement
@@ -83,11 +87,11 @@ export function BootLookKeeper({ layout, languageOf, storage }: BootLookSource) 
         const icon = copy.querySelector('svg')
         if (name !== null && isBootGlyph(name) && icon !== null) keptGlyphs[name] = serializer.serializeToString(icon)
       }
-      const language = languageOf()
-      const snapshot = canvasWidth === undefined
-        ? { language, buttons, glyphs: keptGlyphs }
-        : { language, buttons, canvasWidth, glyphs: keptGlyphs }
-      keepBootSnapshot(storage, snapshot)
+      keepBootSnapshot(storage, {
+        language: languageOf(), buttons, glyphs: keptGlyphs, layout,
+        ...canvasWidth === undefined ? {} : { canvasWidth },
+        ...isHidden ? { isHidden: true as const } : {},
+      })
     }
     let isGone = false
     let stopWatching: (() => void) | undefined
