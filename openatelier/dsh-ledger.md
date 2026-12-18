@@ -632,6 +632,7 @@
 | 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
 | 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
 | 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D350 | `packages/client/ui-theme/tests/sibling-selectors.client.spec.ts` | 新静态检查：所有包的样式表里，兄弟组合符（`+`、`~`，含 `:has()`、`:is()`、`:where()`、`:nth-*( of …)` 里面的）指到的那段必须有类、属性或 id，`:not()` 里的不算；不开白名单（0313 弱兄弟选择器） |
 
 ## 定制
 
