@@ -50,6 +50,7 @@ function viewWith(cards: readonly ViewedCard[]) {
     flight: new ValueSource<CameraFlightView | undefined>(undefined),
     maximized: new ValueSource<CardId | undefined>(undefined),
     foreground: new ValueSource(true),
+    focused: new ValueSource<CardId | undefined>(undefined),
   }
   const { clock, advance } = manualClock()
   const view = new CardView({ ...sources, clock })
@@ -115,6 +116,34 @@ describe('seen', () => {
     expect(ids(view.seen.getSnapshot())).toEqual(['b'])
     release()
     expect(ids(view.seen.getSnapshot())).toEqual([])
+  })
+
+  it('takes the focused card at once once more than half of it is in sight; the others still wait a second', () => {
+    const { view, camera, focused, advance } = viewWith([card('a', 100, 100), card('b', 1200, 100)])
+    const release = view.follow()
+    focused.set(brandString<CardId>('a'))
+    expect(ids(view.seen.getSnapshot())).toEqual(['a'])
+    // The focused card out of sight is not looked at; once a pan brings it back it is, while 'b' swept in has to wait.
+    camera.set({ x: 1000, y: 0, zoom: 1 })
+    focused.set(brandString<CardId>('b'))
+    expect(ids(view.seen.getSnapshot())).toEqual(['b'])
+    focused.set(brandString<CardId>('a'))
+    expect(ids(view.seen.getSnapshot())).toEqual([])
+    advance(SEEN_AFTER_MS)
+    expect(ids(view.seen.getSnapshot())).toEqual(['b'])
+    release()
+  })
+
+  it('does not take the focused card while the window is behind others, or below readable zoom', () => {
+    const { view, camera, foreground, focused } = viewWith([card('a', 100, 100)])
+    const release = view.follow()
+    focused.set(brandString<CardId>('a'))
+    foreground.set(false)
+    expect(ids(view.seen.getSnapshot())).toEqual([])
+    foreground.set(true)
+    camera.set({ x: 0, y: 0, zoom: 0.49 })
+    expect(ids(view.seen.getSnapshot())).toEqual([])
+    release()
   })
 })
 

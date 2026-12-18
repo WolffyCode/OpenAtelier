@@ -283,7 +283,7 @@ export class CanvasModel implements CanvasService {
     const { camera } = options
     this.view = new CardView({
       drawn: this.drawn, camera: camera.camera, area: camera.area, flight: camera.flight, maximized: this.maximized,
-      foreground: options.foreground ?? ALWAYS_IN_FRONT,
+      foreground: options.foreground ?? ALWAYS_IN_FRONT, focused: derived([this.focused], () => this.focused.getSnapshot()?.cardId),
     })
     this.statuses = new CardStatusModel({ records, registry, drawn: this.drawn, linkOf: options.linkOf ?? alwaysConnected })
     // The records and the model are made together for one connection and dropped together, so this needs no release.
