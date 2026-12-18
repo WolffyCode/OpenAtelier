@@ -20,6 +20,7 @@ import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { recordingShell } from './stage-services.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
+import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { LOCAL_HOST, memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
@@ -185,6 +186,8 @@ async function start(): Promise<void> {
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
+    // No canvas list here: the 「去哪一张」 chooser, which names the canvas, does not come up.
+    useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, translate),
     headKeys: new ValueSource({ maximize: [], close: [] }),
