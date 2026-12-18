@@ -63,8 +63,8 @@ describe('the snapshot the shell keeps', () => {
     const withoutCanvas: BootSnapshot = { language: SNAPSHOT.language, buttons: SNAPSHOT.buttons, glyphs: SNAPSHOT.glyphs }
     keepBootSnapshot(storage, withoutCanvas)
     expect(readBootSnapshot(storage)).toEqual(withoutCanvas)
-    keepBootSnapshot(storage, { ...SNAPSHOT, canvasWidth: '92' } as unknown as BootSnapshot)
-    expect(readBootSnapshot(storage)).toBeUndefined()
+    const widthNotNumber = deviceStorage({ 'openatelier.shell.boot-snapshot': JSON.stringify({ ...SNAPSHOT, canvasWidth: '92' }) })
+    expect(readBootSnapshot(widthNotNumber)).toBeUndefined()
     const broken = deviceStorage({ 'openatelier.shell.boot-snapshot': '{"language":"zh","buttons":[1]}' })
     expect(readBootSnapshot(broken)).toBeUndefined()
     // The shape of an earlier build (icons only) is no snapshot: grey blocks, no migration.
