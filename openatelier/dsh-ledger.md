@@ -1110,6 +1110,7 @@
 | 0313-D175 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：摘进 E6 分支的 D240 是按开发员二分支上的外壳契约算的出处行号，在 E6 这棵树上重算（E6） |
 | 0313-D177 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 `registerEdgeMarks`（屏幕外小点），插槽的出处行号跟着移（E6） |
 | 0313-D240 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 describePlace、PlaceDescription（E3），画布按钮注入加 canvasMarkLevel（C7），插槽的出处行号跟着移 |
+| 0313-D236 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 `isReadOnly` / `ReadOnlyStatus`（断着的卡输入框让位），插槽的出处行号跟着移 |
 
 ## 迁走
 
