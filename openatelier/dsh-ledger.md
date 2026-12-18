@@ -950,6 +950,7 @@
 | 0313-D232 | `packages/api/session-controller/README.md` | 重连那句改成：丢水位、值作为上一代的行留到新列表落地 |
 | 0313-D232 | `packages/api/session-controller/README.zh.md` | 同上，中文 |
 | 0313-D232 | `packages/api/session-controller/README.i18n.yaml` | 重记翻译对 |
+| 0313-D234 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 重新生成：会话投影仓多了 `keepUntilAnswered`、`dropUnanswered`（D232） |
 
 ## 删除
 
