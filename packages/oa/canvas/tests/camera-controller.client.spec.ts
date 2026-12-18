@@ -108,7 +108,7 @@ describe('camera flights', () => {
     clock.advance(1000)
     expect(camera.getSnapshot()).toEqual(stopped)
     controller.reveal(card('near', { x: 900, y: 500, w: 400, h: 300 }), aimed)
-    controller.wheelZoom({ deltaY: 0, deltaMode: 0 }, { x: 0, y: 0 })
+    controller.wheelZoom({ deltaX: 0, deltaY: 0, deltaMode: 0 }, { x: 0, y: 0 })
     expect(controller.flight.getSnapshot()).toBeUndefined()
   })
 
@@ -195,7 +195,7 @@ describe('a bounded canvas (S14 四、五)', () => {
   it('refuses every zoom at a fixed 100% and says so each time', () => {
     const { camera, controller, refused } = controllerWith(manualMotion().motion, [], NO_INSETS, right)
     camera.set(atRest)
-    controller.wheelZoom({ deltaY: -40, deltaMode: 0 }, { x: 700, y: 400 })
+    controller.wheelZoom({ deltaX: 0, deltaY: -40, deltaMode: 0 }, { x: 700, y: 400 })
     controller.zoomStep(1)
     controller.actualSize()
     controller.fitAll()

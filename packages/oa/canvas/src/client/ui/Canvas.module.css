@@ -65,9 +65,9 @@
     linear-gradient(to left, #000 var(--oa-bar-right, 0px), transparent calc(var(--oa-bar-right, 0px) + var(--oa-bar-right-fade, 0px)));
 }
 
-/* ⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
-.stage[data-meta-held],
-.stage[data-meta-held] * {
+/* ⇧⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
+.stage[data-chord-held],
+.stage[data-chord-held] * {
   cursor: grab;
 }
 

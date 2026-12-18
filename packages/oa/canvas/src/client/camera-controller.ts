@@ -1,6 +1,6 @@
 /**
  * The camera of one window (0310 §6.2, spec「交互规则 · 手势」「缩放三档」, 镜头过渡规格 S3): where it looks, the canvas
- * area, and every move of it — panning, ⌘ + wheel and pinch zooming, key and menu zoom steps, 100%, framing all cards
+ * area, and every move of it — panning, ⇧⌘ + wheel and pinch zooming, key and menu zoom steps, 100%, framing all cards
  * and bringing a card to the user. Every move that is not the hand's own flies frame by frame along the paths of
  * `camera-flight.ts`; {@link CameraController.flight} tells the card layer what the flight shows.
  * @module
@@ -191,7 +191,7 @@ export class CameraController {
   }
 
   /**
-   * Zoom by one ⌘ + wheel or pinch event; a flight stops where it is first.
+   * Zoom by one ⇧⌘ + wheel or pinch event; a flight stops where it is first.
    * @param wheel - the event's delta.
    * @param anchor - the pointer relative to the canvas area.
    */

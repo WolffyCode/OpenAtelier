@@ -19,18 +19,20 @@ async function shoot(page: Page, name: string) {
   if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/${name}.png` })
 }
 
-/** Pan the canvas the card out of sight to the left: ⌘ + drag on an empty part of it (画布交互规格 6). */
+/** Pan the canvas the card out of sight to the left: ⇧⌘ + drag on an empty part of it (画布交互规格 6). */
 async function panAway(page: Page) {
   const viewport = page.viewportSize()
   if (viewport === null) throw new Error('no viewport')
   const y = viewport.height / 2
   const from = viewport.width - 120
   await page.mouse.move(from, y)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.down()
   await page.mouse.move(from - PAN_PX, y, { steps: 20 })
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
 }
 
 it('puts an amber dot at the edge for a card out of sight waiting for approval, and pressing it flies back to the card', async () => {
