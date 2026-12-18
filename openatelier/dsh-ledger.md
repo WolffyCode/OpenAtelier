@@ -521,6 +521,16 @@
 | 0313-D110 | `packages/test-support/client-runtime/tests/assembly-remote-proxies.client.spec.ts` | 替身照生成的客户端折叠：规则抛错的两条期望改成 `gateway/carrier-lost` |
 | 0313-D111 | `packages/api/session-controller/tests/session.client.spec.ts` | 三条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost`（替身照生成的客户端折叠断线） |
 | 0313-D111 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 一条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost` |
+| 0313-D213 | `packages/client/connection/src/client/connection.ts` | 重连循环排下一次重试时报 `{ attempt, nextAt }`（`onRetryChange`），连上时清掉：断线通知写「第 2 次 · 4 秒后再试」（G8，S16 三） |
+| 0313-D213 | `packages/client/connection/src/client/index.ts` | `ConnectionHandle.retry` 只读源，跟 `state` 同一个样子；三份监听发布收成 `notifyListeners` 一处 |
+| 0313-D213 | `packages/client/connection/tests/connection.client.spec.ts` | 钉排下一次重试时报的次数和时间、连上清掉 |
+| 0313-D213 | `packages/host/device-hub/tests/apply.client.spec.ts` | 测试里手搓的连接补 `retry` |
+| 0313-D213 | `packages/api/job-controller/tests/client-apply.client.spec.ts` | 测试里手搓的连接补 `retry` |
+| 0313-D213 | `packages/api/gateway/tests/gateway.client.spec.ts` | 测试里手搓的连接补 `retry` |
+| 0313-D213 | `packages/client/remote-connection/tests/apply.client.spec.ts` | 测试里手搓的连接补 `retry` |
+| 0313-D214 | `apps/web/src/main.ts` | 启动屏的「重启后台」不再在这里拼：改由 `@openatelier/hosts/client/desktop-boot` 一处读 `dshDesktopBoot`（启动屏、断线通知共用，G8） |
+| 0313-D214 | `tsconfig.base.json` | 加 `@openatelier/hosts/client/desktop-boot` 的源码路径 |
+| 0313-D216 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：连接加 `retry` 源、主机连接带 `attempt` / `nextAt` 和 `restart`（G8） |
 
 ## 定制
 

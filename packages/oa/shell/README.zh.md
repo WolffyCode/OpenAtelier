@@ -36,7 +36,7 @@ kind: "package-reference"
 
 `./client/relative-time` 判一个过去的时刻隔了多久、是不是今天，不带字，会话面板和通知中心各自配字。`./client/place-chooser` 画 `PlaceChooser`：在开着同一样东西的几张卡里选一张的选择器，全软件一份（搜索面板的「已经开着」、通知中心的「去哪一张」）：头部、按画布分组的各个位置、可选的最后一行、底部键位；字全由调用方给，键盘和摆放也归调用方。
 
-网页入口把 `./client/boot` 的 `new OpenAtelierBootScreen(container, { storage, restart })` 交给 `AppWebEntry`。它等后台：过 15 秒写已等多久，60 秒没连上变失败页，给「重试」（回到等待、算下一次），给了 `restart`（桌面版）时再给「重启后台」。后台到了以后它接着等插件加载、不再变失败；启动失败报在它上面。交接时它在挂好的窗口上淡出。
+网页入口把 `./client/boot` 的 `new OpenAtelierBootScreen(container, { storage })` 交给 `AppWebEntry`。它等后台：过 15 秒写已等多久，60 秒没连上变失败页，给「重试」（回到等待、算下一次），桌面版（`@openatelier/hosts/client/desktop-boot` 的 `desktopBackendRestart()`）再给「重启后台」。后台到了以后它接着等插件加载、不再变失败；启动失败报在它上面。交接时它在挂好的窗口上淡出。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

@@ -15,7 +15,8 @@ function connection() {
   }
   const localHostIdentity = { describe }
   const unmount = vi.fn()
-  const connection = { state: { getSnapshot: () => undefined, subscribe: () => () => {} }, reconnect: vi.fn() }
+  const idle = { getSnapshot: () => undefined, subscribe: () => () => {} }
+  const connection = { state: idle, retry: idle, reconnect: vi.fn() }
   ctx.provide('connection', connection as never)
   ctx.provide('remote', {
     localHostIdentity,

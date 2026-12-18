@@ -42,6 +42,7 @@ async function setup(interactions: ConnectionHandle['interactions'], allowed: bo
     interactions, isLoopback: true, openWebSocket: () => { throw new Error('In-process transport') },
     generation: { getSnapshot: () => undefined, subscribe: () => () => {} },
     state: { getSnapshot: () => undefined, subscribe: () => () => {} },
+    retry: { getSnapshot: () => undefined, subscribe: () => () => {} },
     reconnect: () => {}, registerGenerationSource: () => () => {}, start: () => ({ stop: () => {} }), rpc: { open, call },
   } satisfies ConnectionHandle)
   await ctx.plugin(TypertRegistry)

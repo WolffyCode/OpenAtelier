@@ -10,7 +10,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import { FAILED_AFTER_DROP_MS, FAILED_AT_START_MS, type HostLink, type HostLinkState, type HostLinkStatus } from '../contract.ts'
 
 /** What the link reads of DSH's connection. */
-export type LinkConnection = Pick<ConnectionHandle, 'state' | 'reconnect'>
+export type LinkConnection = Pick<ConnectionHandle, 'state' | 'retry' | 'reconnect'>
 
 /** The link to the local host, following DSH's connection state. */
 export class ConnectionHostLink implements HostLink {
@@ -21,8 +21,11 @@ export class ConnectionHostLink implements HostLink {
   private failTimer: ReturnType<typeof setTimeout> | undefined
   private readonly release: () => void
 
-  /** @param connection - DSH's connection of this window. */
-  constructor(private readonly connection: LinkConnection) {
+  /**
+   * @param connection - DSH's connection of this window.
+   * @param restart - restarting the backend, where the application can.
+   */
+  constructor(private readonly connection: LinkConnection, readonly restart?: () => void) {
     this.current = { state: 'starting', since: Date.now() }
     this.status = {
       getSnapshot: () => this.current,
@@ -31,7 +34,13 @@ export class ConnectionHostLink implements HostLink {
         return () => { this.listeners.delete(listener) }
       },
     }
-    this.release = connection.state.subscribe(() => { this.follow() })
+    const releaseState = connection.state.subscribe(() => { this.follow() })
+    // Which attempt comes next is said while waiting (S16 三 「第 2 次 · 4 秒后再试」).
+    const releaseRetry = connection.retry.subscribe(() => { this.follow() })
+    this.release = () => {
+      releaseState()
+      releaseRetry()
+    }
     this.follow()
   }
 
@@ -84,9 +93,21 @@ export class ConnectionHostLink implements HostLink {
   }
 
   private show(state: HostLinkState): void {
-    if (this.current.state === state) return
-    const since = Date.now()
-    this.current = state === 'failed' ? { state, since, atStart: !this.hasConnected } : { state, since }
+    const current = this.current
+    const isWaiting = state === 'starting' || state === 'reconnecting'
+    const retry = isWaiting ? this.connection.retry.getSnapshot() : undefined
+    const waited = current.state === 'starting' || current.state === 'reconnecting' ? current : undefined
+    const isSameRetry = waited?.attempt === retry?.attempt && waited?.nextAt === retry?.nextAt
+    if (current.state === state && isSameRetry) return
+    // A new attempt scheduled while waiting is the same wait: it keeps when it began.
+    const since = current.state === state ? current.since : Date.now()
+    this.current = this.statusOf(state, since, retry)
     for (const listener of [...this.listeners]) listener()
+  }
+
+  private statusOf(state: HostLinkState, since: number, retry: { attempt: number; nextAt: number } | undefined): HostLinkStatus {
+    if (state === 'failed') return { state, since, atStart: !this.hasConnected }
+    if (state === 'connected') return { state, since }
+    return retry === undefined ? { state, since } : { state, since, attempt: retry.attempt, nextAt: retry.nextAt }
   }
 }

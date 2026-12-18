@@ -24,7 +24,9 @@ function tabWith() {
   ])
   const reveal = vi.fn(() => Promise.resolve({ status: 'revealed' }))
   const open = vi.fn(() => Promise.resolve({ status: 'opened' }))
+  const link = createSnapshotStore<{ state: string; since: number }>({ state: 'connected', since: 0 })
   const ctx = {
+    hostStatus: { local: { status: link } },
     canvas: {
       currentCanvas: createSnapshotStore('c1'),
       focused: createSnapshotStore({ cardId: 'k1', componentId: 'p1' }),
@@ -35,7 +37,7 @@ function tabWith() {
     },
   }
   const sessions = { openSessions, sceneOf: (id: string) => ({ scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: id } } }) }
-  return { tab: conversationsTab(ctx as never, t, sessions as never, rows as never), rows, openSessions, reveal, open }
+  return { tab: conversationsTab(ctx as never, t, sessions as never, rows as never), rows, openSessions, reveal, open, link }
 }
 
 const scope = { canvasId: 'c1' } as never
@@ -79,6 +81,16 @@ describe('the conversations tab', () => {
       { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: 's3' } } },
       { userInitiated: true, inNewCard: true, near: 'k1' },
     )
+  })
+
+  it('finds nothing while the backend is not reached, and says why; then finds again (S16 一)', () => {
+    const { tab, link } = tabWith()
+    link.set({ state: 'reconnecting', since: 1 })
+    expect(tab.candidates(scope).getSnapshot()).toEqual([])
+    expect(tab.emptyHint(scope)).toBe('search.offline')
+    link.set({ state: 'connected', since: 2 })
+    expect(tab.candidates(scope).getSnapshot().length).toBeGreaterThan(0)
+    expect(tab.emptyHint(scope)).toBeUndefined()
   })
 
   it('says the canvas holds no conversation only while no conversation card is open on it', () => {
