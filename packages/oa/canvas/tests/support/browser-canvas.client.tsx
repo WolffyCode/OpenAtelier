@@ -11,6 +11,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DeviceStorage } from '../../src/client/device-storage.ts'
 import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { ValueSource } from '../../src/client/observable.ts'
+import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CardId, CardPatchFields } from '../../src/types.ts'
@@ -127,6 +128,8 @@ async function start(): Promise<void> {
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
+    // No canvas list here: the stage draws no name of the canvas shown (the open chooser's heading).
+    useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, (key: string) => key),

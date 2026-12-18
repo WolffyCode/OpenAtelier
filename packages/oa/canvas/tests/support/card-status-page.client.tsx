@@ -17,6 +17,7 @@ import type { DeviceStorage } from '../../src/client/device-storage.ts'
 import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { zh } from '../../src/client/locales.ts'
 import { ValueSource } from '../../src/client/observable.ts'
+import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import { StageController } from '../../src/client/stage.ts'
 import { recordingShell } from './stage-services.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
@@ -185,6 +186,8 @@ async function start(): Promise<void> {
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
+    // No canvas list here: the stage draws no name of the canvas shown (the open chooser's heading).
+    useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, translate),
     headKeys: new ValueSource({ maximize: [], close: [] }),
