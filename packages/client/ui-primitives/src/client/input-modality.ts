@@ -11,14 +11,45 @@ export const INPUT_MODALITY = { pointer: 'pointer', keyboard: 'keyboard' } as co
 /** Attribute carrying whether focus navigation last owned focus. */
 export const INPUT_MODALITY_ATTRIBUTE = 'data-input-modality'
 
+/**
+ * Attribute on the focused element while a pointer owns focus, the one element a pointer-silenced ring can be on. The
+ * ring styles read it there rather than the document's modality: a rule keyed by the root's attribute that ends in a
+ * pseudo-class alone makes the browser restyle the whole document each time the modality flips.
+ */
+export const FOCUS_FROM_POINTER_ATTRIBUTE = 'data-focus-from-pointer'
+
 const FOCUS_NAVIGATION = new Set(['Tab', 'Home', 'End', 'PageUp', 'PageDown'])
 
 let pointerType: string | null = null
 let pointerOwnsFocus = false
 let keyFocusOrigin: EventTarget | undefined
+// Held weakly: a focused element removed from the page keeps its mark, and nothing here keeps it alive.
+let marked: WeakRef<Element> | undefined
+
+/**
+ * The element a pointer-silenced ring can be on: the document's focused element, a shadow host or an iframe for focus
+ * inside them, as far as the ring styles reach (body's descendants, not into shadow roots or other documents).
+ * @returns it, or undefined while focus rests on the body or the root.
+ */
+function focusedInBody(): Element | undefined {
+  const focused = document.activeElement
+  if (focused === null || focused === document.body || focused === document.documentElement) return undefined
+  return document.body.contains(focused) ? focused : undefined
+}
+
+/** Put the mark on the focused element while a pointer owns focus, and nowhere else. */
+function markFocus(): void {
+  const next = pointerOwnsFocus ? focusedInBody() : undefined
+  const previous = marked?.deref()
+  if (previous === next) return
+  previous?.removeAttribute(FOCUS_FROM_POINTER_ATTRIBUTE)
+  next?.setAttribute(FOCUS_FROM_POINTER_ATTRIBUTE, '')
+  marked = next === undefined ? undefined : new WeakRef(next)
+}
 
 function publish(): void {
   document.documentElement.setAttribute(INPUT_MODALITY_ATTRIBUTE, pointerOwnsFocus ? INPUT_MODALITY.pointer : INPUT_MODALITY.keyboard)
+  markFocus()
 }
 
 /**
@@ -57,11 +88,15 @@ if (typeof window !== 'undefined') {
     publish()
   }, true)
   window.addEventListener('focusin', (event) => {
-    if (keyFocusOrigin === undefined || event.composedPath()[0] === keyFocusOrigin) return
-    keyFocusOrigin = undefined
-    if (!pointerOwnsFocus) return
-    pointerOwnsFocus = false
-    publish()
+    const isKeyFocus = keyFocusOrigin !== undefined && event.composedPath()[0] !== keyFocusOrigin
+    if (isKeyFocus) keyFocusOrigin = undefined
+    if (isKeyFocus && pointerOwnsFocus) {
+      pointerOwnsFocus = false
+      publish()
+      return
+    }
+    // Focus moved under the same modality: the mark goes with it.
+    markFocus()
   }, true)
   window.addEventListener('blur', () => { keyFocusOrigin = undefined })
 }

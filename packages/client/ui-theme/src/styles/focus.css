@@ -12,10 +12,14 @@
   outline-width: var(--dsw-focus-ring-width);
 }
 
-/* ui-primitives/input-modality publishes the attribute. Editable controls keep
- * their focus feedback on click; other controls reveal rings on keyboard
- * navigation. Only ring paint is suppressed, not elevation or selected borders. */
-html[data-input-modality='pointer'] body :focus-visible:not(:read-write) {
+/* ui-primitives/input-modality marks the focused element while a pointer owns
+ * focus. Editable controls keep their focus feedback on click; other controls
+ * reveal rings on keyboard navigation. Only ring paint is suppressed, not
+ * elevation or selected borders. The mark is on the element itself: keyed by the
+ * root's modality attribute, a rule ending in pseudo-classes alone restyled the
+ * whole document each time the modality flipped. `html body` keeps the reach
+ * (body's descendants) and the specificity the rule had. */
+html body [data-focus-from-pointer]:focus-visible:not(:read-write) {
   --dsw-focus-ring-color: transparent;
   outline-color: transparent;
 }

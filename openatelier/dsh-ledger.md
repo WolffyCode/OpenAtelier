@@ -579,6 +579,16 @@
 | 0313-D347 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 对话流里行间距的三条兄弟规则，组合符后面那段原来只有 `:not()`，改成先用 `:where()` 点名每一行都有的标记（Seat 的 flow key、在跑状态、steering 和提交回显；栏里还有出错、更早历史和锚点），特异度不变：插一条消息不再让后面每一行连子树重算（0313 弱兄弟选择器） |
 | 0313-D347 | `packages/client/ui-chat/tests/turn-tail-spacing.client.spec.ts` | 按新的选择器对 Turn 尾部间距 |
 | 0313-D347 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 按新的选择器对空 Seat 不占行距 |
+| 0313-D348 | `packages/client/ui-primitives/src/client/input-modality.ts` | 指针拿着焦点时，在获焦元素自己身上打 `data-focus-from-pointer`（FOCUS_FROM_POINTER_ATTRIBUTE），焦点挪走、换成键盘时立刻摘；只有这里打和摘，用 WeakRef 记着，不留引用（0313 focus-visible 失效） |
+| 0313-D348 | `packages/client/ui-primitives/tests/input-modality.client.spec.ts` | 新五条：只标按下的控件；Tab 一下标记就摘；标记跟着焦点走；影子树只标宿主、不标里面；焦点在 body 上什么都不标 |
+| 0313-D348 | `packages/client/ui-primitives/README.md` | 说明输入方式模块给获焦元素打的标记 |
+| 0313-D348 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D348 | `packages/client/ui-primitives/README.i18n.yaml` | 中英对照重记 |
+| 0313-D348 | `packages/client/ui-theme/src/styles/focus.css` | 指针点出的焦点不画环那条，改成认获焦元素自己的标记：原来挂在 html 的属性上、最右边一段只有伪类，输入方式一换整页重算样式（4095 个元素）；`html body` 留着，管到的范围和特异度不变（0313 focus-visible 失效） |
+| 0313-D348 | `packages/client/ui-theme/tests/focus-ring-styles.client.spec.ts` | 期望的选择器改用 FOCUS_FROM_POINTER_ATTRIBUTE |
+| 0313-D348 | `packages/client/ui-theme/README.md` | 说明焦点环按获焦元素的标记藏 |
+| 0313-D348 | `packages/client/ui-theme/README.zh.md` | 同上，中文 |
+| 0313-D348 | `packages/client/ui-theme/README.i18n.yaml` | 中英对照重记 |
 
 ## 定制
 
