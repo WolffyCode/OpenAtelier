@@ -269,6 +269,8 @@ it('keeps a changed rule through a restart, and says a picked card was closed un
   await expect.poll(() => page.locator(`[data-oa-link-scene="${CODE}"]`).textContent()).toContain('→ “')
   await page.keyboard.press('Escape')
   await page.locator(`[data-oa-card="${targetId}"] [data-oa-card-head]`).getByRole('button', { name: 'Close card', exact: true }).click()
+  // The card is linked: closing it asks first (审查 1.1).
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close', exact: true }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(1)
   await openCardPanel(page, page.locator(cards).first())
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
