@@ -158,6 +158,17 @@ describe('the frame and the chip (K9, G6)', () => {
     // A running card's chip counts its time; its light goes round its edge.
     expect(await (await cardOf('focusRun')).locator('[data-oa-status-time]').textContent()).toMatch(/^1:0[5-7]$/u)
     expect(await (await cardOf('running')).locator('[data-oa-status-flow]').count()).toBe(1)
+    // It turns by transform on a layer of its own, the ring masked once and still: nothing animates what must be painted
+    // again each frame (审查 1.9).
+    const flow = (await cardOf('running')).locator('[data-oa-status-flow]')
+    const turning = () => flow.evaluate((element) => {
+      const ring = getComputedStyle(element)
+      const light = getComputedStyle(element, '::before')
+      return { ring: ring.animationName, light: light.animationName !== 'none', transform: light.transform, willChange: light.willChange }
+    })
+    const first = await turning()
+    expect([first.ring, first.light, first.willChange]).toEqual(['none', true, 'transform'])
+    await expect.poll(async () => (await turning()).transform).not.toBe(first.transform)
     // The focused card keeps its outer ring and glow (主色 42%); the state lights only its inner ring.
     const focusShadow = await (await cardOf('focusRun')).evaluate(element => getComputedStyle(element).boxShadow)
     expect(focusShadow).toContain('rgba(155, 124, 255, 0.42)')
