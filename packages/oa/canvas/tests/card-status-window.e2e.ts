@@ -3,6 +3,7 @@
  * the user is looking at does not light the card, and while the Host is down the card is offline and read only — ↩
  * does not send, what was typed stays — and it sends again once the Host is back.
  */
+import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import { addSecondCard, cards, editor, newChat, openCanvas, reply, say, storedRecord } from './support/composition-window.ts'
 
@@ -47,6 +48,49 @@ it('keeps a chat card read only while the Host is down: its input gives way to t
   await page.keyboard.press('Enter')
   await expect.poll(() => card.locator(editor).textContent()).not.toContain('断开时打的字')
   await expect.poll(() => page.locator('p').filter({ hasText: reply }).count()).toBe(2)
+})
+
+/** Long enough for a selection's action bar to have come up, had it been going to. */
+const SELECTION_BAR_SETTLE_MS = 800
+
+/**
+ * Select the start of the reply in a card with the pointer, as the user would.
+ * @param page - the window.
+ * @param card - the card holding the reply.
+ */
+async function selectReply(page: Page, card: Locator): Promise<void> {
+  const box = await card.locator('p').filter({ hasText: reply }).first().boundingBox()
+  if (box === null) throw new Error('the reply is not drawn')
+  // A press on text already selected would drag it rather than select anew.
+  await page.evaluate(() => { window.getSelection()?.removeAllRanges() })
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + Math.min(120, box.width - 2), box.y + box.height / 2, { steps: 6 })
+  await page.mouse.up()
+}
+
+it('offers 「引用文本」 on a selected old reply only while the conversation can be used; read only, the text is still selected to copy (过目单 157)', async () => {
+  const { page, stopHost, startHost } = await openCanvas()
+  await newChat(page)
+  await say(page, '你好')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const card = page.locator(cards).first()
+  const quote = page.locator('[data-selection-action-bar]').getByRole('button', { name: 'Quote text', exact: true })
+  const selectedText = () => page.evaluate(() => window.getSelection()?.toString() ?? '')
+  await selectReply(page, card)
+  await quote.waitFor()
+  await page.keyboard.press('Escape')
+  await stopHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('offline')
+  await selectReply(page, card)
+  await page.waitForTimeout(SELECTION_BAR_SETTLE_MS)
+  expect(await quote.count()).toBe(0)
+  expect(reply.startsWith(await selectedText())).toBe(true)
+  expect(await selectedText()).not.toBe('')
+  await startHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_BACK_TIMEOUT_MS }).not.toBe('offline')
+  await selectReply(page, card)
+  await quote.waitFor()
 })
 
 /** Past the second a card other than the focused one has to be in sight before its reply counts as seen (C11). */
