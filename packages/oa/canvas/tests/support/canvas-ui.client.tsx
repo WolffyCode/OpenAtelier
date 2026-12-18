@@ -299,7 +299,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
     ctx.provide('confirm', confirm)
     ctx.provide('barInsets', { getSnapshot: () => NO_INSETS, subscribe: () => () => {} })
     ctx.provide('barVisibility', { getSnapshot: () => ({ isHidden: false }), subscribe: () => () => {} })
-    ctx.provide('barButtons', { describe: () => () => {} })
+    ctx.provide('barButtons', { describe: () => () => {}, anchorOf: () => undefined })
     ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
     ctx.provide('barArrangement', { provide: () => () => {} })
     await runtime.declare({

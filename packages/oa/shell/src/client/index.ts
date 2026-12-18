@@ -19,6 +19,7 @@ import { BarArrangementStore, TOGGLE_BARS_COMMAND, TOGGLE_BARS_ICON } from './ba
 import { bootedArrangement } from '../boot/snapshot.ts'
 import { BAR_OVERFLOW_MENU_TARGET, barControls, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
 import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
+import { drawnButtonAnchor } from './Bars.tsx'
 import { followBarInsets } from './bar-insets.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
 import { shiftPrimaryKey } from '../command-keys.ts'
@@ -50,7 +51,7 @@ export function apply(ctx: Context): void {
   // The shown canvas's bars (S11 1.4 第 6 条), kept with the canvas: the menus and the frame share this one view of them.
   const bars = new BarArrangementStore(bootedArrangement(window.localStorage))
   const barChooser = createSnapshotStore(false)
-  const barButtonDescriptions = new BarButtonDescriptionStore()
+  const barButtonDescriptions = new BarButtonDescriptionStore(id => drawnButtonAnchor(id, bars.layout.getSnapshot()))
   const barButtons = registeredBarButtons(ctx)
   const barInsets = followBarInsets({ layout: bars.layout, registered: barButtons, visibility: bars.visibility })
   const hostReach = followHostReach(ctx)

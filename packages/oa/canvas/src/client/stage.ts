@@ -819,6 +819,14 @@ export class StageController {
   readonly slidingCards = new ValueSource<ReadonlyMap<CardId, CardSlide>>(new Map(), sameSlides)
 
   /**
+   * What the zoom chip is drawn as on its bar now, as the shell says: the minimap keeps to the corner near it (S11 1.7).
+   * @returns the element; undefined while the chip is off the bars.
+   */
+  zoomChip(): HTMLElement | undefined {
+    return this.shell.zoomChip()
+  }
+
+  /**
    * Why the stacks cannot be taken apart now, for the 「叠着 N」 badge and the menu rows (S10 固定、放大着).
    * @returns the reason; undefined when they can.
    */

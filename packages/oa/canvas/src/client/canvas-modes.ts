@@ -27,7 +27,6 @@ const TITLE_ICON_PX = 14
 /** The confirmation is a little wider than the shell's default (S14 三). */
 const CONFIRM_WIDTH_PX = 420
 /** Where the zoom chip is, which the question grows from (S14 三: under the chip, its right edge on the chip's). */
-const ZOOM_CHIP_SELECTOR = '[data-oa-zoom-chip]'
 /** Before the chip is drawn, the top row's right end. */
 const ZOOM_CHIP_FALLBACK: ConfirmAnchor = { x: 0, y: 6, width: 0, height: 28 }
 /** The four modes in the order the zoom menu lists them (S14 三, 图 01). */
@@ -112,6 +111,8 @@ export interface CanvasModesOptions {
   readonly moveCards: (moves: readonly FitMove<CardId>[]) => Promise<void>
   readonly cardNameOf: (cardId: CardId) => string | undefined
   readonly confirm: ConfirmService
+  /** What the zoom chip is drawn as now, from the shell; the question from the zoom menu grows from it. */
+  readonly zoomChip: () => HTMLElement | undefined
   readonly t: Translate<CanvasLocaleKey>
 }
 
@@ -161,7 +162,7 @@ export class CanvasModes {
     const extent = extentOf(stored, cardArea)
     const moves = this.options.planFitInto(extent.bounds)
     const sketch = { window: viewportOf(atActualSize, camera.area.getSnapshot()), bounds: extent.bounds }
-    const place = from ?? { anchor: zoomChipBox(), align: 'end' }
+    const place = from ?? { anchor: zoomChipBox(this.options.zoomChip()), align: 'end' }
     if (moves.length > 0 && !(await this.ask(mode, record.name, moves, sketch, place))) return
     camera.jumpTo(cameraInExtent(atActualSize, extent, cardArea))
     // Both show at once and go to the Host in this order; the moves do not wait for the range to be written, which
@@ -220,8 +221,8 @@ interface SwitchSketch {
 }
 
 /** The zoom chip's box on its bar (S14 三: the question grows from under it). */
-function zoomChipBox(): ConfirmAnchor {
-  const chip = document.querySelector(ZOOM_CHIP_SELECTOR)?.getBoundingClientRect()
+function zoomChipBox(element: HTMLElement | undefined): ConfirmAnchor {
+  const chip = element?.getBoundingClientRect()
   if (chip === undefined) return { ...ZOOM_CHIP_FALLBACK, x: window.innerWidth }
   return { x: chip.left, y: chip.top, width: chip.width, height: chip.height }
 }
