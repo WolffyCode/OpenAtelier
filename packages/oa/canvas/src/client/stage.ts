@@ -276,7 +276,9 @@ export class StageController {
       return new Set(cards.filter(cardId => cardId !== undefined))
     }, sameSet)
     this.mounted = model.view.mountedAround(held)
-    this.minimap = new MinimapModel({ drawn: model.drawn, focused: model.focused, maximized: model.maximized, registry })
+    this.minimap = new MinimapModel({
+      drawn: model.drawn, focused: model.focused, maximized: model.maximized, extent: model.extent, registry,
+    })
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
       isOutOfReach: cardId => model.isShownTabOutOfReach(cardId),

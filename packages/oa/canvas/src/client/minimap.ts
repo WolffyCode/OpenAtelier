@@ -6,6 +6,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
+import type { CanvasExtent } from '../extent.ts'
 import type { WorldRect } from '../layout/world.ts'
 import type { CardId, CardRecord, ComponentId } from '../types.ts'
 import type { FocusTarget } from '../contract.ts'
@@ -51,6 +52,8 @@ export interface MinimapSources {
   readonly drawn: HostObservable<readonly MappedCard[]>
   readonly focused: HostObservable<FocusTarget | undefined>
   readonly maximized: HostObservable<CardId | undefined>
+  /** The shown canvas's range: a one-screen canvas has nothing off screen to map. */
+  readonly extent: HostObservable<CanvasExtent>
   readonly registry: MappedKinds
   /** The clock the fade waits on; the system one when not given. */
   readonly after?: (ms: number, run: () => void) => () => void
@@ -71,7 +74,8 @@ function sameCard(left: MinimapCard, right: MinimapCard): boolean {
 /** The minimap of one window. */
 export class MinimapModel {
   /**
-   * Whether the minimap is up. While a card is maximized it is not: nothing on the canvas moves then.
+   * Whether the minimap is up. While a card is maximized it is not: nothing on the canvas moves then; nor on a
+   * one-screen canvas, which shows all of itself (需求清单 一.3「固定一屏不出」).
    */
   readonly phase: HostObservable<MinimapPhase>
   /**
@@ -87,9 +91,12 @@ export class MinimapModel {
 
   /** @param sources - the window's cards, focus, maximized card and kinds. */
   constructor(sources: MinimapSources) {
-    const { drawn, focused, maximized, registry } = sources
+    const { drawn, focused, maximized, extent, registry } = sources
     this.after = sources.after ?? SYSTEM_AFTER
-    this.phase = derived([this.moving, maximized], () => (maximized.getSnapshot() === undefined ? this.moving.getSnapshot() : 'hidden'))
+    this.phase = derived([this.moving, maximized, extent], () => {
+      const isWholeCanvasShown = maximized.getSnapshot() !== undefined || extent.getSnapshot().mode === 'fixed'
+      return isWholeCanvasShown ? 'hidden' : this.moving.getSnapshot()
+    })
     this.cards = derived([drawn, focused, registry.revision], () => {
       const focusedCard = focused.getSnapshot()?.cardId
       return drawn.getSnapshot()

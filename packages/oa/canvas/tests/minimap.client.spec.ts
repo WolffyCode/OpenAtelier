@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { FocusTarget } from '../src/contract.ts'
+import { FREE_EXTENT, type CanvasExtent } from '../src/extent.ts'
 import { MINIMAP_FADE_MS, MINIMAP_LINGER_MS, MinimapModel, type MappedCard, type MappedKinds } from '../src/client/minimap.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
@@ -40,6 +41,7 @@ function modelWith(cards: readonly MappedCard[]) {
     drawn: new ValueSource<readonly MappedCard[]>(cards),
     focused: new ValueSource<FocusTarget | undefined>(undefined),
     maximized: new ValueSource<CardId | undefined>(undefined),
+    extent: new ValueSource<CanvasExtent>(FREE_EXTENT),
     registry,
   }
   return { ...sources, minimap: new MinimapModel({ ...sources, after }), advance }
@@ -76,6 +78,15 @@ describe('minimap', () => {
     maximized.set(brandString<CardId>('a'))
     expect(minimap.phase.getSnapshot()).toBe('hidden')
     maximized.set(undefined)
+    expect(minimap.phase.getSnapshot()).toBe('shown')
+  })
+
+  it('is not up on a one-screen canvas, which shows all of itself, and is again once the canvas can grow (审查 2.1)', () => {
+    const { minimap, extent } = modelWith([card('a', 'chat')])
+    extent.set({ mode: 'fixed', bounds: { left: 0, top: 0, right: 1000, bottom: 800 } })
+    minimap.reportArranging(true)
+    expect(minimap.phase.getSnapshot()).toBe('hidden')
+    extent.set({ mode: 'right', bounds: { left: 0, top: 0, bottom: 800 } })
     expect(minimap.phase.getSnapshot()).toBe('shown')
   })
 
