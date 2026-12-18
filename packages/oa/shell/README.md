@@ -33,6 +33,8 @@ Inject `confirm` to ask before something that cannot be undone: `ask({ title, co
 
 While the window is not connected to the backend (`ctx.hostStatus`), the bar buttons that need it are grey at 40%, deaf to clicks, and say why when pointed at: just opened, every built-in button but settings; cut off while in use, only new session. A plugin's own button never greys. The canvas button's place holds a graphite square with a breathing grey bar until the canvas plugin draws its button. The 「⋯」 menu greys the same rows.
 
+`./client/relative-time` tells how long ago a past moment was and whether it was today, without words; the Sessions panel and the notice center each word it. `./client/place-chooser` draws `PlaceChooser`, the one chooser of a place among the cards something is open in (the search panel's「已经开着」, the notice center's「去哪一张」): a head, the places grouped by canvas, an optional last row, the keys at the foot; its callers give every word, keep the keys and place it.
+
 The web entry passes `new OpenAtelierBootScreen(container, { storage, restart })` from `./client/boot` to `AppWebEntry`. It waits for the backend: past 15 seconds it says how long, after 60 seconds the failed page offers 「重试」, which waits again as the next attempt, and, where `restart` is given (the desktop shell), 「重启后台」. Once the backend is there it keeps waiting through the plugins without failing; a failed boot is reported on it. Handed off, it fades out over the mounted window.
 
 ## Understand the implementation

@@ -15,9 +15,21 @@ it('keeps the top row 40 high from the window buttons to 8 short of the right ed
 })
 
 it('draws the bars without a fill or a line, the buttons straight on the canvas (S11 1.3)', () => {
-  const bars = rules.filter(entry => /\.(?:topRow|bar)\b/u.test(entry.selector) && !entry.selector.includes('[data-oa-peek]'))
+  // The bars themselves: not a peeking bar, and not the icon buttons on them, which are pressed and hovered.
+  const isBar = (selector: string) => /\.(?:topRow|bar)\b/u.test(selector)
+    && !selector.includes('[data-oa-peek]') && !selector.includes('data-oa-bar-icon-button')
+  const bars = rules.filter(entry => isBar(entry.selector))
   expect(bars.length).toBeGreaterThan(0)
   for (const bar of bars) expect(bar.body, bar.selector).not.toMatch(/^\s*(?:background|box-shadow|border)[\w-]*\s*:/mu)
+})
+
+it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in the accent while what it opened shows (S11 1.2)', () => {
+  // The top bar is laid in the top row: the same look holds there.
+  const button = rule('.bar :global([data-oa-bar-icon-button]), .topRow :global([data-oa-bar-icon-button])')
+  expect(button).toContain('width: 28px;')
+  expect(button).toContain('height: 28px;')
+  expect(button).toContain('border-radius: 6px;')
+  expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);')
 })
 
 it('draws a bar peeking out over the cards on the card body, with an edge and a shadow toward the canvas (S11 1.4 第 8 条)', () => {

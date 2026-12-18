@@ -21,7 +21,7 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         window.__OA_PROBE__={
@@ -60,6 +60,18 @@ function overlay(home: string, scripted: boolean) {
             return ctx.canvas.createCard({first:plain('one'),userInitiated:true})
               .then(opened=>ctx.canvas.addComponent(opened.cardId,plain('two'),{userInitiated:true}).then(()=>opened.cardId))},
           keysOf:id=>ctx.shortcuts.catalog.getSnapshot().find(entry=>entry.id===id)?.keys??[],
+          notify:post=>{
+            if(window.__OA_NOTICES__===undefined){
+              const channel=ctx.notices.channel('@fixture/oa-probe')
+              channel.registerKind({kind:'fixture.replied',level:'info',icon:'github/comment',tone:'primary',defaultEvent:()=>'replied'})
+              channel.registerKind({kind:'fixture.approval',level:'action',icon:'status/warning',tone:'attention',defaultEvent:()=>'needs approval'})
+              window.__OA_NOTICE_ACTIONS__=[]
+              channel.onAction(event=>{window.__OA_NOTICE_ACTIONS__.push([event.id,event.actionId])})
+              window.__OA_NOTICES__=channel
+            }
+            window.__OA_NOTICES__.post(post)
+          },
+          resolveNotice:(id,outcome)=>window.__OA_NOTICES__.resolve(id,outcome),
           view:()=>({visible:[...ctx.canvas.view.visible.getSnapshot()],seen:[...ctx.canvas.view.seen.getSnapshot()]}),
           createCards:points=>points.reduce((done,at)=>done.then(()=>ctx.canvas.createCard({at,userInitiated:false})),Promise.resolve()),
           openIn:(origin,address)=>ctx.sidebarRight.openResourceIn(origin,address),
@@ -124,6 +136,13 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
   /** The keys the shortcut registry gives a command now, as its tips and menus show them. */
   keysOf(command: string): string[]
+  /**
+   * Post a notice as a plugin does (E6), from the probe's own channel: kinds `fixture.replied` (info) and
+   * `fixture.approval` (action); the buttons pressed land in `__OA_NOTICE_ACTIONS__`.
+   */
+  notify(post: unknown): void
+  /** Resolve an action notice the probe posted, saying what came of it. */
+  resolveNotice(id: string, outcome: string): void
   /** Open a card whose only tab has not saved: closing it asks first (K8). */
   draftCard(): Promise<string>
   /** Open a card with two tabs of a plain kind; resolves with the card's id. */
@@ -146,6 +165,10 @@ declare global {
     __OA_ANSWER__?: boolean | null
     __OA_OPENED__?: [string, string][]
     __OA_FOUND__?: number
+    /** The probe's notice channel, made on its first notice. */
+    __OA_NOTICES__?: { post(post: unknown): void; resolve(id: string, outcome?: string): void }
+    /** The notice buttons pressed, as [notice id, action id]. */
+    __OA_NOTICE_ACTIONS__?: [string, string][]
     /** The lengths of the slides the canvas list's rows play while one is dragged, as a test watches them. */
     __slides?: number[]
     /** The durations of the long animation frames a test watches for. */

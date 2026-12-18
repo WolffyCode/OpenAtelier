@@ -40,7 +40,8 @@ it('puts an amber dot at the edge for a card out of sight waiting for approval, 
   await page.getByRole('menuitem', { name: 'Read Only' }).click()
   await page.locator(editor).click()
   await say(page, 'scenario-approval')
-  const allow = page.getByRole('button', { name: 'Allow once' })
+  // The same request also rolls out of the bell with its own button (S11 2.1); this one is the card's.
+  const allow = page.locator(cards).getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
   const card = page.locator(cards).first()
   // In sight, the card needs no dot.

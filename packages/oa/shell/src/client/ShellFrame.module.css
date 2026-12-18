@@ -68,3 +68,71 @@
 :global(html[data-platform='darwin']) .overlay > * {
   -webkit-app-region: no-drag;
 }
+
+/* A panel off a bar button (S11 1.5, 2.7), in the material of a card: its fill, head and rim, the floating shadow. */
+.overlay :global([data-oa-bar-panel]) {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 392px;
+  border-radius: 10px;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--oa-shadow-float);
+  color: var(--dsw-alias-label-primary-dimmed);
+  font-size: var(--oa-shell-font-size);
+}
+
+.overlay :global([data-oa-bar-panel])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: var(--oa-card-rim);
+  pointer-events: none;
+}
+
+.overlay :global([data-oa-bar-panel-head]) {
+  display: flex;
+  flex: none;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--oa-border);
+  background: var(--oa-card-head-bg);
+}
+
+.overlay :global([data-oa-bar-panel-head]) button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-menu-icon);
+  cursor: pointer;
+}
+
+.overlay :global([data-oa-bar-panel-head]) button:not([aria-disabled='true']):active {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.overlay :global([data-oa-bar-panel-head]) button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .overlay :global([data-oa-bar-panel-head]) button:not([aria-disabled='true']):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

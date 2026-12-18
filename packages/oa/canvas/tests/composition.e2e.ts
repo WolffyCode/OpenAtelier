@@ -836,7 +836,8 @@ it('approves one workspace action on the card', async () => {
   await page.getByRole('menuitem', { name: 'Read Only' }).click()
   await page.locator(editor).click()
   await say(page, 'scenario-approval')
-  await page.getByRole('button', { name: 'Allow once' }).click()
+  // The same request also rolls out of the bell with its own button (S11 2.1); this one is answered on the card.
+  await page.locator(cards).getByRole('button', { name: 'Allow once' }).click()
   await page.locator('p').filter({ hasText: 'script completed' }).waitFor()
 })
 

@@ -286,6 +286,12 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: 'color-mix(in srgb, var(--oa-attention) 38%, transparent)',
     dark: 'color-mix(in srgb, var(--oa-attention) 38%, transparent)',
   },
+  // The one easing of the interface (令牌.css --ease).
+  '--oa-ease': { light: 'cubic-bezier(.2, 0, 0, 1)', dark: 'cubic-bezier(.2, 0, 0, 1)' },
+  // The shadow under the line rolling out of the bell (S11 2.8 .ticker).
+  '--oa-shadow-notice': { light: '0 4px 14px rgba(0, 0, 0, .35)', dark: '0 4px 14px rgba(0, 0, 0, .35)' },
+  // A quiet strip inside a panel, as the notice center's 「勿扰开着」 (全局入口.html .dndbar).
+  '--oa-bg-strip': { light: 'rgba(255, 255, 255, .04)', dark: 'rgba(255, 255, 255, .04)' },
   // The small block a search step's crumb sits in (搜索.html .pq .q .crumb).
   '--oa-bg-crumb': { light: 'rgba(255, 255, 255, .06)', dark: 'rgba(255, 255, 255, .06)' },
   // A small tag at a list row's right, as the search panel's 「当前」 (搜索.html .prow .m .cur), and on the selected row.
