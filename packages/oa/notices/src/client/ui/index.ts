@@ -5,7 +5,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import type { NoticeKey, NoticeRoll } from '../../contract.ts'
+import type { ContentPlace } from '@openatelier/canvas/client/contract'
+import type { NoticeCenterService, NoticeKey, NoticeRoll } from '../../contract.ts'
 import { Bell, BELL_ICON } from './Bell.tsx'
 import { centerPanelStore } from './center-panel.ts'
 import { dictionaries, type NoticeCenterLocaleKey } from './locales.ts'
@@ -23,13 +24,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /**
  * Register the bell and the notice center; the notices plugin calls this once its center is provided.
- * @param ctx - the plugin context, with the slots, the bar buttons, the locale and the notice center injected.
+ * @param ctx - the plugin context, with the slots, the bar buttons and the locale injected.
+ * @param center - the notices as they are drawn: the plugin's own `ctx.noticeCenter`.
  * @returns take them all away again.
  */
-export function registerNoticeUi(ctx: Context): () => void {
+export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () => void {
   const releaseLocale = ctx.locale.register(NOTICE_CENTER_LOCALE, dictionaries)
   const panel = centerPanelStore()
-  const center = ctx.noticeCenter
   // One notice goes where it points, opening the center when its Session is open in several cards; several open it.
   const openRoll = (roll: NoticeRoll, bell: HTMLElement) => {
     const [only] = roll.notices
@@ -52,12 +53,6 @@ export function registerNoticeUi(ctx: Context): () => void {
       hooks: { unread: center.unread, rolling: center.rolling, centerPanel: panel.store },
     }),
   }, Bell))
-  // A notice that took the user to its card closes the center; one open in several cards keeps it, to choose there.
-  const openFromCenter = (key: NoticeKey) => {
-    center.open(key).then((opening) => {
-      if (opening.kind === 'went') panel.close()
-    }).catch((error: unknown) => { console.error('notices: opening a notice failed', error) })
-  }
   const releaseCenter = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'notices.center', locale: NOTICE_CENTER_LOCALE,
     inject: () => ({
@@ -67,9 +62,14 @@ export function registerNoticeUi(ctx: Context): () => void {
       clear: (key: NoticeKey) => { center.clear(key) },
       clearRead: () => center.clearRead(),
       runAction: (key: NoticeKey, actionId: string) => { center.runAction(key, actionId) },
-      open: openFromCenter,
+      open: (key: NoticeKey) => center.open(key),
+      openPlace: (key: NoticeKey, place: ContentPlace) => center.openPlace(key, place),
+      describePlace: (place: ContentPlace) => ctx.canvas.describePlace(place),
       setDoNotDisturb: (isOn: boolean) => { center.setDoNotDisturb(isOn) },
-      hooks: { notices: center.notices, unread: center.unread, doNotDisturb: center.doNotDisturb, centerPanel: panel.store },
+      hooks: {
+        notices: center.notices, unread: center.unread, doNotDisturb: center.doNotDisturb, centerPanel: panel.store,
+        canvasList: ctx.canvases.list, canvasShown: ctx.canvases.current,
+      },
     }),
   }, NoticeCenter))
   // From the 「⋯」 when the bell is folded into it: the center places itself against that.

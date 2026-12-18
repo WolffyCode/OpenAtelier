@@ -16,12 +16,13 @@ import type {} from '@openatelier/shell/client/contract'
 import { NOTICE_CENTER_SERVICE, NOTICES_SERVICE, type NoticesService } from '../contract.ts'
 import { canvasPlaces } from './canvas-places.ts'
 import { NoticeModel } from './model.ts'
+import { registerNoticeUi } from './ui/index.ts'
 
 /** Browser services the notices use; `noticeCenter` is this plugin's own, so it is not injected. */
 export const inject = ['slots', 'locale', 'barButtons', 'canvas', 'canvases', 'hosts']
 
 /**
- * Provide `ctx.notices` and `ctx.noticeCenter`, and hand the canvases their marks.
+ * Provide `ctx.notices` and `ctx.noticeCenter`, hand the canvases their marks, and draw the bell and the center.
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: Context): void {
@@ -32,7 +33,9 @@ export function apply(ctx: Context): void {
     const releaseCenter = ctx.reflect.provide(NOTICE_CENTER_SERVICE, model)
     const releaseCanvasMarks = ctx.canvases.registerMarks(model.unreadByCanvas)
     const releaseEdgeMarks = ctx.canvas.registerEdgeMarks(model.unreadByCard)
+    const releaseUi = registerNoticeUi(ctx, model)
     return async () => {
+      releaseUi()
       releaseEdgeMarks()
       releaseCanvasMarks()
       await releaseCenter()

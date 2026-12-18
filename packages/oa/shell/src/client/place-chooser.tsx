@@ -53,7 +53,7 @@ export interface PlaceChooserProps {
   readonly marks: { readonly chooser: string; readonly choice: string }
   /** Where the caller places it. */
   readonly className?: string
-  readonly style?: CSSProperties
+  readonly style?: CSSProperties | undefined
   /** @param index - the choice the pointer moved onto. */
   readonly onSelect: (index: number) => void
   /** @param index - the choice clicked. */

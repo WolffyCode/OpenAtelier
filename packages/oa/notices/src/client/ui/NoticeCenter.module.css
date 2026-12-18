@@ -567,3 +567,12 @@
     display: flex;
   }
 }
+
+/* The center and the chooser beside it, one element for presses outside; it lays out nothing itself. */
+.centerRoot { display: contents; }
+
+/* 「去哪一张」 beside the center (S11 2.10); where exactly is worked out from the panel and the row. */
+.whereChooser {
+  position: fixed;
+  z-index: 1;
+}

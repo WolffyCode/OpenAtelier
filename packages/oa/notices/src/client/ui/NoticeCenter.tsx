@@ -4,17 +4,22 @@
  * close button, on a pointer outside it and once a notice took the user to its card.
  * @module
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Switch, Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
+import type { ContentPlace, PlaceDescription } from '@openatelier/canvas/client/contract'
+import type { CanvasId } from '@openatelier/canvas/types'
 import { BAR_PANEL_ATTRIBUTE, BAR_PANEL_HEAD_ATTRIBUTE, placeAgainstBar } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import type { ClearedNotices, NoticeKey, NoticeView, UnreadCount } from '../../contract.ts'
+import type { ClearedNotices, NoticeKey, NoticeOpening, NoticeView, UnreadCount } from '../../contract.ts'
 import { BELL_ICON } from './Bell.tsx'
 import { centerGroups, filterCounts, type CenterFilter, type CenterGroupName } from './center-groups.ts'
 import type { CenterPanelState } from './center-panel.ts'
 import { NoticeRow, type RowActions } from './NoticeRow.tsx'
 import css from './NoticeCenter.module.css'
+import { whereChoices } from './where-chooser.ts'
+import { WhereChooser, type WhereAsking } from './WhereChooser.tsx'
 
 type Copy = PropsLocale<'oaNoticeCenter'>
 
@@ -39,14 +44,20 @@ export type NoticeCenterInjected = {
   readonly clear: (key: NoticeKey) => void
   readonly clearRead: () => ClearedNotices
   readonly runAction: (key: NoticeKey, actionId: string) => void
-  /** Open a notice; `row` is where the chooser of several cards goes. */
-  readonly open: (key: NoticeKey, row: HTMLElement) => void
+  /** Go where a notice points; it may ask which of several cards. */
+  readonly open: (key: NoticeKey) => Promise<NoticeOpening>
+  /** Go to the card picked for a notice in the chooser. */
+  readonly openPlace: (key: NoticeKey, place: ContentPlace) => Promise<void>
+  /** How the canvas says a place (the chooser's rows). */
+  readonly describePlace: (place: ContentPlace) => PlaceDescription | undefined
   readonly setDoNotDisturb: (isOn: boolean) => void
   readonly hooks: {
     readonly notices: HostObservable<readonly NoticeView[]>
     readonly unread: HostObservable<UnreadCount>
     readonly doNotDisturb: HostObservable<boolean>
     readonly centerPanel: HostObservable<CenterPanelState>
+    readonly canvasList: HostObservable<readonly CanvasSummary[]>
+    readonly canvasShown: HostObservable<CanvasId>
   }
 }
 
@@ -86,21 +97,49 @@ function useUndoBar() {
  * @returns the center.
  */
 export function NoticeCenter({
-  t, close, markRead, markAllRead, clear, clearRead, runAction, open, setDoNotDisturb,
-  useNotices, useUnread, useDoNotDisturb, useCenterPanel,
+  t, close, markRead, markAllRead, clear, clearRead, runAction, open, openPlace, describePlace, setDoNotDisturb,
+  useNotices, useUnread, useDoNotDisturb, useCenterPanel, useCanvasList, useCanvasShown,
 }: Copy & InjectFace<NoticeCenterInjected>) {
   const state = useCenterPanel(value => value)
   const notices = useNotices(value => value)
   const unread = useUnread(value => value)
   const isDoNotDisturb = useDoNotDisturb(value => value)
+  const canvases = useCanvasList(value => value)
+  const shown = useCanvasShown(value => value)
+  const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLElement>(null)
+  const [asking, setAsking] = useState<WhereAsking & { readonly key: NoticeKey }>()
   const [place, setPlace] = useState<CSSProperties>()
   const [filter, setFilter] = useState<CenterFilter>('all')
   const undo = useUndoBar()
   const now = useClock(state.isOpen)
   const anchor = state.isOpen ? state.anchor : null
   const opener = useMemo(() => ({ current: anchor }), [anchor])
-  useDismissOnOutsidePointer(panel, state.isOpen, close, opener)
+  // The chooser beside the center is part of it: a press there is not outside.
+  useDismissOnOutsidePointer(root, state.isOpen, close, opener)
+  useEffect(() => { if (!state.isOpen) setAsking(undefined) }, [state.isOpen])
+  // A notice that took the user to its card closes the center; one open in several cards asks which first (S11 2.10).
+  const openNotice = useCallback((key: NoticeKey, row: HTMLElement) => {
+    open(key).then((opening) => {
+      if (opening.kind === 'went') {
+        close()
+        return
+      }
+      const choices = whereChoices({ places: opening.places, describe: describePlace, canvases, shown }, t)
+      const preferred = opening.preferred
+      const preferredAt = preferred === undefined ? -1 : choices.places.findIndex(place => place.componentId === preferred.componentId)
+      const title = notices.find(notice => notice.key === key)?.title ?? ''
+      setAsking({ key, title, ...choices, preferred: Math.max(0, preferredAt), row })
+    }).catch((error: unknown) => { console.error('notices: opening a notice failed', error) })
+  }, [open, close, describePlace, canvases, shown, notices, t])
+  const pickPlace = useCallback((chosen: ContentPlace) => {
+    if (asking === undefined) return
+    openPlace(asking.key, chosen).then(close).catch((error: unknown) => { console.error('notices: going to a card failed', error) })
+  }, [asking, openPlace, close])
+  const stopAsking = useCallback(() => {
+    asking?.row.focus()
+    setAsking(undefined)
+  }, [asking])
   // Placed before the first paint, so the center never shows at the stylesheet's fallback spot.
   useLayoutEffect(() => {
     if (anchor && panel.current) setPlace(placeAgainstBar(anchor, panel.current))
@@ -114,8 +153,8 @@ export function NoticeCenter({
     close()
     state.anchor.focus()
   }
-  const rowActions: RowActions = { onOpen: open, onMarkRead: markRead, onClear: clear, onAction: runAction }
-  return <section
+  const rowActions: RowActions = { onOpen: openNotice, onMarkRead: markRead, onClear: clear, onAction: runAction }
+  return <div ref={root} className={css.centerRoot}><section
     ref={panel}
     {...{ [BAR_PANEL_ATTRIBUTE]: '' }}
     className={css.center}
@@ -192,4 +231,6 @@ export function NoticeCenter({
       </Tooltip>
     </footer>
   </section>
+  {asking !== undefined && <WhereChooser asking={asking} panel={panel.current} pick={pickPlace} dismiss={stopAsking} t={t} />}
+  </div>
 }

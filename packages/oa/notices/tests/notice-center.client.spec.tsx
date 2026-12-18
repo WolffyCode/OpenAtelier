@@ -4,7 +4,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ClearedNotices, NoticeView, UnreadCount } from '../src/contract.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
+import type { ContentPlace, PlaceDescription } from '@openatelier/canvas/client/contract'
+import type { CanvasId } from '@openatelier/canvas/types'
+import type { ClearedNotices, NoticeOpening, NoticeView, UnreadCount } from '../src/contract.ts'
 import { centerPanelStore } from '../src/client/ui/center-panel.ts'
 import { zh } from '../src/client/ui/locales.ts'
 import { NoticeCenter } from '../src/client/ui/NoticeCenter.tsx'
@@ -25,15 +29,34 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function center(list: readonly NoticeView[], options: { readonly isDoNotDisturb?: boolean; readonly cleared?: ClearedNotices } = {}) {
+const SHOWN = brandString<CanvasId>('c1')
+const OTHER = brandString<CanvasId>('c2')
+const CANVASES: readonly CanvasSummary[] = [
+  { id: OTHER, name: '周报', color: 'teal', isDefault: false, cardCount: 1, mode: 'free' },
+  { id: SHOWN, name: '登录重构', color: 'purple', isDefault: true, cardCount: 2, mode: 'free' },
+]
+const at = (canvasId: CanvasId, card: string): ContentPlace => ({ canvasId, cardId: card as never, componentId: `${card}-tab` as never })
+const DESCRIPTIONS: Record<string, PlaceDescription> = {
+  'a-tab': { glyph: 'github/comment', name: { tab: '修登录被踢出' }, side: 'left', sideOfTabs: { index: 1, count: 1 }, state: 'seen' },
+  'b-tab': { glyph: 'github/comment', name: { tab: '修登录被踢出' }, side: 'right', sideOfTabs: { index: 2, count: 2 }, state: 'offScreen' },
+  'c-tab': { glyph: 'github/comment', name: { tab: '修登录被踢出' }, side: undefined, sideOfTabs: { index: 1, count: 1 }, state: 'otherCanvas' },
+}
+
+function center(list: readonly NoticeView[], options: {
+  readonly isDoNotDisturb?: boolean
+  readonly cleared?: ClearedNotices
+  readonly opening?: NoticeOpening
+} = {}) {
   const panel = centerPanelStore()
   const notices = createSnapshotStore(list)
   const unread = createSnapshotStore<UnreadCount>({ count: list.filter(notice => !notice.isRead).length, hasAction: false })
   const doNotDisturb = createSnapshotStore(options.isDoNotDisturb ?? false)
   const calls = {
-    markRead: vi.fn(), markAllRead: vi.fn(), clear: vi.fn(), runAction: vi.fn(), open: vi.fn(),
+    markRead: vi.fn(), markAllRead: vi.fn(), clear: vi.fn(), runAction: vi.fn(),
     setDoNotDisturb: vi.fn((isOn: boolean) => { doNotDisturb.set(isOn) }),
     clearRead: vi.fn(() => options.cleared ?? { count: 0, undo: () => {} }),
+    open: vi.fn(async () => options.opening ?? { kind: 'went' as const }),
+    openPlace: vi.fn(async () => {}),
   }
   const bell = document.createElement('button')
   document.body.append(bell)
@@ -45,6 +68,9 @@ function center(list: readonly NoticeView[], options: { readonly isDoNotDisturb?
     useUnread={hookOf(unread)}
     useDoNotDisturb={hookOf(doNotDisturb)}
     useCenterPanel={hookOf(panel.store)}
+    describePlace={(place: ContentPlace) => DESCRIPTIONS[place.componentId]}
+    useCanvasList={hookOf(createSnapshotStore(CANVASES))}
+    useCanvasShown={hookOf(createSnapshotStore(SHOWN))}
   />)
   act(() => { panel.toggle(bell) })
   return { panel, calls, bell }
@@ -116,7 +142,7 @@ it('marks read and clears a row from its own buttons without opening it; what wa
   expect(calls.runAction).toHaveBeenCalledWith(rowOf('a').dataset.oaNoticeRow, 'allow')
   expect(calls.open).not.toHaveBeenCalled()
   fireEvent.click(rowOf('b'))
-  expect(calls.open).toHaveBeenCalledWith(rowOf('b').dataset.oaNoticeRow, rowOf('b'))
+  expect(calls.open).toHaveBeenCalledWith(rowOf('b').dataset.oaNoticeRow)
 })
 
 it('clears the read ones with an undo bar for 5 seconds', () => {
@@ -179,7 +205,7 @@ it('answers an approval in the center: its command to look at, then 「允许一
   expect(calls.runAction).toHaveBeenLastCalledWith(row.dataset.oaNoticeRow, 'allow')
   expect(calls.open).not.toHaveBeenCalled()
   fireEvent.click(within(row).getByRole('button', { name: '去看看' }))
-  expect(calls.open).toHaveBeenCalledWith(row.dataset.oaNoticeRow, row)
+  expect(calls.open).toHaveBeenCalledWith(row.dataset.oaNoticeRow)
 })
 
 it('numbers a question\'s answers, which the number keys press, and offers to go and answer', () => {
@@ -193,7 +219,7 @@ it('numbers a question\'s answers, which the number keys press, and offers to go
   fireEvent.keyDown(row, { key: '3' })
   expect(calls.runAction).toHaveBeenCalledTimes(1)
   fireEvent.click(within(row).getByRole('button', { name: '去回答' }))
-  expect(calls.open).toHaveBeenCalledWith(row.dataset.oaNoticeRow, row)
+  expect(calls.open).toHaveBeenCalledWith(row.dataset.oaNoticeRow)
 })
 
 it('says what came of an answered approval while it stays on top, without its buttons', () => {
@@ -218,4 +244,43 @@ it('folds the older notices of a Session under 「还有 n 条」 and back with 
 it('groups the application\'s own notices last, under 「软件和后台」', () => {
   center([noticeView('后台', { level: 'quiet', isFromApp: true, isRead: true }), noticeView('login')])
   expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['今天', '软件和后台'])
+})
+
+it('goes straight to a notice\'s only card and closes; asks which of several, the canvas shown first, the last used picked', async () => {
+  const { calls, panel } = center([noticeView('修登录被踢出')])
+  const key = rowOf('修登录被踢出').dataset.oaNoticeRow
+  await act(async () => { fireEvent.click(rowOf('修登录被踢出')) })
+  expect(calls.open).toHaveBeenCalledWith(key)
+  expect(panel.store.getSnapshot()).toEqual({ isOpen: false })
+  cleanup()
+  const places = [at(OTHER, 'c'), at(SHOWN, 'a'), at(SHOWN, 'b')]
+  const asked = center([noticeView('修登录被踢出', { cardCount: 3 })], { opening: { kind: 'choose', places, preferred: places[2] } })
+  await act(async () => { fireEvent.click(rowOf('修登录被踢出')) })
+  const chooser = screen.getByRole('dialog', { name: '去哪一张？' })
+  expect(chooser.textContent).toContain('「修登录被踢出」开在 3 张卡里')
+  const groupHeads = [...chooser.querySelectorAll('b')].map(name => name.textContent)
+  expect(groupHeads.filter(name => name === '登录重构' || name === '周报')).toEqual(['登录重构', '周报'])
+  const choices = [...chooser.querySelectorAll('[data-oa-notice-choice]')]
+  expect(choices.map(choice => choice.textContent)).toEqual([
+    '1修登录被踢出左边正在看', '2修登录被踢出右边 · 第 2 个页签在屏幕外', '3修登录被踢出',
+  ])
+  expect(choices[1]?.hasAttribute('data-selected')).toBe(true)
+  expect(chooser.textContent).toContain('会先切过去')
+  await act(async () => { fireEvent.keyDown(window, { key: '3' }) })
+  expect(asked.calls.openPlace).toHaveBeenCalledWith(key, places[0])
+  expect(asked.panel.store.getSnapshot()).toEqual({ isOpen: false })
+})
+
+it('moves the choice with ↑↓, goes with ↩, and goes back to the center with Esc', async () => {
+  const places = [at(SHOWN, 'a'), at(SHOWN, 'b')]
+  const { calls, panel } = center([noticeView('修登录被踢出', { cardCount: 2 })], { opening: { kind: 'choose', places } })
+  const key = rowOf('修登录被踢出').dataset.oaNoticeRow
+  await act(async () => { fireEvent.click(rowOf('修登录被踢出')) })
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: '去哪一张？' })).toBeNull()
+  expect(panel.store.getSnapshot().isOpen).toBe(true)
+  await act(async () => { fireEvent.click(rowOf('修登录被踢出')) })
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  await act(async () => { fireEvent.keyDown(window, { key: 'Enter' }) })
+  expect(calls.openPlace).toHaveBeenCalledWith(key, places[1])
 })
