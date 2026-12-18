@@ -60,7 +60,7 @@ function commandKeys(ctx: Context, id: string): CommandKeys {
 const IDLE: HostObservable<TabActivity | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
+export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
 
 /**
  * @param ctx - browser plugin scope.
@@ -199,6 +199,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   // What the chooser writes about each conversation (S9 七); the heading names what goes in.
   const choiceWords = (name: string): ChoiceWords => ({
     heading: t('addTo.heading', { name }), lastUsed: t('addTo.lastUsed'), viewing: t('addTo.viewing'), cannotTake: t('addTo.cannotTake'),
+    offline: t('addTo.offline'),
   })
   // A file's 「添加到对话…」 lists the conversations on this canvas, the canvas being where they are all seen (S9 七).
   ctx.inject(['referenceChatTargets'], (chooserCtx) => {

@@ -4,7 +4,7 @@
  * does not send, what was typed stays — and it sends again once the Host is back.
  */
 import { expect, it } from 'vitest'
-import { cards, editor, newChat, openCanvas, reply, say } from './support/composition-window.ts'
+import { cards, editor, newChat, openCanvas, reply, say, storedRecord } from './support/composition-window.ts'
 
 /** How long the window takes to see the Host gone (G8: the link notices at once, the retries start). */
 const HOST_DOWN_TIMEOUT_MS = 15_000
@@ -39,4 +39,26 @@ it('keeps a chat card read only while the Host is down: ↩ does not send, the d
   await page.keyboard.press('Enter')
   await expect.poll(() => card.locator(editor).textContent()).not.toContain('断开时打的字')
   await expect.poll(() => page.locator('p').filter({ hasText: reply }).count()).toBe(2)
+})
+
+it('keeps a chat tab made while the Host is down being made, and makes it by itself once the Host is back (S7 正在创建)', async () => {
+  const { page, sandbox, stopHost, startHost } = await openCanvas()
+  // The blank card opens while the Host is there and is stored; its kinds are picked once the window has seen the
+  // Host go.
+  await page.mouse.click(350, 200, { button: 'right' })
+  await page.getByText('New card', { exact: true }).click()
+  await page.getByText('Chat', { exact: true }).waitFor()
+  const cardId = await page.locator(cards).first().getAttribute('data-oa-card')
+  await expect.poll(() => cardId === null ? undefined : storedRecord(sandbox.home, cardId)).toBeDefined()
+  await stopHost()
+  await page.locator('[data-oa-bar-unit="new-session"] [data-oa-offline]').waitFor({ timeout: HOST_DOWN_TIMEOUT_MS })
+  await page.getByText('Chat', { exact: true }).click()
+  const card = page.locator(cards).first()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('creating')
+  await page.waitForTimeout(SEND_SETTLE_MS)
+  expect(await card.getAttribute('data-oa-status')).toBe('creating')
+  expect(await card.locator('[data-oa-start-failed]').count()).toBe(0)
+  await startHost()
+  await card.locator(editor).waitFor({ timeout: HOST_BACK_TIMEOUT_MS })
+  expect(await card.locator('[data-oa-start-failed]').count()).toBe(0)
 })

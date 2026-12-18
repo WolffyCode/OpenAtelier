@@ -9,6 +9,9 @@ import {
   type ProbeCanvasCommand,
 } from './support/composition-window.ts'
 
+/** A beat after the rows stop sliding, for the browser to hit-test the row now under a resting pointer. */
+const REST_AFTER_SLIDE_MS = 200
+
 async function firstCardPosition(card: Locator) {
   return card.evaluate((element: HTMLElement) => {
     const topRow = document.querySelector('[data-oa-bar="top"]')
@@ -1481,6 +1484,45 @@ it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line,
   await page.keyboard.press('Alt+ArrowUp')
   await expect.poll(names).toEqual(['Canvas 2', 'Canvas 3', 'Canvas 1'])
   expect(await menu.count()).toBe(1)
+})
+
+it('keeps ⌥↑ / ⌥↓ on the canvas they moved while the pointer rests: a row sliding under it does not take the pick (C7, S13 九)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 3' }).waitFor()
+  const names = async () => (await canvasList(page)).list.map(canvas => canvas.name)
+  await button.click()
+  const menu = page.locator('[data-oa-canvas-menu]')
+  const rows = menu.locator('[data-oa-canvas-row]')
+  await rows.nth(2).waitFor()
+  const settled = () => menu.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  await settled()
+  const picked = () => menu.locator('[data-oa-canvas-row][aria-selected="true"]').innerText()
+  // The pointer comes to rest on the first row and stays there; only the keyboard acts from here.
+  const top = await rows.nth(0).boundingBox()
+  if (top === null) throw new Error('the first row is not drawn')
+  await page.mouse.move(top.x + 100, top.y + top.height / 2)
+  await expect.poll(picked).toContain('Canvas 1')
+  // Each press waits for the rows to finish sliding (160ms), so another row has come under the resting pointer.
+  const moveAndSettle = async (keys: string, order: readonly string[]) => {
+    await page.keyboard.press(keys)
+    await expect.poll(names).toEqual(order)
+    await settled()
+    await page.waitForTimeout(REST_AFTER_SLIDE_MS)
+    expect(await picked()).toContain('Canvas 1')
+  }
+  await moveAndSettle('Alt+ArrowDown', ['Canvas 2', 'Canvas 1', 'Canvas 3'])
+  await moveAndSettle('Alt+ArrowUp', ['Canvas 1', 'Canvas 2', 'Canvas 3'])
+  await moveAndSettle('Alt+ArrowDown', ['Canvas 2', 'Canvas 1', 'Canvas 3'])
+  // A real move of the pointer still picks the row under it.
+  const third = await rows.nth(2).boundingBox()
+  if (third === null) throw new Error('the third row is not drawn')
+  await page.mouse.move(third.x + 100, third.y + third.height / 2, { steps: 4 })
+  await expect.poll(picked).toContain('Canvas 3')
 })
 
 it('opens the zoom menu from the chip on the top row: under it, its right edge on the chip\'s, the zoom bar first; a second press shuts it (C2, S11 1.6)', async () => {

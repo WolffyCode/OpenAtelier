@@ -6,7 +6,9 @@ import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarE
 import { placedLayout, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
 import type { BarVisibility } from '../contract.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
+import type { HostReach } from './bar-offline.ts'
 import { BarChooser } from './BarChooser.tsx'
+import { BootLookKeeper, type BootLookSource } from './boot-look.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
 import { ConfirmDialog, ToastBar, type OverlaysProps } from './Overlays.tsx'
 import css from './ShellFrame.module.css'
@@ -31,9 +33,11 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       barVisibility: HostObservable<BarVisibility>
       barButtonDescriptions: HostObservable<BarButtonDescriptions>
       barInsets: HostObservable<BarInsets>
+      hostReach: HostObservable<HostReach>
+      isCanvasButtonDrawn: HostObservable<boolean>
     }
   }>
-  & { readonly overlays: OverlaysProps; readonly bars: BarControl }
+  & { readonly overlays: OverlaysProps; readonly bars: BarControl; readonly bootLook: Omit<BootLookSource, 'layout'> }
 
 /** What the frame's bars and 「栏里放什么…」 change, held by the shell. */
 export interface BarControl extends BarActions {
@@ -82,8 +86,8 @@ function insetVariables(insets: BarInsets): CSSProperties {
  *   and the confirmation.
  */
 export function ShellFrame({
-  renderSlot, overlays, bars, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
-  useBarInsets, useContextMenu, ...title
+  renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
+  useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
@@ -94,14 +98,20 @@ export function ShellFrame({
   const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
   const barInsets = useBarInsets(value => value)
   const insets = useMemo(() => insetVariables(barInsets), [barInsets])
+  const reach = useHostReach(value => value)
+  const isCanvasButtonDrawn = useIsCanvasButtonDrawn(value => value)
   return <div className={css.frame} style={insets}>
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
-    <Bars placed={layout} visibility={visibility} actions={bars} menus={menus} t={overlays.t} renderSlot={renderSlot} />
+    <Bars
+      placed={layout} visibility={visibility} reach={reach} isCanvasButtonDrawn={isCanvasButtonDrawn} actions={bars} menus={menus}
+      t={overlays.t} renderSlot={renderSlot}
+    />
     <div data-shell-bottom className={css.bottom}>{renderSlot('shell.bottom', {})}</div>
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
     <ToastBar toasts={overlays.toasts} t={overlays.t} />
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
+    <BootLookKeeper layout={wanted} {...bootLook} />
     {isChoosing && <BarChooser
       layout={wanted} registered={registered} descriptions={descriptions} placeOn={bars.placeOn} close={bars.closeChooser}
       t={overlays.t}

@@ -57,6 +57,8 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
   ctx.provide('referenceChatTargets', chatTargets)
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
   ctx.provide('hosts', { local: real ? LOCAL_HOST : brandString<HostId>('local') } as never)
+  // Connected throughout: the conversations here never lose their backend.
+  ctx.provide('hostStatus', { local: { status: createSnapshotStore({ state: 'connected', since: 0 }), reconnect: () => {} } } as never)
   for (const id of ['a', 'b', 'child']) {
     const title = 'Chat ' + id
     await runtime.sessions.add({ id, summary: { title, displayTitle: title } })

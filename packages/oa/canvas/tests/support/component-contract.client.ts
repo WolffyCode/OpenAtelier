@@ -94,8 +94,8 @@ export function componentContractProblems<K extends ComponentKind>(
 }
 
 /**
- * Whether closing a grid tab while the kind's `start` makes its content leaves nothing behind: the tab and its card go,
- * and what `start` gives after its tab was closed is dropped.
+ * Whether closing a grid tab while the kind's `start` makes its content leaves nothing behind: its card closes as
+ * closing a card does, keeping the grid tab, and what `start` gives after its tab was closed is dropped.
  * @param type - the component type; a kind without `start` is never made from a grid and passes.
  * @returns true when nothing is left.
  */
@@ -119,8 +119,9 @@ export async function abandonedStartLeavesNothing<K extends ComponentKind>(type:
   const result = await turning
   await settle()
   const records = harness.records.getSnapshot()
+  const isMadeKindStored = [...records.components.values()].some(component => component.kind === type.kind)
   return result.status === 'cancelled'
-    && records.components.size === 0
+    && !isMadeKindStored
     && [...records.cards.values()].every(card => card.status === 'closed')
 }
 

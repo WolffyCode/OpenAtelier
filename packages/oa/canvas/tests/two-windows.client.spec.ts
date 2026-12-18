@@ -281,14 +281,16 @@ describe('two windows on one real Host', () => {
     const [x, y] = [tab(0), tab(1)]
     await Promise.all([a.model.close(x), b.model.close(y)])
     const stored = await storedOf(store)
-    expect(stored.components).toEqual([])
-    expect(stored.cards).toEqual([expect.objectContaining({ id: cardId, status: 'closed' })])
-    expect(stored.cards[0]?.selected).toBeUndefined()
+    // The close that comes second finds its tab the card's last, and closes the card with that tab kept in it.
+    const kept = stored.components.map(component => component.id)
+    expect(kept).toHaveLength(1)
+    expect([x, y]).toContain(kept[0])
+    expect(stored.cards).toEqual([expect.objectContaining({ id: cardId, status: 'closed', selected: kept[0] })])
     await a.deliver()
     await b.deliver()
     for (const window of [a, b]) {
       expect(window.model.drawn.getSnapshot()).toEqual([])
-      expect(window.model.cards.getSnapshot()).toMatchObject([{ id: cardId, status: 'closed', componentIds: [] }])
+      expect(window.model.cards.getSnapshot()).toMatchObject([{ id: cardId, status: 'closed', componentIds: kept }])
     }
   })
 

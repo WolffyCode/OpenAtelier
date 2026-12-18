@@ -9,10 +9,30 @@
  * is a duplicate, and it gets that write's own outcome.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { z } from 'zod'
+import { OA_CANVAS_WRITE_TICKET_REFUSED } from '../error-codes.ts'
 import type { WriteTicket } from '../types.ts'
 
 /** How long a missing write holds the later writes of its window before they go on without it. */
 export const MISSING_WRITE_PATIENCE_MS = 2000
+
+/**
+ * How far ahead of the next number of its window a write may be. A window has only so many writes without an answer
+ * at once (each is answered, refused or given up on within seconds, and the ones kept while the Host is away are
+ * capped), so a number further ahead is not one a window sends; it would make the Host hold that many places open.
+ */
+export const WRITES_AHEAD_LIMIT = 1000
+
+/** Longest writer id; a window's id is a UUID. */
+const WRITER_ID_MAX_LENGTH = 128
+
+/** A ticket as it may come from a window: whole numbers counting from 1, and only earlier writes answered. */
+export const writeTicketSchema = z.object({
+  writer: z.string().min(1).max(WRITER_ID_MAX_LENGTH),
+  seq: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  answeredThrough: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+}).refine(ticket => ticket.answeredThrough < ticket.seq, { message: 'answeredThrough must be below seq' })
 
 /** Start a timer; the returned function cancels it. */
 export type StartTimer = (ms: number, run: () => void) => () => void
@@ -36,6 +56,12 @@ interface EarlyWrite<T> {
   readonly drop: () => void
 }
 
+/** Numbers from `from` up to, not including, `to`. */
+interface NumberRange {
+  readonly from: number
+  readonly to: number
+}
+
 /** One window's writes. */
 interface WriterLine<T> {
   /** The number that goes in next. */
@@ -44,8 +70,8 @@ interface WriterLine<T> {
   readonly first: number
   /** Later writes that came early, waiting for their turn. */
   readonly early: Map<number, EarlyWrite<T>>
-  /** Numbers passed without their write going in: skipped, or answered before they came. */
-  readonly passed: Set<number>
+  /** Numbers passed without their write going in, skipped or answered before they came: one range for each pass, in order. */
+  readonly passed: NumberRange[]
   /** What the writes that went in returned, while their window may still be waiting for it. */
   readonly outcomes: Map<number, Promise<T>>
   cancelPatience: (() => void) | undefined
@@ -72,8 +98,11 @@ export class OrderedWrites<T> {
    * @param ticket - the write's place among its window's writes.
    * @param start - starts the write; called at most once, in the window's order.
    * @returns how it went.
+   * @throws HarnessError OA_CANVAS_WRITE_TICKET_REFUSED when the ticket is malformed or its number is further than
+   *   {@link WRITES_AHEAD_LIMIT} ahead of its window's; the write is not let in and its window's line is left as it was.
    */
   admit(ticket: WriteTicket, start: () => Promise<T>): Promise<Admitted<T>> {
+    this.checkTicket(ticket)
     const line = this.lineOf(ticket)
     const { seq } = ticket
     const waiting = line.early.get(seq)
@@ -94,9 +123,25 @@ export class OrderedWrites<T> {
     return admitted.promise
   }
 
+  /** Refuse a ticket no window sends, before it touches a line. */
+  private checkTicket(ticket: WriteTicket): void {
+    const parsed = writeTicketSchema.safeParse(ticket)
+    if (!parsed.success) {
+      throw new HarnessError('canvas: a write came with a malformed ticket: ' + parsed.error.message, OA_CANVAS_WRITE_TICKET_REFUSED)
+    }
+    // A window the Host has not seen starts its line just past what it had answered.
+    const next = this.lines.get(ticket.writer)?.next ?? ticket.answeredThrough + 1
+    const isTooFarAhead = ticket.seq - next > WRITES_AHEAD_LIMIT
+    if (isTooFarAhead) {
+      throw new HarnessError(`canvas: write ${ticket.seq} is more than ${WRITES_AHEAD_LIMIT} ahead of its window's next write ${next}`,
+        OA_CANVAS_WRITE_TICKET_REFUSED)
+    }
+  }
+
   /** A write whose turn has passed: a copy of one that went in, or one that never did. */
   private pastTurn(line: WriterLine<T>, seq: number): Admitted<T> {
-    const isNeverApplied = seq < line.first || line.passed.has(seq)
+    const isPassed = line.passed.some(range => seq >= range.from && seq < range.to)
+    const isNeverApplied = seq < line.first || isPassed
     if (isNeverApplied) return { kind: 'stale' }
     return { kind: 'duplicate', original: line.outcomes.get(seq) }
   }
@@ -108,7 +153,7 @@ export class OrderedWrites<T> {
     const known = this.lines.get(ticket.writer)
     if (known === undefined) {
       const line: WriterLine<T> = {
-        next: firstOutstanding, first: firstOutstanding, early: new Map(), passed: new Set(), outcomes: new Map(),
+        next: firstOutstanding, first: firstOutstanding, early: new Map(), passed: [], outcomes: new Map(),
         cancelPatience: undefined,
       }
       this.lines.set(ticket.writer, line)
@@ -124,10 +169,12 @@ export class OrderedWrites<T> {
 
   /** Move a line's next number on without the writes before it; one of them that comes or waits later is stale. */
   private passUpTo(line: WriterLine<T>, next: number): void {
-    for (let seq = line.next; seq < next; seq += 1) {
-      line.passed.add(seq)
-      const waiting = line.early.get(seq)
-      if (waiting === undefined) continue
+    // Passes only move forward from `next`, so a pass that starts where the last one ended extends it.
+    const last = line.passed.at(-1)
+    if (last?.to === line.next) line.passed[line.passed.length - 1] = { from: last.from, to: next }
+    else line.passed.push({ from: line.next, to: next })
+    for (const [seq, waiting] of line.early) {
+      if (seq >= next) continue
       line.early.delete(seq)
       waiting.drop()
     }

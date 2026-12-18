@@ -3,9 +3,10 @@
  * for where the shell shows it without its own drawing — a row of the 「⋯」 menu (S11 1.9) and of 「栏里放什么…」.
  * @module
  */
-import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { Context } from '@deepseek-ai/cordis'
+import { resolveSlotLabel, type HostObservable, type Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
-import { BAR_BUTTON_IDS, type BarButtonInfo, type BarButtonsService } from '../contract.ts'
+import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, type BarButtonInfo, type BarButtonsService } from '../contract.ts'
 import type { RegisteredBarButtons } from './bar-layout.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
@@ -66,5 +67,36 @@ export class BarButtonDescriptionStore implements BarButtonsService, HostObserva
   private publish(descriptions: BarButtonDescriptions): void {
     this.descriptions = descriptions
     for (const listener of this.listeners) listener()
+  }
+}
+
+/**
+ * Follow which bar buttons are registered.
+ * @param ctx - the shell's scope with the slot registry and the locale.
+ * @returns the registered ids and labels, a new map only when the registrations or the language changed.
+ */
+export function registeredBarButtons(ctx: Context): HostObservable<RegisteredBarButtons> {
+  let version: number | undefined
+  let language: number | undefined
+  let buttons: RegisteredBarButtons = new Map()
+  return {
+    getSnapshot() {
+      const current = ctx.slots.getVersion(BAR_BUTTON_SLOT)
+      const revision = ctx.locale.getSnapshot().revision
+      if (current === version && revision === language) return buttons
+      version = current
+      language = revision
+      buttons = new Map(ctx.slots.entries(BAR_BUTTON_SLOT).flatMap(({ options }) =>
+        options.id === undefined ? [] : [[options.id, resolveSlotLabel(options.label)] as const]))
+      return buttons
+    },
+    subscribe(listener) {
+      const releaseSlot = ctx.slots.subscribe(BAR_BUTTON_SLOT, listener)
+      const releaseLocale = ctx.locale.subscribe(listener)
+      return () => {
+        releaseLocale()
+        releaseSlot()
+      }
+    },
   }
 }

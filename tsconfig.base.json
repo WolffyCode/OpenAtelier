@@ -57,6 +57,7 @@
       "@openatelier/canvas/client/canvases-contract": ["./packages/oa/canvas/src/canvases-contract.ts"],
       "@openatelier/shell": ["./packages/oa/shell/src/index.ts"],
       "@openatelier/shell/client": ["./packages/oa/shell/src/client/index.ts"],
+      "@openatelier/shell/client/boot": ["./packages/oa/shell/src/boot/index.ts"],
       "@openatelier/shell/client/contract": ["./packages/oa/shell/src/contract.ts"],
       "@openatelier/shell/client/command-keys": ["./packages/oa/shell/src/command-keys.ts"],
       "@openatelier/settings": ["./packages/oa/settings/src/index.ts"],

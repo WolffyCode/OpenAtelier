@@ -4,7 +4,7 @@
  * @module
  */
 import { BAR_BUTTON_IDS } from '../contract.ts'
-import type { BarRow } from './bar-layout.ts'
+import { PLAIN_BUTTON_PX, type BarRow } from './bar-layout.ts'
 import { isBuiltInButton } from './bar-buttons.ts'
 
 /**
@@ -16,8 +16,6 @@ const BUILT_IN_FOLD_ORDER: readonly string[] = [
   BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom,
 ]
 
-/** A plain bar button's length along its bar, for a button not measured yet; the 「⋯」 is one too. */
-export const PLAIN_BUTTON_PX = 28
 
 /** What decides which buttons of one bar fold. */
 export interface BarFit {

@@ -7,6 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { SearchButton, SessionsButton } from '../src/client/bar-buttons.tsx'
 import { recentSessions } from '../src/client/recent.tsx'
 import { sessionsPanelStore, type SessionsPanelState } from '../src/client/sessions-panel.tsx'
@@ -21,15 +22,17 @@ const summary = (id: string) => ({ id: sid(id), displayTitle: id, blank: false, 
 function catalog() {
   const statuses = createSnapshotStore<SessionStatusSnapshot>(new Map())
   const workspaces = createSnapshotStore<{ items: never[]; archivedSessionIds: SessionId[] }>({ items: [], archivedSessionIds: [] })
+  const link = createSnapshotStore<HostLinkStatus>({ state: 'connected', since: 0 })
   const ctx = {
     sessions: { list: createSnapshotStore({ ids: [sid('a'), sid('b'), sid('c')], byId: Object.fromEntries(['a', 'b', 'c'].map(id => [id, summary(id)])) }) },
     workspaces: { list: workspaces },
     uiSession: { sessionStatus: statuses, surfaces: { commandTarget: createSnapshotStore(undefined) } },
     remote: { $host: { home: '/home/test' } },
+    hostStatus: { local: { status: link, reconnect: () => {} } },
   }
   const sessions = { sessionsOnCanvas: createSnapshotStore(new Set()), openRecent: async () => false }
   const recent = recentSessions(ctx as never, sessions as never)
-  return { recent, statuses, workspaces }
+  return { recent, statuses, workspaces, link }
 }
 
 afterEach(() => { cleanup() })
@@ -41,6 +44,16 @@ it('tells whether a Session runs, leaving archived sessions out', () => {
   expect(recent.anyRunning.getSnapshot()).toBe(true)
   workspaces.set({ items: [], archivedSessionIds: [sid('b')] })
   expect(recent.anyRunning.getSnapshot()).toBe(false)
+})
+
+it('does not turn its arc while the backend is not linked, nobody knowing what still runs (S16 一)', () => {
+  const { recent, statuses, link } = catalog()
+  statuses.set(new Map([[sid('a'), status(true)]]))
+  expect(recent.anyRunning.getSnapshot()).toBe(true)
+  link.set({ state: 'reconnecting', since: 1 })
+  expect(recent.anyRunning.getSnapshot()).toBe(false)
+  link.set({ state: 'connected', since: 2 })
+  expect(recent.anyRunning.getSnapshot()).toBe(true)
 })
 
 it('turns its arc while a Session runs, never shows a count, toggles the panel and names itself toward the canvas', () => {
