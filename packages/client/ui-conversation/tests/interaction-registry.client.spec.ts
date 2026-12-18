@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { TextInteractionRequest } from '../src/client/contract/text-interaction.ts'
+import type { TextInteractionDefinition, TextInteractionRequest } from '../src/client/contract/text-interaction.ts'
 import { ConversationInteractionRegistry } from '../src/client/conversation/interaction-registry.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -33,7 +33,9 @@ describe('Conversation interaction registrations', () => {
   it('offers the lowest priority first and keeps registration order between equals', () => {
     const registry = fixture()
     const offered: string[] = []
-    const consumer = (id: string, priority?: number) => ({ id, priority, onInteraction: () => { offered.push(id) } })
+    const consumer = (id: string, priority?: number): TextInteractionDefinition => ({
+      id, ...(priority === undefined ? {} : { priority }), onInteraction: () => { offered.push(id) },
+    })
     registry.register(consumer('default'))
     registry.register(consumer('late', 1))
     registry.register(consumer('early', -1))
