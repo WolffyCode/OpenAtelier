@@ -3,9 +3,12 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TextInteractionDefinition, TextInteractionGesture } from '../contract/text-interaction.ts'
 import { ConversationDefinitionRegistry } from './definition-registry.ts'
 
+const DEFAULT_PRIORITY = 0
+
 /** Effect-owned registrations; active surfaces belong to individual Chat views. */
 export class ConversationInteractionRegistry extends ConversationDefinitionRegistry<TextInteractionDefinition> {
   private ids: readonly string[] = []
+  private offerOrder: readonly TextInteractionDefinition[] = []
 
   /**
    * Register a synchronous handler and its keyed renderer identity.
@@ -19,13 +22,14 @@ export class ConversationInteractionRegistry extends ConversationDefinitionRegis
   }
 
   /**
-   * Offer a gesture until one handler opens its surface; opening never prevents browser defaults.
+   * Offer a gesture until one handler opens its surface, lowest priority first; opening never prevents browser
+   * defaults.
    * @param sessionId - conversation where the gesture occurred.
    * @param gesture - synchronous access to the browser event and DOM text.
    * @returns selected renderer ID, or null when no plugin opens a surface.
    */
   dispatch(sessionId: SessionId, gesture: TextInteractionGesture): string | null {
-    for (const definition of this.entries()) {
+    for (const definition of this.offerOrder) {
       const state = { opened: false }
       let dispatching = true
       try {
@@ -50,6 +54,8 @@ export class ConversationInteractionRegistry extends ConversationDefinitionRegis
 
   protected override refresh(): void {
     this.ids = [...this.definitions.keys()]
+    this.offerOrder = [...this.definitions.values()].toSorted((left, right) =>
+      (left.priority ?? DEFAULT_PRIORITY) - (right.priority ?? DEFAULT_PRIORITY))
     super.refresh()
   }
 }

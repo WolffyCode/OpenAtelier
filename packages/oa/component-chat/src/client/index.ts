@@ -25,6 +25,8 @@ import { chatTabMenu } from './tab-menu.ts'
 import { conversationsTab } from './search-provider.ts'
 import { AddToConversation, choiceLook, type ChoiceWords } from './add-to-conversation.ts'
 import { followReadOnlyComposers } from './read-only-composer.tsx'
+import { followReadOnlySessions, type ReadOnlySessionIds } from './read-only-sessions.ts'
+import { holdReadOnlySelections, registerNothingOffered } from './read-only-selection.tsx'
 import { CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
@@ -178,8 +180,15 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
     inject: () => ({ providers, timeout }),
   }, ChatBody)), 'component-chat: content')
-  // A read-only tab's input gives way to the card's strip (S16 三): its composer is taken over until it can be used.
-  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followReadOnlyComposers(ctx, sessions)), 'component-chat: read-only composer')
+  // A read-only tab's input gives way to the card's strip (S16 三): its composer is taken over until it can be used, and
+  // a selection in it offers nothing to put there (过目单 157).
+  const readOnly = createSnapshotStore<ReadOnlySessionIds>(new Set())
+  ctx.effect(() => followReadOnlySessions(ctx, sessions, readOnly), 'component-chat: read-only conversations')
+  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followReadOnlyComposers(ctx, readOnly)), 'component-chat: read-only composer')
+  ctx.inject(['uiConversation'], (scope) => {
+    scope.effect(() => holdReadOnlySelections(scope.uiConversation.interactions, readOnly), 'component-chat: read-only selection')
+  })
+  ctx.effect(() => ctx.slots.inject('conversation.chat.text-interaction', () => registerNothingOffered(ctx)), 'component-chat: read-only selection surface')
   ctx.effect(() => ctx.slots.inject('canvas.component.starting', () => ctx.slots.register({
     name: 'canvas.component.starting', key: implementation, locale,
     inject: () => ({ drafts: starting }),

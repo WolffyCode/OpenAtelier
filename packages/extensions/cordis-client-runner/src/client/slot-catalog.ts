@@ -1019,6 +1019,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'conversation.view\' (client-ui-chat), so it exists while that entry is mounted',
     occupants: [
+      '@openatelier/component-chat NothingOffered',
       'message-quotes QuoteSelectionAction key \'quote\'',
     ],
     replaceRisk: 'shadows-shipped-ui',

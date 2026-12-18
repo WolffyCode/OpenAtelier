@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { TextInteractionRequest } from '../src/client/contract/text-interaction.ts'
+import type { TextInteractionDefinition, TextInteractionRequest } from '../src/client/contract/text-interaction.ts'
 import { ConversationInteractionRegistry } from '../src/client/conversation/interaction-registry.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -28,6 +28,20 @@ describe('Conversation interaction registrations', () => {
     expect(pass).toHaveBeenCalledWith(expect.objectContaining({ sessionId, trigger: 'selection' }))
     expect(later).not.toHaveBeenCalled()
     expect(request.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('offers the lowest priority first and keeps registration order between equals', () => {
+    const registry = fixture()
+    const offered: string[] = []
+    const consumer = (id: string, priority?: number): TextInteractionDefinition => ({
+      id, ...(priority === undefined ? {} : { priority }), onInteraction: () => { offered.push(id) },
+    })
+    registry.register(consumer('default'))
+    registry.register(consumer('late', 1))
+    registry.register(consumer('early', -1))
+    registry.register(consumer('default-too', 0))
+    expect(registry.dispatch(sessionId, gesture())).toBeNull()
+    expect(offered).toEqual(['early', 'default', 'default-too', 'late'])
   })
 
   it('allows cancellation without opening and ignores retained gesture methods', () => {

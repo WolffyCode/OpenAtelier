@@ -521,6 +521,12 @@
 | 0313-D110 | `packages/test-support/client-runtime/tests/assembly-remote-proxies.client.spec.ts` | 替身照生成的客户端折叠：规则抛错的两条期望改成 `gateway/carrier-lost` |
 | 0313-D111 | `packages/api/session-controller/tests/session.client.spec.ts` | 三条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost`（替身照生成的客户端折叠断线） |
 | 0313-D111 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 一条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost` |
+| 0313-D285 | `packages/client/ui-conversation/src/client/contract/text-interaction.ts` | TextInteractionDefinition 加可选 `priority`：越小越先递，默认 0，同级照注册先后（通用的先后口子，OA 只读会话的交互排在引用前面，过目单 157） |
+| 0313-D285 | `packages/client/ui-conversation/src/client/conversation/interaction-registry.ts` | dispatch 照 priority 排序递手势，排序在登记变化时算好一次 |
+| 0313-D285 | `packages/client/ui-conversation/tests/interaction-registry.client.spec.ts` | 钉住小的先递、同级照注册先后 |
+| 0313-D285 | `packages/client/ui-conversation/README.md` | 交互一段写上按 priority 先后递 |
+| 0313-D285 | `packages/client/ui-conversation/README.zh.md` | 同上，中文 |
+| 0313-D285 | `packages/client/ui-conversation/README.i18n.yaml` | 重记翻译对 |
 | 0313-D213 | `packages/client/connection/src/client/connection.ts` | 重连循环排下一次重试时报 `{ attempt, nextAt }`（`onRetryChange`），连上时清掉：断线通知写「第 2 次 · 4 秒后再试」（G8，S16 三） |
 | 0313-D213 | `packages/client/connection/src/client/index.ts` | `ConnectionHandle.retry` 只读源，跟 `state` 同一个样子；三份监听发布收成 `notifyListeners` 一处 |
 | 0313-D213 | `packages/client/connection/tests/connection.client.spec.ts` | 钉排下一次重试时报的次数和时间、连上清掉 |
@@ -532,6 +538,7 @@
 | 0313-D214 | `tsconfig.base.json` | 加 `@openatelier/hosts/client/desktop-boot` 的源码路径 |
 | 0313-D216 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：连接加 `retry` 源、主机连接带 `attempt` / `nextAt` 和 `restart`（G8） |
 | 0313-D281 | `scripts/test-dom-environment.ts` | jsdom 没有字体加载：每个环境默认给一份 `document.fonts`，`ready` 一开始就落定（OA 外壳等字体到齐才记启动屏快照，过目单 156） |
+| 0313-D289 | `packages/client/ui-conversation/tests/interaction-registry.client.spec.ts` | D285 那条用例的小工具没给 priority 时不带这个字段（exactOptionalPropertyTypes 下不许传 undefined，客户端类型检查挂了） |
 
 ## 定制
 
@@ -1163,6 +1170,8 @@
 | 0313-D177 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 `registerEdgeMarks`（屏幕外小点），插槽的出处行号跟着移（E6） |
 | 0313-D240 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 describePlace、PlaceDescription（E3），画布按钮注入加 canvasMarkLevel（C7），插槽的出处行号跟着移 |
 | 0313-D236 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 `isReadOnly` / `ReadOnlyStatus`（断着的卡输入框让位），插槽的出处行号跟着移 |
+| 0313-D287 | `pnpm-lock.yaml` | 对话组件加开发依赖 ui-chat（选字交互那格登记在 `conversation.chat.text-interaction`，过目单 157） |
+| 0313-D288 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`conversation.chat.text-interaction` 多了对话组件的 NothingOffered（只读对话选字什么都不出，过目单 157） |
 
 ## 迁走
 
