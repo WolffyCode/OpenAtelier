@@ -24,6 +24,7 @@
     "@openatelier/component-chat": "workspace:*",
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",
+    "@openatelier/notices": "workspace:*",
     "@openatelier/settings": "workspace:*",
     "@openatelier/search": "workspace:*",
     "@openatelier/shell": "workspace:*",

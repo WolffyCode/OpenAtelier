@@ -672,6 +672,9 @@
 | 0313-D47 | `apps/desktop-host/package.json` | 桌面宿主依赖搜索插件 |
 | 0313-D47 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加搜索插件 |
 | 0313-D47 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具的私有插件清单加搜索插件 |
+| 0313-D200 | `apps/desktop-host/package.json` | 桌面宿主依赖通知插件 `@openatelier/notices`（E6） |
+| 0313-D200 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加通知插件（E6） |
+| 0313-D200 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具的私有插件清单加通知插件（E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
@@ -1063,6 +1066,7 @@
 | 0313-D164 | `pnpm-lock.yaml` | 新包 @openatelier/notices（E6，D162）进锁文件 |
 | 0313-D173 | `pnpm-lock.yaml` | 通知包加浏览器那一半的依赖（react、zod、ui-primitives、ui-layout、ui-renderer、store、locale、外壳等，E6，D172） |
 | 0313-D179 | `pnpm-lock.yaml` | 对话组件加开发依赖：通知包、ui-approval、ui-user-questions（对话发通知、在通知里批和答，E6，D178） |
+| 0313-D200 | `pnpm-lock.yaml` | 桌面宿主依赖通知插件（E6） |
 | 0313-D168 | `docs/config-catalog.md` | 新包 @openatelier/notices 的源入口（E6） |
 | 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
 | 0313-D170 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加通知包（E6） |

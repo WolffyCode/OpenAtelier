@@ -1049,6 +1049,9 @@ importers:
       '@openatelier/hosts':
         specifier: workspace:*
         version: link:../../packages/oa/hosts
+      '@openatelier/notices':
+        specifier: workspace:*
+        version: link:../../packages/oa/notices
       '@openatelier/search':
         specifier: workspace:*
         version: link:../../packages/oa/search
