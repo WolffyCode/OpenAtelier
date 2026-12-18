@@ -249,3 +249,31 @@ it('rolls out an approval with one button, its kind\'s 「去批准」, going wh
   await page.waitForTimeout(ROLL_IN_MS)
   expect(await line.count()).toBe(0)
 })
+
+it('works on the selected row: opened on the first one needing the user, ⌘↩ allows it, ↓ and 4 answer the question\'s fourth (S11 2.7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'keys')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  await notify(page, {
+    id: 'ask', kind: 'fixture.question', ask: 'question', title: 'How long', about: { sessionId: 'question-session' },
+    actions: ['5 min', '15 min', '30 min', '1 hour'].map((label, at) => ({ id: `option/${String(at)}`, label })),
+  })
+  await notify(page, {
+    id: 'approve', kind: 'fixture.approval', ask: 'approval', title: 'localhost:5173', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }, { id: 'deny', label: 'No' }],
+  })
+  await openCenter(page)
+  const waiting = page.locator(CENTER).getByRole('group', { name: 'Needs you' })
+  const selected = waiting.locator('[data-oa-notice-row][data-selected]')
+  expect(await selected.innerText()).toContain('localhost:5173')
+  await shot(page, '08-center-selected')
+  await page.keyboard.press('Meta+Enter')
+  await expect.poll(() => page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([['approve', 'allow']])
+  await page.keyboard.press('ArrowDown')
+  expect(await selected.innerText()).toContain('How long')
+  await page.keyboard.press('Digit4')
+  await expect.poll(() => page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([['approve', 'allow'], ['ask', 'option/3']])
+  expect(await page.locator(CENTER).count()).toBe(1)
+})

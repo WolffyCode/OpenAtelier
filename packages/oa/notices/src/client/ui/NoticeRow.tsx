@@ -2,10 +2,11 @@
  * One notice in the center (S11 2.7): its kind's square, what happened and when, the summary, where it came from, and
  * what the user can do there. Pointed at, the time gives way to 「标为已读」「清掉」; a press on the row opens it. An
  * approval offers its command to look at, and with it the wider yes; a question numbers its answers, which the number
- * keys press too; one just answered says what came of it. Older notices of the same Session fold under 「还有 n 条」.
+ * keys press on the selected row (center-selection.ts); one just answered says what came of it. Older notices of the
+ * same Session fold under 「还有 n 条」.
  * @module
  */
-import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { relativeTime } from '@openatelier/shell/client/relative-time'
@@ -28,9 +29,7 @@ const SYNC_ICON_SIZE = 11
 const CHEVRON_SIZE = 12
 /** A Session open in more than this many cards gets the sync badge. */
 const MOST_CARDS_UNMARKED = 1
-/** The answer the number keys reach: 1 to 9. */
-const MOST_NUMBERED = 9
-/** ⌘↩ answers an approval with its first button while the row has the keyboard (S11 2.7). */
+/** ⌘↩ answers an approval with its first button while the row is selected (S11 2.7). */
 const APPROVE_KEYCAP = '⌘↩'
 
 const WEEKDAY_KEYS = [
@@ -67,6 +66,8 @@ export interface RowActions {
   readonly onMarkRead: (key: NoticeKey) => void
   readonly onClear: (key: NoticeKey) => void
   readonly onAction: (key: NoticeKey, actionId: string) => void
+  /** The pointer moved over the row, or the keyboard came to it: it becomes the selected one. */
+  readonly onSelect: (key: NoticeKey) => void
 }
 
 /** A press on a row's own control answers there; the row itself would open the notice. */
@@ -79,9 +80,11 @@ function answeredHere(event: MouseEvent, run: () => void): void {
  * @param props - the notice, the time now, the copy and what the row does.
  * @returns the row, with its older notices under it once unfolded.
  */
-export function NoticeRow({ notice, now, t, onOpen, onMarkRead, onClear, onAction }: {
+export function NoticeRow({ notice, now, isSelected, t, onOpen, onMarkRead, onClear, onAction, onSelect }: {
   readonly notice: NoticeView
   readonly now: number
+  /** The keyboard works on it (S11 2.7「选中哪一行」). */
+  readonly isSelected: boolean
 } & RowActions & Copy) {
   const [isCommandShown, setIsCommandShown] = useState(false)
   const [isUnfolded, setIsUnfolded] = useState(false)
@@ -92,14 +95,6 @@ export function NoticeRow({ notice, now, t, onOpen, onMarkRead, onClear, onActio
   const press = useCallback((action: NoticeAction) => { onAction(key, action.id) }, [key, onAction])
   const isWaiting = needsUser(notice)
   const isAmber = notice.level === 'action'
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const pressed = keyedAction(notice, event)
-    if (pressed === undefined && event.key !== 'Enter') return
-    event.preventDefault()
-    event.stopPropagation()
-    if (pressed === undefined) onOpen(notice.key, event.currentTarget)
-    else onAction(notice.key, pressed.id)
-  }
   return <>
     <div
       ref={row}
@@ -110,9 +105,12 @@ export function NoticeRow({ notice, now, t, onOpen, onMarkRead, onClear, onActio
       data-read={notice.isRead ? '' : undefined}
       data-waiting={isWaiting ? '' : undefined}
       data-amber={isAmber ? '' : undefined}
+      data-selected={isSelected ? '' : undefined}
       data-oa-notice-row={notice.key}
+      // Only a pointer that moves selects: rows sliding under a resting one (an answered row moving away) do not.
+      onPointerMove={() => { onSelect(notice.key) }}
+      onFocus={() => { onSelect(notice.key) }}
       onClick={(event) => { onOpen(notice.key, event.currentTarget) }}
-      onKeyDown={keyDown}
     >
       <span className={css.kind}><Icon name={notice.icon} size={KIND_ICON_SIZE} /></span>
       <span className={css.titleLine}>
@@ -155,21 +153,6 @@ export function NoticeRow({ notice, now, t, onOpen, onMarkRead, onClear, onActio
     </div>
     {isUnfolded && notice.merged.map(older => <MergedRow key={older.key} notice={notice} older={older} now={now} t={t} />)}
   </>
-}
-
-/**
- * The button a key presses on a row with the keyboard: ⌘↩ an approval's first, 1～9 a question's answers.
- * @param notice - the row's notice.
- * @param event - the key.
- * @returns the button; undefined when the key presses none.
- */
-function keyedAction(notice: NoticeView, event: KeyboardEvent): NoticeAction | undefined {
-  if (!needsUser(notice)) return undefined
-  const isApprove = notice.ask === 'approval' && event.key === 'Enter' && event.metaKey
-  if (isApprove) return notice.actions[0]
-  const number = Number(event.key)
-  const isNumber = notice.ask === 'question' && Number.isInteger(number) && number >= 1 && number <= MOST_NUMBERED
-  return isNumber && !event.metaKey && !event.ctrlKey && !event.altKey ? notice.actions[number - 1] : undefined
 }
 
 /**

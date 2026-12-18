@@ -1,7 +1,8 @@
 /**
  * The notice center (S11 2.7): opened off the bell, it hangs off the bell's bar in the material of a card, lists the
- * notices under a filter and in groups, and lets the user read, clear and answer them there. It closes on Esc, on its
- * close button, on a pointer outside it and once a notice took the user to its card.
+ * notices under a filter and in groups, and lets the user read, clear and answer them there. The keyboard works on the
+ * selected row (S11 2.7「选中哪一行」). It closes on Esc, on its close button, on a pointer outside it and once a notice
+ * took the user to its card.
  * @module
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -16,6 +17,7 @@ import type { ClearedNotices, NoticeKey, NoticeOpening, NoticeView, UnreadCount 
 import { BELL_ICON } from './Bell.tsx'
 import { centerGroups, filterCounts, type CenterFilter, type CenterGroupName } from './center-groups.ts'
 import type { CenterAsking, CenterPanelState } from './center-panel.ts'
+import { keyedAction, openingSelection, steppedSelection } from './center-selection.ts'
 import { NoticeRow, type RowActions } from './NoticeRow.tsx'
 import css from './NoticeCenter.module.css'
 import { whereChoices } from './where-chooser.ts'
@@ -36,6 +38,10 @@ const EMPTY_ICON_SIZE = 28
 const FILTERS: readonly CenterFilter[] = ['all', 'action', 'unread']
 const FILTER_KEYS = { all: 'filter.all', action: 'filter.action', unread: 'filter.unread' } as const
 const GROUP_KEYS = { action: 'group.action', today: 'group.today', earlier: 'group.earlier', app: 'group.app' } as const satisfies Record<CenterGroupName, string>
+/** ↓ and ↑ step the selected row. */
+const SELECTION_STEPS: Partial<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 }
+/** Controls in the center that take ↩ themselves: a press there is theirs, not the selected row's. */
+const OWN_ENTER_CONTROLS = 'button, [role="switch"], input'
 
 /** What the center injects: the notices, the count, do not disturb, its own state and what the user does. */
 export type NoticeCenterInjected = {
@@ -112,9 +118,18 @@ export function NoticeCenter({
   const [asking, setAsking] = useState<WhereAsking & { readonly key: NoticeKey }>()
   const [place, setPlace] = useState<CSSProperties>()
   const [filter, setFilter] = useState<CenterFilter>('all')
+  const [selected, setSelected] = useState<NoticeKey>()
   const undo = useUndoBar()
   const now = useClock(state.isOpen)
   const anchor = state.isOpen ? state.anchor : null
+  const groups = useMemo(() => centerGroups(notices, filter, now), [notices, filter, now])
+  // Opened, the first row needing the user is selected; none without one (S11 2.7「选中哪一行」).
+  const openedOff = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (anchor === openedOff.current) return
+    openedOff.current = anchor
+    setSelected(anchor === null ? undefined : openingSelection(groups))
+  }, [anchor, groups])
   const opener = useMemo(() => ({ current: anchor }), [anchor])
   // The chooser beside the center is part of it: a press there is not outside.
   useDismissOnOutsidePointer(root, state.isOpen, close, opener)
@@ -159,6 +174,40 @@ export function NoticeCenter({
     asked.current = pending
     askWhere(pending.key, pending.opening, row)
   }, [pending, askWhere])
+  // ↑↓ step the selection, ↩ opens it, ⌘↩ and the number keys answer it; the chooser over the center takes its keys first.
+  useEffect(() => {
+    if (anchor === null || asking !== undefined) return undefined
+    const rowOf = (key: NoticeKey) => [...panel.current?.querySelectorAll<HTMLElement>('[data-oa-notice-row]') ?? []]
+      .find(row => row.dataset.oaNoticeRow === key)
+    const workOnSelected = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const step = SELECTION_STEPS[event.key]
+      const isPlain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+      if (step !== undefined && isPlain) {
+        event.preventDefault()
+        const rows = groups.flatMap(group => group.notices.map(notice => notice.key))
+        const next = steppedSelection(rows, selected, step)
+        setSelected(next)
+        if (next !== undefined) rowOf(next)?.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      const notice = groups.flatMap(group => group.notices).find(candidate => candidate.key === selected)
+      if (notice === undefined) return
+      const pressed = keyedAction(notice, event)
+      if (pressed !== undefined) {
+        event.preventDefault()
+        runAction(notice.key, pressed.id)
+        return
+      }
+      const isOnOwnControl = event.target instanceof Element && event.target.closest(OWN_ENTER_CONTROLS) !== null
+      const row = rowOf(notice.key)
+      if (event.key !== 'Enter' || !isPlain || isOnOwnControl || row === undefined) return
+      event.preventDefault()
+      openNotice(notice.key, row)
+    }
+    window.addEventListener('keydown', workOnSelected)
+    return () => { window.removeEventListener('keydown', workOnSelected) }
+  }, [anchor, asking, groups, selected, runAction, openNotice])
   const pickPlace = useCallback((chosen: ContentPlace) => {
     if (asking === undefined) return
     openPlace(asking.key, chosen).then(close).catch((error: unknown) => { console.error('notices: going to a card failed', error) })
@@ -173,8 +222,7 @@ export function NoticeCenter({
   }, [anchor])
   if (!state.isOpen) return null
   const counts = filterCounts(notices)
-  const groups = centerGroups(notices, filter, now)
-  const rowActions: RowActions = { onOpen: openNotice, onMarkRead: markRead, onClear: clear, onAction: runAction }
+  const rowActions: RowActions = { onOpen: openNotice, onMarkRead: markRead, onClear: clear, onAction: runAction, onSelect: setSelected }
   return <div ref={root} className={css.centerRoot}><section
     ref={panel}
     {...{ [BAR_PANEL_ATTRIBUTE]: '' }}
@@ -229,7 +277,14 @@ export function NoticeCenter({
           {t(GROUP_KEYS[group.name])}
           {group.name === 'action' && <span className={css.groupNote}>{t('group.action.note')}</span>}
         </div>
-        {group.notices.map(notice => <NoticeRow key={notice.key} notice={notice} now={now} t={t} {...rowActions} />)}
+        {group.notices.map(notice => <NoticeRow
+          key={notice.key}
+          notice={notice}
+          now={now}
+          isSelected={notice.key === selected}
+          t={t}
+          {...rowActions}
+        />)}
       </div>)}
     </div>
     {undo.cleared !== undefined && <div className={css.undo} role='status'>
