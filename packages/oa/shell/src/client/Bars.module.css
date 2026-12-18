@@ -67,8 +67,10 @@
 .end { margin-left: auto; }
 
 /* An icon bar button (S11 1.2, 演示页 .ibtn): 28 × 28, rounded 6, the same on all four bars; pressed and ringed in the
-   accent while what it opened shows (.ibtn.hl). The button marks itself with BAR_ICON_BUTTON_ATTRIBUTE. */
-.bar :global([data-oa-bar-icon-button]) {
+   accent while what it opened shows (.ibtn.hl). The button marks itself with BAR_ICON_BUTTON_ATTRIBUTE; the top bar is
+   laid in the top row, so both hold it. */
+.bar :global([data-oa-bar-icon-button]),
+.topRow :global([data-oa-bar-icon-button]) {
   position: relative;
   display: inline-flex;
   flex: none;
@@ -85,16 +87,20 @@
 }
 
 .bar :global([data-oa-bar-icon-button]):active,
-.bar :global([data-oa-bar-icon-button][aria-pressed='true']) {
+.bar :global([data-oa-bar-icon-button][aria-pressed='true']),
+.topRow :global([data-oa-bar-icon-button]):active,
+.topRow :global([data-oa-bar-icon-button][aria-pressed='true']) {
   background: var(--dsw-alias-interactive-bg-active);
 }
 
-.bar :global([data-oa-bar-icon-button][aria-pressed='true']) {
+.bar :global([data-oa-bar-icon-button][aria-pressed='true']),
+.topRow :global([data-oa-bar-icon-button][aria-pressed='true']) {
   box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
 }
 
 @media (hover: hover) {
-  .bar :global([data-oa-bar-icon-button]:not([aria-pressed='true'])):hover {
+  .bar :global([data-oa-bar-icon-button]:not([aria-pressed='true'])):hover,
+  .topRow :global([data-oa-bar-icon-button]:not([aria-pressed='true'])):hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
