@@ -17,6 +17,7 @@ import {
 import { OA_CANVAS_NOT_FOUND } from '../error-codes.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { CanvasId, CanvasRecord, CardRecord } from '../types.ts'
+import { CanvasMarks, type CanvasMarkSource } from './canvas-marks.ts'
 import { derived, ValueSource } from './observable.ts'
 import type { DeviceStorage } from './device-storage.ts'
 import type { CanvasRecords } from './records.ts'
@@ -56,6 +57,8 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
   readonly naming = new ValueSource<CanvasNaming | undefined>(undefined)
   readonly menuDrag = new ValueSource<CanvasMenuDrag | undefined>(undefined)
   private readonly shown: ValueSource<CanvasId>
+  /** 「别的画布有新东西」: what plugins mark, the canvas shown left out (S13 十). */
+  readonly marks: CanvasMarks
   /** The open canvases as last seen, so a canvas deleted elsewhere still has neighbours to fall back to. */
   private lastOpen: readonly CanvasRecord[]
 
@@ -64,6 +67,7 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
     const { records } = options
     this.lastOpen = this.openCanvases()
     this.shown = new ValueSource<CanvasId>(this.firstShown())
+    this.marks = new CanvasMarks(this.shown)
     this.list = derived([records], () => this.computeList(), sameSummaries)
     this.trash = derived([records], () => this.computeTrash(), sameDeletedSummaries)
     // A drag lives only while the list it reorders is open.
@@ -77,6 +81,10 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
 
   get current(): HostObservable<CanvasId> {
     return this.shown
+  }
+
+  registerMarks(source: CanvasMarkSource): () => void {
+    return this.marks.register(source)
   }
 
   switchTo(id: CanvasId): void {

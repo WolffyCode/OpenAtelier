@@ -67,6 +67,10 @@ export class FakeCanvas implements CanvasService {
     return undefined
   }
 
+  describePlace(_place: ContentPlace) {
+    return undefined
+  }
+
   unfinishedOf(_componentId: ComponentId) {
     return undefined
   }

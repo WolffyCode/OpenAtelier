@@ -36,6 +36,37 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/*
+ * Something new on another canvas (S13 十): a dot after the name, 6px on the button and 7px on a row, with a glow of its
+ * own color; amber when something waits for the user, else the unread color.
+ */
+.buttonDot,
+.rowDot {
+  flex: none;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-canvas-mark);
+  box-shadow: 0 0 6px var(--oa-canvas-mark);
+}
+
+.buttonDot[data-oa-canvas-mark='info'],
+.rowDot[data-oa-canvas-mark='info'] { --oa-canvas-mark: var(--oa-unread); }
+
+.buttonDot[data-oa-canvas-mark='action'],
+.rowDot[data-oa-canvas-mark='action'] { --oa-canvas-mark: var(--oa-attention); }
+
+/* The button's gap is 7: the dot sits 4 after the name, as in S13 图 15. */
+.buttonDot {
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+}
+
+.rowDot {
+  width: 7px;
+  height: 7px;
+}
+
 /* The color square: the canvas color as a diagonal gradient, the default canvas icon in white (S13 一). */
 .square,
 .rowSquare {
@@ -205,7 +236,8 @@
 
 @media (hover: hover) {
   .row:hover .more { display: grid; }
-  .row:hover .check { display: none; }
+  .row:hover .check,
+  .row:hover .rowDot { display: none; }
   .row:hover .grip { display: block; }
 }
 

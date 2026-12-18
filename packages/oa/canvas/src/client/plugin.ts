@@ -110,6 +110,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     titleOf: componentId => model.titleOf(componentId),
     cardNameOf: cardId => model.cardNameOf(cardId),
     sightOf: cardId => model.sightOf(cardId),
+    describePlace: place => model.describePlace(place),
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
@@ -190,6 +191,7 @@ function serviceOfCanvases(canvases: CanvasesModel, modes: CanvasModes): Canvase
     move: (id, index) => canvases.move(id, index),
     setMode: (mode, from) => modes.setMode(mode, from),
     modeChoices: modes.choices,
+    registerMarks: source => canvases.registerMarks(source),
   }
 }
 
@@ -471,7 +473,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       locale: CANVAS_LOCALE,
       inject: () => ({
         toggleMenu: () => { canvases.toggleMenu() },
-        hooks: { canvasLabel, canvasMenu: canvases.menu, canvasArrival: canvases.arrival },
+        hooks: {
+          canvasLabel, canvasMenu: canvases.menu, canvasArrival: canvases.arrival,
+          canvasMarkLevel: canvases.marks.highestElsewhere,
+        },
       }),
     }, CanvasButton)),
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
@@ -509,6 +514,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           canvasMenu: canvases.menu,
           canvasMenuDrag: canvases.menuDrag,
           canvasList: canvases.list,
+          canvasMarks: canvases.marks.elsewhere,
           canvasShown: canvases.current,
           canvasTrash: canvases.trash,
           switchKeys: commandKeys(CANVAS_LIST_COMMANDS.openSwitcher),
