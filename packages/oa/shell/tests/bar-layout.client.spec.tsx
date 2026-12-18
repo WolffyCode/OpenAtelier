@@ -9,7 +9,7 @@ import { DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton } 
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, barControls, registerBarMenus } from '../src/client/bar-menus.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
 import { BarChooser } from '../src/client/BarChooser.tsx'
-import type { ShellLocaleKey } from '../src/client/locales.ts'
+import { en, zh, type ShellLocaleKey } from '../src/client/locales.ts'
 
 const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
 const WINDOW = { width: 1440, height: 900 }
@@ -297,5 +297,12 @@ describe('「边栏图标设置…」', () => {
     fireEvent.click(screen.getByRole('button', { name: 'chooser.close' }))
     fireEvent.click(document.querySelector('[aria-hidden="true"]') as Element)
     expect(close).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('what the bar chooser says of the layout', () => {
+  it('says the layout follows the canvas, each its own (S11 1.4 第 6 条), not the computer', () => {
+    expect(zh['chooser.sub']).toBe('摆法跟着画布走，每张画布各有一套')
+    expect(en['chooser.sub']).toBe('The layout follows the canvas: each canvas has its own')
   })
 })
