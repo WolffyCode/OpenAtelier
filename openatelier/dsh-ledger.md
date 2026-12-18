@@ -560,6 +560,22 @@
 | 0313-D341 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的两个浏览器服务 barControls、barArrangement 写进不投影的服务表（文档归外壳 README）；barVisibility 的说明去掉「贴边滑出」 |
 | 0313-D344 | `scripts/test-dom-environment.ts` | D281 给 jsdom 的默认 `document.fonts` 改成真正的事件目标（`ready` 落定、`status: 'loaded'`、能 addEventListener），ui-primitives 的 CommandText 听 `loadingdone` 不再在用例里抛错 |
 | 0313-D345 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 「在高一层的面上滚就要重绑滚动条色」那条：同一条规则里写了 `scrollbar-width: none` 的不算滚动容器（不画滑块）；OA 画布样式表里横着滚、藏了滚动条的页签条和 layer-2 的尺寸角标被误判 |
+| 0313-D346 | `packages/client/ui-agent-team/src/client/TeamDisableConfirmation.module.css` | `.copy p + p` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | `.warningPopover p + p:last-child` 改成 `> p:last-child:where(:not(:first-of-type))`，实际 DOM 新旧计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-creation-recommendations/src/client/Card.module.css` | `.info p + p`、`.locationOption > span + span` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-primitives/src/client/settings-form/fields.module.css` | 删掉 `.help > p + p`：死规则（负责人 12-19 定删，静态检查里不给 `:has` 开例外），又是弱兄弟选择器（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-schedule/src/client/TaskManagerPage.module.css` | `.retentionRule p + p` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-account/src/client/AccountSection.module.css` | `.amount > span + span::before` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-account/src/client/DesktopOnboarding.module.css` | `input:focus-visible + span` 改成 `+ .indicator`（那个 span 本来就是 .indicator），计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-models/src/client/WelcomeNotice.module.css` | `.copy p + p` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-subagent/src/client/SubagentLimitsFields.module.css` | `.depthTable tr + tr` 改成 `tr:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-tool/src/client/tool/components/ToolDetails.module.css` | `.lines li + li` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-user-questions/src/client/QuestionReplyView.module.css` | `.details > div + div` 改成 `> div:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css` | `.flatList > * + *`、`.groupSection > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-workspace/tests/browser-styles.client.spec.ts` | 按新的选择器读 2px 行距 |
+| 0313-D346 | `packages/computer-use/cua/src/client/PermissionPanel.module.css` | `.card > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/experimental/inspector/src/client/settings/settings.module.css` | `.rows > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/experimental/timeline/src/client/timeline.css` | `.timeline-card-tasks>li+li` 改成 `>li:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
 
 ## 定制
 

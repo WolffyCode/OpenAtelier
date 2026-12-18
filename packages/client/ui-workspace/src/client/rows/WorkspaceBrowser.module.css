@@ -393,9 +393,9 @@
   padding-bottom: 16px;
 }
 
-.flatList > * + *,
+.flatList > :where(:not(:first-child)),
 .searchTree > [role='treeitem'] + [role='treeitem'],
-.groupSection > * + * {
+.groupSection > :where(:not(:first-child)) {
   margin-top: 2px;
 }
 

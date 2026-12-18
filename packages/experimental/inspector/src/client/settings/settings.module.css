@@ -11,7 +11,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.rows > * + * {
+.rows > :where(:not(:first-child)) {
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 

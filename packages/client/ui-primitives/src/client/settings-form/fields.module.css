@@ -81,10 +81,6 @@
   margin: 0;
 }
 
-.help > p + p {
-  margin-top: 8px;
-}
-
 .badges {
   display: inline-flex;
   align-items: center;
