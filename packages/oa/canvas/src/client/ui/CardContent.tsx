@@ -12,7 +12,7 @@ import type { HostObservable, PropsRenderSlots, Translate } from '@deepseek-ai/d
 import type { BarVisibility } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
-import type { CannotOpen } from '../../contract.ts'
+import { isReadOnly, type CannotOpen } from '../../contract.ts'
 import type { ComponentRecord } from '../../types.ts'
 import type { Placeholder } from '../canvas-model.ts'
 import { bodyOccurrence, startingOccurrence, type BodyOccurrence } from '../occurrences.ts'
@@ -20,7 +20,7 @@ import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import { componentSignals } from '../view-signals.ts'
 import css from './Canvas.module.css'
-import { CannotOpenContent, FailedStartContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus, type ReadOnlyStatus } from './CardStatus.tsx'
+import { CannotOpenContent, FailedStartContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus } from './CardStatus.tsx'
 import { useObserved } from './use-observed.ts'
 
 const SCROLL_IDLE_MS = 800
@@ -133,7 +133,7 @@ export function ComponentContent({ record, isOnlyTab, context }: {
   if (status?.kind === 'connecting') {
     return <div className={css.body} data-oa-card-body='' data-oa-connecting=''><StatusSkeleton tone='loading' /></div>
   }
-  const readOnly: ReadOnlyStatus | undefined = status?.kind === 'offline' || status?.kind === 'archived' ? status : undefined
+  const readOnly = isReadOnly(status) ? status : undefined
   const guards = readOnly === undefined ? {} : readOnlyGuards()
   return <div className={css.body} data-oa-card-body='' data-oa-read-only={readOnly?.kind}>
     <div ref={trackScrolling} className={css.content} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>

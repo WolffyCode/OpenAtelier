@@ -329,6 +329,8 @@ it('renames the focused conversation and restores its archived entry from the Se
   await expect.poll(() => page.title()).toContain('山 谷')
   await page.keyboard.press('Meta+Alt+KeyA')
   await page.getByText('Unarchive', { exact: true }).waitFor()
+  // Archived, the tab is read only: its input gives way to the strip (S7).
+  await expect.poll(() => page.locator(editor).isVisible()).toBe(false)
   await page.keyboard.press('Meta+Alt+KeyW')
   // The only tab closes its card, which fades out for 140ms first (卡片实现规格 8.1 第 4 条).
   await page.locator('[data-oa-card]').waitFor({ state: 'detached' })

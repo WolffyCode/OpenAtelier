@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
-import type { CannotOpen, CardStatus, TabStatus } from '../../contract.ts'
+import type { CannotOpen, CardStatus, ReadOnlyStatus, TabStatus } from '../../contract.ts'
 import type { CardId, ComponentId } from '../../types.ts'
 import { isMarkedKind, mostUrgent, type UnmarkedKind } from '../card-status.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
@@ -221,8 +221,6 @@ export function readOnlyGuards() {
   return { onClickCapture, onKeyDownCapture }
 }
 
-/** A tab whose content can be looked at but not used: offline (S16 三) or archived (S7). */
-export type ReadOnlyStatus = Extract<TabStatus, { readonly kind: 'offline' | 'archived' }>
 
 /**
  * The strip at the foot of a read-only tab, standing in for its input.

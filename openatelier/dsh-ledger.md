@@ -966,6 +966,15 @@
 | 0313-D261 | `apps/desktop/docs/diagnostics/README.md` | 恢复框的触发去掉后端；加一段后台退出、起不来怎么重拉（端口、等待页、两分钟三次） |
 | 0313-D261 | `apps/desktop/docs/diagnostics/README.zh.md` | 同上（中文） |
 | 0313-D261 | `apps/desktop/docs/diagnostics/README.i18n.yaml` | 重记翻译对照 |
+| 0313-D232 | `packages/api/session-controller/src/client/sessions/projection-store.ts` | 投影仓加第三种行 previous（上一代 Host 留下的）：读得到、不带序号、新一代的任何写入都压过它；`keepUntilAnswered` 把行降成 previous，`dropUnanswered` 丢掉剩下的；seed 连 previous 一起丢。重连时卡名、会话标题不再闪成默认名 |
+| 0313-D232 | `packages/api/session-controller/src/client/sessions/manager.ts` | `handleConnected` 不再清空投影仓，改成降成 previous；`refreshList` 新一代结果落地时同一拍先 `dropUnanswered` 再写列表块，新一代不认的标题照样丢 |
+| 0313-D232 | `packages/api/session-controller/tests/projection-store.client.spec.ts` | 加：previous 行读得到、连着两次重连不叠、比旧序号低的新写入也压过它、新列表落地丢剩下的；seed 丢 previous |
+| 0313-D232 | `packages/api/session-controller/tests/manager.client.spec.ts` | 加：重连到新列表落地之间标题不空，又断一次再连照旧，新列表落地后写新标题 |
+| 0313-D232 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 「跨 Host 代替换冷 Session 的 Inbox」那两条：重连后到新一代回答前，断言改成上一代的值还读得到（最终替换的断言不变） |
+| 0313-D232 | `packages/api/session-controller/README.md` | 重连那句改成：丢水位、值作为上一代的行留到新列表落地 |
+| 0313-D232 | `packages/api/session-controller/README.zh.md` | 同上，中文 |
+| 0313-D232 | `packages/api/session-controller/README.i18n.yaml` | 重记翻译对 |
+| 0313-D234 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 重新生成：会话投影仓多了 `keepUntilAnswered`、`dropUnanswered`（D232） |
 
 ## 删除
 
@@ -1134,6 +1143,7 @@
 | 0313-D175 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：摘进 E6 分支的 D240 是按开发员二分支上的外壳契约算的出处行号，在 E6 这棵树上重算（E6） |
 | 0313-D177 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 `registerEdgeMarks`（屏幕外小点），插槽的出处行号跟着移（E6） |
 | 0313-D240 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 describePlace、PlaceDescription（E3），画布按钮注入加 canvasMarkLevel（C7），插槽的出处行号跟着移 |
+| 0313-D236 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 `isReadOnly` / `ReadOnlyStatus`（断着的卡输入框让位），插槽的出处行号跟着移 |
 
 ## 迁走
 
