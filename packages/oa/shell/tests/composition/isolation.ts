@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
-import { initProfile, PROFILES_DIR } from '@deepseek-ai/dsh-app-boot'
+import { initProfile, loadOverlayPatches, PROFILES_DIR } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { configureDesktopEnvironment, desktopIdentity, desktopPaths } from '../../../identity/index.mjs'
 import { localClientBranding } from '../../../../../apps/desktop/scripts/local-client-branding.ts'
@@ -18,6 +18,13 @@ const shutdownTimeoutMs = 10_000
 const modelKey = 'canvas-fixture-key'
 const webAnnouncement = 'dsh web: '
 const deploymentPatch = 'openatelier.patch.yml'
+/**
+ * A trusted authority no browser ever uses: trusting a non-loopback authority makes the directory picker resolve the
+ * in-page dialog a page can drive, not the native chooser. Given as `--trusted-host` rather than through the web smoke's
+ * `pin-browse-picker.overlay.yml`, because that overlay replaces the connection row's whole Config and so drops the
+ * deployment's reconnect timing (`recovery`).
+ */
+const browsePickerHost = 'directory-picker.preview.invalid'
 
 /** Create a fresh environment for one test, reusable across its Host restarts.
  * @returns Isolated home, documents and application data with no inherited credentials.
@@ -56,6 +63,15 @@ function installDeploymentLayer(dshHome: string): void {
   writeFileSync(join(bundleDir, 'package.json'), JSON.stringify(manifest))
   // A link keeps the fixture on the repository's current deployment patch.
   symlinkSync(resolve('apps/desktop-host', deploymentPatch), join(bundleDir, deploymentPatch))
+}
+
+/**
+ * @param id - a row id.
+ * @returns that row of the OpenAtelier deployment patch as written (`!!js` values unevaluated); undefined when the
+ * patch does not change it.
+ */
+export function deploymentRow(id: string) {
+  return loadOverlayPatches('web', resolve('apps/desktop-host', deploymentPatch)).find(row => row.id === id)
 }
 
 type Sandbox = ReturnType<typeof isolatedEnvironment>
@@ -166,14 +182,13 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   const patches = [
     ...(probe ? [probe] : []),
     join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),
-    'apps/web/tests/pin-browse-picker.overlay.yml',
   ]
   const network = new SmokeChannel(sandbox.home, env)
   const host = launch({ home: sandbox.home, env }, [
     '--import', 'tsx/esm', '--import', resolve('apps/desktop/scripts/smoke-network.mjs'),
     'apps/cli/src/bin.ts', '--profile', 'web',
     ...patches.flatMap(path => ['--patch', resolve(path)]),
-    '--host', loopback, '--port', options.port ?? '0', '--no-open',
+    '--host', loopback, '--port', options.port ?? '0', '--trusted-host', browsePickerHost, '--no-open',
   ], line => line.startsWith(webAnnouncement) ? line.slice(webAnnouncement.length) : undefined)
   host.child.on('message', network.attach(host.child))
   const url = await host.url
