@@ -25,7 +25,7 @@ function bell(edge: 'top' | 'left' = 'top') {
   const panel = centerPanelStore()
   const unread = createSnapshotStore<UnreadCount>({ count: 0, hasAction: false })
   const rolling = createSnapshotStore<NoticeRoll | undefined>(undefined)
-  const calls = { openRoll: vi.fn(), runAction: vi.fn(), holdRoll: vi.fn() }
+  const calls = { openRoll: vi.fn(), holdRoll: vi.fn() }
   render(<Bell
     edge={edge}
     t={t as never}
@@ -61,29 +61,41 @@ it('opens and closes the center, pressed while it shows', () => {
   expect(panel.store.getSnapshot()).toEqual({ isOpen: false })
 })
 
-it('rolls one notice out as a line: its name, what happened, the summary and, needing the user, its buttons', () => {
+it('rolls one notice out as a line: its name, what happened, the summary and, needing the user, one button going there', () => {
   const { rolling, calls } = bell()
   const notice = approval('localhost:5173', { summary: 'pnpm build && pnpm preview' })
   act(() => { rolling.set({ notices: [notice], level: 'action' }) })
   const line = screen.getByRole('status')
   expect(line.dataset.level).toBe('action')
   expect(line.textContent).toContain('localhost:5173等你批准pnpm build && pnpm preview')
-  fireEvent.click(screen.getByRole('button', { name: '允许一次' }))
-  expect(calls.runAction).toHaveBeenCalledWith(notice.key, 'allow')
-  expect(calls.openRoll).not.toHaveBeenCalled()
+  // The plugin's own buttons are the center's: the line has its kind's one, going where the line goes (S11 2.8).
+  expect(screen.queryByRole('button', { name: '允许一次' })).toBeNull()
+  const bellButton = screen.getByRole('button', { name: '通知' })
+  fireEvent.click(screen.getByRole('button', { name: '去批准' }))
+  expect(calls.openRoll).toHaveBeenCalledTimes(1)
+  expect(calls.openRoll).toHaveBeenLastCalledWith({ notices: [notice], level: 'action' }, bellButton)
   fireEvent.click(line)
-  expect(calls.openRoll).toHaveBeenCalledWith({ notices: [notice], level: 'action' }, screen.getByRole('button', { name: '通知' }))
+  expect(calls.openRoll).toHaveBeenCalledTimes(2)
+  expect(calls.openRoll).toHaveBeenLastCalledWith({ notices: [notice], level: 'action' }, bellButton)
   fireEvent.pointerEnter(line)
   expect(calls.holdRoll).toHaveBeenLastCalledWith(true)
   fireEvent.pointerLeave(line)
   expect(calls.holdRoll).toHaveBeenLastCalledWith(false)
 })
 
+it('says 「去看看」 on the button of a kind that gives no words for it, and has no button on an info line', () => {
+  const { rolling } = bell()
+  act(() => { rolling.set({ notices: [noticeView('构建停了', { kind: 'chat.error', level: 'action', tone: 'danger', event: '出错停下' })], level: 'action' }) })
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toContain('去看看')
+  act(() => { rolling.set({ notices: [noticeView('修登录被踢出')], level: 'info' }) })
+  expect(screen.queryByRole('button', { name: '去看看' })).toBeNull()
+})
+
 it('says several notices as 「n 条新通知」 and their names, without buttons', () => {
   const { rolling } = bell()
   act(() => { rolling.set({ notices: [noticeView('修登录被踢出'), approval('周报草稿')], level: 'action' }) })
   expect(screen.getByRole('status').textContent).toBe('2 条新通知修登录被踢出、周报草稿')
-  expect(screen.queryByRole('button', { name: '允许一次' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '去批准' })).toBeNull()
 })
 
 it('keeps the line drawn while it rolls back in, and hides it while the center is open', () => {

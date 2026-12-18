@@ -34,6 +34,11 @@ export interface NoticeKind {
   readonly tone: NoticeTone
   /** The short phrase a notice of this kind says when it gives none, such as 「回了话」; localized. */
   readonly defaultEvent: () => string
+  /**
+   * The words of the one button on the line an `action` notice of this kind rolls out (S11 2.8), such as 「去批准」;
+   * localized. Pressed, it goes where the notice points, as the line does. Without one the line says 「去看看」.
+   */
+  readonly goLabel?: () => string
 }
 
 /** Where a notice goes when the user opens it: a Session's cards, a card or one of its tabs, or a settings page. */
@@ -187,6 +192,8 @@ export interface NoticeView {
   readonly title: string
   /** The posted phrase, or the kind's default. */
   readonly event: string
+  /** Its kind's `goLabel`: the one button of the line it rolls out; undefined when the kind gives none. */
+  readonly goLabel?: string
   readonly summary?: string
   /** When it was posted or last changed (`Date.now()` time). */
   readonly time: number

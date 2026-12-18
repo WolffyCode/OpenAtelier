@@ -223,3 +223,29 @@ it('takes the amber line away once the center opens: closed again, it stays gone
   await line.waitFor()
   expect(await line.locator('b').innerText()).toBe('Second one')
 })
+
+it('rolls out an approval with one button, its kind\'s 「去批准」, going where the line goes; the plugin\'s buttons are the center\'s (S11 2.8)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await say(page, 'one button')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionOf(page)
+  const line = page.locator('[data-oa-notice-roll]')
+  await notify(page, {
+    id: 'approve', kind: 'fixture.approval', ask: 'approval', title: 'localhost:5173', about: { sessionId: session },
+    actions: [{ id: 'allow', label: 'Allow once' }, { id: 'deny', label: 'No' }],
+  })
+  await line.waitFor()
+  await shot(page, '07-roll-one-button')
+  expect(await line.getByRole('button').allInnerTexts()).toEqual(['Go and approve'])
+  // The card is put out of the way first, so going there is seen: the Session is open in that one card only.
+  await page.locator(`${cards}[data-focused]`).waitFor()
+  await page.mouse.click(1400, 900)
+  await expect.poll(() => page.locator(`${cards}[data-focused]`).count()).toBe(0)
+  await line.getByRole('button', { name: 'Go and approve' }).click()
+  await expect.poll(() => page.locator(`${cards}[data-focused]`).count()).toBe(1)
+  expect(await page.locator(CENTER).count()).toBe(0)
+  expect(await page.evaluate(() => window.__OA_NOTICE_ACTIONS__)).toEqual([])
+  await page.waitForTimeout(ROLL_IN_MS)
+  expect(await line.count()).toBe(0)
+})

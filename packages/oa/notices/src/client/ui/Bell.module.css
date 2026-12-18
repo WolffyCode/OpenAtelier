@@ -150,14 +150,6 @@
   cursor: pointer;
 }
 
-.go:not(:last-child) { margin-right: 0; }
-
-.go[data-secondary] {
-  background: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-tone) 45%, transparent);
-  font-weight: 500;
-}
-
 @keyframes roll-out {
   from { opacity: 0; clip-path: inset(0 0 0 100% round 13px); }
   to { opacity: 1; clip-path: inset(0 0 0 0 round 13px); }

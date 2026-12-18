@@ -9,7 +9,7 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_ICON_BUTTON_ATTRIBUTE, towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import type { NoticeKey, NoticeRoll, UnreadCount } from '../../contract.ts'
+import type { NoticeRoll, UnreadCount } from '../../contract.ts'
 import type { CenterPanelState } from './center-panel.ts'
 import css from './Bell.module.css'
 import type {} from './locales.ts'
@@ -30,7 +30,6 @@ export type BellInjected = {
   readonly toggleCenter: (anchor: HTMLElement) => void
   /** Open what the line says: its one notice, or the center off the bell for several. */
   readonly openRoll: (roll: NoticeRoll, bell: HTMLElement) => void
-  readonly runAction: (key: NoticeKey, actionId: string) => void
   readonly holdRoll: (isHeld: boolean) => void
   readonly hooks: {
     readonly unread: HostObservable<UnreadCount>
@@ -77,7 +76,7 @@ function useRollingOut(roll: NoticeRoll | undefined): { readonly shown: NoticeRo
  * @returns the bell.
  */
 export function Bell({
-  edge, t, toggleCenter, openRoll, runAction, holdRoll, useUnread, useRolling, useCenterPanel,
+  edge, t, toggleCenter, openRoll, holdRoll, useUnread, useRolling, useCenterPanel,
 }: BarButtonProps & Copy & InjectFace<BellInjected>) {
   const unread = useUnread(value => value)
   const roll = useRolling(value => value)
@@ -102,7 +101,6 @@ export function Bell({
     isLeaving={isLeaving}
     t={t}
     onOpen={openShown}
-    onAction={runAction}
     onHold={holdRoll}
   />
   return <span
@@ -135,15 +133,16 @@ export function Bell({
 
 /**
  * One line out of the bell (S11 2.8): a dot, the card's name in bold, what happened, the summary as far as it fits, and
- * for one notice needing the user its buttons. Several notices come as 「n 条新通知」 and their names.
+ * for one notice needing the user one button, its kind's `goLabel` (「去看看」 without one), going where the line goes.
+ * The plugin's own buttons are drawn only in the center: an approval is read there before it is given. Several
+ * notices come as 「n 条新通知」 and their names.
  * @param props - the line, whether it rolls back in, the copy and what it does.
  * @returns the line.
  */
-function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
+function RollLine({ roll, isLeaving, t, onOpen, onHold }: {
   readonly roll: NoticeRoll
   readonly isLeaving: boolean
   readonly onOpen: () => void
-  readonly onAction: (key: NoticeKey, actionId: string) => void
   readonly onHold: (isHeld: boolean) => void
 } & Copy) {
   const [first] = roll.notices
@@ -151,7 +150,7 @@ function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
   const isOne = roll.notices.length === 1
   const title = isOne ? first.title : t('roll.many', { count: roll.notices.length })
   const names = roll.notices.map(notice => notice.title).join(t('roll.separator'))
-  const actions = isOne && roll.level === 'action' ? first.actions : []
+  const hasGoButton = isOne && roll.level === 'action'
   return <div
     role='status'
     className={css.line}
@@ -166,16 +165,14 @@ function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
     <b className={css.title}>{title}</b>
     {isOne && <span className={css.event}>{first.event}</span>}
     <span className={css.summary}>{isOne ? first.summary : names}</span>
-    {actions.map((action, index) => <button
-      key={action.id}
+    {hasGoButton && <button
       type='button'
       className={css.go}
-      data-secondary={index > 0 ? '' : undefined}
       onClick={(event) => {
-        // The button answers here; the line itself would open the notice.
+        // The press is the line's own: open the notice once, not again as it reaches the line.
         event.stopPropagation()
-        onAction(first.key, action.id)
+        onOpen()
       }}
-    >{action.label}</button>)}
+    >{first.goLabel ?? t('row.goSee')}</button>}
   </div>
 }

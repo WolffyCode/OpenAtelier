@@ -42,7 +42,7 @@ export const PURPLE_CANVAS = { id: brandString<CanvasId>('c1'), name: '登录重
 /** @returns an `action` notice waiting for approval. */
 export function approval(id: string, view: Partial<NoticeView> = {}): NoticeView {
   return noticeView(id, {
-    kind: 'chat.approval', level: 'action', tone: 'attention', icon: 'status/warning', event: '等你批准',
+    kind: 'chat.approval', level: 'action', tone: 'attention', icon: 'status/warning', event: '等你批准', goLabel: '去批准',
     actions: [{ id: 'allow', label: '允许一次' }, { id: 'deny', label: '不行' }], ...view,
   })
 }

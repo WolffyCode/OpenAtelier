@@ -157,6 +157,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       },
       copy: () => ({
         replied: t('notice.replied'), approval: t('notice.approval'), question: t('notice.question'), error: t('notice.error'),
+        goApprove: t('notice.goApprove'), goAnswer: t('notice.goAnswer'),
         allowOnce: t('notice.allowOnce'), reject: t('notice.reject'), allowedOnce: t('notice.allowedOnce'),
         rejected: t('notice.rejected'), answered: t('notice.answered'),
       }),
