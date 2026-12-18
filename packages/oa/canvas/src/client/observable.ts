@@ -89,6 +89,35 @@ export function derived<T>(
 }
 
 /**
+ * A list computed from other observables whose items keep their identity while they are equal: an item of a new list
+ * that equals the old list's item of the same key is that old item. A view drawing each item behind a memo then redraws
+ * only the items that changed (0313 审查 1.5: one card raised redrew every card). The list itself keeps its identity
+ * while every item does.
+ * @param sources - what the list reads.
+ * @param compute - computes the list.
+ * @param keyOf - what an item is across lists.
+ * @param equals - when an item counts as unchanged.
+ * @returns the derived observable.
+ */
+export function derivedList<T>(
+  sources: readonly HostObservable<unknown>[],
+  compute: () => readonly T[],
+  keyOf: (item: T) => string,
+  equals: Equality<T>,
+): HostObservable<readonly T[]> {
+  let last: readonly T[] = []
+  const shareWithLast = (): readonly T[] => {
+    const previous = new Map(last.map(item => [keyOf(item), item]))
+    last = compute().map((item) => {
+      const before = previous.get(keyOf(item))
+      return before !== undefined && equals(before, item) ? before : item
+    })
+    return last
+  }
+  return derived(sources, shareWithLast, sameItems)
+}
+
+/**
  * Element-wise equality of two arrays.
  * @param left - one array.
  * @param right - the other.

@@ -26,8 +26,8 @@ import { frameStatusAttributes, HiddenTabsMark, StatusChip, StatusFlow, TabStatu
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import {
-  cardElementIn, closeTab, fadeToTitleLine, flyCardBack, growTabLook, openTab, RETURN_OPEN_DELAY_MS, returnTabCard, screenBoxOf,
-  tabElementIn, type ScreenBox,
+  cardElementIn, closeTab, DRAG_MS, fadeToTitleLine, flyCardBack, growTabLook, openTab, RETURN_OPEN_DELAY_MS, returnTabCard,
+  screenBoxOf, slideTabs, tabElementIn, tabPlacesIn, type LeavingTab, type ScreenBox, type TabPlaces,
 } from './drag-motion.ts'
 import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
@@ -71,6 +71,18 @@ function fadeAttributeOf(fades: TabStripFit['fades']): 'both' | 'left' | 'right'
  */
 export function tabIdOf(tab: DrawnTab): ComponentId {
   return tab.kind === 'component' ? tab.record.id : tab.placeholder.id
+}
+
+/**
+ * Whether the menu open now was opened from a card's own controls: its 「⋯」 or one of its tabs.
+ * @param opener - the open menu's opener; null with none open.
+ * @param moreOpener - the card's 「⋯」.
+ * @param tabs - the card's tabs.
+ * @returns whether the menu is the card's.
+ */
+function isOpenerOf(opener: string | null, moreOpener: string, tabs: readonly DrawnTab[]): boolean {
+  if (opener === null) return false
+  return opener === moreOpener || tabs.some(tab => tabMenuOpenerOf(tabIdOf(tab)) === opener)
 }
 
 /**
@@ -244,10 +256,10 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
     return type?.title({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state) ?? NO_TITLE
   }, [type, record])
   const title = useObserved(titleSource)
-  const renaming = useObserved(stage.renaming)
+  const isNamedHere = useObserved(stage.renaming, renaming => renaming === record?.id)
+  const isRenaming = record !== undefined && isNamedHere
   const given = title ?? type?.label() ?? kind
   const shown = record?.alias ?? given
-  const isRenaming = record !== undefined && renaming === record.id
   return <>
     <TabGlyph tab={tab} context={context} />
     {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
@@ -468,27 +480,46 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // The size a resize gives the card, shown beside it while the drag lasts (演示页 .guide.size).
   const [resizedSize, setResizedSize] = useState<Extent | undefined>(undefined)
   // The focused tab's content is open here too (S12 6.1): a dashed ring says the two cards are one.
-  const isPaired = useObserved(stage.model.pairedCards).has(cardId)
-  const isClosing = useObserved(stage.closingCards).has(cardId)
-  const slide = useObserved(stage.slidingCards).get(cardId)
-  const merge = useObserved(stage.mergePreview)
+  // Each card reads only its own part of what the stage shares, so it redraws only when that part changes.
+  const isPaired = useObserved(stage.model.pairedCards, paired => paired.has(cardId))
+  const isClosing = useObserved(stage.closingCards, closing => closing.has(cardId))
+  const slide = useObserved(stage.slidingCards, sliding => sliding.get(cardId))
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
-  const isMergeSource = merge?.sourceId === cardId && merge.tabId === undefined
-  const isMergeTarget = merge?.targetId === cardId
+  const isMergeSource = useObserved(stage.mergePreview, merge => merge?.sourceId === cardId && merge.tabId === undefined)
+  const isMergeTarget = useObserved(stage.mergePreview, merge => merge?.targetId === cardId)
   // Merged into just now: the merge tint fades a little after the release (卡片实现规格 11.2 并入).
-  const isLanding = useObserved(stage.landingCard) === cardId
+  const isLanding = useObserved(stage.landingCard, landing => landing === cardId)
+  // The tabs after an arriving one slide aside as it opens (slideTabs), from where they were while the card was the one
+  // to merge into: read then, once, not on every draw of every card.
+  const placesBeforeArrival = useRef<TabPlaces | undefined>(undefined)
+  const arrivalDelay = useRef<number | undefined>(undefined)
   // A tab that arrives by a release opens to its width once it is drawn (并入, 放回); the one a title line was grows its
   // tab look.
   const openIfArriving = (tabId: ComponentId) => (element: HTMLDivElement | null): void => {
     if (element === null) return
     const arrival = stage.arrivalOf(tabId)
     if (arrival === undefined) return
-    if (arrival.opens) openTab(element, arrival.delay)
-    else growTabLook(element, arrival.delay)
+    if (!arrival.opens) {
+      growTabLook(element, arrival.delay)
+      return
+    }
+    openTab(element, arrival.delay)
+    arrivalDelay.current = Math.min(arrivalDelay.current ?? arrival.delay, arrival.delay)
   }
+  useLayoutEffect(() => {
+    if (isMergeTarget && strip.current !== null) placesBeforeArrival.current = tabPlacesIn(strip.current)
+  }, [isMergeTarget])
+  // The tabs' refs, which see the arrivals, run before this in the same commit.
+  useLayoutEffect(() => {
+    const delay = arrivalDelay.current
+    const before = placesBeforeArrival.current
+    arrivalDelay.current = undefined
+    if (delay === undefined || before === undefined || strip.current === null) return
+    placesBeforeArrival.current = undefined
+    slideTabs(strip.current, before, { duration: DRAG_MS.tabIn, delay })
+  })
   // Files dragged in from the system light only the card they would go into, saying where (S9 L6).
-  const fileDrop = useObserved(stage.fileDrops.target)
-  const fileDropLabel = fileDrop?.cardId === cardId ? fileDrop.label : undefined
+  const fileDropLabel = useObserved(stage.fileDrops.target, target => target?.cardId === cardId ? target.label : undefined)
   // From far away a card is drawn by the camera's tier (画布交互规格 2, C1, C5); a pinned or maximized card stays as it is.
   const cameraTier = useObserved(stage.camera.tier)
   const tier = pinned === undefined && !isMaximized ? cameraTier : 'normal'
@@ -535,13 +566,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const isPinned = record.pinned !== undefined
   const pinDetail = pinDetailOf(isPinned, isMaximized, maximizeKeys, t)
   const moreOpener = useId()
-  const menuOpener = useObserved(stage.menuOpener)
+  // Which of this card's menus is open, if one is: the 「⋯」's or a tab's.
+  const menuOpener = useObserved(stage.menuOpener, opener => isOpenerOf(opener, moreOpener, tabs) ? opener : undefined)
   const isMoreOpen = menuOpener === moreOpener
   const menuOpenOn = (tab: DrawnTab): '' | undefined => menuOpener === tabMenuOpenerOf(tabIdOf(tab)) ? '' : undefined
   // A folded strip keeps the tab shown and 「⌄ n」 (卡片实现规格 21); the field naming the card covers it (S7).
   const isStripCollapsed = hasTabStrip && record.tabStripCollapsed === true
   const stripTabs = isStripCollapsed ? tabs.filter(tab => tabIdOf(tab) === selected).slice(0, 1) : tabs
-  const isRenamingCard = useObserved(stage.renamingCard) === cardId && hasTabStrip
+  const isRenamingCard = useObserved(stage.renamingCard, renaming => renaming === cardId) && hasTabStrip
   const togglePin = useCallback(() => { stage.togglePin(cardId) }, [stage, cardId])
   const addTab = useCallback(() => { stage.addTab(cardId) }, [stage, cardId])
   const openMore = useCallback((button: HTMLButtonElement) => {
@@ -564,10 +596,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     element.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => { element.removeEventListener('scroll', onScroll, { capture: true }) }
   }, [])
-  const picked = useObserved(stage.tabToReveal)
-  const fit = useTabStrip({ strip, grow, tabsMore }, {
-    tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
-  })
+  const picked = useObserved(stage.tabToReveal, reveal => reveal?.cardId === cardId ? reveal : undefined)
+  const fit = useTabStrip({ strip, grow, tabsMore }, { tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked })
   // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
   let unseen = fit.unseen
   if (isStripCollapsed) unseen = fit.isCrowdedOut ? tabs.length : tabs.length - 1
@@ -732,12 +762,12 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     let isCancelled = false
     const tabElement = event.currentTarget
     // While the tab is out of its strip: its place closing, and the tab left alone losing its tab look (动画二 脱出).
-    let leaving: { readonly close: Animation | undefined; readonly toTitleLine: Animation | undefined } | undefined
+    let leaving: { readonly tab: LeavingTab; readonly toTitleLine: Animation | undefined } | undefined
     const leave = (): void => {
       if (leaving !== undefined) return
       const other = tabs.length === 2 ? tabs.map(tabIdOf).find(id => id !== tabId) : undefined
       const otherElement = other === undefined ? undefined : tabElementIn(stripElement, other)
-      leaving = { close: closeTab(tabElement), toTitleLine: otherElement === undefined ? undefined : fadeToTitleLine(otherElement) }
+      leaving = { tab: closeTab(tabElement), toTitleLine: otherElement === undefined ? undefined : fadeToTitleLine(otherElement) }
       // Out of its strip, the tab is a card being moved: the minimap comes up (C4).
       stage.minimap.reportArranging(true)
     }
@@ -747,7 +777,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       if (leaving === undefined) return
       const card = canvas.querySelector<HTMLElement>('[data-oa-detached-tab]')
       if (card !== null) returnTabCard(card, screenBoxOf(tabElement))
-      leaving.close?.cancel()
+      leaving.tab.comeBack(RETURN_OPEN_DELAY_MS)
       // The tab left alone gets its tab look back the way it lost it (动画二 放回: 原卡变过单页签的，再变回页签样式).
       const look = leaving.toTitleLine
       if (look !== undefined) {
@@ -756,7 +786,6 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       }
       leaving = undefined
       stage.minimap.reportArranging(false)
-      openTab(tabElement, RETURN_OPEN_DELAY_MS)
     }
     const otherTabs = (): TabSpan[] => [...stripElement.querySelectorAll<HTMLElement>('[role="tab"]')]
       .filter(element => element.dataset.tab !== tabId)
@@ -830,7 +859,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           stage.minimap.reportArranging(false)
           setTimeout(() => {
             if (!tabElement.isConnected) return
-            left.close?.cancel()
+            left.tab.restore()
             left.toTitleLine?.cancel()
           }, LEFT_TAB_SETTLE_MS)
         }

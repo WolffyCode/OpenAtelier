@@ -238,13 +238,17 @@ it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () =
 it('paints the G1 palette, glows in the canvas color, and shows the camera-bound dot grid only while a card is arranged', async () => {
   const { page } = await openCanvas()
   const stage = page.locator('[data-oa-canvas]')
-  const dotSpacing = () => stage.evaluate(element => element.style.getPropertyValue('--oa-dot-spacing'))
+  // The grid is a layer of its own under the cards, shown by its opacity (0313 审查 1.3).
+  const dots = page.locator('[data-oa-dots]')
+  const dotSpacing = () => dots.evaluate((element: HTMLElement) => element.style.backgroundSize.split(' ')[0] ?? '')
+  const dotsShown = () => dots.evaluate(element => getComputedStyle(element).opacity)
   expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(38, 40, 44)')
   // The window glows from its top-left corner in the first canvas's purple (S1, owner 12-17).
   expect(await stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))).toBe('rgb(149, 90, 224)')
   const layers = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
   expect(await layers()).toContain('linear-gradient(135deg')
   expect(await layers()).not.toContain('radial-gradient')
+  expect(await dotsShown()).toBe('0')
   expect(await dotSpacing()).toBe('20px')
   await newChat(page)
   const card = page.locator(cards).first()
@@ -254,11 +258,13 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   await page.mouse.move(head.x + head.width / 2, head.y + 18)
   await page.mouse.down()
   await page.mouse.move(head.x + head.width / 2 + 40, head.y + 38, { steps: 6 })
-  // The dots lie over the glow while a card is moved.
-  const dotsOverGlow = /^radial-gradient\(circle, rgba\(255, 255, 255, 0\.09\) 1px, rgba\(0, 0, 0, 0\) 1\.2px\), linear-gradient\(135deg/u
-  expect(await layers()).toMatch(dotsOverGlow)
-  await page.mouse.up()
+  // The dots show over the glow while a card is moved; the stage itself keeps only the glow.
+  expect(await dotsShown()).toBe('1')
+  expect(await dots.evaluate(element => getComputedStyle(element).backgroundImage))
+    .toBe('radial-gradient(circle, rgba(255, 255, 255, 0.09) 1px, rgba(0, 0, 0, 0) 1.2px)')
   expect(await layers()).not.toContain('radial-gradient')
+  await page.mouse.up()
+  expect(await dotsShown()).toBe('0')
   expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(25, 26, 28)')
   expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain('rgba(155, 124, 255, 0.88)')
   const box = await stage.boundingBox()
@@ -273,6 +279,17 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   await expect.poll(() => zoomLabel.innerText()).not.toBe('100%')
   const percent = Number.parseInt(await zoomLabel.innerText(), 10)
   expect(Number.parseFloat(await dotSpacing())).toBeCloseTo(20 * percent / 100, 0)
+  // The grid stays on the world: its gaps fall where the world's origin does, whatever the camera did.
+  const offGrid = await page.evaluate(() => {
+    const world = document.querySelector<HTMLElement>('[data-oa-world]')
+    const grid = document.querySelector<HTMLElement>('[data-oa-dots]')
+    if (!world || !grid) throw new Error('No world or dot grid')
+    const worldShift = new DOMMatrix(getComputedStyle(world).transform).e
+    const gridLeft = grid.getBoundingClientRect().left - (grid.parentElement?.getBoundingClientRect().left ?? 0)
+    const spacing = Number.parseFloat(grid.style.backgroundSize)
+    return (((gridLeft - worldShift) % spacing) + spacing) % spacing
+  })
+  expect(Math.min(offGrid, 20 * percent / 100 - offGrid)).toBeLessThan(0.01)
 })
 
 it('opens on the canvas without asking for an API key when no model has credentials (owner 2026-12-16)', async () => {

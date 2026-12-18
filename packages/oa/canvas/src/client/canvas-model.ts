@@ -43,7 +43,7 @@ import { cardName, type CardNameCopy } from './card-name.ts'
 import { describePlace } from './place-description.ts'
 import { wordsOfPlace, wordsOfSide, wordsOfWhereChooser } from './place-words.ts'
 import type { CanvasLocaleKey } from './locales.ts'
-import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
+import { derived, derivedList, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
 import type { CameraController } from './camera-controller.ts'
@@ -294,7 +294,7 @@ export class CanvasModel implements CanvasService {
     this.currentCanvas = canvas
     this.shownCanvasId = canvas.getSnapshot()
     const sources = [records, canvas, this.local, registry.revision]
-    this.drawn = derived([...sources, options.extent], () => this.computeDrawn(), sameItemsBy(sameDrawnCard))
+    this.drawn = derivedList([...sources, options.extent], () => this.computeDrawn(), card => card.record.id, sameDrawnCard)
     this.stackedCount = derived([this.drawn], () => stackedCountOf(stackableOf(this.drawn.getSnapshot())))
     this.cards = derived([records, canvas, registry.revision, options.extent], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
