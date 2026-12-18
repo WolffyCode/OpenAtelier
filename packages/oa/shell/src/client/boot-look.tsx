@@ -47,7 +47,9 @@ function placedIds(layout: BarLayout): ReadonlySet<string> {
 
 /**
  * Keep the snapshot after every drawing of the frame and whenever a bar's buttons are drawn at another size (the canvas
- * renamed); it is written only when it changed. A button not drawn now (folded into 「⋯」) keeps the icon and width it
+ * renamed); it is written only when it changed, and never before the web fonts are in: the bars are first drawn in the
+ * fallback font, narrower, and a window closed then would leave the next boot screen's parts narrower than the shell's
+ * (过目单 156). A button not drawn now (folded into 「⋯」) keeps the icon and width it
  * had when it last was, the canvas button its width while its placeholder stands in.
  * @param props - the layout, the window's language and the storage.
  * @returns hidden copies of the glyphs the bars do not draw.
@@ -87,8 +89,17 @@ export function BootLookKeeper({ layout, languageOf, storage }: BootLookSource) 
         : { language, buttons, canvasWidth, glyphs: keptGlyphs }
       keepBootSnapshot(storage, snapshot)
     }
-    keep()
-    return watchBarSizes(frame, keep)
+    let isGone = false
+    let stopWatching: (() => void) | undefined
+    document.fonts.ready.then(() => {
+      if (isGone) return
+      keep()
+      stopWatching = watchBarSizes(frame, keep)
+    }).catch((error: unknown) => { console.error('shell: the boot look was not kept', error) })
+    return () => {
+      isGone = true
+      stopWatching?.()
+    }
   })
   return <span ref={glyphs} hidden aria-hidden='true'>
     <span {...{ [GLYPH_ATTRIBUTE]: 'canvas' }}><Icon name={BOOT_GLYPHS.canvas} size={CANVAS_GLYPH_PX} /></span>

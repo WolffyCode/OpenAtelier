@@ -110,4 +110,19 @@ describe('the snapshot for the boot screen', () => {
     await act(async () => { runtime.slots.register({ name: 'shell.overlay', id: 'test.over' }, () => <p>over</p>) })
     expect(write).not.toHaveBeenCalledWith('openatelier.shell.boot-snapshot', expect.anything())
   })
+
+  it('measures nothing before the web fonts are in, and keeps the look once they are', async () => {
+    // The bars drawn in the fallback font are narrower; a snapshot kept then would make the next boot screen's parts move.
+    const fonts = Promise.withResolvers<undefined>()
+    const jsdomFonts = Object.getOwnPropertyDescriptor(document, 'fonts')
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: fonts.promise } })
+    onTestFinished(() => {
+      if (jsdomFonts === undefined) Reflect.deleteProperty(document, 'fonts')
+      else Object.defineProperty(document, 'fonts', jsdomFonts)
+    })
+    await mountShell({ state: 'connected', since: 0 })
+    expect(readBootSnapshot(window.localStorage)).toBeUndefined()
+    await act(async () => { fonts.resolve(undefined) })
+    expect(Object.keys(readBootSnapshot(window.localStorage)?.buttons ?? {})).toContain(BAR_BUTTON_IDS.search)
+  })
 })

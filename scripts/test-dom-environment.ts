@@ -1,8 +1,12 @@
-/** Initial resize delivery from jsdom's modeled offsets; geometry/timing suites supply their own observers. */
+/**
+ * Initial resize delivery from jsdom's modeled offsets; geometry/timing suites supply their own observers. jsdom has no
+ * font loading either: its fonts are in from the start, so code waiting on `document.fonts.ready` goes on at once.
+ */
 import { afterAll, beforeEach } from 'vitest'
 
 const original = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
 let installed = false
+let fontsInstalled = false
 
 class TestResizeObserver implements ResizeObserver {
   private readonly targets = new Set<Element>()
@@ -32,9 +36,14 @@ beforeEach(() => {
     Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, writable: true, value: TestResizeObserver })
     installed = true
   }
+  if (typeof document !== 'undefined' && !('fonts' in document)) {
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } })
+    fontsInstalled = true
+  }
 })
 
 afterAll(() => {
+  if (fontsInstalled) Reflect.deleteProperty(document, 'fonts')
   if (!installed) return
   if (original === undefined) Reflect.deleteProperty(globalThis, 'ResizeObserver')
   else Object.defineProperty(globalThis, 'ResizeObserver', original)
