@@ -74,6 +74,7 @@ Prompt content and cache keys stay unchanged.
 - A fixed full screen is not offered yet.
 - Only the selected tab's body is mounted; other tabs mount when they are selected.
 - No canvas tab binds refresh, so ⌘R is consumed without effect.
+- The canvas a window opens on is the one shown last on this device, not in that window: the desktop app has one window, so it is the same there; on the web, tabs side by side share it.
 
 ### Dev Note
 

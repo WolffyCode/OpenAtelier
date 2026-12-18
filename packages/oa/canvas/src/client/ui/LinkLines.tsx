@@ -14,11 +14,12 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { linkLineShape, type LineEnd, type LinkLineShape } from '../../layout/link-lines.ts'
-import type { Camera } from '../../layout/world.ts'
-import type { CardId, CardRecord } from '../../types.ts'
+import type { AreaSize, Camera } from '../../layout/world.ts'
+import type { CardId } from '../../types.ts'
+import type { DrawnCard } from '../canvas-model.ts'
 import { linkClassOf, linkColorOf } from '../link-classes.ts'
 import type { LinkEdge, LinkLineRef } from '../link-model.ts'
-import { screenRectOf } from '../screen-rect.ts'
+import { clampedIntoArea, screenRectOf } from '../screen-rect.ts'
 import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
@@ -45,10 +46,17 @@ function isSameLine(edge: LinkEdge, line: LinkLineRef | undefined): boolean {
   return edge.fromComponent === line?.fromComponent && edge.toCard === line.toCard
 }
 
-/** A card where it is seen: a pinned card where it is pinned and at its own size, any other through the camera. */
-function seenEnd(card: CardRecord, camera: Camera): LineEnd {
-  if (card.pinned !== undefined) return { x: card.pinned.x, y: card.pinned.y, w: card.pinned.w, h: card.pinned.h, zoom: 1 }
-  return { ...screenRectOf(card, camera), zoom: camera.zoom }
+/**
+ * A card where it is seen, as the card itself is drawn (审查 5.1): a pinned card where it is pinned, kept inside the
+ * canvas area as CardFrame keeps it; any other by its drawn place (a one-screen canvas may scale it) through the camera.
+ */
+function seenEnd(card: DrawnCard, camera: Camera, area: AreaSize): LineEnd {
+  const { pinned } = card.record
+  if (pinned !== undefined) {
+    const screen = clampedIntoArea(pinned, area)
+    return { x: screen.x, y: screen.y, w: screen.w, h: screen.h, zoom: 1 }
+  }
+  return { ...screenRectOf(card.rect, camera), zoom: camera.zoom }
 }
 
 /** Follow the pointer and ⌥ for the lines they ask for. */
@@ -139,12 +147,13 @@ function LineLayer({ context, underCards, edges, shown, targetsOfPanel, selected
   const { stage, t } = context
   const links = stage.model.links
   const camera = useObserved(stage.camera.camera)
+  const area = useObserved(stage.camera.area)
   const drawn = useObserved(stage.model.drawn)
   const [hovered, setHovered] = useState<{ readonly key: string; readonly x: number; readonly y: number } | undefined>(undefined)
   const root = useRef<SVGSVGElement>(null)
   const rectOf = (cardId: CardId): LineEnd | undefined => {
-    const card = drawn.find(candidate => candidate.record.id === cardId)?.record
-    return card === undefined ? undefined : seenEnd(card, camera)
+    const card = drawn.find(candidate => candidate.record.id === cardId)
+    return card === undefined ? undefined : seenEnd(card, camera, area)
   }
   const lines: DrawnLine[] = shown.flatMap((edge) => {
     const from = rectOf(edge.fromCard)

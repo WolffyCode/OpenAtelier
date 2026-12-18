@@ -59,7 +59,7 @@ function MountedBody({ record, implementation, context }: {
   const componentId = record.id
   useEffect(() => {
     // The occurrence starts in an effect so its signal aborts exactly when this mount ends.
-    const signals = componentSignals(componentId, stage.model, stage.camera, stage.foreground)
+    const signals = componentSignals(componentId, stage.model, stage.foreground)
     const started = bodyOccurrence(record, stage.model, signals)
     setOccurrence(started)
     return () => { started.dispose() }

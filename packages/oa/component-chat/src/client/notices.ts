@@ -90,6 +90,8 @@ export class ChatNotices {
   private previous: SessionStatusSnapshot = new Map()
   /** The requests a notice stands for, by notice id. */
   private readonly asked = new Map<string, Pending>()
+  /** The error notice standing for each Session's failure now, to resolve once it is over. */
+  private readonly errors = new Map<SessionId, string>()
 
   /**
    * @param channel - the conversation's channel to the notices.
@@ -128,11 +130,19 @@ export class ChatNotices {
       const updatedAt = this.sources.updatedAtOf(sessionId) ?? Date.now()
       this.channel.post({ id: `replied/${sessionId}/${String(updatedAt)}`, kind: 'chat.replied', title, about })
     }
-    const errorId = `error/${sessionId}`
     if (now?.completionFailed === true && before?.completionFailed !== true) {
+      // Each failure is a notice of its own, as each reply is: the same id again would be taken for the one already
+      // resolved and dropped (审查 4.1); after a restart the same failure keeps its id and is not new.
+      const failedAt = this.sources.updatedAtOf(sessionId) ?? Date.now()
+      const errorId = `error/${sessionId}/${String(failedAt)}`
+      this.errors.set(sessionId, errorId)
       this.channel.post({ id: errorId, kind: 'chat.error', title, about })
     }
-    if (now?.completionFailed !== true && before?.completionFailed === true) this.channel.resolve(errorId)
+    const errorId = this.errors.get(sessionId)
+    if (now?.completionFailed !== true && errorId !== undefined) {
+      this.errors.delete(sessionId)
+      this.channel.resolve(errorId)
+    }
     const pending = now?.pendingInteraction
     const pendingBefore = before?.pendingInteraction
     if (pending?.key === pendingBefore?.key) return
