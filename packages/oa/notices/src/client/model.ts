@@ -356,8 +356,9 @@ export class NoticeModel implements NoticeCenterService {
     const fresh: NoticeRecord = {
       key, pluginId, hostId: this.options.host, post: notice, level, time: Date.now(), isRead: false, isFromApp,
     }
-    // Something to read about a Session or card being looked at is read as it comes (S11 2.1); a request is not.
-    const isReadOnArrival = level !== 'action' && this.isLookedAt(this.spotOf(fresh))
+    // Something to read about a Session or card being looked at is read as it comes (S11 2.1); a request is not; a
+    // quiet one always is (2.4: it is only kept, never counted or shown as unread).
+    const isReadOnArrival = level === 'quiet' || (level !== 'action' && this.isLookedAt(this.spotOf(fresh)))
     const record = isReadOnArrival ? { ...fresh, isRead: true } : fresh
     this.records.set(key, record)
     this.rollingLine.offer({
@@ -371,7 +372,10 @@ export class NoticeModel implements NoticeCenterService {
     const registered = this.kinds.get(record?.post.kind ?? '')
     if (record === undefined || registered === undefined) return
     const post = withinActions(pluginId, { ...record.post, ...patch })
-    this.change([{ ...record, post, level: levelWithin(post.level, registered.kind), time: Date.now() }])
+    const level = levelWithin(post.level, registered.kind)
+    // Turned quiet, it is read as a quiet one coming is (S11 2.4).
+    const isRead = record.isRead || level === 'quiet'
+    this.change([{ ...record, post, level, isRead, time: Date.now() }])
   }
 
   private withdraw(pluginId: string, id: string): void {

@@ -2,13 +2,16 @@
  * Generic per-session projection value store (push model; see the
  * session-projection subsystem page, docs/subsystems/session-projection.md):
  * the host is the only computation site; the client holds finished whole
- * values per key in one of two row kinds. A `sequenced` row
+ * values per key in one of three row kinds. A `sequenced` row
  * (`{ value, seq }`) comes from the connected Host — a follow opening
  * baseline, a Session Controller `projection` frame, a list block the Host
  * computed for an attached Session — and merges under **higher seq wins**
  * against other sequenced rows. A `cached` row (`{ value }`) comes from
  * a Host view of the persisted checkpoint, carries no comparable
- * seq, and yields to every sequenced write. No client-side domain folding
+ * seq, and yields to every sequenced write. A `previous` row is a value of the
+ * Host generation before the current one, kept readable across a reconnection
+ * until the new generation answers: it yields to every write and goes once the
+ * new generation's list lands. No client-side domain folding
  * exists: a domain ships projection support with zero client code. Per-key
  * bare observable faces feed `useProjection` (ui-renderer binds them).
  */
@@ -63,11 +66,18 @@ export interface ProjectionsBaseline {
  * `cached` row was viewed from the persisted projection checkpoint by a
  * header-only listing without a Session: its origin cannot vouch that its
  * stored seq is comparable with the log the client later opens, so it carries
- * none and yields to every sequenced write.
+ * none and yields to every sequenced write. A `previous` row was accepted from
+ * the Host generation before the current one: its seq is not comparable with
+ * the new generation's, and the new generation may not vouch for it (a title
+ * pushed but never persisted), so it yields to every write of either kind and
+ * is dropped when the new generation's list lands; until then it keeps a
+ * reconnection from blanking what the user sees (a card named after its
+ * Session falling back to its default name).
  */
 type Row =
   | { kind: 'cached'; value: unknown }
   | { kind: 'sequenced'; value: unknown; seq: SessionSeqCursor }
+  | { kind: 'previous'; value: unknown }
 
 /** Per-key notification channel: the bare face plus its batching notifier. */
 interface Channel {
@@ -182,8 +192,8 @@ export class ProjectionValueStore {
   }
 
   /**
-   * Seed from a history tail page's projections block. Every cached row is
-   * discarded first, regardless of seq: the block comes from the connected
+   * Seed from a history tail page's projections block. Every cached and
+   * previous row is discarded first, regardless of seq: the block comes from the connected
    * Session, and a value viewed from the persisted checkpoint never outranks
    * it. Then every carried key lands under the same seq rule as frames, and a
    * key the block omits is capability-absent as of the cut — its row clears
@@ -193,7 +203,7 @@ export class ProjectionValueStore {
    */
   seed(baseline: ProjectionsBaseline): void {
     for (const [key, row] of this.rows) {
-      if (row.kind !== 'cached') continue
+      if (row.kind === 'sequenced') continue
       this.rows.delete(key)
       this.changed(key)
     }
@@ -203,9 +213,29 @@ export class ProjectionValueStore {
     for (const key of Object.keys(values)) this.apply(key, values[key], baseline.asOfSeq)
     for (const [key, row] of this.rows) {
       if (Object.hasOwn(values, key)) continue
-      // Every cached row was deleted above; the kind test only narrows the
-      // type so `row.seq` is readable.
+      // Every cached and previous row was deleted above; the kind test only
+      // narrows the type so `row.seq` is readable.
       if (row.kind === 'sequenced' && row.seq > baseline.asOfSeq) continue
+      this.rows.delete(key)
+      this.changed(key)
+    }
+  }
+
+  /**
+   * A new Host generation connected: keep this generation's values readable as
+   * `previous` rows, without their watermarks, until the new one answers. The
+   * values do not change, so nothing is notified.
+   */
+  keepUntilAnswered(): void {
+    for (const [key, row] of this.rows) {
+      if (row.kind !== 'previous') this.rows.set(key, { kind: 'previous', value: row.value })
+    }
+  }
+
+  /** The new Host generation's list landed: drop the previous generation's values it did not replace. */
+  dropUnanswered(): void {
+    for (const [key, row] of this.rows) {
+      if (row.kind !== 'previous') continue
       this.rows.delete(key)
       this.changed(key)
     }
