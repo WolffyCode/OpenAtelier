@@ -576,6 +576,9 @@
 | 0313-D346 | `packages/computer-use/cua/src/client/PermissionPanel.module.css` | `.card > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
 | 0313-D346 | `packages/experimental/inspector/src/client/settings/settings.module.css` | `.rows > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
 | 0313-D346 | `packages/experimental/timeline/src/client/timeline.css` | `.timeline-card-tasks>li+li` 改成 `>li:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
+| 0313-D347 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 对话流里行间距的三条兄弟规则，组合符后面那段原来只有 `:not()`，改成先用 `:where()` 点名每一行都有的标记（Seat 的 flow key、在跑状态、steering 和提交回显；栏里还有出错、更早历史和锚点），特异度不变：插一条消息不再让后面每一行连子树重算（0313 弱兄弟选择器） |
+| 0313-D347 | `packages/client/ui-chat/tests/turn-tail-spacing.client.spec.ts` | 按新的选择器对 Turn 尾部间距 |
+| 0313-D347 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 按新的选择器对空 Seat 不占行距 |
 
 ## 定制
 
