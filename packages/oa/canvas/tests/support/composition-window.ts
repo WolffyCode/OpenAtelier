@@ -66,6 +66,7 @@ function overlay(home: string, scripted: boolean) {
               channel.registerKind({kind:'fixture.replied',level:'info',icon:'github/comment',tone:'primary',defaultEvent:()=>'replied'})
               channel.registerKind({kind:'fixture.approval',level:'action',icon:'status/warning',tone:'attention',defaultEvent:()=>'needs approval',goLabel:()=>'Go and approve'})
               channel.registerKind({kind:'fixture.question',level:'action',icon:'status/warning',tone:'attention',defaultEvent:()=>'has a question',goLabel:()=>'Go and answer'})
+              channel.registerKind({kind:'fixture.synced',level:'quiet',icon:'github/comment',tone:'muted',defaultEvent:()=>'synced'})
               window.__OA_NOTICE_ACTIONS__=[]
               channel.onAction(event=>{window.__OA_NOTICE_ACTIONS__.push([event.id,event.actionId])})
               window.__OA_NOTICES__=channel
@@ -139,7 +140,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   keysOf(command: string): string[]
   /**
    * Post a notice as a plugin does (E6), from the probe's own channel: kinds `fixture.replied` (info),
-   * `fixture.approval` and `fixture.question` (action); the buttons pressed land in `__OA_NOTICE_ACTIONS__`.
+   * `fixture.approval` and `fixture.question` (action), `fixture.synced` (quiet); the buttons pressed land in
+   * `__OA_NOTICE_ACTIONS__`.
    */
   notify(post: unknown): void
   /** Resolve an action notice the probe posted, saying what came of it. */

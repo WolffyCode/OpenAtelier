@@ -942,6 +942,15 @@
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
+| 0313-D232 | `packages/api/session-controller/src/client/sessions/projection-store.ts` | 投影仓加第三种行 previous（上一代 Host 留下的）：读得到、不带序号、新一代的任何写入都压过它；`keepUntilAnswered` 把行降成 previous，`dropUnanswered` 丢掉剩下的；seed 连 previous 一起丢。重连时卡名、会话标题不再闪成默认名 |
+| 0313-D232 | `packages/api/session-controller/src/client/sessions/manager.ts` | `handleConnected` 不再清空投影仓，改成降成 previous；`refreshList` 新一代结果落地时同一拍先 `dropUnanswered` 再写列表块，新一代不认的标题照样丢 |
+| 0313-D232 | `packages/api/session-controller/tests/projection-store.client.spec.ts` | 加：previous 行读得到、连着两次重连不叠、比旧序号低的新写入也压过它、新列表落地丢剩下的；seed 丢 previous |
+| 0313-D232 | `packages/api/session-controller/tests/manager.client.spec.ts` | 加：重连到新列表落地之间标题不空，又断一次再连照旧，新列表落地后写新标题 |
+| 0313-D232 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 「跨 Host 代替换冷 Session 的 Inbox」那两条：重连后到新一代回答前，断言改成上一代的值还读得到（最终替换的断言不变） |
+| 0313-D232 | `packages/api/session-controller/README.md` | 重连那句改成：丢水位、值作为上一代的行留到新列表落地 |
+| 0313-D232 | `packages/api/session-controller/README.zh.md` | 同上，中文 |
+| 0313-D232 | `packages/api/session-controller/README.i18n.yaml` | 重记翻译对 |
+| 0313-D234 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 重新生成：会话投影仓多了 `keepUntilAnswered`、`dropUnanswered`（D232） |
 
 ## 删除
 

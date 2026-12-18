@@ -312,3 +312,18 @@ it('keeps a long line\'s button and what happened whole, clear of the bell; the 
   expect(facts.event).toEqual({ text: 'needs approval', isWhole: true })
   expect(facts.name).toEqual({ isCut: true, overflow: 'ellipsis' })
 })
+
+it('counts a quiet notice as read as it comes: no badge, no unread dot, not under 「未读」 (S11 2.4)', async () => {
+  const { page } = await openCanvas()
+  await notify(page, { id: 'synced', kind: 'fixture.synced', title: 'Backend synced', about: { sessionId: 'elsewhere' } })
+  await openCenter(page)
+  const center = page.locator(CENTER)
+  const row = center.locator('[data-oa-notice-row]').filter({ hasText: 'Backend synced' })
+  await row.waitFor()
+  expect(await row.getAttribute('data-read')).toBe('')
+  expect(await page.locator(`${BELL} [data-level]`).count()).toBe(0)
+  const unreadChip = center.locator('[data-filter="unread"]')
+  expect(await unreadChip.innerText()).toMatch(/0$/u)
+  await unreadChip.click()
+  expect(await center.locator('[data-oa-notice-row]').count()).toBe(0)
+})
