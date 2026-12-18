@@ -558,6 +558,7 @@
 | 0313-D340 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
 | 0313-D340 | `packages/client/ui-context-menu/README.i18n.yaml` | 中英对照重记 |
 | 0313-D341 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的两个浏览器服务 barControls、barArrangement 写进不投影的服务表（文档归外壳 README）；barVisibility 的说明去掉「贴边滑出」 |
+| 0313-D344 | `scripts/test-dom-environment.ts` | D281 给 jsdom 的默认 `document.fonts` 改成真正的事件目标（`ready` 落定、`status: 'loaded'`、能 addEventListener），ui-primitives 的 CommandText 听 `loadingdone` 不再在用例里抛错 |
 
 ## 定制
 
