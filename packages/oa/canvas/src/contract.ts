@@ -159,6 +159,19 @@ export function isOutOfReach(status: TabStatus | undefined): boolean {
   return status?.kind === 'offline' || status?.kind === 'connecting'
 }
 
+/** A tab that can be looked at but not used: offline (S16 三) or archived (S7). */
+export type ReadOnlyStatus = Extract<TabStatus, { readonly kind: 'offline' | 'archived' }>
+
+/**
+ * Whether a tab can be looked at but not used (S16 三, S7): its content stays, scrolls and copies, nothing in it sends
+ * or approves, and its input gives way to the strip at the card's foot (「后台不在线 · 正在重连」, 「已归档，只能看」).
+ * @param status - the tab's state.
+ * @returns true while it is offline or archived.
+ */
+export function isReadOnly(status: TabStatus | undefined): status is ReadOnlyStatus {
+  return status?.kind === 'offline' || status?.kind === 'archived'
+}
+
 /** A card's state: its most urgent tab's (S7: 出错、没建成 > 等你批准 > 回了话 > 执行中、正在创建 > 打不开、不在线 > 已归档). */
 export interface CardStatus {
   readonly status: TabStatus

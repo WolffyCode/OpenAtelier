@@ -24,6 +24,7 @@ import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { chatTabMenu } from './tab-menu.ts'
 import { conversationsTab } from './search-provider.ts'
 import { AddToConversation, choiceLook, type ChoiceWords } from './add-to-conversation.ts'
+import { followReadOnlyComposers } from './read-only-composer.tsx'
 import { CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
 import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
@@ -177,6 +178,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
     inject: () => ({ providers, timeout }),
   }, ChatBody)), 'component-chat: content')
+  // A read-only tab's input gives way to the card's strip (S16 三): its composer is taken over until it can be used.
+  ctx.effect(() => ctx.slots.inject('conversation.composer', () => followReadOnlyComposers(ctx, sessions)), 'component-chat: read-only composer')
   ctx.effect(() => ctx.slots.inject('canvas.component.starting', () => ctx.slots.register({
     name: 'canvas.component.starting', key: implementation, locale,
     inject: () => ({ drafts: starting }),
