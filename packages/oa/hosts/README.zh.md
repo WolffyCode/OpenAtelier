@@ -26,7 +26,7 @@ kind: "package-reference"
 
 Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./client/contract` 引。注入 `hosts` 后读 `ctx.hosts.local` 和 `ctx.hosts.list`。
 
-注入 `hostStatus` 读窗口到主机的连接：`ctx.hostStatus.local` 从窗口一启动就有，`ctx.hostStatus.of(hostId)` 按主机取。每条连接有 `status`（`starting`、`connected`、`reconnecting` 或 `failed`，带开始的时间；`failed` 还说明是不是刚打开就没连上）和立刻重试的 `reconnect()`。
+注入 `hostStatus` 读窗口到主机的连接：`ctx.hostStatus.local` 从窗口一启动就有，`ctx.hostStatus.of(hostId)` 按主机取。每条连接有 `status`（`starting`、`connected`、`reconnecting` 或 `failed`，带开始的时间；等着的还说明下一次自动重试是第几次、什么时候，`attempt` 和 `nextAt`，来自连接的重试源；`failed` 还说明是不是刚打开就没连上）、立刻重试的 `reconnect()`，以及只有桌面版才有的 `restart()`（连同后台重启应用）。这个重启只在 `./client/desktop-boot`（`desktopBackendRestart()`）一处读，启动屏也用它。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

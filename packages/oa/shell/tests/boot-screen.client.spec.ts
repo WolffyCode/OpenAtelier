@@ -37,7 +37,10 @@ function open(options: { readonly snapshot?: BootSnapshot; readonly restart?: ()
   if (options.snapshot !== undefined) keepBootSnapshot(storage, options.snapshot)
   const container = document.createElement('div')
   document.body.append(container)
-  const screen = new OpenAtelierBootScreen(container, { storage, restart: options.restart })
+  const bridge = options.restart === undefined ? undefined : { restart: async () => { options.restart?.() } }
+  // The desktop application's preload puts its boot bridge on the window; a browser has none.
+  vi.stubGlobal('dshDesktopBoot', bridge)
+  const screen = new OpenAtelierBootScreen(container, { storage })
   const root = () => document.querySelector<HTMLElement>('[data-oa-boot]')
   const page = () => document.querySelector<HTMLElement>('[data-oa-boot-phase]')
   return { screen, container, root, page }
@@ -49,6 +52,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''

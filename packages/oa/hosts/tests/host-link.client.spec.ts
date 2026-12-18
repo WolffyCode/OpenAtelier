@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
+import type { ConnectionRetry, ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
 import { FAILED_AFTER_DROP_MS, FAILED_AT_START_MS } from '../src/contract.ts'
 import { ConnectionHostLink } from '../src/client/host-link.ts'
 
@@ -8,20 +8,27 @@ const START = 1_000_000
 /** DSH's connection as the link reads it: a state the test sets, and the retries asked for. */
 function fakeConnection() {
   let state: ConnectionState | undefined
+  let retry: ConnectionRetry | undefined
   const listeners = new Set<() => void>()
   const reconnect = vi.fn()
+  const source = <T>(read: () => T) => ({
+    getSnapshot: read,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  })
   return {
     reconnect,
-    state: {
-      getSnapshot: () => state,
-      subscribe: (listener: () => void) => {
-        listeners.add(listener)
-        return () => { listeners.delete(listener) }
-      },
-    },
+    state: source(() => state),
+    retry: source(() => retry),
     set(next: ConnectionState) {
       state = next
-      for (const listener of listeners) listener()
+      for (const listener of [...listeners]) listener()
+    },
+    schedule(next: ConnectionRetry | undefined) {
+      retry = next
+      for (const listener of [...listeners]) listener()
     },
   }
 }
@@ -47,6 +54,29 @@ it('starts as starting, is connected once through, and reconnecting after a drop
   connection.set('connecting')
   expect(link.status.getSnapshot()).toEqual({ state: 'reconnecting', since: START + 1000 })
   link.dispose()
+})
+
+it('says which attempt comes next and when while it waits, keeping when the wait began, and clears it once through', () => {
+  const connection = fakeConnection()
+  const link = new ConnectionHostLink(connection)
+  connection.set('connected')
+  vi.advanceTimersByTime(1000)
+  connection.set('connecting')
+  connection.schedule({ attempt: 1, nextAt: START + 1700 })
+  expect(link.status.getSnapshot()).toEqual({ state: 'reconnecting', since: START + 1000, attempt: 1, nextAt: START + 1700 })
+  vi.advanceTimersByTime(700)
+  connection.schedule({ attempt: 2, nextAt: START + 3500 })
+  expect(link.status.getSnapshot()).toEqual({ state: 'reconnecting', since: START + 1000, attempt: 2, nextAt: START + 3500 })
+  connection.schedule(undefined)
+  connection.set('connected')
+  expect(link.status.getSnapshot()).toEqual({ state: 'connected', since: START + 1700 })
+  link.dispose()
+})
+
+it('offers restarting the backend only where the application gave a way', () => {
+  const restart = vi.fn()
+  expect(new ConnectionHostLink(fakeConnection(), restart).restart).toBe(restart)
+  expect(new ConnectionHostLink(fakeConnection()).restart).toBeUndefined()
 })
 
 it('keeps the owner\'s two limits: 60 seconds for a start, 2 minutes after a drop', () => {

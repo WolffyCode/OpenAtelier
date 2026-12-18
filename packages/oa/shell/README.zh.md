@@ -34,7 +34,7 @@ kind: "package-reference"
 
 窗口没连上后台（`ctx.hostStatus`）时，要后台的栏按钮灰成 40%、点了没反应，指着说为什么：刚打开时内置按钮除设置外都灰；用的时候断了只灰新会话。插件自己的按钮不灰。画布插件画出按钮之前，画布按钮的位置是一个石墨色方块加一条慢慢呼吸的灰条。「⋯」菜单里同样灰掉这几行。
 
-网页入口把 `./client/boot` 的 `new OpenAtelierBootScreen(container, { storage, restart })` 交给 `AppWebEntry`。它等后台：过 15 秒写已等多久，60 秒没连上变失败页，给「重试」（回到等待、算下一次），给了 `restart`（桌面版）时再给「重启后台」。后台到了以后它接着等插件加载、不再变失败；启动失败报在它上面。交接时它在挂好的窗口上淡出。
+网页入口把 `./client/boot` 的 `new OpenAtelierBootScreen(container, { storage })` 交给 `AppWebEntry`。它等后台：过 15 秒写已等多久，60 秒没连上变失败页，给「重试」（回到等待、算下一次），桌面版（`@openatelier/hosts/client/desktop-boot` 的 `desktopBackendRestart()`）再给「重启后台」。后台到了以后它接着等插件加载、不再变失败；启动失败报在它上面。交接时它在挂好的窗口上淡出。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

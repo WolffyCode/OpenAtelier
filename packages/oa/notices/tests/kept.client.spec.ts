@@ -11,7 +11,7 @@ const NOW = new Date(2026, 11, 18, 9, 0).getTime()
 function record(id: string, level: NoticeLevel, extra: Partial<NoticeRecord> = {}): NoticeRecord {
   return {
     key: `chat/${id}` as NoticeKey, pluginId: 'chat', hostId: brandString<HostId>('local'),
-    post: { id, kind: 'chat.replied', title: id }, level, time: NOW, isRead: false, ...extra,
+    post: { id, kind: 'chat.replied', title: id }, level, time: NOW, isRead: false, isFromApp: false, ...extra,
   }
 }
 

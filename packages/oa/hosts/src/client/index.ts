@@ -10,6 +10,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import remote from '@openatelier/hosts/remote'
 import { HOST_STATUS_SERVICE, HOSTS_SERVICE, type HostId, type HostEntry } from '../contract.ts'
 import { OA_HOST_IDENTITY_FAILED } from '../error-codes.ts'
+import { desktopBackendRestart } from '../desktop-boot.ts'
 import { ConnectionHostLink } from './host-link.ts'
 
 /** Mount the local identity contribution on the window's connection, and follow the connection's state. */
@@ -20,7 +21,7 @@ export const inject = ['remote', 'connection']
  * @returns Disposer for the host list, the link and the remote contribution.
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
-  const link = new ConnectionHostLink(ctx.get('connection') as ConnectionHandle)
+  const link = new ConnectionHostLink(ctx.get('connection') as ConnectionHandle, desktopBackendRestart())
   let localId: HostId | undefined
   const releaseStatus = ctx.reflect.provide(HOST_STATUS_SERVICE, {
     local: link,

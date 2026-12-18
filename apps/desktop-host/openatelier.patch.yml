@@ -19,6 +19,15 @@
   disabled: true
 - id: deepseek-chat-import
   disabled: true
+# Reconnect after a drop at 1, 2, 4, 8, 16, 30 seconds and every 30 from there (S16 三); each delay is drawn between
+# half that and that, and the lost-connection notice says the one drawn.
+- id: connection
+  config:
+    # A row's config is replaced whole, so the invocation authorities the web bundle gives come along (its comment).
+    trustedHosts: !!js ctx.webStartup.trustedHosts
+    recovery:
+      backoffBaseMs: 1000
+      backoffMaxMs: 30000
 - id: workspace-controller
   config:
     productDirectory: !!js process.env.OA_DOCUMENTS_FOLDER

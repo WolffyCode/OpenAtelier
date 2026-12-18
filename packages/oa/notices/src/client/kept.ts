@@ -32,6 +32,8 @@ export interface NoticeRecord {
   /** When it was posted or last changed. */
   readonly time: number
   readonly isRead: boolean
+  /** Posted by the application itself (the backend, updates), not by a plugin. */
+  readonly isFromApp: boolean
   /** When its plugin resolved it, for an `action` notice. */
   readonly resolvedAt?: number
   readonly outcome?: string
@@ -84,6 +86,7 @@ const keptRecords = z.array(z.object({
   level,
   time: z.number(),
   isRead: z.boolean(),
+  isFromApp: z.boolean(),
   resolvedAt: z.number().exactOptional(),
   outcome: z.string().exactOptional(),
 }))

@@ -26,6 +26,7 @@ export const zh = {
   'addTo.offline': '不在线',
   'notice.replied': '回了话', 'notice.approval': '等你批准', 'notice.question': '问你', 'notice.error': '出错停下',
   'notice.allowOnce': '允许一次', 'notice.reject': '不行', 'notice.allowedOnce': '已允许一次', 'notice.rejected': '已拒绝', 'notice.answered': '已回答',
+  'search.offline': '后台不在线，连上以后能搜',
 } satisfies Record<string, string>
 
 /** Keys of the `oaChat` namespace. */
@@ -57,6 +58,7 @@ export const en = {
   'addTo.offline': 'Offline',
   'notice.replied': 'replied', 'notice.approval': 'waiting for approval', 'notice.question': 'has a question', 'notice.error': 'stopped on an error',
   'notice.allowOnce': 'Allow once', 'notice.reject': 'Deny', 'notice.allowedOnce': 'Allowed once', 'notice.rejected': 'Denied', 'notice.answered': 'Answered',
+  'search.offline': 'The backend is offline; search once it is back',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
@@ -85,6 +87,7 @@ export const ja = {
   'addTo.offline': 'オフライン',
   'notice.replied': '返信しました', 'notice.approval': '承認待ち', 'notice.question': '質問があります', 'notice.error': 'エラーで停止',
   'notice.allowOnce': '今回だけ許可', 'notice.reject': '拒否', 'notice.allowedOnce': '今回だけ許可しました', 'notice.rejected': '拒否しました', 'notice.answered': '回答しました',
+  'search.offline': 'バックエンドがオフラインです。つながったら検索できます',
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
@@ -113,6 +116,7 @@ export const es = {
   'addTo.offline': 'Sin conexión',
   'notice.replied': 'respondió', 'notice.approval': 'espera aprobación', 'notice.question': 'tiene una pregunta', 'notice.error': 'se detuvo por un error',
   'notice.allowOnce': 'Permitir una vez', 'notice.reject': 'Denegar', 'notice.allowedOnce': 'Permitido una vez', 'notice.rejected': 'Denegado', 'notice.answered': 'Respondido',
+  'search.offline': 'El servidor no está en línea; podrás buscar cuando vuelva',
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
@@ -141,6 +145,7 @@ export const fr = {
   'addTo.offline': 'Hors ligne',
   'notice.replied': 'a répondu', 'notice.approval': 'attend une approbation', 'notice.question': 'a une question', 'notice.error': 's’est arrêté sur une erreur',
   'notice.allowOnce': 'Autoriser une fois', 'notice.reject': 'Refuser', 'notice.allowedOnce': 'Autorisé une fois', 'notice.rejected': 'Refusé', 'notice.answered': 'Répondu',
+  'search.offline': 'Le serveur est hors ligne ; la recherche reviendra avec lui',
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
@@ -169,6 +174,7 @@ export const de = {
   'addTo.offline': 'Offline',
   'notice.replied': 'hat geantwortet', 'notice.approval': 'wartet auf Freigabe', 'notice.question': 'hat eine Frage', 'notice.error': 'wegen eines Fehlers gestoppt',
   'notice.allowOnce': 'Einmal erlauben', 'notice.reject': 'Ablehnen', 'notice.allowedOnce': 'Einmal erlaubt', 'notice.rejected': 'Abgelehnt', 'notice.answered': 'Beantwortet',
+  'search.offline': 'Das Backend ist offline; gesucht werden kann, sobald es wieder da ist',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
@@ -197,6 +203,7 @@ export const ru = {
   'addTo.offline': 'Не в сети',
   'notice.replied': 'ответил', 'notice.approval': 'ждёт подтверждения', 'notice.question': 'задаёт вопрос', 'notice.error': 'остановился из-за ошибки',
   'notice.allowOnce': 'Разрешить один раз', 'notice.reject': 'Запретить', 'notice.allowedOnce': 'Разрешено один раз', 'notice.rejected': 'Запрещено', 'notice.answered': 'Отвечено',
+  'search.offline': 'Сервер не в сети; искать можно будет, когда он вернётся',
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
@@ -225,6 +232,7 @@ export const pt = {
   'addTo.offline': 'Offline',
   'notice.replied': 'respondeu', 'notice.approval': 'aguarda aprovação', 'notice.question': 'tem uma pergunta', 'notice.error': 'parou por um erro',
   'notice.allowOnce': 'Permitir uma vez', 'notice.reject': 'Negar', 'notice.allowedOnce': 'Permitido uma vez', 'notice.rejected': 'Negado', 'notice.answered': 'Respondido',
+  'search.offline': 'O servidor está offline; dá para buscar quando ele voltar',
 } satisfies Record<ChatLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }
