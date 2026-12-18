@@ -41,7 +41,7 @@ export type NoticeTarget =
   | { readonly cardId: CardId; readonly tabId?: ComponentId }
   | { readonly settings: string }
 
-/** One of a notice's buttons (at most 2); the host draws it and calls its plugin back. */
+/** One of a notice's buttons; the host draws it and calls its plugin back. */
 export interface NoticeAction {
   /** Unique within the notice. */
   readonly id: string
@@ -55,6 +55,19 @@ export interface NoticeAbout {
   readonly canvasId?: CanvasId
   readonly cardId?: CardId
   readonly tabId?: ComponentId
+}
+
+/**
+ * What a notice asks of the user, besides its buttons (S11 2.7): `approval` draws the first button filled and offers the
+ * command to look at; `question` numbers its buttons, which the number keys press too, and offers to go and answer.
+ */
+export type NoticeAsk = 'approval' | 'question'
+
+/** The command an approval is about, drawn in monospace under the notice when the user looks at it. */
+export interface NoticeCommand {
+  readonly text: string
+  /** The folder it runs in, drawn before it. */
+  readonly cwd?: string
 }
 
 /** A notice as its plugin posts it (S11 2.2). The host adds where it came from and when. */
@@ -73,7 +86,13 @@ export interface NoticePost {
   readonly summary?: string
   readonly about?: NoticeAbout
   readonly target?: NoticeTarget
+  /** At most 2, drawn on the notice's row; the first is the main one. */
   readonly actions?: readonly NoticeAction[]
+  readonly ask?: NoticeAsk
+  /** For an `approval`: what it would run. */
+  readonly command?: NoticeCommand
+  /** For an `approval`: a wider yes (「这个会话都允许」), drawn only while the user looks at the command. */
+  readonly wider?: NoticeAction
   /** Notices under one key merge into one, showing the newest; the Session when there is one, else the card. */
   readonly groupKey?: string
 }
@@ -107,8 +126,11 @@ export interface NoticeChannel {
   update(id: string, patch: NoticePatch): void
   /** @param id - a notice this plugin posted; it goes, read or not. */
   withdraw(id: string): void
-  /** @param id - an `action` notice this plugin posted, now dealt with: the host takes it away. */
-  resolve(id: string): void
+  /**
+   * @param id - an `action` notice this plugin posted, now dealt with: the host takes it away.
+   * @param outcome - what came of it, localized (「已允许一次」), shown on the notice for a moment.
+   */
+  resolve(id: string, outcome?: string): void
   /**
    * @param handler - called when the user presses one of this plugin's notices' buttons.
    * @returns the disposer.
@@ -141,6 +163,15 @@ export interface NoticeCanvas {
   readonly color: string
 }
 
+/** An older notice merged under a newer one of its group (「还有 n 条」). */
+export interface MergedNotice {
+  readonly key: NoticeKey
+  readonly event: string
+  readonly summary?: string
+  readonly time: number
+  readonly isRead: boolean
+}
+
 /** A notice as the center, the rolling line and the dots draw it: what was posted, with what the host knows of it. */
 export interface NoticeView {
   readonly key: NoticeKey
@@ -160,11 +191,20 @@ export interface NoticeView {
   readonly sourceKindName?: string
   readonly target?: NoticeTarget
   readonly actions: readonly NoticeAction[]
-  /** An `action` notice its plugin has resolved; it goes once read. */
+  readonly ask?: NoticeAsk
+  readonly command?: NoticeCommand
+  readonly wider?: NoticeAction
+  /** An `action` notice its plugin has resolved. */
   readonly isResolved: boolean
+  /** Resolved less than 2 seconds ago: it still stands with the notices that need the user, showing its outcome. */
+  readonly isSettling: boolean
+  /** What came of a resolved notice, as its plugin said. */
+  readonly outcome?: string
   readonly isRead: boolean
-  /** How many older notices of the same group merged into this one (「还有 n 条」). */
-  readonly more: number
+  /** Posted by the application itself (the backend, updates): the center groups it under 「软件和后台」. */
+  readonly isFromApp: boolean
+  /** The older notices of the same group merged into this one, newest first. */
+  readonly merged: readonly MergedNotice[]
   /** How many cards show its Session, over every canvas; 0 when it has none or is not about a Session. */
   readonly cardCount: number
   /** The canvas of the card it comes from; for a Session open on several canvases, the one looked at last. */
