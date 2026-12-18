@@ -139,7 +139,11 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   expect(await waiting.locator('button').allTextContents()).toEqual(['重试'])
   await shot(boot, '04-failed')
 
+  // The page's source answers, so 「重试」 reloads the page: the boot starts over, the gate held again, as the second
+  // attempt. The gate is let go on the reloaded page; let go before, the boot would get through on the old one.
+  const reloaded = boot.waitForEvent('framenavigated', frame => frame === boot.mainFrame())
   await waiting.getByRole('button', { name: '重试' }).click()
+  await reloaded
   await expect.poll(() => waiting.textContent()).toBe('正在连接后台第 2 次连接，请稍等')
   await shot(boot, '05-retrying')
 

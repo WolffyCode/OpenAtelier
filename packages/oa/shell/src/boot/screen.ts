@@ -10,7 +10,8 @@
  *   can do it, 「重启后台」 (S16 二, 过目单 154). A plugin that fails is reported on the page, with 「重试」 too.
  * - 「重试」 starts the whole boot over: the page reloads once its source answers, so the backend is reached again and
  *   every plugin loads anew; a source that does not answer leaves the page waiting again, counting the 60 seconds
- *   anew. Which attempt it is survives the reload in the session's storage and goes once the application is up.
+ *   anew, and an application that came up while the source was asked is not reloaded under the user. Which attempt it
+ *   is survives the reload in the session's storage and goes once the application is up.
  * - Handed off, the page fades out and the graphite gives way to the canvas underneath.
  * @module
  */
@@ -59,12 +60,10 @@ export interface BootScreenOptions {
   readonly storage: Pick<Storage, 'getItem'>
   /** This window's session storage, where the attempt is kept across a reload. */
   readonly session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-  /**
-   * Start the boot over: reload the page when its source answers, so the backend is reached again and every plugin
-   * loads anew.
-   * @returns false, without reloading, when the source does not answer.
-   */
-  readonly reloadWhenReachable: () => Promise<boolean>
+  /** Ask the page's source whether it answers, so a reload would come back to the page rather than an error. */
+  readonly isSourceReachable: () => Promise<boolean>
+  /** Reload the page, so the backend is reached again and every plugin loads anew. */
+  readonly reload: () => void
 }
 
 /**
@@ -121,7 +120,9 @@ export class OpenAtelierBootScreen {
   private readonly copy: Dictionary
   private readonly restart: (() => void) | undefined
   private readonly session: BootScreenOptions['session']
-  private readonly reloadWhenReachable: () => Promise<boolean>
+  private readonly isSourceReachable: () => Promise<boolean>
+  private readonly reload: () => void
+  private isGone = false
   private phase: Phase
   private ticker: ReturnType<typeof setInterval> | undefined
   private leaving: ReturnType<typeof setTimeout> | undefined
@@ -136,7 +137,8 @@ export class OpenAtelierBootScreen {
     this.copy = dictionaryFor(this.snapshot)
     this.restart = options.restart
     this.session = options.session
-    this.reloadWhenReachable = options.reloadWhenReachable
+    this.isSourceReachable = options.isSourceReachable
+    this.reload = options.reload
     // The 60 seconds count from the window opening, here, until the hand-off.
     this.phase = { kind: 'waiting', attempt: keptAttempt(options.session), since: Date.now() }
     this.root = element('div', css.screen)
@@ -156,6 +158,7 @@ export class OpenAtelierBootScreen {
    * pointer and no keys, so what the user does in those 220ms reaches the application under it.
    */
   handOff(): void {
+    this.isGone = true
     this.stopTicking()
     this.session.removeItem(ATTEMPT_KEY)
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -180,6 +183,7 @@ export class OpenAtelierBootScreen {
 
   /** Take the screen off the page, whatever it shows. */
   dispose(): void {
+    this.isGone = true
     this.stopTicking()
     if (this.leaving !== undefined) clearTimeout(this.leaving)
     this.root.remove()
@@ -201,7 +205,8 @@ export class OpenAtelierBootScreen {
 
   /**
    * 「重试」: the next attempt. The page waits again at once, counting from now, and reloads when its source answers;
-   * one that does not leaves it waiting, the connection reaching the backend once it is back.
+   * one that does not leaves it waiting, the connection reaching the backend once it is back. The boot can get through
+   * while the source is asked: the application is up then, and is not reloaded under the user.
    */
   private retry(): void {
     if (this.phase.kind === 'waiting') return
@@ -211,7 +216,9 @@ export class OpenAtelierBootScreen {
     this.render()
     this.stopTicking()
     this.ticker = setInterval(() => { this.tick() }, TICK_MS)
-    this.reloadWhenReachable().catch((error: unknown) => { console.error('boot screen: starting over failed', error) })
+    this.isSourceReachable().then((isReachable) => {
+      if (isReachable && !this.isGone) this.reload()
+    }).catch((error: unknown) => { console.error('boot screen: starting over failed', error) })
   }
 
   private render(): void {

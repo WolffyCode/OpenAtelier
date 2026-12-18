@@ -45,11 +45,14 @@ function open(options: {
   if (options.snapshot !== undefined) keepBootSnapshot(storage, options.snapshot)
   const container = document.createElement('div')
   document.body.append(container)
-  const reloadWhenReachable = vi.fn(async () => options.isReachable ?? false)
-  const screen = new OpenAtelierBootScreen(container, { storage, session, reloadWhenReachable, restart: options.restart })
+  const isSourceReachable = vi.fn(async () => options.isReachable ?? false)
+  const reload = vi.fn()
+  const screen = new OpenAtelierBootScreen(container, {
+    storage, session, isSourceReachable, reload, restart: options.restart,
+  })
   const root = () => document.querySelector<HTMLElement>('[data-oa-boot]')
   const page = () => document.querySelector<HTMLElement>('[data-oa-boot-phase]')
-  return { screen, container, root, page, session, reloadWhenReachable }
+  return { screen, container, root, page, session, isSourceReachable, reload }
 }
 
 beforeEach(() => {
@@ -145,9 +148,9 @@ describe('the boot screen', () => {
     expect(page()?.textContent).toContain('Connecting to the backend')
   })
 
-  it('says how long it has waited past 15 seconds, fails at 60, and waits again on 「重试」, the second attempt', () => {
+  it('says how long it has waited past 15 seconds, fails at 60, and waits again on 「重试」, the second attempt', async () => {
     const restart = vi.fn()
-    const { page, reloadWhenReachable } = open({ snapshot: SNAPSHOT, restart })
+    const { page, isSourceReachable, reload } = open({ snapshot: SNAPSHOT, restart })
     expect(page()?.dataset.oaBootPhase).toBe('waiting')
     expect(page()?.textContent).toBe('正在连接后台请稍等')
     vi.advanceTimersByTime(16_000)
@@ -163,7 +166,9 @@ describe('the boot screen', () => {
     expect(restart).toHaveBeenCalledOnce()
     retry?.click()
     // The source does not answer, so the page stays: waiting again as the next attempt, counting the 60 seconds anew.
-    expect(reloadWhenReachable).toHaveBeenCalledOnce()
+    expect(isSourceReachable).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reload).not.toHaveBeenCalled()
     expect(page()?.dataset.oaBootPhase).toBe('waiting')
     expect(page()?.textContent).toBe('正在连接后台第 2 次连接，请稍等')
     vi.advanceTimersByTime(FAILED_AT_START_MS - 1000)
@@ -172,12 +177,13 @@ describe('the boot screen', () => {
     expect(page()?.dataset.oaBootPhase).toBe('unreachable')
   })
 
-  it('keeps the attempt across the reload 「重试」 makes, and lets it go once the application is up', () => {
+  it('keeps the attempt across the reload 「重试」 makes, and lets it go once the application is up', async () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
     const first = open({ isReachable: true })
     vi.advanceTimersByTime(FAILED_AT_START_MS)
     first.page()?.querySelector('button')?.click()
-    expect(first.reloadWhenReachable).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(first.reload).toHaveBeenCalledOnce()
     first.screen.dispose()
     // The reloaded page opens on the attempt the 「重试」 counted.
     const second = open({ session: first.session })
@@ -196,7 +202,7 @@ describe('the boot screen', () => {
   })
 
   it('counts the 60 seconds until the application is up, the plugins loading too, and reports a failed boot with 「重试」', () => {
-    const { screen, page, root, reloadWhenReachable } = open()
+    const { screen, page, root, isSourceReachable } = open()
     vi.advanceTimersByTime(FAILED_AT_START_MS)
     expect(page()?.dataset.oaBootPhase).toBe('unreachable')
     screen.fail('@openatelier/canvas (required): failed')
@@ -207,8 +213,22 @@ describe('the boot screen', () => {
     expect(root()).not.toBeNull()
     const retry = [...page()?.querySelectorAll('button') ?? []].find(button => button.textContent === '重试')
     retry?.click()
-    expect(reloadWhenReachable).toHaveBeenCalledOnce()
+    expect(isSourceReachable).toHaveBeenCalledOnce()
     expect(page()?.textContent).toBe('正在连接后台第 2 次连接，请稍等')
+  })
+
+  it('does not reload an application that came up while 「重试」 asked the source', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    const answer = Promise.withResolvers<boolean>()
+    const { screen, page, isSourceReachable, reload } = open()
+    isSourceReachable.mockReturnValueOnce(answer.promise)
+    vi.advanceTimersByTime(FAILED_AT_START_MS)
+    page()?.querySelector('button')?.click()
+    screen.handOff()
+    answer.resolve(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reload).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it('fades out when handed off, taking no keys meanwhile, and is gone right after; at once with reduced motion', () => {
