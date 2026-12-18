@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_ATTRIBUTE, type BarVisibility } from '@openatelier/shell/client/contract'
+import type { BarVisibility } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../../types.ts'
@@ -354,10 +354,12 @@ function coversOver(canvas: HTMLElement): ScreenRect[] {
   const covers: ScreenRect[] = []
   const collect = (element: Element): void => {
     const style = getComputedStyle(element)
-    if (style.display === 'none' || style.visibility === 'hidden') return
+    if (style.display === 'none') return
     const box = element.getBoundingClientRect()
     const hasBox = box.width > 0 && box.height > 0
-    if (style.pointerEvents === 'none' || !hasBox) {
+    // A hidden element covers nothing, but what it holds can still show: the bell's line under hidden bars.
+    const isHidden = style.visibility === 'hidden'
+    if (isHidden || style.pointerEvents === 'none' || !hasBox) {
       for (const child of element.children) collect(child)
       return
     }
@@ -369,7 +371,7 @@ function coversOver(canvas: HTMLElement): ScreenRect[] {
   return covers
 }
 
-/** What lies over the canvas for a drag: read when it starts moving, again when a bar peeks out or goes back. */
+/** What lies over the canvas for a drag: read when it starts moving, again when the bars hide or show. */
 interface FollowedCovers {
   /** @returns the boxes as last read. */
   readonly now: () => readonly ScreenRect[]
@@ -379,24 +381,18 @@ interface FollowedCovers {
 
 /**
  * Keep what lies over the canvas read while a drag lasts (stage.headerCardAt): once now, and again each time the shell
- * hides, shows or peeks a bar — a bar that goes away at once, a bar that slides out once its slide has run — so the
- * page is never asked on a drag's own frames.
+ * hides or shows the bars, so the page is never asked on a drag's own frames.
  * @param canvas - the canvas stage element.
- * @param barVisibility - the shell's bars: hidden, and which one peeks out.
+ * @param barVisibility - whether the shell's bars are hidden.
  * @returns the boxes and how to stop.
  */
 function followCovers(canvas: HTMLElement, barVisibility: HostObservable<BarVisibility>): FollowedCovers {
   let covers = coversOver(canvas)
   let isStopped = false
-  const reread = (): void => {
-    if (!isStopped) covers = coversOver(canvas)
-  }
   const stopListening = barVisibility.subscribe(() => {
-    reread()
-    // The bar is drawn on the next frame; its box counts where its slide puts it.
+    // The bars are drawn again on the next frame.
     requestAnimationFrame(() => {
-      const slides = [...canvas.ownerDocument.querySelectorAll(`[${BAR_ATTRIBUTE}]`)].flatMap(bar => bar.getAnimations())
-      void Promise.allSettled(slides.map(slide => slide.finished)).then(reread)
+      if (!isStopped) covers = coversOver(canvas)
     })
   })
   return {

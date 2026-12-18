@@ -7,7 +7,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_ICON_BUTTON_ATTRIBUTE, towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
+import {
+  BAR_ICON_BUTTON_ATTRIBUTE, BAR_SHOWN_WHILE_HIDDEN_ATTRIBUTE, towardCanvas, type BarButtonProps,
+} from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { NoticeKey, NoticeRoll, UnreadCount } from '../../contract.ts'
 import type { CenterPanelState } from './center-panel.ts'
@@ -164,6 +166,7 @@ function RollLine({ roll, isLeaving, t, onOpen, onAction, onHold }: {
     data-level={roll.level}
     data-leaving={isLeaving ? '' : undefined}
     data-oa-notice-roll=''
+    {...{ [BAR_SHOWN_WHILE_HIDDEN_ATTRIBUTE]: '' }}
     onPointerEnter={() => { onHold(true) }}
     onPointerLeave={() => { onHold(false) }}
     onClick={onOpen}

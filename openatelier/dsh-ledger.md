@@ -539,6 +539,13 @@
 | 0313-D216 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：连接加 `retry` 源、主机连接带 `attempt` / `nextAt` 和 `restart`（G8） |
 | 0313-D281 | `scripts/test-dom-environment.ts` | jsdom 没有字体加载：每个环境默认给一份 `document.fonts`，`ready` 一开始就落定（OA 外壳等字体到齐才记启动屏快照，过目单 156） |
 | 0313-D289 | `packages/client/ui-conversation/tests/interaction-registry.client.spec.ts` | D285 那条用例的小工具没给 priority 时不带这个字段（exactOptionalPropertyTypes 下不许传 undefined，客户端类型检查挂了） |
+| 0313-D340 | `packages/client/ui-context-menu/src/client/types.ts` | `MenuPoint` 多一个可选的 `align: 'end'`：菜单右边落在这个点上（OA 右栏「⋯」、底栏缩放胶囊的菜单往左开，S11 1.5、1.9） |
+| 0313-D340 | `packages/client/ui-context-menu/src/client/View.tsx` | 把点上的 align 交给共用菜单 |
+| 0313-D340 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 加一条：带 `align: 'end'` 时菜单按右边对齐，不带照旧 |
+| 0313-D340 | `packages/client/ui-context-menu/README.md` | 说明打开点的 align |
+| 0313-D340 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D340 | `packages/client/ui-context-menu/README.i18n.yaml` | 中英对照重记 |
+| 0313-D341 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的两个浏览器服务 barControls、barArrangement 写进不投影的服务表（文档归外壳 README）；barVisibility 的说明去掉「贴边滑出」 |
 
 ## 定制
 
@@ -1174,6 +1181,8 @@
 | 0313-D288 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`conversation.chat.text-interaction` 多了对话组件的 NothingOffered（只读对话选字什么都不出，过目单 157） |
 | 0313-D320 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 alwaysNew 说明写长（联动 A1）、加 placeWords / sideWords / PlaceWords（地方的说法收归画布），插槽的出处行号跟着移 |
 | 0313-D321 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 whereChooserWords / WhereChooserWords（「去哪一张」外框的字收归画布），插槽的出处行号跟着移 |
+| 0313-D342 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布记录、canvas-patch、create-canvas 多了栏的摆法（barLayout、barsHidden，CanvasBarLayout / CanvasBarRow） |
+| 0313-D342 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 多了 segment（顶栏正中段） |
 
 ## 迁走
 

@@ -18,6 +18,19 @@ const SNAPSHOT: BootSnapshot = {
   glyphs: { warning: ICON, canvas: ICON },
 }
 
+/** A canvas whose search button went to the left bar. */
+const LEFT_SEARCH = {
+  top: { start: [], centre: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
+  left: { start: [BAR_BUTTON_IDS.search], centre: [], end: [] },
+  right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+}
+
+/** The three kept buttons on the top row, in the snapshot's order. */
+const KEPT_TOP = {
+  top: { start: [BAR_BUTTON_IDS.search], centre: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
+  left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+}
+
 /** A device storage the test fills. */
 function deviceStorage(entries: Readonly<Record<string, string>> = {}): Storage {
   const values = new Map(Object.entries(entries))
@@ -84,6 +97,12 @@ describe('the snapshot the shell keeps', () => {
     // The shape of an earlier build (icons only) is no snapshot: grey blocks, no migration.
     const earlier = deviceStorage({ 'openatelier.shell.boot-snapshot': '{"language":"zh","buttons":{"search":"<svg/>"},"glyphs":{}}' })
     expect(readBootSnapshot(earlier)).toBeUndefined()
+    // The bars of the canvas shown last ride along; a layout that is not one makes it none.
+    const withBars: BootSnapshot = { ...SNAPSHOT, layout: LEFT_SEARCH, isHidden: true }
+    keepBootSnapshot(storage, withBars)
+    expect(readBootSnapshot(storage)).toEqual(withBars)
+    const badLayout = deviceStorage({ 'openatelier.shell.boot-snapshot': JSON.stringify({ ...SNAPSHOT, layout: { top: [] } }) })
+    expect(readBootSnapshot(badLayout)).toBeUndefined()
     const notJson = deviceStorage({ 'openatelier.shell.boot-snapshot': '{' })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(readBootSnapshot(notJson)).toBeUndefined()
@@ -123,12 +142,14 @@ describe('the boot screen', () => {
     const { root, container } = open()
     expect(container.nextElementSibling).toBe(root())
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []].map(button => button.dataset.oaBootButton)
-    expect(drawn).toEqual([
-      BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search,
-      BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom,
-    ])
+    // The system default: the search in the top bar's centre, as a field 300 wide; settings and notifications on the
+    // right bar; the zoom on the bottom bar.
+    expect(drawn).toEqual([BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom])
+    const field = root()?.querySelector<HTMLElement>(`[data-oa-boot-button="${BAR_BUTTON_IDS.search}"]`)
+    expect(field?.hasAttribute('data-field')).toBe(true)
+    expect(field?.parentElement?.style.getPropertyValue('--oa-bar-centre-width')).toBe('300px')
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(0)
-    expect(root()?.querySelectorAll('[data-oa-boot-bar]')).toHaveLength(1)
+    expect([...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-bar]') ?? []].map(bar => bar.dataset.oaBootBar)).toEqual(['top', 'right', 'bottom'])
     // Not the shell's bar attribute: what finds the shell's bars by it finds none of these.
     expect(root()?.querySelectorAll('[data-oa-bar]')).toHaveLength(0)
     // The canvas button never drawn: its placeholder as wide as the shell draws it.
@@ -138,7 +159,7 @@ describe('the boot screen', () => {
   })
 
   it('draws the buttons it kept as wide as they were drawn, the canvas button\'s placeholder too, a block for one without an icon, in the kept language', () => {
-    const { root, page } = open({ snapshot: { ...SNAPSHOT, language: 'en' } })
+    const { root, page } = open({ snapshot: { ...SNAPSHOT, language: 'en', layout: KEPT_TOP } })
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []]
     expect(drawn.map(button => [button.dataset.oaBootButton, button.style.width, button.hasAttribute('data-wide')])).toEqual([
       [BAR_BUTTON_IDS.search, '96px', true], [BAR_BUTTON_IDS.settings, '28px', false], [BAR_BUTTON_IDS.zoom, '52px', false],
@@ -148,6 +169,18 @@ describe('the boot screen', () => {
     // The canvas button's placeholder as wide as the canvas button was, so the buttons after it do not move.
     expect(root()?.querySelector<HTMLElement>('[data-oa-canvas-placeholder]')?.style.width).toBe('91.75px')
     expect(page()?.textContent).toContain('Connecting to the backend')
+  })
+
+  it('draws the bars of the canvas the window showed last, and only the top row\'s canvas button when they were hidden (S11 1.4 第 6 条)', () => {
+    const bars = () => [...document.querySelectorAll<HTMLElement>('[data-oa-boot-bar]')].map(bar => [
+      bar.dataset.oaBootBar, [...bar.querySelectorAll<HTMLElement>('[data-oa-boot-button]')].map(button => button.dataset.oaBootButton),
+    ])
+    const shown = open({ snapshot: { ...SNAPSHOT, layout: LEFT_SEARCH } })
+    expect(bars()).toEqual([['top', [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom]], ['left', [BAR_BUTTON_IDS.search]]])
+    shown.screen.dispose()
+    const hidden = open({ snapshot: { ...SNAPSHOT, layout: LEFT_SEARCH, isHidden: true } })
+    expect(bars()).toEqual([['top', []]])
+    expect(hidden.root()?.querySelector('[data-oa-canvas-placeholder]')).not.toBeNull()
   })
 
   it('says how long it has waited past 15 seconds, fails at 60, and waits again on 「重试」, the second attempt', async () => {

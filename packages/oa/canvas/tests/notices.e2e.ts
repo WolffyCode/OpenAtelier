@@ -335,3 +335,30 @@ it('keeps a long line\'s button whole and clear of the bell; the summary, the na
   expect([longEvent.isButtonInside, longEvent.isClearOfBell]).toEqual([true, true])
   expect([longEvent.isEventCut, longEvent.isNameCut]).toEqual([true, true])
 })
+
+it('rolls the line out of the bell on the right bar toward the canvas and opens the center beside the bar, both from the default place (S11 1.5, 2.8)', async () => {
+  const { page } = await openCanvas()
+  const bell = page.locator(BELL)
+  await bell.waitFor()
+  await notify(page, { id: 'r', kind: 'fixture.replied', title: 'Release notes', summary: 'All done' })
+  const line = page.locator('[data-oa-notice-roll]')
+  await line.waitFor()
+  await line.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => undefined))))
+  await shot(page, '09-roll-right-bar')
+  const [bellBox, lineBox, barBox] = [
+    await bell.boundingBox(), await line.boundingBox(), await page.locator('[data-oa-bar="right"]').boundingBox(),
+  ]
+  if (bellBox === null || lineBox === null || barBox === null) throw new Error('the bell, its line or the right bar is not drawn')
+  // Leftward out of the bell, 32 high, level with it, 8 short of the bar (S11 2.8 竖栏).
+  expect(Math.round(lineBox.height)).toBe(32)
+  expect(Math.round(lineBox.y + lineBox.height / 2)).toBe(Math.round(bellBox.y + bellBox.height / 2))
+  expect(Math.round(barBox.x - (lineBox.x + lineBox.width))).toBe(8)
+  await openCenter(page)
+  await shot(page, '10-center-right-bar')
+  const center = await page.locator(CENTER).boundingBox()
+  // Out of the bar, 4 past its inner edge, along the bar's height 4 in from its ends (S11 1.5, 图 20).
+  expect(center && {
+    right: Math.round(barBox.x - (center.x + center.width)), top: Math.round(center.y - barBox.y),
+    bottom: Math.round(barBox.y + barBox.height - (center.y + center.height)), width: center.width,
+  }).toEqual({ right: 4, top: 4, bottom: 4, width: CENTER_WIDTH_PX })
+})

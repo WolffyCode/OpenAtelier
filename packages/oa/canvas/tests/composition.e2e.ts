@@ -8,7 +8,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 
@@ -288,7 +288,7 @@ it('reveals an existing session from the Sessions panel and opens no other card'
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const original = await page.locator(cards).getAttribute('data-oa-card')
   await page.mouse.click(1510, 850)
-  await page.getByRole('button', { name: 'Sessions', exact: true }).click()
+  await (await sessionsButton(page)).click()
   await page.getByRole('searchbox').fill('default')
   await page.locator('[data-archived=false]').filter({ hasText: reply }).click()
   await page.locator(focus).waitFor()
@@ -1341,7 +1341,8 @@ it('leaves no card focused and the keyboard in no card after a click on the empt
   await page.mouse.up()
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('No viewport')
-  await page.mouse.click(viewport.width - 40, viewport.height / 2)
+  // Left of the right bar, which the default puts the gear and the bell on.
+  await page.mouse.click(viewport.width - 80, viewport.height / 2)
   await expect.poll(() => created.count()).toBe(1)
   // Spec 12: the empty canvas holds no focus, also once the new card's body has mounted (it used to take the keyboard
   // it was asked for before the click, 1.2 s later).

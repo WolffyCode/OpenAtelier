@@ -1,9 +1,12 @@
 /**
  * What the shell leaves on this device for the boot screen, which draws before any plugin runs (S16 二): the language
- * the window last spoke and the icons it last drew. The icon table is React, which the boot screen does not have, so it
- * draws the markup the shell kept. The shell is the only writer, the boot screen the only reader.
+ * the window last spoke, the bars of the canvas it last showed and the icons it last drew. The icon table is React,
+ * which the boot screen does not have, so it draws the markup the shell kept. The shell is the only writer; the boot
+ * screen reads it, and the shell draws its bars from it until the canvas gives the shown canvas's own.
  * @module
  */
+import type { BarArrangement, BarLayout } from '../contract.ts'
+import { layoutOf } from '../client/bar-layout.ts'
 
 /** Where the snapshot is kept on this device. */
 const STORAGE_KEY = 'openatelier.shell.boot-snapshot'
@@ -30,6 +33,10 @@ export interface BootSnapshot {
   readonly canvasWidth?: number
   /** The other icons, as SVG markup. */
   readonly glyphs: Readonly<Partial<Record<BootGlyph, string>>>
+  /** Where the buttons were on the canvas last shown, as drawn; undefined before any canvas was. */
+  readonly layout?: BarLayout
+  /** Whether that canvas's bars were hidden. */
+  readonly isHidden?: true
 }
 
 /** @returns whether a value is a record of strings. */
@@ -57,12 +64,31 @@ function isButtonRecord(value: unknown): value is Record<string, BootButton> {
  */
 function snapshotOf(value: unknown): BootSnapshot | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const { language, buttons, canvasWidth, glyphs } = value as Record<string, unknown>
+  const { language, buttons, canvasWidth, glyphs, layout, isHidden } = value as Record<string, unknown>
   const hasCanvasWidth = typeof canvasWidth === 'number'
   const isCanvasWidthValid = canvasWidth === undefined || hasCanvasWidth
+  const keptLayout = layoutOf(layout)
+  const isLayoutValid = layout === undefined || keptLayout !== undefined
+  const isHiddenValid = isHidden === undefined || isHidden === true
   const isSnapshot = typeof language === 'string' && isButtonRecord(buttons) && isCanvasWidthValid && isStringRecord(glyphs)
+    && isLayoutValid && isHiddenValid
   if (!isSnapshot) return undefined
-  return hasCanvasWidth ? { language, buttons, canvasWidth, glyphs } : { language, buttons, glyphs }
+  return {
+    language, buttons, glyphs,
+    ...hasCanvasWidth ? { canvasWidth } : {},
+    ...keptLayout === undefined ? {} : { layout: keptLayout },
+    ...isHidden === true ? { isHidden } : {},
+  }
+}
+
+/**
+ * The bars the window boots with: the shown canvas's as last kept, the system default before any was.
+ * @param storage - the device's storage.
+ * @returns the arrangement.
+ */
+export function bootedArrangement(storage: Pick<Storage, 'getItem'>): BarArrangement {
+  const snapshot = readBootSnapshot(storage)
+  return { layout: snapshot?.layout, isHidden: snapshot?.isHidden === true }
 }
 
 /**

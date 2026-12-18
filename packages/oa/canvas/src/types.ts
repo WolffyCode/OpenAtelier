@@ -37,6 +37,24 @@ export interface CanvasRecord {
   readonly view?: CanvasView
   /** Its mode when it is not the unlimited canvas, which it is without one (S14). */
   readonly extent?: StoredExtent
+  /** Where its bar buttons are once the user moved one; without it, the shell's system default (S11 1.4 第 6 条). */
+  readonly barLayout?: CanvasBarLayout
+  /** Its bars are hidden (S11 1.4 第 8 条, ⇧⌘\). */
+  readonly barsHidden?: true
+}
+
+/**
+ * Where one canvas's bar buttons are, as the shell lays them out (S11 1.1): for each window edge, the registration ids
+ * of the buttons at the two ends of its bar and in its centre, in order. The canvas keeps it; what the ids, edges and
+ * parts mean is the shell's.
+ */
+export type CanvasBarLayout = Readonly<Record<'top' | 'left' | 'right' | 'bottom', CanvasBarRow>>
+
+/** The buttons at the two ends and in the centre of one bar, by registration id. */
+export interface CanvasBarRow {
+  readonly start: readonly string[]
+  readonly centre: readonly string[]
+  readonly end: readonly string[]
 }
 
 /**
@@ -65,6 +83,10 @@ export interface CanvasPatchFields {
   readonly view?: CanvasView
   /** A new mode and range; `null` takes the canvas back to the unlimited canvas. */
   readonly extent?: StoredExtent | null
+  /** Where its bar buttons now are; `null` puts it back on the system default. */
+  readonly barLayout?: CanvasBarLayout | null
+  /** `true` hides its bars, `null` shows them again. */
+  readonly barsHidden?: true | null
 }
 
 /** A rectangle on the screen: CSS pixels from the top-left corner of the canvas area. */
@@ -202,7 +224,15 @@ export type CanvasChange =
   | { readonly type: 'close-card'; readonly id: CardId }
   | { readonly type: 'release-card'; readonly id: CardId }
   | { readonly type: 'move-tab'; readonly id: ComponentId; readonly cardId: CardId; readonly before: ComponentId | null }
-  | { readonly type: 'create-canvas'; readonly id: CanvasId; readonly name: string; readonly color: string }
+  | {
+    readonly type: 'create-canvas'
+    readonly id: CanvasId
+    readonly name: string
+    readonly color: string
+    /** The bars it starts with: a copy of the canvas the user made it from (S11 1.4 第 6 条). */
+    readonly barLayout?: CanvasBarLayout
+    readonly barsHidden?: true
+  }
   | { readonly type: 'canvas-patch'; readonly id: CanvasId; readonly fields: CanvasPatchFields }
   | { readonly type: 'move-canvas'; readonly id: CanvasId; readonly before: CanvasId | null }
   | { readonly type: 'delete-canvas'; readonly id: CanvasId }

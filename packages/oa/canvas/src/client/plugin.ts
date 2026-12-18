@@ -46,7 +46,8 @@ import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkArrivalHint, followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
-import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
+import { CanvasBars } from './canvas-bars.ts'
+import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
@@ -61,7 +62,7 @@ import { CanvasStage } from './ui/CanvasStage.tsx'
 import { ZoomBar, ZoomChip } from './ui/Zoom.tsx'
 import { StackChip } from './ui/StackChip.tsx'
 import { CLOSE_UNDO_MS } from './card-closing.ts'
-import { UNSTACK_UNDO_MS } from './card-stacking.ts'
+import { STACK_ICON, UNSTACK_UNDO_MS } from './card-stacking.ts'
 import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 import type { CanvasRecordsView, WaitingWritesReport } from './records.ts'
@@ -367,22 +368,27 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     noRefresh: () => t('command.noRefresh'),
   }
   // The zoom chip on the bars opens the zoom menu from the bar into the canvas, its right edge on the chip's (S11 1.6).
-  const toggleZoomMenu = (chip: HTMLElement) => { stage.toggleZoomMenu(barMenuPoint(chip, ZOOM_MENU_WIDTH_PX)) }
+  const toggleZoomMenu = (chip: HTMLElement) => { stage.toggleZoomMenu(barMenuPoint(chip)) }
   const isZoomMenuOpen = derived([stage.menuOpener], () => stage.menuOpener.getSnapshot() === ZOOM_CHIP_OPENER)
   const releases = [
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
+    // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
+    ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
     // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, pageTarget, reasons) }),
-    registerCanvasMenus(ctx.contextMenus, stage, t),
+    registerCanvasMenus(ctx.contextMenus, stage, { controls: ctx.barControls, visibility: ctx.barVisibility }, t),
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
     followLinkArrivalHint(model.links, ctx.toasts, t),
     registerZoomMenu(ctx.contextMenus, stage, modes, t),
-    ctx.shortcuts.register(chooseModeCommand({ label: () => t('mode.choose'), noChip: () => t('mode.noChip') }, toggleZoomMenu)),
+    ctx.shortcuts.register(chooseModeCommand({
+      label: () => t('mode.choose'),
+      noChip: () => t('mode.noChip', { chooser: ctx.barControls.chooserName() }),
+    }, toggleZoomMenu)),
     camera.followZoomTier(),
     () => { keyPan.stop() },
     // A range that changed (the window resized, a bar came or went, another window switched the mode) takes the camera in.
@@ -475,7 +481,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         hooks: { stackedCount: model.stackedCount, maximized: model.maximized },
       }),
     }, StackChip)),
-    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: 'oi/general/zoomIn', press: toggleZoomMenu }),
+    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: STACK_ICON, press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,

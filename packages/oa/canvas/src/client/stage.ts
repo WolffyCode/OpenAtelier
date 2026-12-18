@@ -10,7 +10,7 @@ import { createElement } from 'react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmAnchor } from '@openatelier/shell/client/contract'
-import type { ContextMenus, ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { ContextMenus, ContextMenuTarget, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
   CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
@@ -520,7 +520,7 @@ export class StageController {
    * Open the zoom menu from the zoom chip, or shut it when the chip opened it (S11 1.6).
    * @param point - where it opens, in viewport pixels.
    */
-  toggleZoomMenu(point: Point): void {
+  toggleZoomMenu(point: MenuPoint): void {
     if (this.menus.opener.getSnapshot() === ZOOM_CHIP_OPENER) {
       this.menus.close()
       return

@@ -4554,10 +4554,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       },
     ],
     ownerProps: [
-      '/** What the shell hands each bar button: the edge of the bar it is on. */\nexport interface BarButtonProps {\n  readonly edge: BarEdge\n}',
+      '/** What the shell hands each bar button: the edge of the bar it is on and the part of it. */\nexport interface BarButtonProps {\n  readonly edge: BarEdge\n  /** The top bar\'s centre, where the search is drawn as a field (S11 1.2); an end anywhere else. */\n  readonly segment: BarSegment\n}',
     ],
     ownerPropsReferences: [
       'BarEdge',
+      'BarSegment',
     ],
     standardProps: [
       'useRemoteAccess: (action: RemoteEndpoint) => boolean',
@@ -4583,7 +4584,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.bar.button\', () => ctx.slots.register(\n      { name: \'oa.shell.bar.button\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:231',
+    source: 'packages/oa/shell/src/contract.ts:300',
   },
   {
     key: 'oa.shell.bar.canvas',
@@ -4618,7 +4619,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.bar.canvas\', () => ctx.slots.register(\n      { name: \'oa.shell.bar.canvas\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:226',
+    source: 'packages/oa/shell/src/contract.ts:295',
   },
   {
     key: 'oa.shell.stage',
@@ -4653,7 +4654,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.stage\', () => ctx.slots.register(\n      { name: \'oa.shell.stage\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:224',
+    source: 'packages/oa/shell/src/contract.ts:293',
   },
   {
     key: 'plugins.add.actions',

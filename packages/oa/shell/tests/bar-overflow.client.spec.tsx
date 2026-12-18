@@ -17,9 +17,10 @@ const t = ((key: string) => key) as Translate<ShellLocaleKey>
 
 /** The default top row, with every button 28 long but search (88, with its word and keys) and zoom (48). */
 const TOP: BarFit = {
-  row: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
+  row: { start: [sessions, newSession, search], centre: [], end: [notifications, settings, zoom] },
   lengths: new Map([[sessions, 28], [newSession, 28], [search, 88], [notifications, 28], [settings, 28], [zoom, 48]]),
   room: 1000,
+  kept: 0,
   gap: 2,
   startLead: 13,
 }
@@ -28,31 +29,69 @@ const ALL_LENGTH = 271
 
 describe('folding a bar too short for its buttons', () => {
   it('folds plugins first from the end back, then settings, new session, sessions, search, notifications and zoom last', () => {
-    expect(foldOrder({ start: ['plugin.a', sessions, search], end: [zoom, 'plugin.b', settings] }))
+    expect(foldOrder({ start: ['plugin.a', sessions, search], centre: [], end: [zoom, 'plugin.b', settings] }))
       .toEqual(['plugin.b', 'plugin.a', settings, sessions, search, zoom])
   })
 
   it('folds nothing while they fit, and one at a time until the rest and the 「⋯」 fit', () => {
-    expect(foldedButtons({ ...TOP, room: ALL_LENGTH })).toEqual([])
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH }).folded).toEqual([])
     // One short: settings gives back 30 with its gap, the 「⋯」 takes 30, so new session goes too.
-    expect(foldedButtons({ ...TOP, room: ALL_LENGTH - 1 })).toEqual([settings, newSession])
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH - 1 }).folded).toEqual([settings, newSession])
     // A wide plugin button goes first and alone makes room for the 「⋯」.
     const withWide: BarFit = {
       ...TOP, row: { ...TOP.row, start: [...TOP.row.start, 'plugin.wide'] }, lengths: new Map([...TOP.lengths, ['plugin.wide', 60]]),
     }
-    expect(foldedButtons({ ...withWide, room: ALL_LENGTH + 30 })).toEqual(['plugin.wide'])
+    expect(foldedButtons({ ...withWide, room: ALL_LENGTH + 30 }).folded).toEqual(['plugin.wide'])
   })
 
   it('drops the divider once the start end has no button left, and keeps the zoom the longest', () => {
-    expect(foldedButtons({ ...TOP, room: 28 + 2 + 48 + 2 + 28 })).toEqual([settings, newSession, sessions, search])
-    expect(foldedButtons({ ...TOP, room: 0 })).toEqual([settings, newSession, sessions, search, notifications, zoom])
+    expect(foldedButtons({ ...TOP, room: 28 + 2 + 48 + 2 + 28 }).folded).toEqual([settings, newSession, sessions, search])
+    expect(foldedButtons({ ...TOP, room: 0 }).folded).toEqual([settings, newSession, sessions, search, notifications, zoom])
+  })
+
+  it('keeps the drag stretch out of the room', () => {
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH + 120, kept: 120 }).folded).toEqual([])
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH + 119, kept: 120 }).folded).toEqual([settings, newSession])
   })
 
   it('counts a button never measured as a plain one', () => {
-    const side: BarFit = { row: { start: [sessions, 'plugin.timer'], end: [] }, lengths: new Map(), room: 60, gap: 4, startLead: 0 }
-    expect(foldedButtons(side)).toEqual([])
+    const side: BarFit = {
+      row: { start: [sessions, 'plugin.timer'], centre: [], end: [] }, lengths: new Map(), room: 60, kept: 0, gap: 4, startLead: 0,
+    }
+    expect(foldedButtons(side).folded).toEqual([])
     // Folding one leaves the 「⋯」 no room beside the other: both go in it.
-    expect(foldedButtons({ ...side, room: 59 })).toEqual(['plugin.timer', sessions])
+    expect(foldedButtons({ ...side, room: 59 }).folded).toEqual(['plugin.timer', sessions])
+  })
+})
+
+describe('the top bar\'s centre field (S11 1.2)', () => {
+  /** The default top row: the canvas button (120 of it before the room), the search alone in the centre. */
+  const CENTRED: BarFit = {
+    row: { start: [], centre: [search], end: [] }, lengths: new Map(), room: 1320, kept: 120, gap: 2, startLead: 13,
+    centre: { middle: 600, widest: 300, narrowest: 160 },
+  }
+
+  /** The top row with this room, the window's middle this far into it, and these buttons at its end. */
+  const centredAt = (room: number, middle: number, end: readonly string[] = []): BarFit => ({
+    ...CENTRED, row: { ...CENTRED.row, end }, room, centre: { middle, widest: 300, narrowest: 160 },
+  })
+
+  it('is 300 wide at the window\'s middle while it has room, and shrinks as the room on its nearer side does', () => {
+    expect(foldedButtons(CENTRED)).toEqual({ folded: [], centreWidth: 300 })
+    // The canvas button is long: the middle is 100 into the room, so the field is 200 across it.
+    expect(foldedButtons({ ...CENTRED, centre: { ...CENTRED.centre!, middle: 100 } })).toEqual({ folded: [], centreWidth: 200 })
+    // Buttons at the end: the field keeps clear of them.
+    expect(foldedButtons(centredAt(760, 380, [notifications, settings]))).toEqual({ folded: [], centreWidth: 300 })
+    // Narrower: what is left after the end's 58 and the 120 kept to drag the window.
+    expect(foldedButtons(centredAt(400, 200, [notifications, settings]))).toEqual({ folded: [], centreWidth: 400 - 58 - 120 })
+  })
+
+  it('folds into the 「⋯」 once even 160 does not fit, the drag stretch kept, settings going before it', () => {
+    // 200 + 120 kept is all the room: 200.
+    expect(foldedButtons(centredAt(320, 160)).centreWidth).toBe(200)
+    expect(foldedButtons(centredAt(279, 140))).toEqual({ folded: [search], centreWidth: undefined })
+    // Settings at the end folds first; the 「⋯」 takes its place, so the search goes too.
+    expect(foldedButtons(centredAt(300, 150, [settings]))).toEqual({ folded: [settings, search], centreWidth: undefined })
   })
 })
 
