@@ -119,10 +119,13 @@ function SyncBadge({ componentId, context }: { readonly componentId: ComponentId
   const cardCount = new Set(places.map(place => place.cardId)).size
   if (cardCount < 2) return null
   const tip = syncTipOf(places, stage.canvasId, context)
-  return <span className={css.syncBadge} data-oa-sync-badge={cardCount} title={tip} aria-label={tip}>
-    <Icon name='sync-cards' size={11} />
-    {cardCount}
-  </span>
+  // The shared tip, as the header's buttons have it, not the system's (审查 1.8).
+  return <Tooltip label={tip} portal>
+    <span className={css.syncBadge} data-oa-sync-badge={cardCount} aria-label={tip}>
+      <Icon name='sync-cards' size={11} />
+      {cardCount}
+    </span>
+  </Tooltip>
 }
 
 /**
@@ -1064,26 +1067,27 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         <TabLabel tab={shown} context={context} />
       </span>}
       {!hasTabStrip && <StatusChip status={cardStatus?.status} t={t} />}
-      {hasTabStrip && !isRenamingCard && unseen > 0 && <button
-        ref={tabsMore}
-        type='button'
-        className={css.tabsMore}
-        data-control=''
-        data-oa-tabs-more={unseen}
-        aria-haspopup='menu'
-        aria-label={t('tabs.more')}
-        title={t('tabs.more')}
-        onClick={(event) => {
-          event.stopPropagation()
-          const button = event.currentTarget.getBoundingClientRect()
-          stage.openCardTabsMenu(cardId, { x: button.left, y: button.bottom + TABS_MENU_POINT_DROP })
-        }}
-      >
-        {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
-        <Icon name='general/chevronDown' size={12} />
-        {unseen}
-        <HiddenTabsMark componentIds={unseenTabIds} context={context} />
-      </button>}
+      {hasTabStrip && !isRenamingCard && unseen > 0 && <Tooltip label={t('tabs.more')} portal>
+        <button
+          ref={tabsMore}
+          type='button'
+          className={css.tabsMore}
+          data-control=''
+          data-oa-tabs-more={unseen}
+          aria-haspopup='menu'
+          aria-label={t('tabs.more')}
+          onClick={(event) => {
+            event.stopPropagation()
+            const button = event.currentTarget.getBoundingClientRect()
+            stage.openCardTabsMenu(cardId, { x: button.left, y: button.bottom + TABS_MENU_POINT_DROP })
+          }}
+        >
+          {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
+          <Icon name='general/chevronDown' size={12} />
+          {unseen}
+          <HiddenTabsMark componentIds={unseenTabIds} context={context} />
+        </button>
+      </Tooltip>}
       {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
       <span ref={grow} className={css.grow} data-oa-head-blank='' />
