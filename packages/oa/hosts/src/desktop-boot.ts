@@ -10,6 +10,7 @@ interface DesktopBootBridge {
 }
 
 /**
+ * Read how this window can restart the backend.
  * @returns restart the application with its backend; undefined in a browser, where nothing can.
  */
 export function desktopBackendRestart(): (() => void) | undefined {
