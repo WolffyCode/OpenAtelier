@@ -46,6 +46,7 @@ import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkArrivalHint, followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { linkClassOf } from './link-classes.ts'
+import { pluralFormOf } from './plural.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CanvasBars } from './canvas-bars.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
@@ -314,7 +315,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       closeOthers: () => t('confirm.closeOthersConfirm'),
       closed: name => t('close.closed', { name }),
       undoTip: () => t('close.undoTip', { validFor: undoValidFor(CLOSE_UNDO_MS), keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
-      linkedBody: count => t('close.linkedBody', { count }),
+      linkedBody: count => t(`close.linkedBody.${pluralFormOf(count, ctx.locale.getLocale().active)}`, { count }),
       linkOut: (scenes, card) => t('close.linkOut', { classes: linkClassNames(scenes), card }),
       linkIn: (card, scenes) => t('close.linkIn', { card, classes: linkClassNames(scenes) }),
     },
