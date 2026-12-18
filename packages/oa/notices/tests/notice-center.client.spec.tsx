@@ -300,3 +300,12 @@ it('opens from the rolling line with「去哪一张」beside the notice\'s row a
   fireEvent.click(screen.getByRole('button', { name: /^未读\d/u }))
   expect(screen.queryByRole('dialog', { name: '去哪一张？' })).toBeNull()
 })
+
+it('draws up to four answers of a question as numbered buttons, the fourth pressed by 4', () => {
+  const answers = ['5 分钟', '15 分钟', '30 分钟', '1 小时'].map((label, at) => ({ id: `option/${String(at)}`, label }))
+  const { calls } = center([approval('多久算过期', { ask: 'question', event: '问你', actions: answers })])
+  const row = rowOf('多久算过期')
+  expect(worded(within(row).getAllByRole('button'))).toEqual(['15 分钟', '215 分钟', '330 分钟', '41 小时', '去回答'])
+  fireEvent.keyDown(row, { key: '4' })
+  expect(calls.runAction).toHaveBeenLastCalledWith(row.dataset.oaNoticeRow, 'option/3')
+})
