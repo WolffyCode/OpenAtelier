@@ -50,25 +50,6 @@
 .panel nav button,
 .close,
 /* A bar button like the others (S11 1.2): 28 × 28, rounded 6, the icon in the bar buttons' color. */
-.gear {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-menu-icon);
-  cursor: pointer;
-}
-
-.gear:active {
-  background: var(--dsw-alias-interactive-bg-active);
-}
-
 .panel nav button {
   padding-inline: 12px;
   text-align: start;
@@ -86,11 +67,11 @@
 
 @media (hover: hover) {
   .close:hover,
-  .panel nav button:hover,
-  .gear:hover {
+  .panel nav button:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
+
 
 .content {
   min-height: 0;

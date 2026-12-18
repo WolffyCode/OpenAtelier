@@ -474,8 +474,6 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
-| 0313-D163 | `tsconfig.base.json` | 加 `@openatelier/notices/client/contract` 的源码路径（E6 通知包） |
-| 0313-D163 | `tsconfig.client.json` | 引新包 `packages/oa/notices` |
 | 0313-D154 | `packages/client/web/src/boot-screen.ts` | 启动屏交给产品画：`BootScreen` 接口（hostReady / handOff / fail / dispose），内核只告诉它走到哪一步；`PlainBootScreen` 什么都不画、失败时只写文字，给测试页和查看器这类没有自己启动屏的载体（G8，S16 二） |
 | 0313-D154 | `packages/client/web/src/boot.ts` | `AppWebEntry` 必须收一个启动屏：等到 `__DSH_BOOT_READY__` 后调 hostReady、挂上应用后调 handOff、失败调 fail；加载流程不变 |
 | 0313-D154 | `packages/client/web/src/boot-client.ts` | 删 `onEntryState`（只喂过 HARNESS 页的进度弧，现在没有调用方）和它的 `internal/status` 订阅、`EntryStateLabel` |
@@ -511,6 +509,8 @@
 | 0313-D96 | `packages/client/shortcuts/README.md` | 说明命令可带 icon |
 | 0313-D96 | `packages/client/shortcuts/README.zh.md` | 说明命令可带 icon |
 | 0313-D96 | `packages/client/shortcuts/README.i18n.yaml` | 同步 icon 说明的翻译记录 |
+| 0313-D163 | `tsconfig.base.json` | 加 `@openatelier/notices/client/contract` 的源码路径（E6 通知包） |
+| 0313-D163 | `tsconfig.client.json` | 引新包 `packages/oa/notices` |
 | 0313-D110 | `packages/api/gateway/src/remote-error-codes.ts` | 加 `gateway/carrier-lost`：单次调用没到后台、或者回执没回来（画布断线时写入要排队重发，跟后台拒绝分开；负责人 12-18 定 A） |
 | 0313-D110 | `packages/api/gateway/src/client/index.ts` | carrierFailure 改发 `gateway/carrier-lost`（原来折成 `gateway/internal`，跟后台抛的错同码分不出）；回执回来了但结果解码不过照旧 `gateway/internal`，后台返回的失败保留它自己的码 |
 | 0313-D110 | `packages/api/gateway/README.md` | 写明断线折成 `gateway/carrier-lost` |
@@ -950,6 +950,8 @@
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
 | 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
+| 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
+| 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
 
 ## 删除
 

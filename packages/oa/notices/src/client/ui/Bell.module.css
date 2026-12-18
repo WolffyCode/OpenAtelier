@@ -1,0 +1,178 @@
+/* The bell and the line rolling out of it (S11 2.8, 全局入口.html .ticker): one unit on the bar, the line 4 from the
+   bell on the side toward the middle. */
+.unit {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.unit[data-line-after] {
+  flex-direction: row-reverse;
+}
+
+/* The count in the bell's corner (.badge): the unread tone, amber when one needs the user; ringed in the canvas. */
+.bell {
+  position: relative;
+}
+
+.badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--oa-unread);
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.badge[data-level='action'] {
+  background: var(--oa-attention);
+  color: var(--oa-fg-on-attention);
+}
+
+/* The line (.ticker): 26 high, rounded 13, at most 332 wide; the tone's tint fading into the tail by 46%, ringed in it. */
+.line {
+  --line-tone: var(--oa-tone-primary);
+  --line-tint: var(--oa-notice-bg);
+  --line-ring: var(--oa-notice-ring);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 332px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 12px 0 10px;
+  border-radius: 13px;
+  background: linear-gradient(90deg, var(--line-tint), var(--oa-notice-tail) 46%);
+  box-shadow: inset 0 0 0 1px var(--line-ring), var(--oa-shadow-notice);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: roll-out 180ms var(--oa-ease) both;
+}
+
+.line[data-level='action'] {
+  --line-tone: var(--oa-attention);
+  --line-tint: var(--oa-notice-bg-attention);
+  --line-ring: var(--oa-notice-ring-attention);
+}
+
+.line[data-leaving] {
+  animation: roll-in 140ms var(--oa-ease) both;
+}
+
+/* Off a side bar it goes across into the canvas (图 22): 32 high, rounded 8, centred on the bell, 8 off the bar, which
+   is 8 beyond the bell on each side; a 9 × 9 tip points at the bell. */
+.unit[data-side-bar] .line {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  height: 32px;
+  border-radius: 8px;
+  transform: translateY(-50%);
+}
+
+.unit[data-edge='left'] .line { left: calc(100% + 16px); }
+.unit[data-edge='right'] .line { right: calc(100% + 16px); }
+
+.unit[data-side-bar] .line::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.unit[data-edge='left'] .line::before {
+  left: -5px;
+  box-shadow: -1px 1px 0 0 var(--line-ring);
+}
+
+.unit[data-edge='right'] .line::before {
+  right: -5px;
+  box-shadow: 1px -1px 0 0 var(--line-ring);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--line-tone);
+  box-shadow: 0 0 8px var(--line-tone);
+}
+
+.title {
+  flex: none;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.event {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* A notice's button at the end (.go): the tone at 30%, the second one framed instead. */
+.go {
+  flex: none;
+  height: 20px;
+  margin-right: -6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--line-tone) 30%, transparent);
+  font: inherit;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.go:not(:last-child) { margin-right: 0; }
+
+.go[data-secondary] {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-tone) 45%, transparent);
+  font-weight: 500;
+}
+
+@keyframes roll-out {
+  from { opacity: 0; clip-path: inset(0 0 0 100% round 13px); }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 13px); }
+}
+
+@keyframes roll-in {
+  from { opacity: 1; clip-path: inset(0 0 0 0 round 13px); }
+  to { opacity: 0; clip-path: inset(0 0 0 100% round 13px); }
+}
+
+/* Reduced motion: it only fades (S11 2.8). */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .line { animation-name: fade-in; }
+  .line[data-leaving] { animation-name: fade-out; }
+}

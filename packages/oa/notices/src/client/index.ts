@@ -18,12 +18,13 @@ import { canvasPlaces } from './canvas-places.ts'
 import { HOST_NOTICE_SOURCE, HostNotices } from './host-notices.ts'
 import { dictionaries, NOTICES_LOCALE } from './locales.ts'
 import { NoticeModel } from './model.ts'
+import { registerNoticeUi } from './ui/index.ts'
 
 /** Browser services the notices use; `noticeCenter` is this plugin's own, so it is not injected. */
 export const inject = ['slots', 'locale', 'barButtons', 'canvas', 'canvases', 'hosts', 'hostStatus']
 
 /**
- * Provide `ctx.notices` and `ctx.noticeCenter`, and hand the canvases their marks.
+ * Provide `ctx.notices` and `ctx.noticeCenter`, hand the canvases their marks, and draw the bell and the center.
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: Context): void {
@@ -43,7 +44,9 @@ export function apply(ctx: Context): void {
       retry: t('host.retry'), restart: t('host.restart'), back: t('host.back'),
     }))
     const releaseHostNotices = hostNotices.follow()
+    const releaseUi = registerNoticeUi(ctx, model)
     return async () => {
+      releaseUi()
       releaseHostNotices()
       releaseLocale()
       releaseEdgeMarks()

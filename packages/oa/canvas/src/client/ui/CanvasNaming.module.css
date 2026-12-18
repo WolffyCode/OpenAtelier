@@ -28,18 +28,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.square {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  color: var(--dsw-alias-label-on-color);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-square-color) 85%, var(--dsw-alias-label-on-color)), var(--oa-square-color));
-  transition: background 220ms ease-out;
-}
-
 .body {
   display: flex;
   flex-direction: column;

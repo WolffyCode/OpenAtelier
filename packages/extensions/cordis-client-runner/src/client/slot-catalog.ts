@@ -4581,7 +4581,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.bar.button\', () => ctx.slots.register(\n      { name: \'oa.shell.bar.button\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:150',
+    source: 'packages/oa/shell/src/contract.ts:231',
   },
   {
     key: 'oa.shell.bar.canvas',
@@ -4616,7 +4616,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.bar.canvas\', () => ctx.slots.register(\n      { name: \'oa.shell.bar.canvas\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:145',
+    source: 'packages/oa/shell/src/contract.ts:226',
   },
   {
     key: 'oa.shell.stage',
@@ -4651,7 +4651,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.stage\', () => ctx.slots.register(\n      { name: \'oa.shell.stage\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:143',
+    source: 'packages/oa/shell/src/contract.ts:224',
   },
   {
     key: 'plugins.add.actions',
@@ -6620,6 +6620,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '@openatelier/canvas CanvasMenu id \'openatelier.canvas.canvas-menu\'',
       '@openatelier/canvas CanvasNamingCard id \'openatelier.canvas.canvas-naming\'',
       '@openatelier/component-chat SessionsPanel id \'component-chat.sessions-panel\'',
+      '@openatelier/notices NoticeCenter id \'notices.center\'',
       '@openatelier/search SearchPanel id \'search.panel\'',
       '@openatelier/settings SettingsOverlay',
       'session-log-export SessionMarkdownCopyToast id \'session-log-download.copy-toast\'',

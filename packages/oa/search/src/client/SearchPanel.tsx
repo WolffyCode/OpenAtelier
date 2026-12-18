@@ -4,9 +4,10 @@
  * close it (S12 一.2).
  * @module
  */
-import { Component, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Component, useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon, iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
+import { PlaceChooser } from '@openatelier/shell/client/place-chooser'
+import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
@@ -49,6 +50,9 @@ function Highlighted({ text, ranges }: { readonly text: string; readonly ranges:
 const ROW_ICON_PX = 16
 /** The icon of a mark at a row's right and of what ↩ does in the footer (.prow .m .ic, .pfoot .hint .ic). */
 const MARK_ICON_PX = 13
+
+/** What the tests and the probes find the chooser and its choices by. */
+const CHOOSER_MARKS = { chooser: 'data-oa-search-chooser', choice: 'data-oa-search-choice' } as const
 
 /** One key cap of the hints. */
 function Key({ children }: { readonly children: string }) {
@@ -180,7 +184,8 @@ function OpenPanel({ model, view, canvasLabel, t }: {
 }
 
 /**
- * The「已经开着」chooser (S12 5.1): to the right of the panel, the places on the canvas shown, then a new card.
+ * The「已经开着」chooser (S12 5.1): to the right of the panel, the places on the canvas shown, then a new card. The
+ * keys stay with the panel's field; the shell's chooser only draws.
  * @param props - the model, what it asks, the canvas and the copy.
  * @returns the chooser.
  */
@@ -189,74 +194,27 @@ function Chooser({ model, choice, canvasLabel, t }: {
   readonly choice: SearchChoiceView
   readonly canvasLabel: SearchCanvasLabel | undefined
 } & PropsLocale<'oaSearch'>) {
-  const newCard = choice.places.length
-  return <div className={css.chooser} role='dialog' aria-label={choice.head} data-oa-search-chooser=''>
-    <div className={css.chooserHead}>
-      <Icon name='sync-cards' size={14} className={css.chooserHeadIcon} />
-      <span>{choice.head}</span>
-      <small className={css.chooserSub}>{choice.sub}</small>
-    </div>
-    {canvasLabel !== undefined && <div className={css.chooserCanvas}>
-      <span className={css.chooserCanvasColor} style={{ background: projectColorVar(canvasLabel.color) }} />
-      <b>{canvasLabel.name}</b>
-      <small className={css.chooserSub}>{t('choice.currentCanvas')}</small>
-    </div>}
-    {choice.places.map((place, index) => <ChoiceRow
-      key={`${String(index)}:${place.name}`}
-      model={model}
-      index={index}
-      isSelected={index === choice.selected}
-      glyph={place.glyph}
-      name={place.name}
-      where={place.where}
-      state={place.state}
-    />)}
-    <div className={css.chooserSeparator} />
-    <ChoiceRow
-      model={model}
-      index={newCard}
-      isSelected={newCard === choice.selected}
-      glyph='general/add'
-      name={t('choice.newCard')}
-      where={t('choice.newCardWhere')}
-      state=''
-    />
-    <div className={css.chooserFooter}>
-      <span><Key>{`1～${String(newCard + 1)}`}</Key>{t('choice.pick')}</span>
-      <span><Key>↩</Key>{t('choice.go')}</span>
-      <span><Key>{t('key.esc')}</Key>{t('choice.back')}</span>
-    </div>
-  </div>
-}
-
-/**
- * One row of the chooser: its number, the glyph, the name and where it is, and its state.
- * @param props - the model, the row, and what it shows.
- * @returns the row.
- */
-function ChoiceRow({ model, index, isSelected, glyph, name, where, state }: {
-  readonly model: SearchModel
-  readonly index: number
-  readonly isSelected: boolean
-  readonly glyph: IconName
-  readonly name: string
-  readonly where: string
-  readonly state: string
-}) {
-  return <div
-    className={css.choiceRow}
-    aria-current={isSelected ? 'true' : undefined}
-    data-selected={isSelected ? '' : undefined}
-    data-oa-search-choice={index}
-    onPointerMove={isSelected ? undefined : () => { model.selectChoice(index) }}
-    onPointerDown={(event) => { event.preventDefault() }}
-    onClick={() => { model.pickChoice(index + 1) }}
-  >
-    <span className={css.choiceKey}>{index + 1}</span>
-    <span className={css.rowIcon}><Icon name={glyph} size={14} /></span>
-    <span className={css.choiceText}><b>{name}</b><small>{where}</small></span>
-    <span className={css.choiceState}>{state}</span>
-  </div>
+  const count = choice.places.length + 1
+  const select = useCallback((index: number) => { model.selectChoice(index) }, [model])
+  // The model counts the picks from 1, as the number keys do.
+  const pick = useCallback((index: number) => { model.pickChoice(index + 1) }, [model])
+  const groups = canvasLabel === undefined ? [] : [{ canvas: canvasLabel, note: t('choice.currentCanvas'), rows: choice.places }]
+  return <PlaceChooser
+    head={choice.head}
+    sub={choice.sub}
+    groups={groups}
+    extra={{ glyph: 'general/add', name: t('choice.newCard'), where: t('choice.newCardWhere'), state: '' }}
+    selected={choice.selected}
+    foot={[
+      { keys: `1～${String(count)}`, label: t('choice.pick') },
+      { keys: '↩', label: t('choice.go') },
+      { keys: t('key.esc'), label: t('choice.back') },
+    ]}
+    marks={CHOOSER_MARKS}
+    className={css.chooser}
+    onSelect={select}
+    onPick={pick}
+  />
 }
 
 /**

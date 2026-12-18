@@ -1,7 +1,9 @@
 /**
- * When a listed Session last changed, in the Sessions panel's words (spec 3-11: 刚刚, 3 分钟, 昨天, 周二, 12-12).
- * Pure, so the rule is tested apart from the list; the copy for each kind stays in the plugin's dictionary.
- * @module
+ * How long ago something happened, as OpenAtelier names a past moment: within the minute, minutes and hours the same
+ * day, yesterday, a weekday within the week, then the date. Only the rule; each caller words it in its own copy (the
+ * Sessions panel 「3 分钟」 by spec 3-11, the notice center 「3 分钟前」 by S11 2.7). It lives in the shell, the plugin
+ * every other OpenAtelier plugin already sits on.
+ * @module @openatelier/shell/client/relative-time
  */
 
 const MINUTE_MS = 60_000
@@ -10,8 +12,8 @@ const DAY_MS = 24 * HOUR_MS
 /** Within this many days a date is named by its weekday; older ones by month and day. */
 const WEEKDAY_SPAN_DAYS = 7
 
-/** One of the panel's time words, with what it needs filled in. */
-export type SessionTime =
+/** How long ago, with what its words need filled in. */
+export type RelativeTime =
   | { readonly kind: 'now' }
   | { readonly kind: 'minutes'; readonly n: number }
   | { readonly kind: 'hours'; readonly n: number }
@@ -37,7 +39,7 @@ function calendarDaysBetween(earlier: number, later: number): number {
  * @param now - current epoch ms.
  * @returns the time word and its parts.
  */
-export function sessionTime(at: number, now: number): SessionTime {
+export function relativeTime(at: number, now: number): RelativeTime {
   const elapsed = Math.max(0, now - at)
   const days = calendarDaysBetween(at, now)
   if (days <= 0) {
@@ -52,4 +54,14 @@ export function sessionTime(at: number, now: number): SessionTime {
   const day = date.getDate()
   if (date.getFullYear() === new Date(now).getFullYear()) return { kind: 'date', month, day }
   return { kind: 'fullDate', year: date.getFullYear(), month, day }
+}
+
+/**
+ * Whether a moment was today: the notice center's 「今天」 and 「更早」 split by the calendar day (S11 2.7).
+ * @param at - epoch ms of the moment.
+ * @param now - current epoch ms.
+ * @returns whether it fell on today's calendar day in local time.
+ */
+export function isToday(at: number, now: number): boolean {
+  return calendarDaysBetween(at, now) === 0
 }

@@ -39,7 +39,7 @@ function openMenus(page: Page) {
 }
 
 const DEFAULT_BARS = {
-  top: [['sessions', 'new-session', 'search'], ['settings', 'zoom']],
+  top: [['sessions', 'new-session', 'search'], ['notifications', 'settings', 'zoom']],
 }
 
 it('drags a button to an empty edge, shows where it can go, keeps it there after a restart, and its tip faces the canvas (S11 1.4 第 1、6 条)', async () => {
@@ -56,7 +56,7 @@ it('drags a button to an empty edge, shows where it can go, keeps it there after
     .toEqual([['left', true], ['right', false], ['bottom', false]])
   expect(await page.locator('[data-oa-lifted] button').evaluate(element => getComputedStyle(element).opacity)).toBe('0.25')
   await page.mouse.up()
-  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings', 'zoom']], left: [['search'], []] })
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']], left: [['search'], []] })
   expect(await page.locator('[data-oa-drop-frame]').count()).toBe(0)
   // Letting go was not a click: the search panel stays shut.
   expect(await page.getByRole('dialog').count()).toBe(0)
@@ -74,7 +74,7 @@ it('drags a button to an empty edge, shows where it can go, keeps it there after
 
   await restart()
   await page.locator('[data-oa-bar="left"]').getByRole('button', { name: /^Search/u }).waitFor()
-  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings', 'zoom']], left: [['search'], []] })
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']], left: [['search'], []] })
 })
 
 it('reorders within a bar, puts a button back on Esc, and still opens it on a plain click (S11 1.4 第 1 条)', async () => {
@@ -91,13 +91,13 @@ it('reorders within a bar, puts a button back on Esc, and still opens it on a pl
   const line = await page.locator('[data-oa-insertion]').boundingBox()
   expect(line && Math.abs(line.x + line.width / 2 - searchBox.x)).toBeLessThanOrEqual(3)
   await page.mouse.up()
-  expect((await barsOf(page)).top).toEqual([['new-session', 'sessions', 'search'], ['settings', 'zoom']])
+  expect((await barsOf(page)).top).toEqual([['new-session', 'sessions', 'search'], ['notifications', 'settings', 'zoom']])
 
   await lift(page, sessions, { x: 22, y: 400 })
   await page.keyboard.press('Escape')
   expect(await page.locator('[data-oa-drop-frame]').count()).toBe(0)
   await page.mouse.up()
-  expect((await barsOf(page)).top).toEqual([['new-session', 'sessions', 'search'], ['settings', 'zoom']])
+  expect((await barsOf(page)).top).toEqual([['new-session', 'sessions', 'search'], ['notifications', 'settings', 'zoom']])
 
   await search.click()
   await page.getByRole('dialog').waitFor()
@@ -119,14 +119,14 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   expect(await page.getByRole('menuitemradio').evaluateAll(list => list.map(item => item.getAttribute('aria-checked'))))
     .toEqual(['true', 'false', 'false', 'false'])
   await page.getByRole('menuitemradio', { name: 'Bottom bar' }).click()
-  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session', 'search'], ['zoom']], bottom: [[], ['settings']] })
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session', 'search'], ['notifications', 'zoom']], bottom: [[], ['settings']] })
   const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
   expect(bottom && { y: bottom.y + bottom.height, height: bottom.height }).toEqual({ y: viewport.height, height: 36 })
 
   await top.getByRole('button', { name: 'Sessions', exact: true }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Remove from the bar' }).click()
-  expect((await barsOf(page)).top).toEqual([['new-session', 'search'], ['zoom']])
+  expect((await barsOf(page)).top).toEqual([['new-session', 'search'], ['notifications', 'zoom']])
 
   // A bar's empty space has only the last three.
   const topBox = await top.boundingBox()
@@ -147,14 +147,14 @@ it('chooses where each button goes in 「栏里放什么…」, with the canvas 
   const dialog = page.getByRole('dialog', { name: 'What goes on the bars' })
   await dialog.waitFor()
   const rows = await dialog.locator('[data-oa-chooser-row]').evaluateAll(list => list.map(row => row.getAttribute('data-oa-chooser-row')))
-  expect(rows).toEqual(['canvas', 'sessions', 'new-session', 'search', 'settings', 'zoom'])
+  expect(rows).toEqual(['canvas', 'sessions', 'new-session', 'search', 'notifications', 'settings', 'zoom'])
   expect(await dialog.locator('[data-oa-chooser-row="canvas"] [role="radio"]').count()).toBe(0)
   const checked = (id: string) => dialog.locator(`[data-oa-chooser-row="${id}"] [aria-checked="true"]`).innerText()
   expect(await checked('settings')).toBe('Top')
   await dialog.getByRole('radiogroup', { name: 'New session' }).getByRole('radio', { name: 'Right' }).click()
   await dialog.getByRole('radiogroup', { name: 'Search' }).getByRole('radio', { name: 'Off' }).click()
   expect(await checked('new-session')).toBe('Right')
-  expect(await barsOf(page)).toEqual({ top: [['sessions'], ['settings', 'zoom']], right: [['new-session'], []] })
+  expect(await barsOf(page)).toEqual({ top: [['sessions'], ['notifications', 'settings', 'zoom']], right: [['new-session'], []] })
   expect(await dialog.locator('[data-edge="right"] i').count()).toBe(1)
   await page.keyboard.press('Escape')
   await expect.poll(() => dialog.count()).toBe(0)
@@ -170,7 +170,7 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   await search.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Move to' }).hover()
   await page.getByRole('menuitemradio', { name: 'Left bar' }).click()
-  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings', 'zoom']], left: [['search'], []] })
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']], left: [['search'], []] })
   const frameVariable = (name: string) => page.locator('[data-oa-bar="top"]').evaluate(
     (bar, variable) => (bar.parentElement as HTMLElement).style.getPropertyValue(variable), name)
   expect(await frameVariable('--oa-bar-left')).toBe('44px')
@@ -211,7 +211,7 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
 
   // The top row's buttons come back after a rest in it.
   await page.mouse.move(800, 20, { steps: 4 })
-  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings', 'zoom']] })
+  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']] })
   await page.mouse.move(800, 500, { steps: 4 })
   await expect.poll(() => barsOf(page), { timeout: 3000 }).toEqual({ top: [[], []] })
 
@@ -228,15 +228,18 @@ it('hides all the bars with ⇧⌘\\, peeks the one the pointer rests on, keeps 
   await page.getByRole('menuitem').first().waitFor()
   expect((await openMenus(page))[0]?.at(-1)).toMatch(/^Show all bars/u)
   await page.getByRole('menuitem', { name: /^Show all bars/u }).click()
-  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings', 'zoom']], left: [['search'], []] })
+  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']], left: [['search'], []] })
   expect(await page.locator('[data-oa-peek]').count()).toBe(0)
   await page.keyboard.press('Shift+Meta+Backslash')
   await expect.poll(() => barsOf(page)).toEqual({ top: [[], []] })
   await page.keyboard.press('Shift+Meta+Backslash')
-  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['settings', 'zoom']], left: [['search'], []] })
+  await expect.poll(() => barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']], left: [['search'], []] })
 })
 
 /** The window rows the 「⋯」 menu lists: each item's first line, its name. */
+/** Narrow enough that the top row folds two buttons, the gear and New session, with the bell on it. */
+const NARROW_WIDTH = 612
+
 function overflowRows(page: Page) {
   return page.getByRole('menuitem').evaluateAll((list: HTMLElement[]) => list.map(item => item.innerText.split('\n')[0]?.trim()))
 }
@@ -247,11 +250,11 @@ it('folds the buttons a narrow window has no room for into the top row\'s 「⋯
   await top.getByRole('button', { name: 'Settings', exact: true }).waitFor()
   expect(await top.locator('[data-oa-bar-overflow]').count()).toBe(0)
   // The canvas button holds its color, its name and a chevron (S13 一), about 120 wide; the zoom chip ends the row.
-  await page.setViewportSize({ width: 580, height: 900 })
+  await page.setViewportSize({ width: NARROW_WIDTH, height: 900 })
   const overflow = top.locator('[data-oa-bar-overflow]')
   await overflow.waitFor()
   // Settings went first, then new session; the rest keep their places and the drag stretch stays at least 120.
-  expect(await barsOf(page)).toEqual({ top: [['sessions', 'search'], ['zoom']] })
+  expect(await barsOf(page)).toEqual({ top: [['sessions', 'search'], ['notifications', 'zoom']] })
   const gap = await top.evaluate((bar) => {
     const start = bar.querySelector('[data-segment="start"]')?.getBoundingClientRect()
     const end = bar.querySelector('[data-segment="end"]')?.getBoundingClientRect()
@@ -262,7 +265,7 @@ it('folds the buttons a narrow window has no room for into the top row\'s 「⋯
   const [overflowBox, chipBox] = [await overflow.boundingBox(), await top.locator('[data-oa-zoom-chip]').boundingBox()]
   if (overflowBox === null || chipBox === null) throw new Error('The 「⋯」 or the zoom chip is not drawn')
   expect({ width: overflowBox.width, height: overflowBox.height }).toEqual({ width: 28, height: 28 })
-  expect(Math.round(chipBox.x + chipBox.width)).toBe(580 - 8)
+  expect(Math.round(chipBox.x + chipBox.width)).toBe(NARROW_WIDTH - 8)
   expect(overflowBox.x + overflowBox.width).toBeLessThan(chipBox.x)
   await overflow.click()
   await page.getByRole('menuitem').first().waitFor()

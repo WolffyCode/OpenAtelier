@@ -1,43 +1,7 @@
 /*
- * Hangs off the Sessions button's bar (S11 三), placed by script; no scrim, the window stays as it was. The material
- * of a card, as the notification centre: card fill, head and rim, the floating shadow.
+ * Hangs off the Sessions button's bar (S11 三), placed by script; no scrim, the window stays as it was. The shell draws
+ * the panel and its head (BAR_PANEL_ATTRIBUTE); here only what is in the head.
  */
-.panel {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  width: 392px;
-  border-radius: 10px;
-  isolation: isolate;
-  overflow: hidden;
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--oa-shadow-float);
-  color: var(--dsw-alias-label-primary-dimmed);
-  font-size: var(--oa-shell-font-size);
-}
-
-.panel::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: inherit;
-  box-shadow: var(--oa-card-rim);
-  pointer-events: none;
-}
-
-.head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 40px;
-  padding: 0 6px 0 14px;
-  border-bottom: 1px solid var(--oa-border);
-  background: var(--oa-card-head-bg);
-}
-
 .title {
   font-weight: 600;
 }
@@ -51,33 +15,4 @@
 
 .grow {
   flex: 1;
-}
-
-.headButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-menu-icon);
-  cursor: pointer;
-}
-
-.headButton:not([aria-disabled='true']):active {
-  background: var(--dsw-alias-interactive-bg-active);
-}
-
-.headButton[aria-disabled='true'] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .headButton:not([aria-disabled='true']):hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
 }
