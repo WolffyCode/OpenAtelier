@@ -1,7 +1,7 @@
 /** The ⌘ hints show on the shell's bar the first 3 times of each kind on a device, and never again (spec 1-03, 1-04). */
 import { describe, expect, it, vi } from 'vitest'
 import type { ToastRequest } from '@openatelier/shell/client/contract'
-import { GestureHints, HINT_LIMIT, HINT_SHOWN_MS } from '../src/client/gesture-hints.ts'
+import { GESTURE_GAP_MS, GestureHints, HINT_LIMIT, HINT_SHOWN_MS } from '../src/client/gesture-hints.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -19,8 +19,12 @@ describe('gesture hints', () => {
   it('shows each kind the first 3 times, counted apart and kept for the next start', () => {
     const storage = memoryStorage()
     const { shown, toasts } = toastsSeen()
-    const hints = new GestureHints(storage, toasts, copyKey)
-    for (let offered = 0; offered <= HINT_LIMIT; offered += 1) hints.offer('wheel-blank')
+    let time = 0
+    const hints = new GestureHints(storage, toasts, copyKey, () => time)
+    for (let offered = 0; offered <= HINT_LIMIT; offered += 1) {
+      hints.offer('wheel-blank')
+      time += GESTURE_GAP_MS
+    }
     expect(shown).toHaveLength(HINT_LIMIT)
     expect(shown[0]).toEqual({
       kind: 'hint', icon: 'lock', text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail', ms: HINT_SHOWN_MS,
@@ -51,6 +55,29 @@ describe('gesture hints', () => {
     ])
     expect(storage.getItem('openatelier.canvas.hint.link-lines')).toBe('1')
     expect(storage.getItem('openatelier.canvas.hint.link-always-new')).toBe('2')
+  })
+
+  it('counts a gesture once however many events it offers the hint with; a pause starts the next (审查 2.2)', () => {
+    const storage = memoryStorage()
+    const { shown, toasts } = toastsSeen()
+    let time = 0
+    const hints = new GestureHints(storage, toasts, copyKey, () => time)
+    // One pinch on a canvas that only grows right: forty wheel events 16 ms apart, longer than the hint stays.
+    for (let event = 0; event < 40; event += 1) {
+      hints.offer('zoom-right')
+      time += 16
+    }
+    expect(shown).toHaveLength(1)
+    expect(storage.getItem('openatelier.canvas.hint.zoom-right')).toBe('1')
+    time += GESTURE_GAP_MS
+    hints.offer('zoom-right')
+    expect(storage.getItem('openatelier.canvas.hint.zoom-right')).toBe('2')
+    // A pan on a fixed canvas is a pointer move after another: also one time.
+    for (let move = 0; move < 30; move += 1) {
+      hints.offer('fixed-locked')
+      time += 16
+    }
+    expect(storage.getItem('openatelier.canvas.hint.fixed-locked')).toBe('1')
   })
 
   it('still shows a hint when the count cannot be saved', () => {

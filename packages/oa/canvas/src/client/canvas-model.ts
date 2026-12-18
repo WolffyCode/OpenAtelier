@@ -281,6 +281,8 @@ export class CanvasModel implements CanvasService {
   readonly pairedCards: HostObservable<ReadonlySet<CardId>>
   /** Where what a tab opens goes, and the panel's state (S9). */
   readonly links: LinkModel
+  /** The shown canvas's range and mode (S14), as the canvas modes give it. */
+  readonly extent: HostObservable<CanvasExtent>
   /** Which cards this window sees and looks at, and which it keeps drawn (C11). */
   readonly view: CardView
   /** What plugins say of the cards of the canvas shown, for the dots at its edges (S11 2.6). */
@@ -300,6 +302,7 @@ export class CanvasModel implements CanvasService {
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
     this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
     this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameSet)
+    this.extent = options.extent
     this.links = new LinkModel({ records, canvas, registry, write: changes => this.write(changes), newId: options.newId })
     const { camera } = options
     this.view = new CardView({

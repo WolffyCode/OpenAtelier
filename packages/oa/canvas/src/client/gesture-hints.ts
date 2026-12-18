@@ -23,6 +23,11 @@ const KEY_PREFIX = 'openatelier.canvas.hint.'
 export const HINT_LIMIT = 3
 /** A hint stays this long (演示页 05-手势.js showHint). */
 export const HINT_SHOWN_MS = 2200
+/**
+ * Wheel and pointer events of one gesture come closer than this; a pause this long starts another gesture (审查 2.2: a
+ * pinch is dozens of wheel events, and 需求清单 一.5「前 3 次」 counts gestures).
+ */
+export const GESTURE_GAP_MS = 400
 
 /**
  * How a hint is said: what just did nothing and the ⇧⌘ way to do it (a lock), or what linkage can do (a link chain).
@@ -33,17 +38,19 @@ interface HintCopy {
   readonly text: CanvasLocaleKey
   readonly detail?: CanvasLocaleKey
   readonly isPassive?: true
+  /** Offered with every event of a gesture (a wheel, a pinch, a pan pointer move): one gesture is one time. */
+  readonly isPerEvent?: true
 }
 
 /** 演示页 05-手势.js HINTS, and the linkage hints of 卡片实现规格 20. */
 const HINT_COPY = {
-  'wheel-blank': { icon: 'lock', text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail' },
+  'wheel-blank': { icon: 'lock', text: 'hint.wheelBlank', detail: 'hint.wheelBlankDetail', isPerEvent: true },
   'drag-blank': { icon: 'lock', text: 'hint.dragBlank', detail: 'hint.dragBlankDetail' },
   'link-lines': { icon: 'link', text: 'link.hint.lines', isPassive: true },
   'link-always-new': { icon: 'link', text: 'link.hint.alwaysNew' },
-  'zoom-right': { icon: 'lock', text: 'hint.zoomRight', detail: 'hint.zoomBoundedDetail' },
-  'zoom-down': { icon: 'lock', text: 'hint.zoomDown', detail: 'hint.zoomBoundedDetail' },
-  'fixed-locked': { icon: 'lock', text: 'hint.zoomFixed', detail: 'hint.zoomFixedDetail' },
+  'zoom-right': { icon: 'lock', text: 'hint.zoomRight', detail: 'hint.zoomBoundedDetail', isPerEvent: true },
+  'zoom-down': { icon: 'lock', text: 'hint.zoomDown', detail: 'hint.zoomBoundedDetail', isPerEvent: true },
+  'fixed-locked': { icon: 'lock', text: 'hint.zoomFixed', detail: 'hint.zoomFixedDetail', isPerEvent: true },
 } as const satisfies Record<GestureHint, HintCopy>
 
 /**
@@ -64,6 +71,8 @@ export function lockedHint(mode: CanvasMode, refused: LockedGesture): GestureHin
 /** How many times each kind has shown on this device, and showing one. */
 export class GestureHints {
   private shownAt: number | undefined
+  /** When each per-event kind was offered last, to tell the next event of the same gesture from a new gesture. */
+  private readonly offeredAt = new Map<GestureHint, number>()
 
   /**
    * @param storage - where the counts are kept.
@@ -87,9 +96,14 @@ export class GestureHints {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
     const copy: HintCopy = HINT_COPY[kind]
+    const now = this.now()
+    if (copy.isPerEvent === true) {
+      const offeredBefore = this.offeredAt.get(kind)
+      this.offeredAt.set(kind, now)
+      if (offeredBefore !== undefined && now - offeredBefore < GESTURE_GAP_MS) return
+    }
     // The bar holds one hint. One answering what the user just did (a ⇧⌘ hint, ⇧ after an open by a link) shows at once;
     // a passive one (lines that came into sight, often from that same open) waits, uncounted, while another is in sight.
-    const now = this.now()
     const isAnotherInSight = this.shownAt !== undefined && now - this.shownAt < HINT_SHOWN_MS
     if (copy.isPassive === true && isAnotherInSight) return
     this.shownAt = now
