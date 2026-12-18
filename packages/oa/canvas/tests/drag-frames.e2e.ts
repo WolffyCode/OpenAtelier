@@ -30,6 +30,8 @@ const MEETS_PX = 2
 const DETACHED_CHIP = { extra: 12, height: 36 }
 /** No single frame moves a box by more than this share of the whole way it moves. */
 const LARGEST_STEP_SHARE = 0.5
+/** How far apart two scales of one element may be and still draw it the same both ways: rounding. */
+const SAME_SCALE = 0.001
 
 /** What the page saw between two marks. */
 interface FrameReport {
@@ -52,14 +54,25 @@ interface Drawn {
   readonly opacity: number
 }
 
+/** An element drawn wider than high by its transform or scale, or the other way round. */
+interface Stretched {
+  readonly element: string
+  readonly across: number
+  readonly down: number
+}
+
 /** Where the moving parts were drawn in one frame. */
 interface Sample {
   readonly time: number
   readonly cards: Record<string, Drawn>
   readonly chip?: Drawn
   readonly flying: Drawn[]
+  /** The copies of a tab flying over everything: one closing where a tab left its strip. */
+  readonly flyingTabs: Drawn[]
   readonly detached?: Drawn
   readonly tabs: Record<string, Drawn>
+  /** What an animation or a flight draws stretched out of shape: its words, icons and ring with it (测试员 12-19). */
+  readonly stretched: Stretched[]
 }
 
 declare global {
@@ -76,7 +89,7 @@ declare global {
  * @returns the evaluation.
  */
 function watchFrames(page: Page, isSampling: boolean) {
-  return page.evaluate((sampling) => {
+  return page.evaluate(({ sampling, sameScale }) => {
     const log = { stamps: [] as number[], loaf: [] as Array<{ start: number; duration: number }>, samples: [] as Sample[] }
     window.__frameLog = log
     const drawnOf = (element: Element): Drawn => {
@@ -85,17 +98,43 @@ function watchFrames(page: Page, isSampling: boolean) {
     }
     const byMark = (selector: string, mark: string) => Object.fromEntries([...document.querySelectorAll<HTMLElement>(selector)]
       .map(element => [element.getAttribute(mark) ?? '', drawnOf(element)]))
+    // The scales a computed transform draws with, across and down: the lengths of its first two columns.
+    const scalesOfTransform = (transform: string): [number, number] => {
+      if (transform === 'none') return [1, 1]
+      const values = (transform.match(/-?[\d.e]+/g) ?? []).map(Number)
+      if (transform.startsWith('matrix3d')) return [Math.hypot(values[1] ?? 0, values[2] ?? 0, values[3] ?? 0), Math.hypot(values[5] ?? 0, values[6] ?? 0, values[7] ?? 0)]
+      return [Math.hypot(values[0] ?? 0, values[1] ?? 0), Math.hypot(values[2] ?? 0, values[3] ?? 0)]
+    }
+    const scalesOfScale = (scale: string): [number, number] => {
+      if (scale === 'none') return [1, 1]
+      const [across = 1, down = across] = scale.split(/\s+/).map(Number)
+      return [across, down]
+    }
+    const stretchedOf = (element: Element): Stretched | undefined => {
+      const style = getComputedStyle(element)
+      const [transformAcross, transformDown] = scalesOfTransform(style.transform)
+      const [scaleAcross, scaleDown] = scalesOfScale(style.scale)
+      const across = transformAcross * scaleAcross
+      const down = transformDown * scaleDown
+      if (Math.abs(across - down) <= sameScale * Math.max(across, down)) return undefined
+      return { element: `${element.tagName.toLowerCase()}.${element.className}`, across, down }
+    }
     const sample = (time: number): Sample => {
       const chip = document.querySelector('[data-oa-merge-chip]')
       const detached = document.querySelector('[data-oa-detached-tab]')
       const flying = [...document.body.children].filter(child => (child as HTMLElement).style.zIndex === '2147483647')
+      const animated = document.getAnimations()
+        .map(animation => (animation.effect as KeyframeEffect | null)?.target)
+        .filter(target => target instanceof Element)
       return {
         time,
         cards: byMark('[data-oa-card]', 'data-oa-card'),
         ...chip === null ? {} : { chip: drawnOf(chip) },
         flying: flying.map(drawnOf),
+        flyingTabs: flying.filter(element => element.getAttribute('role') === 'tab').map(drawnOf),
         ...detached === null ? {} : { detached: drawnOf(detached) },
         tabs: byMark('[data-oa-card] [role="tab"]', 'data-tab'),
+        stretched: [...new Set([...animated, ...flying])].map(stretchedOf).filter(stretched => stretched !== undefined),
       }
     }
     const tick = (time: number) => {
@@ -107,7 +146,7 @@ function watchFrames(page: Page, isSampling: boolean) {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) log.loaf.push({ start: entry.startTime, duration: entry.duration })
     }).observe({ type: 'long-animation-frame' })
-  }, isSampling)
+  }, { sampling: isSampling, sameScale: SAME_SCALE })
 }
 
 function now(page: Page) {
@@ -188,11 +227,8 @@ async function dragTabOut(page: Page, secondId: string) {
   const strip = page.locator('[data-oa-card="' + secondId + '"] [role="tab"]')
   await expect.poll(() => strip.count()).toBe(2)
   const tab = await strip.nth(0).boundingBox()
-  const stripBox = await page.locator('[data-oa-card="' + secondId + '"] [role="tablist"]').boundingBox()
-  if (!tab || !stripBox) throw new Error('No tab to take out')
-  // Two tabs may not fit the strip: it shows the selected one, and this tab is grabbed where it shows.
-  const shownLeft = Math.max(tab.x, stripBox.x)
-  const grab = { x: shownLeft + (tab.x + tab.width - shownLeft) * 0.4, y: tab.y + tab.height / 2 }
+  if (!tab) throw new Error('No tab to take out')
+  const grab = { x: tab.x + tab.width * 0.4, y: tab.y + tab.height / 2 }
   const leavingId = String(await strip.nth(0).getAttribute('data-tab'))
   const start = await now(page)
   await page.mouse.move(grab.x, grab.y)
@@ -253,8 +289,17 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   const firstId = String(await first.getAttribute('data-oa-card'))
   await watchFrames(page, true)
   const merge = await mergeByHeader(page, first, second)
+  // Both tabs fit a card of the default width: the other one and then the selected one narrow before the strip would
+  // scroll, and nothing is out of sight (卡片实现规格 4.3, 负责人 12-19).
+  const merged = page.locator('[data-oa-card="' + secondId + '"]')
+  expect(await merged.locator('[data-oa-tabs-more]').count()).toBe(0)
+  const strip = merged.getByRole('tablist')
+  expect(await strip.evaluate(element => [element.scrollLeft, element.scrollWidth - element.clientWidth])).toEqual([0, 0])
   const out = await dragTabOut(page, secondId)
   const samples = await samplesOf(page)
+
+  // Nothing is ever drawn stretched: not the chip, a copy flying, a tab coming or going, nor the card a tab becomes.
+  expect(samples.flatMap(sample => sample.stretched)).toEqual([])
 
   // 并入: the chip shows over the card it stands for, the card fading as it shrinks into it.
   const merging = within(samples, merge.start, merge.end)
@@ -282,6 +327,16 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   expect(Math.abs((firstDetached?.height ?? 0) - DETACHED_CHIP.height)).toBeLessThanOrEqual(MEETS_PX)
   const leftBehind = Object.keys(leaving[0]?.tabs ?? {}).find(id => id !== out.leavingId) ?? ''
   expectGlides(leaving.map(sample => sample.tabs[leftBehind]?.left ?? 0), 'the tab left behind')
+  // The copy closing where the tab was ends where the tab left behind begins: no two names are drawn over each other.
+  const closings = leaving.flatMap(sample => sample.flyingTabs
+    .filter(copy => copy.width > 0 && copy.opacity > 0)
+    .map(copy => ({ copy, sample })))
+  expect(closings.length).toBeGreaterThan(0)
+  for (const { copy, sample } of closings) {
+    const behind = sample.tabs[leftBehind]
+    if (behind === undefined || behind.left < copy.left) continue
+    expect(copy.left + copy.width, 'the closing copy against the tab left behind').toBeLessThanOrEqual(behind.left + MEETS_PX)
+  }
   // On release the card lands where the card the tab was dragged out as was drawn.
   const dropping = within(samples, out.start, out.end)
   const lastDetached = dropping.findLastIndex(sample => sample.detached !== undefined)
