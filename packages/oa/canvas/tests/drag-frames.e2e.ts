@@ -19,6 +19,11 @@ const CHAT_TURNS = 20
 const SETTLE_MS = 700
 /** Two frames at 60 Hz: a frame longer than this is a frame the user sees dropped. */
 const DROPPED_FRAME_MS = 32
+/**
+ * The frames of a release that may take longer: the one that mounts the moved content in its card (a chat of 20 turns
+ * is some 1500 elements to style and lay out, C11 mounts it once, on release).
+ */
+const MOUNT_FRAMES = 1
 /** Cards made for the press at 40% (the review's probe had 42), and how many of them at least are in sight there. */
 const MANY_CARDS = 24
 const MANY_CARDS_IN_SIGHT = 10
@@ -287,9 +292,11 @@ it('draws every frame of a merge by the header and of a tab dragged out within t
   })
   const report = { merge, dragOut }
   if (OUT !== undefined) writeFileSync(join(OUT, 'frames.json'), JSON.stringify(report, undefined, 2))
-  // The release mounts the moved content in its new card and restyles the cards after the one that went or came,
-  // under the stylesheets' sibling rules: that frame is the DSH weak-sibling item's, measured here, held to it there.
   expect([merge.drag.framesOver32, dragOut.drag.framesOver32], JSON.stringify(report)).toEqual([0, 0])
+  // A release only mounts the moved content in its card: the cards around the one that went or came are no longer
+  // restyled whole under the stylesheets' sibling rules (0313 弱兄弟选择器).
+  expect(merge.release.framesOver32, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
+  expect(dragOut.release.framesOver32, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
 })
 
 it('draws a merge and a tab dragged out so that each motion starts where the one before it left off', async () => {
