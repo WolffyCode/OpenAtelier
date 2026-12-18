@@ -589,6 +589,49 @@
 | 0313-D348 | `packages/client/ui-theme/README.md` | 说明焦点环按获焦元素的标记藏 |
 | 0313-D348 | `packages/client/ui-theme/README.zh.md` | 同上，中文 |
 | 0313-D348 | `packages/client/ui-theme/README.i18n.yaml` | 中英对照重记 |
+| 0313-D349 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | h4～h6 后面紧跟列表、图片行前后那七条兄弟规则，组合符指到的 `p`、`ul/ol` 改成指到模块自己的 `.paragraph`、`.list`（包在 `:where()` 里，特异度不变）：流式消息每插一个块，不再让后面每个兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D349 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 段落（普通、松散列表里、脚注里）挂 `css.paragraph`，列表（含脚注那个 ol）挂 `css.list`，任务列表的 contains-task-list 用 clsx 并上 |
+| 0313-D349 | `packages/client/ui-primitives/tests/markdown-corpus-class-diff.ts` | 新：比对 Markdown DOM 语料跟某个提交时的，只许元素多出 class，别的（元素、文字、属性、顺序、文件）一处不许变；这次重录前跑过 |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/blockquote-nested.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/blockquote-nested.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/entities-and-escapes.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/entities-and-escapes.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/footnotes.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/footnotes.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/gfm-strikethrough-and-literals.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/gfm-strikethrough-and-literals.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/hard-breaks-and-hr.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/hard-breaks-and-hr.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/heading-tight-against-list.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/heading-tight-against-list.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/headings-and-paragraphs.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/headings-and-paragraphs.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/images.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/images.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/inline-code-with-newline.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/inline-code-with-newline.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/links-and-autolinks.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/links-and-autolinks.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-inline-and-display.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-inline-and-display.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/raw-html-dropped.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/raw-html-dropped.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/reference-links-and-images.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/reference-links-and-images.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/streaming-typical-partial.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/streaming-typical-partial.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
 
 ## 定制
 

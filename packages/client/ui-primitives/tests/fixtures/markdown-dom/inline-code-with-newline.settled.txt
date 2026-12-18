@@ -1,5 +1,5 @@
 <div class="_markdown_a633fb">
-  <p>
+  <p class="_paragraph_a633fb">
     #text "Spans "
     <code>
       #text "a b"

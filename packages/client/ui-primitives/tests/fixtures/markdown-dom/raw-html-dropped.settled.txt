@@ -1,7 +1,7 @@
 <div class="_markdown_a633fb">
   #text "<script>globalThis.compromised = true</script>\n"
-  <p>
+  <p class="_paragraph_a633fb">
     #text "Paragraph with inline <img src=\"x\" onerror=\"boom\"> html and <b>bold tag</b> kept literal?"
   #text "\n<div class=\"x\">\nhtml block content\n</div>\n"
-  <p>
+  <p class="_paragraph_a633fb">
     #text "after"

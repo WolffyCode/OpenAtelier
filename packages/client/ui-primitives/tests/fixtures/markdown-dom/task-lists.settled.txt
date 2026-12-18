@@ -1,5 +1,5 @@
 <div class="_markdown_a633fb">
-  <ul class="contains-task-list">
+  <ul class="_list_a633fb contains-task-list">
     <li class="task-list-item">
       <input checked="" disabled="" type="checkbox">
       #text " done with "
@@ -10,7 +10,7 @@
       #text " pending"
     <li>
       #text "plain sibling"
-  <ol class="contains-task-list">
+  <ol class="_list_a633fb contains-task-list">
     <li class="task-list-item">
       <input checked="" disabled="" type="checkbox">
       #text " ordered done"
