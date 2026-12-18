@@ -260,18 +260,27 @@ function isSameFolding(left: Folded, right: Folded): boolean {
 }
 
 /**
- * Which buttons each bar folds into its 「⋯」 (S11 1.9): measured after every drawing and when the window resizes.
- * A folded button is not drawn, so its length is the one it had when it last was.
+ * Which buttons each bar folds into its 「⋯」 (S11 1.9): measured when the layout changes, the window resizes, or a bar
+ * or a run of its buttons changes size (a button's label, the room full screen gives), not on every drawing: each
+ * measure lays the page out at once (审查 3.1). A folded button is not drawn, so its length is the one it had when it
+ * last was.
  */
 function useFolding(layout: BarLayout): Folded {
   const lengths = useRef(new Map<string, number>())
-  const [, setWindowSize] = useState(() => `${String(window.innerWidth)}×${String(window.innerHeight)}`)
+  const [windowSize, setWindowSize] = useState(() => `${String(window.innerWidth)}×${String(window.innerHeight)}`)
+  const [resized, setResized] = useState(0)
   const [folded, setFolded] = useState<Folded>({ ids: {}, centreWidth: CENTRE_FIELD_WIDEST_PX })
   useEffect(() => {
     const resize = () => { setWindowSize(`${String(window.innerWidth)}×${String(window.innerHeight)}`) }
     window.addEventListener('resize', resize)
     return () => { window.removeEventListener('resize', resize) }
   }, [])
+  // The bars and their runs drawn for this layout; folding draws them anew, and they are watched again.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => { setResized(count => count + 1) })
+    for (const element of document.querySelectorAll(`[${BAR_ATTRIBUTE}], [${SEGMENT_ATTRIBUTE}]`)) observer.observe(element)
+    return () => { observer.disconnect() }
+  }, [layout, folded])
   useLayoutEffect(() => {
     const next: Partial<Record<BarEdge, readonly string[]>> = {}
     let centreWidth: number | undefined
@@ -300,7 +309,7 @@ function useFolding(layout: BarLayout): Folded {
     }
     const measured = { ids: next, centreWidth }
     setFolded(previous => isSameFolding(previous, measured) ? previous : measured)
-  })
+  }, [layout, windowSize, resized])
   return folded
 }
 
@@ -430,6 +439,16 @@ export function Bars({ placed: layout, visibility, reach, isCanvasButtonDrawn, a
   useEffect(() => {
     if (pressKey === undefined) return
     const size = () => ({ width: window.innerWidth, height: window.innerHeight })
+    // The other buttons do not move while one is dragged: each bar's middles are read once in a press, when the pointer
+    // first comes to it, not at every move (审查 3.1).
+    const middles = new Map<BarEdge, Record<BarEnd, number[]>>()
+    const middlesFor = (edge: BarEdge, dragged: string) => {
+      const known = middles.get(edge)
+      if (known !== undefined) return known
+      const read = middlesOn(edge, dragged)
+      middles.set(edge, read)
+      return read
+    }
     const move = (event: PointerEvent) => {
       const current = dragRef.current
       if (current === undefined || event.pointerId !== current.pointerId) return
@@ -437,7 +456,7 @@ export function Bars({ placed: layout, visibility, reach, isCanvasButtonDrawn, a
       const isMoving = current.isMoving || Math.hypot(at.x - current.from.x, at.y - current.from.y) > DRAG_THRESHOLD_PX
       if (!isMoving) return
       const edge = edgeAt(at, size())
-      const spot = edge === undefined ? undefined : spotOnBar(current.id, edge, at, size(), middlesOn(edge, current.id))
+      const spot = edge === undefined ? undefined : spotOnBar(current.id, edge, at, size(), middlesFor(edge, current.id))
       setDrag({ ...current, isMoving, at, spot })
     }
     const end = (event: PointerEvent) => {
