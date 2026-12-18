@@ -5,7 +5,8 @@ import {
   type ClientBundleRegistration, type ClientModuleLoader, type ClientModuleLoaderTarget, type WebBootEntry, type WebBootGraph,
 } from '@deepseek-ai/dsh-client-modules/client'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { assertEntriesActive, bootClient, type EntryStateLabel } from '../src/boot-client.ts'
+import { assertEntriesActive, bootClient } from '../src/boot-client.ts'
+import { STATE_LABELS } from '../src/loader-status.ts'
 import { FIBER_STATE } from '../src/loader-status.ts'
 
 const BOOTSTRAP_ID = '@deepseek-ai/dsh-client-modules'
@@ -40,15 +41,6 @@ function modulesOf(graph: WebBootGraph, staticModules: Record<string, unknown>):
     loadBundle: async (url) => { loaded.push(url) },
   })
   return { modules, loaded }
-}
-
-/** Recording progress sink. */
-function stateSink(): { states: Map<string, EntryStateLabel[]>; onEntryState: (name: string, state: EntryStateLabel) => void } {
-  const states = new Map<string, EntryStateLabel[]>()
-  return {
-    states,
-    onEntryState: (name, state) => { states.set(name, [...(states.get(name) ?? []), state]) },
-  }
 }
 
 describe('deployment boot policy', () => {
@@ -112,15 +104,12 @@ describe('bootClient', () => {
       consumer: { inject: ['x'], apply: () => {} },
     })
     const ctx = new Context()
-    const sink = stateSink()
 
-    await bootClient({ ctx, modules, manifest: modules.manifest, onEntryState: sink.onEntryState })
+    await bootClient({ ctx, modules, manifest: modules.manifest })
 
     expect(loaded).toEqual([])
-    const consumer = sink.states.get('consumer') ?? []
-    expect(consumer[0]).toBe('loading')
-    expect(consumer.at(-1)).toBe('active')
-    expect(sink.states.get('provider')?.at(-1)).toBe('active')
+    const states = [...ctx.loader.entries()].map(entry => entry.fiber === undefined ? 'not created' : STATE_LABELS[entry.fiber.state])
+    expect(states).toEqual(['active', 'active'])
     await ctx.fiber.dispose()
   })
 
@@ -142,12 +131,10 @@ describe('bootClient', () => {
     onTestFinished(() => ctx.fiber.dispose())
     const error = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
     onTestFinished(() => { error.mockRestore() })
-    const sink = stateSink()
 
-    await expect(bootClient({ ctx, modules, manifest, onEntryState: sink.onEntryState })).rejects.toThrow(
+    await expect(bootClient({ ctx, modules, manifest })).rejects.toThrow(
       `web boot: 1 required entry did not activate\n${REQUIRED_ID} (required): import failed (see console for the import error)`,
     )
-    expect(sink.states.get(REQUIRED_ID)).toEqual(['loading', 'failed'])
     expect(error).toHaveBeenCalledOnce()
     expect(error.mock.calls[0]?.[0]).toHaveProperty('message', expect.stringContaining('client-modules: cannot resolve'))
   })

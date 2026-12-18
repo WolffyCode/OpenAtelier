@@ -149,6 +149,16 @@ export type TabStatus =
    */
   | { readonly kind: 'connecting' }
 
+/**
+ * Whether a tab's host is out of the window's reach (S16): not reached since the window opened, or lost. Nothing that
+ * needs the host goes into such a tab: files dragged in are refused, and choosers grey it (过目单 141).
+ * @param status - the tab's state.
+ * @returns true while its host is not connected.
+ */
+export function isOutOfReach(status: TabStatus | undefined): boolean {
+  return status?.kind === 'offline' || status?.kind === 'connecting'
+}
+
 /** A card's state: its most urgent tab's (S7: 出错、没建成 > 等你批准 > 回了话 > 执行中、正在创建 > 打不开、不在线 > 已归档). */
 export interface CardStatus {
   readonly status: TabStatus

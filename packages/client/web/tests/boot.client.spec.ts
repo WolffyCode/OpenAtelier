@@ -7,6 +7,7 @@ import type {
 } from '@deepseek-ai/dsh-client-modules/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppWebEntry } from '../src/boot.ts'
+import { PlainBootScreen } from '../src/boot-screen.ts'
 
 // Startup tests supply their module graph explicitly; compiled seed validation belongs to built-artifact tests.
 vi.mock('../src/seed.ts', () => ({
@@ -54,7 +55,7 @@ async function expectBootFailure(setup: () => void, message: string): Promise<vo
   const container = document.createElement('div')
   document.body.append(container)
   setup()
-  const entry = new AppWebEntry(container)
+  const entry = new AppWebEntry(container, new PlainBootScreen(container))
   await entry.run()
   expect(container.textContent).toContain(message)
   expect(error).toHaveBeenCalledOnce()
@@ -62,17 +63,15 @@ async function expectBootFailure(setup: () => void, message: string): Promise<vo
 }
 
 describe('bootstrap failure rendering', () => {
-  it('leaves the loading page visible when a carrier owns fatal presentation', async () => {
+  it('leaves the boot screen as it is when a carrier owns fatal presentation', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const container = document.createElement('div')
     document.body.append(container)
-    const entry = new AppWebEntry(container)
+    const entry = new AppWebEntry(container, new PlainBootScreen(container))
     const failure = vi.fn()
     await entry.run(failure)
     expect(failure).toHaveBeenCalledWith(new Error('web boot: window.__ModuleLoader__ bootstrap facade is missing'))
-    expect(container.textContent).toContain('Loading plugins')
-    expect(container.textContent).not.toContain('Failed to load plugins')
-    expect(container.querySelector('[data-dsh-boot-spinner]')).not.toBeNull()
+    expect(container.querySelector('[data-dsh-boot]')?.textContent).toBe('')
     await entry.dispose()
   })
 
@@ -86,7 +85,7 @@ describe('bootstrap failure rendering', () => {
       entries: [{ id: REQUIRED_ID, url: '/broken.js', rev: '1' }],
       batches: [{ phase: 'application', url: '/application.js', rev: '1', entries: [REQUIRED_ID] }],
     }
-    const entry = new AppWebEntry(container, {
+    const entry = new AppWebEntry(container, new PlainBootScreen(container), {
       loadBundle: async () => {
         target.load({ id: REQUIRED_ID, factory: () => ({ apply() { throw new Error('plugin activation failed') } }) })
       },
@@ -97,11 +96,9 @@ describe('bootstrap failure rendering', () => {
       if (carrier) {
         expect(report).toHaveBeenCalledOnce()
         expect(String(report.mock.calls[0]![0])).toContain(`${REQUIRED_ID} (required): failed: Error: plugin activation failed`)
-        expect(container.querySelector('[data-dsh-boot-spinner]')).not.toBeNull()
-        expect(container.textContent).not.toContain('Failed to load plugins')
+        expect(container.querySelector('[data-dsh-boot]')?.textContent).toBe('')
       } else {
         expect(report).not.toHaveBeenCalled()
-        expect(container.textContent).toContain('Failed to load plugins')
         expect(container.textContent).toContain(`${REQUIRED_ID} (required): failed: Error: plugin activation failed`)
       }
     } finally {
@@ -125,7 +122,7 @@ describe('bootstrap failure rendering', () => {
       batches: [{ phase: 'application', url: '/application.js', rev: '1', entries: entries.map(row => row.id) }],
     }
     const mounted = vi.fn<(element: HTMLElement) => () => void>(() => () => {})
-    const entry = new AppWebEntry(container, {
+    const entry = new AppWebEntry(container, new PlainBootScreen(container), {
       loadBundle: async () => {
         target.load({ id: 'broken', factory: () => ({ apply() { throw new Error('plugin activation failed') } }) })
         target.load({
@@ -140,7 +137,7 @@ describe('bootstrap failure rendering', () => {
       expect(mounted).toHaveBeenCalledExactlyOnceWith(container)
       expect(report).not.toHaveBeenCalled()
       expect(warn).toHaveBeenCalledExactlyOnceWith('web boot: warning: 1 entry did not activate\nbroken: failed: Error: plugin activation failed')
-      expect(container.textContent).not.toContain('Failed to load plugins')
+      expect(container.textContent).not.toContain('plugin activation failed')
     } finally {
       await entry.dispose()
     }
@@ -243,7 +240,7 @@ describe('plugin activation', () => {
       },
     }
 
-    const entry = new AppWebEntry(container)
+    const entry = new AppWebEntry(container, new PlainBootScreen(container))
     await entry.run()
 
     expect(loaded).toEqual([applicationUrl])
@@ -296,7 +293,10 @@ describe('plugin activation', () => {
         }),
       }],
     ])
-    const entry = new AppWebEntry(container, {
+    const screen = new PlainBootScreen(container)
+    const hostReady = vi.spyOn(screen, 'hostReady').mockImplementation(() => { events.push('host ready') })
+    const handOff = vi.spyOn(screen, 'handOff').mockImplementation(() => { events.push('hand off') })
+    const entry = new AppWebEntry(container, screen, {
       loadBundle: async (url) => {
         if (url !== '/application.js') throw new Error(`missing fixture batch ${url}`)
         for (const registration of registrations.values()) target.load(registration)
@@ -306,31 +306,37 @@ describe('plugin activation', () => {
     await entry.run()
 
     expect(target.mode).toBe('live')
-    expect(events).toEqual(['consumer', 'mount'])
+    // No bootstrap owns this document, so the Host counts as there at once; the screen steps aside after the mount.
+    expect(events).toEqual(['host ready', 'consumer', 'mount', 'hand off'])
+    expect(hostReady).toHaveBeenCalledOnce()
+    expect(handOff).toHaveBeenCalledOnce()
     expect(container.textContent).toBe('mounted')
     await entry.dispose()
   })
 })
 
-it('draws the shared boot page before Host injections and resumes without replacing the document', async () => {
+it('keeps the boot screen while the bootstrap applies the Host injections, tells it once they are in, and resumes without replacing the document', async () => {
   const gate = Promise.withResolvers<undefined>()
   vi.stubGlobal('__DSH_BOOT_READY__', gate)
   const container = document.createElement('div')
   document.body.append(container)
   const create = vi.fn(() => { throw new Error('injections consumed') })
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const entry = new AppWebEntry(container)
+  const screen = new PlainBootScreen(container)
+  const hostReady = vi.spyOn(screen, 'hostReady')
+  const entry = new AppWebEntry(container, screen)
   const boot = entry.run()
   try {
     const page = container.querySelector('[data-dsh-boot]')
-    const spinner = container.querySelector('[data-dsh-boot-spinner]')
-    expect(spinner).not.toBeNull()
+    expect(page).not.toBeNull()
     await Promise.resolve()
     expect(create).not.toHaveBeenCalled()
+    expect(hostReady).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
     installFacade(create)
     gate.resolve(undefined)
     await boot
+    expect(hostReady).toHaveBeenCalledOnce()
     expect(create).toHaveBeenCalledOnce()
     expect(container.querySelector('[data-dsh-boot]')).toBe(page)
     expect(container.textContent).toContain('injections consumed')

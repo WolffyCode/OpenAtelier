@@ -403,7 +403,7 @@ function TrashPage({ trash, menu, actions, now, t }: {
       data-deleted=''
       role='option'
       aria-selected={canvas.id === menu.selected}
-      onPointerEnter={() => { actions.pick(canvas.id) }}
+      onPointerMove={() => { actions.pick(canvas.id) }}
       onClick={() => {
         actions.pick(canvas.id)
         actions.confirmPick()
@@ -516,7 +516,9 @@ function CanvasRow({ canvas, isShown, isPicked, isDragged, mark, actions, openRo
     aria-selected={isPicked}
     data-shown={isShown || undefined}
     data-dragged={isDragged || undefined}
-    onPointerEnter={() => { actions.pick(canvas.id) }}
+    // Only a pointer that moves picks the row under it: after ⌥↑ / ⌥↓ (or a restore) the rows slide, and the browser
+    // then reports the row that came under a resting pointer as entered, which would take the pick off the moved one.
+    onPointerMove={() => { actions.pick(canvas.id) }}
     onPointerDown={(event) => { startPress(canvas.id, event) }}
     onClick={() => { choose(canvas.id) }}
     onContextMenu={showRowMenu}

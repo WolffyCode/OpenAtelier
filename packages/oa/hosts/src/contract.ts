@@ -30,6 +30,15 @@ export type HostLinkStatus =
     readonly atStart: boolean
   }
 
+/**
+ * A start that has not got through this long counts as failed: the waiting page turns into the failed page. The boot
+ * screen, which waits before any plugin runs, counts the same.
+ */
+export const FAILED_AT_START_MS = 60_000
+
+/** A dropped link that has not come back this long counts as failed: the notice becomes one that needs the user. */
+export const FAILED_AFTER_DROP_MS = 120_000
+
 /** A link state; `since` is when it began (`Date.now()` time). */
 export type HostLinkState = HostLinkStatus['state']
 

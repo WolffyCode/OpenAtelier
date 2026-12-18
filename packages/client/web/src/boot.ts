@@ -1,8 +1,7 @@
 /**
- * Web boot kernel. It owns only the module system, Cordis loader, and a
- * framework-free boot page; plugin composition and the renderer handoff are
- * `bootClient` and `mountClient`. The dynamic UI renderer receives the mount
- * point after the activation audit accepts the client tree.
+ * Web boot kernel. It owns only the module system and the Cordis loader, and tells the product's framework-free boot
+ * screen how far the boot got; plugin composition and the renderer handoff are `bootClient` and `mountClient`. The
+ * dynamic UI renderer receives the mount point after the activation audit accepts the client tree.
  * @module @deepseek-ai/dsh-client-web/src/boot
  */
 import { Context } from '@deepseek-ai/cordis'
@@ -10,7 +9,7 @@ import type {
   BootManifest, ClientModuleCreateOptions, ClientModuleSystem, DshWindow,
 } from '@deepseek-ai/dsh-client-modules/client'
 import { bootClient } from './boot-client.ts'
-import { BootPage } from './boot-page.ts'
+import type { BootScreen } from './boot-screen.ts'
 import { mountClient } from './mount.ts'
 import { getStaticModules } from './seed.ts'
 import { installWindowDragRecall } from './window-drag/recall.ts'
@@ -23,29 +22,30 @@ export type BootSeams = Pick<ClientModuleCreateOptions, 'loadBundle' | 'resolveA
 export class AppWebEntry {
   private readonly container: HTMLElement
   private readonly seams: BootSeams | undefined
-  private readonly page: BootPage
+  private readonly screen: BootScreen
   private ctx: Context | undefined
   private stopDragRecall: (() => void) | undefined
   private modules: ClientModuleSystem | undefined
   private manifest!: BootManifest
 
   /**
-   * Draw the boot page; {@link run} starts the loader.
+   * {@link run} starts the loader.
    * @param container - Application mount point.
+   * @param screen - The page shown until the application mounts, already drawn.
    * @param seams - Optional module transport replacement.
    */
-  constructor(container: HTMLElement, seams?: BootSeams) {
+  constructor(container: HTMLElement, screen: BootScreen, seams?: BootSeams) {
     this.container = container
     this.seams = seams
-    this.page = new BootPage(container)
+    this.screen = screen
   }
 
   /**
    * Load and activate every client entry, audit activation, then hand the
    * mount point to the UI renderer. A required-entry failure remains visible
-   * on the boot page; optional-entry failures are reported to the console and
+   * on the boot screen; optional-entry failures are reported to the console and
    * the application mounts without them.
-   * @param onFailure - Optional carrier-owned fatal presentation; keeps the boot page visible.
+   * @param onFailure - Optional carrier-owned fatal presentation; keeps the boot screen visible.
    * @returns Resolves after application mount or failure reporting.
    */
   async run(onFailure?: (reason: unknown) => void): Promise<void> {
@@ -57,6 +57,7 @@ export class AppWebEntry {
       // row, or rejects it into the failure rendering below. An absent global
       // means no bootstrap owns the document and there is nothing to wait for.
       await (globalThis as { __DSH_BOOT_READY__?: { promise: Promise<void> } }).__DSH_BOOT_READY__?.promise
+      this.screen.hostReady()
       const win = globalThis as DshWindow
       const moduleLoader = win.__ModuleLoader__
       if (moduleLoader === undefined) {
@@ -83,31 +84,23 @@ export class AppWebEntry {
       const prefetching = this.prefetchImmediateTier(modules)
       const ctx = new Context()
       this.ctx = ctx
-      this.page.setTotal(this.manifest.plugins.length)
       await prefetching
-      await bootClient({
-        ctx,
-        modules,
-        manifest: this.manifest,
-        // A failed entry may be optional; only the audit decides whether the boot page reports a failure.
-        onEntryState: (name, state) => {
-          if (state !== 'failed') this.page.setState(name, state)
-        },
-      })
+      await bootClient({ ctx, modules, manifest: this.manifest })
       // The shell owns the one watcher that keeps Electron's window drag rects in
       // step with the rows that own them (electron#32341), so no chrome row has to
       // know that trap. It installs before the first mount, so the surface the
       // renderer draws is the one the first frame measures.
       this.stopDragRecall = installWindowDragRecall({ document: this.container.ownerDocument })
       await mountClient(ctx, this.container)
+      this.screen.handOff()
     } catch (reason) {
       console.error(reason)
       if (onFailure !== undefined) onFailure(reason)
-      else this.page.fail(reason instanceof Error ? reason.message : String(reason))
+      else this.screen.fail(reason instanceof Error ? reason.message : String(reason))
     }
   }
 
-  /** Dispose the client plugin tree and whichever page owns the mount point. */
+  /** Dispose the client plugin tree and the boot screen. */
   async dispose(): Promise<void> {
     this.stopDragRecall?.()
     this.stopDragRecall = undefined
@@ -119,7 +112,7 @@ export class AppWebEntry {
       try {
         await this.modules?.dispose()
       } finally {
-        this.page.dispose()
+        this.screen.dispose()
       }
     }
   }

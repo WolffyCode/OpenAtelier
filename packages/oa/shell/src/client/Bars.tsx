@@ -14,11 +14,13 @@ import {
   BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas, type BarEdge, type BarVisibility,
 } from '../contract.ts'
 import {
-  BAR_EDGES, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type BarRow, type BarSegment, type BarSpot,
+  BAR_EDGES, BOTTOM_BAR_PX, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons,
+  type BarLayout, type BarRow, type BarSegment, type BarSpot,
 } from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
 import { isOverBar, peekEdgeAt, shownLayout } from './bar-visibility.ts'
-import { PLAIN_BUTTON_PX, foldedButtons } from './bar-overflow.ts'
+import { foldedButtons } from './bar-overflow.ts'
+import { offlineReasonOf, type HostReach } from './bar-offline.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './Bars.module.css'
 
@@ -33,9 +35,13 @@ const PEEK_DELAY_MS = 300
 const UNPEEK_DELAY_MS = 1000
 
 /** Attribute on the element wrapping one bar button, valued with its registration id. */
-const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
+export const UNIT_ATTRIBUTE = 'data-oa-bar-unit'
 /** Attribute on the divider after the canvas button. */
 const DIVIDER_ATTRIBUTE = 'data-oa-bar-divider'
+/** Attribute on the canvas button's placeholder, drawn until the canvas plugin draws its button. */
+const CANVAS_PLACEHOLDER_ATTRIBUTE = 'data-oa-canvas-placeholder'
+/** Attribute on the two ends of a bar, valued `start` or `end`. */
+const SEGMENT_ATTRIBUTE = 'data-segment'
 /** The empty stretch the top row always keeps for dragging the window, however narrow it gets (S11 1.9, S15). */
 const DRAG_ROOM_PX = 120
 /** The divider after the canvas button: 1 wide with 6 on either side (Bars.module.css .divider). */
@@ -122,8 +128,10 @@ export function spotOnBar(
 /**
  * Where a button is drawn. Its wrapper and the slot anchor inside it are `display: contents` and have no box of their
  * own, so the box is the one around what they hold.
+ * @param unit - an element carrying {@link UNIT_ATTRIBUTE}.
+ * @returns its button's box.
  */
-function unitBox(unit: Element): DOMRect {
+export function unitBox(unit: Element): DOMRect {
   return boxAround([...unit.children]) ?? unit.getBoundingClientRect()
 }
 
@@ -146,7 +154,7 @@ function boxAround(elements: readonly Element[]): DOMRect | undefined {
 function middlesOn(edge: BarEdge, dragged: string): Record<BarSegment, number[]> {
   const bar = document.querySelector(`[${BAR_ATTRIBUTE}="${edge}"]`)
   const isCrossBar = edge === 'top' || edge === 'bottom'
-  const read = (segment: BarSegment) => [...bar?.querySelectorAll(`[data-segment="${segment}"] > [${UNIT_ATTRIBUTE}]`) ?? []]
+  const read = (segment: BarSegment) => [...bar?.querySelectorAll(`[${SEGMENT_ATTRIBUTE}="${segment}"] > [${UNIT_ATTRIBUTE}]`) ?? []]
     .filter(unit => unit.getAttribute(UNIT_ATTRIBUTE) !== dragged)
     .map((unit) => {
       const box = unitBox(unit)
@@ -158,7 +166,7 @@ function middlesOn(edge: BarEdge, dragged: string): Record<BarSegment, number[]>
 /** The insertion line before the button at `spot`, or after the last one, in window pixels. */
 function insertionAt(spot: BarSpot, dragged: string): { readonly x: number; readonly y: number } | undefined {
   const bar = document.querySelector(`[${BAR_ATTRIBUTE}="${spot.edge}"]`)
-  const segment = bar?.querySelector(`[data-segment="${spot.segment}"]`)
+  const segment = bar?.querySelector(`[${SEGMENT_ATTRIBUTE}="${spot.segment}"]`)
   if (!segment) return undefined
   const boxes = [...segment.querySelectorAll(`:scope > [${UNIT_ATTRIBUTE}]`)]
     .filter(unit => unit.getAttribute(UNIT_ATTRIBUTE) !== dragged)
@@ -192,11 +200,40 @@ function roomOn(edge: BarEdge, bar: Element): number | undefined {
     : bar.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
   if (!(inside > 0)) return undefined
   if (edge !== 'top') return inside
-  const start = bar.querySelector('[data-segment="start"]')
+  const canvasLength = canvasPartsBox(bar)?.width ?? 0
+  return inside - canvasLength - DRAG_ROOM_PX
+}
+
+/** The box of what stands before the top row's buttons: the canvas button or its placeholder; undefined around none. */
+function canvasPartsBox(topRow: Element): DOMRect | undefined {
+  const start = topRow.querySelector(`[${SEGMENT_ATTRIBUTE}="start"]`)
   const canvasParts = [...start?.children ?? []]
     .filter(part => !part.hasAttribute(UNIT_ATTRIBUTE) && !part.hasAttribute(DIVIDER_ATTRIBUTE))
-  const canvasLength = boxAround(canvasParts)?.width ?? 0
-  return inside - canvasLength - DRAG_ROOM_PX
+  return boxAround(canvasParts)
+}
+
+/**
+ * @param frame - where the bars are drawn.
+ * @returns the width of the canvas button as the canvas plugin draws it; undefined while its placeholder or nothing
+ *   stands there.
+ */
+export function drawnCanvasButtonWidth(frame: ParentNode): number | undefined {
+  const topRow = frame.querySelector(`[${BAR_ATTRIBUTE}="top"]`)
+  if (topRow === null || topRow.querySelector(`[${CANVAS_PLACEHOLDER_ATTRIBUTE}]`) !== null) return undefined
+  return canvasPartsBox(topRow)?.width
+}
+
+/**
+ * Hear the bars' buttons drawn at another size: a canvas renamed, a button that draws wider. Each end of a bar is as
+ * long as what it holds, so its size changes with any of them.
+ * @param frame - where the bars are drawn.
+ * @param onResize - called once the ends are seen first, and on every change after.
+ * @returns the disposer.
+ */
+export function watchBarSizes(frame: ParentNode, onResize: () => void): () => void {
+  const observer = new ResizeObserver(onResize)
+  for (const segment of frame.querySelectorAll(`[${SEGMENT_ATTRIBUTE}]`)) observer.observe(segment)
+  return () => { observer.disconnect() }
 }
 
 /** Each bar's folded buttons, in folding order; a bar with none is left out. */
@@ -280,30 +317,59 @@ function withOverflow(end: readonly string[], overflow: ReactNode): ReactNode[] 
   return [...end.slice(0, -1), overflow, BAR_BUTTON_IDS.zoom]
 }
 
+/**
+ * A button that needs the backend while the window is not connected to it (S16 一): greyed, deaf to clicks and keys,
+ * its tip saying why. The button itself is inert, so its own tip and press never fire; the wrapper takes the pointer.
+ */
+function OfflineButton({ edge, reason, children }: { readonly edge: BarEdge; readonly reason: string; readonly children: ReactNode }) {
+  return <Tooltip label={reason} side={towardCanvas(edge)}>
+    <span className={css.offline} data-oa-offline='' aria-disabled='true'>
+      <span className={css.offlineInside} inert>{children}</span>
+    </span>
+  </Tooltip>
+}
+
+/**
+ * The canvas button while no canvas is read yet (S16 二, 图 06): a graphite square with the default canvas icon and a
+ * breathing grey bar, not pressable; the waiting page already says what is going on.
+ */
+function CanvasButtonPlaceholder() {
+  return <span className={css.canvasPlaceholder} {...{ [CANVAS_PLACEHOLDER_ATTRIBUTE]: '' }} aria-hidden='true'>
+    <span className={css.canvasPlaceholderSquare}><Icon name='canvas-default' size={13} /></span>
+    <i className={css.canvasPlaceholderBar} />
+  </span>
+}
+
 /** The buttons at the two ends of one bar, without the folded ones, and its 「⋯」 when it folds any. */
-function Segments({ edge, row, before, overflow, dragged, onUnitPointerDown, menus, renderSlot }: {
+function Segments({ edge, row, before, overflow, dragged, offlineReason, onUnitPointerDown, menus, renderSlot }: {
   readonly edge: BarEdge
   readonly row: BarRow
   readonly before?: ReactNode
   readonly overflow: ReactNode
   readonly dragged: string | undefined
+  /** Why a button cannot be used now; undefined while it can. */
+  readonly offlineReason: (id: string) => string | undefined
   readonly onUnitPointerDown: (id: string) => (event: ReactPointerEvent<HTMLSpanElement>) => void
   readonly menus: ContextMenuBindings
 } & PropsRenderSlots<typeof BAR_BUTTON_SLOT>) {
-  const button = (id: string) => <span
-    key={id}
-    className={css.unit}
-    {...{ [UNIT_ATTRIBUTE]: id }}
-    data-oa-lifted={dragged === id || undefined}
-    onPointerDown={onUnitPointerDown(id)}
-    {...menuTrigger(menus, { kind: BAR_BUTTON_MENU_TARGET, value: { id } })}
-  >
-    {renderSlot(BAR_BUTTON_SLOT, { edge }, { only: id })}
-  </span>
+  const button = (id: string) => {
+    const drawing = renderSlot(BAR_BUTTON_SLOT, { edge }, { only: id })
+    const reason = offlineReason(id)
+    return <span
+      key={id}
+      className={css.unit}
+      {...{ [UNIT_ATTRIBUTE]: id }}
+      data-oa-lifted={dragged === id || undefined}
+      onPointerDown={onUnitPointerDown(id)}
+      {...menuTrigger(menus, { kind: BAR_BUTTON_MENU_TARGET, value: { id } })}
+    >
+      {reason === undefined ? drawing : <OfflineButton edge={edge} reason={reason}>{drawing}</OfflineButton>}
+    </span>
+  }
   const end = overflow === undefined ? row.end : withOverflow(row.end, overflow)
   return <>
-    <span className={css.segment} data-segment='start'>{before}{row.start.map(button)}</span>
-    <span className={`${css.segment} ${css.end}`} data-segment='end'>
+    <span className={css.segment} {...{ [SEGMENT_ATTRIBUTE]: 'start' }}>{before}{row.start.map(button)}</span>
+    <span className={`${css.segment} ${css.end}`} {...{ [SEGMENT_ATTRIBUTE]: 'end' }}>
       {end.map(part => typeof part === 'string' ? button(part) : part)}
     </span>
   </>
@@ -358,9 +424,13 @@ function usePeeking(placed: BarLayout, visibility: BarVisibility, actions: BarAc
  *   copy and the slot renderer.
  * @returns the bars.
  */
-export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
+export function Bars({ placed, visibility, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
   readonly placed: BarLayout
   readonly visibility: BarVisibility
+  /** How the window reaches the backend. */
+  readonly reach: HostReach
+  /** Whether a plugin draws the canvas button. */
+  readonly isCanvasButtonDrawn: boolean
   readonly actions: BarActions
   readonly menus: ContextMenuBindings
   readonly t: Translate<ShellLocaleKey>
@@ -425,8 +495,11 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
     setDrag({ id, pointerId: event.pointerId, from, isMoving: false, at: from, glyph, spot: undefined })
   }, [visibility.isHidden])
   const dragged = isDragging ? drag.id : undefined
+  const offlineReason = useCallback((id: string) => offlineReasonOf(id, reach, t), [reach, t])
+  // The canvas plugin draws its button once the backend is there; until then a placeholder holds its place.
+  const isWaitingForCanvas = !isCanvasButtonDrawn && reach !== 'connected'
   const canvasFirst = <>
-    {renderSlot(BAR_CANVAS_SLOT, {})}
+    {isWaitingForCanvas ? <CanvasButtonPlaceholder /> : renderSlot(BAR_CANVAS_SLOT, {})}
     {layout.top.start.some(id => !(folded.top ?? []).includes(id)) && <span
       className={css.divider}
       {...{ [DIVIDER_ATTRIBUTE]: '' }}
@@ -450,6 +523,7 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
     {...edge === 'top' ? { before: canvasFirst } : {}}
     overflow={overflowOn(edge)}
     dragged={dragged}
+    offlineReason={offlineReason}
     onUnitPointerDown={onUnitPointerDown}
     menus={menus}
     renderSlot={renderSlot}
@@ -460,7 +534,7 @@ export function Bars({ placed, visibility, actions, menus, t, renderSlot }: {
     <div className={css.windowDrag} data-window-drag='' aria-hidden='true' />
     {drawn.map(edge => <div
       key={edge}
-      className={edge === 'top' ? css.topRow : css.bar}
+      className={edge === 'top' ? css.topRow : `${css.bar} ${css[edge]}`}
       {...{ [BAR_ATTRIBUTE]: edge }}
       data-window-drag-controls={edge === 'top' ? '' : undefined}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}

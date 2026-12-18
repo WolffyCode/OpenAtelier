@@ -15,6 +15,7 @@
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../api/session-controller/tsconfig.client.json" },
     { "path": "../../core/session" },
+    { "path": "../hosts/tsconfig.client.json" },
     { "path": "../ui-brand" }
   ]
 }

@@ -36,7 +36,7 @@
   align-items: center;
 }
 
-.bar[data-oa-bar='bottom'] {
+.bar.bottom {
   left: 8px;
   right: 8px;
   bottom: 0;
@@ -44,8 +44,8 @@
   align-items: center;
 }
 
-.bar[data-oa-bar='left'],
-.bar[data-oa-bar='right'] {
+.bar.left,
+.bar.right {
   top: 40px;
   bottom: var(--oa-bar-bottom);
   width: 44px;
@@ -55,8 +55,8 @@
   padding: 4px 0 8px;
 }
 
-.bar[data-oa-bar='left'] { left: 0; }
-.bar[data-oa-bar='right'] { right: 0; }
+.bar.left { left: 0; }
+.bar.right { right: 0; }
 
 .segment {
   display: flex;
@@ -105,14 +105,14 @@
   }
 }
 
-.bar[data-oa-bar='left'] .segment,
-.bar[data-oa-bar='right'] .segment {
+.bar.left .segment,
+.bar.right .segment {
   flex-direction: column;
   gap: 4px;
 }
 
-.bar[data-oa-bar='left'] .end,
-.bar[data-oa-bar='right'] .end {
+.bar.left .end,
+.bar.right .end {
   margin-left: 0;
   margin-top: auto;
 }
@@ -249,19 +249,19 @@
   background: var(--dsw-alias-bg-layer-1);
 }
 
-.bar[data-oa-bar='left'][data-oa-peek] {
+.bar.left[data-oa-peek] {
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.5), 18px 0 40px -12px rgba(0, 0, 0, 0.7);
   /* The whole shorthand on each edge: a shorthand without a name is minified to `animation: none`, losing its 160ms. */
   animation: peekFromLeft 160ms ease-out both;
 }
 
-.bar[data-oa-bar='right'][data-oa-peek] {
+.bar.right[data-oa-peek] {
   box-shadow: -1px 0 0 rgba(0, 0, 0, 0.5), -18px 0 40px -12px rgba(0, 0, 0, 0.7);
   animation: peekFromRight 160ms ease-out both;
 }
 
 /* The bottom bar spans the whole width when it peeks, like the side bars span their height. */
-.bar[data-oa-bar='bottom'][data-oa-peek] {
+.bar.bottom[data-oa-peek] {
   left: 0;
   right: 0;
   padding: 0 8px;
@@ -275,5 +275,61 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* As specific as each edge's rule, and later, so it wins. */
-  .bar[data-oa-bar][data-oa-peek] { animation: none; }
+  .bar.left[data-oa-peek],
+  .bar.right[data-oa-peek],
+  .bar.bottom[data-oa-peek] { animation: none; }
+}
+
+/* A button that needs the backend while the window is not connected to it (S16 一): 40%, its own press and tip off. */
+.offline {
+  display: inline-flex;
+  flex: none;
+}
+
+.offlineInside {
+  display: inline-flex;
+  opacity: 0.4;
+}
+
+/*
+ * The canvas button before a canvas is read (S16 二, 图 06): laid out as the canvas button, a graphite square with the
+ * default icon and a 64 × 10 grey bar breathing as a card's 「内容还在读」 does.
+ */
+.canvasPlaceholder {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 6px 0 4px;
+  pointer-events: none;
+}
+
+.canvasPlaceholderSquare {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  /* Tokens OpenAtelier sets itself: the boot screen draws this before DSH's theme arrives. */
+  color: var(--dsw-alias-label-primary);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--oa-hue-graphite) 85%, var(--dsw-alias-label-primary)), var(--oa-hue-graphite));
+}
+
+.canvasPlaceholderBar {
+  display: block;
+  width: 64px;
+  height: 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  animation: canvasPlaceholderBreathe 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes canvasPlaceholderBreathe {
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvasPlaceholderBar { animation: none; }
 }

@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { CanvasId, ComponentId } from '@openatelier/canvas/client/contract'
+import { isOutOfReach, type CanvasId, type ComponentId } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { ChatContentProvider } from '../contract.ts'
 import { OA_CHAT_NOT_FOUND, OA_CHAT_UNSUPPORTED_ATTACH } from './error-codes.ts'
@@ -29,6 +29,8 @@ export interface ConversationChoice {
   readonly isViewing: boolean
   /** Its draft takes a file now (not while it is sending). */
   readonly canTake: boolean
+  /** Its host is out of the window's reach (过目单 141): it is listed, greyed, and takes nothing. */
+  readonly isOutOfReach: boolean
 }
 
 /** What a conversation's row says besides its title. */
@@ -39,6 +41,8 @@ export interface ChoiceWords {
   readonly viewing: string
   /** Why a conversation cannot take the file now. */
   readonly cannotTake: string
+  /** 「不在线」: why a conversation whose host is out of reach is greyed. */
+  readonly offline: string
 }
 
 /** How a conversation's row reads in the chooser (S9 七): its tag, or why it is greyed. */
@@ -51,8 +55,8 @@ export interface ChoiceLook {
 }
 
 /**
- * How a conversation's row reads: the first one carries the heading; 「上次用的」 or else 「正在看」 as a tag; one that
- * cannot take the file is greyed with why.
+ * How a conversation's row reads: the first one carries the heading; 「上次用的」 or else 「正在看」 as a tag; one whose
+ * host is out of reach is greyed with 「不在线」, and one that cannot take the file otherwise is greyed with why.
  * @param choice - the conversation.
  * @param isFirst - it is the first row.
  * @param words - the words.
@@ -62,10 +66,13 @@ export function choiceLook(choice: ConversationChoice, isFirst: boolean, words: 
   let note: string | undefined
   if (choice.isLastUsed) note = words.lastUsed
   else if (choice.isViewing) note = words.viewing
+  let disabledReason: string | undefined
+  if (choice.isOutOfReach) disabledReason = words.offline
+  else if (!choice.canTake) disabledReason = words.cannotTake
   return {
     ...isFirst ? { headingBefore: { label: words.heading } } : {},
     ...note === undefined ? {} : { note, noteStyle: 'tag' },
-    ...choice.canTake ? {} : { disabled: true, disabledReason: words.cannotTake },
+    ...disabledReason === undefined ? {} : { disabled: true, disabledReason },
   }
 }
 
@@ -120,6 +127,7 @@ export class AddToConversation {
         isLastUsed: tab.componentId === lastUsed,
         isViewing: tab.target.session === viewing,
         canTake: provider?.canAttach?.(tab.target, tab.hostId) ?? false,
+        isOutOfReach: isOutOfReach(this.ctx.canvas.tabStatusOf(tab.componentId).getSnapshot()),
       }
     }))
   }

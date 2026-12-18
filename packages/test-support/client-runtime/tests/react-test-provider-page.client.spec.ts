@@ -9,7 +9,7 @@ import type {
   ClientBundleRegistration, ClientModuleLoaderTarget, DshWindow, WebBootGraph,
 } from '@deepseek-ai/dsh-client-modules/client'
 import { createClientModuleSystem } from '@deepseek-ai/dsh-client-modules/client'
-import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
+import { AppWebEntry, PlainBootScreen } from '@deepseek-ai/dsh-client-web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountReactTestProvider, REACT_TEST_PROVIDER_ID } from '../src/assembly/react-test-provider.ts'
 
@@ -80,7 +80,7 @@ describe('test React provider on a page', () => {
     target.load({ id: CONSUMER, factory: () => ({ apply() {} }) })
     const mounted = mountReactTestProvider(boot, target)
     win.__DSH_BOOT__ = mounted
-    const entry = new AppWebEntry(container, {
+    const entry = new AppWebEntry(container, new PlainBootScreen(container), {
       loadBundle: async (url) => { throw new Error(`the page loads no script: ${url}`) },
     })
     await entry.run()

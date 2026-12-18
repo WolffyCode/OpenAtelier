@@ -42,6 +42,9 @@ async function mountShell(stored: Readonly<Record<string, string>> = {}) {
   // The bar layout is kept on the device; each test starts from the default, or from what it stores.
   window.localStorage.clear()
   for (const [key, value] of Object.entries(stored)) window.localStorage.setItem(key, value)
+  // jsdom lays nothing out and has no ResizeObserver; the bars hear their sizes through one (watchBarSizes).
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  onTestFinished(() => { vi.unstubAllGlobals() })
   const runtime = await SlotTestRuntime.create()
   const releasePalette = vi.fn()
   const overrideTokens = vi.fn(() => releasePalette)

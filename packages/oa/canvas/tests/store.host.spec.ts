@@ -8,7 +8,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import CanvasStore from '../src/index.ts'
-import { OA_CANVAS_WRITE_STALE } from '../src/error-codes.ts'
+import { OA_CANVAS_WRITE_STALE, OA_CANVAS_WRITE_TICKET_REFUSED } from '../src/error-codes.ts'
 import { MISSING_WRITE_PATIENCE_MS } from '../src/host/ordered-writes.ts'
 import { newComponentRecord } from '../src/records.ts'
 import { canvasDomain } from '../src/host/domain.ts'
@@ -169,6 +169,21 @@ describe('canvas store', () => {
     expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
   })
 
+  it('refuses a write whose ticket no window sends, storing nothing of it, and takes the window\'s next write', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const writer = 'window-forged'
+    await store.write([{ type: 'card', value: cardOf(canvasId) }], { writer, seq: 1, answeredThrough: 0 })
+    const moved = (x: number) => [{ type: 'card-patch', id: cardId, fields: { x } }] as const
+    const refused = { code: OA_CANVAS_WRITE_TICKET_REFUSED }
+    await expect(store.write(moved(300), { writer, seq: 1e12 + 1, answeredThrough: 1e12 })).rejects.toMatchObject(refused)
+    await expect(store.write(moved(300), { writer, seq: 1.5, answeredThrough: 1 })).rejects.toMatchObject(refused)
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId)])
+    await store.write(moved(10), { writer, seq: 2, answeredThrough: 1 })
+    expect((await baselineOf(store)).cards).toEqual([cardOf(canvasId, { x: 10 })])
+  })
+
   it('refuses a write that comes after the later ones went in without it, storing nothing of it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -218,11 +233,11 @@ describe('canvas store', () => {
     await store.write([{ type: 'close-tab', id: componentId, keepsCard: false }], nextTicket())
     const stored = await baselineOf(store)
     const closed = stored.cards.find(card => card.id === cardId)
-    expect(closed).toMatchObject({ status: 'closed' })
-    expect(closed?.selected).toBeUndefined()
+    // The card closes as closing it does: its tab and the tab's content stay for reopening.
+    expect(closed).toMatchObject({ status: 'closed', selected: componentId })
     expect(closed?.closedAt).toBeGreaterThanOrEqual(before)
     expect(closed?.closedAt).toBeLessThanOrEqual(Date.now())
-    expect(stored.components).toEqual([neighbour])
+    expect(stored.components).toEqual([only, neighbour])
   })
 
   it('merges a card into another in one write that a refused move undoes whole, and keeps it after a restart', async () => {

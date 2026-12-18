@@ -3,9 +3,8 @@
  * a bar is drawn only when a registered button is placed on it.
  * @module
  */
-import type { Context } from '@deepseek-ai/cordis'
-import { resolveSlotLabel, type HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, type BarEdge } from '../contract.ts'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { BAR_BUTTON_IDS, type BarEdge } from '../contract.ts'
 
 /** A bar's two ends: left and right on a top or bottom bar, top and bottom on a side bar. */
 export type BarSegment = 'start' | 'end'
@@ -22,6 +21,8 @@ export const TOP_ROW_PX = 40
 export const SIDE_BAR_PX = 44
 /** The bottom bar's height, drawn only with a button on it. */
 export const BOTTOM_BAR_PX = 36
+/** A plain bar button's length along its bar, for a button not measured yet; the 「⋯」 is one too. */
+export const PLAIN_BUTTON_PX = 28
 
 /** The edges in the order the shell draws them. */
 export const BAR_EDGES: readonly BarEdge[] = ['top', 'left', 'right', 'bottom']
@@ -62,37 +63,6 @@ export function hasButtons(row: BarRow): boolean {
 
 /** The registered bar buttons: each registration id with the label it registered, for the 「栏里放什么…」 rows. */
 export type RegisteredBarButtons = ReadonlyMap<string, string | undefined>
-
-/**
- * Follow which bar buttons are registered.
- * @param ctx - the shell's scope with the slot registry and the locale.
- * @returns the registered ids and labels, a new map only when the registrations or the language changed.
- */
-export function registeredBarButtons(ctx: Context): HostObservable<RegisteredBarButtons> {
-  let version: number | undefined
-  let language: number | undefined
-  let buttons: RegisteredBarButtons = new Map()
-  return {
-    getSnapshot() {
-      const current = ctx.slots.getVersion(BAR_BUTTON_SLOT)
-      const revision = ctx.locale.getSnapshot().revision
-      if (current === version && revision === language) return buttons
-      version = current
-      language = revision
-      buttons = new Map(ctx.slots.entries(BAR_BUTTON_SLOT).flatMap(({ options }) =>
-        options.id === undefined ? [] : [[options.id, resolveSlotLabel(options.label)] as const]))
-      return buttons
-    },
-    subscribe(listener) {
-      const releaseSlot = ctx.slots.subscribe(BAR_BUTTON_SLOT, listener)
-      const releaseLocale = ctx.locale.subscribe(listener)
-      return () => {
-        releaseLocale()
-        releaseSlot()
-      }
-    },
-  }
-}
 
 /** Where one button is: an edge, an end of its bar and its position there. */
 export interface BarSpot {
@@ -186,6 +156,22 @@ function storedLayout(value: unknown): BarLayout | undefined {
 }
 
 /**
+ * The layout kept on this device, for the store and for the startup screen before any plugin runs (S16 二).
+ * @param storage - the device's storage.
+ * @returns the kept layout; undefined when none is kept, it is not a layout, or the storage refuses.
+ */
+export function readStoredBarLayout(storage: Pick<Storage, 'getItem'>): BarLayout | undefined {
+  try {
+    const raw = storage.getItem(STORAGE_KEY)
+    return raw === null ? undefined : storedLayout(JSON.parse(raw))
+  } catch (error) {
+    // Storage off, or the stored text is not JSON: start from the default.
+    console.warn('oa-shell: cannot read the bar layout', error)
+    return undefined
+  }
+}
+
+/**
  * The bar layout of this client (S11 1.4 第 6 条): every canvas and window of the device the same, kept on the device
  * only. The shell is its only writer; the menus, the drag and the 「栏里放什么…」 dialog all change it here.
  */
@@ -195,7 +181,7 @@ export class BarLayoutStore implements HostObservable<BarLayout> {
 
   /** @param storage - the device's storage. */
   constructor(private readonly storage: DeviceStorage) {
-    this.layout = this.read() ?? DEFAULT_BAR_LAYOUT
+    this.layout = readStoredBarLayout(storage) ?? DEFAULT_BAR_LAYOUT
   }
 
   getSnapshot = (): BarLayout => this.layout
@@ -232,17 +218,6 @@ export class BarLayoutStore implements HostObservable<BarLayout> {
       console.warn('oa-shell: cannot forget the bar layout', error)
     }
     this.publish(DEFAULT_BAR_LAYOUT)
-  }
-
-  private read(): BarLayout | undefined {
-    try {
-      const raw = this.storage.getItem(STORAGE_KEY)
-      return raw === null ? undefined : storedLayout(JSON.parse(raw))
-    } catch (error) {
-      // Storage off, or the stored text is not JSON: start from the default.
-      console.warn('oa-shell: cannot read the bar layout', error)
-      return undefined
-    }
   }
 
   private write(layout: BarLayout): void {

@@ -474,6 +474,27 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D154 | `packages/client/web/src/boot-screen.ts` | 启动屏交给产品画：`BootScreen` 接口（hostReady / handOff / fail / dispose），内核只告诉它走到哪一步；`PlainBootScreen` 什么都不画、失败时只写文字，给测试页和查看器这类没有自己启动屏的载体（G8，S16 二） |
+| 0313-D154 | `packages/client/web/src/boot.ts` | `AppWebEntry` 必须收一个启动屏：等到 `__DSH_BOOT_READY__` 后调 hostReady、挂上应用后调 handOff、失败调 fail；加载流程不变 |
+| 0313-D154 | `packages/client/web/src/boot-client.ts` | 删 `onEntryState`（只喂过 HARNESS 页的进度弧，现在没有调用方）和它的 `internal/status` 订阅、`EntryStateLabel` |
+| 0313-D154 | `packages/client/web/src/loader-status.ts` | 说明改成只给激活审计用 |
+| 0313-D154 | `packages/client/web/src/index.ts` | 导出 `BootScreen`、`PlainBootScreen` |
+| 0313-D154 | `packages/client/web/README.md` | 启动页一节改成启动屏：产品画、内核汇报 |
+| 0313-D154 | `packages/client/web/README.zh.md` | 同上，中文 |
+| 0313-D154 | `packages/client/web/README.i18n.yaml` | 中英对照 --write 重记 |
+| 0313-D154 | `packages/client/web/tests/boot.client.spec.ts` | 传 `PlainBootScreen`；断言改成 hostReady / handOff / fail 的时机 |
+| 0313-D154 | `packages/client/web/tests/boot-client.client.spec.ts` | 去掉进度接收器，激活照旧断言 |
+| 0313-D154 | `packages/test-support/client-runtime/tests/react-test-provider-page.client.spec.ts` | 传 `PlainBootScreen` |
+| 0313-D154 | `packages/experimental/liveshare/tests/viewer-page.client.ts` | 传 `PlainBootScreen` |
+| 0313-D154 | `apps/web/src/main.ts` | 网页入口画我们的启动屏 `@openatelier/shell/client/boot`；桌面版给它「重启后台」（`dshDesktopBoot.restart`），网页不给 |
+| 0313-D154 | `apps/web/tests/assembled-boot.client.ts` | 传 `PlainBootScreen` |
+| 0313-D154 | `apps/web/package.json` | 加 `@openatelier/shell` 开发依赖 |
+| 0313-D154 | `apps/web/tsconfig.json` | 引外壳的 tsconfig |
+| 0313-D154 | `tsconfig.base.json` | 加 `@openatelier/shell/client/boot` 的源码路径（叫 `./boot` 会让 typert 把外壳当主机面分析） |
+| 0313-D154 | `apps/desktop/src/preload-app.ts` | `dshDesktopBoot.restart()`：启动屏的「重启后台」 |
+| 0313-D154 | `apps/desktop/src/ipc.ts` | 加 `bootRestart` 通道 |
+| 0313-D154 | `apps/desktop/src/main.ts` | 抽出 `restartApplicationAndHost`，菜单「重启应用与 Host」和启动屏共用；处理 `bootRestart` |
+| 0313-D159 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 豁免表删掉 `boot-page.module.css`（D154 已删这个文件）；我们的启动屏只用令牌，不用豁免 |
 | 0313-D112 | `packages/client/ui-settings-account/tests/quota-notice-hold.client.spec.tsx` | 右栏替身补 `canOpen`（0310-D3 起 ui-chat 挂载时就问浏览器页能不能开），给一个恒为 false 的值 |
 | 0313-D112 | `packages/client/ui-sidebar-documentpreview/tests/document-seat.client.spec.tsx` | 挂右栏时给 `hostPageCommands: false` 配置（0310-D4 起右栏快捷键要读它） |
 | 0313-D112 | `packages/client/ui-tool/tests/assembly-surfaces.client.spec.tsx` | 右栏替身补 `canOpen`（同 quota-notice-hold 那行） |
@@ -698,6 +719,8 @@
 | 0313-D39 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
 | 0313-D108 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：被跳过以后才到的写入被拒 |
 | 0313-D108 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
+| 0313-D113 | `docs/subsystems/storage.md` | 重新生成画布存储 `write` 的说明：写入票不对的在排队前就拒 |
+| 0313-D113 | `docs/subsystems/storage.zh.md` | 同步画布存储 `write` 新说明的中文页目录 |
 | 0310-D7 | `scripts/gen-cordis-catalog-partition.spec.ts` | 验证撤掉画布存储服务的页面映射、记录类型或提交版本的归属会报错 |
 | 0310-D7 | `scripts/gen-doc-graphs.ts` | 登记画布存储服务的提供方和消费方 |
 | 0310-D7 | `docs/capability-seams.md` | 生成画布存储服务关系图 |
@@ -937,6 +960,9 @@
 | 0307-C1 | `scripts/tests/ci-master-platforms.spec.ts` | 上游主分支平台调度测试 |
 | 0307-C1 | `scripts/tests/ci-release-selfhosted.spec.ts` | 上游自托管发布工作流测试 |
 | 0307-C1 | `scripts/windows-package-workflow.spec.ts` | 上游 Windows 打包工作流测试 |
+| 0313-D154 | `packages/client/web/src/boot-page.ts` | HARNESS 启动页，换成产品画的启动屏（G8，S16 二） |
+| 0313-D154 | `packages/client/web/src/boot-page.module.css` | 同上 |
+| 0313-D154 | `packages/client/web/tests/boot-page.client.spec.ts` | 同上 |
 
 ## 生成物
 
@@ -1064,6 +1090,7 @@
 | 0313-D141 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了卡和页签的状态（`status`、`TabStatus`、`statusOf`、`tabStatusOf`），插槽的出处行号跟着移（K9） |
 | 0313-D39 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 多一个参数 `WriteTicket`（窗口写入的编号，Host 按号落盘） |
 | 0313-D108 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 的说明带上迟到的写入被拒 |
+| 0313-D113 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布存储 `write` 的说明带上写入票不对（格式不对、号远超窗口的）在排队前就拒 |
 | 0313-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊前面的插槽 `oa.canvas.zoom.leading`，「叠着 N」放在那里（C6） |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 | 0313-D164 | `pnpm-lock.yaml` | 新包 @openatelier/notices（E6，D162）进锁文件 |
@@ -1077,6 +1104,9 @@
 | 0313-D170 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加通知包（E6） |
 | 0313-D175 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：摘进 E6 分支的 D240 是按开发员二分支上的外壳契约算的出处行号，在 E6 这棵树上重算（E6） |
 | 0313-D177 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 `registerEdgeMarks`（屏幕外小点），插槽的出处行号跟着移（E6） |
+| 0313-D151 | `pnpm-lock.yaml` | 外壳加 @openatelier/hosts 开发依赖（G8 栏按钮读后台连接状态，D150），锁文件跟着重记 |
+| 0313-D155 | `pnpm-lock.yaml` | 网页入口加 @openatelier/shell 开发依赖（G8 启动屏，D154），锁文件跟着重记 |
+| 0313-D221 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 `isOutOfReach`（过目单 141 断着的卡不接文件），插槽的出处行号跟着移 |
 
 ## 迁走
 
