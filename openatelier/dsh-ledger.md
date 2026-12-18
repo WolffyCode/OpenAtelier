@@ -1064,6 +1064,7 @@
 | 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
 | 0313-D170 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加通知包（E6） |
 | 0313-D161 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 TabStatus 加了 `connecting`（K9 补），插槽的出处行号跟着移 |
+| 0313-D240 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 describePlace、PlaceDescription（E3），画布按钮注入加 canvasMarkLevel（C7），插槽的出处行号跟着移 |
 
 ## 迁走
 
