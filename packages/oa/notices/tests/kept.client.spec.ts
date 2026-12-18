@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { NoticeKey, NoticeLevel } from '../src/contract.ts'
 import { KEEP_READ_MS, KeptNotices, keptByRules, MAX_KEPT, type NoticeRecord } from '../src/client/kept.ts'
-import { memoryStorage } from './support/notice-fixtures.ts'
+import { memoryStorage } from './support/notice-fixtures.client.ts'
 
 const NOW = new Date(2026, 11, 18, 9, 0).getTime()
 
