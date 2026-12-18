@@ -967,6 +967,13 @@
 | 0313-D261 | `apps/desktop/docs/diagnostics/README.zh.md` | 同上（中文） |
 | 0313-D261 | `apps/desktop/docs/diagnostics/README.i18n.yaml` | 重记翻译对照 |
 | 0313-D262 | `apps/desktop-host/src/index.ts` | `--port` 不合法时的内置错误标上 `plain-error`：这个参数只由桌面主进程写 |
+| 0313-D263 | `apps/desktop/src/fatal-recovery.ts` | 删「端口被占」那一支（专门文案、少一个按钮）：只有后台监听失败才会走到，后台失败已不进这个框（D261） |
+| 0313-D263 | `apps/desktop/src/locale.ts` | 删八种语言的 `startupAddressInUse` 和它的产品名替换 |
+| 0313-D263 | `apps/desktop/tests/fatal-recovery.spec.ts` | 删端口被占的三条用例 |
+| 0313-D263 | `apps/desktop/tests/locale.spec.ts` | 删 `startupAddressInUse` 的三条断言 |
+| 0313-D263 | `apps/desktop/docs/diagnostics/README.md` | 删端口被占对话框那句 |
+| 0313-D263 | `apps/desktop/docs/diagnostics/README.zh.md` | 同上（中文） |
+| 0313-D263 | `apps/desktop/docs/diagnostics/README.i18n.yaml` | 重记翻译对照 |
 | 0313-D232 | `packages/api/session-controller/src/client/sessions/projection-store.ts` | 投影仓加第三种行 previous（上一代 Host 留下的）：读得到、不带序号、新一代的任何写入都压过它；`keepUntilAnswered` 把行降成 previous，`dropUnanswered` 丢掉剩下的；seed 连 previous 一起丢。重连时卡名、会话标题不再闪成默认名 |
 | 0313-D232 | `packages/api/session-controller/src/client/sessions/manager.ts` | `handleConnected` 不再清空投影仓，改成降成 previous；`refreshList` 新一代结果落地时同一拍先 `dropUnanswered` 再写列表块，新一代不认的标题照样丢 |
 | 0313-D232 | `packages/api/session-controller/tests/projection-store.client.spec.ts` | 加：previous 行读得到、连着两次重连不叠、比旧序号低的新写入也压过它、新列表落地丢剩下的；seed 丢 previous |
@@ -998,6 +1005,8 @@
 | 0313-D154 | `packages/client/web/src/boot-page.ts` | HARNESS 启动页，换成产品画的启动屏（G8，S16 二） |
 | 0313-D154 | `packages/client/web/src/boot-page.module.css` | 同上 |
 | 0313-D154 | `packages/client/web/tests/boot-page.client.spec.ts` | 同上 |
+| 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-en.txt` | 端口被占对话框的快照（那一支已删） |
+| 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-zh-CN.txt` | 端口被占对话框的快照（那一支已删） |
 
 ## 生成物
 
