@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, barMenuPoint } from '../src/contract.ts'
+import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, barMenuPoint, type BarVisibility } from '../src/contract.ts'
 import { DEFAULT_BAR_LAYOUT, EMPTY_ROW, type BarLayout, type RegisteredBarButtons } from '../src/client/bar-layout.ts'
 import { followBarInsets, insetsOf } from '../src/client/bar-insets.ts'
-import type { BarVisibility } from '../src/client/bar-visibility.ts'
 
 const { sessions, search, settings, zoom } = BAR_BUTTON_IDS
 

@@ -298,6 +298,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
     ctx.provide('barInsets', { getSnapshot: () => NO_INSETS, subscribe: () => () => {} })
+    ctx.provide('barVisibility', { getSnapshot: () => ({ isHidden: false, peeking: undefined }), subscribe: () => () => {} })
     ctx.provide('barButtons', { describe: () => () => {} })
     await runtime.declare({
       [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' },
