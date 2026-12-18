@@ -362,7 +362,8 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
       badgeLeft: element.querySelector('[data-oa-canvas-name] > span')?.getBoundingClientRect().left,
       parts: parts.map((part) => {
         const rect = part.getBoundingClientRect()
-        const name = part.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
+        // The bell sits in a unit with the line that rolls out of it (S11 2.8): the unit is read by its button.
+        const name = part.getAttribute('aria-label') ?? part.querySelector('button')?.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
         return { name, decoration: part.getAttribute('aria-hidden') === 'true', width: rect.width, height: rect.height, middle: rect.top + rect.height / 2, right: rect.right }
       }),
     }
@@ -372,10 +373,13 @@ it('draws the top row 40 high: the canvas button from 84, a divider, Sessions, N
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
   const names = layout.parts.map(part => part.decoration ? '|' : part.name)
-  expect(names).toEqual(['Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), 'Settings', 'Zoom 100%'])
-  const [, divider, sessions, newSession, search, gear, zoom] = layout.parts
+  expect(names).toEqual([
+    'Canvas: Canvas 1', '|', 'Sessions', 'New session', expect.stringMatching(/^Search/u), expect.stringMatching(/^Notifications/u), 'Settings',
+    'Zoom 100%',
+  ])
+  const [, divider, sessions, newSession, search, bell, gear, zoom] = layout.parts
   expect([divider?.width, divider?.height]).toEqual([1, 16])
-  for (const button of [sessions, newSession, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
+  for (const button of [sessions, newSession, bell, gear]) expect([button?.width, button?.height]).toEqual([28, 28])
   expect(search?.height).toBe(28)
   // The zoom chip ends the row's right end, 8 short of the window edge: 24 high, at least 40 wide (S11 1.2).
   expect(zoom?.right).toBe((page.viewportSize()?.width ?? 0) - 8)
