@@ -269,6 +269,17 @@ export function tabPlacesIn(strip: Element): TabPlaces {
 }
 
 /**
+ * A keyframe that shows a tab from its left edge as wide as given, by a mask. A mask only paints: the tab takes the
+ * pointer across its whole box all along, where a clip would also cut where it can be pressed, and a press on a tab
+ * still opening would land beside it (测试员 12-19 T-O8).
+ * @param width - how much of the tab shows, a length or a percentage of its width.
+ * @returns the keyframe.
+ */
+function shownTo(width: string): Keyframe {
+  return { maskImage: 'linear-gradient(#000, #000)', maskRepeat: 'no-repeat', maskSize: `${width} 100%` }
+}
+
+/**
  * The tabs of a strip that moved slide from where they were to where they are now, as one tab opens or closes among
  * them (并入, 放回, 脱出): the strip is laid out once, at its new widths, and only their transforms move. A tab that got
  * wider is shown to its new width from its old one, its right edge going along with the next tab's left: drawn at once
@@ -293,10 +304,10 @@ export function slideTabs(strip: Element, before: TabPlaces, timing: { readonly 
     if (was.left === is.left && grown === 0) continue
     const from: Keyframe = { transform: `translateX(${String((was.left - is.left) / zoom)}px)` }
     const to: Keyframe = { transform: 'none' }
-    // Only a tab that grew is clipped: a clip would also cut off what a tab draws outside its box.
+    // Only a tab that grew is masked: a mask would also cut off what a tab draws outside its box.
     if (grown > 0) {
-      from.clipPath = `inset(0 ${String(grown / zoom)}px 0 0)`
-      to.clipPath = 'inset(0 0 0 0)'
+      Object.assign(from, shownTo(`calc(100% - ${String(grown / zoom)}px)`))
+      Object.assign(to, shownTo('100%'))
     }
     tab.animate([from, to], { duration: timing.duration, delay: timing.delay, easing: DRAG_EASE, fill: 'backwards' })
   }
@@ -309,16 +320,17 @@ export function slideTabs(strip: Element, before: TabPlaces, timing: { readonly 
 let landingChip: { readonly copy: HTMLElement; readonly landedLeft: number; readonly zoom: number } | undefined
 
 /**
- * A tab that arrives in a strip opens to its width (并入, 放回): it is drawn at its width at once and shown from its left
- * edge, its right edge going along with the tabs after it as they slide aside (slideTabs) over the same time. Its name
- * is laid out once, at its own size: only the edge that shows it moves.
+ * A tab that arrives in a strip opens to its width (并入, 放回): it is drawn at its width and in its place at once, and
+ * shown from its left edge, its right edge going along with the tabs after it as they slide aside (slideTabs) over the
+ * same time. Its name is laid out once, at its own size: only the edge that shows it moves, and it can be pressed and
+ * dragged from the first frame.
  * @param tab - the tab, just drawn at its full width.
  * @param delay - how long it waits closed first.
  */
 export function openTab(tab: HTMLElement, delay: number): void {
   if (isMotionReduced(tab.ownerDocument.defaultView)) return
   const timing = { duration: DRAG_MS.tabIn, delay, easing: DRAG_EASE }
-  tab.animate([{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], { ...timing, fill: 'backwards' })
+  tab.animate([{ ...shownTo('0%'), opacity: 0 }, { ...shownTo('100%'), opacity: 1 }], { ...timing, fill: 'backwards' })
   const chip = landingChip
   if (chip === undefined || !chip.copy.isConnected) return
   // The chip is cut from its left up to the tab's right edge as the edge moves, in the chip's own pixels where it lands.
