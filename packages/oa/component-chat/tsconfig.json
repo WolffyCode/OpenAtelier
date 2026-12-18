@@ -52,6 +52,15 @@
       "path": "../../client/store"
     },
     {
+      "path": "../../client/ui-approval"
+    },
+    {
+      "path": "../../client/ui-user-questions/tsconfig.client.json"
+    },
+    {
+      "path": "../notices"
+    },
+    {
       "path": "../../client/ui-workspace/tsconfig.client.json"
     },
     {
