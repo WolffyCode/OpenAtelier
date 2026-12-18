@@ -539,6 +539,18 @@
 | 0313-D216 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：连接加 `retry` 源、主机连接带 `attempt` / `nextAt` 和 `restart`（G8） |
 | 0313-D281 | `scripts/test-dom-environment.ts` | jsdom 没有字体加载：每个环境默认给一份 `document.fonts`，`ready` 一开始就落定（OA 外壳等字体到齐才记启动屏快照，过目单 156） |
 | 0313-D289 | `packages/client/ui-conversation/tests/interaction-registry.client.spec.ts` | D285 那条用例的小工具没给 priority 时不带这个字段（exactOptionalPropertyTypes 下不许传 undefined，客户端类型检查挂了） |
+| 0313-D343 | `packages/client/ui-context-menu/README.i18n.yaml` | 中英对照重记 |
+| 0313-D343 | `packages/client/ui-context-menu/README.md` | 淡出 100、淡入 140 加滑 4、减少动态效果只淡 |
+| 0313-D343 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D343 | `packages/client/ui-context-menu/tests/plugin.client.spec.ts` | 收起等的时间跟着改成 100 |
+| 0313-D343 | `packages/client/ui-primitives/README.i18n.yaml` | 中英对照重记 |
+| 0313-D343 | `packages/client/ui-primitives/README.md` | 说明菜单出法的时长、方向和 opensAbove |
+| 0313-D343 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D343 | `packages/client/ui-primitives/src/client/Menu.tsx` | side='top' 的菜单交 opensAbove |
+| 0313-D343 | `packages/client/ui-primitives/src/client/MenuSurface.module.css` | 开：淡入 + 从长出来那一侧滑 4px（--dsh-menu-enter-from，上方的 +4）；减少动态效果只淡入淡出、不滑（原来是 0ms 不淡） |
+| 0313-D343 | `packages/client/ui-primitives/src/client/MenuSurface.tsx` | MENU_TRANSITION_MS 改成开 140、收 100（OA G2：全软件菜单一个出法）；加 opensAbove：开在锚点上方的菜单往上滑 |
+| 0313-D343 | `packages/client/ui-primitives/tests/menu-surface.client.spec.tsx` | 加一条：opensAbove 标在菜单和背板上 |
+| 0313-D343 | `packages/client/ui-primitives/tests/menu-surface-styles.client.spec.ts` | 新：钉 140 / 100、滑 4 的方向、减少动态效果只淡 |
 
 ## 定制
 
