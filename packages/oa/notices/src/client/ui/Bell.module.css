@@ -117,10 +117,12 @@
 }
 
 /*
- * Past 332 the buttons and what happened always show whole (S11 2.8, 过目单 153): the summary gives way first, then the
- * name, each cut with an ellipsis.
+ * Past 332 the buttons always show whole (S11 2.8, 过目单 153): the summary gives way first, then the name, and only
+ * when neither is left what happened, each cut with an ellipsis. Flex shrinks by weight × width, so the weights are a
+ * million apart: while one is still shrinking, the next one's share stays below a layout unit and its text stays whole.
  */
 .title,
+.event,
 .summary {
   min-width: 0;
   overflow: hidden;
@@ -128,18 +130,18 @@
 }
 
 .title {
-  flex: 0 1 auto;
+  flex: 0 1000000 auto;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .event {
-  flex: none;
+  flex: 0 1 auto;
   color: var(--dsw-alias-label-secondary);
 }
 
 .summary {
-  flex: 0 1000 auto;
+  flex: 0 1000000000000 auto;
   color: var(--dsw-alias-label-tertiary);
 }
 

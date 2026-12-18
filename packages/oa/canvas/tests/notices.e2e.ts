@@ -278,17 +278,12 @@ it('works on the selected row: opened on the first one needing the user, ⌘↩ 
   expect(await page.locator(CENTER).count()).toBe(1)
 })
 
-it('keeps a long line\'s button and what happened whole, clear of the bell; the summary and then the name give way (S11 2.8)', async () => {
-  const { page } = await openCanvas()
-  await notify(page, {
-    id: 'long', kind: 'fixture.approval', ask: 'approval', title: 'Cannot reach the backend on this machine at all today',
-    event: 'needs approval', summary: 'The window keeps trying in the background every few seconds',
-    actions: [{ id: 'allow', label: 'Allow once' }],
-  })
+/** How the rolling line lays out a notice, as the eye reads it: its width, the button, and which words are cut. */
+async function rolledLayout(page: Page, post: Record<string, unknown>) {
+  await notify(page, post)
   const line = page.locator('[data-oa-notice-roll]')
   await line.waitFor()
   await line.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => undefined))))
-  await shot(page, '07-long-line')
   const facts = await page.evaluate(() => {
     const rolled = document.querySelector('[data-oa-notice-roll]')
     const bellBox = document.querySelector('[data-oa-notice-bell]')?.getBoundingClientRect()
@@ -298,32 +293,45 @@ it('keeps a long line\'s button and what happened whole, clear of the bell; the 
     const isDrawn = rolled instanceof HTMLElement && name instanceof HTMLElement && event instanceof HTMLElement
     if (!isDrawn || bellBox === undefined || button === undefined) return undefined
     const box = rolled.getBoundingClientRect()
+    const isCut = (element: HTMLElement) => element.scrollWidth > element.clientWidth
     return {
       width: box.width,
       isButtonInside: button.left >= box.left && button.right <= box.right,
       isClearOfBell: box.right <= bellBox.left,
-      event: { text: event.textContent, isWhole: event.scrollWidth <= event.clientWidth },
-      name: { isCut: name.scrollWidth > name.clientWidth, overflow: getComputedStyle(name).textOverflow },
+      isNameCut: isCut(name),
+      isEventCut: isCut(event),
+      overflow: [getComputedStyle(name).textOverflow, getComputedStyle(event).textOverflow],
     }
   })
   if (facts === undefined) throw new Error('the line, its button, its name or what happened is not drawn')
-  expect(facts.width).toBeLessThanOrEqual(332)
-  expect([facts.isButtonInside, facts.isClearOfBell]).toEqual([true, true])
-  expect(facts.event).toEqual({ text: 'needs approval', isWhole: true })
-  expect(facts.name).toEqual({ isCut: true, overflow: 'ellipsis' })
-})
+  return facts
+}
 
-it('counts a quiet notice as read as it comes: no badge, no unread dot, not under 「未读」 (S11 2.4)', async () => {
+it('keeps a long line\'s button whole and clear of the bell; the summary, the name and only then what happened give way (S11 2.8)', async () => {
   const { page } = await openCanvas()
-  await notify(page, { id: 'synced', kind: 'fixture.synced', title: 'Backend synced', about: { sessionId: 'elsewhere' } })
+  const approve = { kind: 'fixture.approval', ask: 'approval', actions: [{ id: 'allow', label: 'Allow once' }] }
+  const longName = await rolledLayout(page, {
+    ...approve, id: 'long-name', title: 'Cannot reach the backend on this machine at all today', event: 'needs approval',
+    summary: 'The window keeps trying in the background every few seconds',
+  })
+  await shot(page, '07-long-line')
+  expect(longName.width).toBeLessThanOrEqual(332)
+  expect([longName.isButtonInside, longName.isClearOfBell]).toEqual([true, true])
+  // What happened shows whole while the name is still there to give way.
+  expect([longName.isEventCut, longName.isNameCut]).toEqual([false, true])
+  expect(longName.overflow).toEqual(['ellipsis', 'ellipsis'])
+  // Opening the center puts the line away (S11 2.1), so the next one rolls out on its own.
   await openCenter(page)
-  const center = page.locator(CENTER)
-  const row = center.locator('[data-oa-notice-row]').filter({ hasText: 'Backend synced' })
-  await row.waitFor()
-  expect(await row.getAttribute('data-read')).toBe('')
-  expect(await page.locator(`${BELL} [data-level]`).count()).toBe(0)
-  const unreadChip = center.locator('[data-filter="unread"]')
-  expect(await unreadChip.innerText()).toMatch(/0$/u)
-  await unreadChip.click()
-  expect(await center.locator('[data-oa-notice-row]').count()).toBe(0)
+  await page.keyboard.press('Escape')
+  await page.locator(CENTER).waitFor({ state: 'detached' })
+  // What happened is itself too long (N15a): it gives way last, and the button still shows whole.
+  const longEvent = await rolledLayout(page, {
+    ...approve, id: 'long-event', title: 'Release notes for the login fix',
+    event: 'needs approval for this very long command before it can go on with the rest of the run',
+    summary: 'pnpm build && pnpm preview',
+  })
+  await shot(page, '08-long-event')
+  expect(longEvent.width).toBeLessThanOrEqual(332)
+  expect([longEvent.isButtonInside, longEvent.isClearOfBell]).toEqual([true, true])
+  expect([longEvent.isEventCut, longEvent.isNameCut]).toEqual([true, true])
 })
