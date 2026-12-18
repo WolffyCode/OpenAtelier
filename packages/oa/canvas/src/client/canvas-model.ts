@@ -18,10 +18,11 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { HostId, HostLink, HostLinkState } from '@openatelier/hosts/client/contract'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
+  OpenResult, PlaceDescription, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
@@ -37,11 +38,13 @@ import { sightOf } from '../layout/sight.ts'
 import { planUnstack, stackedCountOf, type StackedCard, type UnstackMove } from '../layout/unstack.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
+import { describePlace } from './place-description.ts'
 import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
+import { EdgeMarks, type EdgeMarkSource } from './edge-dots.ts'
 import { GRID_KIND } from './grid-kind.ts'
 import { LinkModel, type LinkRoute } from './link-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
@@ -49,6 +52,8 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
+/** The glyph of a tab whose kind no plugin registers now (S12 三: a card tab without an icon of its own). */
+const UNKNOWN_KIND_GLYPH: IconName = 'general/layout'
 const NO_CARDS: ReadonlySet<CardId> = new Set()
 
 export interface CanvasModelOptions {
@@ -272,6 +277,8 @@ export class CanvasModel implements CanvasService {
   readonly links: LinkModel
   /** Which cards this window sees and looks at, and which it keeps drawn (C11). */
   readonly view: CardView
+  /** What plugins say of the cards of the canvas shown, for the dots at its edges (S11 2.6). */
+  readonly edgeMarks = new EdgeMarks()
   /** Every tab's and card's state, from the models alone (K9). */
   readonly statuses: CardStatusModel
 
@@ -330,6 +337,38 @@ export class CanvasModel implements CanvasService {
     return card === undefined ? undefined : sightOf(card.rect, this.options.camera.viewport())
   }
 
+  describePlace(place: ContentPlace): PlaceDescription | undefined {
+    const card = this.storedCard(place.cardId)
+    const component = this.component(place.componentId)
+    const canvas = this.stored.canvases.get(place.canvasId)
+    const isOpenThere = card?.status === 'open' && card.canvasId === place.canvasId && canvas?.status !== 'deleted'
+    if (card === undefined || component === undefined || !isOpenThere) return undefined
+    const tabs = this.componentsOf(card.id).map(tab => ({ id: tab.id, kind: tab.kind, title: this.tabTitleOf(tab) }))
+    const sight = place.canvasId === this.currentCanvasId() ? this.sightOf(card.id) : undefined
+    const isMaximized = this.maximized.getSnapshot() === card.id
+    const tier = this.options.camera.tier.getSnapshot()
+    const isFarTier = tier === 'summary' || tier === 'block'
+    const shown = sight === undefined ? undefined : {
+      sight,
+      isMaximized,
+      isVisible: this.view.visible.getSnapshot().has(card.id),
+      isSummarized: isFarTier && !isMaximized && !isPinned(card),
+    }
+    return describePlace({
+      tab: component.id,
+      tabs,
+      givenCardName: card.name,
+      glyph: this.kindOf(component.kind)?.glyph ?? UNKNOWN_KIND_GLYPH,
+      shown,
+    })
+  }
+
+  /** The name a tab shows: its kind's title for it, else the name the user gave it, else its kind's name. */
+  private tabTitleOf(component: ComponentRecord): string {
+    const fallback = component.alias ?? this.options.registry.effective(component.kind)?.label() ?? component.kind
+    return this.titleOf(component.id)?.getSnapshot() || fallback
+  }
+
   /**
    * What letting files go on a card does, as the kind of the tab it shows says (S9 L6).
    * @param cardId - an open card.
@@ -363,6 +402,10 @@ export class CanvasModel implements CanvasService {
 
   pointLink(pointing: LinkPointing | undefined): void {
     this.links.point(pointing)
+  }
+
+  registerEdgeMarks(source: EdgeMarkSource): () => void {
+    return this.edgeMarks.register(source)
   }
 
   cardNameOf(cardId: CardId): CardName | undefined {

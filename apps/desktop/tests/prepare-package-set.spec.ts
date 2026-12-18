@@ -105,7 +105,7 @@ describe('desktop package-set selection', () => {
 
 const macProvider = '@deepseek-ai/dsh-cua-macos'
 const webBundle = '@deepseek-ai/dsh-web-app'
-const plugins = ['ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge', 'search']
+const plugins = ['ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge', 'search', 'notices']
   .map(name => '@openatelier/' + name)
 const targetManifests = () => new Map<string, PackedDesktopPackage>([
   ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh', { dependencies: { [webBundle]: '1.0.0' } })],

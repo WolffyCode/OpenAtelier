@@ -14,6 +14,7 @@ import type { BarEdge } from '@openatelier/shell/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { CanvasId, CardId, ComponentId } from './types.ts'
+import type { CanvasMark } from './canvases-contract.ts'
 
 export type { CanvasId, CardId, ComponentId } from './types.ts'
 
@@ -374,6 +375,31 @@ export interface CardSight {
 }
 
 /**
+ * How a tab shows where it is now (S11 2.10, S12 5.1): in sight, off screen, drawn as a summary face or block of color,
+ * filling the canvas maximized, or on a canvas this window is not showing. It says where and how the card is drawn;
+ * whether the tab has unsaved changes is its state, from `tabStatusOf` and `unfinishedOf`.
+ */
+export type PlaceState = 'seen' | 'offScreen' | 'summarized' | 'maximized' | 'otherCanvas'
+
+/**
+ * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」): each panel writes it in its own copy.
+ */
+export interface PlaceDescription {
+  /** The tab's kind's glyph. */
+  readonly glyph: IconName
+  /**
+   * The tab's name; `card` only in a card of several tabs whose name comes from another tab, so the place reads
+   * 「卡名 卡 · 页签名」.
+   */
+  readonly name: { readonly tab: string; readonly card?: string }
+  /** Where the card is from the view; only on the canvas shown. */
+  readonly side: CardSight['side'] | undefined
+  /** Which tab it is in its card, counted from 1, and how many tabs the card has. */
+  readonly sideOfTabs: { readonly index: number; readonly count: number }
+  readonly state: PlaceState
+}
+
+/**
  * Which cards this window sees (C11, 画布交互规格 7), from the models alone: a card the canvas has destroyed because it
  * is far out of sight is in neither set and loses nothing. Notifications and the dots at the screen's edge read these.
  */
@@ -450,6 +476,12 @@ export interface CanvasService {
    * @returns its side and whether it shows; undefined while it is not an open card here.
    */
   sightOf(cardId: CardId): CardSight | undefined
+  /**
+   * Say a place an open tab is in, as the「去哪一张」and「已经开着」choosers list it (S11 2.10, S12 5.1). Once, now.
+   * @param place - a tab of an open card, on any canvas but deleted ones.
+   * @returns the place as structure; undefined while there is no such open tab in that card on that canvas.
+   */
+  describePlace(place: ContentPlace): PlaceDescription | undefined
   /** Which cards this window sees and looks at (C11). */
   readonly view: CanvasView
   /**
@@ -483,6 +515,15 @@ export interface CanvasService {
    * @returns whether the tab took them.
    */
   dropFiles(componentId: ComponentId, files: readonly File[]): Promise<boolean>
+  /**
+   * Say which cards of the canvas shown have something, for the dots at the canvas's edges (S11 2.6): a card with less
+   * than half of it in sight gets a dot on the edge toward it, colored by the level, and pointing at the dot shows the
+   * card's name and the mark's words. The canvas does not know what the marks are about.
+   * @param source - per card, its mark now and later; of several sources the highest level counts, at the same level
+   * the source registered first.
+   * @returns take the marks away again.
+   */
+  registerEdgeMarks(source: HostObservable<ReadonlyMap<CardId, CanvasMark>>): () => void
 }
 
 /** A link the pointer is on: the tab it is in, and the scene it opens. */

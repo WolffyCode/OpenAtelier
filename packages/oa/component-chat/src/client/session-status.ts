@@ -1,6 +1,6 @@
 /**
- * What a conversation is doing, worked out once from DSH's Session status table (`ctx.uiSession.sessionStatus`): its
- * chat tabs' chips and frames (K9) and the chat notices (E6) read this one place, so the two never disagree.
+ * What a conversation is doing, worked out once from DSH's Session status table (`ctx.uiSession.sessionStatus`) for its
+ * chat tabs' chips and frames (K9). The chat notices (E6, `notices.ts`) follow the same table, so the two never disagree.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'

@@ -474,6 +474,8 @@
 | 0313-D104 | `packages/client/ui-workspace/src/client/navigation.ts` | 预料中的失败改成 new HarnessError(说明, 码)，说明文字不变 |
 | 0313-D104 | `packages/client/ui-workspace/package.json` | 加 dsh-error（peer + 开发依赖，照 verify-package-dependencies） |
 | 0313-D104 | `scripts/typed-errors.baseline.json` | `--prune` 删掉两条已经没有的记录（ui-theme setTheme 那条改掉了，apps/desktop main.ts 那条早已不在） |
+| 0313-D163 | `tsconfig.base.json` | 加 `@openatelier/notices/client/contract` 的源码路径（E6 通知包） |
+| 0313-D163 | `tsconfig.client.json` | 引新包 `packages/oa/notices` |
 | 0313-D154 | `packages/client/web/src/boot-screen.ts` | 启动屏交给产品画：`BootScreen` 接口（hostReady / handOff / fail / dispose），内核只告诉它走到哪一步；`PlainBootScreen` 什么都不画、失败时只写文字，给测试页和查看器这类没有自己启动屏的载体（G8，S16 二） |
 | 0313-D154 | `packages/client/web/src/boot.ts` | `AppWebEntry` 必须收一个启动屏：等到 `__DSH_BOOT_READY__` 后调 hostReady、挂上应用后调 handOff、失败调 fail；加载流程不变 |
 | 0313-D154 | `packages/client/web/src/boot-client.ts` | 删 `onEntryState`（只喂过 HARNESS 页的进度弧，现在没有调用方）和它的 `internal/status` 订阅、`EntryStateLabel` |
@@ -691,6 +693,11 @@
 | 0313-D47 | `apps/desktop-host/package.json` | 桌面宿主依赖搜索插件 |
 | 0313-D47 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加搜索插件 |
 | 0313-D47 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具的私有插件清单加搜索插件 |
+| 0313-D200 | `apps/desktop-host/package.json` | 桌面宿主依赖通知插件 `@openatelier/notices`（E6） |
+| 0313-D200 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加通知插件（E6） |
+| 0313-D200 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具的私有插件清单加通知插件（E6） |
+| 0313-D202 | `tsconfig.base.json` | 加通知插件根入口 `@openatelier/notices` 的源码路径：开发时宿主（CLI、整窗用例）按它找到插件（E6） |
+| 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
@@ -931,6 +938,8 @@
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/apply.client.spec.ts` | 断言展开按钮不再注入东西 |
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/expand-button.client.spec.tsx` | 删「显示展开键帽」那条，夹具不再给快捷键目录 |
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
+| 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
+| 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 
 ## 删除
 
@@ -1088,6 +1097,17 @@
 | 0313-D161 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 TabStatus 加了 `connecting`（K9 补），插槽的出处行号跟着移 |
 | 0313-D225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 `view.seen` 的说明多了一行（焦点卡立刻算正在看），插槽的出处行号跟着移 |
 | 0313-D221 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 `isOutOfReach`（过目单 141 断着的卡不接文件），插槽的出处行号跟着移 |
+| 0313-D164 | `pnpm-lock.yaml` | 新包 @openatelier/notices（E6，D162）进锁文件 |
+| 0313-D173 | `pnpm-lock.yaml` | 通知包加浏览器那一半的依赖（react、zod、ui-primitives、ui-layout、ui-renderer、store、locale、外壳等，E6，D172） |
+| 0313-D179 | `pnpm-lock.yaml` | 对话组件加开发依赖：通知包、ui-approval、ui-user-questions（对话发通知、在通知里批和答，E6，D178） |
+| 0313-D200 | `pnpm-lock.yaml` | 桌面宿主依赖通知插件（E6） |
+| 0313-D209 | `pnpm-lock.yaml` | 通知包的 zod 从 dependencies 挪到 devDependencies（E6，D207） |
+| 0313-D168 | `docs/config-catalog.md` | 新包 @openatelier/notices 的源入口（E6） |
+| 0313-D168 | `docs/config-catalog.zh.md` | 新包 @openatelier/notices 的源入口（E6） |
+| 0313-D170 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 生成：包清单加通知包（E6） |
+| 0313-D175 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：摘进 E6 分支的 D240 是按开发员二分支上的外壳契约算的出处行号，在 E6 这棵树上重算（E6） |
+| 0313-D177 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 `registerEdgeMarks`（屏幕外小点），插槽的出处行号跟着移（E6） |
+| 0313-D240 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加 describePlace、PlaceDescription（E3），画布按钮注入加 canvasMarkLevel（C7），插槽的出处行号跟着移 |
 
 ## 迁走
 

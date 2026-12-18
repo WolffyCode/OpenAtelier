@@ -13,7 +13,9 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
-import type { CanvasArrival, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary } from '../../canvases-contract.ts'
+import type {
+  CanvasArrival, CanvasMark, CanvasMarkLevel, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary,
+} from '../../canvases-contract.ts'
 import type { CanvasId } from '../../types.ts'
 import { CANVAS_LIST_COMMAND_ICONS } from '../canvas-commands.ts'
 import { MODE_NAMES } from '../canvas-modes.ts'
@@ -75,6 +77,8 @@ export type CanvasButtonInjected = {
     readonly canvasLabel: HostObservable<CanvasLabel | undefined>
     readonly canvasMenu: HostObservable<CanvasMenuState | undefined>
     readonly canvasArrival: HostObservable<CanvasArrival | undefined>
+    /** The highest level of what is new on the canvases not shown (S13 十). */
+    readonly canvasMarkLevel: HostObservable<CanvasMarkLevel | undefined>
   }
 }
 
@@ -83,10 +87,13 @@ export type CanvasButtonInjected = {
  * @param props - the shown canvas, the menu, the last arrival, the toggle and the copy.
  * @returns the button.
  */
-export function CanvasButton({ toggleMenu, useCanvasLabel, useCanvasMenu, useCanvasArrival, t }: InjectFace<CanvasButtonInjected> & Copy) {
+export function CanvasButton({
+  toggleMenu, useCanvasLabel, useCanvasMenu, useCanvasArrival, useCanvasMarkLevel, t,
+}: InjectFace<CanvasButtonInjected> & Copy) {
   const label = useCanvasLabel(value => value)
   const isOpen = useCanvasMenu(menu => menu !== undefined)
   const arrival = useCanvasArrival(value => value)
+  const markLevel = useCanvasMarkLevel(value => value)
   if (label === undefined) return null
   const glow = { '--oa-square-color': projectColorVar(label.color) } as CSSProperties
   const openOnRightClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -107,6 +114,7 @@ export function CanvasButton({ toggleMenu, useCanvasLabel, useCanvasMenu, useCan
   >
     <ColorSquare color={label.color} size='button' />
     <span className={css.name}>{label.name}</span>
+    {markLevel !== undefined && <span className={css.buttonDot} data-oa-canvas-mark={markLevel} aria-hidden='true' />}
     <Icon name='general/chevronDown' size={12} className={css.chevron} />
     {/* A new element per arrival plays the flash again (S13 一: made by a key, or brought back). */}
     {arrival !== undefined && <span key={arrival.count} className={css.flash} data-oa-flash='' aria-hidden='true' />}
@@ -138,6 +146,8 @@ export type CanvasMenuInjected = {
     readonly canvasMenu: HostObservable<CanvasMenuState | undefined>
     readonly canvasMenuDrag: HostObservable<CanvasMenuDrag | undefined>
     readonly canvasList: HostObservable<readonly CanvasSummary[]>
+    /** What is new on each canvas not shown (S13 十). */
+    readonly canvasMarks: HostObservable<ReadonlyMap<CanvasId, CanvasMark>>
     readonly canvasShown: HostObservable<CanvasId>
     readonly canvasTrash: HostObservable<readonly DeletedCanvasSummary[]>
     readonly switchKeys: CommandKeys
@@ -162,8 +172,8 @@ export function CanvasMenu(props: MenuProps) {
 }
 
 function OpenMenu({
-  menu, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useCanvasMenuDrag, useSwitchKeys, useCreateKeys,
-  useRemoveKeys, t,
+  menu, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useCanvasMenuDrag, useCanvasMarks, useSwitchKeys,
+  useCreateKeys, useRemoveKeys, t,
 }: MenuProps & {
   readonly menu: CanvasMenuState
 }) {
@@ -175,6 +185,7 @@ function OpenMenu({
   const removeKeys = useRemoveKeys(keys => keys)
   const trash = useCanvasTrash(list => list)
   const drag = useCanvasMenuDrag(value => value)
+  const marks = useCanvasMarks(value => value)
   const press = useRef<RowPress | undefined>(undefined)
   // The click that ends a drag must not switch canvases.
   const isClickSwallowed = useRef(false)
@@ -346,6 +357,7 @@ function OpenMenu({
         isShown={canvas.id === shown}
         isPicked={drag === undefined && canvas.id === menu.selected}
         isDragged={canvas.id === drag?.canvasId}
+        mark={marks.get(canvas.id)}
         actions={actions}
         openRowMenu={openRowMenu}
         startPress={startPress}
@@ -354,8 +366,11 @@ function OpenMenu({
       />), drag)}
       {dragged !== undefined && <div className={css.lift} style={{ top: liftTop }} aria-hidden='true'>
         <Icon name='drag-grip' size={14} className={css.grip} />
-        <RowBody canvas={dragged} t={t} />
-        <span className={css.rowEnd}>{dragged.id === shown && <Icon name='actions/checked' size={14} className={css.check} />}</span>
+        <RowBody canvas={dragged} mark={marks.get(dragged.id)} t={t} />
+        <span className={css.rowEnd}>
+          <RowDot mark={marks.get(dragged.id)} />
+          {dragged.id === shown && <Icon name='actions/checked' size={14} className={css.check} />}
+        </span>
       </div>}
       <div className={css.separator} role='separator' />
       <div className={css.action} role='option' aria-selected={false} onClick={actions.openCreating}>
@@ -453,8 +468,12 @@ function withDropLine(rows: readonly ReactElement[], drag: CanvasMenuDrag | unde
   return [...rows.slice(0, drag.gap), line, ...rows.slice(drag.gap)]
 }
 
-/** A canvas row's square, name, default tag and card count; the list's rows and the lifted one draw it the same. */
-function RowBody({ canvas, t }: { readonly canvas: CanvasSummary; readonly t: Copy['t'] }) {
+/**
+ * A canvas row's square, name, default tag and second line; the list's rows and the lifted one draw it the same. The
+ * second line says what is new on it, or else its mode (S13 十, S14).
+ */
+function RowBody({ canvas, mark, t }: { readonly canvas: CanvasSummary; readonly mark: CanvasMark | undefined; readonly t: Copy['t'] }) {
+  const state = mark === undefined ? t(MODE_NAMES[canvas.mode]) : mark.word
   return <>
     <ColorSquare color={canvas.color} size='row' />
     <span className={css.rowText}>
@@ -462,17 +481,24 @@ function RowBody({ canvas, t }: { readonly canvas: CanvasSummary; readonly t: Co
         <span className={css.rowTitle}>{canvas.name}</span>
         {canvas.isDefault && <span className={css.defaultTag}>{t('canvasMenu.default')}</span>}
       </span>
-      <small>{t('canvasMenu.meta', { cards: cardsOf(canvas.cardCount, t), mode: t(MODE_NAMES[canvas.mode]) })}</small>
+      <small>{t('canvasMenu.meta', { cards: cardsOf(canvas.cardCount, t), state })}</small>
     </span>
   </>
 }
 
+/** The dot of what is new on a canvas, by its level (S13 十). */
+function RowDot({ mark }: { readonly mark: CanvasMark | undefined }) {
+  if (mark === undefined) return null
+  return <span className={css.rowDot} data-oa-canvas-mark={mark.level} aria-hidden='true' />
+}
+
 /**
- * One canvas: its square, name, card count and mode; the shown one checked; on the pointer, a grip to drag it by and a
- * 「⋯」 for its menu; while it is dragged, a faint shade of it stays in its place (S13 二、九).
+ * One canvas: its square, name, card count and mode or what is new with its dot; the shown one checked; on the pointer,
+ * a grip to drag it by and a 「⋯」 for its menu; while it is dragged, a faint shade of it stays in its place (S13 二、九、十).
  */
-function CanvasRow({ canvas, isShown, isPicked, isDragged, actions, openRowMenu, startPress, choose, t }: {
+function CanvasRow({ canvas, isShown, isPicked, isDragged, mark, actions, openRowMenu, startPress, choose, t }: {
   readonly canvas: CanvasSummary
+  readonly mark: CanvasMark | undefined
   readonly isShown: boolean
   readonly isPicked: boolean
   readonly isDragged: boolean
@@ -505,8 +531,9 @@ function CanvasRow({ canvas, isShown, isPicked, isDragged, actions, openRowMenu,
     onContextMenu={showRowMenu}
   >
     <Icon name='drag-grip' size={14} className={css.grip} />
-    <RowBody canvas={canvas} t={t} />
+    <RowBody canvas={canvas} mark={mark} t={t} />
     <span className={css.rowEnd}>
+      <RowDot mark={mark} />
       {isShown && <Icon name='actions/checked' size={14} className={css.check} />}
       <button
         type='button'

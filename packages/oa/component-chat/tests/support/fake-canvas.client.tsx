@@ -67,6 +67,10 @@ export class FakeCanvas implements CanvasService {
     return undefined
   }
 
+  describePlace(_place: ContentPlace) {
+    return undefined
+  }
+
   unfinishedOf(_componentId: ComponentId) {
     return undefined
   }
@@ -94,6 +98,10 @@ export class FakeCanvas implements CanvasService {
   async dropFiles(componentId: ComponentId, files: readonly File[]) {
     this.droppedFiles.push({ componentId, files })
     return true
+  }
+
+  registerEdgeMarks() {
+    return () => {}
   }
 
   publish() {

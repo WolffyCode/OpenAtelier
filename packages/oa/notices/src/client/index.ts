@@ -1,0 +1,43 @@
+/**
+ * Browser half of the notices (E6, S11 二): `ctx.notices` for whoever has something to say, `ctx.noticeCenter` for the
+ * bell, the notice center and the canvas list, and the marks the canvases draw: the dot after another canvas's name
+ * and the dots at the canvas edges for cards off screen. The marks come from the model, so they stay with the bell and
+ * the center gone.
+ * @module
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@openatelier/canvas/client/contract'
+import type {} from '@openatelier/canvas/client/canvases-contract'
+import type {} from '@openatelier/hosts/client/contract'
+import type {} from '@openatelier/shell/client/contract'
+import { NOTICE_CENTER_SERVICE, NOTICES_SERVICE, type NoticesService } from '../contract.ts'
+import { canvasPlaces } from './canvas-places.ts'
+import { NoticeModel } from './model.ts'
+
+/** Browser services the notices use; `noticeCenter` is this plugin's own, so it is not injected. */
+export const inject = ['slots', 'locale', 'barButtons', 'canvas', 'canvases', 'hosts']
+
+/**
+ * Provide `ctx.notices` and `ctx.noticeCenter`, and hand the canvases their marks.
+ * @param ctx - the browser plugin context.
+ */
+export function apply(ctx: Context): void {
+  ctx.effect(() => {
+    const model = new NoticeModel({ storage: window.localStorage, places: canvasPlaces(ctx), host: ctx.hosts.local })
+    const notices: NoticesService = { channel: pluginId => model.channel(pluginId) }
+    const releaseNotices = ctx.reflect.provide(NOTICES_SERVICE, notices)
+    const releaseCenter = ctx.reflect.provide(NOTICE_CENTER_SERVICE, model)
+    const releaseCanvasMarks = ctx.canvases.registerMarks(model.unreadByCanvas)
+    const releaseEdgeMarks = ctx.canvas.registerEdgeMarks(model.unreadByCard)
+    return async () => {
+      releaseEdgeMarks()
+      releaseCanvasMarks()
+      await releaseCenter()
+      await releaseNotices()
+      model.dispose()
+    }
+  })
+}

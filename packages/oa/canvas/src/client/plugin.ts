@@ -41,6 +41,7 @@ import { cameraCommands } from './camera-commands.ts'
 import { KeyPanModel } from './key-pan.ts'
 import { canvasListCommands } from './canvas-commands.ts'
 import { CanvasesModel } from './canvases-model.ts'
+import { edgeDots } from './edge-dots.ts'
 import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
@@ -110,9 +111,11 @@ function serviceOf(model: CanvasModel): CanvasService {
     titleOf: componentId => model.titleOf(componentId),
     cardNameOf: cardId => model.cardNameOf(cardId),
     sightOf: cardId => model.sightOf(cardId),
+    describePlace: place => model.describePlace(place),
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),
+    registerEdgeMarks: source => model.registerEdgeMarks(source),
     view: { visible: model.view.visible, seen: model.view.seen },
     statusOf: cardId => model.statusOf(cardId),
     tabStatusOf: componentId => model.tabStatusOf(componentId),
@@ -190,6 +193,7 @@ function serviceOfCanvases(canvases: CanvasesModel, modes: CanvasModes): Canvase
     move: (id, index) => canvases.move(id, index),
     setMode: (mode, from) => modes.setMode(mode, from),
     modeChoices: modes.choices,
+    registerMarks: source => canvases.registerMarks(source),
   }
 }
 
@@ -427,6 +431,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           canvasColor,
         },
         stage,
+        edgeDots: edgeDots({
+          marks: model.edgeMarks.merged, drawn: model.drawn, camera: cameraSource, area, insets: ctx.barInsets,
+          maximized: model.maximized,
+        }),
         hints,
         headKeys,
         barVisibility: ctx.barVisibility,
@@ -474,7 +482,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       locale: CANVAS_LOCALE,
       inject: () => ({
         toggleMenu: () => { canvases.toggleMenu() },
-        hooks: { canvasLabel, canvasMenu: canvases.menu, canvasArrival: canvases.arrival },
+        hooks: {
+          canvasLabel, canvasMenu: canvases.menu, canvasArrival: canvases.arrival,
+          canvasMarkLevel: canvases.marks.highestElsewhere,
+        },
       }),
     }, CanvasButton)),
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
@@ -512,6 +523,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           canvasMenu: canvases.menu,
           canvasMenuDrag: canvases.menuDrag,
           canvasList: canvases.list,
+          canvasMarks: canvases.marks.elsewhere,
           canvasShown: canvases.current,
           canvasTrash: canvases.trash,
           switchKeys: commandKeys(CANVAS_LIST_COMMANDS.openSwitcher),
