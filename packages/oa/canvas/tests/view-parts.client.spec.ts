@@ -284,7 +284,7 @@ describe('stage controller', () => {
     // The body the tab had in the old card answers no keyboard request once the tab is out; its body in the new card does.
     const stored = harness.records.getSnapshot().components.get(second.componentId)
     if (stored === undefined) throw new Error('no tab')
-    const signals = componentSignals(second.componentId, harness.model, harness.cameraControl, new ValueSource(true))
+    const signals = componentSignals(second.componentId, harness.model, new ValueSource(true))
     const left = bodyOccurrence(stored, harness.model, signals)
     const pendingOf = (body: ReturnType<typeof bodyOccurrence>) => {
       const { seq, taken } = body.source.getSnapshot().component.focusRequest.getSnapshot()
@@ -362,7 +362,7 @@ describe('component signals', () => {
     if (opened.status !== 'opened') throw new Error('not opened')
     const release = harness.model.view.follow()
     const foreground = new ValueSource(true)
-    const signals = componentSignals(opened.componentId, harness.model, harness.cameraControl, foreground)
+    const signals = componentSignals(opened.componentId, harness.model, foreground)
     const all = [signals.selected, signals.visible, signals.viewed, signals.focused]
     // Looked at for a second without a break before it counts (SEEN_AFTER_MS).
     expect(all.map(signal => signal.getSnapshot())).toEqual([true, true, false, false])
@@ -392,6 +392,24 @@ describe('component signals', () => {
     await harness.model.selectTab(opened.cardId, opened.componentId)
     harness.model.focus({ cardId: opened.cardId, componentId: opened.componentId }, false)
     expect(signals.focused.getSnapshot()).toBe(true)
+  })
+
+  it('is visible as the canvas counts it: a pinned card on the screen, and only the maximized card while one is (审查 5.2)', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType())
+    const note = (x: number) => ({ at: { x, y: 0 }, first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: String(x) } }, userInitiated: false } as const)
+    const [covered, big] = [await harness.model.createCard(note(0)), await harness.model.createCard(note(400))]
+    if (covered.status !== 'opened' || big.status !== 'opened') throw new Error('not opened')
+    const foreground = new ValueSource(true)
+    const signalsOf = (componentId: ComponentId) => componentSignals(componentId, harness.model, foreground)
+    expect(signalsOf(covered.componentId).visible.getSnapshot()).toBe(true)
+    harness.model.maximize(big.cardId)
+    expect([signalsOf(covered.componentId).visible.getSnapshot(), signalsOf(big.componentId).visible.getSnapshot()]).toEqual([false, true])
+    harness.model.restore()
+    // Pinned to the screen, it stays in view however far the canvas pans.
+    await harness.model.pinCard(covered.cardId, { x: 20, y: 60, w: 300, h: 200, scale: 1 })
+    harness.camera.set({ x: 9000, y: 0, zoom: 1 })
+    expect([signalsOf(covered.componentId).visible.getSnapshot(), signalsOf(big.componentId).visible.getSnapshot()]).toEqual([true, false])
   })
 
   it('follows the window coming to the front and going away', () => {
