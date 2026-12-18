@@ -19,9 +19,14 @@ type Key = keyof typeof zh
 /** The Chinese copy with its placeholders filled, as the host's `t` does. */
 const t = (key: Key, values: Record<string, unknown> = {}) => zh[key].replaceAll(/\{(\w+)\}/gu, (_, name: string) => String(values[name]))
 
+// jsdom has no scrollIntoView; the center calls it on the row the keyboard steps to.
+const scrollIntoView = vi.fn()
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   vi.setSystemTime(NOW)
+  Element.prototype.scrollIntoView = scrollIntoView
+  scrollIntoView.mockClear()
 })
 
 afterEach(() => {
@@ -331,6 +336,8 @@ it('steps the selection with ↑↓ and answers the selected row with ⌘↩ and
   expect(calls.runAction).toHaveBeenLastCalledWith(question.dataset.oaNoticeRow, 'option/3')
   fireEvent.keyDown(window, { key: 'ArrowDown' })
   expect(asking.hasAttribute('data-selected')).toBe(true)
+  expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' })
+  expect(scrollIntoView.mock.instances.at(-1)).toBe(asking)
   // The last row stays selected at the end.
   fireEvent.keyDown(window, { key: 'ArrowDown' })
   expect(asking.hasAttribute('data-selected')).toBe(true)
