@@ -31,11 +31,14 @@ async function windowRegions(page: Page): Promise<RegionRect[]> {
   })
 }
 
-/** The middle of an element on the screen. */
+/**
+ * The middle of an element on the screen, in whole pixels as the tests' other measures are: a row laid out again can
+ * move a box by a fraction of a pixel (150.40625 → 150.5 going full screen) without anything moving to the eye.
+ */
 async function middleOf(element: Locator): Promise<[number, number]> {
   const box = await element.boundingBox()
   if (box === null) throw new Error('not drawn')
-  return [box.x + box.width / 2, box.y + box.height / 2]
+  return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]
 }
 
 /** One of the top row's buttons, by its name. */

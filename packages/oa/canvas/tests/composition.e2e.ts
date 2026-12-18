@@ -1744,6 +1744,34 @@ it('stacks a card dropped on another\'s body, shows 「叠着 1」 before the zo
   await expect.poll(() => chip.innerText()).toBe('1 stacked')
 })
 
+it('closes a card while the Host is away with its undo bar at once; undone, the card is still open once the Host is back (S16 一)', async () => {
+  const { page, sandbox, stopHost, startHost } = await openCanvas()
+  const hostLink = () => page.evaluate(() => window.__OA_PROBE__.hostLink())
+  await page.mouse.click(900, 500, { button: 'right' })
+  await page.getByRole('menuitem', { name: /^New card/u }).click()
+  const card = page.locator(cards)
+  await card.waitFor()
+  const cardId = String(await card.getAttribute('data-oa-card'))
+  await expect.poll(() => storedRecord(sandbox.home, cardId)?.status).toBe('open')
+  const zBefore = storedRecord(sandbox.home, cardId)?.z ?? 0
+  await stopHost()
+  await expect.poll(hostLink, { timeout: 15_000 }).toBe('reconnecting')
+  await card.locator('[data-oa-card-close]').click()
+  await card.waitFor({ state: 'detached' })
+  const bar = page.locator('[data-oa-toast="undo"]')
+  await bar.waitFor({ timeout: 2000 })
+  await bar.getByRole('button', { name: 'Undo' }).click()
+  await card.waitFor()
+  await startHost()
+  await expect.poll(hostLink, { timeout: 30_000 }).toBe('connected')
+  // The close and its undo reach the Host in that order: the reopen, on top, comes last, and the card stays open.
+  await expect.poll(() => storedRecord(sandbox.home, cardId)?.z ?? 0, { timeout: 10_000 }).toBeGreaterThan(zBefore)
+  expect(storedRecord(sandbox.home, cardId)?.status).toBe('open')
+  await page.waitForTimeout(1000)
+  expect(storedRecord(sandbox.home, cardId)?.status).toBe('open')
+  expect(await card.count()).toBe(1)
+})
+
 it('keeps a blank card made and moved while the Host is away, sends it once the Host is back, and it is there after a reload (S16 三)', async () => {
   const { page, sandbox, stopHost, startHost } = await openCanvas()
   const hostLink = () => page.evaluate(() => window.__OA_PROBE__.hostLink())

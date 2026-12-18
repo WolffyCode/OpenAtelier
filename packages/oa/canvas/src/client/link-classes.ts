@@ -38,6 +38,16 @@ export function linkClassRank(scene: SceneKind): number {
 }
 
 /**
+ * The colour of a line carrying these scenes: the first one's (S9 三).
+ * @param scenes - the scenes, in S9's order.
+ * @returns a CSS colour; the plain line colour when none is linked content.
+ */
+export function linkColorOf(scenes: readonly SceneKind[]): string {
+  const [first] = scenes
+  return (first === undefined ? undefined : linkClassOf(first)?.color) ?? 'var(--oa-link-line)'
+}
+
+/**
  * The linked scene's entry.
  * @param scene - a scene.
  * @returns its entry; undefined for a scene that is not linked content.

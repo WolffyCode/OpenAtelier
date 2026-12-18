@@ -16,7 +16,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { linkLineShape, type LineEnd, type LinkLineShape } from '../../layout/link-lines.ts'
 import type { Camera } from '../../layout/world.ts'
 import type { CardId, CardRecord } from '../../types.ts'
-import { linkClassOf } from '../link-classes.ts'
+import { linkClassOf, linkColorOf } from '../link-classes.ts'
 import type { LinkEdge, LinkLineRef } from '../link-model.ts'
 import { screenRectOf } from '../screen-rect.ts'
 import type { CardContext } from './CardContent.tsx'
@@ -43,11 +43,6 @@ function lineKey(line: LinkLineRef): string {
 
 function isSameLine(edge: LinkEdge, line: LinkLineRef | undefined): boolean {
   return edge.fromComponent === line?.fromComponent && edge.toCard === line.toCard
-}
-
-function colorOf(edge: LinkEdge): string {
-  const [first] = edge.scenes
-  return (first === undefined ? undefined : linkClassOf(first)?.color) ?? 'var(--oa-link-line)'
 }
 
 /** A card where it is seen: a pinned card where it is pinned and at its own size, any other through the camera. */
@@ -190,13 +185,13 @@ function LineLayer({ context, underCards, edges, shown, targetsOfPanel, selected
     {targetsOfPanel.map((edge) => {
       const rect = rectOf(edge.toCard)
       if (rect === undefined) return null
-      const style = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, '--link-color': colorOf(edge) } as CSSProperties
+      const style = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, '--link-color': linkColorOf(edge.scenes) } as CSSProperties
       return <span key={lineKey(edge)} className={css.lineTarget} data-oa-link-target={edge.toCard} style={style} />
     })}
     {createPortal(<svg ref={root} className={css.lines} data-oa-canvas-control='' data-oa-link-lines=''>
       {lines.map(({ edge, shape }) => <g
         key={lineKey(edge)}
-        style={{ '--link-color': colorOf(edge) } as CSSProperties}
+        style={{ '--link-color': linkColorOf(edge.scenes) } as CSSProperties}
         data-oa-link-line={lineKey(edge)}
         data-selected={isSameLine(edge, selected) ? '' : undefined}
       >
@@ -227,7 +222,7 @@ function LineLayer({ context, underCards, edges, shown, targetsOfPanel, selected
       className={css.lineBar}
       data-oa-link-line-bar=''
       data-oa-canvas-control=''
-      style={{ left: selectedLine.shape.middle.x, top: selectedLine.shape.middle.y - BAR_RISE, '--link-color': colorOf(selectedLine.edge) } as CSSProperties}
+      style={{ left: selectedLine.shape.middle.x, top: selectedLine.shape.middle.y - BAR_RISE, '--link-color': linkColorOf(selectedLine.edge.scenes) } as CSSProperties}
     >
       <span className={css.lineBarItem}>
         <i className={css.dot} />

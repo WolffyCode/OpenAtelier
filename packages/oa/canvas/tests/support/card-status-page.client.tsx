@@ -7,7 +7,7 @@
  * ↩, a send button and an approve button that count their clicks.
  * @module
  */
-import { createElement, useSyncExternalStore, type ReactNode } from 'react'
+import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,6 +20,7 @@ import { ValueSource } from '../../src/client/observable.ts'
 import { StageController } from '../../src/client/stage.ts'
 import { recordingShell } from './stage-services.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
+import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { LOCAL_HOST, memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
@@ -173,7 +174,7 @@ async function start(): Promise<void> {
     sends: () => ({ ...sends }),
     reconnects: () => [...reconnects],
   }
-  const props = {
+  const props: ComponentProps<typeof CanvasStage> = {
     renderSlot,
     t: translate,
     stage,
@@ -185,6 +186,8 @@ async function start(): Promise<void> {
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
+    // No canvas list here: the 「去哪一张」 chooser, which names the canvas, does not come up.
+    useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, translate),
     headKeys: new ValueSource({ maximize: [], close: [] }),
@@ -194,8 +197,7 @@ async function start(): Promise<void> {
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')
-  // The slot runtime's prop types are not built by hand here; the stage reads exactly these members.
-  createRoot(container).render(createElement(CanvasStage, props as never))
+  createRoot(container).render(createElement(CanvasStage, props))
 }
 
 start().catch((error: unknown) => { console.error('fixture failed', error) })

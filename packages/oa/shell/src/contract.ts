@@ -402,6 +402,13 @@ export interface ConfirmItem {
   readonly go?: { readonly label: string; readonly run: () => void }
 }
 
+/** One line under a confirmation's body: a dot of its colour, then its words (S9 五: a link the close breaks). */
+export interface ConfirmLine {
+  /** The dot's CSS colour, such as a kind's colour variable. */
+  readonly color: string
+  readonly text: string
+}
+
 /** A question before something the user may not mean (S6 §4b, S13 §6, 卡片实现规格 8.1). */
 export interface ConfirmRequest {
   readonly title: string
@@ -416,6 +423,8 @@ export interface ConfirmRequest {
   readonly figure?: ReactNode
   /** The text under the title: one paragraph, or several with strong runs (S14 图 08). */
   readonly body?: string | readonly ConfirmParagraph[]
+  /** Lines right under the body, each after a dot of its colour (S9 五: 「代码文件 → 「session.ts」」). */
+  readonly lines?: readonly ConfirmLine[]
   /** A fainter paragraph under the body. */
   readonly note?: string
   readonly items?: readonly ConfirmItem[]

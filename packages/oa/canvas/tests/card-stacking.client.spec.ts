@@ -5,12 +5,13 @@ import { STACK_ICON, unstackItem } from '../src/client/card-stacking.ts'
 import { StageController } from '../src/client/stage.ts'
 import type { CardId } from '../src/types.ts'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
-import { canvasHarness, settle } from './support/canvas-harness.client.ts'
+import { canvasHarness, settle, type HarnessOptions } from './support/canvas-harness.client.ts'
 import { recordingShell } from './support/stage-services.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { recordingReport, unreachable } from './support/waiting-writes.client.ts'
 
-function stackingStage() {
-  const harness = canvasHarness()
+function stackingStage(options: HarnessOptions = {}) {
+  const harness = canvasHarness(options)
   harness.model.registerType(testNoteType())
   const shell = recordingShell()
   const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
@@ -59,6 +60,18 @@ describe('stacked cards on the stage', () => {
     expect(placeOf(harness, over)).toMatchObject({ x: 100, y: 212 })
     expect(harness.model.focused.getSnapshot()).toEqual(focus)
     expect(shell.shown).toEqual([expect.objectContaining({ kind: 'undo', text: 'unstacked 1', ms: 6000, undoTitle: 'works for 6 seconds' })])
+  })
+
+  it('takes the stacks apart and offers the undo at once while the Host is away (S16 一)', async () => {
+    // No retry by the clock: the moves wait for the Host.
+    const waiting = { store: { save: () => {} }, report: recordingReport(), limit: 200, retryLater: () => {} }
+    const { harness, stage, shell } = stackingStage({ waiting })
+    const { over } = await stackedPair(harness)
+    harness.failures.push(unreachable())
+    stage.unstack()
+    await settle()
+    expect(placeOf(harness, over)).toMatchObject({ x: 100, y: 212 })
+    expect(shell.shown).toEqual([expect.objectContaining({ kind: 'undo', text: 'unstacked 1' })])
   })
 
   it('puts the cards back with their height on undo, except one the user moved since', async () => {
