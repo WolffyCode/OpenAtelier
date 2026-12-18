@@ -429,6 +429,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
         stage,
         hints,
         headKeys,
+        barVisibility: ctx.barVisibility,
       }),
     }, CanvasStage)),
     ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({

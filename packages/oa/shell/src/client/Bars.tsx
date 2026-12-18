@@ -10,12 +10,14 @@ import type { ContextMenuBindings, ContextMenuTarget, ContextMenuTriggerProps } 
 import type { PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas, type BarEdge } from '../contract.ts'
+import {
+  BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas, type BarEdge, type BarVisibility,
+} from '../contract.ts'
 import {
   BAR_EDGES, BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarLayout, type BarRow, type BarSegment, type BarSpot,
 } from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
-import { isOverBar, peekEdgeAt, shownLayout, type BarVisibility } from './bar-visibility.ts'
+import { isOverBar, peekEdgeAt, shownLayout } from './bar-visibility.ts'
 import { PLAIN_BUTTON_PX, foldedButtons } from './bar-overflow.ts'
 import type { ShellLocaleKey } from './locales.ts'
 import css from './Bars.module.css'

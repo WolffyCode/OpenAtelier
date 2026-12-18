@@ -22,12 +22,13 @@ import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit, type FitMove } from '../layout/placement.ts'
 import type { UnstackMove } from '../layout/unstack.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
+import { MAXIMIZED_GAP, PINNED_Z_BASE } from './ui/screen-placement.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
-import { rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
+import { CARD_HEAD_HEIGHT, rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
 import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
-import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../types.ts'
+import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../types.ts'
 import type { CanvasModel, CardPlace, DrawnCard, DrawnTab } from './canvas-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 import { KindGlyph } from './ui/KindGlyph.tsx'
@@ -62,6 +63,24 @@ export const EDGE_PAN_MAX_STEP_PX = 18
 const POINTER_MENU_GAP = 2
 /** The shared menu opens this far below the point it is given. */
 const MENU_OWN_DROP = 4
+
+/** A card as it is drawn on the screen: its box, how high it stacks, where its header ends (stage.headerCardAt). */
+interface StackedCard {
+  readonly id: CardId
+  readonly box: ScreenRect
+  readonly z: number
+  readonly headBottom: number
+}
+
+/**
+ * Whether a point lies on a box; the right and bottom edges belong to what is next to it.
+ * @param point - the point.
+ * @param box - the box, in the same pixels.
+ * @returns true when on it.
+ */
+function isInside(point: Point, box: ScreenRect): boolean {
+  return point.x >= box.x && point.x < box.x + box.w && point.y >= box.y && point.y < box.y + box.h
+}
 
 /**
  * The point to open a right-click menu at, so it lands {@link POINTER_MENU_GAP} below the pointer.
@@ -1081,6 +1100,61 @@ export class StageController {
   readonly mergePointer = new ValueSource<Point>({ x: 0, y: 0 })
   private mergeCandidate: CardId | undefined
   private mergeTimer: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * The card whose header is under a point, apart from one card: the topmost card there decides (演示页 mergeTargetAt),
+   * so a dragged card or tab lying over a header does not hide it, and a header half under another card counts only
+   * where it shows. It is read from where the model draws each card and how they stack, not from the page: asking the
+   * page means laying it all out again and hit-testing every element, on every frame a drag moves or scrolls at an edge
+   * (拖出页签 spent half its frames in elementsFromPoint).
+   * @param at - the point, relative to the canvas area.
+   * @param exceptId - the card moved, or the card a tab is dragged out of.
+   * @param covers - what lies over the canvas and takes presses (the bars, a menu, a question, a panel), relative to the
+   *   canvas area: a point on one of them is on no card.
+   * @returns the card, when the point is on its header; undefined on any other card's body, a cover or the empty canvas.
+   */
+  headerCardAt(at: Point, exceptId: CardId, covers: readonly ScreenRect[]): CardId | undefined {
+    if (covers.some(cover => isInside(at, cover))) return undefined
+    let topmost: StackedCard | undefined
+    for (const card of this.model.drawn.getSnapshot()) {
+      if (card.record.id === exceptId) continue
+      const stacked = this.stackedCardOf(card)
+      if (!isInside(at, stacked.box)) continue
+      if (topmost !== undefined && topmost.z > stacked.z) continue
+      topmost = stacked
+    }
+    if (topmost === undefined || at.y >= topmost.headBottom) return undefined
+    return topmost.id
+  }
+
+  /**
+   * Where a card is drawn on the screen, how high it stacks and where its header ends, as the card layer draws it.
+   * @param card - the card.
+   * @returns its box relative to the canvas area, its stacking and the bottom of its header there.
+   */
+  private stackedCardOf(card: DrawnCard): StackedCard {
+    const { id, pinned, z } = card.record
+    const camera = this.camera.camera.getSnapshot()
+    if (this.model.maximized.getSnapshot() === id) {
+      // A maximized card fills the canvas inside the bars, MAXIMIZED_GAP in, at 100%, above everything (spec 4-11).
+      const usable = screenRectOf(this.camera.usableViewport(), camera)
+      const box = {
+        x: usable.x + MAXIMIZED_GAP, y: usable.y + MAXIMIZED_GAP, w: usable.w - 2 * MAXIMIZED_GAP, h: usable.h - 2 * MAXIMIZED_GAP,
+      }
+      return { id, box, z: Number.POSITIVE_INFINITY, headBottom: box.y + CARD_HEAD_HEIGHT }
+    }
+    if (pinned !== undefined) {
+      // Pinned cards sit above every card in the world (PINNED_Z_BASE), in their own order, at the zoom they were pinned at.
+      const box = clampedIntoArea(pinned, this.camera.area.getSnapshot())
+      return { id, box, z: PINNED_Z_BASE + z, headBottom: box.y + CARD_HEAD_HEIGHT * pinned.scale }
+    }
+    // Where the card is drawn, scaled on a range that follows the window (C8b); its header keeps its height.
+    const box = screenRectOf(card.rect, camera)
+    // From far away a card is one face, all of it header (C1, C5).
+    const tier = this.camera.tier.getSnapshot()
+    const isAllHead = tier === 'summary' || tier === 'block'
+    return { id, box, z, headBottom: isAllHead ? box.y + box.h : box.y + CARD_HEAD_HEIGHT * camera.zoom }
+  }
 
   /**
    * Follow the card header under a moved card's pointer (spec 4-09): resting {@link MERGE_DELAY_MS} on the header of a

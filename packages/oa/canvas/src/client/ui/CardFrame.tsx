@@ -10,9 +10,10 @@ import {
 } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { BAR_ATTRIBUTE, type BarVisibility } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { CanvasId, CardId, ComponentId, PinnedPlace } from '../../types.ts'
+import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../../types.ts'
 import { TAB_NAME_MAX_LENGTH } from '../../records.ts'
 import type { Extent, Point, WorldRect } from '../../layout/world.ts'
 import type { CardFlightRole } from '../camera-controller.ts'
@@ -339,17 +340,70 @@ function areaPointIn(canvas: HTMLElement, pointer: ClientPoint): Point {
 }
 
 /**
- * The card whose header is under a point, apart from one card: the topmost element there that is not inside it decides
- * (演示页 mergeTargetAt), so a dragged card or tab lying over a header does not hide it.
+ * What lies over the canvas and takes presses there — the bars, a menu, a question, the sessions panel — relative to
+ * the canvas area: everything after the canvas in document order, at each level up to the body, that takes the pointer;
+ * a container that does not (the shell's overlay layer) gives its children's boxes. Read once when a drag starts
+ * moving, so a drag does not ask the page to lay itself out on every frame (stage.headerCardAt).
  * @param canvas - the canvas stage element.
- * @param ownId - the card being dragged, or the card a tab is dragged out of.
- * @param client - the point, in viewport pixels.
- * @returns that card's id as the page holds it; undefined when the point is on no other card's header.
+ * @returns the boxes; a point on one of them is on no card.
  */
-function otherHeaderCardAt(canvas: HTMLElement, ownId: CardId, client: Point): string | undefined {
-  const underPointer = canvas.ownerDocument.elementsFromPoint(client.x, client.y)
-  const topmost = underPointer.find(element => element.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard !== ownId)
-  return topmost?.closest('[data-oa-card-head]')?.closest<HTMLElement>('[data-oa-card]')?.dataset.oaCard
+function coversOver(canvas: HTMLElement): ScreenRect[] {
+  const origin = canvas.getBoundingClientRect()
+  const covers: ScreenRect[] = []
+  const collect = (element: Element): void => {
+    const style = getComputedStyle(element)
+    if (style.display === 'none' || style.visibility === 'hidden') return
+    const box = element.getBoundingClientRect()
+    const hasBox = box.width > 0 && box.height > 0
+    if (style.pointerEvents === 'none' || !hasBox) {
+      for (const child of element.children) collect(child)
+      return
+    }
+    covers.push({ x: box.left - origin.left, y: box.top - origin.top, w: box.width, h: box.height })
+  }
+  for (let level: Element | null = canvas; level !== null && level !== canvas.ownerDocument.body; level = level.parentElement) {
+    for (let next = level.nextElementSibling; next !== null; next = next.nextElementSibling) collect(next)
+  }
+  return covers
+}
+
+/** What lies over the canvas for a drag: read when it starts moving, again when a bar peeks out or goes back. */
+interface FollowedCovers {
+  /** @returns the boxes as last read. */
+  readonly now: () => readonly ScreenRect[]
+  /** The drag is over: stop following the bars. */
+  readonly stop: () => void
+}
+
+/**
+ * Keep what lies over the canvas read while a drag lasts (stage.headerCardAt): once now, and again each time the shell
+ * hides, shows or peeks a bar — a bar that goes away at once, a bar that slides out once its slide has run — so the
+ * page is never asked on a drag's own frames.
+ * @param canvas - the canvas stage element.
+ * @param barVisibility - the shell's bars: hidden, and which one peeks out.
+ * @returns the boxes and how to stop.
+ */
+function followCovers(canvas: HTMLElement, barVisibility: HostObservable<BarVisibility>): FollowedCovers {
+  let covers = coversOver(canvas)
+  let isStopped = false
+  const reread = (): void => {
+    if (!isStopped) covers = coversOver(canvas)
+  }
+  const stopListening = barVisibility.subscribe(() => {
+    reread()
+    // The bar is drawn on the next frame; its box counts where its slide puts it.
+    requestAnimationFrame(() => {
+      const slides = [...canvas.ownerDocument.querySelectorAll(`[${BAR_ATTRIBUTE}]`)].flatMap(bar => bar.getAnimations())
+      void Promise.allSettled(slides.map(slide => slide.finished)).then(reread)
+    })
+  })
+  return {
+    now: () => covers,
+    stop: () => {
+      isStopped = true
+      stopListening()
+    },
+  }
 }
 
 /**
@@ -577,17 +631,16 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     // The card keeps the world point it was grabbed at under the pointer, so it stays there while the canvas scrolls
     // at an edge (演示页 05-手势.js edgePan) as well as when the pointer moves.
     const grab = stage.camera.worldAt(areaPointOf(event))
-    const headerCardAt = (client: Point): CardId | undefined => {
-      const raw = otherHeaderCardAt(canvas, cardId, client)
-      return raw === undefined ? undefined : stage.cardIdOf(raw)
-    }
-    let pointer = { at: areaPointOf(event), client: { x: event.clientX, y: event.clientY }, isSnapping: true }
+    let pointer = { at: areaPointOf(event), isSnapping: true }
     let place: WorldRect = rect
     let isMoving = false
     let isCancelled = false
+    // Read on the first move, once the press has closed any menu it pressed outside of.
+    let covers: FollowedCovers | undefined
     const follow = (): void => {
       const under = stage.camera.worldAt(pointer.at)
-      stage.hoverHeader(cardId, headerCardAt(pointer.client), pointer.at)
+      covers ??= followCovers(canvas, context.barVisibility)
+      stage.hoverHeader(cardId, stage.headerCardAt(pointer.at, cardId, covers.now()), pointer.at)
       // The card snaps to the cards in sight; holding ⌘ moves it freely (spec 4-06), as does a card about to merge.
       const isMerging = stage.mergePreview.getSnapshot()?.sourceId === cardId
       const moved = { ...rect, x: rect.x + under.x - grab.x, y: rect.y + under.y - grab.y }
@@ -617,7 +670,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         isMoving = true
         canvas.dataset.arranging = ''
         if (frame.current !== null) frame.current.dataset.dragging = ''
-        pointer = { at: areaPointOf(next), client: { x: next.clientX, y: next.clientY }, isSnapping: !next.metaKey }
+        pointer = { at: areaPointOf(next), isSnapping: !next.metaKey }
         follow()
         stage.edgePan(pointer.at, follow)
       },
@@ -625,6 +678,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       end: (hasMoved) => {
         view?.removeEventListener('keydown', onKeyDown, true)
         cancelMove.current = undefined
+        covers?.stop()
         delete canvas.dataset.arranging
         if (frame.current !== null) delete frame.current.dataset.dragging
         const merge = stage.mergePreview.getSnapshot()
@@ -721,11 +775,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       const headLeft = headElement.getBoundingClientRect().left
       setTabInsert(lineX === undefined ? undefined : lineX - headLeft)
     }
+    // Read on the first move out, once the press has closed any menu it pressed outside of.
+    let covers: FollowedCovers | undefined
     const followOut = (): void => {
       const under = stage.camera.worldAt(pointer.at)
       detached = { x: under.x - grabOffset.x, y: under.y - grabOffset.y, w: rect.w, h: rect.h }
-      const raw = otherHeaderCardAt(canvas, cardId, pointer.client)
-      stage.hoverHeader(cardId, raw === undefined ? undefined : stage.cardIdOf(raw), pointer.at, tabId)
+      covers ??= followCovers(canvas, context.barVisibility)
+      stage.hoverHeader(cardId, stage.headerCardAt(pointer.at, cardId, covers.now()), pointer.at, tabId)
       const isMerging = stage.mergePreview.getSnapshot()?.tabId === tabId
       stage.detachedTab.set(isMerging ? undefined : { cardId, tabId, rect: detached })
     }
@@ -762,6 +818,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       end: (hasMoved) => {
         view?.removeEventListener('keydown', onKeyDown, true)
         cancelMove.current = undefined
+        covers?.stop()
         delete canvas.dataset.arranging
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
