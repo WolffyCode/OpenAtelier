@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个私有浏览器插件占用 `root`，声明舞台，沿窗口四边画四条栏。`./client/contract` 放插槽名、内置栏按钮的 id 和栏所在的边；`./client/command-keys` 造 OpenAtelier 所有命令的默认键（⌘ + 键，网页上再加 ⌥；⇧⌘ + 键，到处一样）。`./client/relative-time` 判一个过去的时刻隔了多久、是不是今天，不带字，会话面板和通知中心各自配字。`./client/place-chooser` 画 `PlaceChooser`：在开着同一样东西的几张卡里选一张的选择器，全软件一份（搜索面板的「已经开着」、通知中心的「去哪一张」）：头部、按画布分组的各个位置、可选的最后一行、底部键位；字全由调用方给，键盘和摆放也归调用方。
+这个私有浏览器插件占用 `root`，声明舞台，沿窗口四边画四条栏。`./client/contract` 放插槽名、内置栏按钮的 id 和栏所在的边；`./client/command-keys` 造 OpenAtelier 所有命令的默认键（⌘ + 键，网页上再加 ⌥；⇧⌘ + 键，到处一样）。
 
 `./client/boot` 是网页入口在任何插件跑起来之前画的启动屏：栏照这台设备存的摆法，按钮全灰，石墨色画布正中是等后台的等待页。
 
@@ -33,6 +33,8 @@ kind: "package-reference"
 注入 `confirm` 在不可撤销的操作前确认：`ask({ title, confirmLabel, danger, anchor, align, ... })` 点确认按钮得 `true`，点取消、按 Esc、点外面或来了新的问题得 `false`。确认框从 `anchor` 下方长出（放不下就在上方），按 `start` 或 `end` 边对齐。「取消」上写 Esc。`danger`（会关掉、删掉、丢掉东西）时确认用危险色、键盘焦点先落在取消上；不然确认是实心主色、写 ↩、焦点先落在它上面。`items` 列出还没收尾的东西，每项写在哪、什么状态、之后会怎样，可选的 `go` 链接点了就答「否」并去那里。`titleIcon` 放在标题前面、用主色，`warning` 时那里换成琥珀色的警告。`figure` 是提问方自己画的图，放在标题下面、正文前面，画出这次改动会怎样。`body` 是一段文字，或者几段、每段由几截组成（`ConfirmParagraph`、`ConfirmTextPart`），`isStrong` 的那截加粗；`strongValues(template, values)` 把翻译好的模板变成一段、填进去的值加粗，各语言保留自己的语序。
 
 窗口没连上后台（`ctx.hostStatus`）时，要后台的栏按钮灰成 40%、点了没反应，指着说为什么：刚打开时内置按钮除设置外都灰；用的时候断了只灰新会话。插件自己的按钮不灰。画布插件画出按钮之前，画布按钮的位置是一个石墨色方块加一条慢慢呼吸的灰条。「⋯」菜单里同样灰掉这几行。
+
+`./client/relative-time` 判一个过去的时刻隔了多久、是不是今天，不带字，会话面板和通知中心各自配字。`./client/place-chooser` 画 `PlaceChooser`：在开着同一样东西的几张卡里选一张的选择器，全软件一份（搜索面板的「已经开着」、通知中心的「去哪一张」）：头部、按画布分组的各个位置、可选的最后一行、底部键位；字全由调用方给，键盘和摆放也归调用方。
 
 网页入口把 `./client/boot` 的 `new OpenAtelierBootScreen(container, { storage, restart })` 交给 `AppWebEntry`。它等后台：过 15 秒写已等多久，60 秒没连上变失败页，给「重试」（回到等待、算下一次），给了 `restart`（桌面版）时再给「重启后台」。后台到了以后它接着等插件加载、不再变失败；启动失败报在它上面。交接时它在挂好的窗口上淡出。
 

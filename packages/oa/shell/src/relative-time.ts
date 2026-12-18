@@ -57,6 +57,7 @@ export function relativeTime(at: number, now: number): RelativeTime {
 }
 
 /**
+ * Whether a moment was today: the notice center's 「今天」 and 「更早」 split by the calendar day (S11 2.7).
  * @param at - epoch ms of the moment.
  * @param now - current epoch ms.
  * @returns whether it fell on today's calendar day in local time.
