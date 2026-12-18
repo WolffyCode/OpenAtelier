@@ -24,7 +24,7 @@ kind: "package-reference"
 
 画布登记到 `oa.shell.stage`，画布按钮登记到 `oa.shell.bar.canvas`，固定在顶上一行的最前面。栏按钮按 id 登记到 `oa.shell.bar.button`：内置按钮用 `BAR_BUTTON_IDS`，由外框的默认摆法放置，全在顶上一行；用别的 id 登记的按钮先不上栏，等用户自己放上去。登记时给 `label`：「栏里放什么…」里按这个名字列出它。每个按钮拿到所在栏的 `edge`，`towardCanvas(edge)` 给出它的提示和它打开的东西朝哪一侧。栏上带 `data-oa-bar`，值是它所在的边，面板可以贴着按钮所在的那条栏摆放。再注入 `barButtons`，用 `describe({ id, icon, command, press })` 描述这个按钮：栏放不下时外壳把它收进那条栏的「⋯」，在菜单里用这个图标、写 `command` 的键，选中时调 `press(anchor)`，`anchor` 是「⋯」；「栏里放什么…」也显示同一个图标。按钮打开菜单时用 `barMenuPoint(anchor, width?)` 算开在哪：从栏往画布里开、跟按钮对齐，给了宽度时右段的按钮右对齐。
 
-注入 `barInsets`（`HostObservable<BarInsets>`）读各边的栏实际占掉的像素 `{ top, right, bottom, left }`：顶上一行一直算，侧栏、底栏有按钮才算；藏起所有栏时只剩顶上一行，贴边滑出来的栏压在卡上、不算。画布按它把要框住的东西放在栏以外。外框写在自己身上的 `--oa-bar-top`、`--oa-bar-right`、`--oa-bar-bottom`、`--oa-bar-left` 也从这同一份算出来。
+注入 `barInsets`（`HostObservable<BarInsets>`）读各边的栏实际占掉的像素 `{ top, right, bottom, left }`：顶上一行一直算，侧栏、底栏有按钮才算；藏起所有栏时只剩顶上一行，贴边滑出来的栏压在卡上、不算。画布按它把要框住的东西放在栏以外。外框写在自己身上的 `--oa-bar-top`、`--oa-bar-right`、`--oa-bar-bottom`、`--oa-bar-left` 也从这同一份算出来。注入 `barVisibility`（`HostObservable<BarVisibility>`，`{ isHidden, peeking }`）读栏藏没藏、哪一边的栏正贴边滑出来压在卡上：滑出来的栏不占边，所以盖在画布上的东西在那里变了只有这里知道（拖卡时画布据此重读盖住画布的框）。
 
 注入 `toasts` 显示底部正中唯一的一条提示：`show({ kind: 'undo', text, ms, onUndo })` 是带倒计时圈的撤销条，`show({ kind: 'hint', icon, text, detail, ms })` 是一行提示。新的一条顶替正在显示的；指针停在条上时倒计时暂停；返回的句柄只撤掉它自己那条。不给 `ms` 的一条一直在、没有倒计时圈，直到 `dismiss()`，用于用户在挑东西时一直要看见的提示；`nudge()` 让它晃一下引起注意，减少动态效果时改成边框闪一下。
 
