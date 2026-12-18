@@ -1622,11 +1622,12 @@ it('opens the zoom menu from the chip on the bottom bar: above it, its right edg
   // Right above the bottom bar, ending at the chip's right edge as far as the shared menu goes: it keeps 12 from the
   // window's edge, the chip sits 8 from it. At least 248 wide (S14 图 07); the English words make it wider.
   const [chipBox, menuBox, barBox] = [await chip.boundingBox(), await menu.boundingBox(), await page.locator('[data-oa-bar="bottom"]').boundingBox()]
+  if (chipBox === null || menuBox === null || barBox === null) throw new Error('the chip, its menu or the bottom bar is not drawn')
   const windowWidth = page.viewportSize()?.width ?? 0
-  expect(chipBox && Math.round(chipBox.x + chipBox.width)).toBe(windowWidth - 8)
-  expect(menuBox && barBox && { right: Math.round(menuBox.x + menuBox.width), bottom: Math.round(menuBox.y + menuBox.height) })
+  expect(Math.round(chipBox.x + chipBox.width)).toBe(windowWidth - 8)
+  expect({ right: Math.round(menuBox.x + menuBox.width), bottom: Math.round(menuBox.y + menuBox.height) })
     .toEqual({ right: windowWidth - 12, bottom: Math.round(barBox.y) })
-  expect(menuBox?.width).toBeGreaterThanOrEqual(248)
+  expect(menuBox.width).toBeGreaterThanOrEqual(248)
   // The zoom bar comes first, then the three items with their keys, then taking stacks apart: there with nothing
   // stacked too, greyed with why (S10 规则「解开」).
   const bar = menu.locator('[data-oa-zoom-bar]')

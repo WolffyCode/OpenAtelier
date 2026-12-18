@@ -63,7 +63,7 @@ it('draws a card view only from 50% down to 30%: no input, moved from anywhere, 
   const stage = await page.locator('[data-oa-canvas]').evaluate((element) => {
     const area = element.getBoundingClientRect()
     const inset = (name: string) => Number.parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0
-    const [top, right, bottom, left] = ['--oa-bar-top', '--oa-bar-right', '--oa-bar-bottom', '--oa-bar-left'].map(inset)
+    const [top, right, bottom, left] = [inset('--oa-bar-top'), inset('--oa-bar-right'), inset('--oa-bar-bottom'), inset('--oa-bar-left')]
     return { x: area.left + left + (area.width - left - right) / 2, y: area.top + top + (area.height - top - bottom) / 2 }
   })
   const landed = await centerOf(first)
