@@ -24,11 +24,12 @@ it('draws the bars without a fill or a line, the buttons straight on the canvas 
 })
 
 it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in the accent while what it opened shows (S11 1.2)', () => {
-  const button = rule('.bar :global([data-oa-bar-icon-button])')
+  // The top bar is laid in the top row: the same look holds there.
+  const button = rule('.bar :global([data-oa-bar-icon-button]), .topRow :global([data-oa-bar-icon-button])')
   expect(button).toContain('width: 28px;')
   expect(button).toContain('height: 28px;')
   expect(button).toContain('border-radius: 6px;')
-  expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);')
+  expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);')
 })
 
 it('draws a bar peeking out over the cards on the card body, with an edge and a shadow toward the canvas (S11 1.4 第 8 条)', () => {
