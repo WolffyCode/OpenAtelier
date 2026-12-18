@@ -307,7 +307,7 @@
   color: var(--dsw-alias-label-caption);
 }
 
-.source > * + *::before {
+.source > :where(:not(:first-child))::before {
   content: '·';
   margin-right: 6px;
 }
