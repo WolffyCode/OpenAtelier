@@ -7,13 +7,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-import type { HostLink, HostLinkState, HostLinkStatus } from '../contract.ts'
-
-/** A start that has not got through this long counts as failed: the waiting page turns into the failed page. */
-export const FAILED_AT_START_MS = 60_000
-
-/** A dropped link that has not come back this long counts as failed: the notice becomes one that needs the user. */
-export const FAILED_AFTER_DROP_MS = 120_000
+import { FAILED_AFTER_DROP_MS, FAILED_AT_START_MS, type HostLink, type HostLinkState, type HostLinkStatus } from '../contract.ts'
 
 /** What the link reads of DSH's connection. */
 export type LinkConnection = Pick<ConnectionHandle, 'state' | 'reconnect'>

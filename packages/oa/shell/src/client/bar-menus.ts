@@ -12,6 +12,7 @@ import type { BarEdge } from '../contract.ts'
 import { buttonName, UNDESCRIBED_ICON, type BarButtonDescriptions } from './bar-buttons.ts'
 import type { RegisteredBarButtons } from './bar-layout.ts'
 import { BAR_EDGES, spotOf, type BarLayoutStore } from './bar-layout.ts'
+import { offlineReasonOf, type HostReach } from './bar-offline.ts'
 import { TOGGLE_BARS_COMMAND, type BarVisibilityStore } from './bar-visibility.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
@@ -102,6 +103,8 @@ export function registerBarMenus(
 export interface FoldedButtonSource {
   readonly descriptions: HostObservable<BarButtonDescriptions>
   readonly registered: HostObservable<RegisteredBarButtons>
+  /** How the window reaches the backend: a button that needs it is greyed in the menu as on the bar (S16 一). */
+  readonly hostReach: HostObservable<HostReach>
 }
 
 /**
@@ -120,7 +123,7 @@ export function registerOverflowMenu(
     id: 'openatelier.shell.bar-overflow',
     target: BAR_OVERFLOW_MENU_TARGET,
     order: BAR_MENU_ORDER,
-    observe: () => [buttons.descriptions, buttons.registered],
+    observe: () => [buttons.descriptions, buttons.registered, buttons.hostReach],
     resolve: ({ edge, ids }) => {
       const rows = ids.map((id): MenuAction => foldedButtonRow(id, edge, buttons, t))
       const isSideBar = edge === 'left' || edge === 'right'
@@ -142,6 +145,10 @@ function foldedButtonRow(id: string, edge: BarEdge, buttons: FoldedButtonSource,
   const name = buttonName(id, buttons.registered.getSnapshot(), t)
   if (info === undefined) {
     return { id, label: name, icon: namedMenuIcon(UNDESCRIBED_ICON), disabled: true }
+  }
+  const offlineReason = offlineReasonOf(id, buttons.hostReach.getSnapshot(), t)
+  if (offlineReason !== undefined) {
+    return { id, label: name, icon: namedMenuIcon(info.icon), disabled: true, disabledReason: offlineReason }
   }
   return {
     id,
