@@ -256,10 +256,10 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
     return type?.title({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state) ?? NO_TITLE
   }, [type, record])
   const title = useObserved(titleSource)
-  const renaming = useObserved(stage.renaming)
+  const isNamedHere = useObserved(stage.renaming, renaming => renaming === record?.id)
+  const isRenaming = record !== undefined && isNamedHere
   const given = title ?? type?.label() ?? kind
   const shown = record?.alias ?? given
-  const isRenaming = record !== undefined && renaming === record.id
   return <>
     <TabGlyph tab={tab} context={context} />
     {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
@@ -596,10 +596,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     element.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => { element.removeEventListener('scroll', onScroll, { capture: true }) }
   }, [])
-  const picked = useObserved(stage.tabToReveal)
-  const fit = useTabStrip({ strip, grow, tabsMore }, {
-    tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked: picked?.cardId === cardId ? picked : undefined,
-  })
+  const picked = useObserved(stage.tabToReveal, reveal => reveal?.cardId === cardId ? reveal : undefined)
+  const fit = useTabStrip({ strip, grow, tabsMore }, { tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked })
   // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
   let unseen = fit.unseen
   if (isStripCollapsed) unseen = fit.isCrowdedOut ? tabs.length : tabs.length - 1
