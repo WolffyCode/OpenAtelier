@@ -89,8 +89,13 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     result.sort((left, right) => right.updatedAt - left.updatedAt)
     return result
   })
-  // Archived Sessions are out of sight in the list, so they do not turn the Sessions button's arc.
-  const anyRunning = observe([rows], () => rows.getSnapshot().some(FILTER_TESTS.running))
+  // Archived Sessions are out of sight in the list, so they do not turn the Sessions button's arc. Without the backend
+  // nobody knows which still run, so it does not turn either, as the cards put away 「执行中」 (S16 一).
+  const link = ctx.hostStatus.local.status
+  const anyRunning = observe([rows, link], () => {
+    const isHostLinked = link.getSnapshot().state === 'connected'
+    return isHostLinked && rows.getSnapshot().some(FILTER_TESTS.running)
+  })
   return {
     rows,
     anyRunning,

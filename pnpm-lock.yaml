@@ -1286,6 +1286,9 @@ importers:
       '@deepseek-ai/dsh-workspace-changes':
         specifier: workspace:*
         version: link:../../packages/deliverables/workspace-changes
+      '@openatelier/shell':
+        specifier: workspace:~
+        version: link:../../packages/oa/shell
       '@types/node':
         specifier: ^22.20.1
         version: 22.20.1
@@ -19745,6 +19748,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@openatelier/hosts':
+        specifier: workspace:~
+        version: link:../hosts
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand

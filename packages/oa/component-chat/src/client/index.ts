@@ -58,7 +58,7 @@ function commandKeys(ctx: Context, id: string): CommandKeys {
 const IDLE: HostObservable<TabActivity | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
+export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
 
 /**
  * @param ctx - browser plugin scope.

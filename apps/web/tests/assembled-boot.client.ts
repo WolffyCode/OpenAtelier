@@ -16,7 +16,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import { bootInjections, orderByModuleGraph } from '@deepseek-ai/dsh-client-modules'
 import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
 import type { RemoteMock } from '@deepseek-ai/dsh-remote-mock'
-import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
+import { AppWebEntry, PlainBootScreen } from '@deepseek-ai/dsh-client-web'
 import {
   mountReactTestProvider, REACT_TEST_PROVIDER_ID,
 } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
@@ -319,7 +319,7 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
   if (bootstrap === undefined) throw new Error('missing parser-preloaded fixture batch')
   ;(0, eval)(bootstrap)
   act(() => {
-    const entry = new AppWebEntry(root, {
+    const entry = new AppWebEntry(root, new PlainBootScreen(root), {
       loadBundle: async (url) => {
         const code = bundles.get(url)
         if (code === undefined) throw new Error(`missing built bundle ${url}`)

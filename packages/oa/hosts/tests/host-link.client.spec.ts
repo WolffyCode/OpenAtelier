@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import { ConnectionHostLink, FAILED_AFTER_DROP_MS, FAILED_AT_START_MS } from '../src/client/host-link.ts'
+import { FAILED_AFTER_DROP_MS, FAILED_AT_START_MS } from '../src/contract.ts'
+import { ConnectionHostLink } from '../src/client/host-link.ts'
 
 const START = 1_000_000
 

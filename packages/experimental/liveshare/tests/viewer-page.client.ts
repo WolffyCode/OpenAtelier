@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
-import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
+import { AppWebEntry, PlainBootScreen } from '@deepseek-ai/dsh-client-web'
 import { createClientModuleSystem } from '@deepseek-ai/dsh-client-modules/client'
 import type {
   ClientBundleRegistration, ClientModuleCreateOptions, ClientModuleLoaderTarget, WebBootGraph,
@@ -177,7 +177,7 @@ export async function mountViewerPage(container: HTMLElement, target: ViewerPage
     entries: ids.map(id => ({ id, url: `viewer-page:${id}`, rev: 'viewer-page' })),
     batches: [{ phase: 'application', url: 'viewer-page', rev: 'viewer-page', entries: ids }],
   }
-  const entry = new AppWebEntry(container)
+  const entry = new AppWebEntry(container, new PlainBootScreen(container))
   void entry.run()
   return {
     context() {

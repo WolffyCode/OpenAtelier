@@ -4,7 +4,7 @@ import type { AreaInsets, AreaSize } from '../../src/layout/world.ts'
 import type { CanvasExtent } from '../../src/extent.ts'
 import type { WaitingWrites } from '../../src/client/records.ts'
 import type { CanvasSnapshot } from '../../src/types.ts'
-import { memoryCanvas } from './memory-canvas.client.ts'
+import { memoryCanvas, type MemoryCanvasOptions } from './memory-canvas.client.ts'
 
 export { CANVAS_ID, LOCAL_HOST } from './memory-canvas.client.ts'
 
@@ -17,6 +17,8 @@ export interface HarnessOptions {
   readonly insets?: AreaInsets
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
+  /** The window's link to each host; every host connected when not given. */
+  readonly linkOf?: MemoryCanvasOptions['linkOf']
   /** Where writes wait when a send cannot reach the Host; nowhere when not given. */
   readonly waiting?: WaitingWrites
 }

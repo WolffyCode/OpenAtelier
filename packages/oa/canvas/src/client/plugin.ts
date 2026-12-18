@@ -378,6 +378,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     range.extent.subscribe(() => { camera.keepInExtent() }),
     model.view.follow(),
     model.statuses.follow(),
+    model.followHostLinks(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('command.maximize'), reasons.noFocus)),
     ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
     ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),
