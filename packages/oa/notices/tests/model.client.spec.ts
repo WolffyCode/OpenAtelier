@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoticeKey } from '../src/contract.ts'
 import { SETTLE_MS } from '../src/client/model.ts'
 import { INFO_ROLL_MS } from '../src/client/rolling.ts'
-import { CANVAS_A, CANVAS_B, memoryStorage, noticeModel, placeOn } from './support/notice-fixtures.ts'
+import { CANVAS_A, CANVAS_B, memoryStorage, noticeModel, placeOn } from './support/notice-fixtures.client.ts'
 
 beforeEach(() => {
   vi.useFakeTimers()

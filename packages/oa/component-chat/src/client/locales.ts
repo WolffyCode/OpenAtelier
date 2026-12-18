@@ -23,9 +23,9 @@ export const zh = {
   'addTo.new': '新开一个对话', 'addTo.choose': '添加到对话…', 'drop.into': '放进「{name}」的输入框',
   'addTo.heading': '把 {name} 添加到哪个对话', 'addTo.lastUsed': '上次用的', 'addTo.viewing': '正在看',
   'addTo.cannotTake': '现在收不了文件', 'addTo.files': '{count} 个文件', 'addTo.blank': '放在空白处',
+  'addTo.offline': '不在线',
   'notice.replied': '回了话', 'notice.approval': '等你批准', 'notice.question': '问你', 'notice.error': '出错停下',
   'notice.allowOnce': '允许一次', 'notice.reject': '不行', 'notice.allowedOnce': '已允许一次', 'notice.rejected': '已拒绝', 'notice.answered': '已回答',
-  'addTo.offline': '不在线',
 } satisfies Record<string, string>
 
 /** Keys of the `oaChat` namespace. */
@@ -54,9 +54,9 @@ export const en = {
   'addTo.new': 'New conversation', 'addTo.choose': 'Add to chat…', 'drop.into': 'Into the input of “{name}”',
   'addTo.heading': 'Add {name} to which chat', 'addTo.lastUsed': 'Last used', 'addTo.viewing': 'Viewing',
   'addTo.cannotTake': 'Can’t take files now', 'addTo.files': '{count} files', 'addTo.blank': 'On the empty canvas',
+  'addTo.offline': 'Offline',
   'notice.replied': 'replied', 'notice.approval': 'waiting for approval', 'notice.question': 'has a question', 'notice.error': 'stopped on an error',
   'notice.allowOnce': 'Allow once', 'notice.reject': 'Deny', 'notice.allowedOnce': 'Allowed once', 'notice.rejected': 'Denied', 'notice.answered': 'Answered',
-  'addTo.offline': 'Offline',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
@@ -82,9 +82,9 @@ export const ja = {
   'addTo.new': '新しい会話', 'addTo.choose': 'チャットに追加…', 'drop.into': '「{name}」の入力欄に入れる',
   'addTo.heading': '{name} をどのチャットに追加しますか', 'addTo.lastUsed': '前回使用', 'addTo.viewing': '表示中',
   'addTo.cannotTake': '今はファイルを受け取れません', 'addTo.files': 'ファイル {count} 個', 'addTo.blank': '空いている場所に置く',
+  'addTo.offline': 'オフライン',
   'notice.replied': '返信しました', 'notice.approval': '承認待ち', 'notice.question': '質問があります', 'notice.error': 'エラーで停止',
   'notice.allowOnce': '今回だけ許可', 'notice.reject': '拒否', 'notice.allowedOnce': '今回だけ許可しました', 'notice.rejected': '拒否しました', 'notice.answered': '回答しました',
-  'addTo.offline': 'オフライン',
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
@@ -110,9 +110,9 @@ export const es = {
   'addTo.new': 'Nueva conversación', 'addTo.choose': 'Añadir al chat…', 'drop.into': 'En la entrada de «{name}»',
   'addTo.heading': '¿A qué chat añadir {name}?', 'addTo.lastUsed': 'Último usado', 'addTo.viewing': 'En pantalla',
   'addTo.cannotTake': 'Ahora no puede recibir archivos', 'addTo.files': '{count} archivos', 'addTo.blank': 'En el lienzo vacío',
+  'addTo.offline': 'Sin conexión',
   'notice.replied': 'respondió', 'notice.approval': 'espera aprobación', 'notice.question': 'tiene una pregunta', 'notice.error': 'se detuvo por un error',
   'notice.allowOnce': 'Permitir una vez', 'notice.reject': 'Denegar', 'notice.allowedOnce': 'Permitido una vez', 'notice.rejected': 'Denegado', 'notice.answered': 'Respondido',
-  'addTo.offline': 'Sin conexión',
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
@@ -138,9 +138,9 @@ export const fr = {
   'addTo.new': 'Nouvelle conversation', 'addTo.choose': 'Ajouter au chat…', 'drop.into': 'Dans la saisie de « {name} »',
   'addTo.heading': 'Ajouter {name} à quel chat', 'addTo.lastUsed': 'Dernier utilisé', 'addTo.viewing': 'Affiché',
   'addTo.cannotTake': 'Ne peut pas recevoir de fichiers pour l’instant', 'addTo.files': '{count} fichiers', 'addTo.blank': 'Sur le canevas vide',
+  'addTo.offline': 'Hors ligne',
   'notice.replied': 'a répondu', 'notice.approval': 'attend une approbation', 'notice.question': 'a une question', 'notice.error': 's’est arrêté sur une erreur',
   'notice.allowOnce': 'Autoriser une fois', 'notice.reject': 'Refuser', 'notice.allowedOnce': 'Autorisé une fois', 'notice.rejected': 'Refusé', 'notice.answered': 'Répondu',
-  'addTo.offline': 'Hors ligne',
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
@@ -166,9 +166,9 @@ export const de = {
   'addTo.new': 'Neue Unterhaltung', 'addTo.choose': 'Zum Chat hinzufügen…', 'drop.into': 'In die Eingabe von „{name}“',
   'addTo.heading': '{name} zu welchem Chat hinzufügen', 'addTo.lastUsed': 'Zuletzt verwendet', 'addTo.viewing': 'Angezeigt',
   'addTo.cannotTake': 'Kann gerade keine Dateien annehmen', 'addTo.files': '{count} Dateien', 'addTo.blank': 'Auf der leeren Leinwand',
+  'addTo.offline': 'Offline',
   'notice.replied': 'hat geantwortet', 'notice.approval': 'wartet auf Freigabe', 'notice.question': 'hat eine Frage', 'notice.error': 'wegen eines Fehlers gestoppt',
   'notice.allowOnce': 'Einmal erlauben', 'notice.reject': 'Ablehnen', 'notice.allowedOnce': 'Einmal erlaubt', 'notice.rejected': 'Abgelehnt', 'notice.answered': 'Beantwortet',
-  'addTo.offline': 'Offline',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
@@ -194,9 +194,9 @@ export const ru = {
   'addTo.new': 'Новая беседа', 'addTo.choose': 'Добавить в чат…', 'drop.into': 'В поле ввода «{name}»',
   'addTo.heading': 'В какой чат добавить {name}', 'addTo.lastUsed': 'Последний', 'addTo.viewing': 'На экране',
   'addTo.cannotTake': 'Сейчас не может принять файлы', 'addTo.files': 'Файлов: {count}', 'addTo.blank': 'На пустом холсте',
+  'addTo.offline': 'Не в сети',
   'notice.replied': 'ответил', 'notice.approval': 'ждёт подтверждения', 'notice.question': 'задаёт вопрос', 'notice.error': 'остановился из-за ошибки',
   'notice.allowOnce': 'Разрешить один раз', 'notice.reject': 'Запретить', 'notice.allowedOnce': 'Разрешено один раз', 'notice.rejected': 'Запрещено', 'notice.answered': 'Отвечено',
-  'addTo.offline': 'Не в сети',
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
@@ -222,9 +222,9 @@ export const pt = {
   'addTo.new': 'Nova conversa', 'addTo.choose': 'Adicionar ao chat…', 'drop.into': 'Na entrada de "{name}"',
   'addTo.heading': 'Adicionar {name} a qual chat', 'addTo.lastUsed': 'Último usado', 'addTo.viewing': 'Em exibição',
   'addTo.cannotTake': 'Não pode receber arquivos agora', 'addTo.files': '{count} arquivos', 'addTo.blank': 'Na tela vazia',
+  'addTo.offline': 'Offline',
   'notice.replied': 'respondeu', 'notice.approval': 'aguarda aprovação', 'notice.question': 'tem uma pergunta', 'notice.error': 'parou por um erro',
   'notice.allowOnce': 'Permitir uma vez', 'notice.reject': 'Negar', 'notice.allowedOnce': 'Permitido uma vez', 'notice.rejected': 'Negado', 'notice.answered': 'Respondido',
-  'addTo.offline': 'Offline',
 } satisfies Record<ChatLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

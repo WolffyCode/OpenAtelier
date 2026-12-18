@@ -130,17 +130,16 @@ function alongEdge(side: EdgeSide, dot: { readonly x: number; readonly y: number
 
 /**
  * One dot for dots close together on one edge: at their middle, a little further in to fit its count.
- * @param run - dots on one edge, in order along it.
+ * @param first - the first dot of the run.
+ * @param rest - the others, in order along the edge.
  * @param frame - the part of the canvas area inside the bars.
  * @returns the dot.
  */
-function mergedDot(run: readonly PlacedDot[], frame: WorldRect): EdgeDot {
-  const [first] = run
-  /* v8 ignore next -- a run always holds a dot */
-  if (first === undefined) throw new Error('edge-dots: an empty run of dots')
+function mergedDot(first: PlacedDot, rest: readonly PlacedDot[], frame: WorldRect): EdgeDot {
+  const run = [first, ...rest]
   const { side } = first
   let shown = first
-  for (const dot of run) {
+  for (const dot of rest) {
     if (LEVEL_RANK[dot.card.mark.level] > LEVEL_RANK[shown.card.mark.level]) shown = dot
   }
   const cards = [shown.card.id, ...run.filter(dot => dot !== shown).map(dot => dot.card.id)]
@@ -177,17 +176,20 @@ export function edgeDotsOf(cards: readonly MarkedCard[], camera: Camera, area: A
   const dots: EdgeDot[] = []
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     const onSide = placed.filter(dot => dot.side === side).toSorted((left, right) => alongEdge(side, left) - alongEdge(side, right))
-    let run: PlacedDot[] = []
+    let first: PlacedDot | undefined
+    let rest: PlacedDot[] = []
     for (const dot of onSide) {
-      const last = run.at(-1)
+      const last = rest.at(-1) ?? first
       const isClose = last !== undefined && alongEdge(side, dot) - alongEdge(side, last) <= MERGE_DISTANCE_PX
-      if (last !== undefined && !isClose) {
-        dots.push(mergedDot(run, frame))
-        run = []
+      if (first === undefined || !isClose) {
+        if (first !== undefined) dots.push(mergedDot(first, rest, frame))
+        first = dot
+        rest = []
+        continue
       }
-      run.push(dot)
+      rest.push(dot)
     }
-    if (run.length > 0) dots.push(mergedDot(run, frame))
+    if (first !== undefined) dots.push(mergedDot(first, rest, frame))
   }
   return dots
 }
