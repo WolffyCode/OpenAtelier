@@ -717,12 +717,11 @@
 
 /* A tab dragged off its card, drawn as the card it becomes on release (卡片设计稿 动画二): as large as its card, lifted,
    and out of the pointer's way so the headers under it still answer. It follows the pointer by its translate on a layer
-   of its own, and opens from the tab's chip by its scale (drag-motion.ts openTabCard), from its top-left corner. */
+   of its own, and opens from the tab's chip by its size (drag-motion.ts openTabCard). */
 .detachedTab {
   position: absolute;
   top: 0;
   left: 0;
-  transform-origin: 0 0;
   will-change: transform;
   display: flex;
   flex-direction: column;
@@ -745,14 +744,13 @@
   border-radius: 0 0 var(--oa-radius-island) var(--oa-radius-island);
 }
 
-/* It follows the pointer by its translate on a layer of its own, and shrinks from the card by its transform
-   (drag-motion.ts shrinkIntoChip), from its top-left corner. */
+/* It follows the pointer by its translate on a layer of its own, and shrinks from the card by its size, moved from there
+   by its transform (drag-motion.ts shrinkIntoChip). */
 .mergeChip {
   position: absolute;
   top: 0;
   left: 0;
   z-index: 2147483647;
-  transform-origin: 0 0;
   will-change: transform;
   pointer-events: none;
   box-sizing: border-box;

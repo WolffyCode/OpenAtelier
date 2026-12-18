@@ -107,18 +107,19 @@ function keepOnlyThePicture(part: Element): void {
   part.removeAttribute('name')
 }
 
-/** A copy flying over everything, and the transform that draws it over a box on the screen. */
+/** A copy flying over everything, and where to draw it over a box on the screen. */
 interface Flight {
   readonly copy: HTMLElement
-  /** The transform that puts the copy over a box on the screen, from the box it started over. */
-  readonly over: (box: ScreenBox) => string
+  /** The keyframe that draws the copy over a box on the screen: moved there and as large, never stretched. */
+  readonly over: (box: ScreenBox) => Keyframe
 }
 
 /**
  * A copy of an element over everything, at the same place on the screen, for a flight that outlives the element. It is
- * laid out at the element's own size, once, and drawn over the boxes it flies through by a transform alone: a flight
- * that changed its size would lay its content out again each frame, and a copy laid out at its size on the screen (a
- * card zoomed out) would draw its content differently from the first frame on.
+ * moved and sized to each box it flies through, and drawn zoomed as the element is by one scale, the same both ways and
+ * all through the flight: a scale that changed with the box would stretch its words, icons and ring out of shape (测试员
+ * 12-19). Laid out at its size on the screen instead, a card zoomed out would draw its content larger from the first
+ * frame on.
  * @param element - the element.
  * @returns the copy, already in the page, and how to put it over a box; remove it when its flight ends.
  */
@@ -126,33 +127,47 @@ function flyingCopyOf(element: HTMLElement): Flight {
   const from = screenBoxOf(element)
   const width = element.offsetWidth === 0 ? from.width : element.offsetWidth
   const height = element.offsetHeight === 0 ? from.height : element.offsetHeight
-  const over = (box: ScreenBox): string => `translate(${String(box.left - from.left)}px, ${String(box.top - from.top)}px) `
-    + `scale(${String(box.width / width)}, ${String(box.height / height)})`
+  const zoom = from.width / Math.max(1, width)
+  const over = (box: ScreenBox): Keyframe => ({
+    transform: `translate(${String(box.left - from.left)}px, ${String(box.top - from.top)}px) scale(${String(zoom)})`,
+    width: `${String(box.width / zoom)}px`,
+    height: `${String(box.height / zoom)}px`,
+  })
   const copy = element.cloneNode(true) as HTMLElement
   for (const part of [copy, ...copy.querySelectorAll('*')]) keepOnlyThePicture(part)
   Object.assign(copy.style, {
     position: 'fixed', left: `${String(from.left)}px`, top: `${String(from.top)}px`, width: `${String(width)}px`,
-    height: `${String(height)}px`, margin: '0', translate: 'none', scale: 'none', transformOrigin: '0 0', transform: over(from),
-    zIndex: '2147483647', pointerEvents: 'none',
+    height: `${String(height)}px`, margin: '0', translate: 'none', scale: 'none', transformOrigin: '0 0',
+    transform: String(over(from).transform), zIndex: '2147483647', pointerEvents: 'none',
   })
   element.ownerDocument.body.append(copy)
   return { copy, over }
 }
 
 /**
- * What a copy shows fades out over the first part of a flight that stretches it out of shape, so only its box is seen
- * stretched (a chip growing back into a card, a card shrinking into a chip).
+ * Hold what a copy shows where it is in the element and at its size, so the copy's edge cuts it as the copy changes size
+ * and nothing in it is laid out again: a card's header and body, a tab's icon, name and ×. Laid out again, a card's whole
+ * chat would be laid out each frame, and a tab's name cut short anew each frame. The copy loses its padding, which would
+ * keep it from narrowing below it; what it holds stays put without it.
  * @param copy - the copy.
- * @param duration - the flight's length.
+ * @param element - the element it copies.
  */
-function fadeContentOf(copy: HTMLElement, duration: number): void {
-  for (const part of copy.children) {
-    part.animate([{ opacity: 1 }, { opacity: 0, offset: CONTENT_FADES_BY }, { opacity: 0 }], { duration, easing: DRAG_EASE, fill: 'forwards' })
+function holdContent(copy: HTMLElement, element: HTMLElement): void {
+  const box = element.getBoundingClientRect()
+  const zoom = box.width / Math.max(1, element.offsetWidth)
+  const originals = [...element.children]
+  for (const [index, part] of [...copy.children].entries()) {
+    const original = originals[index]
+    if (!(part instanceof HTMLElement) || !(original instanceof HTMLElement)) continue
+    const place = original.getBoundingClientRect()
+    Object.assign(part.style, {
+      position: 'absolute', margin: '0', boxSizing: 'border-box', contain: 'strict',
+      left: `${String((place.left - box.left) / zoom - element.clientLeft)}px`, top: `${String((place.top - box.top) / zoom - element.clientTop)}px`,
+      width: `${String(original.offsetWidth)}px`, height: `${String(original.offsetHeight)}px`,
+    })
   }
+  Object.assign(copy.style, { padding: '0', minWidth: '0', minHeight: '0', overflow: 'hidden' })
 }
-
-/** A stretched copy's content is gone by this far through its flight. */
-const CONTENT_FADES_BY = 0.4
 
 /**
  * The chip flies to the insertion line of the header it merges into, shrinking and fading over its last quarter.
@@ -162,13 +177,17 @@ const CONTENT_FADES_BY = 0.4
 export function landChip(chip: HTMLElement, line: ScreenBox): void {
   if (isMotionReduced(chip.ownerDocument.defaultView)) return
   const { copy, over } = flyingCopyOf(chip)
-  const from = screenBoxOf(chip)
   const landed = over({ left: line.left, top: line.top + (line.height - LANDING_CHIP.height) / 2, ...LANDING_CHIP })
+  const landing = { copy, landedLeft: line.left, zoom: screenBoxOf(chip).width / Math.max(1, chip.offsetWidth) }
+  landingChip = landing
   copy.animate([
-    { transform: over(from), opacity: 1 },
-    { transform: landed, opacity: 1, offset: LANDING_FADES_FROM },
-    { transform: landed, opacity: 0 },
-  ], { duration: DRAG_MS.fly, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { copy.remove() }
+    { ...over(screenBoxOf(chip)), opacity: 1 },
+    { ...landed, opacity: 1, offset: LANDING_FADES_FROM },
+    { ...landed, opacity: 0 },
+  ], { duration: DRAG_MS.fly, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => {
+    copy.remove()
+    if (landingChip === landing) landingChip = undefined
+  }
 }
 
 /**
@@ -181,26 +200,29 @@ export function growChipInto(chip: HTMLElement, card: ScreenBox, duration: numbe
   if (isMotionReduced(chip.ownerDocument.defaultView)) return
   const { copy, over } = flyingCopyOf(chip)
   copy.animate([
-    { transform: over(screenBoxOf(chip)), opacity: 1 },
-    { transform: over(card), opacity: 0 },
+    { ...over(screenBoxOf(chip)), opacity: 1 },
+    { ...over(card), opacity: 0 },
   ], { duration, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { copy.remove() }
-  fadeContentOf(copy, duration)
 }
 
 /**
  * The chip shows up from the card it stands for: the card shrinks into it. The chip is drawn where it ends, and starts
- * over the card by a transform of its own, which the place it follows the pointer by (its translate) leaves be.
+ * over the card, as large: moved there by a transform of its own, which the place it follows the pointer by (its
+ * translate) leaves be, and sized by its width and height, so its name and ring keep their own size all the way.
  * @param chip - the chip, just drawn.
  * @param card - where the card was, in viewport pixels.
  */
 export function shrinkIntoChip(chip: HTMLElement, card: ScreenBox): void {
-  if (isMotionReduced(chip.ownerDocument.defaultView)) return
+  if (isMotionReduced(chip.ownerDocument.defaultView) || chip.offsetWidth === 0) return
   const to = screenBoxOf(chip)
-  const shift = `translate(${String(card.left - to.left)}px, ${String(card.top - to.top)}px)`
-  const stretch = `scale(${String(card.width / to.width)}, ${String(card.height / to.height)})`
-  chip.animate([{ transform: `${shift} ${stretch}` }, { transform: 'none' }], { duration: DRAG_MS.shrink, easing: DRAG_EASE })
-  const timing = { duration: DRAG_MS.shrink, easing: DRAG_EASE }
-  for (const part of chip.children) part.animate([{ opacity: 0 }, { opacity: 0, offset: 1 - CONTENT_FADES_BY }, { opacity: 1 }], timing)
+  const zoom = to.width / chip.offsetWidth
+  chip.animate([
+    {
+      transform: `translate(${String(card.left - to.left)}px, ${String(card.top - to.top)}px)`,
+      width: `${String(card.width / zoom)}px`, height: `${String(card.height / zoom)}px`,
+    },
+    { transform: 'none', width: `${String(chip.offsetWidth)}px`, height: `${String(chip.offsetHeight)}px` },
+  ], { duration: DRAG_MS.shrink, easing: DRAG_EASE })
 }
 
 /**
@@ -211,35 +233,47 @@ export function shrinkIntoChip(chip: HTMLElement, card: ScreenBox): void {
 export function returnTabCard(card: HTMLElement, home: ScreenBox): void {
   if (isMotionReduced(card.ownerDocument.defaultView)) return
   const { copy, over } = flyingCopyOf(card)
+  holdContent(copy, card)
   const chip = { left: home.left, top: home.top, width: RETURNING_CHIP.width, height: RETURNING_CHIP.height }
   copy.animate([
-    { transform: over(screenBoxOf(card)), opacity: 1 },
-    { transform: over(chip), opacity: RETURNING_CHIP.opacity },
+    { ...over(screenBoxOf(card)), opacity: 1 },
+    { ...over(chip), opacity: RETURNING_CHIP.opacity },
   ], { duration: DRAG_MS.back, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { copy.remove() }
-  fadeContentOf(copy, DRAG_MS.back)
 }
 
 /** How long after a tab starts home it opens again in its strip. */
 export const RETURN_OPEN_DELAY_MS = DRAG_MS.back * RETURN_OPENS_AT
 
-/** Where each tab of a strip is drawn on the screen, its left edge, by its id. */
-export type TabPlaces = ReadonlyMap<string, number>
+/** Where a tab of a strip is drawn on the screen: its left edge and its width. */
+export interface TabPlace {
+  readonly left: number
+  readonly width: number
+}
+
+/** Where each tab of a strip is drawn on the screen, by its id. */
+export type TabPlaces = ReadonlyMap<string, TabPlace>
 
 /**
  * Where the tabs of a strip are drawn, to slide them from there after the strip changes. On the screen, not in the
  * strip: a tab leaving can end the strip's overflow, and its scroll goes back with it.
  * @param strip - the strip.
- * @returns each tab's left on the screen, by its id.
+ * @returns each tab's place on the screen, by its id.
  */
 export function tabPlacesIn(strip: Element): TabPlaces {
-  const places = new Map<string, number>()
-  for (const tab of strip.querySelectorAll<HTMLElement>('[role="tab"]')) places.set(tab.dataset.tab ?? '', tab.getBoundingClientRect().left)
+  const places = new Map<string, TabPlace>()
+  for (const tab of strip.querySelectorAll<HTMLElement>('[role="tab"]')) {
+    const box = tab.getBoundingClientRect()
+    places.set(tab.dataset.tab ?? '', { left: box.left, width: box.width })
+  }
   return places
 }
 
 /**
  * The tabs of a strip that moved slide from where they were to where they are now, as one tab opens or closes among
- * them (并入, 放回, 脱出): only their transform moves, so the strip is laid out once, at its new widths.
+ * them (并入, 放回, 脱出): the strip is laid out once, at its new widths, and only their transforms move. A tab that got
+ * wider is shown to its new width from its old one, its right edge going along with the next tab's left: drawn at once
+ * at its new width, its name would lie over the next tab's, or over the copy of a tab closing there (测试员 12-19). One
+ * that got narrower is drawn so at once, which leaves room and covers nothing.
  * @param strip - the strip, laid out anew.
  * @param before - where its tabs were.
  * @param timing - how long, after what delay; the tabs hold where they were through the delay.
@@ -253,24 +287,44 @@ export function slideTabs(strip: Element, before: TabPlaces, timing: { readonly 
     const id = tab.dataset.tab ?? ''
     const was = before.get(id)
     const is = now.get(id)
-    if (was === undefined || is === undefined || was === is) continue
-    tab.animate([{ transform: `translateX(${String((was - is) / zoom)}px)` }, { transform: 'none' }], {
-      duration: timing.duration, delay: timing.delay, easing: DRAG_EASE, fill: 'backwards',
-    })
+    if (was === undefined || is === undefined) continue
+    // A tab that had no width is one coming back: it opens by itself (openTab).
+    const grown = was.width > 0 ? Math.max(0, is.width - was.width) : 0
+    if (was.left === is.left && grown === 0) continue
+    const from: Keyframe = { transform: `translateX(${String((was.left - is.left) / zoom)}px)` }
+    const to: Keyframe = { transform: 'none' }
+    // Only a tab that grew is clipped: a clip would also cut off what a tab draws outside its box.
+    if (grown > 0) {
+      from.clipPath = `inset(0 ${String(grown / zoom)}px 0 0)`
+      to.clipPath = 'inset(0 0 0 0)'
+    }
+    tab.animate([from, to], { duration: timing.duration, delay: timing.delay, easing: DRAG_EASE, fill: 'backwards' })
   }
 }
 
 /**
- * A tab that arrives in a strip opens to its width (并入, 放回): it is drawn at its width at once and unfolds from its
- * left edge, the tabs after it sliding aside (slideTabs) over the same time.
+ * The copy of the chip landing in a header while it flies there, and where it lands on the screen and how zoomed: the tab
+ * it becomes wipes it away as that tab opens (openTab), so the chip's name and the tab's are never drawn over each other.
+ */
+let landingChip: { readonly copy: HTMLElement; readonly landedLeft: number; readonly zoom: number } | undefined
+
+/**
+ * A tab that arrives in a strip opens to its width (并入, 放回): it is drawn at its width at once and shown from its left
+ * edge, its right edge going along with the tabs after it as they slide aside (slideTabs) over the same time. Its name
+ * is laid out once, at its own size: only the edge that shows it moves.
  * @param tab - the tab, just drawn at its full width.
  * @param delay - how long it waits closed first.
  */
 export function openTab(tab: HTMLElement, delay: number): void {
   if (isMotionReduced(tab.ownerDocument.defaultView)) return
-  tab.animate([{ transform: 'scaleX(0)', transformOrigin: 'left center', opacity: 0 }, { transform: 'none', transformOrigin: 'left center', opacity: 1 }], {
-    duration: DRAG_MS.tabIn, delay, easing: DRAG_EASE, fill: 'backwards',
-  })
+  const timing = { duration: DRAG_MS.tabIn, delay, easing: DRAG_EASE }
+  tab.animate([{ clipPath: 'inset(0 100% 0 0)', opacity: 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }], { ...timing, fill: 'backwards' })
+  const chip = landingChip
+  if (chip === undefined || !chip.copy.isConnected) return
+  // The chip is cut from its left up to the tab's right edge as the edge moves, in the chip's own pixels where it lands.
+  const tabBox = tab.getBoundingClientRect()
+  const cut = (edge: number): string => `inset(0 0 0 ${String(Math.max(0, edge - chip.landedLeft) / chip.zoom)}px)`
+  chip.copy.animate([{ clipPath: cut(tabBox.left) }, { clipPath: cut(tabBox.right) }], { ...timing, fill: 'both' })
 }
 
 /** A tab out of its strip while it is dragged, until it comes back or lands elsewhere. */
@@ -295,28 +349,31 @@ export function tabWidthOf(tab: HTMLElement): number {
 }
 
 /**
- * Clip a copy to what is seen of a box on the screen: a tab half scrolled out of its strip leaves as much of it as was
- * seen.
- * @param copy - the copy, laid out at its own size.
- * @param drawn - where the copy is drawn on the screen.
- * @param seen - what is seen.
+ * The clip that leaves off what is not seen of a copy at a place on the screen: a tab half scrolled out of its strip
+ * leaves as much of it as was seen.
+ * @param place - where the copy is drawn.
+ * @param seen - what is seen of the strip.
+ * @param zoom - screen pixels per pixel of the copy's own.
+ * @returns the clip, in the copy's own pixels.
  */
-function clipCopyTo(copy: HTMLElement, drawn: ScreenBox, seen: DOMRect): void {
-  const scale = drawn.width / Math.max(1, copy.offsetWidth)
-  const cut = (amount: number): string => `${String(Math.max(0, amount) / scale)}px`
-  copy.style.clipPath = `inset(${cut(seen.top - drawn.top)} ${cut(drawn.left + drawn.width - seen.right)} `
-    + `${cut(drawn.top + drawn.height - seen.bottom)} ${cut(seen.left - drawn.left)})`
+function clipToSeen(place: ScreenBox, seen: DOMRect, zoom: number): string {
+  const cut = (amount: number): string => `${String(Math.max(0, amount) / zoom)}px`
+  return `inset(${cut(seen.top - place.top)} ${cut(place.left + place.width - seen.right)} ${cut(place.top + place.height - seen.bottom)} `
+    + `${cut(seen.left - place.left)})`
 }
 
 /**
  * A tab dragged out of its strip closes, and the tabs to its right take its place (动画二「脱出」). The strip is laid out
- * once without it; a copy of it narrows and fades where it was, and the tabs after it slide over, by their transforms.
+ * once without it; a copy of it narrows to its left edge and fades where it was, its icon and name held at their size and
+ * cut by its right edge; it slides to where the strip leaves it no room, the tabs before it growing into the room it leaves
+ * and the tabs after it sliding over (slideTabs), each edge along with the one next to it: no two names are ever drawn
+ * over each other.
  * @param tab - the tab.
  * @returns the leaving tab, to bring it back.
  */
 export function closeTab(tab: HTMLElement): LeavingTab {
   const strip = tab.parentElement
-  const before = strip === null ? new Map<string, number>() : tabPlacesIn(strip)
+  const before = strip === null ? new Map<string, TabPlace>() : tabPlacesIn(strip)
   const isReduced = isMotionReduced(tab.ownerDocument.defaultView)
   const was = screenBoxOf(tab)
   // The copy fades from what the tab shows now: dragged along its strip first, it is faint already.
@@ -324,17 +381,21 @@ export function closeTab(tab: HTMLElement): LeavingTab {
   const flight = isReduced ? undefined : flyingCopyOf(tab)
   tab.setAttribute(LEAVING_ATTRIBUTE, String(tab.offsetWidth))
   if (flight !== undefined) {
-    if (strip !== null) clipCopyTo(flight.copy, was, strip.getBoundingClientRect())
-    const there = flight.over(was)
-    flight.copy.animate([{ transform: there, opacity: shownOpacity }, { transform: `${there} scaleX(0)`, opacity: 0 }], {
-      duration: DRAG_MS.collapse, easing: DRAG_EASE, fill: 'forwards',
-    }).onfinish = () => { flight.copy.remove() }
+    holdContent(flight.copy, tab)
+    const gone = { ...was, left: tab.getBoundingClientRect().left, width: 0 }
+    const zoom = was.width / Math.max(1, flight.copy.offsetWidth)
+    const seen = strip?.getBoundingClientRect()
+    const clipOf = (place: ScreenBox): string => (seen === undefined ? 'none' : clipToSeen(place, seen, zoom))
+    flight.copy.animate([
+      { ...flight.over(was), clipPath: clipOf(was), opacity: shownOpacity },
+      { ...flight.over(gone), clipPath: clipOf(gone), opacity: 0 },
+    ], { duration: DRAG_MS.collapse, easing: DRAG_EASE, fill: 'forwards' }).onfinish = () => { flight.copy.remove() }
   }
   if (strip !== null) slideTabs(strip, before, { duration: DRAG_MS.collapse, delay: 0 })
   return {
     comeBack: (delay) => {
       flight?.copy.remove()
-      const away = strip === null ? new Map<string, number>() : tabPlacesIn(strip)
+      const away = strip === null ? new Map<string, TabPlace>() : tabPlacesIn(strip)
       tab.removeAttribute(LEAVING_ATTRIBUTE)
       if (strip !== null) slideTabs(strip, away, { duration: DRAG_MS.tabIn, delay })
       openTab(tab, delay)
@@ -374,8 +435,10 @@ export function growTabLook(tab: HTMLElement, delay: number): void {
 }
 
 /**
- * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」): it is laid out at
- * its full size once, and drawn from the chip's by its scale, from its top-left corner.
+ * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」), by its width and
+ * height, so its title and ring keep their own size all the way. Its header holds the title alone, and the picture under
+ * it is laid out once at its full size and cut by the card's edge (showContentPicture): a frame lays out the card's box
+ * and header and nothing more.
  * @param card - the card, just drawn at its full size.
  * @param chip - the chip's size, in the card's own (world) pixels.
  * @param chip.width - its width.
@@ -384,8 +447,8 @@ export function growTabLook(tab: HTMLElement, delay: number): void {
 export function openTabCard(card: HTMLElement, chip: { readonly width: number; readonly height: number }): void {
   if (isMotionReduced(card.ownerDocument.defaultView) || card.offsetWidth === 0 || card.offsetHeight === 0) return
   card.animate([
-    { scale: `${String(chip.width / card.offsetWidth)} ${String(chip.height / card.offsetHeight)}` },
-    { scale: '1 1' },
+    { width: `${String(chip.width)}px`, height: `${String(chip.height)}px` },
+    { width: `${String(card.offsetWidth)}px`, height: `${String(card.offsetHeight)}px` },
   ], { duration: DRAG_MS.expand, easing: DRAG_EASE })
 }
 
