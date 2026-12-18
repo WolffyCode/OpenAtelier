@@ -50,6 +50,9 @@ function center(list: readonly NoticeView[], options: { readonly isDoNotDisturb?
   return { panel, calls, bell }
 }
 
+/** The words on the buttons that have any; the row's 「标为已读」「清掉」 are icons. */
+const worded = (buttons: readonly HTMLElement[]) => buttons.map(button => button.textContent).filter(text => text !== '')
+
 const rowOf = (title: string) => {
   const row = screen.getByText(title).closest('[data-oa-notice-row]')
   if (!(row instanceof HTMLElement)) throw new Error(`no row ${title}`)
@@ -89,7 +92,8 @@ it('groups the notices and writes each row: title, what happened, time, summary 
 
 it('filters with the chips and their counts', () => {
   center([approval('a'), noticeView('b'), noticeView('c', { isRead: true })])
-  const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`, 'u') })
+  // A chip's name is its filter and its count: 「全部标为已读」 is not one.
+  const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}\\d`, 'u') })
   expect(chip('全部').textContent).toBe('全部3')
   expect(chip('全部').getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(chip('要你处理'))
@@ -157,4 +161,61 @@ it('closes on Esc and gives the focus back to the bell', () => {
   fireEvent.keyDown(screen.getByRole('region', { name: '通知' }), { key: 'Escape' })
   expect(panel.store.getSnapshot()).toEqual({ isOpen: false })
   expect(document.activeElement).toBe(bell)
+})
+
+it('answers an approval in the center: its command to look at, then 「允许一次 ⌘↩」「这个会话都允许」「不行」 and 「去看看 ›」', () => {
+  const { calls } = center([approval('localhost:5173', {
+    ask: 'approval', command: { text: 'pnpm build && pnpm preview', cwd: 'acme-api' }, wider: { id: 'allow-session', label: '这个会话都允许' },
+  })])
+  const row = rowOf('localhost:5173')
+  const buttonNames = () => worded(within(row).getAllByRole('button'))
+  expect(buttonNames()).toEqual(['允许一次', '不行', '看命令'])
+  fireEvent.click(within(row).getByRole('button', { name: '看命令' }))
+  expect(row.querySelector('code')?.textContent).toBe('acme-api ❯ pnpm build && pnpm preview')
+  expect(buttonNames()).toEqual(['允许一次⌘↩', '这个会话都允许', '不行', '去看看'])
+  fireEvent.click(within(row).getByRole('button', { name: '这个会话都允许' }))
+  expect(calls.runAction).toHaveBeenLastCalledWith(row.dataset.oaNoticeRow, 'allow-session')
+  fireEvent.keyDown(row, { key: 'Enter', metaKey: true })
+  expect(calls.runAction).toHaveBeenLastCalledWith(row.dataset.oaNoticeRow, 'allow')
+  expect(calls.open).not.toHaveBeenCalled()
+  fireEvent.click(within(row).getByRole('button', { name: '去看看' }))
+  expect(calls.open).toHaveBeenCalledWith(row.dataset.oaNoticeRow, row)
+})
+
+it('numbers a question\'s answers, which the number keys press, and offers to go and answer', () => {
+  const { calls } = center([approval('补会话过期的测试', {
+    ask: 'question', event: '问你', actions: [{ id: 'thirty', label: '改成 30 分钟' }, { id: 'fifteen', label: '保持 15 分钟' }],
+  })])
+  const row = rowOf('补会话过期的测试')
+  expect(worded(within(row).getAllByRole('button'))).toEqual(['1改成 30 分钟', '2保持 15 分钟', '去回答'])
+  fireEvent.keyDown(row, { key: '2' })
+  expect(calls.runAction).toHaveBeenLastCalledWith(row.dataset.oaNoticeRow, 'fifteen')
+  fireEvent.keyDown(row, { key: '3' })
+  expect(calls.runAction).toHaveBeenCalledTimes(1)
+  fireEvent.click(within(row).getByRole('button', { name: '去回答' }))
+  expect(calls.open).toHaveBeenCalledWith(row.dataset.oaNoticeRow, row)
+})
+
+it('says what came of an answered approval while it stays on top, without its buttons', () => {
+  center([approval('localhost:5173', { ask: 'approval', isResolved: true, isSettling: true, outcome: '已允许一次', time: NOW })])
+  const row = rowOf('localhost:5173')
+  expect(within(row).getByRole('status').textContent).toBe('已允许一次 · 刚刚')
+  expect(within(row).queryByRole('button', { name: '允许一次' })).toBeNull()
+  expect(screen.getByRole('group', { name: '要你处理' })).toBeTruthy()
+})
+
+it('folds the older notices of a Session under 「还有 n 条」 and back with 「收起」', () => {
+  const older = { key: 'component-chat/old' as never, event: '回了话', summary: '先列了一个提纲', time: NOW - 18 * 60_000, isRead: true }
+  center([noticeView('整理发版说明', { merged: [older] })])
+  expect(screen.queryByText('先列了一个提纲')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '还有 1 条' }))
+  expect(screen.getByText('先列了一个提纲')).toBeTruthy()
+  expect(screen.getByText('18 分钟前')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '收起' }))
+  expect(screen.queryByText('先列了一个提纲')).toBeNull()
+})
+
+it('groups the application\'s own notices last, under 「软件和后台」', () => {
+  center([noticeView('后台', { level: 'quiet', isFromApp: true, isRead: true }), noticeView('login')])
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['今天', '软件和后台'])
 })

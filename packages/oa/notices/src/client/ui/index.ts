@@ -47,8 +47,8 @@ export function registerNoticeUi(ctx: Context): () => void {
     inject: () => ({
       toggleCenter: panel.toggle,
       openRoll,
-      runAction: (key, actionId) => { center.runAction(key, actionId) },
-      holdRoll: (isHeld) => { center.holdRoll(isHeld) },
+      runAction: (key: NoticeKey, actionId: string) => { center.runAction(key, actionId) },
+      holdRoll: (isHeld: boolean) => { center.holdRoll(isHeld) },
       hooks: { unread: center.unread, rolling: center.rolling, centerPanel: panel.store },
     }),
   }, Bell))
@@ -62,13 +62,13 @@ export function registerNoticeUi(ctx: Context): () => void {
     name: 'shell.overlay', id: 'notices.center', locale: NOTICE_CENTER_LOCALE,
     inject: () => ({
       close: panel.close,
-      markRead: (key) => { center.markRead(key) },
+      markRead: (key: NoticeKey) => { center.markRead(key) },
       markAllRead: () => { center.markAllRead() },
-      clear: (key) => { center.clear(key) },
+      clear: (key: NoticeKey) => { center.clear(key) },
       clearRead: () => center.clearRead(),
-      runAction: (key, actionId) => { center.runAction(key, actionId) },
+      runAction: (key: NoticeKey, actionId: string) => { center.runAction(key, actionId) },
       open: openFromCenter,
-      setDoNotDisturb: (isOn) => { center.setDoNotDisturb(isOn) },
+      setDoNotDisturb: (isOn: boolean) => { center.setDoNotDisturb(isOn) },
       hooks: { notices: center.notices, unread: center.unread, doNotDisturb: center.doNotDisturb, centerPanel: panel.store },
     }),
   }, NoticeCenter))

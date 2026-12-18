@@ -36,3 +36,16 @@ it('filters to what needs the user or to the unread, leaving empty groups out', 
 it('counts each filter on its chip', () => {
   expect(filterCounts(notices)).toEqual({ all: 5, action: 1, unread: 2 })
 })
+
+it('keeps an answered approval on top for its 2 seconds, then lets it go to today', () => {
+  const settling = approval('build', { isResolved: true, isSettling: true, outcome: '已允许一次' })
+  expect(names(centerGroups([settling], 'all', NOW))).toEqual([['action', ['build']]])
+  expect(names(centerGroups([settling], 'action', NOW))).toEqual([['action', ['build']]])
+  expect(names(centerGroups([{ ...settling, isSettling: false }], 'all', NOW))).toEqual([['today', ['build']]])
+  expect(filterCounts([settling]).action).toBe(0)
+})
+
+it('puts the application\'s own notices last, under 「软件和后台」, whatever the day', () => {
+  const backend = noticeView('后台', { level: 'quiet', isFromApp: true, isRead: true, time: yesterday })
+  expect(names(centerGroups([backend, noticeView('login')], 'all', NOW))).toEqual([['today', ['login']], ['app', ['后台']]])
+})

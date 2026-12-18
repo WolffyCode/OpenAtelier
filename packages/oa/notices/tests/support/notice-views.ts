@@ -28,7 +28,9 @@ export function noticeView(id: string, view: Partial<NoticeView> = {}): NoticeVi
     actions: [],
     isResolved: false,
     isRead: false,
-    more: 0,
+    merged: [],
+    isSettling: false,
+    isFromApp: false,
     cardCount: 1,
     ...view,
   }

@@ -1,7 +1,7 @@
 /**
  * What the notice center lists under each filter and in which groups (S11 2.7): the ones needing the user on top, then
- * today's, then the earlier ones. Pure, so the rule is tested apart from the drawing; what is read, resolved and kept is
- * the model's.
+ * today's, then the earlier ones, then the application's own. Pure, so the rule is tested apart from the drawing; what
+ * is read, resolved and kept is the model's.
  * @module
  */
 import { isToday } from '@openatelier/shell/client/relative-time'
@@ -11,7 +11,7 @@ import type { NoticeView } from '../../contract.ts'
 export type CenterFilter = 'all' | 'action' | 'unread'
 
 /** A group of the list, in the order they are drawn. */
-export type CenterGroupName = 'action' | 'today' | 'earlier'
+export type CenterGroupName = 'action' | 'today' | 'earlier' | 'app'
 
 /** One group and its notices, newest first. */
 export interface CenterGroup {
@@ -32,11 +32,20 @@ export function needsUser(notice: NoticeView): boolean {
 
 /**
  * @param notice - a notice.
+ * @returns whether it stands with the notices needing the user: waiting, or resolved less than 2 seconds ago so its
+ *   outcome shows where it was answered (S11 2.7「批完」).
+ */
+export function standsWithWaiting(notice: NoticeView): boolean {
+  return needsUser(notice) || (notice.level === 'action' && notice.isSettling)
+}
+
+/**
+ * @param notice - a notice.
  * @param filter - the chosen filter.
  * @returns whether the filter shows it.
  */
 function isShownBy(notice: NoticeView, filter: CenterFilter): boolean {
-  if (filter === 'action') return needsUser(notice)
+  if (filter === 'action') return standsWithWaiting(notice)
   if (filter === 'unread') return !notice.isRead
   return true
 }
@@ -61,12 +70,14 @@ export function filterCounts(notices: readonly NoticeView[]): FilterCounts {
  */
 export function centerGroups(notices: readonly NoticeView[], filter: CenterFilter, now: number): readonly CenterGroup[] {
   const shown = notices.filter(notice => isShownBy(notice, filter))
-  const waiting = shown.filter(needsUser)
-  const done = shown.filter(notice => !needsUser(notice))
+  const waiting = shown.filter(standsWithWaiting)
+  const rest = shown.filter(notice => !standsWithWaiting(notice))
+  const fromSessions = rest.filter(notice => !notice.isFromApp)
   const groups: readonly CenterGroup[] = [
     { name: 'action', notices: waiting },
-    { name: 'today', notices: done.filter(notice => isToday(notice.time, now)) },
-    { name: 'earlier', notices: done.filter(notice => !isToday(notice.time, now)) },
+    { name: 'today', notices: fromSessions.filter(notice => isToday(notice.time, now)) },
+    { name: 'earlier', notices: fromSessions.filter(notice => !isToday(notice.time, now)) },
+    { name: 'app', notices: rest.filter(notice => notice.isFromApp) },
   ]
   return groups.filter(group => group.notices.length > 0)
 }

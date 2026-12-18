@@ -29,7 +29,7 @@ const EMPTY_ICON_SIZE = 28
 
 const FILTERS: readonly CenterFilter[] = ['all', 'action', 'unread']
 const FILTER_KEYS = { all: 'filter.all', action: 'filter.action', unread: 'filter.unread' } as const
-const GROUP_KEYS = { action: 'group.action', today: 'group.today', earlier: 'group.earlier' } as const satisfies Record<CenterGroupName, string>
+const GROUP_KEYS = { action: 'group.action', today: 'group.today', earlier: 'group.earlier', app: 'group.app' } as const satisfies Record<CenterGroupName, string>
 
 /** What the center injects: the notices, the count, do not disturb, its own state and what the user does. */
 export type NoticeCenterInjected = {
