@@ -193,6 +193,12 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       <h4 id={titleId} className={css.title}><TitleIcon request={request} />{request.title}</h4>
       {request.figure !== undefined && <div className={css.figure}>{request.figure}</div>}
       {request.body !== undefined && <ConfirmBody body={request.body} />}
+      {request.lines !== undefined && request.lines.length > 0 && <div className={css.lines}>
+        {request.lines.map((line, index) => <div key={index} className={css.line} data-oa-confirm-line=''>
+          <span className={css.lineDot} style={{ '--oa-line-color': line.color } as CSSProperties} aria-hidden='true' />
+          {line.text}
+        </div>)}
+      </div>}
       {request.items !== undefined && request.items.length > 0 && <div className={css.items}>
         {request.itemsTitle !== undefined && <div className={css.itemsTitle}>{request.itemsTitle}</div>}
         {request.items.map((item, index) => <div key={index} className={css.item}>

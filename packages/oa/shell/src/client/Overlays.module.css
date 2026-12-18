@@ -207,6 +207,28 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* The lines under the body, a dot of each one's colour first (联动.html .dlg .lrow, .cdot). */
+.lines {
+  margin: -4px 0 10px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.lineDot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--oa-line-color);
+}
+
 .items {
   margin: 0 0 10px;
 }

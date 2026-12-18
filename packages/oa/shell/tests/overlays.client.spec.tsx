@@ -258,6 +258,19 @@ describe('the confirmation', () => {
     act(() => { confirm.answer(false) })
   })
 
+  it('draws its lines right under the body, each after a dot of its colour, before the items (S9 五)', () => {
+    const confirm = new ConfirmModel()
+    const view = render(<ConfirmDialog confirm={confirm} t={t} />)
+    const lines = [{ color: 'var(--kind-code)', text: '代码文件 → 「session.ts」' }, { color: 'var(--kind-chat)', text: '「周报」 → 对话' }]
+    act(() => { void confirm.ask({ ...question, lines, items: [{ label: 'notes.md', state: 'not saved', tone: 'attention' }] }) })
+    const drawn = [...view.getByRole('alertdialog').querySelectorAll<HTMLElement>('[data-oa-confirm-line]')]
+    expect(drawn.map(line => line.textContent)).toEqual(lines.map(line => line.text))
+    expect(drawn.map(line => line.querySelector<HTMLElement>('span')?.style.getPropertyValue('--oa-line-color'))).toEqual(lines.map(line => line.color))
+    expect(view.getByText('Its cards go too.').compareDocumentPosition(drawn[0] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(drawn[1]?.compareDocumentPosition(view.getByText('notes.md'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    act(() => { confirm.answer(false) })
+  })
+
   it('leaves a template value it is not given as written', () => {
     expect(strongValues('{count} of {total}', { count: '3' })).toEqual([{ text: '3', isStrong: true }, { text: ' of {total}' }])
   })
