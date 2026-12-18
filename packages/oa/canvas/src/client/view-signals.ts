@@ -1,16 +1,14 @@
 /**
  * The per-component signals a body reads (0310 §2.2, scheme §3.3). They stay separate on purpose:
  * - `selected`: the card shows this tab;
- * - `visible`: selected, some of the card is in the viewport, and the window is in front (1a has no maximized card
- *   that could cover it);
+ * - `visible`: selected, its card is one the canvas counts in view (`CardView.visible`: a pinned card on the screen,
+ *   only the maximized card while one is, a card on a one-screen canvas where it is drawn), and the window is in front;
  * - `viewed`: selected, and its card is one the user is looking at (`CardView.seen`, 「正在看」) — for unread only;
  * - `focused`: the canvas's focused component is this one.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { visibleShareOf } from '../layout/camera.ts'
 import type { ComponentId } from '../types.ts'
-import type { CameraController } from './camera-controller.ts'
 import type { CanvasModel, DrawnCard } from './canvas-model.ts'
 import { derived, ValueSource } from './observable.ts'
 
@@ -52,22 +50,19 @@ function cardShowing(drawn: readonly DrawnCard[], componentId: ComponentId): Dra
  * Build the signals of one component.
  * @param componentId - the component.
  * @param model - the canvas.
- * @param viewport - the window's camera and canvas area.
  * @param foreground - whether the window is in front.
  * @returns its signals.
  */
 export function componentSignals(
-  componentId: ComponentId, model: CanvasModel, viewport: CameraController, foreground: HostObservable<boolean>,
+  componentId: ComponentId, model: CanvasModel, foreground: HostObservable<boolean>,
 ): ComponentSignals {
-  const shareOf = (): number => {
-    const card = cardShowing(model.drawn.getSnapshot(), componentId)
-    if (card === undefined) return 0
-    return visibleShareOf(viewport.camera.getSnapshot(), card.record, viewport.area.getSnapshot())
-  }
-  const onScreen = [model.drawn, viewport.camera, viewport.area, foreground]
   return {
     selected: derived([model.drawn], () => cardShowing(model.drawn.getSnapshot(), componentId) !== undefined),
-    visible: derived(onScreen, () => foreground.getSnapshot() && shareOf() > 0),
+    // The canvas's own count of what is in view, so a component and the canvas never disagree (审查 5.2).
+    visible: derived([model.drawn, model.view.visible, foreground], () => {
+      const card = cardShowing(model.drawn.getSnapshot(), componentId)
+      return foreground.getSnapshot() && card !== undefined && model.view.visible.getSnapshot().has(card.record.id)
+    }),
     viewed: derived([model.drawn, model.view.seen], () => {
       const card = cardShowing(model.drawn.getSnapshot(), componentId)
       return card !== undefined && model.view.seen.getSnapshot().has(card.record.id)

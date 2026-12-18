@@ -615,3 +615,26 @@ it('asks before closing a linked card, listing the line it breaks, Cancel first;
   await line.waitFor()
   await page.keyboard.up('Alt')
 })
+
+it('draws the lines from where the cards are drawn on a one-screen canvas the window shrank (审查 5.1)', async () => {
+  const { page } = await openCanvas()
+  const { card, target, line } = await linkedPair(page)
+  await page.evaluate(() => window.__OA_PROBE__.setMode('fixed'))
+  await expect.poll(() => page.locator('[data-oa-zoom-chip]').getAttribute('aria-label')).toBe('Zoom fixed at 100%')
+  // Smaller than the range: the cards are drawn scaled down from where they are stored (S14 五, C8b).
+  const before = await target.boundingBox()
+  await page.setViewportSize({ width: 1000, height: 640 })
+  await expect.poll(async () => (await target.boundingBox())?.width).toBeLessThan(before?.width ?? 0)
+  await page.keyboard.down('Alt')
+  await line.waitFor()
+  const [from, to, drawnLine] = [await card.boundingBox(), await target.boundingBox(), await line.boundingBox()]
+  await page.keyboard.up('Alt')
+  if (from === null || to === null || drawnLine === null) throw new Error('no boxes')
+  // The card it opened is right of the source: the line goes across the gap between them as they are drawn, not
+  // between where they are stored (before the fix it ran some 190 pixels to the right, over the card).
+  const SLACK = 12
+  const gap = (from.x + from.width + to.x) / 2
+  expect(Math.abs(drawnLine.x + drawnLine.width / 2 - gap)).toBeLessThan(SLACK)
+  expect(drawnLine.y).toBeGreaterThanOrEqual(from.y)
+  expect(drawnLine.y + drawnLine.height).toBeLessThanOrEqual(Math.min(from.y + from.height, to.y + to.height))
+})

@@ -38,13 +38,14 @@ function recordingChannel() {
 function following() {
   const table = createSnapshotStore<SessionStatusSnapshot>(new Map())
   const { channel, press } = recordingChannel()
+  let updatedAt = 42
   const notices = new ChatNotices(channel, {
-    table, titleOf: () => '登录接口重构', updatedAtOf: () => 42,
+    table, titleOf: () => '登录接口重构', updatedAtOf: () => updatedAt,
     approvalSummary: pending => pending.reason ?? pending.toolName, copy: () => COPY,
   })
   const stop = notices.follow()
   const set = (status: Partial<SessionStatus>) => { table.set(new Map([[SESSION, { ...IDLE, ...status }]])) }
-  return { channel, press, set, stop }
+  return { channel, press, set, stop, touch: (at: number) => { updatedAt = at } }
 }
 
 describe('what a conversation posts', () => {
@@ -64,10 +65,21 @@ describe('what a conversation posts', () => {
   it('posts a run stopped on an error as needing the user, and resolves it once the error is seen', () => {
     const { channel, set } = following()
     set({ completionUnread: true, completionFailed: true })
-    expect(channel.post).toHaveBeenCalledWith({ id: 'error/s1', kind: 'chat.error', title: '登录接口重构', about: { sessionId: 's1' } })
+    expect(channel.post).toHaveBeenCalledWith({ id: 'error/s1/42', kind: 'chat.error', title: '登录接口重构', about: { sessionId: 's1' } })
     expect(channel.post).toHaveBeenCalledTimes(1)
     set({})
-    expect(channel.resolve).toHaveBeenCalledWith('error/s1')
+    expect(channel.resolve).toHaveBeenCalledWith('error/s1/42')
+  })
+
+  it('posts the same Session failing again as a new notice, and resolves each one (审查 4.1)', () => {
+    const { channel, set, touch } = following()
+    set({ completionFailed: true })
+    set({})
+    touch(77)
+    set({ completionFailed: true })
+    expect(channel.post.mock.calls.map(([post]) => post.id)).toEqual(['error/s1/42', 'error/s1/77'])
+    set({})
+    expect(channel.resolve.mock.calls.map(([id]) => id)).toEqual(['error/s1/42', 'error/s1/77'])
   })
 })
 
