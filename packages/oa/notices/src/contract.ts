@@ -5,6 +5,7 @@
  * @module @openatelier/notices/client/contract
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasMark } from '@openatelier/canvas/client/canvases-contract'
 import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -250,8 +251,11 @@ export interface NoticeCenterService {
   readonly rolling: HostObservable<NoticeRoll | undefined>
   /** Do not disturb: only `action` notices roll out. Kept on this device. */
   readonly doNotDisturb: HostObservable<boolean>
-  /** The most urgent unread level of each canvas but the one shown (S13: the dot after a canvas's name). */
-  readonly unreadByCanvas: HostObservable<ReadonlyMap<CanvasId, 'action' | 'info'>>
+  /**
+   * Each canvas with unread notices but `quiet` ones (S13 十: the dot after a canvas's name): the highest level, worded
+   * by the newest notice of that level. The canvas leaves out the one shown.
+   */
+  readonly unreadByCanvas: HostObservable<ReadonlyMap<CanvasId, CanvasMark>>
   /** @param isHeld - the pointer rests on the rolling line: its 5 seconds stand still. */
   holdRoll(isHeld: boolean): void
   /** Put the rolling line away. */

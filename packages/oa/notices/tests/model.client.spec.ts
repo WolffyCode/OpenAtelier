@@ -1,0 +1,221 @@
+/** The notice model (E6, S11 二): levels, merging by Session, reading, clearing, resolving, opening and the marks. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NoticeKey } from '../src/contract.ts'
+import { SETTLE_MS } from '../src/client/model.ts'
+import { INFO_ROLL_MS } from '../src/client/rolling.ts'
+import { CANVAS_A, CANVAS_B, memoryStorage, noticeModel, placeOn } from './support/notice-fixtures.ts'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 11, 18, 9, 0))
+})
+afterEach(() => { vi.useRealTimers() })
+
+const key = (id: string) => `chat/${id}` as NoticeKey
+const reply = (id: string, sessionId: string, extra = {}) => ({
+  id, kind: 'chat.replied', title: '登录接口重构', about: { sessionId }, ...extra,
+})
+const approval = (id: string, sessionId: string) => ({
+  id, kind: 'chat.approval', title: '登录接口重构', about: { sessionId },
+  actions: [{ id: 'allow', label: '允许一次' }, { id: 'deny', label: '不行' }],
+})
+
+describe('posting', () => {
+  it('fills in the kind, never posts above it, cuts the title, and drops a kind the plugin did not register', () => {
+    const { model, chat } = noticeModel()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    chat.post({ id: 'a', kind: 'chat.replied', level: 'action', title: '一个很长很长很长很长很长很长很长很长的会话名字超过了二十四个字' })
+    model.channel('other').post({ id: 'b', kind: 'chat.replied', title: 'x' })
+    chat.post({ id: 'c', kind: 'chat.unknown', title: 'x' })
+    const [notice] = model.notices.getSnapshot()
+    expect(model.notices.getSnapshot()).toHaveLength(1)
+    expect(notice).toMatchObject({ key: key('a'), level: 'info', event: '回了话', icon: 'github/comment', tone: 'primary' })
+    expect(Array.from(notice?.title ?? '')).toHaveLength(24)
+    expect(errors).toHaveBeenCalledTimes(2)
+  })
+
+  it('merges a Session’s news into one row, newest on top, while a request stands alone', () => {
+    const { model, chat } = noticeModel()
+    chat.post(reply('r1', 's'))
+    vi.advanceTimersByTime(1000)
+    chat.post(reply('r2', 's', { event: '跑完了' }))
+    vi.advanceTimersByTime(1000)
+    chat.post(approval('ask', 's'))
+    const rows = model.notices.getSnapshot()
+    expect(rows.map(row => row.key)).toEqual([key('ask'), key('r2')])
+    expect(rows[1]?.merged.map(merged => merged.key)).toEqual([key('r1')])
+    expect(model.unread.getSnapshot()).toEqual({ count: 2, hasAction: true })
+  })
+
+  it('counts how many cards show the Session and names the canvas of the card looked at last', () => {
+    const { model, chat, canvases } = noticeModel()
+    canvases.open('s', [placeOn(CANVAS_A, 'left'), placeOn(CANVAS_B, 'right')])
+    canvases.look(['left'])
+    canvases.look([])
+    chat.post(reply('r', 's'))
+    expect(model.notices.getSnapshot()[0]).toMatchObject({ cardCount: 2, canvas: { id: CANVAS_A, name: '登录重构' }, sourceKindName: '对话' })
+  })
+})
+
+describe('reading', () => {
+  it('reads news about a Session being looked at as it comes, without rolling; a request still rolls and stays unread', () => {
+    const { model, chat, canvases } = noticeModel()
+    canvases.open('s', [placeOn(CANVAS_A, 'card')])
+    canvases.look(['card'])
+    chat.post(reply('r', 's'))
+    expect(model.notices.getSnapshot()[0]?.isRead).toBe(true)
+    expect(model.rolling.getSnapshot()).toBeUndefined()
+    vi.advanceTimersByTime(10)
+    chat.post(approval('ask', 's'))
+    expect(model.notices.getSnapshot()[0]).toMatchObject({ key: key('ask'), isRead: false })
+    expect(model.rolling.getSnapshot()?.level).toBe('action')
+  })
+
+  it('reads news once a card of its Session is looked at, and takes it off the rolling line', () => {
+    const { model, chat, canvases } = noticeModel()
+    canvases.open('s', [placeOn(CANVAS_A, 'card')])
+    chat.post(reply('r', 's'))
+    expect(model.rolling.getSnapshot()?.notices.map(notice => notice.key)).toEqual([key('r')])
+    canvases.look(['card'])
+    expect(model.unread.getSnapshot().count).toBe(0)
+    expect(model.rolling.getSnapshot()).toBeUndefined()
+  })
+
+  it('marks all read but the requests, and pressing a button reads the notice and hands the press to its plugin', () => {
+    const { model, chat } = noticeModel()
+    const pressed = vi.fn()
+    chat.onAction(pressed)
+    chat.post(reply('r', 's1'))
+    chat.post(approval('ask', 's2'))
+    model.markAllRead()
+    expect(model.unread.getSnapshot()).toEqual({ count: 1, hasAction: true })
+    model.runAction(key('ask'), 'allow')
+    expect(pressed).toHaveBeenCalledWith({ id: 'ask', actionId: 'allow' })
+    expect(model.unread.getSnapshot()).toEqual({ count: 0, hasAction: false })
+  })
+})
+
+describe('clearing and resolving', () => {
+  it('never clears a request still waiting, clears what was read, and takes that back', () => {
+    const { model, chat } = noticeModel()
+    chat.post(approval('ask', 's1'))
+    vi.advanceTimersByTime(10)
+    chat.post(reply('r', 's2'))
+    expect(model.clear(key('ask')).count).toBe(0)
+    model.markRead(key('r'))
+    const cleared = model.clearRead()
+    expect(cleared.count).toBe(1)
+    expect(model.notices.getSnapshot().map(row => row.key)).toEqual([key('ask')])
+    cleared.undo()
+    expect(model.notices.getSnapshot().map(row => row.key)).toEqual([key('r'), key('ask')])
+  })
+
+  it('shows what came of a resolved request for 2 seconds with the ones needing the user, then merges it with its news', () => {
+    const { model, chat } = noticeModel()
+    chat.post(reply('r', 's'))
+    vi.advanceTimersByTime(1000)
+    chat.post(approval('ask', 's'))
+    chat.resolve('ask', '已允许一次')
+    expect(model.notices.getSnapshot()[0]).toMatchObject({ key: key('ask'), isResolved: true, isSettling: true, outcome: '已允许一次', isRead: true })
+    vi.advanceTimersByTime(SETTLE_MS)
+    const [row] = model.notices.getSnapshot()
+    expect(row).toMatchObject({ key: key('ask'), isSettling: false })
+    expect(row?.merged.map(merged => merged.key)).toEqual([key('r')])
+  })
+
+  it('drops a Session’s news when its last card closes and keeps its requests', () => {
+    const { model, chat, canvases } = noticeModel()
+    canvases.open('s', [placeOn(CANVAS_A, 'card')])
+    chat.post(reply('r', 's'))
+    chat.post(approval('ask', 's'))
+    canvases.open('s', [])
+    expect(model.notices.getSnapshot().map(row => row.key)).toEqual([key('ask')])
+  })
+
+  it('keeps notices and do not disturb across a restart, but not a request still waiting', () => {
+    const storage = memoryStorage()
+    const first = noticeModel(storage)
+    first.chat.post(reply('r', 's'))
+    first.chat.post(approval('ask', 's'))
+    first.model.setDoNotDisturb(true)
+    first.model.dispose()
+    const second = noticeModel(storage)
+    expect(second.model.notices.getSnapshot().map(row => row.key)).toEqual([key('r')])
+    expect(second.model.doNotDisturb.getSnapshot()).toBe(true)
+  })
+})
+
+describe('opening', () => {
+  it('opens a card on the canvas shown for a Session with none, goes to its only card, and asks which of several', async () => {
+    const { model, chat, canvases } = noticeModel()
+    chat.post(reply('r', 's'))
+    await expect(model.open(key('r'))).resolves.toEqual({ kind: 'went' })
+    expect(canvases.openSession).toHaveBeenCalledWith('s')
+    const only = placeOn(CANVAS_B, 'only')
+    canvases.open('s', [only])
+    await model.open(key('r'))
+    expect(canvases.go).toHaveBeenCalledWith(only)
+    const left = placeOn(CANVAS_A, 'left')
+    const right = placeOn(CANVAS_B, 'right')
+    canvases.open('s', [left, right])
+    canvases.look(['left'])
+    canvases.look([])
+    await expect(model.open(key('r'))).resolves.toEqual({ kind: 'choose', places: [left, right], preferred: left })
+    await model.openPlace(key('r'), right)
+    expect(canvases.go).toHaveBeenLastCalledWith(right)
+    await expect(model.open(key('r'))).resolves.toMatchObject({ preferred: right })
+  })
+
+  it('goes to the card a notice is about, on its canvas', async () => {
+    const { model, chat, canvases } = noticeModel()
+    chat.post({ id: 'c', kind: 'chat.replied', title: '测试报告', about: { cardId: placeOn(CANVAS_B, 'card').cardId, canvasId: CANVAS_B } })
+    await model.open(key('c'))
+    expect(canvases.goToCard).toHaveBeenCalledWith(placeOn(CANVAS_B, 'card').cardId, undefined, CANVAS_B)
+    expect(model.notices.getSnapshot()[0]?.isRead).toBe(true)
+  })
+})
+
+describe('marks for the canvases', () => {
+  it('marks each canvas and each card of the canvas shown by its highest unread level, worded by the newest of it', () => {
+    const { model, chat, canvases } = noticeModel()
+    canvases.open('s1', [placeOn(CANVAS_A, 'a1'), placeOn(CANVAS_B, 'b1')])
+    canvases.open('s2', [placeOn(CANVAS_A, 'a2')])
+    chat.post(reply('r1', 's1'))
+    vi.advanceTimersByTime(10)
+    chat.post(approval('ask', 's1'))
+    vi.advanceTimersByTime(10)
+    chat.post(reply('r2', 's2', { event: '跑完了' }))
+    vi.advanceTimersByTime(10)
+    chat.post({ id: 'q', kind: 'chat.synced', title: 'x', about: { sessionId: 's2' } })
+    expect([...model.unreadByCanvas.getSnapshot()]).toEqual([
+      [CANVAS_A, { level: 'action', word: '等你批准' }],
+      [CANVAS_B, { level: 'action', word: '等你批准' }],
+    ])
+    expect([...model.unreadByCard.getSnapshot()]).toEqual([
+      [placeOn(CANVAS_A, 'a2').cardId, { level: 'info', word: '跑完了' }],
+      [placeOn(CANVAS_A, 'a1').cardId, { level: 'action', word: '等你批准' }],
+    ])
+    canvases.show(CANVAS_B)
+    expect([...model.unreadByCard.getSnapshot().keys()]).toEqual([placeOn(CANVAS_B, 'b1').cardId])
+  })
+})
+
+describe('the rolling line', () => {
+  it('rolls what comes, as rows of the center, and goes back 5 seconds later', () => {
+    const { model, chat } = noticeModel()
+    chat.post(reply('r', 's'))
+    expect(model.rolling.getSnapshot()?.notices[0]).toBe(model.notices.getSnapshot()[0])
+    vi.advanceTimersByTime(INFO_ROLL_MS)
+    expect(model.rolling.getSnapshot()).toBeUndefined()
+  })
+
+  it('rolls only requests while do not disturb is on, and still counts the news', () => {
+    const { model, chat } = noticeModel()
+    model.setDoNotDisturb(true)
+    chat.post(reply('r', 's1'))
+    expect(model.rolling.getSnapshot()).toBeUndefined()
+    expect(model.unread.getSnapshot().count).toBe(1)
+    chat.post(approval('ask', 's2'))
+    expect(model.rolling.getSnapshot()?.level).toBe('action')
+  })
+})

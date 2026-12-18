@@ -10,6 +10,7 @@
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-slots" },
+    { "path": "../../util/brand" },
     { "path": "../canvas/tsconfig.client.json" },
     { "path": "../hosts/tsconfig.client.json" },
     { "path": "../shell" },
