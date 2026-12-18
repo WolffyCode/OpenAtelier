@@ -32,6 +32,10 @@ const DETACHED_CHIP = { extra: 12, height: 36 }
 const LARGEST_STEP_SHARE = 0.5
 /** How far apart two scales of one element may be and still draw it the same both ways: rounding. */
 const SAME_SCALE = 0.001
+/** What a conversation says while its history loads (ui-chat chat.loadingHistory, en-US). */
+const LOADING_HISTORY = 'Loading history…'
+/** Frames after a release in which no card may be loading what it shows: a sixth of a second at 60 Hz. */
+const SETTLED_FRAMES = 10
 
 /** What the page saw between two marks. */
 interface FrameReport {
@@ -73,6 +77,8 @@ interface Sample {
   readonly tabs: Record<string, Drawn>
   /** What an animation or a flight draws stretched out of shape: its words, icons and ring with it (测试员 12-19). */
   readonly stretched: Stretched[]
+  /** The cards whose body says its history is loading. */
+  readonly loading: string[]
 }
 
 declare global {
@@ -89,7 +95,7 @@ declare global {
  * @returns the evaluation.
  */
 function watchFrames(page: Page, isSampling: boolean) {
-  return page.evaluate(({ sampling, sameScale }) => {
+  return page.evaluate(({ sampling, sameScale, loadingHistory }) => {
     const log = { stamps: [] as number[], loaf: [] as Array<{ start: number; duration: number }>, samples: [] as Sample[] }
     window.__frameLog = log
     const drawnOf = (element: Element): Drawn => {
@@ -135,6 +141,9 @@ function watchFrames(page: Page, isSampling: boolean) {
         ...detached === null ? {} : { detached: drawnOf(detached) },
         tabs: byMark('[data-oa-card] [role="tab"]', 'data-tab'),
         stretched: [...new Set([...animated, ...flying])].map(stretchedOf).filter(stretched => stretched !== undefined),
+        loading: [...document.querySelectorAll<HTMLElement>('[data-oa-card]')]
+          .filter(card => card.querySelector('[data-oa-card-body]')?.textContent.includes(loadingHistory) === true)
+          .map(card => card.dataset.oaCard ?? ''),
       }
     }
     const tick = (time: number) => {
@@ -146,7 +155,7 @@ function watchFrames(page: Page, isSampling: boolean) {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) log.loaf.push({ start: entry.startTime, duration: entry.duration })
     }).observe({ type: 'long-animation-frame' })
-  }, { sampling: isSampling, sameScale: SAME_SCALE })
+  }, { sampling: isSampling, sameScale: SAME_SCALE, loadingHistory: LOADING_HISTORY })
 }
 
 function now(page: Page) {
@@ -295,6 +304,13 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   expect(await merged.locator('[data-oa-tabs-more]').count()).toBe(0)
   const strip = merged.getByRole('tablist')
   expect(await strip.evaluate(element => [element.scrollLeft, element.scrollWidth - element.clientWidth])).toEqual([0, 0])
+  // Switching to the other tab and back shows each at once: the tabs of a card in sight keep their history connected.
+  const switches: number[] = []
+  for (const index of [0, 1]) {
+    switches.push(await now(page))
+    await merged.getByRole('tab').nth(index).click()
+    await page.waitForTimeout(SETTLE_MS)
+  }
   const out = await dragTabOut(page, secondId)
   const samples = await samplesOf(page)
 
@@ -343,6 +359,13 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   const landed = dropping[lastDetached + 1]
   const newCardId = Object.keys(landed?.cards ?? {}).find(id => id !== secondId) ?? ''
   expectMeets(landed?.cards[newCardId], dropping[lastDetached]?.detached, 'the new card lands where it was dragged')
+  // Neither card goes back to loading what it shows after the release: the tab left in the card it came from is shown
+  // at once, with its history (主人: 拖出来不够丝滑; 测试员 12-19 原卡闪「载入历史…」).
+  for (const switched of switches) {
+    expect(within(samples, switched, switched + SETTLE_MS).slice(0, SETTLED_FRAMES).flatMap(sample => sample.loading), 'a tab switched to').toEqual([])
+  }
+  const afterRelease = within(samples, out.released, out.end).slice(0, SETTLED_FRAMES)
+  expect(afterRelease.flatMap(sample => sample.loading)).toEqual([])
 })
 
 /** A card whose header point (headerPoint) is its own on the screen: no other card and no bar lies over it. */

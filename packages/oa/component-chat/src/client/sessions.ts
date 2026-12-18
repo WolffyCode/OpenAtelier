@@ -12,10 +12,13 @@ import type { StartingDrafts } from './starting.tsx'
 import { CHAT_KIND, type ChatState, type ConversationTargetOf } from '../contract.ts'
 import { OA_CHAT_CONFLICT, OA_CHAT_WORKSPACE_UNAVAILABLE } from './error-codes.ts'
 import { observe, type Targets } from './targets.ts'
+import { ConnectionsInSight, type HeldConversation } from './connections-in-sight.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
     oaCanvasComponent: unknown
+    /** The history connection of a conversation tab in a card in sight (connections-in-sight.ts). */
+    oaCanvasInSight: unknown
   }
 }
 
@@ -53,6 +56,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   private readonly pending = new Map<SessionId, Hold>()
   private readonly queues = new Map<WorkspaceId, Promise<void>>()
   private readonly lifetime = new AbortController()
+  private readonly inSight: ConnectionsInSight
   readonly sessionsOnCanvas
   readonly locations
   /** The Sessions in open cards on the canvas shown, blank new ones too, each with one of its tabs (S12 三, 对话). */
@@ -71,6 +75,12 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
         if (item.status === 'open' && !open.has(toDshSessionId(target.session))) open.set(toDshSessionId(target.session), item.id)
       }
       return open
+    })
+    this.inSight = new ConnectionsInSight({
+      tabs: () => this.heldConversations(),
+      visible: ctx.canvas.view.visible,
+      currentCanvas: ctx.canvas.currentCanvas,
+      connect: target => ctx.sessions.retain(target, { source: 'oaCanvasInSight' }),
     })
   }
 
@@ -92,6 +102,21 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       if (!state.success || state.data.target.type !== 'session') continue
       yield { item, target: state.data.target }
     }
+  }
+
+  /** The open conversation tabs this holds a Session for, as their history connections in sight follow them. */
+  private heldConversations(): HeldConversation[] {
+    const canvasOf = new Map(this.ctx.canvas.cards.getSnapshot().map(card => [card.id, card.canvasId]))
+    const conversations: HeldConversation[] = []
+    for (const { item, target } of this.entries()) {
+      const canvasId = canvasOf.get(item.cardId)
+      if (!this.held.has(item.id) || canvasId === undefined) continue
+      conversations.push({
+        componentId: item.id, cardId: item.cardId, canvasId, sessionId: toDshSessionId(target.session),
+        target: toDshSessionTarget(target, this.ctx.sessions),
+      })
+    }
+    return conversations
   }
 
   private retain(id: SessionTarget): SessionReference {
@@ -118,6 +143,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
         this.held.delete(id)
         reference.release()
       }
+      this.inSight.reconcile()
     }
     // Retaining a Session also publishes a catalog snapshot. Reconcile missing identities only on membership changes.
     const catalog = this.ctx.sessions.list
@@ -130,9 +156,11 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     })
     const stop = this.ctx.canvas.components.subscribe(reconcile)
     reconcile()
+    const stopInSight = this.inSight.watch()
     return () => {
       stop()
       stopCatalog()
+      stopInSight()
       this.lifetime.abort()
       for (const hold of this.pending.values()) hold.cancel()
       for (const reference of this.held.values()) reference.release()
