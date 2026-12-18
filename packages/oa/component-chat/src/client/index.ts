@@ -29,61 +29,14 @@ import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-code
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
 import { SessionStatusModel } from './session-status.ts'
+import { dictionaries, type ChatLocaleKey } from './locales.ts'
 
 const implementation = '@openatelier/component-chat#chat'
 const locale = 'oaChat'
-const en = {
-  sessions: 'Sessions', recent: 'Recent sessions', filter: 'Find sessions', opening: 'This session is opening.',
-  restore: 'Unarchive', locate: 'On this canvas', unread: 'Unread', 'state.running': 'Running', defaultWorkspace: 'Default workspace',
-  filters: 'Show', 'filter.all': 'All', 'filter.running': 'Running', 'filter.unread': 'Unread', 'filter.archived': 'Archived',
-  noMatch: 'No session matches "{query}"', emptyFilter: 'No sessions here',
-  'time.now': 'now', 'time.minutes': '{n} min', 'time.hours': '{n} h', 'time.yesterday': 'yesterday',
-  'time.weekday.0': 'Sun', 'time.weekday.1': 'Mon', 'time.weekday.2': 'Tue', 'time.weekday.3': 'Wed', 'time.weekday.4': 'Thu',
-  'time.weekday.5': 'Fri', 'time.weekday.6': 'Sat',
-  pin: 'Pin to canvas', later: 'Later',
-  back: 'Back', close: 'Close',
-  search: 'Search', searchHint: 'Find sessions, cards, canvases and commands',
-  chat: 'Chat', newSession: 'New session',
-  unsupported: 'This conversation cannot be displayed yet.', conflict: 'Two providers claimed this conversation.',
-  loading: 'Loading…', retry: 'Retry', noWorkspace: 'Choose a workspace first.',
-  'starting.placeholder': 'Describe what you want to build',
-  'search.placeholder': 'Search sessions', 'search.replied': 'Replied', 'search.onCanvas': '{count} on this canvas',
-  'search.openNew': '↩ Not open — opens in a new card', 'search.openChoose': '↩ Already open — choose where',
-  'search.openChooseMany': '↩ {count} on this canvas — choose where',
-  'search.empty': 'No conversation tree card and no open session on this canvas yet',
-  'search.choiceHead': 'Which card?', 'search.choiceSub': 'Cards open here: {count}',
-  'addTo.new': 'New conversation', 'addTo.choose': 'Add to chat…', 'drop.into': 'Into the input of “{name}”',
-  'addTo.heading': 'Add {name} to which chat', 'addTo.lastUsed': 'Last used', 'addTo.viewing': 'Viewing',
-  'addTo.cannotTake': 'Can’t take files now', 'addTo.files': '{count} files', 'addTo.blank': 'On the empty canvas',
-}
-const zh = {
-  sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
-  restore: '取消归档', locate: '在这张画布上', unread: '未读', 'state.running': '在跑', defaultWorkspace: '默认工作区',
-  filters: '显示', 'filter.all': '全部', 'filter.running': '在跑', 'filter.unread': '未读', 'filter.archived': '已归档',
-  noMatch: '没有对得上「{query}」的会话', emptyFilter: '这一栏没有会话',
-  'time.now': '刚刚', 'time.minutes': '{n} 分钟', 'time.hours': '{n} 小时', 'time.yesterday': '昨天',
-  'time.weekday.0': '周日', 'time.weekday.1': '周一', 'time.weekday.2': '周二', 'time.weekday.3': '周三', 'time.weekday.4': '周四',
-  'time.weekday.5': '周五', 'time.weekday.6': '周六',
-  pin: '钉到画布', later: '以后',
-  back: '返回', close: '关闭',
-  search: '搜索', searchHint: '找会话、卡片、画布和命令',
-  chat: '对话', newSession: '新会话',
-  unsupported: '这一版还画不了', conflict: '这个会话有两种画法，出错了',
-  loading: '正在加载……', retry: '重试', noWorkspace: '请先选择工作区',
-  'starting.placeholder': '描述你想要构建的内容',
-  'search.placeholder': '搜会话', 'search.replied': '回了话', 'search.onCanvas': '这张画布上 {count} 张',
-  'search.openNew': '↩ 没开着，新建卡片打开', 'search.openChoose': '↩ 已经开着，先选去哪',
-  'search.openChooseMany': '↩ 这张画布上 {count} 张，先选去哪',
-  'search.empty': '这张画布上还没有对话树卡，也没有开着的会话',
-  'search.choiceHead': '去哪一张？', 'search.choiceSub': '开在 {count} 张卡里',
-  'addTo.new': '新开一个对话', 'addTo.choose': '添加到对话…', 'drop.into': '放进「{name}」的输入框',
-  'addTo.heading': '把 {name} 添加到哪个对话', 'addTo.lastUsed': '上次用的', 'addTo.viewing': '正在看',
-  'addTo.cannotTake': '现在收不了文件', 'addTo.files': '{count} 个文件', 'addTo.blank': '放在空白处',
-}
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    oaChat: keyof typeof en
+    oaChat: ChatLocaleKey
   }
 }
 
@@ -137,7 +90,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     },
   }
   ctx.provide('chatComponent', service)
-  ctx.effect(() => ctx.locale.register(locale, { en, zh }), 'component-chat: locale')
+  ctx.effect(() => ctx.locale.register(locale, dictionaries), 'component-chat: locale')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {

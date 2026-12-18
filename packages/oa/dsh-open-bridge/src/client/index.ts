@@ -11,14 +11,20 @@ import { CHAT_KIND } from '@openatelier/component-chat/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
 const locale = 'oaOpenBridge'
-const en = { notYet: 'This version cannot display this content on the canvas yet.' }
 const zh = { notYet: '这类内容这一版还不能在画布上看' }
+const en = { notYet: 'This version cannot display this content on the canvas yet.' } satisfies typeof zh
+const ja = { notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。' } satisfies typeof zh
+const es = { notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.' } satisfies typeof zh
+const fr = { notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.' } satisfies typeof zh
+const de = { notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.' } satisfies typeof zh
+const ru = { notYet: 'Эта версия пока не может показать такое содержимое на холсте.' } satisfies typeof zh
+const pt = { notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.' } satisfies typeof zh
 const unavailable = { getSnapshot: () => false, subscribe: () => () => {} }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Feedback for a sidebar destination the canvas cannot display. */
-    oaOpenBridge: keyof typeof en
+    oaOpenBridge: keyof typeof zh
   }
 }
 
@@ -46,7 +52,7 @@ export const inject = ['sidebarRight', 'canvas', 'contextMenus', 'locale']
  * @param ctx - Window services for navigation, canvas state and localized notifications.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(locale, { en, zh }), 'open bridge: messages')
+  ctx.effect(() => ctx.locale.register(locale, { zh, en, ja, es, fr, de, ru, pt }), 'open bridge: messages')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => ctx.sidebarRight.registerOpenHandler({
     canOpen: () => unavailable,
