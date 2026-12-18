@@ -444,13 +444,15 @@ it('leads back from a tab a link opened to the tab it came from, restoring a max
   await expect.poll(() => page.locator(panel).count()).toBe(0)
   await expect.poll(() => target.getAttribute('data-maximized')).toBeNull()
   await expect.poll(() => page.locator(`[data-oa-card="${sourceId}"]`).getAttribute('data-focused')).toBe('')
-  // The source in the middle of the canvas (镜头过渡规格: 跳回来源 centres it).
-  const stage = await page.locator('[data-oa-canvas]').boundingBox()
-  const box = await card.boundingBox()
-  if (stage === null || box === null) throw new Error('no boxes')
+  // The source in the middle of the canvas the bars leave free (镜头过渡规格: 跳回来源 centres it; the default right bar).
+  const middle = await page.locator('[data-oa-canvas]').evaluate((element) => {
+    const area = element.getBoundingClientRect()
+    const inset = (name: string) => Number.parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0
+    return area.left + inset('--oa-bar-left') + (area.width - inset('--oa-bar-left') - inset('--oa-bar-right')) / 2
+  })
   await expect.poll(async () => {
     const now = await card.boundingBox()
-    return now === null ? Number.NaN : Math.round(now.x + now.width / 2 - (stage.x + stage.width / 2))
+    return now === null ? Number.NaN : Math.round(now.x + now.width / 2 - middle)
   }).toBeCloseTo(0, -1)
 })
 
