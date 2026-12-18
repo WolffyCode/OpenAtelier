@@ -116,9 +116,11 @@
   box-shadow: 0 0 8px var(--line-tone);
 }
 
-/* Past 332 the words give way, never the buttons (S11 2.8): the summary first, then what happened, the name last. */
+/*
+ * Past 332 the buttons and what happened always show whole (S11 2.8, 过目单 153): the summary gives way first, then the
+ * name, each cut with an ellipsis.
+ */
 .title,
-.event,
 .summary {
   min-width: 0;
   overflow: hidden;
@@ -132,7 +134,7 @@
 }
 
 .event {
-  flex: 0 10 auto;
+  flex: none;
   color: var(--dsw-alias-label-secondary);
 }
 
