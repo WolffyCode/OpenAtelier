@@ -50,6 +50,7 @@ async function modesWith(answer: boolean, options: HarnessOptions = {}) {
     moveCards: moves => harness.model.moveCards(moves),
     cardNameOf: cardId => harness.model.cardNameOf(cardId)?.name,
     confirm: { ask },
+    zoomChip: () => undefined,
     t: keyCopy,
   })
   const open = async (x: number, y: number): Promise<CardId> => {

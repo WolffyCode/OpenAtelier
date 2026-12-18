@@ -125,6 +125,24 @@ export function spotOnBar(
 }
 
 /**
+ * What a bar button is drawn as now: the first element of its unit with a box of its own (the wrapper and the slot
+ * anchor are `display: contents`), or the 「⋯」 of the bar its layout puts it on while it is folded there.
+ * @param id - its registration id.
+ * @param layout - the bars of the canvas shown.
+ * @returns the element; undefined while it is on no bar.
+ */
+export function drawnButtonAnchor(id: string, layout: BarLayout): HTMLElement | undefined {
+  const unit = [...document.querySelectorAll(`[${BAR_ATTRIBUTE}] [${UNIT_ATTRIBUTE}]`)].find(each => each.getAttribute(UNIT_ATTRIBUTE) === id)
+  if (unit !== undefined) {
+    return [...unit.querySelectorAll<HTMLElement>('*')].find(element => getComputedStyle(element).display !== 'contents')
+  }
+  const isOn = (edge: BarEdge) => [...layout[edge].start, ...layout[edge].centre, ...layout[edge].end].includes(id)
+  const edge = BAR_EDGES.find(isOn)
+  if (edge === undefined) return undefined
+  return document.querySelector<HTMLElement>(`[${BAR_ATTRIBUTE}="${edge}"] [${OVERFLOW_ATTRIBUTE}]`) ?? undefined
+}
+
+/**
  * Where a button is drawn. Its wrapper and the slot anchor inside it are `display: contents` and have no box of their
  * own, so the box is the one around what they hold.
  * @param unit - an element carrying {@link UNIT_ATTRIBUTE}.

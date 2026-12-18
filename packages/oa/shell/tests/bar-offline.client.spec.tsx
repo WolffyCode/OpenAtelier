@@ -9,6 +9,7 @@ import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
 import { apply, inject } from '../src/client/index.ts'
 import { hostReachOf, offlineReasonOf } from '../src/client/bar-offline.ts'
 import { readBootSnapshot } from '../src/boot/snapshot.ts'
+import { BOOT_LOOK_SETTLE_MS } from '../src/client/boot-look.tsx'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, type BarArrangementService, type BarLayout } from '../src/contract.ts'
 
 const t = (key: string) => key
@@ -125,12 +126,39 @@ describe('the snapshot for the boot screen', () => {
     expect(Object.keys(snapshot?.glyphs ?? {}).toSorted()).toEqual(['canvas', 'warning'])
     expect(snapshot?.language).toBe(runtime.ctx.locale.getSnapshot().active)
     expect(snapshot?.canvasWidth).toBeUndefined()
-    // The canvas button drawn: its width is kept too, the placeholder's never.
+    // The canvas button drawn: its width is kept too, the placeholder's never; a change of size is kept once the bars
+    // stand still, or as the window goes away.
     await act(async () => { runtime.slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>) })
+    act(() => { for (const resized of observed) resized() })
+    expect(readBootSnapshot(window.localStorage)?.canvasWidth).toBeUndefined()
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
     expect(typeof readBootSnapshot(window.localStorage)?.canvasWidth).toBe('number')
     const write = vi.spyOn(Storage.prototype, 'setItem')
     await act(async () => { runtime.slots.register({ name: 'shell.overlay', id: 'test.over' }, () => <p>over</p>) })
     expect(write).not.toHaveBeenCalledWith('openatelier.shell.boot-snapshot', expect.anything())
+  })
+
+  it('keeps a run of size changes once, after the bars stand still (zooming changes the zoom chip\'s width every step)', async () => {
+    await mountShell({ state: 'connected', since: 0 })
+    // The look kept once the fonts are in, first; from then on the bars' sizes are watched.
+    await vi.waitFor(() => { expect(readBootSnapshot(window.localStorage)).toBeDefined() })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => { vi.useRealTimers() })
+    // Another test may have spied on it already: only the writes from here on count.
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    write.mockClear()
+    onTestFinished(() => { write.mockRestore() })
+    const kept = () => write.mock.calls.filter(([key]) => key === 'openatelier.shell.boot-snapshot').length
+    const unit = document.querySelector<HTMLElement>(`[data-oa-bar-unit="${BAR_BUTTON_IDS.search}"] button`)
+    for (let step = 0; step < 20; step += 1) {
+      // Each step draws the button a little wider, as the chip's percentage does.
+      vi.spyOn(unit ?? document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40 + step, 28))
+      act(() => { for (const resized of observed) resized() })
+      vi.advanceTimersByTime(BOOT_LOOK_SETTLE_MS / 4)
+    }
+    expect(kept()).toBe(0)
+    vi.advanceTimersByTime(BOOT_LOOK_SETTLE_MS)
+    expect(kept()).toBe(1)
   })
 
   it('measures nothing before the web fonts are in, and keeps the look once they are', async () => {

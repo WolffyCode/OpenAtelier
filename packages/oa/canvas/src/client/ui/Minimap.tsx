@@ -22,12 +22,12 @@ const INSET_PX = 12
  * The corner of the canvas nearest the zoom chip on its bar (S11 1.7): 12 in from the bars on that side, which the
  * shell writes as `--oa-bar-*` from `ctx.barInsets`. With the chip taken off the bars, the top-right corner.
  * @param stage - the canvas element.
+ * @param chip - what the zoom chip is drawn as on its bar, as the shell says (审查 2.4).
  * @returns where the minimap goes.
  */
-function cornerNearZoom(stage: HTMLElement): CSSProperties {
-  // The zoom chip is the canvas's button on a bar (C2), the one element marked so.
+function cornerNearZoom(stage: HTMLElement, chip: HTMLElement | undefined): CSSProperties {
   const area = stage.getBoundingClientRect()
-  const zoom = stage.ownerDocument.querySelector('[data-oa-zoom-chip]')?.getBoundingClientRect()
+  const zoom = chip?.getBoundingClientRect()
   const isRight = zoom === undefined || zoom.left + zoom.width / 2 >= area.left + area.width / 2
   const isBottom = zoom !== undefined && zoom.top + zoom.height / 2 >= area.top + area.height / 2
   const across: CSSProperties = isRight
@@ -57,7 +57,7 @@ export function Minimap({ stage }: { readonly stage: StageController }) {
   useLayoutEffect(() => {
     const element = box.current?.closest<HTMLElement>('[data-oa-canvas]')
     if (!isUp || element === null || element === undefined) return
-    setCorner(cornerNearZoom(element))
+    setCorner(cornerNearZoom(element, stage.zoomChip()))
   }, [isUp])
   useLayoutEffect(() => {
     const element = box.current

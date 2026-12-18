@@ -18,6 +18,12 @@ const GLYPH_ATTRIBUTE = 'data-oa-boot-glyph'
 const CANVAS_GLYPH_PX = 13
 /** Widths are kept to a hundredth of a pixel: a whole pixel per button adds up along a bar, finer only rewrites it. */
 const WIDTH_STEPS_PER_PX = 100
+/**
+ * A change of size alone (the zoom chip's percentage, a canvas renamed) is kept once the bars have stood this long, and
+ * at once when the window goes away: the next start draws what was there at the end, not every step on the way
+ * (审查: 11 minutes of zooming wrote the whole snapshot 275 times, 1.87MB).
+ */
+export const BOOT_LOOK_SETTLE_MS = 1000
 
 /** What the shell keeps the snapshot from. */
 export interface BootLookSource {
@@ -50,16 +56,19 @@ function placedIds(layout: BarLayout): ReadonlySet<string> {
 }
 
 /**
- * Keep the snapshot after every drawing of the frame and whenever a bar's buttons are drawn at another size (the canvas
- * renamed); it is written only when it changed, and never before the web fonts are in: the bars are first drawn in the
- * fallback font, narrower, and a window closed then would leave the next boot screen's parts narrower than the shell's
- * (过目单 156). A button not drawn now (folded into 「⋯」) keeps the icon and width it
- * had when it last was, the canvas button its width while its placeholder stands in.
+ * Keep the snapshot when what the boot screen draws from changes: at once for the bars' layout, their being hidden and
+ * the language; for a bar's buttons drawn at another size (the zoom chip's percentage, the canvas renamed), once they
+ * stand still for {@link BOOT_LOOK_SETTLE_MS}, and at once as the window goes away. It is written only when it changed,
+ * and never before the web fonts are in: the bars are first drawn in the fallback font, narrower, and a window closed
+ * then would leave the next boot screen's parts narrower than the shell's (过目单 156). A button not drawn now (folded
+ * into 「⋯」) keeps the icon and width it had when it last was, the canvas button its width while its placeholder
+ * stands in.
  * @param props - the shown canvas's bars, the window's language and the storage.
  * @returns hidden copies of the glyphs the bars do not draw.
  */
 export function BootLookKeeper({ layout, isHidden, languageOf, storage }: BootLookSource) {
   const glyphs = useRef<HTMLSpanElement>(null)
+  const language = languageOf()
   useEffect(() => {
     const frame = glyphs.current?.parentElement
     if (frame === null || frame === undefined) return
@@ -88,23 +97,40 @@ export function BootLookKeeper({ layout, isHidden, languageOf, storage }: BootLo
         if (name !== null && isBootGlyph(name) && icon !== null) keptGlyphs[name] = serializer.serializeToString(icon)
       }
       keepBootSnapshot(storage, {
-        language: languageOf(), buttons, glyphs: keptGlyphs, layout,
+        language, buttons, glyphs: keptGlyphs, layout,
         ...canvasWidth === undefined ? {} : { canvasWidth },
         ...isHidden ? { isHidden: true as const } : {},
       })
     }
     let isGone = false
     let stopWatching: (() => void) | undefined
+    let settling: ReturnType<typeof setTimeout> | undefined
+    const keepOnceSettled = () => {
+      if (settling !== undefined) clearTimeout(settling)
+      settling = setTimeout(() => {
+        settling = undefined
+        keep()
+      }, BOOT_LOOK_SETTLE_MS)
+    }
+    const keepBeforeLeaving = () => {
+      if (settling === undefined) return
+      clearTimeout(settling)
+      settling = undefined
+      keep()
+    }
+    window.addEventListener('pagehide', keepBeforeLeaving)
     document.fonts.ready.then(() => {
       if (isGone) return
       keep()
-      stopWatching = watchBarSizes(frame, keep)
+      stopWatching = watchBarSizes(frame, keepOnceSettled)
     }).catch((error: unknown) => { console.error('shell: the boot look was not kept', error) })
     return () => {
       isGone = true
       stopWatching?.()
+      window.removeEventListener('pagehide', keepBeforeLeaving)
+      if (settling !== undefined) clearTimeout(settling)
     }
-  })
+  }, [layout, isHidden, language, storage])
   return <span ref={glyphs} hidden aria-hidden='true'>
     <span {...{ [GLYPH_ATTRIBUTE]: 'canvas' }}><Icon name={BOOT_GLYPHS.canvas} size={CANVAS_GLYPH_PX} /></span>
     <span {...{ [GLYPH_ATTRIBUTE]: 'warning' }}><Icon name={BOOT_GLYPHS.warning} /></span>

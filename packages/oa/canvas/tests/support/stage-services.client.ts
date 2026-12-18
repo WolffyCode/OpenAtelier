@@ -53,6 +53,7 @@ export function recordingShell(answer = true): RecordedShell {
       undoTip: () => 'works for 6 seconds',
     },
     outOfReachDrop: () => 'backend offline, add once it is back',
+    zoomChip: () => undefined,
     closeAnchorOf: () => undefined,
     isMotionReduced: () => true,
   }

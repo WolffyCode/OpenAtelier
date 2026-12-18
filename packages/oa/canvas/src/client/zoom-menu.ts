@@ -121,18 +121,17 @@ function modeItem(mode: CanvasMode, current: CanvasMode, modes: ZoomMenuModes, t
   }
 }
 
-/** Where the zoom chip is drawn: on a bar, or folded into its 「⋯」 when the bar is short. */
-const ZOOM_CHIP_SELECTOR = '[data-oa-zoom-chip]'
-
 /**
  * 「换画布模式…」 (S14 三): no key of its own. Bound to a key it opens the zoom menu from the chip, its modes being
  * there; the search panel asks which mode instead.
  * @param copy - its name, and why it does nothing while the chip is off the bars.
+ * @param zoomChip - what the chip is drawn as now: on its bar, or the 「⋯」 it is folded into; from the shell.
  * @param openZoomMenu - open the zoom menu from the chip.
  * @returns the command.
  */
 export function chooseModeCommand(
-  copy: { readonly label: () => string; readonly noChip: () => string }, openZoomMenu: (chip: HTMLElement) => void,
+  copy: { readonly label: () => string; readonly noChip: () => string }, zoomChip: () => HTMLElement | undefined,
+  openZoomMenu: (chip: HTMLElement) => void,
 ): ShortcutCommand {
   return {
     id: CANVAS_MODE_COMMAND,
@@ -144,8 +143,8 @@ export function chooseModeCommand(
     regions: ['page', 'editable', 'terminal'],
     modals: [],
     resolve: () => {
-      const chip = document.querySelector<HTMLElement>(ZOOM_CHIP_SELECTOR)
-      if (chip === null) return { status: 'blocked', reason: copy.noChip() }
+      const chip = zoomChip()
+      if (chip === undefined) return { status: 'blocked', reason: copy.noChip() }
       return { status: 'handled', run: () => { openZoomMenu(chip) } }
     },
   }

@@ -4,12 +4,13 @@ import type { ContextMenus, ContextMenuTargetMap, MenuAction, MenuContribution }
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { BAR_BUTTON_IDS, type BarButtonInfo } from '../src/contract.ts'
+import { BAR_BUTTON_IDS, type BarButtonInfo, type BarLayout } from '../src/contract.ts'
 import { BarButtonDescriptionStore, buttonName } from '../src/client/bar-buttons.ts'
 import { foldOrder, foldedButtons, type BarFit } from '../src/client/bar-overflow.ts'
 import { BAR_OVERFLOW_MENU_TARGET, OVERFLOW_ATTRIBUTE, registerOverflowMenu } from '../src/client/bar-menus.ts'
 import type { RegisteredBarButtons } from '../src/client/bar-layout.ts'
 import type { HostReach } from '../src/client/bar-offline.ts'
+import { drawnButtonAnchor } from '../src/client/Bars.tsx'
 import type { ShellLocaleKey } from '../src/client/locales.ts'
 
 const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
@@ -97,7 +98,7 @@ describe('the top bar\'s centre field (S11 1.2)', () => {
 
 describe('what the buttons tell the shell', () => {
   it('keeps one description per id, the newest winning, and an older disposer leaves the newer', () => {
-    const store = new BarButtonDescriptionStore()
+    const store = new BarButtonDescriptionStore(() => undefined)
     const listener = vi.fn()
     store.subscribe(listener)
     const first: BarButtonInfo = { id: search, icon: 'general/search', press: () => {} }
@@ -109,6 +110,20 @@ describe('what the buttons tell the shell', () => {
     releaseSecond()
     expect(store.getSnapshot().size).toBe(0)
     expect(listener).toHaveBeenCalledTimes(3)
+  })
+
+  it('says what a button is drawn as now: the button, the 「⋯」 of its bar while folded there, nothing off the bars (审查 2.4)', () => {
+    const layout: BarLayout = {
+      top: { start: [], centre: [], end: [BAR_BUTTON_IDS.zoom] }, bottom: { start: [], centre: [], end: [settings] },
+      left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] },
+    }
+    document.body.innerHTML = `<div data-oa-bar="top"><span data-oa-bar-unit="${BAR_BUTTON_IDS.zoom}" style="display: contents">`
+      + '<span style="display: contents"><button data-chip="">100%</button></span></span></div>'
+      + `<div data-oa-bar="bottom"><button ${OVERFLOW_ATTRIBUTE}>⋯</button></div>`
+    expect(drawnButtonAnchor(BAR_BUTTON_IDS.zoom, layout)?.hasAttribute('data-chip')).toBe(true)
+    expect(drawnButtonAnchor(settings, layout)?.hasAttribute(OVERFLOW_ATTRIBUTE)).toBe(true)
+    expect(drawnButtonAnchor('plugin.timer', layout)).toBeUndefined()
+    document.body.innerHTML = ''
   })
 
   it('names a built-in button in the shell\'s words and a plugin\'s by its label', () => {
@@ -134,7 +149,7 @@ describe('the 「⋯」 menu', () => {
         return () => {}
       },
     }
-    const descriptions = new BarButtonDescriptionStore()
+    const descriptions = new BarButtonDescriptionStore(() => undefined)
     const pressSettings = vi.fn()
     descriptions.describe({ id: settings, icon: 'general/settings', command: 'settings.open' as ShortcutCommandId, press: pressSettings })
     descriptions.describe({ id: newSession, icon: 'session-new', press: () => {} })
