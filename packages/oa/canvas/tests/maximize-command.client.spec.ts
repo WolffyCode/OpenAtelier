@@ -21,12 +21,20 @@ function stageWith(maximized: string | undefined, focused: string | undefined) {
   return { stage, toggled }
 }
 
-describe('⇧⌘Space maximize command', () => {
+describe('⇧⌘↩ maximize command', () => {
   it.each(['macos', 'windows', 'linux'] as const)('passes DSH registration checks on %s', (platform) => {
     for (const runtime of ['desktop', 'web'] as const) {
       const registry = new ShortcutRegistry(runtime, platform, initialShortcutConfig())
       expect(() => registry.register(maximizeCommand(stageWith(undefined, undefined).stage, () => 'Maximize', () => 'none'))).not.toThrow()
     }
+  })
+
+  it('is ⇧⌘↩ on macOS and Windows, desktop and web alike, and has no default on Linux (owner 2026-12-18)', () => {
+    const { defaults } = maximizeCommand(stageWith(undefined, undefined).stage, () => 'Maximize', () => 'none')
+    const shiftPrimaryEnter = { code: 'Enter', modifiers: ['primary', 'shift'] }
+    expect(defaults).toEqual({
+      'desktop:macos': shiftPrimaryEnter, 'desktop:windows': shiftPrimaryEnter, 'web:macos': shiftPrimaryEnter, 'web:windows': shiftPrimaryEnter,
+    })
   })
 
   it('toggles the maximized card first, then the focused one, and is blocked with neither', () => {
