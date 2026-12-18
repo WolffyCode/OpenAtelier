@@ -397,10 +397,6 @@ export interface CardSight {
  */
 export type PlaceState = 'seen' | 'offScreen' | 'summarized' | 'maximized' | 'otherCanvas'
 
-/**
- * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」); {@link CanvasService.placeWords}
- * says it.
- */
 /** The words around a 「去哪一张」 chooser (S11 2.10). */
 export interface WhereChooserWords {
   /** 「去哪一张？」 */
@@ -423,6 +419,10 @@ export interface PlaceWords {
   readonly state: string
 }
 
+/**
+ * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」); {@link CanvasService.placeWords}
+ * says it.
+ */
 export interface PlaceDescription {
   /** The tab's kind's glyph. */
   readonly glyph: IconName
