@@ -13,7 +13,7 @@ import { MENU_TRANSITION_MS, MenuSurface } from '@deepseek-ai/dsh-client-ui-prim
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { projectColorVar } from '@openatelier/ui-brand/client/palette'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type {
   CanvasArrival, CanvasMark, CanvasMarkLevel, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary,
 } from '../../canvases-contract.ts'
@@ -30,10 +30,10 @@ import quietScroll from './QuietScroll.module.css'
 
 type Copy = PropsLocale<'oaCanvas'>
 
-/** The shown canvas as its button draws it. */
+/** The shown canvas as its button draws it, and as the 「去哪一张」 chooser names its one group. */
 export interface CanvasLabel {
   readonly name: string
-  readonly color: string
+  readonly color: ProjectColorName
 }
 
 /** Effective keycaps of a command; empty while it is not bound. */
