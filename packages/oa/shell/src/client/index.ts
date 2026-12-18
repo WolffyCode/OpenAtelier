@@ -7,8 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  BAR_BUTTONS_SERVICE, BAR_INSETS_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService,
-  type ToastService,
+  BAR_BUTTONS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge,
+  type ConfirmService, type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -116,6 +116,7 @@ export function apply(ctx: Context): void {
     const releaseConfirm = ctx.reflect.provide(CONFIRM_SERVICE, confirmService)
     const releaseDescriptions = ctx.reflect.provide(BAR_BUTTONS_SERVICE, barButtonDescriptions)
     const releaseInsets = ctx.reflect.provide(BAR_INSETS_SERVICE, barInsets)
+    const releaseVisibility = ctx.reflect.provide(BAR_VISIBILITY_SERVICE, barVisibility)
     const layout = new ShellLayout()
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const releaseLayout = ctx.reflect.provide('layout', layout)
@@ -145,6 +146,7 @@ export function apply(ctx: Context): void {
       layout.dispose()
       await releaseLayout()
       await releaseInsets()
+      await releaseVisibility()
       await releaseDescriptions()
       await releaseConfirm()
       await releaseToasts()

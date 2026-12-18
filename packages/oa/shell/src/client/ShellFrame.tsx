@@ -4,7 +4,7 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRu
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge, type BarInsets } from '../contract.ts'
 import { placedLayout, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
-import type { BarVisibility } from './bar-visibility.ts'
+import type { BarVisibility } from '../contract.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
 import type { HostReach } from './bar-offline.ts'
 import { BarChooser } from './BarChooser.tsx'

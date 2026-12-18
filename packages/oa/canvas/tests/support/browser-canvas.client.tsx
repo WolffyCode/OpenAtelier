@@ -132,6 +132,8 @@ async function start(): Promise<void> {
     hints: new GestureHints(memoryStorage(), { show: () => ({ dismiss: () => {}, nudge: () => {} }) }, (key: string) => key),
     // No shortcut service here: the header tips show no keys.
     headKeys: new ValueSource({ maximize: [], close: [] }),
+    // No shell here: the bars never hide or peek.
+    barVisibility: new ValueSource({ isHidden: false, peeking: undefined }),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')
