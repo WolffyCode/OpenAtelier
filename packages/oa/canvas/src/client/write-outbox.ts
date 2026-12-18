@@ -76,11 +76,14 @@ export class WriteOutbox {
    */
   save(writes: readonly WaitingWriteRecord[]): void {
     const key = KEY_PREFIX + this.writerId
-    if (writes.length === 0) {
-      this.storage.removeItem(key)
-      return
+    try {
+      if (writes.length === 0) this.storage.removeItem(key)
+      else this.storage.setItem(key, JSON.stringify({ version: STORED_VERSION, writes }))
+    } catch (error) {
+      // A full or blocked storage only loses the list for after this window closes: the writes still wait here and go
+      // out in order. Thrown on, it would read as the Host refusing a write and drop the next one (审查 5.4).
+      console.warn('canvas: the waiting writes could not be kept on this device', error)
     }
-    this.storage.setItem(key, JSON.stringify({ version: STORED_VERSION, writes }))
   }
 
   /**

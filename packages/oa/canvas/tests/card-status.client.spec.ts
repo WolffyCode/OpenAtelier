@@ -148,6 +148,22 @@ describe('CardStatusModel', () => {
     release()
   })
 
+  it('lets a closed card\'s source go, and a reopened card follows its tabs again (审查 5.5)', async () => {
+    const { harness, statuses, open, activityOf, release } = statusHarness()
+    const { cardId } = await open(['a'])
+    const whileOpen = statuses.statusOf(cardId)
+    expect(statuses.statusOf(cardId)).toBe(whileOpen)
+    await harness.model.close(cardId)
+    await settle()
+    // Kept no longer: asked again, it is a new one.
+    expect(statuses.statusOf(cardId)).not.toBe(whileOpen)
+    await harness.model.reopenCard(cardId)
+    await settle()
+    activityOf('a').set({ kind: 'approval' })
+    expect(statuses.statusOf(cardId).getSnapshot()?.status).toEqual({ kind: 'approval' })
+    release()
+  })
+
   it('says offline while the host link is not connected, and comes back as it was', async () => {
     const { statuses, open, activityOf, link, release } = statusHarness()
     const { cardId } = await open(['a'])

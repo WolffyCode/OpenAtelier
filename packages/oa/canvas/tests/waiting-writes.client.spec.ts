@@ -91,6 +91,33 @@ describe('writes while the Host is away (S16 三)', () => {
   })
 })
 
+describe('a full storage while writes wait (审查 5.4)', () => {
+  it('sends every waiting write once the Host is back, though the list cannot be kept on the device, and calls none refused', async () => {
+    const storage = memoryOutboxStorage()
+    let isFull = false
+    const fullStorage = { ...storage, setItem: (key: string, value: string) => {
+      if (isFull) throw new Error('QuotaExceededError')
+      storage.setItem(key, value)
+    } }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const report = recordingReport()
+    const store = new WriteOutbox(fullStorage, handPresence(), 'window')
+    const harness = canvasHarness({ waiting: { store, report, limit: 200, retryLater: () => {} } })
+    // The first write does not reach the Host; the second waits behind it unsent.
+    harness.failures.push(unreachable())
+    const first = await blankCard(harness, 100)
+    const second = await blankCard(harness, 700)
+    isFull = true
+    frameFromHost(harness)
+    await settle()
+    expect(harness.sent).toHaveLength(2)
+    expect([cardOf(harness, first)?.status, cardOf(harness, second)?.status]).toEqual(['open', 'open'])
+    expect(report.told).toEqual([])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
 describe('the waiting writes on the device', () => {
   const write: CanvasChange[] = [{ type: 'close-card', id: 'a' as CardId }]
 

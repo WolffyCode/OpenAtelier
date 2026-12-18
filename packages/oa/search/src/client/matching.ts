@@ -31,19 +31,31 @@ const LETTERS_ONLY = /^[a-z]+$/u
 /** A text with many polyphones is indexed under this many first-letter spellings at most, the usual readings first. */
 const MAX_INITIAL_SPELLINGS = 8
 
+/**
+ * At most this many texts keep their first letters worked out, the ones used last; the 「文字」 tab's subtitles are lines
+ * of files, so without a bound the cache grew for as long as the window stayed open (审查 6.1).
+ */
+export const MAX_CACHED_INITIALS = 2000
+
 /** The first letters each character of a text can be read with; a character that is not Chinese reads as itself. */
 const initialsCache = new Map<string, readonly (readonly string[])[]>()
 
 function initialsOf(text: string): readonly (readonly string[])[] {
   const cached = initialsCache.get(text)
-  if (cached !== undefined) return cached
+  if (cached !== undefined) {
+    // Used again: to the end of the line, so the ones used longest ago go first.
+    initialsCache.delete(text)
+    initialsCache.set(text, cached)
+    return cached
+  }
   const readings = polyphonic(text, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'spaced' })
-  // pinyin-pro gives one entry per character; a character outside Chinese gives itself.
   // pinyin-pro reports one entry per code point, so the text is walked by code points too.
   const initials = Array.from(text).map((char, index) => HAN.test(char)
     ? (readings[index] ?? []).map(letter => letter.toLowerCase())
     : [char.toLowerCase()])
   initialsCache.set(text, initials)
+  const [oldest] = initialsCache.keys()
+  if (initialsCache.size > MAX_CACHED_INITIALS && oldest !== undefined) initialsCache.delete(oldest)
   return initials
 }
 
