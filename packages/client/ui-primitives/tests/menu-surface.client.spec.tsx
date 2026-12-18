@@ -29,3 +29,11 @@ it('gives simultaneously open menus independent anchors and follows visibility c
   view.rerender(<MenuSurface role="menu" style={{ visibility: 'hidden' }} />)
   expect(document.querySelector<HTMLElement>('[data-menu-backing]')!.style.visibility).toBe('hidden')
 })
+
+it('marks a menu that opens above what it grows from on itself and its backing, so it slides in upward', () => {
+  render(<><MenuSurface role="menu" phase="enter" opensAbove /><MenuSurface role="menu" phase="enter" /></>)
+  const [above, below] = screen.getAllByRole('menu')
+  const backings = [...document.querySelectorAll<HTMLElement>('[data-menu-backing]')]
+  expect([above?.hasAttribute('data-menu-opens-above'), below?.hasAttribute('data-menu-opens-above')]).toEqual([true, false])
+  expect(backings.map(backing => backing.hasAttribute('data-menu-opens-above'))).toEqual([true, false])
+})

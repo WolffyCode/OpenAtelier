@@ -7,9 +7,9 @@
  */
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent,
-  type PointerEvent as ReactPointerEvent, type ReactElement,
+  type PointerEvent as ReactPointerEvent, type ReactElement, type RefObject,
 } from 'react'
-import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MENU_TRANSITION_MS, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -17,6 +17,7 @@ import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type {
   CanvasArrival, CanvasMark, CanvasMarkLevel, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary,
 } from '../../canvases-contract.ts'
+import { placePopup, type PopupPlacement } from '../../layout/popup-placement.ts'
 import type { CanvasId } from '../../types.ts'
 import { CANVAS_LIST_COMMAND_ICONS } from '../canvas-commands.ts'
 import { MODE_NAMES } from '../canvas-modes.ts'
@@ -24,6 +25,8 @@ import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
 import type { CanvasMenuDrag } from '../canvases-model.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
 import css from './CanvasMenu.module.css'
+import { followScrolling } from './quiet-scroll.ts'
+import quietScroll from './QuietScroll.module.css'
 
 type Copy = PropsLocale<'oaCanvas'>
 
@@ -53,6 +56,12 @@ const DRAG_START_PX = 4
 const REFLOW_MS = 160
 /** The open canvases' rows, without the deleted ones of the second page. */
 const LIST_ROWS = `[${ROW_ATTRIBUTE}]:not([data-deleted])`
+/** The menu opens this far under the canvas button: its top at 40, where the top row ends (S13 二). */
+const MENU_GAP_PX = 6
+/** A dragged row held this near the list's top or bottom edge scrolls the list (0313 第七单). */
+const DRAG_SCROLL_EDGE_PX = 24
+/** How far the list scrolls in a frame with the dragged row on its very edge; less the farther in it is held. */
+const DRAG_SCROLL_MAX_STEP_PX = 12
 
 /** A press on a row, until it is let go: where it started, and where on the row it holds it. */
 interface RowPress {
@@ -160,17 +169,40 @@ type MenuProps = InjectFace<CanvasMenuInjected> & Copy
  */
 export function CanvasMenu(props: MenuProps) {
   const menu = props.useCanvasMenu(value => value)
-  if (menu === undefined) return null
-  return <OpenMenu {...props} menu={menu} />
+  const { drawn, isClosing } = useDismissedMenu(menu)
+  if (drawn === undefined) return null
+  return <OpenMenu {...props} menu={drawn} isClosing={isClosing} />
+}
+
+/**
+ * The menu to draw: the open one, or the last one while it fades out in the shared menus' close (G2: 100ms). It is
+ * kept here, by the view, because the fade is only how the menu goes; for the model it is shut at once.
+ * @param menu - the menu the model has open.
+ * @returns the menu to draw and whether it is going.
+ */
+function useDismissedMenu(menu: CanvasMenuState | undefined) {
+  const [lastOpen, setLastOpen] = useState(menu)
+  // Taken during render, not in an effect, so no frame goes by with neither the open menu nor the fading one.
+  if (menu !== undefined && menu !== lastOpen) setLastOpen(menu)
+  const isClosing = menu === undefined && lastOpen !== undefined
+  useEffect(() => {
+    if (!isClosing) return undefined
+    const timer = window.setTimeout(() => { setLastOpen(undefined) }, MENU_TRANSITION_MS.dismiss)
+    return () => { window.clearTimeout(timer) }
+  }, [isClosing])
+  return { drawn: menu ?? lastOpen, isClosing }
 }
 
 function OpenMenu({
-  menu, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useCanvasMenuDrag, useCanvasMarks, useSwitchKeys,
-  useCreateKeys, useRemoveKeys, t,
+  menu, isClosing, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useCanvasMenuDrag, useCanvasMarks,
+  useSwitchKeys, useCreateKeys, useRemoveKeys, t,
 }: MenuProps & {
   readonly menu: CanvasMenuState
+  /** It fades out: it takes no pointer and no key, and the keyboard has gone back already. */
+  readonly isClosing: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const canvases = useCanvasList(list => list)
   const shown = useCanvasShown(id => id)
   const switchKeys = useSwitchKeys(keys => keys)
@@ -184,16 +216,45 @@ function OpenMenu({
   const isClickSwallowed = useRef(false)
   const [liftTop, setLiftTop] = useState(0)
   const rowTops = useRef(new Map<string, number>())
+  // The row the pointer picked last: the pointer is on it already, so it is not scrolled to.
+  const pointerPick = useRef<CanvasId | undefined>(undefined)
+  const [placement, setPlacement] = useState<PopupPlacement | undefined>(undefined)
   const order = canvases.map(canvas => canvas.id).join(' ')
 
+  // Hidden until it is first placed, and a hidden element takes no focus.
+  const isPlaced = placement !== undefined
   useEffect(() => {
-    // The menu takes the keyboard while it is open and gives it back where it was when it shuts.
+    // The menu takes the keyboard while it is open and gives it back where it was as it starts to go.
+    if (isClosing || !isPlaced) return undefined
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     box.current?.focus({ preventScroll: true })
     return () => { previous?.focus({ preventScroll: true }) }
+  }, [isClosing, isPlaced])
+
+  useEffect(() => followScrolling(box.current), [])
+
+  useLayoutEffect(() => {
+    // Under the canvas button, capped to the room under it (卡片实现规格 18); placed again as its rows or the window change.
+    const element = box.current
+    const listElement = list.current
+    const button = document.querySelector(`[${CANVAS_BUTTON_ATTRIBUTE}]`)
+    if (element === null || listElement === null || button === null) return
+    const natural = { width: element.offsetWidth, height: element.offsetHeight - listElement.clientHeight + listElement.scrollHeight }
+    const area = { width: window.innerWidth, height: window.innerHeight }
+    const next = placePopup(button.getBoundingClientRect(), natural, area, { prefer: 'start', gap: MENU_GAP_PX })
+    const isSame = placement !== undefined && JSON.stringify(placement) === JSON.stringify(next)
+    if (!isSame) setPlacement(next)
+  })
+
+  const [, setWindowSize] = useState(0)
+  useEffect(() => {
+    const onResize = (): void => { setWindowSize(window.innerWidth * window.innerHeight) }
+    window.addEventListener('resize', onResize)
+    return () => { window.removeEventListener('resize', onResize) }
   }, [])
 
   useEffect(() => {
+    if (isClosing) return undefined
     // A press outside the menu, its button and the row menu shuts it without switching (S13 三).
     const shutOutside = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : undefined
@@ -203,9 +264,36 @@ function OpenMenu({
     }
     window.addEventListener('pointerdown', shutOutside, true)
     return () => { window.removeEventListener('pointerdown', shutOutside, true) }
-  }, [actions])
+  }, [actions, isClosing])
 
   useEffect(() => {
+    let pointerY = 0
+    let scrollFrame: number | undefined
+    // The lifted row under the pointer, and the gap under as many rows as have their middle above it, the dragged
+    // one's own counted.
+    const placeDragged = (current: RowPress) => {
+      const menuTop = box.current?.getBoundingClientRect().top ?? 0
+      setLiftTop(pointerY - current.holdY - menuTop)
+      const rows = [...box.current?.querySelectorAll<HTMLElement>(LIST_ROWS) ?? []]
+      actions.dragTo(rows.filter((row) => {
+        const rowBox = row.getBoundingClientRect()
+        return rowBox.top + rowBox.height / 2 < pointerY
+      }).length)
+    }
+    // Held near the list's top or bottom the list scrolls under the lifted row, every frame until it is moved away.
+    const scrollNearEdge = () => {
+      scrollFrame = undefined
+      const current = press.current
+      const listElement = list.current
+      if (current?.hasDragged !== true || listElement === null) return
+      const step = dragScrollStep(listElement.getBoundingClientRect(), pointerY)
+      if (step === 0) return
+      const scrollTopBefore = listElement.scrollTop
+      listElement.scrollTop += step
+      if (listElement.scrollTop === scrollTopBefore) return
+      placeDragged(current)
+      scrollFrame = window.requestAnimationFrame(scrollNearEdge)
+    }
     const follow = (event: PointerEvent) => {
       const current = press.current
       if (current === undefined) return
@@ -214,14 +302,9 @@ function OpenMenu({
         current.hasDragged = true
         actions.startDragging(current.canvasId)
       }
-      const menuTop = box.current?.getBoundingClientRect().top ?? 0
-      setLiftTop(event.clientY - current.holdY - menuTop)
-      // The gap is under as many rows as have their middle above the pointer, the dragged one's own counted.
-      const rows = [...box.current?.querySelectorAll<HTMLElement>(LIST_ROWS) ?? []]
-      actions.dragTo(rows.filter((row) => {
-        const rowBox = row.getBoundingClientRect()
-        return rowBox.top + rowBox.height / 2 < event.clientY
-      }).length)
+      pointerY = event.clientY
+      placeDragged(current)
+      scrollFrame ??= window.requestAnimationFrame(scrollNearEdge)
     }
     const release = () => {
       const current = press.current
@@ -238,6 +321,7 @@ function OpenMenu({
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', abandon)
     return () => {
+      if (scrollFrame !== undefined) window.cancelAnimationFrame(scrollFrame)
       window.removeEventListener('pointermove', follow)
       window.removeEventListener('pointerup', release)
       window.removeEventListener('pointercancel', abandon)
@@ -245,11 +329,15 @@ function OpenMenu({
   }, [actions])
 
   useLayoutEffect(() => {
-    // The rows slide from where they stood to their new places (S13 九: 160ms), however the order changed.
+    // The rows slide from where they stood to their new places (S13 九: 160ms), however the order changed. Their tops
+    // are taken in the list's content, so a scroll in between is not a move.
+    const listElement = list.current
+    if (listElement === null) return
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    for (const row of box.current?.querySelectorAll<HTMLElement>(LIST_ROWS) ?? []) {
+    const listTop = listElement.getBoundingClientRect().top - listElement.scrollTop
+    for (const row of listElement.querySelectorAll<HTMLElement>(LIST_ROWS)) {
       const id = row.getAttribute(ROW_ATTRIBUTE) ?? ''
-      const top = row.getBoundingClientRect().top
+      const top = row.getBoundingClientRect().top - listTop
       const before = rowTops.current.get(id)
       rowTops.current.set(id, top)
       const hasMoved = before !== undefined && before !== top
@@ -258,6 +346,26 @@ function OpenMenu({
       }
     }
   }, [order, menu.page])
+
+  useLayoutEffect(() => {
+    // The row picked by a key (↑↓, ⇧⌘J again) comes into view; the one the pointer picked is under it already, and
+    // scrolling it clear of the fade would bring the next row under the pointer, which would pick that one in turn.
+    if (menu.selected === pointerPick.current) return
+    // Picked by a key: a key going back to the row the pointer picked brings that one into view too.
+    pointerPick.current = undefined
+    revealRow(list.current, menu.selected)
+  }, [menu.selected, menu.page])
+  const pickedNow = useRef(menu.selected)
+  pickedNow.current = menu.selected
+  useLayoutEffect(() => {
+    // The picked row moved by ⌥↑ / ⌥↓ (or let go after a drag) comes along into view.
+    revealRow(list.current, pickedNow.current)
+  }, [order])
+
+  const pickByPointer = useCallback((canvasId: CanvasId) => {
+    pointerPick.current = canvasId
+    actions.pick(canvasId)
+  }, [actions])
 
   const startPress = useCallback((canvasId: CanvasId, event: ReactPointerEvent<HTMLDivElement>) => {
     isClickSwallowed.current = false
@@ -326,10 +434,17 @@ function OpenMenu({
   const foot = menu.via === 'keys' ? keysFoot : pointerFoot
   const dragged = canvases.find(canvas => canvas.id === drag?.canvasId)
 
+  // Its width stays the stylesheet's 316, which the placement measures it by.
+  const style: CSSProperties = placement === undefined
+    ? { visibility: 'hidden' }
+    : { left: placement.left, top: placement.top, maxHeight: placement.maxHeight }
   return <MenuSurface
     ref={box}
-    className={css.menu}
-    phase='enter'
+    className={`${css.menu} ${quietScroll.quiet}`}
+    style={style}
+    phase={isClosing ? 'dismiss' : 'enter'}
+    opensAbove={placement?.vertical === 'above'}
+    inert={isClosing}
     {...{ [MENU_ATTRIBUTE]: '' }}
     role='listbox'
     aria-label={t('canvasMenu.title')}
@@ -339,24 +454,26 @@ function OpenMenu({
     data-row-lifted={dragged === undefined ? undefined : ''}
     onKeyDown={onKeyDown}
   >
-    {menu.page === 'list' ? <>
+    {menu.page === 'list' ? <div className={css.page}>
       <div className={css.head}>
         <span>{t('canvasMenu.title')}</span>
         <span className={css.headKeys}>{t('canvas.openSwitcher')} {switchKeys.join('')}</span>
       </div>
-      {withDropLine(canvases.map(canvas => <CanvasRow
-        key={canvas.id}
-        canvas={canvas}
-        isShown={canvas.id === shown}
-        isPicked={drag === undefined && canvas.id === menu.selected}
-        isDragged={canvas.id === drag?.canvasId}
-        mark={marks.get(canvas.id)}
-        actions={actions}
-        openRowMenu={openRowMenu}
-        startPress={startPress}
-        choose={choose}
-        t={t}
-      />), drag)}
+      <div ref={list} className={`${css.list} ${quietScroll.fadingEnds}`}>
+        {withDropLine(canvases.map(canvas => <CanvasRow
+          key={canvas.id}
+          canvas={canvas}
+          isShown={canvas.id === shown}
+          isPicked={drag === undefined && canvas.id === menu.selected}
+          isDragged={canvas.id === drag?.canvasId}
+          mark={marks.get(canvas.id)}
+          pickByPointer={pickByPointer}
+          openRowMenu={openRowMenu}
+          startPress={startPress}
+          choose={choose}
+          t={t}
+        />), drag)}
+      </div>
       {dragged !== undefined && <div className={css.lift} style={{ top: liftTop }} aria-hidden='true'>
         <Icon name='drag-grip' size={14} className={css.grip} />
         <RowBody canvas={dragged} mark={marks.get(dragged.id)} t={t} />
@@ -377,52 +494,57 @@ function OpenMenu({
         <span className={css.note}>{trash.length}<Icon name='general/chevronRight' size={12} /></span>
       </div>}
       <div className={css.foot}>{foot}</div>
-    </> : <TrashPage trash={trash} menu={menu} actions={actions} now={now} t={t} />}
+    </div> : <TrashPage trash={trash} menu={menu} actions={actions} pickByPointer={pickByPointer} list={list} now={now} t={t} />}
   </MenuSurface>
 }
 
 /** The recently deleted canvases, the second page of the same menu (S13 七, 图 13): the most recent first. */
-function TrashPage({ trash, menu, actions, now, t }: {
+function TrashPage({ trash, menu, actions, pickByPointer, list, now, t }: {
   readonly trash: readonly DeletedCanvasSummary[]
   readonly menu: CanvasMenuState
   readonly actions: CanvasMenuInjected['actions']
+  readonly pickByPointer: (id: CanvasId) => void
+  /** The rows' scroller, which the menu scrolls a picked row into. */
+  readonly list: RefObject<HTMLDivElement | null>
   readonly now: () => number
   readonly t: Copy['t']
 }) {
-  return <>
+  return <div className={css.page}>
     <button type='button' className={css.back} onClick={actions.showList}>
       <Icon name='general/chevronLeft' size={14} />
       <span>{t('canvasTrash.title')}</span>
     </button>
-    {trash.length === 0 && <div className={css.empty}>{t('canvasTrash.empty')}</div>}
-    {trash.map(canvas => <div
-      key={canvas.id}
-      id={`oa-canvas-row-${canvas.id}`}
-      className={css.row}
-      {...{ [ROW_ATTRIBUTE]: canvas.id }}
-      data-deleted=''
-      role='option'
-      aria-selected={canvas.id === menu.selected}
-      onPointerMove={() => { actions.pick(canvas.id) }}
-      onClick={() => {
-        actions.pick(canvas.id)
-        actions.confirmPick()
-      }}
-    >
-      <CanvasSquare color={canvas.color} size='row' />
-      <span className={css.rowText}>
-        <span className={css.rowName}><span className={css.rowTitle}>{canvas.name}</span></span>
-        <small>{t('canvasTrash.meta', { cards: cardsOf(canvas.cardCount, t), when: deletedWhen(canvas.deletedAt, now(), t) })}</small>
-      </span>
-      <span className={css.rowEnd}>
-        {canvas.id === menu.selected && <span className={css.restore}>{t('canvasTrash.restore')}</span>}
-      </span>
-    </div>)}
+    <div ref={list} className={`${css.list} ${quietScroll.fadingEnds}`}>
+      {trash.length === 0 && <div className={css.empty}>{t('canvasTrash.empty')}</div>}
+      {trash.map(canvas => <div
+        key={canvas.id}
+        id={`oa-canvas-row-${canvas.id}`}
+        className={css.row}
+        {...{ [ROW_ATTRIBUTE]: canvas.id }}
+        data-deleted=''
+        role='option'
+        aria-selected={canvas.id === menu.selected}
+        onPointerMove={() => { pickByPointer(canvas.id) }}
+        onClick={() => {
+          actions.pick(canvas.id)
+          actions.confirmPick()
+        }}
+      >
+        <CanvasSquare color={canvas.color} size='row' />
+        <span className={css.rowText}>
+          <span className={css.rowName}><span className={css.rowTitle}>{canvas.name}</span></span>
+          <small>{t('canvasTrash.meta', { cards: cardsOf(canvas.cardCount, t), when: deletedWhen(canvas.deletedAt, now(), t) })}</small>
+        </span>
+        <span className={css.rowEnd}>
+          {canvas.id === menu.selected && <span className={css.restore}>{t('canvasTrash.restore')}</span>}
+        </span>
+      </div>)}
+    </div>
     <div className={css.foot}>
       {t('canvasTrash.foot')}
       <Keys keys={['Esc']} />{t('canvasTrash.footBack')}
     </div>
-  </>
+  </div>
 }
 
 /** A day, to tell today from yesterday and the days before. */
@@ -452,6 +574,32 @@ function cardsOf(count: number, t: Copy['t']): string {
 function Keys({ keys }: { readonly keys: readonly string[] }) {
   if (keys.length === 0) return null
   return <span className={css.keys}>{keys.join('')}</span>
+}
+
+/**
+ * Scroll a row of the list into view, clear of its fade (the rows' scroll margin), as little as it takes.
+ * @param list - the rows' scroller.
+ * @param id - the row's canvas; nothing is scrolled without one.
+ */
+function revealRow(list: HTMLElement | null, id: CanvasId | undefined): void {
+  if (list === null || id === undefined) return
+  list.querySelector(`[${ROW_ATTRIBUTE}="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+}
+
+/**
+ * How far the list scrolls in a frame under a dragged row: up near its top, down near its bottom, faster the nearer
+ * the edge; nothing farther in.
+ * @param listBox - the list's box in the window.
+ * @param pointerY - where the pointer holds the row.
+ * @returns the pixels to scroll, negative upwards.
+ */
+export function dragScrollStep(listBox: { readonly top: number; readonly bottom: number }, pointerY: number): number {
+  const intoTop = listBox.top + DRAG_SCROLL_EDGE_PX - pointerY
+  const intoBottom = pointerY - (listBox.bottom - DRAG_SCROLL_EDGE_PX)
+  const depth = Math.max(intoTop, intoBottom)
+  if (depth <= 0) return 0
+  const step = Math.ceil(DRAG_SCROLL_MAX_STEP_PX * Math.min(depth, DRAG_SCROLL_EDGE_PX) / DRAG_SCROLL_EDGE_PX)
+  return intoTop > 0 ? -step : step
 }
 
 /** The drop line, between the rows where the dragged one would land (S13 九, 图 05). */
@@ -489,13 +637,13 @@ function RowDot({ mark }: { readonly mark: CanvasMark | undefined }) {
  * One canvas: its square, name, card count and mode or what is new with its dot; the shown one checked; on the pointer,
  * a grip to drag it by and a 「⋯」 for its menu; while it is dragged, a faint shade of it stays in its place (S13 二、九、十).
  */
-function CanvasRow({ canvas, isShown, isPicked, isDragged, mark, actions, openRowMenu, startPress, choose, t }: {
+function CanvasRow({ canvas, isShown, isPicked, isDragged, mark, pickByPointer, openRowMenu, startPress, choose, t }: {
   readonly canvas: CanvasSummary
   readonly mark: CanvasMark | undefined
   readonly isShown: boolean
   readonly isPicked: boolean
   readonly isDragged: boolean
-  readonly actions: CanvasMenuInjected['actions']
+  readonly pickByPointer: (id: CanvasId) => void
   readonly openRowMenu: (id: CanvasId, row: HTMLElement) => void
   readonly startPress: (id: CanvasId, event: ReactPointerEvent<HTMLDivElement>) => void
   readonly choose: (id: CanvasId) => void
@@ -518,7 +666,7 @@ function CanvasRow({ canvas, isShown, isPicked, isDragged, mark, actions, openRo
     data-dragged={isDragged || undefined}
     // Only a pointer that moves picks the row under it: after ⌥↑ / ⌥↓ (or a restore) the rows slide, and the browser
     // then reports the row that came under a resting pointer as entered, which would take the pick off the moved one.
-    onPointerMove={() => { actions.pick(canvas.id) }}
+    onPointerMove={() => { pickByPointer(canvas.id) }}
     onPointerDown={(event) => { startPress(canvas.id, event) }}
     onClick={() => { choose(canvas.id) }}
     onContextMenu={showRowMenu}

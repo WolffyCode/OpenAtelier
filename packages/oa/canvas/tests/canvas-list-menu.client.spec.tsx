@@ -10,7 +10,7 @@ import type { CardId, ComponentId, UnfinishedTab } from '../src/contract.ts'
 import { CANVAS_BUTTON_ATTRIBUTE, presentCanvasRemoval, type CanvasRemovalSource } from '../src/client/canvas-removal.ts'
 import { CANVAS_ROW_MENU_TARGET, registerCanvasRowMenu } from '../src/client/canvas-row-menu.ts'
 import { ValueSource } from '../src/client/observable.ts'
-import { deletedWhen } from '../src/client/ui/CanvasMenu.tsx'
+import { deletedWhen, dragScrollStep } from '../src/client/ui/CanvasMenu.tsx'
 import type { CanvasLocaleKey } from '../src/client/locales.ts'
 import type { CanvasId } from '../src/types.ts'
 
@@ -167,5 +167,18 @@ describe('how long ago a canvas was deleted', () => {
     expect([
       new Date(2026, 11, 17, 0, 5), new Date(2026, 11, 16, 23, 50), new Date(2026, 11, 14, 12, 0),
     ].map(day => deletedWhen(day.getTime(), now, t))).toEqual(['canvasTrash.today', 'canvasTrash.yesterday', 'canvasTrash.daysAgo{"n":"3"}'])
+  })
+})
+
+describe('a dragged row near the list\'s edge', () => {
+  const list = { top: 100, bottom: 500 }
+
+  it('scrolls nothing farther in than 24 from either edge', () => {
+    expect([dragScrollStep(list, 124), dragScrollStep(list, 300), dragScrollStep(list, 476)]).toEqual([0, 0, 0])
+  })
+
+  it('scrolls up near the top and down near the bottom, faster the nearer the edge, at most 12 a frame', () => {
+    expect([dragScrollStep(list, 118), dragScrollStep(list, 100), dragScrollStep(list, 60)]).toEqual([-3, -12, -12])
+    expect([dragScrollStep(list, 482), dragScrollStep(list, 500), dragScrollStep(list, 700)]).toEqual([3, 12, 12])
   })
 })

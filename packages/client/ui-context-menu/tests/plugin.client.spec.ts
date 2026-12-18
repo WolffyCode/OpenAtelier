@@ -120,7 +120,7 @@ it('waits for metadata, toggles nearby repeated gestures, replaces occurrences, 
     ctx.contextMenus.open(target, { x: 22, y: 31 })
     expect(ctx.contextMenus.active.getSnapshot()).toBeNull()
     expect(store.getSnapshot().closing).toBe(true)
-    await vi.advanceTimersByTimeAsync(80)
+    await vi.advanceTimersByTimeAsync(100)
     expect(store.getSnapshot().target).toBeNull()
     ctx.contextMenus.open(target, { x: 80, y: 30 })
     finish([{ id: 'second', label: 'Second' }])

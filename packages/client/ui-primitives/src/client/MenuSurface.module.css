@@ -49,7 +49,12 @@
 }
 
 /* Opacity on the container would prevent its material from blurring the page.
- * Enter animations release their compositing layers so nested menus can blur too. */
+ * Enter animations release their compositing layers so nested menus can blur too.
+ * A menu slides 4px in from the side it grows from: down below what opened it, up above it. */
+.surface,
+.backing { --dsh-menu-enter-from: -4px; }
+.surface[data-menu-opens-above],
+.backing[data-menu-opens-above] { --dsh-menu-enter-from: 4px; }
 .surface[data-menu-phase='enter'] > *,
 .backing[data-menu-phase='enter'] { animation: dsh-context-menu-in var(--dsh-menu-enter) cubic-bezier(0.2, 0, 0, 1); }
 .surface[data-menu-phase='dismiss'] > *,
@@ -58,9 +63,11 @@
 .backing[data-menu-phase='replace'] { animation: dsh-context-menu-out var(--dsh-menu-dismiss) ease-in both; }
 .surface[data-menu-phase='replace'] > *,
 .backing[data-menu-phase='replace'] { animation-duration: var(--dsh-menu-replace); }
-/* Drops into place from just above as it fades in. */
-@keyframes dsh-context-menu-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes dsh-context-menu-in { from { opacity: 0; transform: translateY(var(--dsh-menu-enter-from)); } to { opacity: 1; transform: none; } }
 @keyframes dsh-context-menu-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes dsh-context-menu-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* Reduced motion keeps the fades and drops the slide. */
 @media (prefers-reduced-motion: reduce) {
-  .surface[data-menu-phase] > *, .backing[data-menu-phase] { animation-duration: 0ms; }
+  .surface[data-menu-phase='enter'] > *,
+  .backing[data-menu-phase='enter'] { animation-name: dsh-context-menu-fade-in; }
 }

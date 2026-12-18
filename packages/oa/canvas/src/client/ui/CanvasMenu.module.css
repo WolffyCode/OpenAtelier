@@ -93,20 +93,45 @@
 }
 
 /*
- * The canvas menu: from the canvas button down, its left on the button's (y = 40, x where the shell's top row starts:
- * 84, or 12 in full screen), 316 wide (S13 二).
+ * The canvas menu, 316 wide (S13 二): the shared popup placement puts it under the canvas button, its left on the
+ * button's, and caps its height to the room down to 8 above the window's bottom (卡片实现规格 18); it is placed inline.
  */
 .menu {
   position: fixed;
   z-index: 60;
-  top: 40px;
-  left: var(--oa-top-row-start);
+  display: flex;
+  flex-direction: column;
   width: 316px;
   box-sizing: border-box;
   padding: 4px;
   outline: none;
   font-size: 13px;
 }
+
+/* A page of the menu, its one child, which the shared menu animates: the head and the bottom lines keep their place,
+   the rows between them take the room left and scroll (0313 第七单). */
+.page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page > * { flex: none; }
+
+/* The rows' list reaches 4 into the head, the separator and the menu's sides, padded back by as much, so the drop
+   line's dot over the first or under the last row and a row's grip (left -3) are not cut at the list's edge; the rows
+   keep their place. */
+.page > .list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: hidden;
+}
+
+/* A row brought into view by a key or a drag stops clear of the list's fade (QuietScroll.module.css: 16). */
+.list .row { scroll-margin-block: 16px; }
 
 .head {
   display: flex;
