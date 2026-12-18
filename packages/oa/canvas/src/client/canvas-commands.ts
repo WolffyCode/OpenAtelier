@@ -8,6 +8,16 @@
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
 import { shiftPrimaryKey, type CommandDefaults } from '@openatelier/shell/client/command-keys'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
+
+/** Each canvas list command's icon (S12 图 06), in the search panel's commands and in the canvas menu alike. */
+export const CANVAS_LIST_COMMAND_ICONS = {
+  openSwitcher: 'canvas-default',
+  createDefault: 'general/add',
+  askRemove: 'general/delete',
+  openCreating: 'general/add',
+  openRenaming: 'general/edit',
+} as const satisfies Record<keyof typeof CANVAS_LIST_COMMANDS, IconName>
 
 /**
  * ⇧⌘⌫. DSH keeps ⌫ with fewer than three modifiers from the web and from Linux, so the web takes ⌥⇧⌘⌫ and Linux has
@@ -26,10 +36,13 @@ export interface CanvasListCommandCopy {
   readonly createDefault: () => string
   readonly askRemove: () => string
   readonly openCreating: () => string
+  readonly openRenaming: () => string
 }
 
 /** What the commands use of the canvas list: the canvas shown, and the things the commands do. */
-export type CanvasListCommandTarget = Pick<CanvasesService, 'current' | 'openSwitcher' | 'createDefault' | 'askRemove' | 'openCreating'>
+export type CanvasListCommandTarget = Pick<
+  CanvasesService, 'current' | 'openSwitcher' | 'createDefault' | 'askRemove' | 'openCreating' | 'openRenaming'
+>
 
 /**
  * The canvas list commands.
@@ -39,27 +52,42 @@ export type CanvasListCommandTarget = Pick<CanvasesService, 'current' | 'openSwi
  */
 export function canvasListCommands(canvases: CanvasListCommandTarget, copy: CanvasListCommandCopy): ShortcutCommand[] {
   const command = (
-    id: ShortcutCommandId, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
+    id: ShortcutCommandId, icon: IconName, label: () => string, aliases: string[], defaults: CommandDefaults, act: () => void,
   ): ShortcutCommand => ({
-    id, label, aliases, defaults,
+    id, icon, label, aliases, defaults,
     // Global keys (§6 principle): they work while typing in a card too, unless the tab takes the same key itself.
     regions: ['page', 'editable', 'terminal'],
     modals: [],
     resolve: () => ({ status: 'handled', run: act }),
   })
   return [
-    command(CANVAS_LIST_COMMANDS.openSwitcher, copy.openSwitcher, ['switch canvas'], shiftPrimaryKey('KeyJ'), () => {
-      canvases.openSwitcher()
-    }),
-    command(CANVAS_LIST_COMMANDS.createDefault, copy.createDefault, ['new canvas', 'create canvas'], shiftPrimaryKey('KeyE'), () => {
-      canvases.createDefault().catch((error: unknown) => { console.error('canvas: making a canvas failed', error) })
-    }),
-    command(CANVAS_LIST_COMMANDS.askRemove, copy.askRemove, ['delete canvas', 'remove canvas'], ASK_REMOVE_KEYS, () => {
-      canvases.askRemove(canvases.current.getSnapshot())
-    }),
+    command(
+      CANVAS_LIST_COMMANDS.openSwitcher, CANVAS_LIST_COMMAND_ICONS.openSwitcher, copy.openSwitcher,
+      ['switch canvas'], shiftPrimaryKey('KeyJ'),
+      () => { canvases.openSwitcher() },
+    ),
+    command(
+      CANVAS_LIST_COMMANDS.createDefault, CANVAS_LIST_COMMAND_ICONS.createDefault, copy.createDefault,
+      ['new canvas', 'create canvas'], shiftPrimaryKey('KeyE'),
+      () => {
+        canvases.createDefault().catch((error: unknown) => { console.error('canvas: making a canvas failed', error) })
+      },
+    ),
+    command(
+      CANVAS_LIST_COMMANDS.askRemove, CANVAS_LIST_COMMAND_ICONS.askRemove, copy.askRemove,
+      ['delete canvas', 'remove canvas'], ASK_REMOVE_KEYS,
+      () => { canvases.askRemove(canvases.current.getSnapshot()) },
+    ),
     // Named and colored first, from the search panel's commands (S13 四.2); ⇧⌘E is the key that asks nothing.
-    command(CANVAS_LIST_COMMANDS.openCreating, copy.openCreating, ['new canvas', 'name canvas'], {}, () => {
-      canvases.openCreating()
-    }),
+    command(
+      CANVAS_LIST_COMMANDS.openCreating, CANVAS_LIST_COMMAND_ICONS.openCreating, copy.openCreating,
+      ['new canvas', 'name canvas'], {},
+      () => { canvases.openCreating() },
+    ),
+    command(
+      CANVAS_LIST_COMMANDS.openRenaming, CANVAS_LIST_COMMAND_ICONS.openRenaming, copy.openRenaming,
+      ['rename canvas', 'recolor canvas'], {},
+      () => { canvases.openRenaming(canvases.current.getSnapshot()) },
+    ),
   ]
 }

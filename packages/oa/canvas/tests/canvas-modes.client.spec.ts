@@ -5,6 +5,7 @@ import type { ConfirmRequest } from '@openatelier/shell/client/contract'
 import { CanvasModes, CanvasRange } from '../src/client/canvas-modes.ts'
 import type { CanvasLocaleKey } from '../src/client/locales.ts'
 import { ValueSource } from '../src/client/observable.ts'
+import type { ModeSketchesProps } from '../src/client/ui/ModeSketch.tsx'
 import { NO_INSETS, type AreaInsets } from '../src/layout/world.ts'
 import { isPinned } from '../src/records.ts'
 import type { CanvasRecord, CardId } from '../src/types.ts'
@@ -14,8 +15,12 @@ import { testNoteType } from './support/test-note.client.ts'
 const CANVAS: CanvasRecord = { id: CANVAS_ID, name: '发版准备', color: 'blue', order: 0, status: 'open' }
 
 /** The copy as its key and values, so a test reads which words were asked for. */
+/** The keys of the sentences whose count and names are filled in strong: as templates, they keep both named. */
+const MOVES_TEMPLATE_PREFIX = 'mode.askMoves'
+
 function keyCopy(key: CanvasLocaleKey, values?: Record<string, unknown>): string {
-  return values === undefined ? key : `${key} ${JSON.stringify(values)}`
+  if (values !== undefined) return `${key} ${JSON.stringify(values)}`
+  return key.startsWith(MOVES_TEMPLATE_PREFIX) ? `${key}: {count} / {names}` : key
 }
 
 /** A canvas 1000 × 800 at 100% with the modes over it; the question answers `answer`. */
@@ -36,7 +41,9 @@ async function modesWith(answer: boolean) {
     records: harness.records,
     canvas: harness.shownCanvas,
     camera: harness.cameraControl,
-    cards: () => harness.model.drawn.getSnapshot().filter(card => !isPinned(card.record)).map(card => card.rect),
+    cards: () => harness.model.drawn.getSnapshot()
+      .filter(card => !isPinned(card.record))
+      .map(card => ({ ...card.rect, id: card.record.id })),
     planFitInto: bounds => harness.model.planFitInto(bounds),
     drawnPlaceChanges: () => harness.model.drawnPlaceChanges(),
     moveCards: moves => harness.model.moveCards(moves),
@@ -110,15 +117,29 @@ describe('switching the canvas mode (S14 三)', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({
       title: 'mode.askTitle {"mode":"mode.right"}',
-      body: 'mode.askRight',
+      body: [
+        [{ text: 'mode.askRight' }],
+        [
+          { text: 'mode.askMovesRight: ' },
+          { text: 'canvasMenu.oneCard', isStrong: true },
+          { text: ' / ' },
+          { text: 'mode.cardName {"name":"空白卡 2"}', isStrong: true },
+        ],
+      ],
       note: 'mode.askNote {"name":"发版准备"}',
-      itemsTitle: 'mode.askItems {"count":1}',
-      items: [{ label: '空白卡 2', state: 'mode.outside', tone: 'muted', after: 'mode.movedInRight' }],
       confirmLabel: 'mode.confirm {"mode":"mode.right"}',
       danger: false,
       align: 'end',
       width: 420,
     })
+    expect(asked[0]?.items).toBeUndefined()
+    // The sketch of now and after: the card that stays, and the one outside going in from where it is.
+    expect(asked[0]?.titleIcon).toBeDefined()
+    const sketch = (asked[0]?.figure as { props: ModeSketchesProps } | undefined)?.props
+    expect(sketch?.staying).toHaveLength(1)
+    // Growing right, the card above the range at 5000 comes down into it and keeps its place along.
+    expect(sketch?.moves.map(move => [move.from.y, move.to.x, move.to.y >= 46])).toEqual([[0, 5000, true]])
+    expect(sketch?.range).toEqual({ left: 0, top: 46, bottom: 788 })
     expect(harness.records.getSnapshot()).toBe(before)
   })
 

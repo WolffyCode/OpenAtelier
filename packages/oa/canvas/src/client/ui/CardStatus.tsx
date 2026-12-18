@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent,
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { CannotOpen, CardStatus, TabStatus } from '../../contract.ts'
 import type { CardId, ComponentId } from '../../types.ts'
-import { mostUrgent } from '../card-status.ts'
+import { isMarkedKind, mostUrgent, type UnmarkedKind } from '../card-status.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import css from './Canvas.module.css'
@@ -23,7 +23,7 @@ import { useObserved } from './use-observed.ts'
 type StatusLight = 'glow' | 'flow' | 'lit' | 'quiet'
 
 /** A state that has a chip, and how it shows. */
-type ShownKind = Exclude<TabStatus['kind'], 'loading'>
+type ShownKind = Exclude<TabStatus['kind'], UnmarkedKind>
 
 const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readonly light: StatusLight }>> = {
   error: { word: 'status.error', light: 'glow' },
@@ -45,7 +45,7 @@ const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readon
  * @returns the words; undefined while it has none to show.
  */
 export function statusWordOf(status: TabStatus | undefined, t: CardContext['t']): string | undefined {
-  if (status === undefined || status.kind === 'loading') return undefined
+  if (status === undefined || !isMarkedKind(status.kind)) return undefined
   return t(LOOKS[status.kind].word)
 }
 
@@ -86,7 +86,7 @@ export function useCardStatus(stage: StageController, cardId: CardId): CardStatu
  */
 export function frameStatusAttributes(status: CardStatus | undefined): Record<string, string | undefined> {
   const kind = status?.status.kind
-  if (kind === undefined || kind === 'loading') return {}
+  if (kind === undefined || !isMarkedKind(kind)) return {}
   return { 'data-oa-status': kind, 'data-oa-status-light': LOOKS[kind].light }
 }
 
@@ -108,7 +108,7 @@ function flowDelayOf(cardId: CardId): number {
  */
 export function StatusFlow({ cardId, status }: { readonly cardId: CardId; readonly status: CardStatus | undefined }) {
   const kind = status?.status.kind
-  if (kind === undefined || kind === 'loading' || LOOKS[kind].light !== 'flow') return null
+  if (kind === undefined || !isMarkedKind(kind) || LOOKS[kind].light !== 'flow') return null
   return <span className={css.statusFlow} data-oa-status-flow='' style={{ animationDelay: `${String(flowDelayOf(cardId))}ms` }} />
 }
 
@@ -152,7 +152,7 @@ function StatusLead({ kind }: { readonly kind: ShownKind }) {
  * @returns the chip, or nothing while the tab has no state to show.
  */
 export function StatusChip({ status, t }: { readonly status: TabStatus | undefined; readonly t: CardContext['t'] }) {
-  if (status === undefined || status.kind === 'loading') return null
+  if (status === undefined || !isMarkedKind(status.kind)) return null
   const look = LOOKS[status.kind]
   const word = t(look.word)
   return <span className={css.statusChip} data-oa-status-chip={status.kind} data-light={look.light} title={word}>
@@ -171,7 +171,7 @@ export function StatusChip({ status, t }: { readonly status: TabStatus | undefin
  */
 export function TabStatusMark({ componentId, context }: { readonly componentId: ComponentId; readonly context: CardContext }) {
   const status = useTabStatus(context.stage, componentId)
-  if (status === undefined || status.kind === 'loading') return null
+  if (status === undefined || !isMarkedKind(status.kind)) return null
   const look = LOOKS[status.kind]
   if (look.light === 'quiet') return null
   return <span className={css.tabMark} data-oa-tab-mark={status.kind} data-light={look.light} title={context.t(look.word)}>
@@ -194,7 +194,7 @@ export function HiddenTabsMark({ componentIds, context }: {
     return status === undefined ? [] : [{ status }]
   }))
   const kind = urgent?.status.kind
-  if (kind === undefined || kind === 'loading' || LOOKS[kind].light === 'quiet') return null
+  if (kind === undefined || !isMarkedKind(kind) || LOOKS[kind].light === 'quiet') return null
   return <span className={css.hiddenTabsMark} data-oa-hidden-mark={kind} data-light={LOOKS[kind].light} />
 }
 

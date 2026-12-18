@@ -9,6 +9,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import remote from '@openatelier/canvas/remote'
 import type {} from '../contract.ts'
 import { windowCameraMotion } from './camera-controller.ts'
+import { webLocksPresence } from './write-outbox.ts'
 import { installCanvas } from './plugin.ts'
 
 /** Browser services the canvas uses. */
@@ -30,6 +31,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     newId: () => randomUUID(),
     now: () => Date.now(),
     motion: windowCameraMotion(window),
+    outbox: { storage: window.localStorage, presence: webLocksPresence(navigator.locks) },
   }))
   try {
     await owner

@@ -34,13 +34,13 @@ function listOf(canvases: readonly CanvasRecord[], cards: readonly CardRecord[] 
 }
 
 describe('the canvas list (C7)', () => {
-  it('lists the open canvases in order with their open cards counted, the default one marked', () => {
-    const a = canvasOf('a', 2)
+  it('lists the open canvases in order with their open cards counted and their modes, the default one marked', () => {
+    const a = canvasOf('a', 2, { extent: { mode: 'right', base: { left: 0, top: 46, bottom: 788 } } })
     const gone = canvasOf('gone', 1, { status: 'deleted', deletedAt: 5, deletedIndex: 1 })
     const { model } = listOf([home, a, gone], [cardOn('a', 'c1'), cardOn('a', 'c2'), cardOn('a', 'c3', 'closed'), cardOn('gone', 'c4')])
     expect(model.list.getSnapshot()).toEqual([
-      { id: 'home', name: 'Canvas 1', color: PURPLE, isDefault: true, cardCount: 0 },
-      { id: 'a', name: 'a', color: PURPLE, isDefault: false, cardCount: 2 },
+      { id: 'home', name: 'Canvas 1', color: PURPLE, isDefault: true, cardCount: 0, mode: 'free' },
+      { id: 'a', name: 'a', color: PURPLE, isDefault: false, cardCount: 2, mode: 'right' },
     ])
     expect(model.trash.getSnapshot()).toEqual([{ id: 'gone', name: 'gone', color: PURPLE, cardCount: 1, deletedAt: 5 }])
   })
@@ -50,7 +50,7 @@ describe('the canvas list (C7)', () => {
     const { model } = listOf([home, third])
     const id = await model.createDefault()
     expect(model.current.getSnapshot()).toBe(id)
-    expect(model.list.getSnapshot().at(-1)).toEqual({ id, name: 'Canvas 2', color: 'teal', isDefault: false, cardCount: 0 })
+    expect(model.list.getSnapshot().at(-1)).toEqual({ id, name: 'Canvas 2', color: 'teal', isDefault: false, cardCount: 0, mode: 'free' })
     await model.createDefault()
     expect(model.list.getSnapshot().at(-1)?.name).toBe('Canvas 4')
   })

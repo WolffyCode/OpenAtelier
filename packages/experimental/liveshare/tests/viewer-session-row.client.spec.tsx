@@ -4,17 +4,20 @@ import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply, inject } from '../src/client/viewer-session-row.tsx'
 import { en, NS, zh } from '../src/client/locales.ts'
 
 const SHARED = 'shared' as SessionId
+/** The pointer rest every hover bubble waits for. */
+const HOVER_REST_MS = 500
 const contexts: Context[] = []
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
@@ -45,6 +48,13 @@ async function bench() {
   return { slots, marker }
 }
 
+/** Rest the pointer on an anchor long enough for its bubble to show. */
+function hover(target: Element): void {
+  vi.useFakeTimers()
+  fireEvent.pointerEnter(target)
+  act(() => { vi.advanceTimersByTime(HOVER_REST_MS) })
+}
+
 describe('viewer Session lineage', () => {
   it('contributes no duplicate Session menu actions', async () => {
     const page = await bench()
@@ -61,7 +71,7 @@ describe('viewer Session lineage', () => {
   it.each([undefined, 'missing-source'])('uses the branch label without a known source title (%s)', async (sourceSessionId) => {
     const page = await bench()
     const view = page.marker({ forkLineage: { origin: 'fork', workspaceReadOnly: true, sourceSessionId } })
-    fireEvent.pointerEnter(view.container.querySelector('span') as HTMLElement)
+    hover(view.container.querySelector('span') as HTMLElement)
     expect(view.container.textContent).toContain('分叉会话')
   })
 
@@ -70,7 +80,7 @@ describe('viewer Session lineage', () => {
     const view = page.marker({ forkLineage: {
       origin: 'fork', workspaceReadOnly: true, sourceSessionId: 'fx-source',
     } }, '上游会话')
-    fireEvent.pointerEnter(view.container.querySelector('span') as HTMLElement)
+    hover(view.container.querySelector('span') as HTMLElement)
     expect(view.container.textContent).toContain('来自「上游会话」的分支')
   })
 })

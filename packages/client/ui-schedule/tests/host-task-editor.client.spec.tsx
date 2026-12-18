@@ -904,12 +904,15 @@ describe('Host task editor on the existing manager', () => {
     expect(screen.getByRole('button', { name: en['host.pause'] }).hasAttribute('disabled')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: en['detail.more'] }))
     expect(screen.getByRole('menuitem', { name: en['host.run'] }).getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en['host.run'], en['delete.action']])
+    // Matched by name: the greyed row also writes its reason, which is not part of the name.
+    expect(screen.getAllByRole('menuitem')).toEqual([
+      screen.getByRole('menuitem', { name: en['host.run'] }),
+      screen.getByRole('menuitem', { name: en['delete.action'] }),
+    ])
   })
 
   it.each([en, zh])('names when Run now returns after the minimum run interval, then offers it', async (dictionary) => {
     vi.useFakeTimers()
-    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
     vi.setSystemTime(Date.parse('2099-01-05T09:59:30.000Z'))
     const floor = '2099-01-05T10:00:00.000Z'
     const translate = makeTranslate(dictionary)
@@ -928,15 +931,14 @@ describe('Host task editor on the existing manager', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
     fireEvent.click(run)
     expect(h.props.hostActions.run).not.toHaveBeenCalled()
-    fireEvent.pointerEnter(run, { pointerType: 'mouse' })
-    act(() => { vi.advanceTimersByTime(500) })
-    expect(screen.getByRole('tooltip').textContent).toBe(reason)
+    // The greyed row writes its reason on its right instead of raising a bubble.
+    expect(run.textContent).toBe(dictionary['host.run'] + reason)
     // The interval ends between two clock periods; Run now returns at that instant.
-    act(() => { vi.advanceTimersByTime(29_499) })
+    act(() => { vi.advanceTimersByTime(29_999) })
     expect(run.getAttribute('aria-disabled')).toBe('true')
     act(() => { vi.advanceTimersByTime(1) })
     expect(run.hasAttribute('aria-disabled')).toBe(false)
-    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(run.textContent).toBe(dictionary['host.run'])
     await act(async () => { fireEvent.click(run) })
     expect(h.props.hostActions.run).toHaveBeenCalledExactlyOnceWith(task.id)
   })

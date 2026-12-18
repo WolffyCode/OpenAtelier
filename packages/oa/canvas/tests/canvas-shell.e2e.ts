@@ -724,7 +724,7 @@ it('holds the undo bar while the pointer is on it, undoes once, and closes on ×
   expect(await timesUndone(page)).toBe(0)
 })
 
-it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Tab inside, and answers no on Esc or outside (G3)', async () => {
+it('grows the confirmation from its anchor with the keyboard on Cancel when it deletes, on the answer otherwise, keeps Tab inside, and answers no on Esc or outside (G3, S14 图 08)', async () => {
   const { page } = await openCanvas()
   const dialog = page.getByRole('alertdialog')
   const anchor = { x: 1200, y: 60, width: 120, height: 28 }
@@ -735,15 +735,20 @@ it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Ta
     })
   }, [at, align] as const)
   const answer = () => page.evaluate(() => window.__OA_ANSWER__)
+  // A button's own word, without the key it says.
+  const focused = () => page.evaluate(() => document.activeElement?.firstChild?.textContent)
   await ask('end')
   await dialog.waitFor()
   const box = await dialog.boundingBox()
   expect(box === null ? undefined : [Math.round(box.x + box.width), Math.round(box.y)]).toEqual([1320, 94])
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Cancel')
+  expect(await focused()).toBe('Cancel')
+  // Cancel says Esc; a delete does not say ↩, which presses Cancel.
+  expect(await dialog.getByRole('button').evaluateAll((buttons: HTMLElement[]) => buttons.map(button => button.innerText)))
+    .toEqual(['CancelEsc', 'Delete'])
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Delete')
+  expect(await focused()).toBe('Delete')
   await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Cancel')
+  expect(await focused()).toBe('Cancel')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await answer()).toBe(false)
@@ -756,6 +761,16 @@ it('grows the confirmation from its anchor with the keyboard on Cancel, keeps Ta
   expect(await answer()).toBe(false)
   await ask('end')
   await dialog.getByRole('button', { name: 'Delete' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  expect(await answer()).toBe(true)
+  // A question that loses nothing gives the answer the keyboard and says ↩ on it: ↩ answers yes.
+  await page.evaluate((where) => {
+    window.__OA_PROBE__.ask({ title: 'Switch?', confirmLabel: 'Switch', danger: false, anchor: where, align: 'end' })
+  }, anchor)
+  await dialog.waitFor()
+  await expect.poll(focused).toBe('Switch')
+  expect(await dialog.getByRole('button', { name: 'Switch' }).innerText()).toBe('Switch↩')
+  await page.keyboard.press('Enter')
   await dialog.waitFor({ state: 'detached' })
   expect(await answer()).toBe(true)
 })
@@ -875,6 +890,8 @@ it('asks where a Session open already goes, opens it in a new card, and goes to 
   await panel.waitFor()
   await expect.poll(() => panel.locator('[data-oa-search-row]').count()).toBe(1)
   expect(await panel.locator('[class*="footerAction"]').innerText()).toBe('↩ Already open — choose where')
+  // What ↩ does starts with the action's icon (S12: two cards for 已经开着).
+  expect(await panel.locator('[class*="footerAction"] [data-oa-icon]').getAttribute('data-oa-icon')).toBe('sync-cards')
   await page.keyboard.press('Enter')
   await chooser.waitFor()
   for (const element of [panel, chooser]) {
@@ -980,6 +997,31 @@ it('runs a command from the commands tab, and asks which canvas for 切换画布
   await page.keyboard.press('Backspace')
   await expect.poll(() => panel.getByRole('tab').count()).toBe(3)
   expect(await input.inputValue()).toBe('switch canvas')
+})
+
+it('asks which mode for 换画布模式… in the panel under what the canvas is now, each with what it does, the current one marked, and switches; bound to no key (C8, S14 三, S12 图 07)', async () => {
+  const { page } = await openCanvas()
+  const panel = page.locator('[data-oa-search]')
+  const rows = panel.locator('[data-oa-search-row]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await panel.getByRole('tab', { name: 'Commands', exact: true }).click()
+  await panel.locator('input').fill('change canvas mode')
+  await expect.poll(() => rows.first().innerText()).toContain('Change canvas mode…')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => panel.locator('[class*="crumb"]').first().innerText()).toBe('Change canvas mode')
+  expect(await panel.locator('input').getAttribute('placeholder')).toBeNull()
+  expect(await panel.locator('[data-oa-search-heading]').innerText()).toContain('Now Infinite canvas')
+  await expect.poll(() => rows.allInnerTexts()).toEqual([
+    expect.stringContaining('Infinite canvas'), expect.stringContaining('Grow right'),
+    expect.stringContaining('Grow down'), expect.stringContaining('One screen'),
+  ])
+  expect(await rows.first().innerText()).toContain('Now')
+  expect(await rows.nth(1).innerText()).toContain('Grows right only, as tall as the window')
+  await rows.nth(3).click()
+  await panel.waitFor({ state: 'detached' })
+  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom fixed at 100%')
 })
 
 it('lists no command the canvas has no use for in the commands tab, and 在本地打开 there without a key (画布交互规格 6.5, C3)', async () => {
@@ -1224,8 +1266,8 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
     height: Math.round(row.getBoundingClientRect().height),
   })))
   expect(await rowsOf()).toEqual([
-    { text: ['Canvas 1', 'Default', '0 cards'], shown: false, picked: 'false', height: 40 },
-    { text: ['Canvas 2', '0 cards'], shown: true, picked: 'true', height: 40 },
+    { text: ['Canvas 1', 'Default', '0 cards · Infinite canvas'], shown: false, picked: 'false', height: 40 },
+    { text: ['Canvas 2', '0 cards · Infinite canvas'], shown: true, picked: 'true', height: 40 },
   ])
   expect(await menu.innerText()).toContain('makes one at once')
   // The delete key is written as macOS writes it: ⌥⇧⌘⌫ on the web, not the key's name.
@@ -1521,7 +1563,8 @@ it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ d
   const dialog = page.getByRole('alertdialog')
   await dialog.waitFor()
   expect(await dialog.innerText()).toContain('Switch to Grow right?')
-  expect(await dialog.innerText()).toContain('Outside the range, to be moved in (1):')
+  expect(await dialog.innerText()).toContain('1 card outside the range: “')
+  expect(await dialog.locator('b').first().innerText()).toBe('1 card')
   // It grows from under the zoom chip, its right edge on the chip's.
   const [chipBox, dialogBox] = [await chip.boundingBox(), await dialog.boundingBox()]
   expect(dialogBox && chipBox && Math.round(dialogBox.x + dialogBox.width)).toBe(chipBox && Math.round(chipBox.x + chipBox.width))
@@ -1530,4 +1573,38 @@ it('switches the canvas shown to one screen at 100%, refuses zoom keys and ⌘ d
   expect(storedRecord(sandbox.home, shown)?.extent).toBeUndefined()
   await page.keyboard.press('Meta+Shift+Equal')
   await expect.poll(() => chip.innerText()).toBe('110%')
+})
+
+it('switches the canvas mode from the zoom menu: a lock on the chip, the zoom bar and framing greyed with why, and back (C8, S14 三、四)', async () => {
+  const { page } = await openCanvas()
+  const chip = page.locator('[data-oa-bar="top"] [data-oa-zoom-chip]')
+  const menu = page.getByRole('menu')
+  const openMenu = async () => {
+    await chip.click()
+    await menu.waitFor()
+  }
+  await openMenu()
+  expect(await menu.getByRole('menuitemradio').evaluateAll((items: HTMLElement[]) => items.map(item => [item.innerText.split('\n')[0]?.trim(), item.getAttribute('aria-checked')])))
+    .toEqual([['Infinite canvas', 'true'], ['Grow right', 'false'], ['Grow down', 'false'], ['One screen', 'false']])
+  await menu.getByRole('menuitemradio', { name: /One screen/u }).click()
+  await menu.waitFor({ state: 'detached' })
+  await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom fixed at 100%')
+  expect(await chip.locator('[data-oa-icon="zoom-locked"]').count()).toBe(1)
+  // The canvas menu says each canvas's mode on its row's second line (S13, S14 图 10).
+  await page.locator('[data-oa-canvas-button]').click()
+  const canvasMenu = page.locator('[data-oa-canvas-menu]')
+  await canvasMenu.waitFor()
+  expect(await canvasMenu.locator('[data-oa-canvas-row] small').first().innerText()).toBe('0 cards · One screen')
+  await page.keyboard.press('Escape')
+  await canvasMenu.waitFor({ state: 'detached' })
+  await openMenu()
+  expect(await menu.locator('[data-oa-zoom-bar]').innerText()).toBe('Fixed 100%')
+  expect(await menu.locator('[data-oa-zoom-bar] button:disabled').count()).toBe(2)
+  const fitAll = menu.getByRole('menuitem', { name: /Fit all/u })
+  expect(await fitAll.isDisabled()).toBe(true)
+  expect(await fitAll.innerText()).toContain('Only the infinite canvas zooms')
+  expect(await menu.getByRole('menuitemradio', { name: /One screen/u }).getAttribute('aria-checked')).toBe('true')
+  await menu.getByRole('menuitemradio', { name: /Infinite canvas/u }).click()
+  await expect.poll(() => chip.getAttribute('aria-label')).toBe('Zoom 100%')
+  expect(await chip.locator('[data-oa-icon="zoom-locked"]').count()).toBe(0)
 })

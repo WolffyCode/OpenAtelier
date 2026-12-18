@@ -17,7 +17,7 @@ function tab(id: string, order: number, items: readonly SearchItem[], row: Searc
   const candidates = createSnapshotStore(items)
   return {
     id, order, tab: () => id, placeholder: () => id, candidates: () => candidates, recent: () => items, row,
-    openTargets: () => [], open: () => undefined, describeOpen: () => 'open', emptyHint: () => undefined,
+    openTargets: () => [], open: () => undefined, describeOpen: () => ({ icon: 'general/search', text: 'open' }), emptyHint: () => undefined,
   }
 }
 
