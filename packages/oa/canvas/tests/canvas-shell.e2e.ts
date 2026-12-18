@@ -240,7 +240,7 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   const stage = page.locator('[data-oa-canvas]')
   // The grid is a layer of its own under the cards, shown by its opacity (0313 审查 1.3).
   const dots = page.locator('[data-oa-dots]')
-  const dotSpacing = () => dots.evaluate((element: HTMLElement) => element.style.backgroundSize.split(' ')[0])
+  const dotSpacing = () => dots.evaluate((element: HTMLElement) => element.style.backgroundSize.split(' ')[0] ?? '')
   const dotsShown = () => dots.evaluate(element => getComputedStyle(element).opacity)
   expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(38, 40, 44)')
   // The window glows from its top-left corner in the first canvas's purple (S1, owner 12-17).
