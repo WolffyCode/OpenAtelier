@@ -4,7 +4,7 @@ export const disabled = [
   'ui-schedule', 'client-ui-plugin-recommendations', 'entry-customization',
 ]
 export const additions = [
-  'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge', 'search',
+  'hosts', 'shell', 'canvas', 'settings', 'component-chat', 'chat-content-embedded', 'dsh-open-bridge', 'search', 'notices',
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 export const required = [
   ...['client-modules', 'api-session-controller', 'client-ui-renderer', 'client-ui-session',
