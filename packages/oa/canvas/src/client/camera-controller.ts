@@ -227,7 +227,7 @@ export class CameraController {
    */
   zoomStep(direction: 1 | -1): void {
     if (this.refusesZoom()) return
-    // Steps add up: a key pressed while the last step flies goes on from where that one was going, so two quick ⌥⌘−
+    // Steps add up: a key pressed while the last step flies goes on from where that one was going, so two quick ⇧⌘−
     // from 40% reach 20%. Resting, a step goes from the zoom the chip shows (100.4% steps as 100%).
     const shown = Math.round(this.camera.getSnapshot().zoom * SHOWN_ZOOM_PER_UNIT) / SHOWN_ZOOM_PER_UNIT
     const base = this.playing?.to.zoom ?? this.landingZoom ?? shown
