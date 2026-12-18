@@ -26,7 +26,8 @@ async function shot(page: Page, name: string) {
   if (SHOTS === undefined) return
   // A picture of what has finished coming in: the chooser and the menus fade in.
   await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity)
-    .map(animation => animation.finished)))
+    // One cancelled while it is waited for (the menu's row hover) has nothing left to show.
+    .map(animation => animation.finished.catch(() => undefined))))
   await page.screenshot({ path: join(SHOTS, `${name}.png`) })
 }
 
