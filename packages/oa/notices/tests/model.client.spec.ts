@@ -181,6 +181,22 @@ describe('clearing and resolving', () => {
     expect(second.model.doNotDisturb.getSnapshot()).toBe(true)
   })
 
+  it('goes on as asked when this device\'s storage is full or blocked: do not disturb turns, notices come and are counted (审查 3.2)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const blocked = { getItem: () => { throw new Error('SecurityError') }, setItem: () => { throw new Error('QuotaExceededError') } }
+    const { model, chat } = noticeModel(blocked)
+    expect(model.doNotDisturb.getSnapshot()).toBe(false)
+    model.setDoNotDisturb(true)
+    expect(model.doNotDisturb.getSnapshot()).toBe(true)
+    chat.post(reply('r', 's'))
+    vi.advanceTimersByTime(KEPT_WRITE_DELAY_MS)
+    model.keepNow()
+    expect(model.notices.getSnapshot().map(row => row.key)).toEqual([key('r')])
+    expect(model.unread.getSnapshot().count).toBe(1)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('writes a burst of notices to the device once, keeps the rows that did not change, and writes at once going away (审查 4.2)', () => {
     const storage = memoryStorage()
     const setItem = vi.spyOn(storage, 'setItem')

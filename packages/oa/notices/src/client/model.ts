@@ -17,7 +17,7 @@ import {
   type NoticePatch, type NoticePost, type NoticeRoll, type NoticeView, type UnreadCount,
 } from '../contract.ts'
 import type { NoticePlaces } from './canvas-places.ts'
-import { isWaiting, keptByRules, KeptNotices, type NoticeRecord, type NoticeStorage } from './kept.ts'
+import { isWaiting, keptByRules, KeptNotices, readKept, writeKept, type NoticeRecord, type NoticeStorage } from './kept.ts'
 import { RollingLine } from './rolling.ts'
 
 /** A resolved `action` notice stays with the ones needing the user this long, showing what came of it (S11 2.7). */
@@ -191,7 +191,7 @@ export class NoticeModel implements NoticeCenterService {
 
   /** @param options - storage, the canvases and the host. */
   constructor(private readonly options: NoticeModelOptions) {
-    this.isDoNotDisturb = new ValueSource(options.storage.getItem(DO_NOT_DISTURB_STORAGE_KEY) === 'true')
+    this.isDoNotDisturb = new ValueSource(readKept(options.storage, DO_NOT_DISTURB_STORAGE_KEY) === 'true')
     this.doNotDisturb = this.isDoNotDisturb
     this.kept = new KeptNotices(options.storage)
     for (const record of keptByRules(this.kept.read(), Date.now())) this.records.set(record.key, record)
@@ -318,7 +318,8 @@ export class NoticeModel implements NoticeCenterService {
 
   /** @param isOn - only `action` notices roll out while on; kept on this device. */
   setDoNotDisturb(isOn: boolean): void {
-    this.options.storage.setItem(DO_NOT_DISTURB_STORAGE_KEY, String(isOn))
+    // Not kept, it still holds in this window until it closes.
+    writeKept(this.options.storage, DO_NOT_DISTURB_STORAGE_KEY, String(isOn))
     this.isDoNotDisturb.set(isOn)
   }
 
