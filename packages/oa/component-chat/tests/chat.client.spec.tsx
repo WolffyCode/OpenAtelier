@@ -69,8 +69,13 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
     if (result.status !== 'opened') throw new Error('Expected an open chat')
     return result
   }
-  const count = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().referenceCount
-  return { runtime, canvas, first, count, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets }
+  // The references that own a Session: the history connections of the tabs in sight are counted on their own.
+  const count = (id: string) => {
+    const info = runtime.sessions.retainInfo(sid(id)).getSnapshot()
+    return info.referenceCount - (info.retainedBy.oaCanvasInSight ?? 0)
+  }
+  const connectedInSight = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().retainedBy.oaCanvasInSight ?? 0
+  return { runtime, canvas, first, count, connectedInSight, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets }
 }
 
 describe('conversation card', () => {
@@ -390,7 +395,10 @@ describe('recent conversations', () => {
     const real = canvasHarness()
     const { runtime, count } = await recentBench(real)
     const counts: number[] = []
-    onTestFinished(runtime.sessions.retainInfo(sid('a')).subscribe(() => counts.push(count('a'))))
+    // Each change of the count, not each notice: the history connection of the card in sight notifies on its own.
+    onTestFinished(runtime.sessions.retainInfo(sid('a')).subscribe(() => {
+      if (counts.at(-1) !== count('a')) counts.push(count('a'))
+    }))
     const grid = await real.model.createCard({ userInitiated: true })
     if (grid.status !== 'opened') throw new Error('Missing grid card')
     const turning = real.model.convertGrid(grid.componentId, CHAT_KIND)
@@ -406,6 +414,20 @@ describe('recent conversations', () => {
     expect(counts).toEqual([1])
     await real.model.close(result.cardId)
     expect(counts).toEqual([1, 0])
+  })
+
+  it('keeps the history of a conversation tab connected while its card is in sight, and lets it go when the card closes', async () => {
+    const real = canvasHarness()
+    const { connectedInSight } = await recentBench(real)
+    const grid = await real.model.createCard({ userInitiated: true })
+    if (grid.status !== 'opened') throw new Error('Missing grid card')
+    const result = await real.model.convertGrid(grid.componentId, CHAT_KIND)
+    if (result.status !== 'opened') throw new Error('Missing component')
+    await settle()
+    expect(real.model.view.visible.getSnapshot().has(result.cardId)).toBe(true)
+    expect(connectedInSight('a')).toBe(1)
+    await real.model.close(result.cardId)
+    expect(connectedInSight('a')).toBe(0)
   })
 
   it('keeps the registered chat identity through a canvas write and rejects orphaned reservations', async () => {
