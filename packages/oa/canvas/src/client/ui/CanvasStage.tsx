@@ -4,11 +4,11 @@
  * it are `CardLayer.tsx`'s.
  * @module
  */
-import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarVisibility } from '@openatelier/shell/client/contract'
 import type { SnapGuide } from '../../layout/snap.ts'
-import type { AreaSize, Camera } from '../../layout/world.ts'
+import { ZOOM_MAX, type AreaSize, type Camera } from '../../layout/world.ts'
 import type { CanvasId, CardId } from '../../types.ts'
 import type { FocusTarget } from '../../contract.ts'
 import type { DrawnCard } from '../canvas-model.ts'
@@ -60,12 +60,28 @@ const REDUCED_MOTION_FROM_OPACITY = 0.4
 
 /** World pixels between two dots of the canvas grid (令牌.css --canvas-dot, 整窗画布.html .canvas). */
 const DOT_SPACING = 20
+/** The grid reaches this far past each edge of the stage: one gap at the largest zoom, so a shift of up to a gap leaves
+    no edge uncovered. */
+const DOT_ROOM_PX = DOT_SPACING * ZOOM_MAX
 
-/** Move the canvas dot grid with the camera, so the dots stay put under the cards while panning and zooming. */
-function placeDotGrid(element: HTMLElement, camera: Camera): void {
-  element.style.setProperty('--oa-dot-spacing', `${String(DOT_SPACING * camera.zoom)}px`)
-  element.style.setProperty('--oa-dot-x', `${String(-camera.x * camera.zoom)}px`)
-  element.style.setProperty('--oa-dot-y', `${String(-camera.y * camera.zoom)}px`)
+/** Where a dot falls within a gap of the grid, from the camera's offset of the world on the screen. */
+function phaseOf(offset: number, spacing: number): number {
+  return ((offset % spacing) + spacing) % spacing
+}
+
+/**
+ * Space and move the dot grid with the camera, so the dots stay put under the cards while panning and zooming. A move
+ * only shifts the grid's layer, within one gap (it is drawn once); a zoom spaces it again.
+ * @param dots - the grid's element.
+ * @param camera - the camera.
+ */
+function placeDotGrid(dots: HTMLElement, camera: Camera): void {
+  const spacing = DOT_SPACING * camera.zoom
+  const size = `${String(spacing)}px ${String(spacing)}px`
+  if (dots.style.backgroundSize !== size) dots.style.backgroundSize = size
+  const shiftX = phaseOf(-camera.x * camera.zoom + DOT_ROOM_PX, spacing)
+  const shiftY = phaseOf(-camera.y * camera.zoom + DOT_ROOM_PX, spacing)
+  dots.style.transform = `translate(${String(shiftX)}px, ${String(shiftY)}px)`
 }
 
 function elementOf(target: EventTarget | null): Element {
@@ -107,6 +123,7 @@ export function CanvasStage({
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
+  const dots = useRef<HTMLDivElement>(null)
   const menus = useContextMenu()
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
@@ -122,14 +139,16 @@ export function CanvasStage({
   useEffect(() => {
     const element = root.current
     const layer = world.current
-    /* v8 ignore next -- the effect runs after both elements mounted */
-    if (element === null || layer === null) return undefined
+    const grid = dots.current
+    /* v8 ignore next -- the effect runs after the elements mounted */
+    if (element === null || layer === null || grid === null) return undefined
     const { camera, area } = stage.camera
+    grid.style.inset = `${String(-DOT_ROOM_PX)}px`
     // Every camera move is drawn as it comes: flights set the camera frame by frame (S3), the hand's moves at once.
     const place = (): void => {
       const current = camera.getSnapshot()
       layer.style.transform = worldLayerTransform(current)
-      placeDotGrid(element, current)
+      placeDotGrid(grid, current)
     }
     place()
     const releaseCamera = camera.subscribe(place)
@@ -309,7 +328,8 @@ export function CanvasStage({
     stage.trackPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
   }
   const onPointerLeave = (): void => { stage.trackPointer(undefined) }
-  const context = { stage, t, renderSlot, headKeys, barVisibility }
+  // One object while what it holds stays: every card is drawn behind a memo, which a new context each render defeats.
+  const context = useMemo(() => ({ stage, t, renderSlot, headKeys, barVisibility }), [stage, t, renderSlot, headKeys, barVisibility])
   const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
 
   return <div
@@ -324,6 +344,7 @@ export function CanvasStage({
     onPointerMove={onPointerMove}
     onPointerLeave={onPointerLeave}
   >
+    <div ref={dots} className={css.dots} data-oa-dots='' aria-hidden='true' />
     <div ref={world} className={css.world} data-oa-world=''>
       <CardLayer {...layer} />
     </div>

@@ -40,12 +40,19 @@
 }
 
 /* The owner wants a plain canvas, with the dots only while a card is moved or resized (演示页 30-卡片.css .canvas.arranging),
-   over the glow. The stage writes the camera's dot spacing and offset (CanvasStage.tsx) so the grid pans and zooms with
-   the cards. */
-.stage[data-arranging] {
-  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px), var(--oa-canvas-glow);
-  background-size: var(--oa-dot-spacing, 20px) var(--oa-dot-spacing, 20px), 100% 100%;
-  background-position: var(--oa-dot-x, 0) var(--oa-dot-y, 0), 0 0;
+   over the glow. They are a layer of their own under the world, which the stage sizes, spaces and moves with the camera
+   (CanvasStage.tsx placeDotGrid): showing them and panning under them redraws no card, and the bars' fade (below) draws
+   no grid of its own. */
+.dots {
+  position: absolute;
+  background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.stage[data-arranging] > .dots {
+  opacity: 1;
 }
 
 /*
@@ -78,11 +85,19 @@
   user-select: none;
 }
 
+/* The holder of what a card drag draws over the world for a while (CardLayer.tsx CardOverlays): no box of its own. */
+.transient {
+  display: contents;
+}
+
+/* The cards' layer of its own: the camera moves it on the compositor, and what changes on the stage around it (the dots,
+   the bars' fade) redraws none of the cards (0313 审查 1.2). */
 .world {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  will-change: transform;
 }
 
 /* A card is an island lit from above (S2 卡片立体感 方案二 · 边缘光 · 强一档): its ring and shadow outside, a rim of
@@ -124,6 +139,7 @@
 /* Lifted while its header drags it (S2). */
 .card[data-dragging] {
   box-shadow: var(--oa-card-shadow-drag);
+  will-change: transform;
 }
 
 .card[data-maximized] {
@@ -356,6 +372,16 @@
   }
 }
 
+/* A tab out of its strip while it is dragged takes no room there; a copy of it closes where it was (drag-motion.ts
+   closeTab). After the rules that size a selected or a narrow card's tab, which it overrides. */
+.tab[data-oa-leaving] {
+  min-width: 0;
+  max-width: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
 /* 「⌄ n」: how many other tabs are out of sight, right after the strip; it opens the list of the card's tabs. When
    every tab is in it, the selected tab's icon goes before it (卡片实现规格 4.3, 4.4). */
 .tabsMore {
@@ -565,9 +591,11 @@
   }
 }
 
-/* The place a moved card left (卡片实现规格 11.1 虚影). */
+/* The place a moved card left (卡片实现规格 11.1 虚影): on the canvas, under every card, though it is drawn after them
+   (CardLayer.tsx). */
 .ghost {
   position: absolute;
+  z-index: -1;
   box-sizing: border-box;
   border: 1px dashed var(--oa-border-strong);
   border-radius: var(--oa-radius-island);
@@ -678,9 +706,14 @@
 }
 
 /* A tab dragged off its card, drawn as the card it becomes on release (卡片设计稿 动画二): as large as its card, lifted,
-   and out of the pointer's way so the headers under it still answer. */
+   and out of the pointer's way so the headers under it still answer. It follows the pointer by its translate on a layer
+   of its own, and opens from the tab's chip by its scale (drag-motion.ts openTabCard), from its top-left corner. */
 .detachedTab {
   position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
   display: flex;
   flex-direction: column;
   border-radius: var(--oa-radius-island);
@@ -702,9 +735,15 @@
   border-radius: 0 0 var(--oa-radius-island) var(--oa-radius-island);
 }
 
+/* It follows the pointer by its translate on a layer of its own, and shrinks from the card by its transform
+   (drag-motion.ts shrinkIntoChip), from its top-left corner. */
 .mergeChip {
   position: absolute;
+  top: 0;
+  left: 0;
   z-index: 2147483647;
+  transform-origin: 0 0;
+  will-change: transform;
   pointer-events: none;
   box-sizing: border-box;
   display: flex;

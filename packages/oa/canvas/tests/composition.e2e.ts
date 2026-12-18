@@ -51,6 +51,10 @@ async function mergeAt(page: Page, card: Locator, onto: { x: number; y: number }
   await page.mouse.move(onto.x, onto.y, { steps: 12 })
   await page.locator('[data-oa-merge-chip]').waitFor()
   await page.mouse.up()
+  // The tabs that arrive open over 110 + 200 ms, drawn from nothing: a press on one before then lands beside it.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter(animation => animation.timeline === document.timeline && animation.effect?.getComputedTiming().endTime !== Infinity)
+    .map(animation => animation.finished)))
 }
 
 it('opens an untitled chat at 440 by 360 without showing its workspace name', async () => {
