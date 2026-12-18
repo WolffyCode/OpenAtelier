@@ -18,7 +18,7 @@ import {
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, ZOOM_CHIP_LEADING_SLOT, type CanvasService,
-  type CardId,
+  type CardId, type SceneKind,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
@@ -45,6 +45,7 @@ import { edgeDots } from './edge-dots.ts'
 import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkArrivalHint, followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
+import { linkClassOf } from './link-classes.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CanvasBars } from './canvas-bars.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
@@ -295,6 +296,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const headKeys = derived([shortcutCatalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
   const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
   const commandKeys = (command: ShortcutCommandId) => derived([shortcutCatalog], () => keysOf(command), isSameKeys)
+  const linkClassNames = (scenes: readonly SceneKind[]) => scenes
+    .flatMap(scene => linkClassOf(scene) ?? [])
+    .map(linkClass => t(linkClass.label))
+    .join(t('close.classSeparator'))
   const shell: StageShellServices = {
     confirm: ctx.confirm,
     toasts: ctx.toasts,
@@ -309,6 +314,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       closeOthers: () => t('confirm.closeOthersConfirm'),
       closed: name => t('close.closed', { name }),
       undoTip: () => t('close.undoTip', { validFor: undoValidFor(CLOSE_UNDO_MS), keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
+      linkedBody: count => t('close.linkedBody', { count }),
+      linkOut: (scenes, card) => t('close.linkOut', { classes: linkClassNames(scenes), card }),
+      linkIn: (card, scenes) => t('close.linkIn', { card, classes: linkClassNames(scenes) }),
     },
     stackingCopy: {
       unstack: () => t('stack.unstack'),

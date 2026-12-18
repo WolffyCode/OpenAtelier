@@ -7,6 +7,9 @@ import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
 import { followLinkArrivalHint } from '../src/client/link-hints.ts'
+import { ValueSource } from '../src/client/observable.ts'
+import { StageController } from '../src/client/stage.ts'
+import { recordingShell } from './support/stage-services.client.ts'
 import type { ToastRequest, ToastService } from '@openatelier/shell/client/contract'
 
 const CODE: SceneKind = 'openatelier.core/code'
@@ -374,6 +377,46 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(links.linkedCardCount(from.cardId).getSnapshot()).toBe(1)
     expect(links.linkedCardCount(target.cardId).getSnapshot()).toBe(1)
     expect(links.linkedCardCount(other.cardId).getSnapshot()).toBe(1)
+  })
+
+  it('asks before closing a linked card: a line per card it opens into or that opens into it, no warning; undone, the lines come back (S9 五, 审查 1.1)', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const closing = recordingShell(true)
+    const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
+    const isShown = new ValueSource(true)
+    const stage = new StageController(harness.model, harness.registry, harness.cameraControl, isShown, menus, closing.services)
+    const from = await source()
+    const target = await openFrom(from.componentId, address(WEB, 'https://example.com'))
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    const nameOf = (cardId: CardId) => harness.model.cardNameOf(cardId)?.name
+    stage.closeCard(from.cardId)
+    await settle()
+    expect(closing.asked).toHaveLength(1)
+    expect(closing.asked[0]).toMatchObject({
+      title: `close card ${String(nameOf(from.cardId))}?`, warning: false, body: 'linked with 1:', danger: true,
+      lines: [{ color: 'var(--oa-link-line-code)', text: `${CODE}+${WEB} → ${String(nameOf(target.cardId))}` }],
+    })
+    expect(closing.asked[0]?.itemsTitle).toBeUndefined()
+    expect(links.edges.getSnapshot()).toEqual([])
+    closing.shown[0]?.onUndo?.()
+    await settle()
+    expect(links.edges.getSnapshot()).toHaveLength(1)
+    stage.closeCard(target.cardId)
+    await settle()
+    expect(closing.asked[1]?.lines).toEqual([{ color: 'var(--oa-link-line-code)', text: `${String(nameOf(from.cardId))} → ${CODE}+${WEB}` }])
+  })
+
+  it('closes a card linked with nothing without asking', async () => {
+    const { harness, source } = linkingHarness()
+    const closing = recordingShell(true)
+    const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
+    const isShown = new ValueSource(true)
+    const stage = new StageController(harness.model, harness.registry, harness.cameraControl, isShown, menus, closing.services)
+    const alone = await source()
+    stage.closeCard(alone.cardId)
+    await settle()
+    expect(closing.asked).toEqual([])
+    expect(harness.records.getSnapshot().cards.get(alone.cardId)?.status).toBe('closed')
   })
 
   it('keeps which panel is open and which scene is picking a card in the model, and goes back to the panel after a pick', async () => {
