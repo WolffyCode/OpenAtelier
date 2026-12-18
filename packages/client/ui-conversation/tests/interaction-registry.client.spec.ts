@@ -30,6 +30,18 @@ describe('Conversation interaction registrations', () => {
     expect(request.preventDefault).not.toHaveBeenCalled()
   })
 
+  it('offers the lowest priority first and keeps registration order between equals', () => {
+    const registry = fixture()
+    const offered: string[] = []
+    const consumer = (id: string, priority?: number) => ({ id, priority, onInteraction: () => { offered.push(id) } })
+    registry.register(consumer('default'))
+    registry.register(consumer('late', 1))
+    registry.register(consumer('early', -1))
+    registry.register(consumer('default-too', 0))
+    expect(registry.dispatch(sessionId, gesture())).toBeNull()
+    expect(offered).toEqual(['early', 'default', 'default-too', 'late'])
+  })
+
   it('allows cancellation without opening and ignores retained gesture methods', () => {
     const registry = fixture()
     let retained: TextInteractionRequest | undefined

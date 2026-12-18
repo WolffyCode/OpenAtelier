@@ -521,6 +521,12 @@
 | 0313-D110 | `packages/test-support/client-runtime/tests/assembly-remote-proxies.client.spec.ts` | 替身照生成的客户端折叠：规则抛错的两条期望改成 `gateway/carrier-lost` |
 | 0313-D111 | `packages/api/session-controller/tests/session.client.spec.ts` | 三条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost`（替身照生成的客户端折叠断线） |
 | 0313-D111 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 一条「carrier throw」用例的期望跟 D110 改成 `gateway/carrier-lost` |
+| 0313-D285 | `packages/client/ui-conversation/src/client/contract/text-interaction.ts` | TextInteractionDefinition 加可选 `priority`：越小越先递，默认 0，同级照注册先后（通用的先后口子，OA 只读会话的交互排在引用前面，过目单 157） |
+| 0313-D285 | `packages/client/ui-conversation/src/client/conversation/interaction-registry.ts` | dispatch 照 priority 排序递手势，排序在登记变化时算好一次 |
+| 0313-D285 | `packages/client/ui-conversation/tests/interaction-registry.client.spec.ts` | 钉住小的先递、同级照注册先后 |
+| 0313-D285 | `packages/client/ui-conversation/README.md` | 交互一段写上按 priority 先后递 |
+| 0313-D285 | `packages/client/ui-conversation/README.zh.md` | 同上，中文 |
+| 0313-D285 | `packages/client/ui-conversation/README.i18n.yaml` | 重记翻译对 |
 
 ## 定制
 

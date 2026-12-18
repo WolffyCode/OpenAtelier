@@ -23,6 +23,8 @@ export interface TextInteractionRequest extends TextInteractionGesture {
 /** One consumer whose ID also names its keyed Slot renderer. */
 export interface TextInteractionDefinition {
   readonly id: string
+  /** Offer order: lower is offered first; ties keep registration order. Defaults to 0. */
+  readonly priority?: number
   readonly onInteraction: (request: TextInteractionRequest) => void
 }
 
