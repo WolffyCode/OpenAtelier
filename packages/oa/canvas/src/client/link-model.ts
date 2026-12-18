@@ -75,6 +75,23 @@ export type LinkRoute =
   /** A new card beside the source; with a group, the new card is that group's card from now on. */
   | { readonly kind: 'new-card'; readonly source: CardRecord; readonly from: ComponentId; readonly group: string | undefined }
 
+/**
+ * A card a link of the user's just opened into (S9 规则表「新卡开在哪」): it lights up in the scene's colour for
+ * {@link LINK_ARRIVAL_MS}. `wasOpen` when the open only showed again what the card already had (「已开着 · 切过来了」).
+ */
+export interface LinkArrival {
+  readonly cardId: CardId
+  readonly scene: SceneKind
+  readonly wasOpen: boolean
+  /** When it arrived, on `performance.now()`'s clock: a card drawn again later (C11) does not light up a second time. */
+  readonly at: number
+  /** Counts the arrivals, so the same card arriving again lights up again. */
+  readonly count: number
+}
+
+/** How long an arrival lights up (S9 规则表「新卡开在哪」: 类色亮 900ms). */
+export const LINK_ARRIVAL_MS = 900
+
 /** A panel open in this window: a whole card's from the head button, or one tab's from its menu. */
 export interface OpenLinkPanel {
   readonly cardId: CardId
@@ -165,6 +182,8 @@ export class LinkModel {
   readonly linkedOpens = new ValueSource(0)
   /** The link the pointer is on, whose line is drawn while it stays there. */
   readonly pointed = new ValueSource<LinkPointing | undefined>(undefined, samePointing)
+  /** The card the user's last open by a link went to; this window only. */
+  readonly arrival = new ValueSource<LinkArrival | undefined>(undefined)
 
   /** @param options - the records, the canvas shown, the kinds, and how to write. */
   constructor(private readonly options: LinkModelOptions) {
@@ -322,6 +341,17 @@ export class LinkModel {
   /** The user opened something by a rule. */
   noteLinkedOpen(): void {
     this.linkedOpens.set(this.linkedOpens.getSnapshot() + 1)
+  }
+
+  /**
+   * The user's open by a link reached a card.
+   * @param cardId - the card it went to.
+   * @param scene - what was opened.
+   * @param wasOpen - whether the card already showed it, and it was only shown again.
+   */
+  noteArrival(cardId: CardId, scene: SceneKind, wasOpen: boolean): void {
+    const count = (this.arrival.getSnapshot()?.count ?? 0) + 1
+    this.arrival.set({ cardId, scene, wasOpen, at: performance.now(), count })
   }
 
   /**

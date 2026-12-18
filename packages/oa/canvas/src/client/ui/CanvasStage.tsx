@@ -4,12 +4,13 @@
  * it are `CardLayer.tsx`'s.
  * @module
  */
-import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarVisibility } from '@openatelier/shell/client/contract'
 import type { SnapGuide } from '../../layout/snap.ts'
 import type { AreaSize, Camera } from '../../layout/world.ts'
 import type { CanvasId, CardId } from '../../types.ts'
+import type { CanvasLabel } from './OpenChoice.tsx'
 import type { FocusTarget } from '../../contract.ts'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { StageController } from '../stage.ts'
@@ -38,6 +39,8 @@ export type StageInjected = {
     readonly canvas: HostObservable<CanvasId>
     /** The shown canvas's color, for the window's glow; undefined before the list has it. */
     readonly canvasColor: HostObservable<string | undefined>
+    /** The shown canvas's name and palette color, for the 「去哪一张」 chooser's group; undefined before the list has it. */
+    readonly canvasLabel: HostObservable<CanvasLabel | undefined>
   }
   readonly stage: StageController
   /** The dots at the edges for cards off screen that have something (S11 2.6). */
@@ -103,10 +106,12 @@ function isPanSurface(target: Element): boolean {
  */
 export function CanvasStage({
   renderSlot, t, stage, edgeDots, hints, headKeys, barVisibility, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides,
-  useCanvas, useCanvasColor, useContextMenu,
+  useCanvas, useCanvasColor, useCanvasLabel, useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
+  // A state, not a ref: what draws under the cards (the linkage lines) waits for the layer to be there.
+  const [underCards, setUnderCards] = useState<HTMLDivElement | null>(null)
   const menus = useContextMenu()
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
@@ -310,7 +315,7 @@ export function CanvasStage({
   }
   const onPointerLeave = (): void => { stage.trackPointer(undefined) }
   const context = { stage, t, renderSlot, headKeys, barVisibility }
-  const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
+  const layer = { context, menus, world, underCards, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvasLabel }
 
   return <div
     ref={root}
@@ -324,6 +329,7 @@ export function CanvasStage({
     onPointerMove={onPointerMove}
     onPointerLeave={onPointerLeave}
   >
+    <div ref={setUnderCards} className={css.underCards} data-oa-under-cards='' aria-hidden='true' />
     <div ref={world} className={css.world} data-oa-world=''>
       <CardLayer {...layer} />
     </div>

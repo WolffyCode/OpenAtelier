@@ -442,7 +442,6 @@
 .lines {
   position: absolute;
   inset: 0;
-  z-index: 30;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -583,4 +582,41 @@
   stroke-linecap: round;
   stroke-width: 1.5;
   opacity: 0.9;
+}
+
+/*
+ * A card a link of the user's opened into lights up in the colour of what was opened, then fades (S9 规则表「新卡开在哪」,
+ * 演示页 .card.arrive). Over the card's own edge and shadow, taking no pointer; only its opacity moves.
+ */
+.arrival {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 1.5px var(--link-color),
+    0 0 0 5px color-mix(in srgb, var(--link-color) 16%, transparent),
+    0 0 40px -6px color-mix(in srgb, var(--link-color) 45%, transparent);
+  pointer-events: none;
+  animation-name: linkArrival;
+  animation-timing-function: var(--oa-ease);
+  animation-fill-mode: forwards;
+}
+
+@keyframes linkArrival {
+  0%,
+  60% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrival { animation-timing-function: steps(1, end); }
+}
+
+/* The canvas's 「去哪一张」 (S11 2.10): where the pointer was, placed by placePopup; the shell's chooser draws inside. */
+.openChooser {
+  position: fixed;
+  z-index: 47;
+  display: flex;
+  overflow: auto;
 }

@@ -20,7 +20,7 @@ import { CanvasRecords } from '../src/client/records.ts'
 import { TypeRegistry } from '../src/client/registry.ts'
 import { HOME_CAMERA, NO_INSETS, type AreaSize, type Camera } from '../src/layout/world.ts'
 import type { CanvasChange, CanvasFollowFrame, CanvasId, CanvasRevision, CardId, ComponentId, WriteTicket } from '../src/types.ts'
-import { INSTANT_MOTION, LOCAL_HOST, TEST_CARD_NAME_COPY } from './support/memory-canvas.client.ts'
+import { INSTANT_MOTION, LOCAL_HOST, TEST_CARD_NAME_COPY, testCanvasCopy } from './support/memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 import { NOWHERE_WAITING, recordingReport, unreachable } from './support/waiting-writes.client.ts'
 import type { WaitingWrites } from '../src/client/records.ts'
@@ -165,6 +165,7 @@ async function openWindow(store: HostCanvasStore, canvasId: CanvasId, name: stri
     hasStartingView: () => false,
     notifyUnsupported: () => {},
     cardNameCopy: TEST_CARD_NAME_COPY,
+    placeCopy: testCanvasCopy,
     newId: () => `${name}-${String(++next)}`,
   })
   model.registerType(testNoteType())

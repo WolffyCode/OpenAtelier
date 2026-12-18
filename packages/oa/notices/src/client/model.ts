@@ -307,7 +307,9 @@ export class NoticeModel implements NoticeCenterService {
    * @param place - one of the places `open` offered.
    */
   async openPlace(key: NoticeKey, place: ContentPlace): Promise<void> {
-    const sessionId = this.records.get(key)?.post.about?.sessionId
+    // Kept under the Session `open` asked about, so the next open finds the pick there.
+    const record = this.records.get(key)
+    const sessionId = record === undefined ? undefined : sessionTargetOf(record.post)
     if (sessionId !== undefined) this.pickedPlace.set(sessionId, place)
     await this.options.places.go(place)
   }

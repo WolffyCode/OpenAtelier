@@ -370,6 +370,101 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   await page.keyboard.up('Alt')
 })
 
+it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, faded under the bars (S9, A5)', async () => {
+  const { page } = await openCanvas()
+  const { card, target, line } = await linkedPair(page)
+  await page.keyboard.down('Alt')
+  await line.waitFor()
+  // The stage draws the layer under the cards, then the world of cards, then the bars' fade over both.
+  expect(await page.locator('[data-oa-canvas]').evaluate((stage) => {
+    return [...stage.children].flatMap((child) => {
+      if (child.hasAttribute('data-oa-under-cards')) return ['under']
+      if (child.hasAttribute('data-oa-world')) return ['world']
+      return []
+    })
+  })).toEqual(['under', 'world'])
+  expect(await page.locator('[data-oa-under-cards] [data-oa-link-lines]').count()).toBe(1)
+  const [from, to] = [await card.boundingBox(), await target.boundingBox()]
+  if (from === null || to === null) throw new Error('no boxes')
+  const lineY = from.y + 56
+  const hitAt = (x: number, y: number) => page.evaluate(([pointX, pointY]) => {
+    const hit = document.elementFromPoint(pointX ?? 0, pointY ?? 0)
+    if (hit?.closest('[data-oa-link-line]') !== null && hit?.closest('[data-oa-link-line]') !== undefined) return 'line'
+    return hit?.closest('[data-oa-card]')?.getAttribute('data-oa-card') ?? 'other'
+  }, [x, y])
+  // In the gap between the source and the card it opened, the line is what the pointer meets.
+  expect(await hitAt((from.x + from.width + to.x) / 2, lineY)).toBe('line')
+  // Just inside the source card where the line leaves it, the card is on top.
+  expect(await hitAt(from.x + from.width - 3, lineY)).toBe(await card.getAttribute('data-oa-card'))
+  await page.keyboard.up('Alt')
+})
+
+it('lights the card a link opens into in its kind\'s colour for 900ms, and says 「已开着 · 切过来了」 when it was there already (S9, A3)', async () => {
+  const { page } = await openCanvas()
+  const { target, targetId, session } = await linkedPair(page)
+  const glow = page.locator(`[data-oa-card="${targetId}"] [data-oa-link-arrival]`)
+  expect(await glow.getAttribute('data-oa-link-arrival')).toBe(CODE)
+  expect(await glow.evaluate(element => getComputedStyle(element).animationDuration)).toBe('0.9s')
+  // Past the 900ms it is gone, and a card drawn again does not light up a second time.
+  await expect.poll(() => glow.evaluate(element => getComputedStyle(element).opacity), { timeout: 3000 }).toBe('0')
+  // The card shows whole, so switching to it by the link only takes the focus: the camera stays (镜头过渡规格 8).
+  const before = await target.boundingBox()
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
+  await page.getByText('Already open · switched to it').waitFor()
+  expect(await page.locator(cards).count()).toBe(2)
+  await page.waitForTimeout(400)
+  expect(await target.boundingBox()).toEqual(before)
+  await expect.poll(() => target.getAttribute('data-focused')).toBe('')
+  await expect.poll(() => target.locator('[data-oa-link-arrival]').evaluate(element => getComputedStyle(element).opacity)).toBe('1')
+})
+
+it('asks 「去哪一张」 where the pointer is when the user opens what two cards show, goes to the one picked, and gives up on Esc or a press outside (S9, A2)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const [[, session]] = await page.evaluate<[[string, string]]>('window.__OA_PROBE__.sessions()')
+  expect(await page.evaluate((id: string) => window.__OA_PROBE__.openAgain(id), session)).toBe('opened')
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  const byLayer = () => page.locator(cards).evaluateAll(list => list
+    .map(card => ({ id: card.getAttribute('data-oa-card') ?? '', z: Number(getComputedStyle(card).zIndex) }))
+    .toSorted((left, right) => left.z - right.z).map(card => card.id))
+  const [lowerId] = await byLayer()
+  const focusedCard = () => page.locator(`${cards}[data-focused]`).getAttribute('data-oa-card')
+  const chooser = page.locator('[data-oa-open-chooser]')
+  const ask = async () => {
+    await page.mouse.move(1200, 700)
+    expect(await page.evaluate((id: string) => window.__OA_PROBE__.openSession(id), session)).toBe('choosing')
+    await chooser.waitFor()
+  }
+  await ask()
+  // Under the pointer, 2 below it, as a right-click menu opens (卡片实现规格 18).
+  await expect.poll(async () => {
+    const box = await chooser.boundingBox()
+    return box && { x: Math.round(box.x), y: Math.round(box.y) }
+  }).toEqual({ x: 1200, y: 702 })
+  expect(await chooser.innerText()).toContain('Which card?')
+  expect(await chooser.locator('[data-oa-open-choice]').count()).toBe(2)
+  // The card on top is listed first and picked first; 2 goes straight to the other one.
+  expect(await chooser.locator('[data-oa-open-choice][data-selected]').getAttribute('data-oa-open-choice')).toBe('0')
+  await page.keyboard.press('2')
+  await expect.poll(() => chooser.count()).toBe(0)
+  await expect.poll(focusedCard).toBe(lowerId)
+  // Esc gives up and moves nothing; so does a press outside it.
+  await ask()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => chooser.count()).toBe(0)
+  expect(await focusedCard()).toBe(lowerId)
+  await ask()
+  await page.mouse.click(1500, 950)
+  await expect.poll(() => chooser.count()).toBe(0)
+  // ↓ and ↩ go to the second row: the card that is under the other one now.
+  const [lowerNow] = await byLayer()
+  await ask()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => chooser.count()).toBe(0)
+  await expect.poll(focusedCard).toBe(lowerNow)
+})
+
 it('selects a drawn line with a click, shows its bar and tip, and 断开 it so the next open makes a new card (L2)', async () => {
   const { page, sandbox } = await openCanvas()
   const { componentId, session, targetId, line } = await linkedPair(page)

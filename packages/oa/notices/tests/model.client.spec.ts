@@ -202,6 +202,19 @@ describe('opening', () => {
     await expect(model.open(key('r'))).resolves.toMatchObject({ preferred: right })
   })
 
+  it('keeps the card picked under the Session the notice opens, its target, when it is about another (审查 4.3)', async () => {
+    const { model, chat, canvases } = noticeModel()
+    chat.post(reply('r', 'about-session', { target: { sessionId: 'target-session' } }))
+    const left = placeOn(CANVAS_A, 'left')
+    const right = placeOn(CANVAS_B, 'right')
+    canvases.open('target-session', [left, right])
+    canvases.look(['left'])
+    canvases.look([])
+    await expect(model.open(key('r'))).resolves.toMatchObject({ kind: 'choose', preferred: left })
+    await model.openPlace(key('r'), right)
+    await expect(model.open(key('r'))).resolves.toMatchObject({ preferred: right })
+  })
+
   it('goes to the card a notice is about, on its canvas', async () => {
     const { model, chat, canvases } = noticeModel()
     chat.post({ id: 'c', kind: 'chat.replied', title: '测试报告', about: { cardId: placeOn(CANVAS_B, 'card').cardId, canvasId: CANVAS_B } })
