@@ -7,20 +7,20 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE,
-  barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
+  BAR_ARRANGEMENT_SERVICE, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, CONFIRM_SERVICE,
+  TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
-import { BarLayoutStore } from './bar-layout.ts'
+import { BarArrangementStore, TOGGLE_BARS_COMMAND, TOGGLE_BARS_ICON } from './bar-arrangement.ts'
+import { bootedArrangement } from '../boot/snapshot.ts'
 import { BAR_OVERFLOW_MENU_TARGET, barControls, registerBarMenus, registerOverflowMenu } from './bar-menus.ts'
 import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
 import { followBarInsets } from './bar-insets.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
-import { BarVisibilityStore, TOGGLE_BARS_COMMAND, TOGGLE_BARS_ICON } from './bar-visibility.ts'
 import { shiftPrimaryKey } from '../command-keys.ts'
 import { ShellLayout } from './layout.ts'
 import { dictionaries, type ShellLocaleKey } from './locales.ts'
@@ -47,13 +47,12 @@ export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
  * @param ctx - Browser context with the Session surface registry.
  */
 export function apply(ctx: Context): void {
-  // One layout for the whole client, kept on the device (S11 1.4 第 6 条); the menus and the frame share it.
-  const barLayout = new BarLayoutStore(window.localStorage)
+  // The shown canvas's bars (S11 1.4 第 6 条), kept with the canvas: the menus and the frame share this one view of them.
+  const bars = new BarArrangementStore(bootedArrangement(window.localStorage))
   const barChooser = createSnapshotStore(false)
-  const barVisibility = new BarVisibilityStore(window.localStorage)
   const barButtonDescriptions = new BarButtonDescriptionStore()
   const barButtons = registeredBarButtons(ctx)
-  const barInsets = followBarInsets({ layout: barLayout, registered: barButtons, visibility: barVisibility })
+  const barInsets = followBarInsets({ layout: bars.layout, registered: barButtons, visibility: bars.visibility })
   const hostReach = followHostReach(ctx)
   const isCanvasButtonDrawn = canvasButtonDrawn(ctx)
   // The shared menu comes with its own plugin, after the frame may already draw a 「⋯」; until then it opens nothing.
@@ -61,19 +60,19 @@ export function apply(ctx: Context): void {
   const openOverflow = (edge: BarEdge, ids: readonly string[], anchor: HTMLElement) => {
     contextMenus?.open({ kind: BAR_OVERFLOW_MENU_TARGET, value: { edge, ids } }, barMenuPoint(anchor))
   }
-  const bars: BarControl = {
+  const barControl: BarControl = {
     openOverflow,
-    place: (id, spot) => { barLayout.place(id, spot) },
+    place: (id, spot) => { bars.place(id, spot) },
     placeOn: (id, edge) => {
-      if (edge === undefined) barLayout.place(id, undefined)
-      else barLayout.moveToEdge(id, edge)
+      if (edge === undefined) bars.place(id, undefined)
+      else bars.moveToEdge(id, edge)
     },
     closeChooser: () => { barChooser.set(false) },
   }
   const chooserActions = { chooseButtons: () => { barChooser.set(true) } }
   ctx.inject(['contextMenus'], (scope) => {
     scope.effect(() => registerBarMenus(
-      scope.contextMenus, barLayout, barVisibility, chooserActions, scope.locale.bind(SHELL_LOCALE),
+      scope.contextMenus, bars, chooserActions, scope.locale.bind(SHELL_LOCALE),
     ), 'shell: bar menus')
     scope.effect(() => registerOverflowMenu(
       scope.contextMenus, { descriptions: barButtonDescriptions, registered: barButtons, hostReach }, scope.locale.bind(SHELL_LOCALE),
@@ -93,13 +92,13 @@ export function apply(ctx: Context): void {
       return scope.shortcuts.register({
         id: TOGGLE_BARS_COMMAND,
         icon: TOGGLE_BARS_ICON,
-        label: () => t(barVisibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
+        label: () => t(bars.visibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
         aliases: ['hide bars', 'show bars', 'toggle bars'],
         defaults: shiftPrimaryKey('Backslash'),
         // A global key (画布交互 §6): it works from a card's input too.
         regions: ['page', 'editable', 'terminal'],
         modals: [],
-        resolve: () => ({ status: 'handled', run: () => { barVisibility.toggleHidden() } }),
+        resolve: () => ({ status: 'handled', run: () => { bars.toggleHidden() } }),
       })
     }, 'shell: hide all bars')
   })
@@ -114,8 +113,9 @@ export function apply(ctx: Context): void {
     const releaseConfirm = ctx.reflect.provide(CONFIRM_SERVICE, confirmService)
     const releaseDescriptions = ctx.reflect.provide(BAR_BUTTONS_SERVICE, barButtonDescriptions)
     const releaseInsets = ctx.reflect.provide(BAR_INSETS_SERVICE, barInsets)
-    const releaseVisibility = ctx.reflect.provide(BAR_VISIBILITY_SERVICE, barVisibility)
-    const releaseControls = ctx.reflect.provide(BAR_CONTROLS_SERVICE, barControls(barVisibility, chooserActions, t))
+    const releaseVisibility = ctx.reflect.provide(BAR_VISIBILITY_SERVICE, bars.visibility)
+    const releaseControls = ctx.reflect.provide(BAR_CONTROLS_SERVICE, barControls(bars, chooserActions, t))
+    const releaseArrangement = ctx.reflect.provide(BAR_ARRANGEMENT_SERVICE, bars)
     const layout = new ShellLayout()
     const releasePanel = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const releaseLayout = ctx.reflect.provide('layout', layout)
@@ -131,11 +131,12 @@ export function apply(ctx: Context): void {
       },
       inject: () => ({
         hooks: {
-          commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout, barChooser, barVisibility,
+          commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout: bars.layout, barChooser,
+          barVisibility: bars.visibility,
           barButtonDescriptions, barInsets, hostReach, isCanvasButtonDrawn,
         },
         overlays: { toasts, confirm, t },
-        bars,
+        bars: barControl,
         bootLook: { storage: window.localStorage, languageOf: () => ctx.locale.getSnapshot().active },
       }),
     }, ShellFrame)
@@ -145,6 +146,7 @@ export function apply(ctx: Context): void {
       layout.dispose()
       await releaseLayout()
       await releaseInsets()
+      await releaseArrangement()
       await releaseControls()
       await releaseVisibility()
       await releaseDescriptions()

@@ -9,7 +9,9 @@ import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { ShellLayout } from '../src/client/layout.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from '../src/client/theme-tokens.ts'
-import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, towardCanvas } from '../src/contract.ts'
+import {
+  BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, towardCanvas, type BarArrangementService,
+} from '../src/contract.ts'
 import { DEFAULT_BAR_LAYOUT, placedLayout } from '../src/client/bar-layout.ts'
 
 it('keeps the conversation selected and cancels superseded or disposed navigation', () => {
@@ -39,7 +41,7 @@ it.each(['selectPanel', 'openRightbar', 'closeRightbar', 'toggleSidebar'] as con
 })
 
 async function mountShell(stored: Readonly<Record<string, string>> = {}) {
-  // The bar layout is kept on the device; each test starts from the default, or from what it stores.
+  // The boot snapshot is kept on the device; each test starts without one, or from what it stores.
   window.localStorage.clear()
   for (const [key, value] of Object.entries(stored)) window.localStorage.setItem(key, value)
   // jsdom lays nothing out and has no ResizeObserver; the bars hear their sizes through one (watchBarSizes).
@@ -149,8 +151,10 @@ it('hides the bars but the canvas button, gives the canvas their room, and bring
   const leftBar = {
     ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] }, left: { start: [BAR_BUTTON_IDS.sessions], end: [] },
   }
-  const { runtime } = await mountShell({
-    'openatelier.shell.bar-layout': JSON.stringify(leftBar), 'openatelier.shell.bars-hidden': 'hidden',
+  const { runtime } = await mountShell()
+  const arrangement = runtime.ctx.get('barArrangement') as BarArrangementService
+  arrangement.provide({
+    getSnapshot: () => ({ layout: leftBar, isHidden: true }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
   })
   const { slots } = runtime
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, () => <button>Search</button>)

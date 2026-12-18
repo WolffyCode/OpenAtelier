@@ -4,9 +4,9 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { BarEdge, BarInsets, BarVisibility } from '../contract.ts'
+import type { BarEdge, BarInsets, BarLayout, BarVisibility } from '../contract.ts'
 import {
-  BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type BarLayout, type RegisteredBarButtons,
+  BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type RegisteredBarButtons,
 } from './bar-layout.ts'
 
 /** What hidden bars take: the top row alone, which is always there. */

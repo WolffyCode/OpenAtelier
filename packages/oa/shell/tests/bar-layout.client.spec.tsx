@@ -1,131 +1,137 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_BUTTON_IDS } from '../src/contract.ts'
-import {
-  BarLayoutStore, DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton, type BarLayout, type DeviceStorage,
-} from '../src/client/bar-layout.ts'
+import { BAR_BUTTON_IDS, type BarArrangement, type BarArrangementSource, type BarLayout } from '../src/contract.ts'
+import { BarArrangementStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-arrangement.ts'
+import { DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton } from '../src/client/bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, barControls, registerBarMenus } from '../src/client/bar-menus.ts'
-import { BarVisibilityStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-visibility.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
 import { BarChooser } from '../src/client/BarChooser.tsx'
 import type { ShellLocaleKey } from '../src/client/locales.ts'
 
 const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
-const STORAGE_KEY = 'openatelier.shell.bar-layout'
 const WINDOW = { width: 1440, height: 900 }
 
 /** The copy as its keys, so the tests read which text each part shows. */
 const t = ((key: string, vars?: Record<string, string>) => vars === undefined ? key : `${key}${JSON.stringify(vars)}`) as Translate<ShellLocaleKey>
 
-function memoryStorage(initial?: string): DeviceStorage & { readonly items: Map<string, string> } {
-  const items = new Map<string, string>(initial === undefined ? [] : [[STORAGE_KEY, initial]])
-  return {
-    items,
-    getItem: key => items.get(key) ?? null,
-    setItem: (key, value) => { items.set(key, value) },
-    removeItem: (key) => { items.delete(key) },
-  }
+/** Every built-in button on the top row, the canvas-wide ones left and the window ones right. */
+const TOP_ONLY: BarLayout = {
+  top: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
+  left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
-function quietWarnings() {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  onTestFinished(() => { warn.mockRestore() })
-  return warn
+/** A canvas's bars as its model would keep them: what the shell sends is what it reads back. */
+function canvasBars(initial: BarArrangement = { layout: undefined, isHidden: false }) {
+  let arrangement = initial
+  const listeners = new Set<() => void>()
+  const source: BarArrangementSource & { set: (next: BarArrangement) => void } = {
+    getSnapshot: () => arrangement,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    setLayout: vi.fn((layout: BarLayout | undefined) => { source.set({ ...arrangement, layout }) }),
+    setHidden: vi.fn((isHidden: boolean) => { source.set({ ...arrangement, isHidden }) }),
+    set: (next) => {
+      arrangement = next
+      for (const listener of listeners) listener()
+    },
+  }
+  return source
+}
+
+/** The shell's view with a canvas's bars provided. */
+function providedStore(initial?: BarArrangement) {
+  const source = canvasBars(initial)
+  const store = new BarArrangementStore({ layout: undefined, isHidden: false })
+  store.provide(source)
+  return { store, source }
 }
 
 afterEach(cleanup)
 
 describe('moving buttons in the layout', () => {
   it('puts a button at a spot counted once it has left its old one, and past the end last', () => {
-    const moved = withButtonAt(DEFAULT_BAR_LAYOUT, sessions, { edge: 'top', segment: 'start', index: 2 })
+    const moved = withButtonAt(TOP_ONLY, sessions, { edge: 'top', segment: 'start', index: 2 })
     expect(moved.top.start).toEqual([newSession, search, sessions])
-    const last = withButtonAt(DEFAULT_BAR_LAYOUT, zoom, { edge: 'left', segment: 'end', index: 99 })
+    const last = withButtonAt(TOP_ONLY, zoom, { edge: 'left', segment: 'end', index: 99 })
     expect(last.left).toEqual({ start: [], end: [zoom] })
     expect(last.top.end).toEqual([notifications, settings])
-    expect(withoutButton(DEFAULT_BAR_LAYOUT, search).top.start).toEqual([sessions, newSession])
+    expect(withoutButton(TOP_ONLY, search).top.start).toEqual([sessions, newSession])
   })
 
   it('moves to another bar the way the menu does: same end across, the start of a side bar', () => {
-    const toBottom = movedToEdge(DEFAULT_BAR_LAYOUT, settings, 'bottom')
+    const toBottom = movedToEdge(TOP_ONLY, settings, 'bottom')
     expect(toBottom.bottom).toEqual({ start: [], end: [settings] })
     const toLeft = movedToEdge(toBottom, sessions, 'left')
     expect(toLeft.left).toEqual({ start: [sessions], end: [] })
     // From a side bar there is no left or right end to keep: it goes to the start.
     expect(movedToEdge(toLeft, sessions, 'top').top.start).toEqual([newSession, search, sessions])
-    expect(movedToEdge(DEFAULT_BAR_LAYOUT, sessions, 'top')).toBe(DEFAULT_BAR_LAYOUT)
+    expect(movedToEdge(TOP_ONLY, sessions, 'top')).toBe(TOP_ONLY)
     expect(spotOf(toLeft, sessions)).toEqual({ edge: 'left', segment: 'start', index: 0 })
     expect(spotOf(withoutButton(toLeft, sessions), sessions)).toBeUndefined()
   })
 })
 
-describe('the layout kept on this device', () => {
-  it('starts from the default, keeps every change and tells its listeners', () => {
-    const storage = memoryStorage()
-    const store = new BarLayoutStore(storage)
-    expect(store.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
-    const listener = vi.fn()
-    store.subscribe(listener)
+describe('the shown canvas\'s bars', () => {
+  it('draws what the window booted with until the canvas provides its bars, then follows them', () => {
+    const booted = { layout: TOP_ONLY, isHidden: true }
+    const store = new BarArrangementStore(booted)
+    expect(store.layout.getSnapshot()).toBe(TOP_ONLY)
+    expect(store.visibility.getSnapshot()).toEqual({ isHidden: true })
+    // Nowhere to keep a change yet: nothing changes.
     store.moveToEdge(search, 'left')
-    store.place(zoom, undefined)
-    expect(listener).toHaveBeenCalledTimes(2)
-    const kept = JSON.parse(storage.items.get(STORAGE_KEY) ?? 'null') as BarLayout
-    expect(kept).toEqual(store.getSnapshot())
-    expect(kept.left.start).toEqual([search])
-    expect(spotOf(kept, zoom)).toBeUndefined()
-    // The next window of the device opens with it.
-    expect(new BarLayoutStore(storage).getSnapshot()).toEqual(kept)
-  })
-
-  it('does not write or tell anyone when nothing changes', () => {
-    const storage = memoryStorage()
-    const store = new BarLayoutStore(storage)
+    store.toggleHidden()
+    expect(store.layout.getSnapshot()).toBe(TOP_ONLY)
     const listener = vi.fn()
-    store.subscribe(listener)
-    store.moveToEdge(sessions, 'top')
-    expect(listener).not.toHaveBeenCalled()
-    expect(storage.items.size).toBe(0)
-  })
-
-  it.each([
-    ['text that is not JSON', '{'],
-    ['a value that is not a layout', '[1, 2]'],
-    ['an edge missing', JSON.stringify({ top: { start: [], end: [] } })],
-    ['an id that is not text', JSON.stringify({ ...DEFAULT_BAR_LAYOUT, left: { start: [7], end: [] } })],
-  ])('starts from the default over %s', (_, stored) => {
-    quietWarnings()
-    expect(new BarLayoutStore(memoryStorage(stored)).getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
-  })
-
-  it('goes back to the default and forgets the kept layout', () => {
-    const storage = memoryStorage()
-    const store = new BarLayoutStore(storage)
-    store.moveToEdge(settings, 'right')
-    const listener = vi.fn()
-    store.subscribe(listener)
-    store.reset()
-    expect(store.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
-    expect(storage.items.has(STORAGE_KEY)).toBe(false)
+    store.layout.subscribe(listener)
+    const source = canvasBars()
+    store.provide(source)
+    // A canvas without bars of its own has the system default, shown.
+    expect(store.layout.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
+    expect(store.visibility.getSnapshot()).toEqual({ isHidden: false })
     expect(listener).toHaveBeenCalledOnce()
+    // Another canvas shown: its bars.
+    source.set({ layout: TOP_ONLY, isHidden: false })
+    expect(store.layout.getSnapshot()).toBe(TOP_ONLY)
   })
 
-  it('still shows a change the device refuses to keep, and says so', () => {
-    const warn = quietWarnings()
-    const refusing: DeviceStorage = {
-      getItem: () => { throw new Error('off') },
-      setItem: () => { throw new Error('full') },
-      removeItem: () => { throw new Error('off') },
-    }
-    const store = new BarLayoutStore(refusing)
-    store.moveToEdge(search, 'bottom')
-    expect(store.getSnapshot().bottom.start).toEqual([search])
+  it('sends every change to the canvas and draws it as the canvas keeps it', () => {
+    const { store, source } = providedStore({ layout: TOP_ONLY, isHidden: false })
+    store.moveToEdge(search, 'left')
+    expect(store.layout.getSnapshot().left.start).toEqual([search])
+    store.place(zoom, undefined)
+    expect(spotOf(store.layout.getSnapshot(), zoom)).toBeUndefined()
+    store.toggleHidden()
+    expect(store.visibility.getSnapshot().isHidden).toBe(true)
+    expect(source.setHidden).toHaveBeenCalledWith(true)
+    // 「恢复默认摆法」: the canvas goes back on the system default.
     store.reset()
-    expect(store.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
-    expect(warn.mock.calls.map(call => String(call[0]))).toEqual([
-      'oa-shell: cannot read the bar layout', 'oa-shell: cannot keep the bar layout', 'oa-shell: cannot forget the bar layout',
-    ])
+    expect(source.setLayout).toHaveBeenLastCalledWith(undefined)
+    expect(store.layout.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
+  })
+
+  it('sends nothing when a move changes nothing', () => {
+    const { store, source } = providedStore({ layout: TOP_ONLY, isHidden: false })
+    store.moveToEdge(sessions, 'top')
+    expect(source.setLayout).not.toHaveBeenCalled()
+  })
+
+  it('follows the newest source, and an older one given back leaves it', () => {
+    const store = new BarArrangementStore({ layout: undefined, isHidden: false })
+    const older = canvasBars({ layout: TOP_ONLY, isHidden: false })
+    const releaseOlder = store.provide(older)
+    const newer = canvasBars({ layout: undefined, isHidden: true })
+    store.provide(newer)
+    releaseOlder()
+    older.set({ layout: TOP_ONLY, isHidden: false })
+    expect(store.visibility.getSnapshot().isHidden).toBe(true)
+    store.toggleHidden()
+    expect(newer.setHidden).toHaveBeenCalledWith(false)
+    expect(older.setHidden).not.toHaveBeenCalled()
   })
 })
 
@@ -157,12 +163,11 @@ describe('the bar menus', () => {
         return () => {}
       },
     }
-    const store = new BarLayoutStore(memoryStorage())
-    const visibility = new BarVisibilityStore(memoryStorage())
+    const { store } = providedStore({ layout: TOP_ONLY, isHidden: false })
     const chooseButtons = vi.fn()
-    registerBarMenus(menus, store, visibility, { chooseButtons }, t)
+    registerBarMenus(menus, store, { chooseButtons }, t)
     const resolve = (kind: string, value: object) => resolvers.get(kind)?.(value) as readonly MenuAction[]
-    return { store, visibility, chooseButtons, resolve }
+    return { store, chooseButtons, resolve }
   }
   const outline = (items: readonly MenuAction[]) => items.map(item => ({
     label: item.label,
@@ -171,7 +176,7 @@ describe('the bar menus', () => {
   }))
 
   it('offers moving to another bar, taking it off, the bar icon settings, the default and hiding the bars', () => {
-    const { store, visibility, chooseButtons, resolve } = registered()
+    const { store, chooseButtons, resolve } = registered()
     const items = resolve(BAR_BUTTON_MENU_TARGET, { id: search })
     expect(outline(items)).toEqual([
       { label: 'bar.moveTo', children: ['bar.edge.top', 'bar.edge.left', 'bar.edge.right', 'bar.edge.bottom'] },
@@ -185,15 +190,15 @@ describe('the bar menus', () => {
     // The bar the button is on now is the checked one of the four.
     expect(items[0]?.children?.map(child => child.checked)).toEqual([true, false, false, false])
     void items[0]?.children?.[1]?.run?.()
-    expect(store.getSnapshot().left.start).toEqual([search])
+    expect(store.layout.getSnapshot().left.start).toEqual([search])
     void resolve(BAR_BUTTON_MENU_TARGET, { id: search })[1]?.run?.()
-    expect(spotOf(store.getSnapshot(), search)).toBeUndefined()
+    expect(spotOf(store.layout.getSnapshot(), search)).toBeUndefined()
     void items[2]?.run?.()
     expect(chooseButtons).toHaveBeenCalledOnce()
     void items[3]?.run?.()
-    expect(store.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
+    expect(store.layout.getSnapshot()).toBe(DEFAULT_BAR_LAYOUT)
     void items[4]?.run?.()
-    expect(visibility.getSnapshot().isHidden).toBe(true)
+    expect(store.visibility.getSnapshot().isHidden).toBe(true)
   })
 
   it('offers on a bar only choosing, the default and hiding, without a line above', () => {
@@ -203,18 +208,18 @@ describe('the bar menus', () => {
   })
 
   it('shows the bars again from the same item while they are hidden', () => {
-    const { visibility, resolve } = registered()
-    visibility.toggleHidden()
+    const { store, resolve } = registered()
+    store.toggleHidden()
     const item = resolve(BAR_MENU_TARGET, { edge: 'left' }).at(-1)
     expect(item?.label).toBe('bar.show')
     void item?.run?.()
-    expect(visibility.getSnapshot().isHidden).toBe(false)
+    expect(store.visibility.getSnapshot().isHidden).toBe(false)
   })
 
   it('gives the canvas\'s blank space 「显示边栏 / 隐藏边栏」 and 「边栏图标设置…」 under the same names (S11 1.4 第 9 条)', () => {
-    const visibility = new BarVisibilityStore(memoryStorage())
+    const { store } = providedStore()
     const chooseButtons = vi.fn()
-    const controls = barControls(visibility, { chooseButtons }, t)
+    const controls = barControls(store, { chooseButtons }, t)
     expect(controls.menuItems().map(item => [item.label, item.commandId])).toEqual([['bar.hide', TOGGLE_BARS_COMMAND], ['chooser.title…', undefined]])
     void controls.menuItems()[0]?.run?.()
     expect(controls.menuItems()[0]?.label).toBe('bar.show')
@@ -236,7 +241,7 @@ describe('「边栏图标设置…」', () => {
   }
 
   it('lists the fixed canvas button, the registered built-ins in order and the plugins apart', () => {
-    open(DEFAULT_BAR_LAYOUT, [[settings, undefined], [sessions, undefined], ['plugin.timer', 'Timer']])
+    open(TOP_ONLY, [[settings, undefined], [sessions, undefined], ['plugin.timer', 'Timer']])
     const rows = [...document.querySelectorAll<HTMLElement>('[data-oa-chooser-row]')].map(row => row.dataset.oaChooserRow)
     expect(rows).toEqual(['canvas', sessions, settings, 'plugin.timer'])
     expect(screen.getByText('chooser.canvasFixed')).toBeTruthy()
@@ -246,7 +251,7 @@ describe('「边栏图标设置…」', () => {
   })
 
   it('checks where each button is and changes it on a choice', () => {
-    const layout = withoutButton(movedToEdge(DEFAULT_BAR_LAYOUT, search, 'left'), settings)
+    const layout = withoutButton(movedToEdge(TOP_ONLY, search, 'left'), settings)
     const { placeOn } = open(layout, [[search, undefined], [settings, undefined]])
     const checked = (id: string) => document.querySelector(`[data-oa-chooser-row="${id}"] [aria-checked="true"]`)?.textContent
     expect(checked(search)).toBe('chooser.place.left')
@@ -259,7 +264,7 @@ describe('「边栏图标设置…」', () => {
   })
 
   it('closes from its button and from the dimmed window', () => {
-    const { close } = open(DEFAULT_BAR_LAYOUT, [])
+    const { close } = open(TOP_ONLY, [])
     fireEvent.click(screen.getByRole('button', { name: 'chooser.close' }))
     fireEvent.click(document.querySelector('[aria-hidden="true"]') as Element)
     expect(close).toHaveBeenCalledTimes(2)

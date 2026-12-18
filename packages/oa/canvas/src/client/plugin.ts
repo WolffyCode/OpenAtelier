@@ -46,6 +46,7 @@ import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
+import { CanvasBars } from './canvas-bars.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
@@ -368,6 +369,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
+    // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
+    ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
     // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, pageTarget, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, { controls: ctx.barControls, visibility: ctx.barVisibility }, t),

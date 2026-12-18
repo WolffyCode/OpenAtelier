@@ -10,10 +10,9 @@ import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import type { BarControlsService, BarEdge } from '../contract.ts'
 import { buttonName, UNDESCRIBED_ICON, type BarButtonDescriptions } from './bar-buttons.ts'
-import type { RegisteredBarButtons } from './bar-layout.ts'
-import { BAR_EDGES, spotOf, type BarLayoutStore } from './bar-layout.ts'
+import { TOGGLE_BARS_COMMAND, type BarArrangementStore } from './bar-arrangement.ts'
+import { BAR_EDGES, spotOf, type RegisteredBarButtons } from './bar-layout.ts'
 import { offlineReasonOf, type HostReach } from './bar-offline.ts'
-import { TOGGLE_BARS_COMMAND, type BarVisibilityStore } from './bar-visibility.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
 /** A bar button's menu target, by the button's registration id; private to the shell. */
@@ -46,12 +45,12 @@ export interface BarMenuActions {
 const OPENS_DIALOG_MARK = '…'
 
 /** 「隐藏边栏」, or 「显示边栏」 while they are hidden, with its key: the one item that flips them, wherever it shows. */
-function toggleBarsItem(visibility: BarVisibilityStore, t: Translate<ShellLocaleKey>): MenuAction {
+function toggleBarsItem(bars: BarArrangementStore, t: Translate<ShellLocaleKey>): MenuAction {
   return {
     id: 'toggle-bars',
-    label: t(visibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
+    label: t(bars.visibility.getSnapshot().isHidden ? 'bar.show' : 'bar.hide'),
     commandId: TOGGLE_BARS_COMMAND,
-    run: () => { visibility.toggleHidden() },
+    run: () => { bars.toggleHidden() },
   }
 }
 
@@ -62,16 +61,14 @@ function chooserItem(actions: BarMenuActions, t: Translate<ShellLocaleKey>): Men
 
 /**
  * The bars' items for the menus outside the bars, `ctx.barControls`.
- * @param visibility - whether the bars are hidden, which the first item flips.
+ * @param bars - the shown canvas's bars, which the first item hides or shows.
  * @param actions - what the items do outside the layout.
  * @param t - the shell's copy.
  * @returns the service.
  */
-export function barControls(
-  visibility: BarVisibilityStore, actions: BarMenuActions, t: Translate<ShellLocaleKey>,
-): BarControlsService {
+export function barControls(bars: BarArrangementStore, actions: BarMenuActions, t: Translate<ShellLocaleKey>): BarControlsService {
   return {
-    menuItems: () => [toggleBarsItem(visibility, t), chooserItem(actions, t)],
+    menuItems: () => [toggleBarsItem(bars, t), chooserItem(actions, t)],
     chooserName: () => t('chooser.title'),
   }
 }
@@ -79,38 +76,36 @@ export function barControls(
 /**
  * Register both menus.
  * @param menus - where menus are registered.
- * @param layout - the bar layout, which the items change.
- * @param visibility - whether the bars are hidden, which the last item flips.
+ * @param bars - the shown canvas's bars, which the items change.
  * @param actions - what the items do outside the layout.
  * @param t - the shell's copy.
  * @returns the disposer.
  */
 export function registerBarMenus(
-  menus: Pick<ContextMenus, 'register'>, layout: BarLayoutStore, visibility: BarVisibilityStore, actions: BarMenuActions,
-  t: Translate<ShellLocaleKey>,
+  menus: Pick<ContextMenus, 'register'>, bars: BarArrangementStore, actions: BarMenuActions, t: Translate<ShellLocaleKey>,
 ): () => void {
   const layoutItems = (): MenuAction[] => [
     { ...chooserItem(actions, t), separatorBefore: true },
-    { id: 'reset', label: t('bar.reset'), run: () => { layout.reset() } },
-    toggleBarsItem(visibility, t),
+    { id: 'reset', label: t('bar.reset'), run: () => { bars.reset() } },
+    toggleBarsItem(bars, t),
   ]
   const releaseButton = menus.register({
     id: 'openatelier.shell.bar-button',
     target: BAR_BUTTON_MENU_TARGET,
     order: BAR_MENU_ORDER,
-    observe: () => [layout, visibility],
+    observe: () => [bars.layout, bars.visibility],
     resolve: ({ id }) => {
-      const current = spotOf(layout.getSnapshot(), id)?.edge
+      const current = spotOf(bars.layout.getSnapshot(), id)?.edge
       // One choice among the four: the bar the button is on now is checked (S11 1.4 第 2 条).
       const moves: MenuAction[] = BAR_EDGES.map(edge => ({
         id: `move-${edge}`,
         label: t(`bar.edge.${edge}`),
         checked: edge === current,
-        run: () => { layout.moveToEdge(id, edge) },
+        run: () => { bars.moveToEdge(id, edge) },
       }))
       return [
         { id: 'move', label: t('bar.moveTo'), children: moves },
-        { id: 'remove', label: t('bar.remove'), run: () => { layout.place(id, undefined) } },
+        { id: 'remove', label: t('bar.remove'), run: () => { bars.place(id, undefined) } },
         ...layoutItems(),
       ]
     },
@@ -119,7 +114,7 @@ export function registerBarMenus(
     id: 'openatelier.shell.bar',
     target: BAR_MENU_TARGET,
     order: BAR_MENU_ORDER,
-    observe: () => [visibility],
+    observe: () => [bars.visibility],
     resolve: () => layoutItems().map((item, index) => index === 0 ? { ...item, separatorBefore: false } : item),
   })
   return () => {

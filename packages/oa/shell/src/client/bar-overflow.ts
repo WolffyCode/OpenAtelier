@@ -3,8 +3,8 @@
  * rest and the 「⋯」 fit, and back in the same order as the bar grows. The user's layout never changes.
  * @module
  */
-import { BAR_BUTTON_IDS } from '../contract.ts'
-import { PLAIN_BUTTON_PX, type BarRow } from './bar-layout.ts'
+import { BAR_BUTTON_IDS, type BarRow } from '../contract.ts'
+import { PLAIN_BUTTON_PX } from './bar-layout.ts'
 import { isBuiltInButton } from './bar-buttons.ts'
 
 /**

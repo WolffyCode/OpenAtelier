@@ -17,8 +17,9 @@
  */
 import { FAILED_AT_START_MS } from '@openatelier/hosts/client/contract'
 import { desktopBackendRestart } from '@openatelier/hosts/client/desktop-boot'
+import type { BarLayout } from '../contract.ts'
 import {
-  BAR_EDGES, BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, PLAIN_BUTTON_PX, TOP_ROW_PX, hasButtons, readStoredBarLayout, type BarLayout,
+  BAR_EDGES, BOTTOM_BAR_PX, DEFAULT_BAR_LAYOUT, EMPTY_ROW, PLAIN_BUTTON_PX, TOP_ROW_PX, hasButtons,
 } from '../client/bar-layout.ts'
 import bars from '../client/Bars.module.css'
 import { dictionaries, type ShellLocaleKey } from '../client/locales.ts'
@@ -26,6 +27,9 @@ import { OPENATELIER_THEME_TOKENS } from '../client/theme-tokens.ts'
 import { readBootSnapshot, type BootButton, type BootGlyph, type BootSnapshot } from './snapshot.ts'
 import { importIcon } from './svg.ts'
 import css from './screen.module.css'
+
+/** The bars hidden: no button on any of them. */
+const NO_BUTTONS: BarLayout = { top: EMPTY_ROW, left: EMPTY_ROW, right: EMPTY_ROW, bottom: EMPTY_ROW }
 
 /** Past this long waiting, the page says how long it has waited (S16 图 06). */
 const LONG_WAIT_MS = 15_000
@@ -55,7 +59,7 @@ type Phase =
 
 /** What the screen is given beside its container. */
 export interface BootScreenOptions {
-  /** The device's storage, where the shell keeps the bar layout and the snapshot. */
+  /** The device's storage, where the shell keeps the snapshot. */
   readonly storage: Pick<Storage, 'getItem'>
   /** This window's session storage, where the attempt is kept across a reload. */
   readonly session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -144,7 +148,8 @@ export class OpenAtelierBootScreen {
     this.root = element('div', css.screen)
     this.root.dataset.oaBoot = ''
     for (const [name, value] of Object.entries(OPENATELIER_THEME_TOKENS)) this.root.style.setProperty(name, value.dark)
-    const layout = readStoredBarLayout(options.storage) ?? DEFAULT_BAR_LAYOUT
+    // The bars of the canvas the window showed last; hidden, only the top row with the canvas button.
+    const layout = this.snapshot?.isHidden === true ? NO_BUTTONS : this.snapshot?.layout ?? DEFAULT_BAR_LAYOUT
     this.page = element('div', css.page)
     this.page.setAttribute('role', 'status')
     this.root.append(element('div', css.stage), ...this.drawBars(layout), this.page)

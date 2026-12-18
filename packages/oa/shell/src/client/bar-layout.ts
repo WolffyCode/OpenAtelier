@@ -1,19 +1,9 @@
 /**
- * Where the bar buttons are (S11 1.1): per edge, the buttons at its two ends, in order. The shell owns the layout;
- * a bar is drawn only when a registered button is placed on it.
+ * Where the bar buttons are (S11 1.1): per edge, the buttons at its two ends, in order, and the rules that move them.
+ * Each canvas keeps its own layout (bar-arrangement.ts); a bar is drawn only when a registered button is placed on it.
  * @module
  */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { BAR_BUTTON_IDS, type BarEdge } from '../contract.ts'
-
-/** A bar's two ends: left and right on a top or bottom bar, top and bottom on a side bar. */
-export type BarSegment = 'start' | 'end'
-
-/** The buttons on one bar, by end, in order from the start of each end. */
-export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
-
-/** The whole layout: every edge, with nothing on an edge whose bar is not drawn. */
-export type BarLayout = Readonly<Record<BarEdge, BarRow>>
+import { BAR_BUTTON_IDS, type BarEdge, type BarLayout, type BarRow, type BarSegment } from '../contract.ts'
 
 /** The top row's height: it is always there (S11 1.2). */
 export const TOP_ROW_PX = 40
@@ -130,17 +120,12 @@ export function movedToEdge(layout: BarLayout, id: string, edge: BarEdge): BarLa
   return withButtonAt(layout, id, { edge, segment, index: Number.POSITIVE_INFINITY })
 }
 
-/** Where the layout is kept on this device. */
-const STORAGE_KEY = 'openatelier.shell.bar-layout'
-
-/** The device's key-value storage. */
-export type DeviceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-
 /**
- * @param value - what was stored.
- * @returns the layout it holds, or undefined when it holds none (nothing stored, or something that is not a layout).
+ * Read a layout from what was kept (the boot snapshot): anything that is not one counts as none.
+ * @param value - what was kept.
+ * @returns the layout it holds, or undefined.
  */
-function storedLayout(value: unknown): BarLayout | undefined {
+export function layoutOf(value: unknown): BarLayout | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const record = value as Record<string, unknown>
   const rowOf = (raw: unknown): BarRow | undefined => {
@@ -153,86 +138,4 @@ function storedLayout(value: unknown): BarLayout | undefined {
   if (rows.some(row => row === undefined)) return undefined
   const [top, left, right, bottom] = rows as [BarRow, BarRow, BarRow, BarRow]
   return { top, left, right, bottom }
-}
-
-/**
- * The layout kept on this device, for the store and for the startup screen before any plugin runs (S16 二).
- * @param storage - the device's storage.
- * @returns the kept layout; undefined when none is kept, it is not a layout, or the storage refuses.
- */
-export function readStoredBarLayout(storage: Pick<Storage, 'getItem'>): BarLayout | undefined {
-  try {
-    const raw = storage.getItem(STORAGE_KEY)
-    return raw === null ? undefined : storedLayout(JSON.parse(raw))
-  } catch (error) {
-    // Storage off, or the stored text is not JSON: start from the default.
-    console.warn('oa-shell: cannot read the bar layout', error)
-    return undefined
-  }
-}
-
-/**
- * The bar layout of this client (S11 1.4 第 6 条): every canvas and window of the device the same, kept on the device
- * only. The shell is its only writer; the menus, the drag and the 「栏里放什么…」 dialog all change it here.
- */
-export class BarLayoutStore implements HostObservable<BarLayout> {
-  private layout: BarLayout
-  private readonly listeners = new Set<() => void>()
-
-  /** @param storage - the device's storage. */
-  constructor(private readonly storage: DeviceStorage) {
-    this.layout = readStoredBarLayout(storage) ?? DEFAULT_BAR_LAYOUT
-  }
-
-  getSnapshot = (): BarLayout => this.layout
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
-  }
-
-  /**
-   * Put a button somewhere, or take it off the bars.
-   * @param id - the button.
-   * @param spot - where it goes; undefined takes it off.
-   */
-  place(id: string, spot: BarSpot | undefined): void {
-    this.write(spot === undefined ? withoutButton(this.layout, id) : withButtonAt(this.layout, id, spot))
-  }
-
-  /**
-   * Move a button to the end of another bar.
-   * @param id - the button.
-   * @param edge - the bar.
-   */
-  moveToEdge(id: string, edge: BarEdge): void {
-    this.write(movedToEdge(this.layout, id, edge))
-  }
-
-  /** Back to the default layout, forgetting the stored one. */
-  reset(): void {
-    try {
-      this.storage.removeItem(STORAGE_KEY)
-    } catch (error) {
-      // The device refused (storage off or full): the default still shows; it just is not remembered.
-      console.warn('oa-shell: cannot forget the bar layout', error)
-    }
-    this.publish(DEFAULT_BAR_LAYOUT)
-  }
-
-  private write(layout: BarLayout): void {
-    if (layout === this.layout) return
-    try {
-      this.storage.setItem(STORAGE_KEY, JSON.stringify(layout))
-    } catch (error) {
-      // The device refused: the new layout still shows for this window; it just is not remembered.
-      console.warn('oa-shell: cannot keep the bar layout', error)
-    }
-    this.publish(layout)
-  }
-
-  private publish(layout: BarLayout): void {
-    this.layout = layout
-    for (const listener of this.listeners) listener()
-  }
 }

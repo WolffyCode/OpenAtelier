@@ -9,7 +9,7 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import { OA_CANVAS_WRITE_REFUSED } from './error-codes.ts'
 import type { HostId } from '@openatelier/hosts/types'
 import type {
-  CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord,
+  CanvasBarLayout, CanvasChange, CanvasId, CanvasPatchFields, CanvasRecord, CanvasRevision, CardId, CardPatchFields, CardRecord,
   ComponentId, ComponentRecord, LinkRule, LinkRules, StoredChange,
 } from './types.ts'
 
@@ -32,6 +32,10 @@ const storedExtentSchema = z.object({
     bottom: z.number().exactOptional(),
   }).strict(),
 }).strict()
+const barIds = z.array(z.string().min(1))
+const barRowSchema = z.object({ start: barIds, end: barIds }).strict()
+const barLayoutSchema = z.object({ top: barRowSchema, left: barRowSchema, right: barRowSchema, bottom: barRowSchema }).strict()
+  .refine(isEachButtonOnce, 'a bar button is in one place at most')
 const pinnedPlaceSchema = z.object({ x: coordinate, y: coordinate, w: extent, h: extent, scale: extent }).strict()
 
 /** Validates a stored canvas. */
@@ -46,6 +50,8 @@ export const canvasRecordSchema: z.ZodType<CanvasRecord> = z.object({
   deletedIndex: z.number().int().nonnegative().exactOptional(),
   view: canvasViewSchema.exactOptional(),
   extent: storedExtentSchema.exactOptional(),
+  barLayout: barLayoutSchema.exactOptional(),
+  barsHidden: z.literal(true).exactOptional(),
 }).strict()
 
 /** Validates a stored card. */
@@ -107,6 +113,8 @@ const canvasPatchFieldsSchema: z.ZodType<CanvasPatchFields> = z.object({
   color: z.string().exactOptional(),
   view: canvasViewSchema.exactOptional(),
   extent: storedExtentSchema.nullable().exactOptional(),
+  barLayout: barLayoutSchema.nullable().exactOptional(),
+  barsHidden: z.literal(true).nullable().exactOptional(),
 }).strict()
 
 /**
@@ -124,7 +132,10 @@ export const canvasChangeSchema: z.ZodType<CanvasChange> = z.discriminatedUnion(
   z.object({ type: z.literal('close-card'), id: cardId }).strict(),
   z.object({ type: z.literal('release-card'), id: cardId }).strict(),
   z.object({ type: z.literal('move-tab'), id: componentId, cardId, before: componentId.nullable() }).strict(),
-  z.object({ type: z.literal('create-canvas'), id: canvasId, name: z.string(), color: z.string() }).strict(),
+  z.object({
+    type: z.literal('create-canvas'), id: canvasId, name: z.string(), color: z.string(),
+    barLayout: barLayoutSchema.exactOptional(), barsHidden: z.literal(true).exactOptional(),
+  }).strict(),
   z.object({ type: z.literal('canvas-patch'), id: canvasId, fields: canvasPatchFieldsSchema }).strict(),
   z.object({ type: z.literal('move-canvas'), id: canvasId, before: canvasId.nullable() }).strict(),
   z.object({ type: z.literal('delete-canvas'), id: canvasId }).strict(),
@@ -342,7 +353,7 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
     case 'move-tab':
       return settledTabMove(change.id, change.cardId, change.before, records)
     case 'create-canvas':
-      return [{ type: 'canvas', value: settledCanvasCreate(change.id, change.name, change.color, records) }]
+      return [{ type: 'canvas', value: settledCanvasCreate(change, records) }]
     case 'canvas-patch':
       return [{ type: 'canvas', value: settledCanvasPatch(change.id, change.fields, records) }]
     case 'move-canvas':
@@ -354,22 +365,32 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
   }
 }
 
-function settledCanvasCreate(id: CanvasId, name: string, color: string, records: SettlingRecords): CanvasRecord {
+function settledCanvasCreate(change: Extract<CanvasChange, { type: 'create-canvas' }>, records: SettlingRecords): CanvasRecord {
+  const { id, name, color, barLayout, barsHidden } = change
   if (records.canvas(id) !== undefined) throw new HarnessError(`canvas: canvas ${id} already exists`, OA_CANVAS_WRITE_REFUSED)
   const open = records.openCanvases()
-  return canvasRecordSchema.parse({ id, name: checkedCanvasName(id, name), color, order: orderBetween(open, open.length), status: 'open' })
+  return canvasRecordSchema.parse({
+    id, name: checkedCanvasName(id, name), color, order: orderBetween(open, open.length), status: 'open',
+    ...barLayout === undefined ? {} : { barLayout },
+    ...barsHidden === undefined ? {} : { barsHidden },
+  })
 }
 
 function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: SettlingRecords): CanvasRecord {
   // Where a window left a canvas is kept while it is deleted too, so restoring it brings back its camera and focus.
-  const isViewOnly = fields.name === undefined && fields.color === undefined && fields.extent === undefined
+  const isViewOnly = Object.keys(fields).every(field => field === 'view')
   const current = isViewOnly ? records.canvas(id) : openCanvas(id, records)
   if (current === undefined) throw new HarnessError(`canvas: canvas ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
   const name = fields.name === undefined ? current.name : checkedCanvasName(id, fields.name)
-  const { extent, ...rest } = { ...current, ...fields, name }
-  // Back to the unlimited canvas the stored range goes: the canvas has none.
-  if (extent === null || extent === undefined) return canvasRecordSchema.parse(rest)
-  return canvasRecordSchema.parse({ ...rest, extent })
+  // A field patched to null goes: back to the unlimited canvas, the system default bars, the bars shown.
+  const patched = Object.entries({ ...current, ...fields, name }).filter(([, value]) => value !== null)
+  return canvasRecordSchema.parse(Object.fromEntries(patched))
+}
+
+/** @returns whether no bar button id is in two places of a layout. */
+function isEachButtonOnce(layout: CanvasBarLayout): boolean {
+  const ids = Object.values(layout).flatMap(row => [...row.start, ...row.end])
+  return new Set(ids).size === ids.length
 }
 
 function settledCanvasMove(id: CanvasId, before: CanvasId | null, records: SettlingRecords): CanvasRecord {

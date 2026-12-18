@@ -23,6 +23,52 @@ export const BAR_BUTTON_IDS = {
   sessions: 'sessions', newSession: 'new-session', search: 'search', notifications: 'notifications', settings: 'settings',
   zoom: 'zoom',
 } as const
+/** A bar's two ends: left and right on a top or bottom bar, top and bottom on a side bar. */
+export type BarSegment = 'start' | 'end'
+
+/** The buttons on one bar, by end, in order from the start of each end, by registration id. */
+export type BarRow = Readonly<Record<BarSegment, readonly string[]>>
+
+/** Where the bar buttons are (S11 1.1): every edge, with nothing on an edge whose bar is not drawn. */
+export type BarLayout = Readonly<Record<BarEdge, BarRow>>
+
+/**
+ * One canvas's bars (S11 1.4 第 6 条): where its buttons are, and whether they are hidden. Each canvas has its own;
+ * the windows showing it share it.
+ */
+export interface BarArrangement {
+  /** Where the buttons are; undefined while the canvas has the system default (S11 1.1). */
+  readonly layout: BarLayout | undefined
+  readonly isHidden: boolean
+}
+
+/**
+ * The bars of the canvas a window shows, kept with the canvas: the canvas's model provides it, the shell draws it and
+ * sends what the user changes. It changes when the window shows another canvas.
+ */
+export interface BarArrangementSource extends HostObservable<BarArrangement> {
+  /**
+   * Keep where the shown canvas's buttons are.
+   * @param layout - the new layout; undefined puts the canvas back on the system default.
+   */
+  setLayout(layout: BarLayout | undefined): void
+  /** @param isHidden - whether the shown canvas's bars are hidden. */
+  setHidden(isHidden: boolean): void
+}
+
+/** `ctx.barArrangement`: where the canvas gives the shell the bars of the canvas shown. */
+export interface BarArrangementService {
+  /**
+   * Draw the bars from this source; the newest one provided wins.
+   * @param source - the shown canvas's bars.
+   * @returns the disposer; the bars stay as they were drawn last until another source comes.
+   */
+  provide(source: BarArrangementSource): () => void
+}
+
+/** The service name of {@link BarArrangementService}. */
+export const BAR_ARRANGEMENT_SERVICE = 'barArrangement'
+
 /** Attribute on each bar, valued with its edge, so what a button opens can place itself against the bar. */
 export const BAR_ATTRIBUTE = 'data-oa-bar'
 
@@ -415,5 +461,7 @@ declare module '@deepseek-ai/cordis' {
     barVisibility: HostObservable<BarVisibility>
     /** The bars' items for menus outside the bars, provided by `@openatelier/shell`. */
     barControls: BarControlsService
+    /** Where the shown canvas's bars come from, provided by `@openatelier/shell` and fed by the canvas. */
+    barArrangement: BarArrangementService
   }
 }

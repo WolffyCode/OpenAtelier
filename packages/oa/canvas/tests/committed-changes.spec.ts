@@ -279,6 +279,27 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
     expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { extent: fixed } }], canvasesOf(gone))).toThrow(/is deleted/)
   })
 
+  it('keeps where a canvas\'s bar buttons are and whether its bars are hidden, back to the default with null (S11 1.4 第 6 条)', () => {
+    const barLayout = {
+      top: { start: [], end: ['settings'] }, left: { start: ['search'], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
+    }
+    const moved = only([{ type: 'canvas-patch', id: a.id, fields: { barLayout, barsHidden: true } }], canvasesOf(a))
+    expect(moved).toEqual({ ...a, barLayout, barsHidden: true })
+    expect(only([{ type: 'canvas-patch', id: a.id, fields: { barLayout: null, barsHidden: null } }], canvasesOf(moved))).toEqual(a)
+    // A new canvas starts with the bars it was made with.
+    const made = only([{ type: 'create-canvas', id: brandString<CanvasId>('new'), name: 'B', color: 'blue', barLayout }], canvasesOf(home, moved))
+    expect(made).toEqual({ id: 'new', name: 'B', color: 'blue', order: 2, status: 'open', barLayout })
+    // Not a layout, or one button in two places, is refused; so is a change to a deleted canvas.
+    const twice = { ...barLayout, right: { start: ['search'], end: [] } }
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: twice } }], canvasesOf(a))).toThrow()
+    const noEdge = { top: barLayout.top } as never
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barLayout: noEdge } }], canvasesOf(a))).toThrow()
+    const emptyId = { ...barLayout, bottom: { start: [''], end: [] } }
+    expect(() => settle([{ type: 'create-canvas', id: brandString<CanvasId>('n'), name: 'n', color: 'c', barLayout: emptyId }], canvasesOf(a))).toThrow()
+    const gone = { ...a, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
+    expect(() => settle([{ type: 'canvas-patch', id: a.id, fields: { barsHidden: true } }], canvasesOf(gone))).toThrow(/is deleted/)
+  })
+
   it('moves one canvas between its new neighbours without renumbering the others, the default canvas too', () => {
     expect(only([{ type: 'move-canvas', id: b.id, before: a.id }], canvasesOf(home, a, b)).order).toBe(0.5)
     expect(only([{ type: 'move-canvas', id: home.id, before: null }], canvasesOf(home, a, b))).toEqual({ ...home, order: 3 })

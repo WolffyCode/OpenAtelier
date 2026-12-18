@@ -301,6 +301,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
     ctx.provide('barVisibility', { getSnapshot: () => ({ isHidden: false }), subscribe: () => () => {} })
     ctx.provide('barButtons', { describe: () => () => {} })
     ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
+    ctx.provide('barArrangement', { provide: () => () => {} })
     await runtime.declare({
       [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' },
       [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },

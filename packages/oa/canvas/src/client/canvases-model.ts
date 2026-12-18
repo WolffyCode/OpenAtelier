@@ -307,7 +307,13 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
     fields: { readonly name: string; readonly color: ProjectColorName }, arrival: { readonly isAnnounced: boolean },
   ): Promise<CanvasId> {
     const id = brandString<CanvasId>(this.options.newId())
-    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color }])
+    // A new canvas starts with the bars of the one shown, as the user has them there (S11 1.4 第 6 条).
+    const shown = this.records().canvases.get(this.shown.getSnapshot())
+    const bars = {
+      ...shown?.barLayout === undefined ? {} : { barLayout: shown.barLayout },
+      ...shown?.barsHidden === undefined ? {} : { barsHidden: shown.barsHidden },
+    }
+    const written = this.options.records.write([{ type: 'create-canvas', id, name: fields.name, color: fields.color, ...bars }])
     // The write shows at once, so the new canvas is in the list before the Host answers.
     await this.showWhile(id, written, arrival)
     return id

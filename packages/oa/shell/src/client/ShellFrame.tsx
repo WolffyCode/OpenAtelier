@@ -3,8 +3,8 @@ import { useEffect, useMemo, type CSSProperties } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge, type BarInsets } from '../contract.ts'
-import { placedLayout, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
-import type { BarVisibility } from '../contract.ts'
+import { placedLayout, type RegisteredBarButtons } from './bar-layout.ts'
+import type { BarLayout, BarVisibility } from '../contract.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
 import type { HostReach } from './bar-offline.ts'
 import { BarChooser } from './BarChooser.tsx'
@@ -37,7 +37,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       isCanvasButtonDrawn: HostObservable<boolean>
     }
   }>
-  & { readonly overlays: OverlaysProps; readonly bars: BarControl; readonly bootLook: Omit<BootLookSource, 'layout'> }
+  & { readonly overlays: OverlaysProps; readonly bars: BarControl; readonly bootLook: Omit<BootLookSource, 'layout' | 'isHidden'> }
 
 /** What the frame's bars and 「栏里放什么…」 change, held by the shell. */
 export interface BarControl extends BarActions {
@@ -111,7 +111,7 @@ export function ShellFrame({
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>
     <ToastBar toasts={overlays.toasts} t={overlays.t} />
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
-    <BootLookKeeper layout={wanted} {...bootLook} />
+    <BootLookKeeper layout={wanted} isHidden={visibility.isHidden} {...bootLook} />
     {isChoosing && <BarChooser
       layout={wanted} registered={registered} descriptions={descriptions} placeOn={bars.placeOn} close={bars.closeChooser}
       t={overlays.t}

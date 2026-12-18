@@ -8,8 +8,8 @@ import { useRef } from 'react'
 import { IconCloseOutlineRegular, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
-import type { BarEdge } from '../contract.ts'
-import { BAR_EDGES, spotOf, type BarLayout, type RegisteredBarButtons } from './bar-layout.ts'
+import type { BarEdge, BarLayout } from '../contract.ts'
+import { BAR_EDGES, spotOf, type RegisteredBarButtons } from './bar-layout.ts'
 import {
   BUILT_IN_BUTTONS, UNDESCRIBED_ICON, buttonName, isBuiltInButton, type BarButtonDescriptions,
 } from './bar-buttons.ts'
