@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoticeKey } from '../src/contract.ts'
 import { SETTLE_MS } from '../src/client/model.ts'
+import { filterCounts } from '../src/client/ui/center-groups.ts'
 import { INFO_ROLL_MS } from '../src/client/rolling.ts'
 import { CANVAS_A, CANVAS_B, memoryStorage, noticeModel, placeOn } from './support/notice-fixtures.client.ts'
 
@@ -79,6 +80,20 @@ describe('posting', () => {
 })
 
 describe('reading', () => {
+  it('reads a quiet notice as it comes, posted or turned quiet: no unread dot, not under 「未读」, never counted (S11 2.4)', () => {
+    const { model, chat } = noticeModel()
+    chat.post({ id: 'synced', kind: 'chat.synced', title: '后台同步完了', about: { sessionId: 'a' } })
+    chat.post({ id: 'news', kind: 'chat.replied', title: '修登录被踢出', about: { sessionId: 'b' } })
+    const isReadOf = (id: string) => model.notices.getSnapshot().find(notice => notice.key === key(id))?.isRead
+    expect(isReadOf('synced')).toBe(true)
+    expect(model.unread.getSnapshot().count).toBe(1)
+    expect(filterCounts(model.notices.getSnapshot()).unread).toBe(1)
+    chat.update('news', { level: 'quiet' })
+    expect(isReadOf('news')).toBe(true)
+    expect(model.unread.getSnapshot().count).toBe(0)
+    expect(filterCounts(model.notices.getSnapshot()).unread).toBe(0)
+  })
+
   it('reads news about a Session being looked at as it comes, without rolling; a request still rolls and stays unread', () => {
     const { model, chat, canvases } = noticeModel()
     canvases.open('s', [placeOn(CANVAS_A, 'card')])
