@@ -81,7 +81,9 @@ export function foldedButtons(fit: BarFit): Folding {
     const start = fit.row.start.filter(id => !folded.includes(id))
     const startLength = start.length > 0 ? fit.startLead + lengthOf(start) : 0
     const end = fit.row.end.filter(id => !folded.includes(id))
-    const overflowLength = folded.length > 0 ? PLAIN_BUTTON_PX + (end.length > 0 ? fit.gap : 0) : 0
+    // The 「⋯」 stands at the end, a gap after the end's last button when there is one.
+    const overflowGap = end.length > 0 ? fit.gap : 0
+    const overflowLength = folded.length > 0 ? PLAIN_BUTTON_PX + overflowGap : 0
     const endLength = lengthOf(end) + overflowLength
     const besideStart = fit.centre.middle - startLength
     const besideEnd = fit.room - fit.centre.middle - endLength
