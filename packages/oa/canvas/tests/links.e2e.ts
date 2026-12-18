@@ -404,9 +404,14 @@ it('lights the card a link opens into in its kind\'s colour for 900ms, and says 
   expect(await glow.evaluate(element => getComputedStyle(element).animationDuration)).toBe('0.9s')
   // Past the 900ms it is gone, and a card drawn again does not light up a second time.
   await expect.poll(() => glow.evaluate(element => getComputedStyle(element).opacity), { timeout: 3000 }).toBe('0')
+  // The card shows whole, so switching to it by the link only takes the focus: the camera stays (镜头过渡规格 8).
+  const before = await target.boundingBox()
   await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
   await page.getByText('Already open · switched to it').waitFor()
   expect(await page.locator(cards).count()).toBe(2)
+  await page.waitForTimeout(400)
+  expect(await target.boundingBox()).toEqual(before)
+  await expect.poll(() => target.getAttribute('data-focused')).toBe('')
   await expect.poll(() => target.locator('[data-oa-link-arrival]').evaluate(element => getComputedStyle(element).opacity)).toBe('1')
 })
 

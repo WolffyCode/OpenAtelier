@@ -206,6 +206,25 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     expect(links.arrival.getSnapshot()?.count).toBe(2)
   })
 
+  it('switches by a link to a card seen whole without moving the camera, and to one out of sight only as far as shows it (镜头过渡规格 8)', async () => {
+    const { harness, cardOf, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    await settle()
+    const seenWhole = harness.camera.getSnapshot()
+    expect((await openFrom(from.componentId, address(CODE, 'a.ts'))).cardId).toBe(first.cardId)
+    expect(harness.camera.getSnapshot()).toBe(seenWhole)
+    harness.camera.set({ ...seenWhole, x: seenWhole.x + 5000 })
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    const moved = harness.camera.getSnapshot()
+    expect(moved.x).not.toBe(seenWhole.x + 5000)
+    // Not to the middle: the card comes in at the side it was off to, the least move.
+    const card = cardOf(first.cardId)
+    const area = harness.area.getSnapshot()
+    const middleOfView = moved.x + area.width / 2 / moved.zoom
+    expect(Math.abs((card?.x ?? 0) + (card?.w ?? 0) / 2 - middleOfView)).toBeGreaterThan(24)
+  })
+
   it('says 「已开着 · 切过来了」 on the bottom bar only when the open showed again what a card had (S9, A3)', async () => {
     const { links, source, openFrom } = linkingHarness()
     const shown: ToastRequest[] = []
