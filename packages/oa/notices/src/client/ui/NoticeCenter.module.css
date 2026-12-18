@@ -1,0 +1,471 @@
+/* The notice center (S11 2.7, 全局入口.html .npanel and what is in it). The shell draws the panel and its head
+   (BAR_PANEL_ATTRIBUTE); here the filters, the groups, the rows and the footer. Values come from the G1 tokens only. */
+
+.center {
+  max-height: calc(100vh - 56px);
+}
+
+.title {
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.unread {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.grow {
+  flex: 1;
+}
+
+/* Three filters with their counts, and do not disturb at the right (.nfilter). */
+.filters {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  font: inherit;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip[data-filter='action'] {
+  color: var(--oa-attention-fg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-attention) 45%, transparent);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-multi-select);
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.chipCount {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.chip[aria-pressed='true'] .chipCount {
+  color: var(--oa-fg-on-selected-muted);
+}
+
+.dnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The switch drawn at the design's size (.toggle: 26 × 15, the knob 11). */
+.dnd .dndSwitch {
+  width: 26px;
+  height: 15px;
+}
+
+.dnd .dndSwitch > span {
+  width: 11px;
+  height: 11px;
+}
+
+.dnd .dndSwitch[aria-checked='true'] > span {
+  transform: translateX(11px);
+}
+
+/* Do not disturb is on: what it does, and turning it off (.dndbar). */
+.dndBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 12px 4px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--oa-bg-strip);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dndBar > svg {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dndText b {
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dndText b::after {
+  content: ' · ';
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.link {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--dsw-alias-link);
+  cursor: pointer;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+
+/* A group's name (.nsec): faint, amber for the ones needing the user with why they stay at the right. */
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 4px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-caption);
+}
+
+.groupHead[data-group='action'] {
+  color: var(--oa-attention-fg);
+}
+
+.groupNote {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* One row (.nrow): the kind's square, then the title line with the time, the summary, the source and the buttons.
+   The kind's tone names the token the square takes (S11 2.7 种类色). */
+.row {
+  --kind-color: var(--oa-tone-primary);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 8px 12px 8px 14px;
+  cursor: pointer;
+}
+
+.row[data-tone='attention'] { --kind-color: var(--oa-attention); }
+.row[data-tone='secondary'] { --kind-color: var(--oa-tone-secondary); }
+.row[data-tone='success'] { --kind-color: var(--dsw-alias-state-success-primary); }
+.row[data-tone='danger'] { --kind-color: var(--dsw-alias-state-error-primary); }
+.row[data-tone='muted'] { --kind-color: var(--dsw-alias-label-tertiary); }
+.row[data-tone='link'] { --kind-color: var(--dsw-alias-link); }
+
+/* Unread: a 5px dot at the left, the unread tone, amber for one needing the user. */
+.row:not([data-read])::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-unread);
+  box-shadow: 0 0 6px var(--oa-unread);
+}
+
+.row[data-waiting]:not([data-read])::before {
+  background: var(--oa-attention);
+  box-shadow: 0 0 6px var(--oa-attention);
+}
+
+.kind {
+  display: grid;
+  grid-row: 1 / span 2;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--kind-color) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kind-color) 28%, transparent);
+  color: var(--kind-color);
+}
+
+.titleLine {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.rowTitle {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  text-overflow: ellipsis;
+}
+
+.event {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Read: the title in the secondary text, the square desaturated. */
+.row[data-read] .rowTitle {
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row[data-read] .kind {
+  filter: saturate(0.4);
+  opacity: 0.75;
+}
+
+.time {
+  grid-row: 1;
+  grid-column: 3;
+  font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+  white-space: nowrap;
+}
+
+.hoverButtons {
+  display: none;
+  grid-row: 1;
+  grid-column: 3;
+  gap: 2px;
+  margin-top: -4px;
+}
+
+.hoverButtons button {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-menu-icon);
+  cursor: pointer;
+}
+
+.summary {
+  display: -webkit-box;
+  grid-column: 2;
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Where it came from (.mt): the canvas's color and name, the kind of tab, the sync badge, joined by 「·」. */
+.source {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.source > * + *::before {
+  content: '·';
+  margin-right: 6px;
+}
+
+.canvas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvasColor {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* The sync badge (S12 6.1, .sync), small in this line. */
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 6px 0 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--oa-tone-secondary) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-tone-secondary) 35%, transparent);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--oa-tone-secondary);
+}
+
+.source > .sync::before {
+  content: none;
+}
+
+/* A notice's own buttons under it (.nxa .nbtn). */
+.actions {
+  display: flex;
+  grid-column: 2 / span 2;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--oa-border-strong);
+  font: inherit;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary-dimmed);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The empty center (.nempty): a faint bell and one sentence, no picture. */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 120px 40px;
+  text-align: center;
+}
+
+.empty > svg {
+  color: var(--dsw-alias-label-caption);
+}
+
+.empty b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.empty span {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-caption);
+}
+
+/* 「已清掉 n 条读过的　撤销」 above the footer for 5 seconds (.pundo). */
+.undo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 10px 8px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: inset 0 0 0 1px var(--oa-border-popup), var(--oa-shadow-popup);
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary-dimmed);
+}
+
+.undo > svg {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid var(--oa-border);
+}
+
+.footer button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.footer .footerEnd {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.footer button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .row:hover .time {
+    display: none;
+  }
+
+  .row:hover .hoverButtons {
+    display: flex;
+  }
+
+  .hoverButtons button:hover,
+  .actionButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .chip:not([aria-pressed='true']):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .footer button:not([aria-disabled='true']):hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* Without a pointer that hovers, the row's buttons stay where the time is not needed most: always shown. */
+@media (hover: none) {
+  .row .time {
+    display: none;
+  }
+
+  .row .hoverButtons {
+    display: flex;
+  }
+}
