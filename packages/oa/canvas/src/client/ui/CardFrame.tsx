@@ -126,14 +126,6 @@ function SyncBadge({ componentId, context }: { readonly componentId: ComponentId
 }
 
 /**
- * What a tab's label says: its own title (a Session's name), else its kind's name; while it is made, that it is.
- * @param tab - the tab.
- * @param name - its title or its kind's name.
- * @param t - the canvas's copy.
- * @returns the text.
- */
-
-/**
  * A tab's name as a field (卡片实现规格 4.2 重命名): all of it selected, at most 60 characters; ↩ or a click elsewhere
  * keeps what was typed, Esc keeps the old name. Pointer presses stay in the field so they never drag the tab.
  * @param props - the tab, the name it shows, the name its kind gives, and the card context.

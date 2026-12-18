@@ -37,7 +37,6 @@ const SYSTEM_CLOCK: SeenClock = {
   },
 }
 
-/** What the view is worked out from: the window's cards, camera and state. */
 /** What the view reads of a drawn card: where it is drawn and whether it is pinned. */
 export interface ViewedCard {
   readonly record: Pick<CardRecord, 'id' | 'pinned'>
