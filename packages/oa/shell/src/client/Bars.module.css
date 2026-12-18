@@ -5,8 +5,8 @@
 
 /*
  * Where the top row starts (S15 一、五): at 84, after the window buttons; in full screen the system takes them away and
- * the row starts at the left, at 12 (owner 2026-12-18). The canvas button's menu and naming card grow from the canvas
- * button, so they read the same place.
+ * the row starts at the left, at 12 (owner 2026-12-18). The canvas button's naming card grows from the canvas button,
+ * so it reads the same place; its menu is placed by the button's own box.
  */
 :global(html) {
   --oa-top-row-start: 84px;
