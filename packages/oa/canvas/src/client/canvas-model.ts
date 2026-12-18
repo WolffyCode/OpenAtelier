@@ -23,7 +23,8 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, PlaceDescription, PlaceWords, RevealOptions, SceneRequest, CardStatus, TabStatus, UnfinishedTab, UnfinishedWork,
+  OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords, SceneRequest, CardStatus, TabStatus, UnfinishedTab,
+  UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
 import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
@@ -40,7 +41,7 @@ import { planUnstack, stackedCountOf, type StackedCard, type UnstackMove } from 
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { describePlace } from './place-description.ts'
-import { wordsOfPlace, wordsOfSide } from './place-words.ts'
+import { wordsOfPlace, wordsOfSide, wordsOfWhereChooser } from './place-words.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import { derived, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardStatusModel } from './card-status.ts'
@@ -373,6 +374,10 @@ export class CanvasModel implements CanvasService {
 
   sideWords(side: CardSight['side']): string {
     return wordsOfSide(side, this.options.placeCopy)
+  }
+
+  whereChooserWords(name: string, count: number): WhereChooserWords {
+    return wordsOfWhereChooser(name, count, this.options.placeCopy)
   }
 
 

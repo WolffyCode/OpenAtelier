@@ -49,13 +49,6 @@ export const zh = {
   'time.weekday.4': '周四',
   'time.weekday.5': '周五',
   'time.weekday.6': '周六',
-  'choose.head': '去哪一张？',
-  'choose.sub': '「{name}」开在 {count} 张卡里',
-  'choose.current': '当前画布',
-  'choose.switch': '会先切过去',
-  'choose.pick': '选',
-  'choose.go': '去',
-  'choose.back': '不去',
 }
 
 /** A key of the notice center's copy. */
@@ -118,13 +111,6 @@ export const en = {
   'time.weekday.4': 'Thu',
   'time.weekday.5': 'Fri',
   'time.weekday.6': 'Sat',
-  'choose.head': 'Which card?',
-  'choose.sub': '“{name}” · open in {count} cards',
-  'choose.current': 'Current canvas',
-  'choose.switch': 'Switches canvas first',
-  'choose.pick': 'pick',
-  'choose.go': 'go',
-  'choose.back': 'stay',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const ja = {
@@ -176,13 +162,6 @@ export const ja = {
   'time.weekday.4': '木曜',
   'time.weekday.5': '金曜',
   'time.weekday.6': '土曜',
-  'choose.head': 'どのカードへ？',
-  'choose.sub': '「{name}」は {count} 枚のカードで開いています',
-  'choose.current': '現在のキャンバス',
-  'choose.switch': '先にキャンバスを切り替え',
-  'choose.pick': '選択',
-  'choose.go': '移動',
-  'choose.back': '行かない',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const es = {
@@ -234,13 +213,6 @@ export const es = {
   'time.weekday.4': 'jue',
   'time.weekday.5': 'vie',
   'time.weekday.6': 'sáb',
-  'choose.head': '¿A qué tarjeta?',
-  'choose.sub': '«{name}» está abierta en {count} tarjetas',
-  'choose.current': 'Lienzo actual',
-  'choose.switch': 'Cambia de lienzo antes',
-  'choose.pick': 'elegir',
-  'choose.go': 'ir',
-  'choose.back': 'no ir',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const fr = {
@@ -292,13 +264,6 @@ export const fr = {
   'time.weekday.4': 'jeu.',
   'time.weekday.5': 'ven.',
   'time.weekday.6': 'sam.',
-  'choose.head': 'Quelle carte ?',
-  'choose.sub': '« {name} » est ouverte dans {count} cartes',
-  'choose.current': 'Canevas actuel',
-  'choose.switch': 'Change de canevas d’abord',
-  'choose.pick': 'choisir',
-  'choose.go': 'aller',
-  'choose.back': 'rester',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const de = {
@@ -350,13 +315,6 @@ export const de = {
   'time.weekday.4': 'Do',
   'time.weekday.5': 'Fr',
   'time.weekday.6': 'Sa',
-  'choose.head': 'Welche Karte?',
-  'choose.sub': '„{name}“ ist in {count} Karten geöffnet',
-  'choose.current': 'Aktuelle Leinwand',
-  'choose.switch': 'Wechselt zuerst die Leinwand',
-  'choose.pick': 'wählen',
-  'choose.go': 'gehen',
-  'choose.back': 'bleiben',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const ru = {
@@ -408,13 +366,6 @@ export const ru = {
   'time.weekday.4': 'Чт',
   'time.weekday.5': 'Пт',
   'time.weekday.6': 'Сб',
-  'choose.head': 'Какая карточка?',
-  'choose.sub': '«{name}» открыто в карточках: {count}',
-  'choose.current': 'Текущий холст',
-  'choose.switch': 'Сначала сменит холст',
-  'choose.pick': 'выбрать',
-  'choose.go': 'перейти',
-  'choose.back': 'остаться',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const pt = {
@@ -466,13 +417,6 @@ export const pt = {
   'time.weekday.4': 'qui.',
   'time.weekday.5': 'sex.',
   'time.weekday.6': 'sáb.',
-  'choose.head': 'Qual cartão?',
-  'choose.sub': '“{name}” está aberto em {count} cartões',
-  'choose.current': 'Tela atual',
-  'choose.switch': 'Troca de tela antes',
-  'choose.pick': 'escolher',
-  'choose.go': 'ir',
-  'choose.back': 'ficar',
 } satisfies Record<NoticeCenterLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

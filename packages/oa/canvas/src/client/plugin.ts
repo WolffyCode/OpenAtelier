@@ -114,6 +114,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     describePlace: place => model.describePlace(place),
     placeWords: place => model.placeWords(place),
     sideWords: side => model.sideWords(side),
+    whereChooserWords: (name, count) => model.whereChooserWords(name, count),
     unfinishedOf: componentId => model.unfinishedOf(componentId),
     pointLink: (pointing) => { model.pointLink(pointing) },
     dropFiles: (componentId, files) => model.dropFiles(componentId, files),

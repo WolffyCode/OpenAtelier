@@ -5,13 +5,9 @@
  * @module
  */
 import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ContentPlace } from '@openatelier/canvas/client/contract'
+import type { ContentPlace, WhereChooserWords } from '@openatelier/canvas/client/contract'
 import { PlaceChooser, type PlaceChoiceGroup } from '@openatelier/shell/client/place-chooser'
 import css from './NoticeCenter.module.css'
-import type {} from './locales.ts'
-
-type Copy = PropsLocale<'oaNoticeCenter'>
 
 /** From the panel's edge to the chooser's (S11 2.10). */
 const PANEL_GAP_PX = 8
@@ -28,6 +24,8 @@ export interface WhereAsking {
   readonly groups: readonly PlaceChoiceGroup[]
   readonly places: readonly ContentPlace[]
   readonly preferred: number
+  /** The words around it, the canvas's (S11 2.10). */
+  readonly words: WhereChooserWords
   /** The row pressed, which the chooser lines up with. */
   readonly row: HTMLElement
 }
@@ -45,15 +43,15 @@ function placeBeside(panel: HTMLElement, row: HTMLElement): CSSProperties {
 }
 
 /**
- * @param props - what asks, the center it pops beside, what a pick and Esc do, and the copy.
+ * @param props - what asks (with the words around it), the center it pops beside, and what a pick and Esc do.
  * @returns the chooser.
  */
-export function WhereChooser({ asking, panel, pick, dismiss, t }: {
+export function WhereChooser({ asking, panel, pick, dismiss }: {
   readonly asking: WhereAsking
   readonly panel: HTMLElement | null
   readonly pick: (place: ContentPlace) => void
   readonly dismiss: () => void
-} & Copy) {
+}) {
   const [selected, setSelected] = useState(asking.preferred)
   const [place, setPlace] = useState<CSSProperties>()
   const count = asking.places.length
@@ -85,14 +83,14 @@ export function WhereChooser({ asking, panel, pick, dismiss, t }: {
     return () => { window.removeEventListener('keydown', keyDown, true) }
   }, [count, dismiss, pickAt, selected])
   return <PlaceChooser
-    head={t('choose.head')}
-    sub={t('choose.sub', { name: asking.title, count })}
+    head={asking.words.head}
+    sub={asking.words.sub}
     groups={asking.groups}
     selected={selected}
     foot={[
-      { keys: `1～${String(count)}`, label: t('choose.pick') },
-      { keys: '↩', label: t('choose.go') },
-      { keys: 'Esc', label: t('choose.back') },
+      { keys: `1～${String(count)}`, label: asking.words.pick },
+      { keys: '↩', label: asking.words.go },
+      { keys: 'Esc', label: asking.words.back },
     ]}
     marks={CHOOSER_MARKS}
     className={css.whereChooser}

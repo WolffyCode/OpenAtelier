@@ -5,7 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   CanvasComponentInfo, CanvasComponentType, CanvasId, CanvasService, CardId, CardSight, CardSummary, ContentPlace,
   ComponentId, ComponentKind, ComponentSummary, CreateCardOptions, NewComponent, OpenOptions,
-  OpenResult, PlaceDescription, PlaceWords, RevealOptions, SceneRequest, UseCanvasComponentInfo, CanvasSceneMap, SceneKind,
+  OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords, SceneRequest, UseCanvasComponentInfo,
+  CanvasSceneMap, SceneKind,
   CardStatus, TabStatus,
 } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -78,6 +79,10 @@ export class FakeCanvas implements CanvasService {
 
   sideWords(_side: CardSight['side']) {
     return ''
+  }
+
+  whereChooserWords(_name: string, _count: number): WhereChooserWords {
+    return { head: '', sub: '', current: '', elsewhere: '', pick: '', go: '', back: '' }
   }
 
   unfinishedOf(_componentId: ComponentId) {

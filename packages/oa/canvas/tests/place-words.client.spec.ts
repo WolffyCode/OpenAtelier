@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CardSight, PlaceDescription, PlaceState } from '../src/contract.ts'
 import { dictionaries, type CanvasLocaleKey } from '../src/client/locales.ts'
-import { wordsOfPlace, wordsOfSide } from '../src/client/place-words.ts'
+import { wordsOfPlace, wordsOfSide, wordsOfWhereChooser } from '../src/client/place-words.ts'
 
 /** What the two panels wrote, per language (notices where-chooser.ts and search places.ts before 0313 A2). */
 const BEFORE = {
@@ -75,6 +75,18 @@ const BEFORE = {
   },
 } as const
 
+/** The words the notice center put around its 「去哪一张」 chooser: head, sub, the two notes, the three keys' words. */
+const CHOOSER_BEFORE = {
+  zh: ['去哪一张？', '「{name}」开在 {count} 张卡里', '当前画布', '会先切过去', '选', '去', '不去'],
+  en: ['Which card?', '“{name}” · open in {count} cards', 'Current canvas', 'Switches canvas first', 'pick', 'go', 'stay'],
+  ja: ['どのカードへ？', '「{name}」は {count} 枚のカードで開いています', '現在のキャンバス', '先にキャンバスを切り替え', '選択', '移動', '行かない'],
+  es: ['¿A qué tarjeta?', '«{name}» está abierta en {count} tarjetas', 'Lienzo actual', 'Cambia de lienzo antes', 'elegir', 'ir', 'no ir'],
+  fr: ['Quelle carte ?', '« {name} » est ouverte dans {count} cartes', 'Canevas actuel', 'Change de canevas d’abord', 'choisir', 'aller', 'rester'],
+  de: ['Welche Karte?', '„{name}“ ist in {count} Karten geöffnet', 'Aktuelle Leinwand', 'Wechselt zuerst die Leinwand', 'wählen', 'gehen', 'bleiben'],
+  ru: ['Какая карточка?', '«{name}» открыто в карточках: {count}', 'Текущий холст', 'Сначала сменит холст', 'выбрать', 'перейти', 'остаться'],
+  pt: ['Qual cartão?', '“{name}” está aberto em {count} cartões', 'Tela atual', 'Troca de tela antes', 'escolher', 'ir', 'ficar'],
+} as const
+
 const SIDES: readonly CardSight['side'][] = ['center', 'left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right']
 const STATES: readonly PlaceState[] = ['seen', 'offScreen', 'summarized', 'maximized', 'otherCanvas']
 
@@ -98,5 +110,11 @@ describe.each(Object.keys(BEFORE) as (keyof typeof BEFORE)[])('the places said i
   it('says every side and every state the same way, nothing for a card on another canvas', () => {
     expect(SIDES.map(side => wordsOfSide(side, t))).toEqual(before.sides)
     expect(STATES.map(state => wordsOfPlace(place('center', 1, 1, state), t).state)).toEqual(before.states)
+  })
+
+  it('says the words around a 「去哪一张」 chooser as the notice center did', () => {
+    const fill = (template: string) => template.replaceAll('{name}', '修登录被踢出').replaceAll('{count}', '3')
+    const said = wordsOfWhereChooser('修登录被踢出', 3, t)
+    expect([said.head, said.sub, said.current, said.elsewhere, said.pick, said.go, said.back]).toEqual(CHOOSER_BEFORE[language].map(fill))
   })
 })

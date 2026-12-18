@@ -4,14 +4,11 @@
  * place (`placeWords`). Pure, so the order and the words are tested apart from the drawing.
  * @module
  */
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
-import type { ContentPlace, PlaceDescription, PlaceWords } from '@openatelier/canvas/client/contract'
+import type { ContentPlace, PlaceDescription, PlaceWords, WhereChooserWords } from '@openatelier/canvas/client/contract'
 import type { CanvasId } from '@openatelier/canvas/types'
 import type { PlaceChoiceGroup, PlaceChoiceRow } from '@openatelier/shell/client/place-chooser'
 import { iconNamed } from '@openatelier/ui-brand/client/icons'
-
-type Copy = TranslateNS<'oaNoticeCenter'>
 
 /** The chooser's groups, and the places in the order its choices are numbered. */
 export interface WhereChoices {
@@ -20,18 +17,20 @@ export interface WhereChoices {
 }
 
 /**
- * @param input - the places the notice is open in, how the canvas describes and says one, the canvases and the one shown.
- * @param t - the center's copy.
+ * @param input - the places the notice is open in, how the canvas describes and says one, the groups' notes, the
+ *   canvases and the one shown.
  * @returns the groups and the numbered places; a place the canvas no longer knows is left out.
  */
 export function whereChoices(input: {
   readonly places: readonly ContentPlace[]
   readonly describe: (place: ContentPlace) => PlaceDescription | undefined
   readonly words: (place: PlaceDescription) => PlaceWords
+  /** What each canvas's group says beside its name: the canvas shown, or one switched to first. */
+  readonly notes: Pick<WhereChooserWords, 'current' | 'elsewhere'>
   readonly canvases: readonly CanvasSummary[]
   readonly shown: CanvasId
-}, t: Copy): WhereChoices {
-  const { places, describe, words, canvases, shown } = input
+}): WhereChoices {
+  const { places, describe, words, notes, canvases, shown } = input
   const canvasOrder = [...canvases].sort((left, right) => Number(right.id === shown) - Number(left.id === shown))
   const groups: PlaceChoiceGroup[] = []
   const numbered: ContentPlace[] = []
@@ -43,7 +42,7 @@ export function whereChoices(input: {
         return description === undefined ? [] : [{ place, description }]
       })
     if (described.length === 0) continue
-    const note = canvas.id === shown ? t('choose.current') : t('choose.switch')
+    const note = canvas.id === shown ? notes.current : notes.elsewhere
     const rows = described.map(entry => choiceRow(entry.description, words(entry.description)))
     groups.push({ canvas: { name: canvas.name, color: canvas.color }, note, rows })
     numbered.push(...described.map(entry => entry.place))

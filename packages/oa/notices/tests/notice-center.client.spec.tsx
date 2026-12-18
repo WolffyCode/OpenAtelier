@@ -14,7 +14,7 @@ import { zh } from '../src/client/ui/locales.ts'
 import { NoticeCenter } from '../src/client/ui/NoticeCenter.tsx'
 import { hookOf } from './support/hooks.client.ts'
 import { approval, noticeView, NOW, PURPLE_CANVAS } from './support/notice-views.client.ts'
-import { wordsOfPlace } from '../../canvas/src/client/place-words.ts'
+import { wordsOfPlace, wordsOfWhereChooser } from '../../canvas/src/client/place-words.ts'
 import { zh as canvasZh, type CanvasLocaleKey } from '../../canvas/src/client/locales.ts'
 
 type Key = keyof typeof zh
@@ -81,6 +81,7 @@ function center(list: readonly NoticeView[], options: {
     useCenterPanel={hookOf(panel.store)}
     describePlace={(place: ContentPlace) => DESCRIPTIONS[place.componentId]}
     placeWords={(place: PlaceDescription) => wordsOfPlace(place, canvasCopy)}
+    whereChooserWords={(name: string, count: number) => wordsOfWhereChooser(name, count, canvasCopy)}
     useCanvasList={hookOf(createSnapshotStore(CANVASES))}
     useCanvasShown={hookOf(createSnapshotStore(SHOWN))}
   />)

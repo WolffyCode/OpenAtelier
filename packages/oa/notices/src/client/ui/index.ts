@@ -68,6 +68,7 @@ export function registerNoticeUi(ctx: Context, center: NoticeCenterService): () 
       openPlace: (key: NoticeKey, place: ContentPlace) => center.openPlace(key, place),
       describePlace: (place: ContentPlace) => ctx.canvas.describePlace(place),
       placeWords: (place: PlaceDescription) => ctx.canvas.placeWords(place),
+      whereChooserWords: (name: string, count: number) => ctx.canvas.whereChooserWords(name, count),
       setDoNotDisturb: (isOn: boolean) => { center.setDoNotDisturb(isOn) },
       hooks: {
         notices: center.notices, unread: center.unread, doNotDisturb: center.doNotDisturb, centerPanel: panel.store,

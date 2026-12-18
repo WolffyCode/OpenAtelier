@@ -401,6 +401,22 @@ export type PlaceState = 'seen' | 'offScreen' | 'summarized' | 'maximized' | 'ot
  * A place said as structure, without words (S11 2.10「去哪一张」, S12 5.1「已经开着」); {@link CanvasService.placeWords}
  * says it.
  */
+/** The words around a 「去哪一张」 chooser (S11 2.10). */
+export interface WhereChooserWords {
+  /** 「去哪一张？」 */
+  readonly head: string
+  /** 「『名字』开在 n 张卡里」 */
+  readonly sub: string
+  /** Beside the canvas shown: 「当前画布」. */
+  readonly current: string
+  /** Beside another canvas: 「会先切过去」. */
+  readonly elsewhere: string
+  /** At the foot, after 「1～n」, 「↩」 and 「Esc」: 「选」「去」「不去」. */
+  readonly pick: string
+  readonly go: string
+  readonly back: string
+}
+
 /** A place in words: where the card is and which tab (「左边 · 第 2 个页签」), and how it is drawn (「正在看」). */
 export interface PlaceWords {
   readonly where: string
@@ -518,6 +534,14 @@ export interface CanvasService {
    * @returns the words.
    */
   sideWords(side: CardSight['side']): string
+  /**
+   * The words around a 「去哪一张」 chooser (S11 2.10): every one that lists the cards something is open in says them
+   * the same way, in the canvas's language.
+   * @param name - what is open (a Session's title, a file's name).
+   * @param count - in how many cards.
+   * @returns the head, the line beside it, the canvases' notes and the keys' words.
+   */
+  whereChooserWords(name: string, count: number): WhereChooserWords
   /** Which cards this window sees and looks at (C11). */
   readonly view: CanvasView
   /**
