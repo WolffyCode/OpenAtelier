@@ -487,14 +487,21 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
       return parts.some(part => part.left < from || part.right > to)
     }).length
   })
+  const tabWidths = () => head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
   await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
-  for (let added = 0; added < 4; added += 1) await head.locator('[data-oa-add-tab]').click()
+  // While tabs are added one by one, 「⌄ n」 comes only once every tab, the selected one too, is down to 112.
+  for (let added = 0; added < 4; added += 1) {
+    const count = await head.getByRole('tab').count()
+    await head.locator('[data-oa-add-tab]').click()
+    await expect.poll(() => head.getByRole('tab').count()).toBe(count + 1)
+    // The strip is measured again after the tab is drawn: two frames later 「⌄ n」 is as it will stay.
+    await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve) }) }))
+    if (await more.count() > 0) expect(await tabWidths()).toEqual(Array.from({ length: count + 1 }, () => 112))
+  }
   await expect.poll(() => head.getByRole('tab').count()).toBe(6)
-  // A 480 card: the other tabs narrow to 112, the strip scrolls, the last tab added shows, the blank keeps 40.
-  const widths = await head.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().width))
-  expect(widths.slice(0, 5)).toEqual([112, 112, 112, 112, 112])
-  // The selected tab does not narrow either, and is never under 112 while the strip has the room (卡片实现规格 4.2).
-  expect(widths[5]).toBeGreaterThanOrEqual(112)
+  // A 480 card: the other tabs narrow to 112, then the selected one does, the strip scrolls, the last tab added shows,
+  // the blank keeps 40 (卡片实现规格 4.3).
+  expect(await tabWidths()).toEqual([112, 112, 112, 112, 112, 112])
   expect(await strip.getAttribute('data-fade')).toBe('left')
   expect(Number(await more.getAttribute('data-oa-tabs-more'))).toBe(await unseenOnScreen())
   expect((await head.locator('[data-oa-head-blank]').boundingBox())?.width).toBe(40)
@@ -515,8 +522,10 @@ it('narrows tabs to 112, scrolls them, counts the unseen in 「⌄ n」 and list
   await expect.poll(() => strip.getAttribute('data-fade')).toBe('both')
   const counted = await more.getAttribute('data-oa-tabs-more')
   expect(Number(counted)).toBe(await unseenOnScreen())
-  // Pointing at a tab shows its × but does not change the count, also once it has been measured again.
-  await head.getByRole('tab').nth(1).hover()
+  // Pointing at a tab shows its × but does not change the count, also once it has been measured again. The pointer goes
+  // to the middle of the strip, over a tab in sight: hovering a tab by its locator would scroll it into sight first.
+  const stripMiddle = await strip.boundingBox()
+  await page.mouse.move((stripMiddle?.x ?? 0) + (stripMiddle?.width ?? 0) / 2, (stripMiddle?.y ?? 0) + (stripMiddle?.height ?? 0) / 2)
   await page.waitForTimeout(200)
   expect(await more.getAttribute('data-oa-tabs-more')).toBe(counted)
   expect(Number(counted)).toBe(await unseenOnScreen())
