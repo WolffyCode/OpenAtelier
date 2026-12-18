@@ -396,6 +396,20 @@ it('lays the lines on the canvas under the cards: seen in the gap between two ca
   await page.keyboard.up('Alt')
 })
 
+it('lights the card a link opens into in its kind\'s colour for 900ms, and says 「已开着 · 切过来了」 when it was there already (S9, A3)', async () => {
+  const { page } = await openCanvas()
+  const { target, targetId, session } = await linkedPair(page)
+  const glow = page.locator(`[data-oa-card="${targetId}"] [data-oa-link-arrival]`)
+  expect(await glow.getAttribute('data-oa-link-arrival')).toBe(CODE)
+  expect(await glow.evaluate(element => getComputedStyle(element).animationDuration)).toBe('0.9s')
+  // Past the 900ms it is gone, and a card drawn again does not light up a second time.
+  await expect.poll(() => glow.evaluate(element => getComputedStyle(element).opacity), { timeout: 3000 }).toBe('0')
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
+  await page.getByText('Already open · switched to it').waitFor()
+  expect(await page.locator(cards).count()).toBe(2)
+  await expect.poll(() => target.locator('[data-oa-link-arrival]').evaluate(element => getComputedStyle(element).opacity)).toBe('1')
+})
+
 it('selects a drawn line with a click, shows its bar and tip, and 断开 it so the next open makes a new card (L2)', async () => {
   const { page, sandbox } = await openCanvas()
   const { componentId, session, targetId, line } = await linkedPair(page)

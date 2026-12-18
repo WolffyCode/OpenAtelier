@@ -1205,7 +1205,12 @@ export class CanvasModel implements CanvasService {
     }
     // The user opening by a rule is shown, the first times, that ⇧ opens a new card instead (卡片实现规格 20).
     if (options.userInitiated && !isAlwaysNew) this.links.noteLinkedOpen()
-    return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
+    const outcome = this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
+    const { result } = outcome
+    // Where the user's open went lights up; an agent's open in the background lights nothing (S9 L7).
+    const isArrival = result.status === 'opened' || result.status === 'revealed'
+    if (options.userInitiated && isArrival) this.links.noteArrival(result.cardId, request.scene, result.status === 'revealed')
+    return outcome
   }
 
   /** Several open cards show what the user opened: keep the pick for the selector, move nothing. */

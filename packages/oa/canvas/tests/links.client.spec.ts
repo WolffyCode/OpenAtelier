@@ -6,6 +6,8 @@ import { CARD_GAP } from '../src/layout/world.ts'
 import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
+import { followLinkArrivalHint } from '../src/client/link-hints.ts'
+import type { ToastRequest, ToastService } from '@openatelier/shell/client/contract'
 
 const CODE: SceneKind = 'openatelier.core/code'
 const WEB: SceneKind = 'openatelier.core/web'
@@ -190,6 +192,36 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     const second = await openFrom(from.componentId, address(DOCUMENT, 'notes.md'))
     expect(second.cardId).not.toBe(first.cardId)
     expect([tabsOf(first.cardId), tabsOf(second.cardId)].map(tabs => tabs.map(tab => tab.state))).toEqual([[{ note: 'notes.md' }], [{ note: 'notes.md' }]])
+  })
+
+  it('lights up where the user\'s link open went, says when it was there already, and lights nothing for an agent (S9, A3)', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const from = await source()
+    const first = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(links.arrival.getSnapshot()).toMatchObject({ cardId: first.cardId, scene: CODE, wasOpen: false, count: 1 })
+    const again = await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(again.cardId).toBe(first.cardId)
+    expect(links.arrival.getSnapshot()).toMatchObject({ cardId: first.cardId, scene: CODE, wasOpen: true, count: 2 })
+    await harness.model.open(address(WEB, 'https://example.com'), { from: from.componentId, userInitiated: false })
+    expect(links.arrival.getSnapshot()?.count).toBe(2)
+  })
+
+  it('says 「已开着 · 切过来了」 on the bottom bar only when the open showed again what a card had (S9, A3)', async () => {
+    const { links, source, openFrom } = linkingHarness()
+    const shown: ToastRequest[] = []
+    const toasts: ToastService = {
+      show: (toast) => {
+        shown.push(toast)
+        return { dismiss: () => {}, nudge: () => {} }
+      },
+    }
+    const release = followLinkArrivalHint(links, toasts, key => key)
+    const from = await source()
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(shown).toEqual([])
+    await openFrom(from.componentId, address(CODE, 'a.ts'))
+    expect(shown).toEqual([{ kind: 'hint', icon: 'link', text: 'link.alreadyOpen', ms: 2200 }])
+    release()
   })
 
   it('leaves opens that are not linked as they were: no source, a scene the kind does not open, or a card named', async () => {

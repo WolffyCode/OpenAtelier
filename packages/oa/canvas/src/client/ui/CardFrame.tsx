@@ -38,6 +38,7 @@ import { KindGlyph } from './KindGlyph.tsx'
 import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
 import { holdsCanvasChord } from './canvas-chord.ts'
+import { LinkArrival } from './LinkArrival.tsx'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 /**
@@ -974,6 +975,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     style={cardStyle}
   >
     <StatusFlow cardId={cardId} status={cardStatus} />
+    <LinkArrival cardId={cardId} context={context} />
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
     <div
       ref={head}

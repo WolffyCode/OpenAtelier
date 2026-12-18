@@ -44,7 +44,7 @@ import { CanvasesModel } from './canvases-model.ts'
 import { edgeDots } from './edge-dots.ts'
 import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
-import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
+import { followLinkArrivalHint, followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
@@ -374,6 +374,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     followLinkPicking(model.links, ctx.toasts, { t, tabName: componentId => stage.tabNameOf(componentId) }),
     followLinkLineHint(model.links, hints),
     followLinkOpenHint(model.links, hints),
+    followLinkArrivalHint(model.links, ctx.toasts, t),
     registerZoomMenu(ctx.contextMenus, stage, modes, t),
     ctx.shortcuts.register(chooseModeCommand({ label: () => t('mode.choose'), noChip: () => t('mode.noChip') }, toggleZoomMenu)),
     camera.followZoomTier(),
