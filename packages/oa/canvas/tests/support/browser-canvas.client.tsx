@@ -134,6 +134,8 @@ async function start(): Promise<void> {
     headKeys: new ValueSource({ maximize: [], close: [] }),
     // No shell here: the bars never hide or peek.
     barVisibility: new ValueSource({ isHidden: false, peeking: undefined }),
+    // Nothing posts notices here: no dots at the edges.
+    edgeDots: new ValueSource([]),
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')

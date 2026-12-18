@@ -20,10 +20,12 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "lib"
+    "lib",
+    "locale/*.json"
   ],
   "dsh": {
     "client": {
@@ -44,9 +46,6 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"
   },
-  "dependencies": {
-    "zod": "4.6.6"
-  },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-brand": "workspace:*",
@@ -62,6 +61,7 @@
     "@openatelier/shell": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",
     "@testing-library/react": "^16.3.3",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "zod": "4.6.6"
   }
 }

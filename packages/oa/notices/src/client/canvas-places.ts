@@ -57,7 +57,10 @@ function until(source: HostObservable<unknown>, holds: () => boolean, what: stri
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       release()
-      reject(new Error(`notices: ${what} did not come up in ${String(CANVAS_SWITCH_WAIT_MS)} ms`))
+      // The one caller, opening a notice, logs it; the user is left on the canvas switched to.
+      reject(/* plain-error: A canvas that never shows the card is a defect the console names. */ new Error(
+        `notices: ${what} did not come up in ${String(CANVAS_SWITCH_WAIT_MS)} ms`,
+      ))
     }, CANVAS_SWITCH_WAIT_MS)
     const release = source.subscribe(() => {
       if (!holds()) return
