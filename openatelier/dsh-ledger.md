@@ -1060,6 +1060,7 @@
 | 0313-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊前面的插槽 `oa.canvas.zoom.leading`，「叠着 N」放在那里（C6） |
 | 0313-D94 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布登记缩放胶囊（栏按钮 zoom）和缩放条（contextMenu.content），外壳契约加了 barInsets、barMenuPoint 后出处行号跟着移（C2） |
 | 0313-D161 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约 TabStatus 加了 `connecting`（K9 补），插槽的出处行号跟着移 |
+| 0313-D221 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：画布契约加了 `isOutOfReach`（过目单 141 断着的卡不接文件），插槽的出处行号跟着移 |
 
 ## 迁走
 

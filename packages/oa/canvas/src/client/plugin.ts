@@ -306,6 +306,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       restoreFirst: () => t('stack.restoreFirst'),
       nothingStacked: () => t('stack.nothingStacked'),
     },
+    outOfReachDrop: () => t('drop.outOfReach'),
     closeAnchorOf: origin => closeAnchorIn(environment.window.document, origin),
     isMotionReduced: () => environment.motion.isReduced(),
   }
