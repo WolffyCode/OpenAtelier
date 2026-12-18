@@ -31,6 +31,9 @@ function attentionRank(item: ConversationItem): number {
   return item.unread ? 1 : 2
 }
 
+
+const NO_ITEMS: readonly ConversationItem[] = []
+
 /**
  * The conversations tab.
  * @param ctx - the plugin context with the canvas.
@@ -42,7 +45,12 @@ function attentionRank(item: ConversationItem): number {
 export function conversationsTab(
   ctx: Context, t: TranslateNS<'oaChat'>, sessions: CanvasSessions, rows: HostObservable<readonly SessionRow[]>,
 ): SearchProvider<ConversationItem> {
-  const items = observe([sessions.openSessions, rows], () => {
+  const link = ctx.hostStatus.local.status
+  const isOffline = () => link.getSnapshot().state !== 'connected'
+  // Sessions live on the backend: while it is not reached the tab finds none and says why (S16 一); cards and commands
+  // are this window's and search as usual.
+  const items = observe([sessions.openSessions, rows, link], () => {
+    if (isOffline()) return NO_ITEMS
     const rowOf = new Map(rows.getSnapshot().map(row => [row.id, row]))
     const open = [...sessions.openSessions.getSnapshot()]
     // A Session nothing was sent in yet has no row and is the newest, so it leads; the rest go by their rows' order.
@@ -97,7 +105,10 @@ export function conversationsTab(
       const text = targets.length === 1 ? t('search.openChoose') : t('search.openChooseMany', { count: targets.length })
       return { icon: 'sync-cards', text }
     },
-    emptyHint: () => items.getSnapshot().length === 0 ? t('search.empty') : undefined,
+    emptyHint: () => {
+      if (isOffline()) return t('search.offline')
+      return items.getSnapshot().length === 0 ? t('search.empty') : undefined
+    },
   }
 }
 

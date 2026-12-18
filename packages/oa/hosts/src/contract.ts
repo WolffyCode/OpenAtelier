@@ -22,7 +22,18 @@ export const HOSTS_SERVICE = 'hosts'
  * `connected` again as soon as it gets through). A browser that says it is offline is just not connected.
  */
 export type HostLinkStatus =
-  | { readonly state: 'starting' | 'connected' | 'reconnecting'; readonly since: number }
+  | { readonly state: 'connected'; readonly since: number }
+  | {
+    readonly state: 'starting' | 'reconnecting'
+    readonly since: number
+    /** The automatic attempt waited on (1, 2, …); undefined while the first try runs. */
+    readonly attempt?: number
+    /**
+     * When that attempt starts (`Date.now()` time): the delay grows 1, 2, 4, 8, 16, 30 seconds and stays at 30 (S16 三),
+     * each drawn between half that and that.
+     */
+    readonly nextAt?: number
+  }
   | {
     readonly state: 'failed'
     readonly since: number
@@ -47,6 +58,8 @@ export interface HostLink {
   readonly status: HostObservable<HostLinkStatus>
   /** Try to connect now instead of waiting for the next retry; a `failed` link starts counting again. */
   reconnect(): void
+  /** Restart the application with its backend (S16 四 「重启后台」); only the desktop application has it. */
+  readonly restart?: (() => void) | undefined
 }
 
 /**

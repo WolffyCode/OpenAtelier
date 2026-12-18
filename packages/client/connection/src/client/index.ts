@@ -5,6 +5,7 @@ import {
   type ConnectionRecoveryConfig,
   type ConnectionGeneration,
   type ConnectionGenerationSource,
+  type ConnectionRetry,
   type ConnectionSinks,
   type ConnectionState,
 } from './connection.ts'
@@ -50,6 +51,7 @@ export type {
   ConnectionGeneration,
   ConnectionGenerationSource,
   ConnectionHostInfo,
+  ConnectionRetry,
   ConnectionSinks,
   ConnectionState,
 } from './connection.ts'
@@ -72,6 +74,29 @@ export interface ConnectionStateSource {
   getSnapshot(): ConnectionState | undefined
   /** Subscribe to state changes. */
   subscribe(listener: () => void): () => void
+}
+
+/** Observable next attempt of the owned Connection loop after a loss. */
+export interface ConnectionRetrySource {
+  /** The scheduled attempt, or undefined while connected and before the first loss. */
+  getSnapshot(): ConnectionRetry | undefined
+  /** Subscribe to each newly scheduled attempt and to its clearing on connect. */
+  subscribe(listener: () => void): () => void
+}
+
+/**
+ * Call each listener of one published value, a throwing listener logged and the rest still called.
+ * @param listeners - the listeners of the value.
+ * @param name - the value, named in the log.
+ */
+function notifyListeners(listeners: ReadonlySet<() => void>, name: string): void {
+  for (const listener of [...listeners]) {
+    try {
+      listener()
+    } catch (error) {
+      console.error(`[connection] ${name} listener threw:`, error)
+    }
+  }
 }
 
 /** Required services (none — this is the wire root). */
@@ -160,6 +185,8 @@ export interface ConnectionHandle {
   readonly generation: ConnectionGenerationState
   /** Current recovery lifecycle for connection-specific consumers. */
   readonly state: ConnectionStateSource
+  /** Which automatic attempt comes next and when, while the loop waits to reconnect. */
+  readonly retry: ConnectionRetrySource
   /** Generic logical RPC channels over the same Connection transport. */
   readonly rpc: ClientConnectionRpc
   /**
@@ -237,29 +264,24 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
   let generationId = 0
   let generation: ConnectionGeneration | undefined
   let state: ConnectionState | undefined
+  let retry: ConnectionRetry | undefined
   const generationListeners = new Set<() => void>()
   const stateListeners = new Set<() => void>()
+  const retryListeners = new Set<() => void>()
   const publishGeneration = (next: ConnectionGeneration | undefined): void => {
     if (Object.is(generation, next)) return
     generation = next
-    for (const listener of [...generationListeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('[connection] generation listener threw:', error)
-      }
-    }
+    notifyListeners(generationListeners, 'generation')
   }
   const publishState = (next: ConnectionState | undefined): void => {
     if (state === next) return
     state = next
-    for (const listener of [...stateListeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('[connection] state listener threw:', error)
-      }
-    }
+    notifyListeners(stateListeners, 'state')
+  }
+  const publishRetry = (next: ConnectionRetry | undefined): void => {
+    if (retry?.attempt === next?.attempt && retry?.nextAt === next?.nextAt) return
+    retry = next
+    notifyListeners(retryListeners, 'retry')
   }
   const releaseOwner = (current: ConnectionOwner): void => {
     if (owner !== current) return
@@ -268,6 +290,7 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
     current.controller.stop()
     publishGeneration(undefined)
     publishState(undefined)
+    publishRetry(undefined)
   }
   const handle: ConnectionHandle = {
     interactions,
@@ -285,6 +308,13 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
       subscribe: (listener) => {
         stateListeners.add(listener)
         return () => { stateListeners.delete(listener) }
+      },
+    },
+    retry: {
+      getSnapshot: () => retry,
+      subscribe: (listener) => {
+        retryListeners.add(listener)
+        return () => { retryListeners.delete(listener) }
       },
     },
     rpc,
@@ -324,6 +354,11 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
           if (!ownsGeneration()) return
           publishState(state)
           sinks.onStateChange?.(state)
+        },
+        onRetryChange: (next) => {
+          if (!ownsGeneration()) return
+          publishRetry(next)
+          sinks.onRetryChange?.(next)
         },
       }, { ...recovery, ...config })
       const current = {
