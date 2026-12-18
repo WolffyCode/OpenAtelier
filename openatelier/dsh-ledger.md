@@ -539,6 +539,12 @@
 | 0313-D216 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：连接加 `retry` 源、主机连接带 `attempt` / `nextAt` 和 `restart`（G8） |
 | 0313-D281 | `scripts/test-dom-environment.ts` | jsdom 没有字体加载：每个环境默认给一份 `document.fonts`，`ready` 一开始就落定（OA 外壳等字体到齐才记启动屏快照，过目单 156） |
 | 0313-D289 | `packages/client/ui-conversation/tests/interaction-registry.client.spec.ts` | D285 那条用例的小工具没给 priority 时不带这个字段（exactOptionalPropertyTypes 下不许传 undefined，客户端类型检查挂了） |
+| 0313-D340 | `packages/client/ui-context-menu/src/client/types.ts` | `MenuPoint` 多一个可选的 `align: 'end'`：菜单右边落在这个点上（OA 右栏「⋯」、底栏缩放胶囊的菜单往左开，S11 1.5、1.9） |
+| 0313-D340 | `packages/client/ui-context-menu/src/client/View.tsx` | 把点上的 align 交给共用菜单 |
+| 0313-D340 | `packages/client/ui-context-menu/tests/overlay.client.spec.tsx` | 加一条：带 `align: 'end'` 时菜单按右边对齐，不带照旧 |
+| 0313-D340 | `packages/client/ui-context-menu/README.md` | 说明打开点的 align |
+| 0313-D340 | `packages/client/ui-context-menu/README.zh.md` | 同上，中文 |
+| 0313-D340 | `packages/client/ui-context-menu/README.i18n.yaml` | 中英对照重记 |
 
 ## 定制
 

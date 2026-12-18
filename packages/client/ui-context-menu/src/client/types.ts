@@ -60,8 +60,11 @@ export interface ContextMenuButtonProps {
   readonly opener?: string | undefined
 }
 
-/** Pointer position in CSS pixels; keyboard gestures use the trigger's bottom edge. */
-export interface MenuPoint { readonly x: number; readonly y: number }
+/**
+ * Pointer position in CSS pixels; keyboard gestures use the trigger's bottom edge. The menu's left edge starts at it,
+ * or with `align: 'end'` its right edge ends there: a menu opened leftward, from something at the window's right.
+ */
+export interface MenuPoint { readonly x: number; readonly y: number; readonly align?: 'start' | 'end' }
 /** Keyed icon renderer, optional image URL and owner value captured with the action. */
 export interface ContextMenuIcon {
   readonly key: string
