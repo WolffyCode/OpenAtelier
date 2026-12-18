@@ -942,6 +942,13 @@
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
+| 0313-D238 | `packages/client/web/src/boot-screen.ts` | `BootScreen` 去掉 `hostReady`：产品的启动屏从打开窗口一直数到交接，不再分等后台、加载插件（S16 二，过目单 154）；`PlainBootScreen` 跟着删 |
+| 0313-D238 | `packages/client/web/src/boot.ts` | `run()` 等到 `__DSH_BOOT_READY__` 后不再调 `hostReady` |
+| 0313-D238 | `packages/client/web/tests/boot.client.spec.ts` | 去掉 `hostReady` 的时机断言 |
+| 0313-D238 | `packages/client/web/README.md` | 启动屏只收 handOff / fail |
+| 0313-D238 | `packages/client/web/README.zh.md` | 同上，中文 |
+| 0313-D238 | `packages/client/web/README.i18n.yaml` | 重记翻译对 |
+| 0313-D238 | `apps/web/src/main.ts` | 交给启动屏 `session`（sessionStorage）和 `reloadWhenReachable`：「重试」先用同源请求探页面的来源（不走缓存、3 秒超时），答得上才重新载入整页 |
 
 ## 删除
 

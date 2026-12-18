@@ -12,6 +12,27 @@ interface DesktopBootGlobal {
   }
 }
 const desktop = (globalThis as DesktopBootGlobal).dshDesktopBoot
+/** How long 「重试」 waits for the page's source to answer before it leaves the page as it is. */
+const SOURCE_PROBE_MS = 3000
+
+/**
+ * Start the boot over (S16 二「重试」): reload the page once its source answers, so the backend is reached again and
+ * every plugin loads anew. A browser's page comes from the backend, so with the backend down a reload would land on the
+ * browser's own error page; the desktop serves the page itself and answers at once, its boot waiting for the backend.
+ * @returns whether the page is reloading.
+ */
+async function reloadWhenReachable(): Promise<boolean> {
+  try {
+    const answer = await fetch(window.location.href, { cache: 'no-store', signal: AbortSignal.timeout(SOURCE_PROBE_MS) })
+    if (!answer.ok) return false
+  } catch (error) {
+    // The source did not answer in time or at all: the screen keeps waiting and the connection retries meanwhile.
+    console.warn('web app: the page source did not answer; not reloading', error)
+    return false
+  }
+  window.location.reload()
+  return true
+}
 const reportFailure = (reason: unknown): void => {
   if (desktop === undefined) throw reason
   void desktop.failed(reason instanceof Error ? reason.message : String(reason)).catch(console.error)
@@ -22,7 +43,10 @@ try {
   if (el === null) throw new Error('web app: missing #root')
   // Only the desktop shell can restart the backend; a browser's boot screen offers just 「重试」 (S16 二).
   const restart = desktop === undefined ? undefined : () => { void desktop.restart().catch(console.error) }
-  const entry = new AppWebEntry(el, new OpenAtelierBootScreen(el, { restart, storage: window.localStorage }))
+  const screen = new OpenAtelierBootScreen(el, {
+    restart, storage: window.localStorage, session: window.sessionStorage, reloadWhenReachable,
+  })
+  const entry = new AppWebEntry(el, screen)
   if (desktop !== undefined) {
     const gate = (globalThis as { __DSH_BOOT_READY__?: PromiseWithResolvers<void> }).__DSH_BOOT_READY__
     if (gate === undefined) throw new Error('desktop web: boot readiness is missing')
