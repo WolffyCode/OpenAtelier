@@ -98,6 +98,7 @@
 .overlay :global([data-oa-bar-panel-head]) {
   display: flex;
   flex: none;
+  box-sizing: border-box;
   align-items: center;
   gap: 4px;
   height: 40px;

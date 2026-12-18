@@ -19,6 +19,8 @@ it('draws a panel 392 wide and rounded 10 in the card fill with the floating sha
 it('draws its head 40 high in the card head fill with a line under it, the buttons 26 × 26', () => {
   const head = rule('.overlay :global([data-oa-bar-panel-head])')
   expect(head).toContain('height: 40px;')
+  // 40 with its line under it, as the drawing counts it.
+  expect(head).toContain('box-sizing: border-box;')
   expect(head).toContain('background: var(--oa-card-head-bg);')
   expect(head).toContain('border-bottom: 1px solid var(--oa-border);')
   const button = rule('.overlay :global([data-oa-bar-panel-head]) button')

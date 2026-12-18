@@ -23,7 +23,11 @@ const CHOOSER_GAP_PX = 8
 const SETTLING_MS = 2000
 
 async function shot(page: Page, name: string) {
-  if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+  if (SHOTS === undefined) return
+  // A picture of what has finished coming in: the chooser and the menus fade in.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+    .map(animation => animation.finished)))
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) })
 }
 
 /** The Session of the conversation tab of a card, as the probe reads it. */
@@ -136,7 +140,11 @@ it('marks the canvas button and the other canvas\'s row in the canvas menu when 
   await page.evaluate(id => window.__OA_PROBE__.switchTo(id), shownFirst)
   await expect.poll(async () => (await page.evaluate(() => window.__OA_PROBE__.canvases())).current).toBe(shownFirst)
   const buttonDot = page.locator('[data-oa-canvas-name] [data-oa-canvas-mark]')
-  expect(await buttonDot.count()).toBe(0)
+  // The conversation's own「回了话」 may have come while its card was not looked at long enough: read it all first.
+  await openCenter(page)
+  await page.locator(CENTER).getByRole('button', { name: 'Mark all as read' }).first().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => buttonDot.count()).toBe(0)
   await notify(page, { id: 'weekly', kind: 'fixture.replied', title: 'Weekly', event: 'replied', about: { sessionId: session } })
   await expect.poll(() => buttonDot.getAttribute('data-oa-canvas-mark')).toBe('info')
   await shot(page, '04-canvas-dot')

@@ -4,7 +4,7 @@
  * close button, on a pointer outside it and once a notice took the user to its card.
  * @module
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Switch, Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
@@ -118,6 +118,19 @@ export function NoticeCenter({
   // The chooser beside the center is part of it: a press there is not outside.
   useDismissOnOutsidePointer(root, state.isOpen, close, opener)
   useEffect(() => { if (!state.isOpen) setAsking(undefined) }, [state.isOpen])
+  useEffect(() => {
+    if (anchor === null) return undefined
+    // Esc closes the center wherever the keyboard is (S11 2.7): a row answered moves away with the focus it had. The
+    // chooser over it takes its own Esc first.
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      close()
+      anchor.focus()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => { window.removeEventListener('keydown', closeOnEscape) }
+  }, [anchor, close])
   // A notice that took the user to its card closes the center; one open in several cards asks which first (S11 2.10).
   const openNotice = useCallback((key: NoticeKey, row: HTMLElement) => {
     open(key).then((opening) => {
@@ -147,12 +160,6 @@ export function NoticeCenter({
   if (!state.isOpen) return null
   const counts = filterCounts(notices)
   const groups = centerGroups(notices, filter, now)
-  const keyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
-    event.stopPropagation()
-    close()
-    state.anchor.focus()
-  }
   const rowActions: RowActions = { onOpen: openNotice, onMarkRead: markRead, onClear: clear, onAction: runAction }
   return <div ref={root} className={css.centerRoot}><section
     ref={panel}
@@ -161,7 +168,6 @@ export function NoticeCenter({
     style={place}
     aria-label={t('center')}
     data-oa-notice-center=''
-    onKeyDown={keyDown}
   >
     <header {...{ [BAR_PANEL_HEAD_ATTRIBUTE]: '' }}>
       <span className={css.title}>{t('center')}</span>
