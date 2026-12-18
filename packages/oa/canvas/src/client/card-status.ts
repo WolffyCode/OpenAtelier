@@ -267,6 +267,13 @@ export class CardStatusModel {
       this.watched.delete(componentId)
       this.tabSources.delete(componentId)
     }
+    // A card closed, gone or on a deleted canvas lets its source go, as its tabs do (审查 5.5); reopened, it gets a new one.
+    const view = this.sources.records.getSnapshot()
+    for (const cardId of this.cardSources.keys()) {
+      const card = view.cards.get(cardId)
+      const isGone = card === undefined || card.status === 'closed' || view.canvases.get(card.canvasId)?.status === 'deleted'
+      if (isGone) this.cardSources.delete(cardId)
+    }
     for (const { tabs } of cards) for (const record of tabs) this.watch(record)
     this.recompute(cards)
   }
