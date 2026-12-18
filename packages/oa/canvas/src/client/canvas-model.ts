@@ -1184,23 +1184,27 @@ export class CanvasModel implements CanvasService {
       const placement: Placement = nearCard === undefined ? { isInViewCentre: true } : { nearCard }
       return this.placeAnew(acceptor.type, parsed.state, hostId, { placement }, options.userInitiated)
     }
+    // ⇧ 点 and a middle click always open it anew (S9 规则表「新卡开在哪」), so they are decided before anything already
+    // showing it is looked at: no pick among the cards that show it, no reveal of the one that does.
+    const isAlwaysNew = options.alwaysNew === true
     // A newer open of the user's makes a waiting pick stale. Only the user is asked: a background open (an agent's)
     // reveals one of the cards as before and moves nothing.
     if (options.userInitiated) {
       this.openChoice.set(undefined)
-      const shownInOpenCards = this.sameComponents(this.currentCanvasId(), acceptor.type, hostId, parsed.state)
+      const shownInOpenCards = isAlwaysNew ? [] : this.sameComponents(this.currentCanvasId(), acceptor.type, hostId, parsed.state)
         .filter(component => this.openCard(component.cardId) !== undefined)
       if (shownInOpenCards.length > 1) return this.offerChoice(shownInOpenCards)
     }
     const explicit = options.card === undefined ? undefined : this.openCard(options.card)
     const from = explicit === undefined ? options.from : undefined
-    const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, options.alwaysNew === true)
+    const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, isAlwaysNew)
     if (linked === undefined) {
       const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
+      if (isAlwaysNew && explicit === undefined) return this.placeAnew(acceptor.type, parsed.state, hostId, target, options.userInitiated)
       return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
     }
     // The user opening by a rule is shown, the first times, that ⇧ opens a new card instead (卡片实现规格 20).
-    if (options.userInitiated && options.alwaysNew !== true) this.links.noteLinkedOpen()
+    if (options.userInitiated && !isAlwaysNew) this.links.noteLinkedOpen()
     return this.openLinked(linked, acceptor.type, parsed.state, hostId, options.userInitiated)
   }
 

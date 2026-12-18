@@ -282,7 +282,10 @@ export interface OpenOptions {
    * of the view, over any card there, when neither is given (S12 一). `card` and links do not apply.
    */
   readonly inNewCard?: boolean
-  /** Open a linked scene in a new card this once, whatever the tab's rule (S9: ⇧ 点、中键点), without changing it. */
+  /**
+   * Open it in a new card this once (S9: ⇧ 点、中键点), whatever the tab's rule and however many cards show it already,
+   * without changing the rule. A `card` named still takes it.
+   */
   readonly alwaysNew?: boolean
   readonly userInitiated: boolean
 }

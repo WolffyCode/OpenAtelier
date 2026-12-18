@@ -161,6 +161,28 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     expect(rulesOf(from.componentId)).toBeUndefined()
   })
 
+  it('opens in a new card on ⇧ 点 even when several cards show it already, asking nothing (S9 规则表「新卡开在哪」)', async () => {
+    const { harness, source, openFrom } = linkingHarness()
+    const from = await source()
+    const shownTwice = [
+      opened(await harness.model.open(address(CODE, 'b.ts'), { userInitiated: true, inNewCard: true })),
+      opened(await harness.model.open(address(CODE, 'b.ts'), { userInitiated: true, inNewCard: true })),
+    ]
+    // A plain click asks which of the two.
+    expect(await harness.model.open(address(CODE, 'b.ts'), { from: from.componentId, userInitiated: true })).toMatchObject({ status: 'choosing' })
+    const once = await openFrom(from.componentId, address(CODE, 'b.ts'), { alwaysNew: true })
+    expect(shownTwice.map(shown => shown.cardId)).not.toContain(once.cardId)
+    expect(harness.model.openChoice.getSnapshot()).toBeUndefined()
+  })
+
+  it('opens in a new card on ⇧ 点 what no rule links, rather than showing the card that has it', async () => {
+    const { harness } = linkingHarness()
+    const shown = opened(await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true }))
+    const again = await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true, alwaysNew: true })
+    expect(again.status).toBe('opened')
+    expect(opened(again).cardId).not.toBe(shown.cardId)
+  })
+
   it('leaves opens that are not linked as they were: no source, a scene the kind does not open, or a card named', async () => {
     const { harness, cardOf, source, openFrom } = linkingHarness()
     const shown = opened(await harness.model.open(address(CODE, 'a.ts'), { userInitiated: true }))
