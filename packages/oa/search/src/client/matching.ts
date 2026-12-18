@@ -49,7 +49,6 @@ function initialsOf(text: string): readonly (readonly string[])[] {
     return cached
   }
   const readings = polyphonic(text, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'spaced' })
-  // pinyin-pro gives one entry per character; a character outside Chinese gives itself.
   // pinyin-pro reports one entry per code point, so the text is walked by code points too.
   const initials = Array.from(text).map((char, index) => HAN.test(char)
     ? (readings[index] ?? []).map(letter => letter.toLowerCase())
