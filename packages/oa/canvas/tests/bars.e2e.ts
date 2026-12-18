@@ -77,6 +77,31 @@ it('drags a button to an empty edge, shows where it can go, keeps it there after
   expect(await barsOf(page)).toEqual({ top: [['sessions', 'new-session'], ['notifications', 'settings', 'zoom']], left: [['search'], []] })
 })
 
+/** Move a top-row button onto another bar from its right-click menu (S11 1.4 第 2 条). */
+async function moveOnto(page: Page, name: string | RegExp, bar: string) {
+  await page.locator('[data-oa-bar="top"]').getByRole('button', { name, exact: typeof name === 'string' }).click({ button: 'right' })
+  await page.getByRole('menuitem').filter({ hasText: 'Move to' }).hover()
+  await page.getByRole('menuitemradio', { name: bar }).click()
+}
+
+it('fades cards under every bar over a band of 16 past the bar, on all four edges (S11 1.3, owner 2026-12-18)', async () => {
+  const { page } = await openCanvas()
+  await page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await moveOnto(page, 'Settings', 'Left bar')
+  await moveOnto(page, /^Notifications/u, 'Right bar')
+  await moveOnto(page, /^Zoom/u, 'Bottom bar')
+  expect(Object.keys(await barsOf(page)).sort()).toEqual(['bottom', 'left', 'right', 'top'])
+  // Each edge's gradient: opaque up to what the bar takes, gone 16 past it.
+  const bands = () => page.locator('[data-oa-canvas]').evaluate((stage) => {
+    const fade = [...stage.children].find(child => getComputedStyle(child).maskImage.includes('linear-gradient'))
+    if (fade === undefined) throw new Error('no fade under the bars')
+    const gradients = getComputedStyle(fade).maskImage.match(/linear-gradient\((?:[^()]|\([^()]*\))*\)/gu) ?? []
+    return gradients.map(gradient => [...gradient.matchAll(/(-?[\d.]+)px/gu)].map(match => Number(match[1])))
+  })
+  // Top, bottom, left, right, as the canvas writes them (Canvas.module.css .barFade).
+  expect(await bands()).toEqual([[40, 56], [36, 52], [44, 60], [44, 60]])
+})
+
 it('reorders within a bar, puts a button back on Esc, and still opens it on a plain click (S11 1.4 第 1 条)', async () => {
   const { page } = await openCanvas()
   const top = page.locator('[data-oa-bar="top"]')
