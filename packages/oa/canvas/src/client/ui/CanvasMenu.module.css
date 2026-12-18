@@ -29,7 +29,7 @@
 .button[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-active); }
 
 .name {
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .chevron {
@@ -92,12 +92,15 @@
   .flash { animation-duration: 1ms; }
 }
 
-/* The canvas menu: from the canvas button down, its left on the button's (x = 84, y = 40), 316 wide (S13 二). */
+/*
+ * The canvas menu: from the canvas button down, its left on the button's (y = 40, x where the shell's top row starts:
+ * 84, or 12 in full screen), 316 wide (S13 二).
+ */
 .menu {
   position: fixed;
   z-index: 60;
   top: 40px;
-  left: 84px;
+  left: var(--oa-top-row-start);
   width: 316px;
   box-sizing: border-box;
   padding: 4px;

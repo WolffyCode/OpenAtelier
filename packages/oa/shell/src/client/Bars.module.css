@@ -1,7 +1,21 @@
 /*
  * The four bars (S11 1.2, 1.3): no fill and no line, the buttons sit on the canvas, which fades cards under the bars.
- * The top row is always 40 high; the canvas button starts at 84, after the window buttons.
+ * The top row is always 40 high.
  */
+
+/*
+ * Where the top row starts (S15 一、五): at 84, after the window buttons; in full screen the system takes them away and
+ * the row starts at the left, at 12 (owner 2026-12-18). The canvas button's menu and naming card grow from the canvas
+ * button, so they read the same place.
+ */
+:global(html) {
+  --oa-top-row-start: 84px;
+}
+
+:global(html[data-fullscreen]) {
+  --oa-top-row-start: 12px;
+}
+
 .topRow,
 .bar {
   position: absolute;
@@ -30,10 +44,16 @@
 
 .topRow {
   top: 0;
-  left: 84px;
+  left: var(--oa-top-row-start);
   right: 8px;
   height: 40px;
   align-items: center;
+  /* Going in and out of full screen, the row's left part slides over (S15 五). */
+  transition: left 160ms var(--oa-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topRow { transition: none; }
 }
 
 .bar.bottom {
