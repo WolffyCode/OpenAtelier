@@ -89,6 +89,9 @@
     "@deepseek-ai/dsh-client-config": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*",
     "zod": "4.6.6",
-    "@deepseek-ai/dsh-error": "workspace:*"
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-approval": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-user-questions": "workspace:*",
+    "@openatelier/notices": "workspace:~"
   }
 }

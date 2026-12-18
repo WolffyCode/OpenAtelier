@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -29,6 +30,7 @@ import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-code
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
 import { SessionStatusModel } from './session-status.ts'
+import { CHAT_NOTICE_PLUGIN, ChatNotices } from './notices.ts'
 import { dictionaries, type ChatLocaleKey } from './locales.ts'
 
 const implementation = '@openatelier/component-chat#chat'
@@ -71,7 +73,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const sessions = new CanvasSessions(ctx, targets, starting)
   const addTo = new AddToConversation(ctx, sessions, providers, () => t('newSession'))
   const recent = recentSessions(ctx, sessions)
-  // One table of what each conversation is doing: its tabs (K9) and the chat notices (E6) read it.
+  // What each conversation is doing, for its tabs (K9); the chat notices (E6) follow the same DSH table.
   const sessionStatuses = new SessionStatusModel(ctx.uiSession.sessionStatus, () => Date.now())
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
@@ -142,6 +144,25 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     ),
   }
   ctx.effect(() => sessionStatuses.follow(), 'component-chat: session status')
+  // Without the notices plugin the conversations work as before; they just tell nobody.
+  ctx.inject(['notices'], (scope) => {
+    const sessionOf = (id: SessionId) => ctx.sessions.list.getSnapshot().byId[id]
+    const notices = new ChatNotices(scope.notices.channel(CHAT_NOTICE_PLUGIN), {
+      table: ctx.uiSession.sessionStatus,
+      titleOf: id => sessionOf(id)?.displayTitle || t('newSession'),
+      updatedAtOf: id => sessionOf(id)?.updatedAt,
+      approvalSummary: (pending) => {
+        if (pending.displayReason !== undefined) return ctx.locale.resolveText(pending.displayReason)
+        return pending.reason ?? pending.toolName
+      },
+      copy: () => ({
+        replied: t('notice.replied'), approval: t('notice.approval'), question: t('notice.question'), error: t('notice.error'),
+        allowOnce: t('notice.allowOnce'), reject: t('notice.reject'), allowedOnce: t('notice.allowedOnce'),
+        rejected: t('notice.rejected'), answered: t('notice.answered'),
+      }),
+    })
+    scope.effect(() => notices.follow(), 'component-chat: notices')
+  })
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat: kind')
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')
