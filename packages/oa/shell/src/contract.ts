@@ -4,7 +4,7 @@
  * @module @openatelier/shell/client/contract
  */
 import type { ReactNode } from 'react'
-import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { MenuAction, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
@@ -173,26 +173,25 @@ const END_SEGMENT = '[data-segment="end"]'
 
 /**
  * Where a menu opened from a bar button goes (S11 1.5): from the bar's inner edge into the canvas, lined up with the
- * button. On the top or bottom bar it starts at the button's left, or, given its width, ends at the right of a button
- * in the right segment; beside a side bar it starts level with the button's top, or, for a button in the bottom
- * segment, ends level with its bottom. Outside a bar it opens under the button.
+ * button. On the top or bottom bar it starts at the button's left, or ends at the right of a button in the right
+ * segment; beside the left bar it starts past the bar, beside the right bar it ends short of it; level with the
+ * button's top, or, for a button in the bottom segment, with its bottom. Outside a bar it opens under the button.
  * @param anchor - the button, or the 「⋯」 holding it.
- * @param width - the menu's width, to line its right edge up with a button in the right segment.
- * @returns the point to open the shared menu at, in viewport pixels.
+ * @returns the point to open the shared menu at, in viewport pixels, and which edge of the menu it is.
  */
-export function barMenuPoint(anchor: HTMLElement, width?: number): { readonly x: number; readonly y: number } {
+export function barMenuPoint(anchor: HTMLElement): MenuPoint {
   const button = anchor.getBoundingClientRect()
   const barElement = anchor.closest<HTMLElement>(`[${BAR_ATTRIBUTE}]`)
   const bar = barElement?.getBoundingClientRect() ?? button
   const edge = barElement?.getAttribute(BAR_ATTRIBUTE) ?? 'top'
   const isAtEnd = anchor.closest(END_SEGMENT) !== null
-  const x = isAtEnd && width !== undefined ? button.right - width : button.left
+  const along = isAtEnd ? { x: button.right, align: 'end' as const } : { x: button.left, align: 'start' as const }
   // The menu keeps its distance below the point, or flips above it where it has no room: its bottom meets the point.
   const y = isAtEnd ? button.bottom + MENU_ANCHOR_GAP_PX : button.top - MENU_ANCHOR_GAP_PX
-  if (edge === 'bottom') return { x, y: bar.top + MENU_ANCHOR_GAP_PX }
-  if (edge === 'left') return { x: bar.right + SIDE_MENU_GAP_PX, y }
-  if (edge === 'right') return { x: bar.left - SIDE_MENU_GAP_PX - (width ?? 0), y }
-  return { x, y: bar.bottom - MENU_ANCHOR_GAP_PX }
+  if (edge === 'bottom') return { ...along, y: bar.top + MENU_ANCHOR_GAP_PX }
+  if (edge === 'left') return { x: bar.right + SIDE_MENU_GAP_PX, y, align: 'start' }
+  if (edge === 'right') return { x: bar.left - SIDE_MENU_GAP_PX, y, align: 'end' }
+  return { ...along, y: bar.bottom - MENU_ANCHOR_GAP_PX }
 }
 
 /**

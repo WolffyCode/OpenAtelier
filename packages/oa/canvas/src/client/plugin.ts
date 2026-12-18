@@ -47,7 +47,7 @@ import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CanvasBars } from './canvas-bars.ts'
-import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, ZOOM_MENU_WIDTH_PX, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
+import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER, chooseModeCommand, registerZoomMenu } from './zoom-menu.ts'
 import { derived, ValueSource } from './observable.ts'
 import { resolvePageCommand, type PageCommandReasons } from './page-commands.ts'
 import { componentInfoFactory, componentStartingFactory } from './occurrences.ts'
@@ -362,7 +362,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     noRefresh: () => t('command.noRefresh'),
   }
   // The zoom chip on the bars opens the zoom menu from the bar into the canvas, its right edge on the chip's (S11 1.6).
-  const toggleZoomMenu = (chip: HTMLElement) => { stage.toggleZoomMenu(barMenuPoint(chip, ZOOM_MENU_WIDTH_PX)) }
+  const toggleZoomMenu = (chip: HTMLElement) => { stage.toggleZoomMenu(barMenuPoint(chip)) }
   const isZoomMenuOpen = derived([stage.menuOpener], () => stage.menuOpener.getSnapshot() === ZOOM_CHIP_OPENER)
   const releases = [
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
