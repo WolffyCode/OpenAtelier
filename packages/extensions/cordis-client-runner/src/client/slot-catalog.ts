@@ -125,7 +125,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.body\', () => ctx.slots.register(\n      { name: \'canvas.component.body\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:645',
+    source: 'packages/oa/canvas/src/contract.ts:668',
   },
   {
     key: 'canvas.component.starting',
@@ -169,7 +169,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.starting\', () => ctx.slots.register(\n      { name: \'canvas.component.starting\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:655',
+    source: 'packages/oa/canvas/src/contract.ts:678',
   },
   {
     key: 'connectors.actions',
@@ -4432,7 +4432,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.canvas.zoom.leading\', () => ctx.slots.register(\n      { name: \'oa.canvas.zoom.leading\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:662',
+    source: 'packages/oa/canvas/src/contract.ts:685',
   },
   {
     key: 'oa.chat.content',
