@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { BarVisibility } from '@openatelier/shell/client/contract'
 import type { SnapGuide } from '../../layout/snap.ts'
 import type { AreaSize, Camera } from '../../layout/world.ts'
 import type { CanvasId, CardId } from '../../types.ts'
@@ -43,6 +44,8 @@ export type StageInjected = {
   readonly hints: GestureHints
   /** The keys of the header's commands as the user has them bound, for its tips. */
   readonly headKeys: HostObservable<HeadKeys>
+  /** Whether the shell's bars are hidden and which one peeks out over the cards. */
+  readonly barVisibility: HostObservable<BarVisibility>
 }
 
 type StageProps = CardSlots & PropsLocale<'oaCanvas'> & InjectFace<StageInjected> & Pick<PropsRuntime<'oa.shell.stage'>, 'useContextMenu'>
@@ -98,8 +101,8 @@ function isPanSurface(target: Element): boolean {
  * @returns the stage.
  */
 export function CanvasStage({
-  renderSlot, t, stage, edgeDots, hints, headKeys, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvas,
-  useCanvasColor, useContextMenu,
+  renderSlot, t, stage, edgeDots, hints, headKeys, barVisibility, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides,
+  useCanvas, useCanvasColor, useContextMenu,
 }: StageProps) {
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
@@ -302,7 +305,7 @@ export function CanvasStage({
     stage.trackPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
   }
   const onPointerLeave = (): void => { stage.trackPointer(undefined) }
-  const context = { stage, t, renderSlot, headKeys }
+  const context = { stage, t, renderSlot, headKeys, barVisibility }
   const layer = { context, menus, world, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides }
 
   return <div

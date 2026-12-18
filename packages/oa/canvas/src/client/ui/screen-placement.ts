@@ -65,7 +65,7 @@ export function placementStyle(placement: ScreenPlacement) {
 }
 
 /** How far a maximized card stays from the canvas area's edges, past the bars (卡片实现规格 7: 四边留 10). */
-const MAXIMIZED_GAP = 10
+export const MAXIMIZED_GAP = 10
 
 /**
  * The style that fills the canvas area with a maximized card at 100% (卡片实现规格 7): 10 clear of each edge, and of
