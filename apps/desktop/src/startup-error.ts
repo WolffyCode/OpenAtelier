@@ -11,3 +11,11 @@ export function desktopErrorState(error: unknown): { phase: 'error'; message: st
     : error instanceof Error ? error.message : String(error)
   return { phase: 'error', message }
 }
+
+/**
+ * @param error - Startup or runtime failure.
+ * @returns Whether it is the Host's listener finding its port taken by another program.
+ */
+export function isAddressInUse(error: unknown): boolean {
+  return /\blisten EADDRINUSE\b/u.test(desktopErrorState(error).message)
+}

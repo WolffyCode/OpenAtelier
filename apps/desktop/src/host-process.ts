@@ -204,6 +204,11 @@ export interface DesktopHostProcessOptions {
   readonly packageManager?: { readonly pnpm: string; readonly nodeBin: string }
   /** Absolute path of the receiver preinstalled by Desktop. */
   readonly frameReceiverPath?: string
+  /**
+   * Loopback port the Host listens on; absent takes any free one. A replacement for a Host that exited keeps its
+   * port, because the open window's connection reconnects to the address it booted with.
+   */
+  readonly port?: number | undefined
   /** Receives the first unexpected child failure, including after readiness. */
   readonly onFailure?: ((error: Error) => void) | undefined
   /** Private credential updates for embedded Platform views. */
@@ -256,7 +261,7 @@ export class DesktopHostProcess {
   async start(): Promise<DesktopHostReady> {
     if (this.child !== undefined) return this.readyPromise
     const entry = join(this.runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js')
-    const { inspectPort, primaryRuntime, packageManager, frameReceiverPath, environment = process.env, channels = [] } = this.options
+    const { inspectPort, primaryRuntime, packageManager, frameReceiverPath, port, environment = process.env, channels = [] } = this.options
     const child = spawn(this.node, [
       '--expose-internals',
       ...this.options.smokePreload ? ['--import', this.options.smokePreload.href] : [],
@@ -268,6 +273,7 @@ export class DesktopHostProcess {
       primaryRuntime ?? '',
       ...packageManager === undefined ? [] : [packageManager.pnpm, packageManager.nodeBin],
       ...(frameReceiverPath === undefined ? [] : ['--frame-receiver-path', frameReceiverPath]),
+      ...(port === undefined ? [] : ['--port', String(port)]),
     ], {
       cwd: this.projectDir,
       env: desktopNodeEnvironment(this.node, undefined, environment),
