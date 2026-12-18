@@ -118,7 +118,8 @@ describe('Inbox projection intake', () => {
       try {
         manager.handleConnected()
         refreshed = manager.refreshList()
-        expect(face.getSnapshot()).toBeUndefined()
+        // Until the new generation answers, the previous one's value stays readable; it is replaced below.
+        expect(face.getSnapshot()).toEqual({ ...empty, 'next-turn': [ghost] })
         if (order === 'control-first') manager.handleControlFrame(baseline)
         list.resolve(result)
         await refreshed

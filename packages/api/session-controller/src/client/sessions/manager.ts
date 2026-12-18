@@ -432,6 +432,10 @@ export class SessionManager {
             session.handleBlank(this.effectiveBlank(s))
             session.handleRunning(s.running)
           }
+          // This generation's list has landed: what the previous one left and this
+          // one does not carry goes, in the same turn its blocks land, so a title
+          // the new Host does not vouch for is dropped rather than shown.
+          for (const store of this.projectionStores.values()) store.dropUnanswered()
           // Land each row's projection block in the per-session value store
           // (cold titles surface without opening the session). A list block is
           // partial — only the keys its source holds — so an absent key never
@@ -740,7 +744,9 @@ export class SessionManager {
    * Opened Session follow streams resume independently through API Gateway.
    */
   handleConnected(): void {
-    for (const store of this.projectionStores.values()) store.clear()
+    // The previous generation's values stay readable until this one answers (its list lands, a Session opens or
+    // pushes), so a reconnection does not blank a title for the moment its list takes.
+    for (const store of this.projectionStores.values()) store.keepUntilAnswered()
     this.listMutations = null
     this.listInflight = null
     void this.refreshList()

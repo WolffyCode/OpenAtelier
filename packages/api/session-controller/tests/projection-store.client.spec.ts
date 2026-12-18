@@ -44,6 +44,34 @@ function makeManager(mock: RemoteMock, remote: ClientTestFixtures['remote']): Se
 }
 
 describe('Session projection value semantics', () => {
+  it('keeps the previous generation readable until the new one answers, yielding to its every write', () => {
+    const store = new ProjectionValueStore()
+    store.apply('title', 'Old title', SessionSeq(20))
+    store.apply('test/marks', { marks: ['old'] }, SessionSeq(20))
+    store.applyCached({ inbox: 'old cached' })
+    store.keepUntilAnswered()
+    // A reconnection with no answer yet, and another one: nothing blanks, nothing stacks.
+    store.keepUntilAnswered()
+    expect(store.values()).toEqual({ title: 'Old title', 'test/marks': { marks: ['old'] }, inbox: 'old cached' })
+    expect(store.seqOf('title')).toBeUndefined()
+    // The new generation's seqs start over: a lower one still wins over a previous value, and so does a cached one.
+    store.apply('title', 'New title', SessionSeq(1))
+    store.applyCached({ inbox: 'new cached' })
+    expect(store.values()).toMatchObject({ title: 'New title', inbox: 'new cached' })
+    // Once the new list lands, what it did not replace goes.
+    store.dropUnanswered()
+    expect(store.values()).toEqual({ title: 'New title', inbox: 'new cached' })
+  })
+
+  it('drops previous values on a baseline the new generation seeds', () => {
+    const store = new ProjectionValueStore()
+    store.apply('title', 'Old title', SessionSeq(20))
+    store.apply('test/marks', { marks: ['old'] }, SessionSeq(20))
+    store.keepUntilAnswered()
+    store.seed({ asOfSeq: SessionSeq(2), values: { title: 'Seeded' } })
+    expect(store.values()).toEqual({ title: 'Seeded' })
+  })
+
   it('exposes a watermark only for current Host-sequenced values', () => {
     const store = new ProjectionValueStore()
     expect(store.seqOf('inbox')).toBeUndefined()
