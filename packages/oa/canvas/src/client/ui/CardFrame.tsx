@@ -37,6 +37,7 @@ import { useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
 import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
+import { holdsCanvasChord } from './canvas-chord.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 /**
@@ -581,8 +582,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     const element = strip.current
     if (element === null) return undefined
     const onWheel = (event: WheelEvent): void => {
+      // A pinch or a ⇧⌘ wheel never comes here: the canvas takes those in the capture phase (CanvasStage.tsx).
       const isVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX)
-      if (!isVertical || event.metaKey || event.ctrlKey) return
+      if (!isVertical) return
       event.preventDefault()
       element.scrollLeft += event.deltaY
     }
@@ -616,8 +618,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
 
   const onHeadPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
-    // A maximized card cannot be moved or resized (spec 4-11). A press with ⌘ pans the canvas (CanvasStage.tsx).
-    if (event.button !== 0 || event.metaKey || isOnControl || isMaximized) return
+    // A maximized card cannot be moved or resized (spec 4-11). A press with ⇧⌘ pans the canvas (CanvasStage.tsx).
+    if (event.button !== 0 || holdsCanvasChord(event) || isOnControl || isMaximized) return
     // A drag swallows the click that follows it; a fresh press starts clean even if that click never came.
     suppressClick.current = false
     if (pinned !== undefined) {
@@ -716,7 +718,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     const isOnControl = event.target instanceof Element && event.target.closest('button[data-control]') !== null
     const isStored = stage.model.component(tabId) !== undefined
     const isHeldInPlace = pinned !== undefined || isMaximized
-    if (event.button !== 0 || event.metaKey || isOnControl || !isStored || isHeldInPlace) return
+    if (event.button !== 0 || holdsCanvasChord(event) || isOnControl || !isStored || isHeldInPlace) return
     // The header's own press moves the whole card.
     event.stopPropagation()
     suppressClick.current = false
@@ -877,7 +879,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     })
   }
   const onResizePointerDown = (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLElement>): void => {
-    if (event.button !== 0 || event.metaKey) return
+    if (event.button !== 0 || holdsCanvasChord(event)) return
     event.stopPropagation()
     const min = card.minSize
     if (pinned !== undefined) {

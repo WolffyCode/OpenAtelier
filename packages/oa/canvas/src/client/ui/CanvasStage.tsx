@@ -20,6 +20,7 @@ import { REDUCED_MOTION_FADE_MS } from '../../layout/camera-flight.ts'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
+import { endsCanvasChord, holdsCanvasChord } from './canvas-chord.ts'
 import { useObserved } from './use-observed.ts'
 import { Minimap } from './Minimap.tsx'
 import { EdgeDots } from './EdgeDots.tsx'
@@ -87,9 +88,9 @@ function isOnEmptyCanvas(target: EventTarget | null, root: HTMLElement): boolean
 }
 
 /**
- * Whether ⌘ + left press here pans: anywhere on the canvas and the cards, card headers, titles, tabs and pinned cards
- * included (owner 2026-12-16: 按着 ⌘ 在哪起手都是平移), except the canvas's own controls. The card's own presses step
- * aside while ⌘ is held (CardFrame.tsx), so only a press without ⌘ moves a card.
+ * Whether a ⇧⌘ + left press here pans: anywhere on the canvas and the cards, card headers, titles, tabs and pinned cards
+ * included (owner 2026-12-16: 在哪起手都是平移; 12-18: ⇧⌘), except the canvas's own controls. The card's own presses
+ * step aside while ⇧⌘ is held (CardFrame.tsx), so only a press without it moves a card.
  */
 function isPanSurface(target: Element): boolean {
   return target.closest('[data-oa-canvas-control]') === null
@@ -138,14 +139,16 @@ export function CanvasStage({
     })
     const observer = new ResizeObserver(() => { area.set({ width: element.clientWidth, height: element.clientHeight }) })
     observer.observe(element)
-    // ⌘ + wheel and pinch only zoom the canvas, wherever the pointer is. Card content may scroll itself from its own
+    // ⇧⌘ + wheel and pinch only zoom the canvas, wherever the pointer is. Card content may scroll itself from its own
     // wheel listener (DSH's draft input hands the wheel on to the conversation, view-binding.ts installDraftWheel),
     // which preventing the default does not stop, so the canvas takes the event in the capture phase before any card
     // content sees it. A plain wheel goes on to the content. Not passive, to keep it from zooming the page.
     const onWheel = (event: WheelEvent): void => {
       // Any wheel stops a flight where it is (S3 2.9).
       stage.camera.cancelFlight()
-      const isZoom = event.metaKey || event.ctrlKey
+      // A trackpad pinch comes as a wheel with ⌃ held. A ⌘ wheel without ⇧ is the content's, like a plain one.
+      const isPinch = event.ctrlKey
+      const isZoom = isPinch || holdsCanvasChord(event)
       if (!isZoom) {
         // A plain wheel on the empty canvas does nothing (spec 1-03); the browser must not scroll the page either.
         if (isOnEmptyCanvas(event.target, element)) {
@@ -166,21 +169,21 @@ export function CanvasStage({
       stage.camera.wheelZoom(event, { x: event.clientX - bounds.left, y: event.clientY - bounds.top })
     }
     element.addEventListener('wheel', onWheel, { passive: false, capture: true })
-    // While ⌘ is held the pointer is a hand everywhere on the canvas: a drag now pans (spec 1-01).
+    // While ⇧⌘ is held the pointer is a hand everywhere on the canvas: a drag now pans (spec 1-01).
     const view = element.ownerDocument.defaultView
-    const holdMeta = (isHeld: boolean): void => {
-      if (isHeld) element.dataset.metaHeld = ''
-      else delete element.dataset.metaHeld
+    const holdChord = (isHeld: boolean): void => {
+      if (isHeld) element.dataset.chordHeld = ''
+      else delete element.dataset.chordHeld
     }
-    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === 'Meta') holdMeta(true) }
-    const onKeyUp = (event: KeyboardEvent): void => { if (event.key === 'Meta') holdMeta(false) }
-    const onBlur = (): void => { holdMeta(false) }
+    // Pressing or letting go of either key says, through the event's modifiers, whether both are down now.
+    const onChordKey = (event: KeyboardEvent): void => { if (endsCanvasChord(event)) holdChord(holdsCanvasChord(event)) }
+    const onBlur = (): void => { holdChord(false) }
     // Any key stops a flight where it is (S3 2.9). In the capture phase, so a key that starts the next flight (⇧⌘2
     // again) stops this one before its command runs.
     const stopFlight = (): void => { stage.camera.cancelFlight() }
     view?.addEventListener('keydown', stopFlight, { capture: true })
-    view?.addEventListener('keydown', onKeyDown)
-    view?.addEventListener('keyup', onKeyUp)
+    view?.addEventListener('keydown', onChordKey)
+    view?.addEventListener('keyup', onChordKey)
     view?.addEventListener('blur', onBlur)
     return () => {
       releaseCamera()
@@ -188,18 +191,18 @@ export function CanvasStage({
       observer.disconnect()
       element.removeEventListener('wheel', onWheel, { capture: true })
       view?.removeEventListener('keydown', stopFlight, { capture: true })
-      view?.removeEventListener('keydown', onKeyDown)
-      view?.removeEventListener('keyup', onKeyUp)
+      view?.removeEventListener('keydown', onChordKey)
+      view?.removeEventListener('keyup', onChordKey)
       view?.removeEventListener('blur', onBlur)
     }
   }, [stage, hints])
 
 
-  // ⌘ + left drag pans wherever it starts and whatever it crosses; releasing the button or ⌘ stops it. The press is the
+  // ⇧⌘ + left drag pans wherever it starts and whatever it crosses; releasing the button, ⇧ or ⌘ stops it. The press is the
   // pan's from the start, so the focused card stays what it was (owner 2026-12-17): the browser neither moves the
   // keyboard focus to the tab, button or editor under it nor starts a selection there, and once the pan has moved, the
   // click of the press reaches nothing (the card moves with the pointer, so the release is often on the same tab or
-  // ×). A ⌘ press that never moves stays a ⌘ click (a link still opens) and focuses its card.
+  // ×). A ⇧⌘ press that never moves stays a click for the card under it and focuses its card.
   const startPan = (event: ReactPointerEvent<HTMLDivElement>, cardId: string | undefined): void => {
     const element = event.currentTarget
     const view = element.ownerDocument.defaultView
@@ -216,19 +219,19 @@ export function CanvasStage({
       view.setTimeout(() => { view.removeEventListener('click', swallowClick, { capture: true }) }, 0)
     }
     const onKeyUp = (key: KeyboardEvent): void => {
-      if (key.key === 'Meta') stop()
+      if (endsCanvasChord(key)) stop()
     }
     view.addEventListener('mousedown', claimPress, { capture: true, once: true })
     const stop = followDrag(event, {
       move: (dx, dy, next) => {
-        if (!next.metaKey) {
+        if (!holdsCanvasChord(next)) {
           stop()
           return
         }
         if (element.dataset.panning === undefined) {
           element.dataset.panning = ''
           stage.minimap.reportArranging(true)
-          // Letting ⌘ go stops the pan before the button is released, so the click is waited for until then.
+          // Letting ⇧ or ⌘ go stops the pan before the button is released, so the click is waited for until then.
           view.addEventListener('click', swallowClick, { capture: true })
           view.addEventListener('pointerup', releaseClickSoon, { capture: true, once: true })
           view.addEventListener('pointercancel', releaseClickSoon, { capture: true, once: true })
@@ -247,7 +250,7 @@ export function CanvasStage({
     view.addEventListener('keyup', onKeyUp)
   }
 
-  // A plain drag on the empty canvas neither pans nor selects (spec 1-04); once it is clearly a drag, it says why.
+  // A drag without ⇧⌘ on the empty canvas neither pans nor selects (spec 1-04); once it is clearly a drag, it says why.
   const watchBlankDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const view = event.currentTarget.ownerDocument.defaultView
     /* v8 ignore next -- an element that receives pointer events is in a document with a window */
@@ -275,7 +278,7 @@ export function CanvasStage({
     // The shade under a maximized card is not the empty canvas: a click there neither clears the focus nor pans.
     if (target.hasAttribute('data-oa-shade')) return
     const cardId = cardIdAt(target)
-    const isPanStart = event.button === 0 && event.metaKey && !stage.isMaximized() && isPanSurface(target)
+    const isPanStart = event.button === 0 && holdsCanvasChord(event) && !stage.isMaximized() && isPanSurface(target)
     if (isPanStart) {
       startPan(event, cardId)
       return
@@ -283,7 +286,8 @@ export function CanvasStage({
     if (target.closest('[data-oa-canvas-control]') !== null) return
     if (cardId === undefined) {
       stage.clearFocus()
-      if (event.button === 0 && !event.metaKey) watchBlankDrag(event)
+      // A drag on the empty canvas that is not a pan (no ⇧⌘, or only ⌘) does nothing and teaches ⇧⌘.
+      if (event.button === 0) watchBlankDrag(event)
       return
     }
     if (target.closest('[data-oa-card-head]') === null) stage.focusCard(stage.cardIdOf(cardId), false)

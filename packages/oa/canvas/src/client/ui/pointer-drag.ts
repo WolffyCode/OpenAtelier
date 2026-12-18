@@ -1,5 +1,5 @@
 /**
- * Follow one press of the pointer that may become a drag (a card header, a card edge, the empty canvas under ⌘).
+ * Follow one press of the pointer that may become a drag (a card header, a card edge, the canvas under ⇧⌘).
  *
  * Nothing is captured while the press is still a click: capturing at `pointerdown` retargets that gesture's `pointerup`
  * and `click` to the capturing element, so a click on another card would land on the card that started the press and

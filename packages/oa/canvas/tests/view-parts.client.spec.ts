@@ -96,7 +96,7 @@ describe('stage controller', () => {
     const harness = canvasHarness()
     const { stage } = stageOf(harness)
     const anchor = { x: 500, y: 400 }
-    const pinch = (deltaY: number) => { stage.camera.wheelZoom({ deltaY, deltaMode: 0 }, anchor) }
+    const pinch = (deltaY: number) => { stage.camera.wheelZoom({ deltaX: 0, deltaY, deltaMode: 0 }, anchor) }
     pinch(4)
     expect(harness.camera.getSnapshot().zoom).toBeCloseTo(Math.exp(-0.04), 9)
     pinch(-2)

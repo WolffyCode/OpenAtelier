@@ -2,7 +2,7 @@
  * Moving the canvas with ⇧⌘ and an arrow key (画布交互规格 6.1 移动画布): a press moves the view 120 screen pixels that
  * way, at any zoom, in 120 ms; held 0.3 s it moves on at 900 pixels a second; let go, it comes to rest within 0.12 s.
  * Two arrows held move it both ways, each at its own speed. The camera keeps it in the canvas's range, as it does a
- * ⌘ drag (S14 五); where the range stops it, that edge lights, as for a card dragged to it — a ⌘ drag stops there
+ * ⇧⌘ drag (S14 五); where the range stops it, that edge lights, as for a card dragged to it — a ⇧⌘ drag stops there
  * unlit (画布模式规格一). A fixed canvas does not move and the camera says why. The minimap shows while it moves.
  * @module
  */

@@ -1100,12 +1100,14 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   expect(await page.locator('[data-oa-shade]').count()).toBe(1)
   // Neither pan nor zoom moves the canvas under a maximized card.
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.down()
   await page.mouse.move(stage.x + stage.width / 2 + 120, stage.y + stage.height / 2 + 40, { steps: 8 })
   await page.mouse.up()
   await page.mouse.wheel(0, -200)
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   expect(await worldView(page)).toBe(view)
   expect(await box()).toEqual(filled)
   // Only ⇧⌘Space restores from the keyboard; Escape never does (owner 2026-12-16).
@@ -1419,7 +1421,7 @@ it('snaps a chat card\'s dragged top edge level with the next card\'s top on the
   const secondId = String(await second.getAttribute('data-oa-card'))
   const top = (card: Locator) => card.evaluate((element: HTMLElement) => element.offsetTop)
   const firstTop = await top(first)
-  // Move the second card 40 pixels down with ⌘ held once it moves, so it does not snap back level; ⌘ at the press would pan.
+  // Move the second card 40 pixels down with ⌘ held once it moves, so it does not snap back level; ⇧⌘ at the press would pan.
   const head = await headerPoint(second)
   await page.mouse.move(head.x, head.y)
   await page.mouse.down()
@@ -1472,6 +1474,7 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   await drag(moved.x + moved.width - 4, moved.y + moved.height - 4, -400, -600)
   await expect.poll(async () => (await rect()).slice(2)).toEqual([260, 180])
   const saved = await rect()
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   const start = await anchor()
   await drag(1300, 300, 50, 20)
@@ -1481,6 +1484,7 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   await page.mouse.wheel(0, -100)
   await expect.poll(async () => (await anchor()).zoom).toBeGreaterThan(pivot.zoom)
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   const zoomed = await anchor()
   // Where the canvas was left is written to its record on the Host once the camera rests (S13 §11).
   const canvasId = String(await page.locator('[data-oa-canvas]').getAttribute('data-oa-canvas'))

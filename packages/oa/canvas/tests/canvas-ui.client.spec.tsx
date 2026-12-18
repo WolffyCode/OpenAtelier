@@ -148,31 +148,35 @@ describe('canvas plugin', () => {
 })
 
 describe('gestures', () => {
-  it('pans with ⌘ + drag from the empty canvas and from card content, and zooms with ⌘ + wheel but not a plain wheel', async () => {
+  it('pans with ⇧⌘ + drag from the empty canvas and from card content, and zooms with ⇧⌘ + wheel but not a plain or ⌘ wheel', async () => {
     const { canvas, stage, store } = await mountWithNotes()
     await addNote(canvas, 'a', false)
     const root = stage.container.querySelector('[data-oa-canvas]')
     if (!(root instanceof HTMLElement)) throw new Error('no stage')
     const world = stage.container.querySelector('[data-oa-world]')
     if (!(world instanceof HTMLElement)) throw new Error('no world')
-    fireEvent.pointerDown(root, { button: 0, metaKey: true, clientX: 10, clientY: 10, pointerId: 1 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 12, clientY: 10, pointerId: 1 })
+    fireEvent.pointerDown(root, { button: 0, shiftKey: true, metaKey: true, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 12, clientY: 10, pointerId: 1 })
     expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 60, clientY: 40, pointerId: 1 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 70, clientY: 40, pointerId: 1 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 60, clientY: 40, pointerId: 1 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 70, clientY: 40, pointerId: 1 })
     const panned = 'translate(60px, 30px) scale(1)'
     expect(world.style.transform).toBe(panned)
     fireEvent.pointerUp(root, { pointerId: 1 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 200, clientY: 40, pointerId: 1 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 200, clientY: 40, pointerId: 1 })
     expect(world.style.transform).toBe(panned)
-    fireEvent.pointerDown(stage.view.getByTestId('note-input'), { button: 0, metaKey: true, clientX: 10, clientY: 10, pointerId: 2 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 300, clientY: 300, pointerId: 2 })
+    fireEvent.pointerDown(stage.view.getByTestId('note-input'), { button: 0, shiftKey: true, metaKey: true, clientX: 10, clientY: 10, pointerId: 2 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 300, clientY: 300, pointerId: 2 })
     fireEvent.pointerUp(root, { pointerId: 2 })
     const pannedFromContent = 'translate(350px, 320px) scale(1)'
     expect(world.style.transform).toBe(pannedFromContent)
     fireEvent.wheel(root, { deltaY: 100 })
     expect(world.style.transform).toBe(pannedFromContent)
+    // ⌘ alone no longer zooms (owner 2026-12-18): the wheel is the content's.
     fireEvent.wheel(root, { deltaY: -100, metaKey: true, clientX: 0, clientY: 0 })
+    expect(world.style.transform).toBe(pannedFromContent)
+    // macOS sends a mouse wheel turned with ⇧ held sideways.
+    fireEvent.wheel(root, { deltaX: -100, shiftKey: true, metaKey: true, clientX: 0, clientY: 0 })
     expect(world.style.transform).toContain('scale(1.1)')
     vi.useFakeTimers()
     fireEvent.wheel(root, { deltaY: 100, ctrlKey: true, clientX: 0, clientY: 0 })
@@ -182,14 +186,30 @@ describe('gestures', () => {
     await vi.waitFor(() => { expect(store.snapshot.canvases[0]?.view?.camera).toEqual({ x: -350, y: -320, zoom: 1 }) })
   })
 
-  it('does nothing for a plain drag on the empty canvas, even if ⌘ is pressed during it', async () => {
+  it('does not pan for a ⌘ drag without ⇧, from the empty canvas or a card', async () => {
+    const { canvas, stage } = await mountWithNotes()
+    await addNote(canvas, 'a', false)
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    const world = stage.container.querySelector('[data-oa-world]')
+    if (!(root instanceof HTMLElement) || !(world instanceof HTMLElement)) throw new Error('no stage')
+    fireEvent.pointerDown(root, { button: 0, metaKey: true, clientX: 0, clientY: 0, pointerId: 1 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 90, clientY: 40, pointerId: 1 })
+    fireEvent.pointerUp(root, { pointerId: 1 })
+    fireEvent.pointerDown(stage.view.getByTestId('note-input'), { button: 0, metaKey: true, clientX: 10, clientY: 10, pointerId: 2 })
+    fireEvent.pointerMove(root, { metaKey: true, clientX: 300, clientY: 300, pointerId: 2 })
+    fireEvent.pointerUp(root, { pointerId: 2 })
+    expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
+    expect(root.dataset.panning).toBeUndefined()
+  })
+
+  it('does nothing for a plain drag on the empty canvas, even if ⇧⌘ is pressed during it', async () => {
     const { stage } = await mountWithNotes()
     const root = stage.container.querySelector('[data-oa-canvas]')
     const world = stage.container.querySelector('[data-oa-world]')
     if (!(root instanceof HTMLElement) || !(world instanceof HTMLElement)) throw new Error('no stage')
     fireEvent.pointerDown(root, { button: 0, clientX: 0, clientY: 0 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 50, clientY: 0 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 90, clientY: 0 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 50, clientY: 0 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 90, clientY: 0 })
     expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
   })
 
@@ -198,9 +218,20 @@ describe('gestures', () => {
     const root = stage.container.querySelector('[data-oa-canvas]')
     const world = stage.container.querySelector('[data-oa-world]')
     if (!(root instanceof HTMLElement) || !(world instanceof HTMLElement)) throw new Error('no stage')
-    fireEvent.pointerDown(root, { button: 0, metaKey: true, clientX: 0, clientY: 0 })
-    fireEvent.pointerMove(root, { metaKey: false, clientX: 50, clientY: 0 })
-    fireEvent.pointerMove(root, { metaKey: true, clientX: 90, clientY: 0 })
+    fireEvent.pointerDown(root, { button: 0, shiftKey: true, metaKey: true, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: false, clientX: 50, clientY: 0 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 90, clientY: 0 })
+    expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
+  })
+
+  it('stops panning when ⇧ is let go', async () => {
+    const { stage } = await mountWithNotes()
+    const root = stage.container.querySelector('[data-oa-canvas]')
+    const world = stage.container.querySelector('[data-oa-world]')
+    if (!(root instanceof HTMLElement) || !(world instanceof HTMLElement)) throw new Error('no stage')
+    fireEvent.pointerDown(root, { button: 0, shiftKey: true, metaKey: true, clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(root, { shiftKey: false, metaKey: true, clientX: 50, clientY: 0 })
+    fireEvent.pointerMove(root, { shiftKey: true, metaKey: true, clientX: 90, clientY: 0 })
     expect(world.style.transform).toBe('translate(0px, 0px) scale(1)')
   })
 

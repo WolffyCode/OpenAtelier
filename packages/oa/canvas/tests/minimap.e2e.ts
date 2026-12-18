@@ -1,5 +1,5 @@
 /**
- * The minimap (开发员丙, C4, S11 1.7): it comes up while the canvas is dragged with ⌘ or a card is moved, maps every
+ * The minimap (开发员丙, C4, S11 1.7): it comes up while the canvas is dragged with ⇧⌘ or a card is moved, maps every
  * card and the view, fitted into 220 × 140 with 8 around, in the corner nearest the zoom chip on its bar, 12 in from
  * the bars; a second after the move stops it fades away.
  */
@@ -9,11 +9,12 @@ import { addSecondCard, headerPoint, newChat, openCanvas } from './support/compo
 
 const minimap = (page: Page) => page.locator('[data-oa-minimap]')
 
-it('comes up while the canvas is dragged with ⌘, maps both cards in the zoom chip\'s corner, and fades a second after', async () => {
+it('comes up while the canvas is dragged with ⇧⌘, maps both cards in the zoom chip\'s corner, and fades a second after', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await addSecondCard(page)
   expect(await minimap(page).count()).toBe(0)
+  await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(700, 800)
   await page.mouse.down()
@@ -33,6 +34,7 @@ it('comes up while the canvas is dragged with ⌘, maps both cards in the zoom c
   expect(box.x + box.width).toBeCloseTo((page.viewportSize()?.width ?? 0) - 12, 0)
   await page.mouse.up()
   await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
   expect(await minimap(page).getAttribute('data-oa-minimap')).toBe('shown')
   await expect.poll(() => minimap(page).getAttribute('data-oa-minimap'), { timeout: 3000 }).toBe('fading')
   await expect.poll(() => minimap(page).count(), { timeout: 3000 }).toBe(0)

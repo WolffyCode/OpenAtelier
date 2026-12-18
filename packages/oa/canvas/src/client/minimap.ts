@@ -1,5 +1,5 @@
 /**
- * The minimap (C4, S11 1.7, S14 五, S6 6): while the canvas is dragged with ⌘ or a card is moved, a small map of every
+ * The minimap (C4, S11 1.7, S14 五, S6 6): while the canvas is dragged with ⇧⌘ or a card is moved, a small map of every
  * card on the canvas shown and the view on it comes up; one second after the move stops it fades. It reads the canvas
  * model and the camera only, never the page, so cards the canvas has not drawn (C11) are on it too.
  * @module

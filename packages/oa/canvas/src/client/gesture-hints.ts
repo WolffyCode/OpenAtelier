@@ -1,5 +1,5 @@
 /**
- * The one-line hints that teach ⌘ (spec 1-03, 1-04): a plain wheel or a plain drag on the empty canvas does nothing, and
+ * The one-line hints that teach ⇧⌘ (spec 1-03, 1-04): a wheel or a drag without ⇧⌘ on the empty canvas does nothing, and
  * the first 3 times each says so on the shell's bar at the bottom centre. The count is kept on this device under
  * `openatelier.canvas.hint.<kind>`, so the hints stop for good once learned.
  * @module
@@ -25,7 +25,7 @@ export const HINT_LIMIT = 3
 export const HINT_SHOWN_MS = 2200
 
 /**
- * How a hint is said: what just did nothing and the ⌘ way to do it (a lock), or what linkage can do (a link chain).
+ * How a hint is said: what just did nothing and the ⇧⌘ way to do it (a lock), or what linkage can do (a link chain).
  * A passive hint comes from something appearing rather than from what the user just did.
  */
 interface HintCopy {
@@ -87,7 +87,7 @@ export class GestureHints {
     const shownBefore = this.count(kind)
     if (shownBefore >= HINT_LIMIT) return
     const copy: HintCopy = HINT_COPY[kind]
-    // The bar holds one hint. One answering what the user just did (a ⌘ hint, ⇧ after an open by a link) shows at once;
+    // The bar holds one hint. One answering what the user just did (a ⇧⌘ hint, ⇧ after an open by a link) shows at once;
     // a passive one (lines that came into sight, often from that same open) waits, uncounted, while another is in sight.
     const now = this.now()
     const isAnotherInSight = this.shownAt !== undefined && now - this.shownAt < HINT_SHOWN_MS
