@@ -655,11 +655,22 @@ export class CanvasModel implements CanvasService {
   }
 
   close(target: CardId | ComponentId): Promise<boolean> {
-    this.closing.add(target)
-    return this.settle(this.enqueue(() => {
-      this.closing.delete(target)
-      return this.closeStep(target)
-    }))
+    return this.settle(this.queueClose(target))
+  }
+
+  /**
+   * Close a card or a tab as the user asked here: settles once it is closed in this window, while the write goes on
+   * to the Host and waits for it while it is away (卡片实现规格 8.1: the undo bar comes with the card going, S16 一).
+   * @param target - the card or the tab.
+   * @returns whether it closed.
+   */
+  async closeHere(target: CardId | ComponentId): Promise<boolean> {
+    const { result, written } = await this.queueClose(target)
+    written.catch((error: unknown) => {
+      // A refused write has reverted in the records, so the window shows again what the Host keeps.
+      console.error(`canvas: the Host refused closing ${target}; it is undone here`, error)
+    })
+    return result
   }
 
   /**
@@ -1165,6 +1176,14 @@ export class CanvasModel implements CanvasService {
     const { result, written } = await pending
     await written
     return result
+  }
+
+  private queueClose(target: CardId | ComponentId): Promise<StepOutcome<boolean>> {
+    this.closing.add(target)
+    return this.enqueue(() => {
+      this.closing.delete(target)
+      return this.closeStep(target)
+    })
   }
 
   // ---- open --------------------------------------------------------------------------------------------------------

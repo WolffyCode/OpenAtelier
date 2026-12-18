@@ -41,6 +41,9 @@ export function recordingShell(answer = true): RecordedShell {
       closeOthers: () => 'close others',
       closed: name => `closed ${name}`,
       undoTip: () => 'undo for 6 seconds',
+      linkedBody: count => `linked with ${String(count)}:`,
+      linkOut: (scenes, card) => `${scenes.join('+')} → ${card}`,
+      linkIn: (card, scenes) => `${card} → ${scenes.join('+')}`,
     },
     stackingCopy: {
       unstack: () => 'unstack',

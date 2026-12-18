@@ -9,8 +9,9 @@ import type { ModeSketchesProps } from '../src/client/ui/ModeSketch.tsx'
 import { NO_INSETS, type AreaInsets } from '../src/layout/world.ts'
 import { isPinned } from '../src/records.ts'
 import type { CanvasRecord, CardId } from '../src/types.ts'
-import { CANVAS_ID, canvasHarness } from './support/canvas-harness.client.ts'
+import { CANVAS_ID, canvasHarness, settle, type HarnessOptions } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
+import { recordingReport, unreachable } from './support/waiting-writes.client.ts'
 
 const CANVAS: CanvasRecord = { id: CANVAS_ID, name: '发版准备', color: 'blue', order: 0, status: 'open' }
 
@@ -24,8 +25,8 @@ function keyCopy(key: CanvasLocaleKey, values?: Record<string, unknown>): string
 }
 
 /** A canvas 1000 × 800 at 100% with the modes over it; the question answers `answer`. */
-async function modesWith(answer: boolean) {
-  const harness = canvasHarness({ snapshot: { canvases: [CANVAS], cards: [], components: [] } })
+async function modesWith(answer: boolean, options: HarnessOptions = {}) {
+  const harness = canvasHarness({ ...options, snapshot: { canvases: [CANVAS], cards: [], components: [] } })
   harness.model.registerType(testNoteType())
   const insets = new ValueSource<AreaInsets>(NO_INSETS)
   const range = new CanvasRange({ records: harness.records, canvas: harness.shownCanvas, area: harness.area, insets })
@@ -155,6 +156,29 @@ describe('switching the canvas mode (S14 三)', () => {
     await modes.setMode('free')
     expect(harness.records.getSnapshot().canvases.get(CANVAS_ID)?.extent).toBeUndefined()
     expect(harness.records.getSnapshot().cards.get(outside)).toEqual(moved)
+  })
+
+  it('moves the cards outside in at once while the Host is away, the range and the moves waiting in that order (S16 一)', async () => {
+    // No retry by the clock: a frame from the Host says it is back.
+    const waiting = { store: { save: () => {} }, report: recordingReport(), limit: 200, retryLater: () => {} }
+    const { harness, modes, open } = await modesWith(true, { waiting })
+    await open(0, 100)
+    const outside = await open(0, 5000)
+    const sentBefore = harness.sent.length
+    // Away for both: the range and the moves are each sent at once and neither gets through.
+    harness.failures.push(unreachable(), unreachable())
+    void modes.setMode('right')
+    await settle()
+    const extent = harness.records.getSnapshot().canvases.get(CANVAS_ID)?.extent
+    const moved = harness.records.getSnapshot().cards.get(outside)
+    expect(extent?.mode).toBe('right')
+    expect((moved?.y ?? 0) + (moved?.h ?? 0)).toBeLessThanOrEqual(extent?.base.bottom ?? 0)
+    expect(harness.sent).toHaveLength(sentBefore)
+    harness.externalWrite([{ type: 'create-canvas', id: 'other' as never, name: 'Other', color: 'blue' }])
+    await settle()
+    const kinds = harness.sent.slice(sentBefore).map(changes => changes.map(change => change.type))
+    expect(kinds.at(0)).toContain('canvas-patch')
+    expect(kinds.at(-1)).toEqual(['card-patch'])
   })
 
   it('does nothing when the canvas is already in the mode', async () => {

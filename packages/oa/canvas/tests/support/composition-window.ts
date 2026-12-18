@@ -418,6 +418,7 @@ interface StoredRecord {
   readonly y?: number
   readonly w?: number
   readonly h?: number
+  readonly z?: number
   readonly order?: number
 }
 

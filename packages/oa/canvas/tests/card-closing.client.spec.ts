@@ -5,9 +5,10 @@ import { ValueSource } from '../src/client/observable.ts'
 import { StageController } from '../src/client/stage.ts'
 import type { UnfinishedWork } from '../src/contract.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
-import { canvasHarness, settle } from './support/canvas-harness.client.ts'
+import { canvasHarness, settle, type HarnessOptions } from './support/canvas-harness.client.ts'
 import { recordingShell } from './support/stage-services.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
+import { recordingReport, unreachable } from './support/waiting-writes.client.ts'
 
 const UNSAVED: UnfinishedWork = { kind: 'unsaved', detail: '3 changes' }
 const DIRTY_NOTE = 'dirty'
@@ -16,8 +17,8 @@ const nothingUnfinished: HostObservable<UnfinishedWork | undefined> = { getSnaps
 const unsaved: HostObservable<UnfinishedWork | undefined> = { getSnapshot: () => UNSAVED, subscribe: () => () => {} }
 
 /** A canvas whose notes reading 「dirty」 have not saved, and a stage closing on it with the given answer. */
-function closingStage(answer = true) {
-  const harness = canvasHarness()
+function closingStage(answer = true, options: HarnessOptions = {}) {
+  const harness = canvasHarness(options)
   harness.model.registerType(testNoteType({ unfinished: ref => (ref.state.note === DIRTY_NOTE ? unsaved : nothingUnfinished) }))
   const closing = recordingShell(answer)
   const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
@@ -82,6 +83,28 @@ describe('closing a card (8.1)', () => {
     expect(placeOf()).toEqual(before)
     expect(harness.model.cards.getSnapshot().find(card => card.id === cardId)).toMatchObject({ status: 'open', selected: second })
     expect(harness.model.focused.getSnapshot()).toEqual({ cardId, componentId: second })
+  })
+
+  it('closes at once and offers the undo while the Host is away; undone, the Host gets the close and then the open (S16 一)', async () => {
+    // No retry by the clock: a frame from the Host says it is back.
+    const waiting = { store: { save: () => {} }, report: recordingReport(), limit: 200, retryLater: () => {} }
+    const { harness, stage, closing } = closingStage(true, { waiting })
+    const { cardId } = await openNote(harness, 'clean')
+    const sentBefore = harness.sent.length
+    harness.failures.push(unreachable())
+    stage.closeCard(cardId)
+    await settle()
+    expect(statusOf(harness, cardId)).toBe('closed')
+    expect(closing.shown).toHaveLength(1)
+    closing.shown[0]?.onUndo?.()
+    await settle()
+    expect(statusOf(harness, cardId)).toBe('open')
+    expect(harness.sent).toHaveLength(sentBefore)
+    harness.externalWrite([{ type: 'create-canvas', id: 'other' as never, name: 'Other', color: 'blue' }])
+    await settle()
+    const order = harness.sent.slice(sentBefore).flat().map(change => (change.type === 'card-patch' ? change.fields.status : change.type))
+    expect(order).toEqual(['close-card', 'open'])
+    expect(statusOf(harness, cardId)).toBe('open')
   })
 
   it('reopens the cards closed last with ⇧⌘T until none is left, putting a maximized card back first', async () => {

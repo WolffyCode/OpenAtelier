@@ -5,15 +5,15 @@
  * P is a card whose first tab still waits for its `init`. The page publishes what the tests read on
  * `window.oaCanvasFixture`, and stands in for another window writing to the same Host.
  */
-import { createElement, useSyncExternalStore, type ReactNode } from 'react'
+import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DeviceStorage } from '../../src/client/device-storage.ts'
 import { GestureHints } from '../../src/client/gesture-hints.ts'
 import { ValueSource } from '../../src/client/observable.ts'
-import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
+import type { CanvasLabel } from '../../src/client/ui/OpenChoice.tsx'
 import type { CardId, CardPatchFields } from '../../src/types.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { memoryCanvas } from './memory-canvas.client.ts'
@@ -116,7 +116,7 @@ async function start(): Promise<void> {
     camera: () => camera.getSnapshot(),
     linkClicks: () => linkClicks,
   }
-  const props = {
+  const props: ComponentProps<typeof CanvasStage> = {
     renderSlot,
     t: (key: string) => key,
     stage,
@@ -128,7 +128,7 @@ async function start(): Promise<void> {
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
     useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
-    // No canvas list here: the stage draws no name of the canvas shown (the open chooser's heading).
+    // No canvas list here: the 「去哪一张」 chooser, which names the canvas, does not come up.
     useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),
     // The page is about:blank, which has no storage of its own: the hint counts live in memory for one test.
@@ -142,8 +142,7 @@ async function start(): Promise<void> {
   }
   const container = document.getElementById('root')
   if (container === null) throw new Error('fixture: no root')
-  // The slot runtime's prop types are not built by hand here; the stage reads exactly these members.
-  createRoot(container).render(createElement(CanvasStage, props as never))
+  createRoot(container).render(createElement(CanvasStage, props))
 }
 
 start().catch((error: unknown) => { console.error('fixture failed', error) })
