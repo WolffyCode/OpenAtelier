@@ -27,6 +27,8 @@ export interface ComponentPlace {
 /** The result of checking a state against its kind's schema. */
 export type ParsedState = { readonly ok: true; readonly state: unknown } | { readonly ok: false }
 
+type MergeAnswer = { readonly merges: true; readonly state: unknown } | { readonly merges: false }
+
 /** A registered type as the canvas reads it: `string` kinds and `unknown` states. */
 export interface ErasedComponentType {
   readonly implementation: string
@@ -49,6 +51,8 @@ export interface ErasedComponentType {
   parse(state: unknown): ParsedState
   /** The identity of a checked state; undefined when the kind has none. */
   identityOf(state: unknown): string | undefined
+  /** Ask the kind whether two tabs of one content should become one. */
+  mergeOf(present: unknown, incoming: unknown): MergeAnswer
   /** Whether the kind accepts this scene at all. */
   acceptsScene(scene: SceneKind): boolean
   /** The scenes the kind's tabs open through their links, with how they open each out of the box; in panel order. */
@@ -110,6 +114,24 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
       if (!parsed.success) return undefined
       if (!type.multiple) return type.kind
       return type.identity?.(parsed.data)
+    },
+    mergeOf: (present, incoming) => {
+      if (!type.mergeSame || !type.identity) return { merges: false }
+      try {
+        const current = parse(present)
+        const next = parse(incoming)
+        if (!current.success || !next.success) return { merges: false }
+        // A single-instance kind's lookup key is its kind, regardless of its explicit content identity.
+        if (!type.multiple && type.identity(current.data) !== type.identity(next.data)) return { merges: false }
+        const merged = type.mergeSame(current.data, next.data)
+        if (merged === undefined) return { merges: false }
+        const checked = parse(merged)
+        if (checked.success) return { merges: true, state: checked.data }
+        console.error('Invalid mergeSame result, keeping both tabs', type.kind, checked.error)
+      } catch (error) {
+        console.error('mergeSame failed, keeping both tabs', type.kind, error)
+      }
+      return { merges: false }
     },
     acceptsScene: scene => typeof type.accepts?.[scene] === 'function',
     opens: type.opens ?? NO_OPENINGS,

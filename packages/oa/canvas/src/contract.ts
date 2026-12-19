@@ -190,6 +190,14 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly multiple: boolean
   readonly state: z.ZodType<CanvasComponentStateMap[K]>
   readonly identity?: (state: CanvasComponentStateMap[K]) => string
+  /**
+   * Pure, synchronous decision when a drag or a directed open brings matching tabs into one card.
+   * The canvas asks only if kind, host and explicit identity match. Without a hook both tabs stay.
+   * @param present - state of the tab that stays in the card.
+   * @param incoming - state of the arriving tab. A merge closes it, discarding its alias and link rules.
+   * @returns the surviving state, `present` to keep it unchanged, or undefined to keep both tabs.
+   */
+  readonly mergeSame?: (present: CanvasComponentStateMap[K], incoming: CanvasComponentStateMap[K]) => CanvasComponentStateMap[K] | undefined
   readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
   /** Where the kind sits in a grid, smallest first (default 1000; equal ones by name). */
   readonly order?: number

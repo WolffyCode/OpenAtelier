@@ -129,6 +129,18 @@ export interface Placeholder {
   readonly controller: AbortController
 }
 
+interface SameContentMerge {
+  readonly kept: ComponentId
+  readonly state?: JsonValue
+}
+
+/** Where a drop puts its tabs and which one the destination will show. */
+export interface IntoCardPlan {
+  readonly moved: readonly ComponentId[]
+  readonly merged: readonly (SameContentMerge & { readonly incoming: ComponentId })[]
+  readonly shown: ComponentId
+}
+
 /** One tab of a drawn card. */
 export type DrawnTab =
   | { readonly kind: 'component'; readonly record: ComponentRecord }
@@ -205,6 +217,12 @@ const NOTHING_WRITTEN: Promise<void> = Promise.resolve()
 function contentKeyOf(type: ErasedComponentType, hostId: HostId | undefined, state: unknown): string | undefined {
   const identity = type.identityOf(state)
   return identity === undefined ? undefined : JSON.stringify([type.kind, hostId ?? CLIENT_HOST, identity])
+}
+
+function matchesContent(type: ErasedComponentType, hostId: HostId | undefined, state: unknown) {
+  const key = contentKeyOf(type, hostId, state)
+  if (key === undefined) return undefined
+  return (tab: ComponentRecord) => tab.kind === type.kind && contentKeyOf(type, tab.hostId, tab.state) === key
 }
 
 function samePlace(left: ContentPlace, right: ContentPlace): boolean {
@@ -884,7 +902,7 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * Merge a card into another as tabs (spec 4-09): its tabs go after the target's last tab in their strip order, the
+   * Merge a card into another as tabs (spec 4-09): unmerged tabs follow the target’s tabs in strip order, the
    * target comes to the front showing the tab the merged card showed, with the focus and the keyboard, and the merged
    * card goes. One write, so all of it lands or none of it does; a refused merge puts the focus back on the dragged
    * card, which its tab never left.
@@ -893,23 +911,22 @@ export class CanvasModel implements CanvasService {
    * @returns the write.
    */
   mergeCard(sourceId: CardId, targetId: CardId): Promise<void> {
-    const source = this.openCard(sourceId)
-    const shown = source === undefined ? undefined : this.selectedOf(source)
-    if (shown === undefined || !this.canMerge(sourceId, targetId)) return NOTHING_WRITTEN
-    return this.moveInto(sourceId, this.componentsOf(sourceId).map(tab => tab.id), targetId, shown)
+    return this.settle(this.enqueue(() => this.moveInto(sourceId, targetId)))
   }
 
   /**
    * Move one tab dragged out of its card into another card, after its last tab, and show it there (卡片设计稿 动画二);
-   * the same write and the same refusal as merging a card.
+   * the kind can merge it into a matching tab, as when merging a card.
    * @param tabId - the tab dragged.
    * @param targetId - the card it was dropped on.
    * @returns the write.
    */
   mergeTab(tabId: ComponentId, targetId: CardId): Promise<void> {
-    const tab = this.component(tabId)
-    if (tab === undefined || !this.canMergeTab(tabId, targetId)) return NOTHING_WRITTEN
-    return this.moveInto(tab.cardId, [tabId], targetId, tabId)
+    return this.settle(this.enqueue(() => {
+      const tab = this.component(tabId)
+      if (!tab) return { result: undefined, written: NOTHING_WRITTEN }
+      return this.moveInto(tab.cardId, targetId, tabId)
+    }))
   }
 
   /**
@@ -1010,20 +1027,55 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * Move tabs of one card after the last tab of another in one write, bring the target to the front showing `shown`,
-   * and give it the focus; a refused write puts the focus back where the tab still is.
+   * For each tab entering a card, decide whether to append it or which existing tab to merge it into.
+   * Preview and release each use the latest records because the destination can change during a drag.
+   * @param sourceId - card giving up the tabs.
+   * @param tabIds - tabs in their strip order.
+   * @param targetId - card receiving them.
+   * @param shown - incoming tab to select, or its survivor when merged.
+   * @returns the moves and merges in order, with only changed states.
    */
-  private moveInto(sourceId: CardId, tabIds: readonly ComponentId[], targetId: CardId, shown: ComponentId): Promise<void> {
-    const target = this.openCard(targetId)
-    /* v8 ignore next -- both callers checked the target is open */
-    if (target === undefined) return NOTHING_WRITTEN
-    const moves: CanvasChange[] = tabIds.map(id => ({ type: 'move-tab', id, cardId: targetId, before: null }))
-    const written = this.write([...moves, { type: 'card', value: { ...target, selected: shown, z: this.topZ() + 1 } }])
-    this.focus({ cardId: targetId, componentId: shown }, true)
-    return written.catch((error: unknown) => {
-      this.restoreDroppedFocus({ cardId: sourceId, componentId: shown })
+  planIntoCard(sourceId: CardId, tabIds: readonly ComponentId[], targetId: CardId, shown: ComponentId): IntoCardPlan {
+    const present = this.componentsOf(targetId)
+    const moved: ComponentId[] = []
+    const merged: Array<SameContentMerge & { readonly incoming: ComponentId }> = []
+    let selected = shown
+    for (const id of tabIds) {
+      const tab = this.component(id)
+      if (!tab || tab.cardId !== sourceId) continue
+      const type = this.options.registry.effective(tab.kind)
+      const match = type && this.mergeIn(present, type, tab.hostId, tab.state)
+      if (!match) {
+        moved.push(id)
+        present.push(tab)
+        continue
+      }
+      merged.push({ incoming: id, ...match })
+      if (id === shown) selected = match.kept
+    }
+    return { moved, merged, shown: selected }
+  }
+
+  private moveInto(sourceId: CardId, targetId: CardId, tabId?: ComponentId): StepOutcome<void> {
+    const source = this.openCard(sourceId)
+    const shown = tabId ?? (source && this.selectedOf(source))
+    if (!shown || !this.canTakeFrom(sourceId, targetId)) return { result: undefined, written: NOTHING_WRITTEN }
+    const tabIds = tabId === undefined ? this.componentsOf(sourceId).map(tab => tab.id) : [tabId]
+    const plan = this.planIntoCard(sourceId, tabIds, targetId, shown)
+    // Moving even a merged tab hands the last tab's link groups to the destination before the source disappears.
+    const changes: CanvasChange[] = tabIds.map(id => ({ type: 'move-tab', id, cardId: targetId, before: null }))
+    for (const merge of plan.merged) {
+      changes.push({ type: 'close-tab', id: merge.incoming, keepsCard: true })
+      if (merge.state !== undefined) changes.push({ type: 'component-state', id: merge.kept, state: merge.state })
+    }
+    changes.push({ type: 'card-patch', id: targetId, fields: { selected: plan.shown, z: this.topZ() + 1 } })
+    const written = this.write(changes)
+    const landed = { cardId: targetId, componentId: plan.shown }
+    this.focus(landed, true)
+    return { result: undefined, written: written.catch((error: unknown) => {
+      this.restoreDroppedFocus({ cardId: sourceId, componentId: shown }, landed)
       throw error
-    })
+    }) }
   }
 
   /**
@@ -1031,9 +1083,9 @@ export class CanvasModel implements CanvasService {
    * either way that card comes to the front and its body takes the keyboard again. A focus on anything else is the
    * user's own since the release, and stays.
    */
-  private restoreDroppedFocus(target: FocusTarget): void {
+  private restoreDroppedFocus(target: FocusTarget, landed?: FocusTarget): void {
     const focus = this.focused.getSnapshot()
-    if (focus === undefined || sameFocus(focus, target)) this.focus(target, true)
+    if (focus === undefined || sameFocus(focus, target) || sameFocus(focus, landed)) this.focus(target, true)
   }
 
   /**
@@ -1207,7 +1259,7 @@ export class CanvasModel implements CanvasService {
     const linked = from === undefined ? undefined : this.links.routeOf(from, request.scene, isAlwaysNew)
     if (linked === undefined) {
       const target: ResolvedDestination = explicit === undefined ? { placement: { nearCard } } : { card: explicit }
-      if (isAlwaysNew && explicit === undefined) return this.placeAnew(acceptor.type, parsed.state, hostId, target, options.userInitiated)
+      if (isAlwaysNew) return this.placeAnew(acceptor.type, parsed.state, hostId, target, options.userInitiated)
       return this.placeState(acceptor.type, parsed.state, hostId, target, options.userInitiated)
     }
     // The user opening by a rule is shown, the first times, that ⇧ opens a new card instead (卡片实现规格 20).
@@ -1387,13 +1439,13 @@ export class CanvasModel implements CanvasService {
     return this.placeAnew(type, state, hostId, target, userInitiated)
   }
 
-  /** Put the state in a tab of its own where the open goes, whether or not the canvas already shows it. */
+  /** A new placement bypasses canvas-wide lookup. Tabs in the destination can still merge. */
   private placeAnew(
     type: ErasedComponentType, state: unknown, hostId: HostId | undefined,
     target: ResolvedDestination, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
     if ('card' in target) {
-      return this.commitInto(target.card, type, hostId, state, userInitiated)
+      return this.openIntoCard(target.card, type, hostId, state, userInitiated)
     }
     const card = this.newCardRecord(type.defaultSize, target.placement, 'pending', target.newCardId)
     const keepsCamera = target.placement.pointer !== undefined
@@ -1401,19 +1453,26 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * Step 5 (links, S9): open where the tab's rule says. Into a card: the same content already there is shown again,
-   * otherwise a new tab; only that card is searched (lead 2026-12-17, as 1.x), so the same file shown elsewhere still
-   * opens here. A new card goes beside the source (K10) and, for a group without a card, becomes the group's card in
-   * the same write.
+   * Search only the destination card. As in 1.x, a link must open there even if another card shows the same
+   * content (link routing decision, 2026-12-17).
    */
+  private openIntoCard(
+    card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown,
+    userInitiated: boolean, openedFrom?: ComponentId,
+  ): StepOutcome<OpenResult> {
+    const merge = this.mergeIn(this.componentsOf(card.id), type, hostId, state)
+    const kept = merge && this.component(merge.kept)
+    // Keep the link source in sight. A fully visible destination only takes focus (镜头过渡规格 8).
+    if (kept) return this.revealComponent(kept, userInitiated, userInitiated, 'least', merge.state)
+    const extras = openedFrom === undefined ? {} : { openedFrom }
+    return this.commitInto(card, type, hostId, state, userInitiated, extras)
+  }
+
   private openLinked(
     route: LinkRoute, type: ErasedComponentType, state: unknown, hostId: HostId | undefined, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
     if (route.kind === 'into') {
-      const shown = this.findSameIn(route.target.id, type, hostId, state)
-      // Switching to it by a link keeps the source in sight: a card seen whole only takes the focus (镜头过渡规格 8).
-      if (shown !== undefined) return this.revealComponent(shown, userInitiated, userInitiated, 'least')
-      return this.commitInto(route.target, type, hostId, state, userInitiated, { openedFrom: route.from })
+      return this.openIntoCard(route.target, type, hostId, state, userInitiated, route.from)
     }
     const placed = this.newCardRecord(type.defaultSize, { nearCard: route.source.id }, 'pending')
     const card = route.group === undefined ? placed : { ...placed, linkGroups: [route.group] }
@@ -1484,10 +1543,11 @@ export class CanvasModel implements CanvasService {
    * @param focus - whether its content takes the keyboard.
    * @param camera - `centre` flies the card to the middle (the session panel, search, notices, aiming); `least` moves
    *   only as far as shows it whole, and not at all when it shows whole already (a link switching to it).
+   * @param mergedState - replacement from the kind, written together with selection.
    * @returns the outcome.
    */
   private revealComponent(
-    component: ComponentRecord, userInitiated: boolean, focus: boolean, camera: 'centre' | 'least',
+    component: ComponentRecord, userInitiated: boolean, focus: boolean, camera: 'centre' | 'least', mergedState?: JsonValue,
   ): StepOutcome<OpenResult> {
     const card = this.cardRecord(component.cardId)
     if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
@@ -1495,7 +1555,11 @@ export class CanvasModel implements CanvasService {
     const selected: CardRecord = { ...reopened, selected: component.id }
     const isUnchanged = reopened === card && card.selected === component.id
     this.dropPlaceholderSelection(card.id)
-    const written = isUnchanged ? NOTHING_WRITTEN : this.write([{ type: 'card', value: selected }])
+    const changes: CanvasChange[] = []
+    if (mergedState !== undefined) changes.push({ type: 'component-state', id: component.id, state: mergedState })
+    if (reopened !== card) changes.push({ type: 'card', value: selected })
+    else if (!isUnchanged) changes.push({ type: 'card-patch', id: card.id, fields: { selected: component.id } })
+    const written = this.write(changes)
     if (userInitiated) {
       this.focused.set({ cardId: card.id, componentId: component.id })
       this.bringIntoView(selected, camera === 'centre')
@@ -1842,32 +1906,33 @@ export class CanvasModel implements CanvasService {
 
   /** The committed tabs of a canvas, in open or closed cards, that show the same content as this state. */
   private sameComponents(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord[] {
-    const identity = type.identityOf(state)
-    if (identity === undefined) return []
-    const hostKey = hostId ?? CLIENT_HOST
+    const matches = matchesContent(type, hostId, state)
+    if (!matches) return []
     const cardIds = new Set([...this.stored.cards.values()]
       .filter(card => card.canvasId === canvasId && card.status !== 'pending')
       .map(card => card.id))
-    return [...this.stored.components.values()].filter(component => cardIds.has(component.cardId)
-      && component.kind === type.kind
-      && (component.hostId ?? CLIENT_HOST) === hostKey
-      && type.identityOf(component.state) === identity)
+    return [...this.stored.components.values()].filter(component => cardIds.has(component.cardId) && matches(component))
   }
 
   private findSame(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
     return this.sameComponents(canvasId, type, hostId, state)[0]
   }
 
-  /** The same content in one card: same host, kind and identity. */
-  private findSameIn(
-    cardId: CardId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown,
-  ): ComponentRecord | undefined {
-    const identity = type.identityOf(state)
-    if (identity === undefined) return undefined
-    const hostKey = hostId ?? CLIENT_HOST
-    return this.componentsOf(cardId).find(component => component.kind === type.kind
-      && (component.hostId ?? CLIENT_HOST) === hostKey
-      && type.identityOf(component.state) === identity)
+  /** A later tab in the same batch must see the state the previous merge will leave behind. */
+  private mergeIn(
+    present: ComponentRecord[], type: ErasedComponentType, hostId: HostId | undefined, state: unknown,
+  ): SameContentMerge | undefined {
+    const matches = matchesContent(type, hostId, state)
+    if (!matches) return undefined
+    const index = present.findIndex(matches)
+    const kept = present[index]
+    if (!kept) return undefined
+    const answer = type.mergeOf(kept.state, state)
+    if (!answer.merges) return undefined
+    const next = jsonOf(answer.state)
+    if (JSON.stringify(next) === JSON.stringify(kept.state)) return { kept: kept.id }
+    present[index] = { ...kept, state: next }
+    return { kept: kept.id, state: next }
   }
 
   private hostFor(type: ErasedComponentType, requested: HostId | undefined): HostId | undefined {

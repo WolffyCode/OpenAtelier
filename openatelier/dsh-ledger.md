@@ -1319,6 +1319,7 @@
 | 0313-D401 | `pnpm-lock.yaml` | 通知和画布测试从对话卡契约读取场景 |
 | 0313-D401 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 场景声明移到对话卡后，重新生成插槽出处 |
 | 0313-D403 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 对话卡内容插槽声明移到浏览器服务，重新生成插槽出处 |
+| 0313-D382 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，画布种类登记新增 mergeSame，更新插槽出处行号 |
 | 0313-D380 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，画布契约新增跨画布查询 `storedComponentsOf`，两个插槽的出处行号随之更新 |
 | 0313-D381 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，对话组件契约新增 takenSessions，更新插槽出处行号 |
 | 0313-D361 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约增加 accentColor，三个插槽的来源行号随之更新 |

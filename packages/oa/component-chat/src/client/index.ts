@@ -107,6 +107,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     start: context => sessions.start(context),
     state: targets.state,
     identity: state => targets.identity(state),
+    mergeSame: present => present,
     accepts: {
       [CHAT_SCENES.conversation]: ({ target }) => targets.has(target.type) ? { target } : undefined,
       // A sub-agent a conversation names by its address opens as that sub-agent's own conversation (S9 「子 agent」).

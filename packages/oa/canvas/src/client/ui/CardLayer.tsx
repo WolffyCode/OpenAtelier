@@ -84,8 +84,8 @@ function MergeChip({ card, tabId, targetId, context }: {
     return () => {
       release()
       const landing = stage.takeLanding()
-      if (landing?.targetId === targetId && landing.line !== undefined) {
-        landChip(element, landing.line)
+      if (landing?.targetId === targetId && landing.landsAt !== undefined) {
+        landChip(element, landing.landsAt)
         return
       }
       // Off the header, or the move was cancelled: the chip grows back into the card where it is drawn now.

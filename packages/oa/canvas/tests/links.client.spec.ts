@@ -33,6 +33,7 @@ const webItem: LinkItem = { scene: WEB, label: () => 'Web', icon: 'oi/general/we
  * pinned together out of the box, documents in a new card each time, images too though nothing shows them.
  */
 const linkingNote = testNoteType({
+  mergeSame: current => current,
   accepts: {
     [CHAT_SCENES.conversation]: target => ({ note: target.target.session }),
     [CHAT_SCENES.code]: target => ({ note: target.address }),
@@ -89,6 +90,18 @@ describe('linkage out of the box: what a tab pins goes into one card of its own 
     // One write: the new card with its group and its tab, so no window ever sees the group without the card.
     expect(harness.sent.length).toBe(sent + 1)
     expect(sourceCard).not.toHaveProperty('linkGroups')
+  })
+
+  it('opens a second linked tab when its kind has no merge hook', async () => {
+    const { mergeSame: _merge, ...separate } = linkingNote
+    const { model } = canvasHarness()
+    model.registerType(separate)
+    const from = opened(await model.open(conversation('source'), { userInitiated: true }))
+    const open = () => model.open(address(CODE, 'file.ts'), { from: from.componentId, userInitiated: true })
+    const first = opened(await open())
+    const second = await open()
+    expect(second).toMatchObject({ status: 'opened', cardId: first.cardId })
+    expect(opened(second).componentId).not.toBe(first.componentId)
   })
 
   it('opens every pinned scene after that into the same card, and shows again what is already there', async () => {
