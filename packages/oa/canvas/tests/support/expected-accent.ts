@@ -1,16 +1,19 @@
 /** Browser probes for accent-dependent styles in both the card fixture and the whole window. */
 import type { Page } from 'playwright'
-import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
-import { accentFamilyOf } from '../../../shell/src/client/accent-family.ts'
-import { projectColorValue } from '../../../shell/src/client/theme-tokens.ts'
+
+// The host-side test uses the design values independently of the client color calculation.
+const EXPECTED_ACCENTS = {
+  purple: { tone: '#ad73fb', fill: '#8b4fd4', words: '#ffffff' },
+  teal: { tone: '#24a394', fill: '#24a394', words: '#191a1c' },
+  rose: { tone: '#e164a5', fill: '#ba4083', words: '#ffffff' },
+}
 
 /** Get Chromium's serialization of the planned colors independently of the window's theme variables.
  * @param page - the assembled window or card fixture.
  * @param color - the chosen or previewed canvas color.
  * @returns the computed colors and outlines.
  */
-export async function expectedAccent(page: Page, color: ProjectColorName) {
-  const family = accentFamilyOf(projectColorValue(color))
+export async function expectedAccent(page: Page, color: keyof typeof EXPECTED_ACCENTS) {
   return page.evaluate(({ tone, fill, words }) => {
     const probe = document.createElement('div')
     document.body.append(probe)
@@ -34,5 +37,5 @@ export async function expectedAccent(page: Page, color: ProjectColorName) {
     }
     probe.remove()
     return expected
-  }, family)
+  }, EXPECTED_ACCENTS[color])
 }
