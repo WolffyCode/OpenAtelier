@@ -18,12 +18,19 @@ export const MAX_KEPT = 500
  * notice (审查 4.2: 400 notices wrote the whole list 342 times, 20.8MB in 3 seconds).
  */
 export const KEPT_WRITE_DELAY_MS = 300
-const KEPT_STORAGE_KEY = 'openatelier.notices.kept'
+/**
+ * Each notice is kept under this prefix and its key, so a change writes only the notices it touches: one list under
+ * one key was rewritten whole for every notice that came (500 kept and one every 2 seconds wrote 44.9MB in 11 minutes).
+ */
+const KEPT_KEY_PREFIX = 'openatelier.notices.kept/'
 
-/** Where the notices are kept on this device. */
+/** Where the notices are kept on this device: `localStorage`, or a stand-in with the same methods. */
 export interface NoticeStorage {
+  readonly length: number
+  key(index: number): string | null
   getItem(key: string): string | null
   setItem(key: string, value: string): void
+  removeItem(key: string): void
 }
 
 /**
@@ -56,6 +63,40 @@ export function writeKept(storage: NoticeStorage, key: string, value: string): b
   } catch (error) {
     console.warn(`notices: ${key} cannot be kept on this device`, error)
     return false
+  }
+}
+
+/**
+ * Take from this device's storage; a blocked one keeps it, to be taken with the next change.
+ * @param storage - this device's storage.
+ * @param key - what to take away.
+ * @returns whether it was taken.
+ */
+function removeKept(storage: NoticeStorage, key: string): boolean {
+  try {
+    storage.removeItem(key)
+    return true
+  } catch (error) {
+    console.warn(`notices: ${key} cannot be taken off this device`, error)
+    return false
+  }
+}
+
+/**
+ * @param storage - this device's storage.
+ * @returns the storage keys the notices are kept under; none when the storage cannot be listed.
+ */
+function keptStorageKeys(storage: NoticeStorage): string[] {
+  try {
+    const keys: string[] = []
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index)
+      if (key?.startsWith(KEPT_KEY_PREFIX) === true) keys.push(key)
+    }
+    return keys
+  } catch (error) {
+    console.warn('notices: the kept notices cannot be listed on this device, starting with none', error)
+    return []
   }
 }
 
@@ -116,7 +157,7 @@ const post = z.object({
   wider: action.exactOptional(),
   groupKey: z.string().exactOptional(),
 })
-const keptRecords = z.array(z.object({
+const keptRecord = z.object({
   key: z.custom<NoticeKey>(nonEmpty),
   pluginId: z.string(),
   hostId: z.custom<HostId>(nonEmpty),
@@ -127,43 +168,32 @@ const keptRecords = z.array(z.object({
   isFromApp: z.boolean(),
   resolvedAt: z.number().exactOptional(),
   outcome: z.string().exactOptional(),
-}))
+})
 
 /**
- * The notices on this device: read once when the window starts, written a moment after what is kept changes, and at once
- * when the window goes away (`flush`).
+ * The notices on this device, one storage key each: read once when the window starts, written a moment after what is
+ * kept changes, and at once when the window goes away (`flush`). A write puts the notices that are new or changed and
+ * takes away the ones no longer kept, so a crash loses at most the changes of the last `KEPT_WRITE_DELAY_MS`.
  */
 export class KeptNotices {
-  private readonly lastText: string | null
-  /** The records last written, by identity: a record that changes is a new object, so the same ones are the same list. */
-  private written: readonly NoticeRecord[] = []
+  /** The records on the device, by notice key: a record that changes is a new object, so the same one is not written again. */
+  private readonly written = new Map<NoticeKey, NoticeRecord>()
+  /** Storage keys found unreadable on reading, taken away with the next write. */
+  private readonly unreadable = new Set<string>()
   private pending: readonly NoticeRecord[] | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
 
   /** @param storage - this device's storage. */
-  constructor(private readonly storage: NoticeStorage) {
-    this.lastText = readKept(storage, KEPT_STORAGE_KEY)
-  }
+  constructor(private readonly storage: NoticeStorage) {}
 
-  /** @returns the notices kept last time; none when there are none or they cannot be read (old data is not repaired). */
+  /** @returns the notices kept last time, the earliest first; one that cannot be read is left out (old data is not repaired). */
   read(): readonly NoticeRecord[] {
-    if (this.lastText === null) return []
-    let stored: unknown
-    try {
-      stored = JSON.parse(this.lastText)
-    } catch (error) {
-      // Unreadable notices are dropped rather than repaired; the next change writes them anew.
-      console.warn('notices: the kept notices cannot be read, starting with none', error)
-      return []
+    for (const storageKey of keptStorageKeys(this.storage)) {
+      const record = this.readOne(storageKey)
+      if (record === undefined) this.unreadable.add(storageKey)
+      else this.written.set(record.key, record)
     }
-    const parsed = keptRecords.safeParse(stored)
-    if (!parsed.success) {
-      console.warn('notices: the kept notices have another shape, starting with none', parsed.error)
-      return []
-    }
-    // What was read is what is on the device: the same records unchanged are not written again.
-    this.written = parsed.data
-    return parsed.data
+    return [...this.written.values()].toSorted((left, right) => left.time - right.time)
   }
 
   /**
@@ -172,26 +202,56 @@ export class KeptNotices {
    */
   write(records: readonly NoticeRecord[]): void {
     const kept = records.filter(record => !isWaiting(record))
-    if (this.pending === undefined && sameRecords(kept, this.written)) return
+    if (this.pending === undefined && this.isWritten(kept)) return
     this.pending = kept
     if (this.timer !== undefined) clearTimeout(this.timer)
     this.timer = setTimeout(() => { this.flush() }, KEPT_WRITE_DELAY_MS)
   }
 
-  /** Write what waits now. */
+  /** Write what waits now: the notices new or changed since the last write, and take away the ones gone. */
   flush(): void {
     if (this.timer !== undefined) clearTimeout(this.timer)
     this.timer = undefined
     const pending = this.pending
     this.pending = undefined
-    if (pending === undefined || sameRecords(pending, this.written)) return
-    // Not written, the list is tried again with the next change.
-    if (writeKept(this.storage, KEPT_STORAGE_KEY, JSON.stringify(pending))) this.written = pending
+    if (pending === undefined) return
+    // One not written or not taken away stays different from what is written, so the next change tries it again.
+    const keptKeys = new Set(pending.map(record => record.key))
+    for (const record of pending) {
+      const isChanged = this.written.get(record.key) !== record
+      if (isChanged && writeKept(this.storage, KEPT_KEY_PREFIX + record.key, JSON.stringify(record))) this.written.set(record.key, record)
+    }
+    for (const key of [...this.written.keys()]) {
+      if (!keptKeys.has(key) && removeKept(this.storage, KEPT_KEY_PREFIX + key)) this.written.delete(key)
+    }
+    for (const storageKey of [...this.unreadable]) {
+      if (removeKept(this.storage, storageKey)) this.unreadable.delete(storageKey)
+    }
   }
-}
 
-function sameRecords(left: readonly NoticeRecord[], right: readonly NoticeRecord[]): boolean {
-  return left.length === right.length && left.every((record, index) => record === right[index])
+  private isWritten(records: readonly NoticeRecord[]): boolean {
+    const hasNothingToTakeAway = this.unreadable.size === 0 && records.length === this.written.size
+    return hasNothingToTakeAway && records.every(record => this.written.get(record.key) === record)
+  }
+
+  private readOne(storageKey: string): NoticeRecord | undefined {
+    const text = readKept(this.storage, storageKey)
+    if (text === null) return undefined
+    let stored: unknown
+    try {
+      stored = JSON.parse(text)
+    } catch (error) {
+      console.warn(`notices: the kept notice ${storageKey} cannot be read, leaving it out`, error)
+      return undefined
+    }
+    const parsed = keptRecord.safeParse(stored)
+    const isUnderItsKey = parsed.success && KEPT_KEY_PREFIX + parsed.data.key === storageKey
+    if (!isUnderItsKey) {
+      console.warn(`notices: the kept notice ${storageKey} has another shape, leaving it out`, parsed.error)
+      return undefined
+    }
+    return parsed.data
+  }
 }
 
 /**

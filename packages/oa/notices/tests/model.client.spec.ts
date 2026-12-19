@@ -183,7 +183,11 @@ describe('clearing and resolving', () => {
 
   it('goes on as asked when this device\'s storage is full or blocked: do not disturb turns, notices come and are counted (审查 3.2)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const blocked = { getItem: () => { throw new Error('SecurityError') }, setItem: () => { throw new Error('QuotaExceededError') } }
+    const refuse = (): never => { throw new Error('SecurityError') }
+    const blocked = {
+      get length(): number { return refuse() }, key: refuse, getItem: refuse, removeItem: refuse,
+      setItem: () => { throw new Error('QuotaExceededError') },
+    }
     const { model, chat } = noticeModel(blocked)
     expect(model.doNotDisturb.getSnapshot()).toBe(false)
     model.setDoNotDisturb(true)
@@ -197,7 +201,7 @@ describe('clearing and resolving', () => {
     warn.mockRestore()
   })
 
-  it('writes a burst of notices to the device once, keeps the rows that did not change, and writes at once going away (审查 4.2)', () => {
+  it('writes a burst of notices to the device once each, keeps the rows that did not change, and writes at once going away (审查 4.2)', () => {
     const storage = memoryStorage()
     const setItem = vi.spyOn(storage, 'setItem')
     const { model, chat, canvases } = noticeModel(storage)
@@ -208,13 +212,14 @@ describe('clearing and resolving', () => {
     expect(canvases.retained).toEqual(new Set(['s0', 's1', 's2', 's3']))
     expect(setItem).not.toHaveBeenCalled()
     vi.advanceTimersByTime(KEPT_WRITE_DELAY_MS)
-    expect(setItem).toHaveBeenCalledTimes(1)
+    // One storage key a notice: the first and the 50 more, each written once.
+    expect(setItem).toHaveBeenCalledTimes(51)
     chat.post(reply('late', 's1', { groupKey: 'late' }))
     model.keepNow()
-    expect(setItem).toHaveBeenCalledTimes(2)
+    expect(setItem).toHaveBeenCalledTimes(52)
     chat.post(reply('last', 's1', { groupKey: 'last' }))
     model.dispose()
-    expect(setItem).toHaveBeenCalledTimes(3)
+    expect(setItem).toHaveBeenCalledTimes(53)
     expect(canvases.retained).toEqual(new Set())
   })
 })
