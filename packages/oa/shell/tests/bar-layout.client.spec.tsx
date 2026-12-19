@@ -19,8 +19,8 @@ const t = ((key: string, vars?: Record<string, string>) => vars === undefined ? 
 
 /** Every built-in button on the top row, the canvas-wide ones left and the window ones right. */
 const TOP_ONLY: BarLayout = {
-  top: { start: [sessions, newSession, search], centre: [], end: [notifications, settings, zoom] },
-  left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+  top: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
+  left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
 /** A canvas's bars as its model would keep them: what the shell sends is what it reads back. */
@@ -53,24 +53,20 @@ function providedStore(initial?: BarArrangement) {
 
 afterEach(cleanup)
 
-describe('the system default (S11 1.1, 主人 12-18)', () => {
-  it('puts the search in the top bar\'s centre, settings then notifications on the right bar, the zoom last on the bottom bar', () => {
+describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
+  it('puts settings then notifications on the right bar and the zoom last on the bottom bar, nothing on the top bar', () => {
     expect(DEFAULT_BAR_LAYOUT).toEqual({
-      top: { start: [], centre: [search], end: [] }, left: { start: [], centre: [], end: [] },
-      right: { start: [settings, notifications], centre: [], end: [] }, bottom: { start: [], centre: [], end: [zoom] },
+      top: { start: [], end: [] }, left: { start: [], end: [] },
+      right: { start: [settings, notifications], end: [] }, bottom: { start: [], end: [zoom] },
     })
-    // Sessions and new session are on no bar.
-    expect([spotOf(DEFAULT_BAR_LAYOUT, sessions), spotOf(DEFAULT_BAR_LAYOUT, newSession)]).toEqual([undefined, undefined])
+    // Sessions, new session and the search are on no bar.
+    expect([sessions, newSession, search].map(id => spotOf(DEFAULT_BAR_LAYOUT, id))).toEqual([undefined, undefined, undefined])
   })
 
-  it('takes only the search into the top bar\'s centre: the menu\'s 移到顶栏 goes there, and out of it to an end', () => {
-    const away = movedToEdge(DEFAULT_BAR_LAYOUT, search, 'left')
-    expect(away.top.centre).toEqual([])
-    expect(away.left.start).toEqual([search])
-    expect(movedToEdge(away, search, 'top').top).toEqual({ start: [], centre: [search], end: [] })
-    expect(withButtonAt(DEFAULT_BAR_LAYOUT, settings, { edge: 'top', segment: 'centre', index: 0 })).toBe(DEFAULT_BAR_LAYOUT)
-    expect(withButtonAt(away, search, { edge: 'left', segment: 'centre', index: 0 })).toBe(away)
-    expect(withButtonAt(DEFAULT_BAR_LAYOUT, search, { edge: 'top', segment: 'end', index: 0 }).top).toEqual({ start: [], centre: [], end: [search] })
+  it('puts the search, like any button, at an end of the bar the menu\'s 移到 names', () => {
+    expect(movedToEdge(DEFAULT_BAR_LAYOUT, search, 'top').top).toEqual({ start: [search], end: [] })
+    expect(movedToEdge(DEFAULT_BAR_LAYOUT, search, 'left').left).toEqual({ start: [search], end: [] })
+    expect(withButtonAt(DEFAULT_BAR_LAYOUT, search, { edge: 'top', segment: 'end', index: 0 }).top).toEqual({ start: [], end: [search] })
   })
 })
 
@@ -79,16 +75,16 @@ describe('moving buttons in the layout', () => {
     const moved = withButtonAt(TOP_ONLY, sessions, { edge: 'top', segment: 'start', index: 2 })
     expect(moved.top.start).toEqual([newSession, search, sessions])
     const last = withButtonAt(TOP_ONLY, zoom, { edge: 'left', segment: 'end', index: 99 })
-    expect(last.left).toEqual({ start: [], centre: [], end: [zoom] })
+    expect(last.left).toEqual({ start: [], end: [zoom] })
     expect(last.top.end).toEqual([notifications, settings])
     expect(withoutButton(TOP_ONLY, search).top.start).toEqual([sessions, newSession])
   })
 
   it('moves to another bar the way the menu does: same end across, the start of a side bar', () => {
     const toBottom = movedToEdge(TOP_ONLY, settings, 'bottom')
-    expect(toBottom.bottom).toEqual({ start: [], centre: [], end: [settings] })
+    expect(toBottom.bottom).toEqual({ start: [], end: [settings] })
     const toLeft = movedToEdge(toBottom, sessions, 'left')
-    expect(toLeft.left).toEqual({ start: [sessions], centre: [], end: [] })
+    expect(toLeft.left).toEqual({ start: [sessions], end: [] })
     // From a side bar there is no left or right end to keep: it goes to the start.
     expect(movedToEdge(toLeft, sessions, 'top').top.start).toEqual([newSession, search, sessions])
     expect(movedToEdge(TOP_ONLY, sessions, 'top')).toBe(TOP_ONLY)
@@ -183,19 +179,17 @@ describe('where a dragged button would go', () => {
   })
 
   it('picks the end on the pointer side of the middle, after the buttons it has passed', () => {
-    const middles = { start: [100, 130, 160], centre: [], end: [1340, 1370] }
-    expect(spotOnBar(sessions, 'top', { x: 140, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'start', index: 2 })
-    expect(spotOnBar(sessions, 'top', { x: 1300, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'end', index: 0 })
-    expect(spotOnBar(sessions, 'left', { x: 20, y: 700 }, WINDOW, { start: [60], end: [] })).toEqual({ edge: 'left', segment: 'end', index: 0 })
-    expect(spotOnBar(sessions, 'left', { x: 20, y: 90 }, WINDOW, { start: [60], end: [] })).toEqual({ edge: 'left', segment: 'start', index: 1 })
+    const middles = { start: [100, 130, 160], end: [1340, 1370] }
+    expect(spotOnBar('top', { x: 140, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'start', index: 2 })
+    expect(spotOnBar('top', { x: 1300, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'end', index: 0 })
+    expect(spotOnBar('left', { x: 20, y: 700 }, WINDOW, { start: [60], end: [] })).toEqual({ edge: 'left', segment: 'end', index: 0 })
+    expect(spotOnBar('left', { x: 20, y: 90 }, WINDOW, { start: [60], end: [] })).toEqual({ edge: 'left', segment: 'start', index: 1 })
   })
 
-  it('takes the search over the top bar\'s middle into the centre, and any other button to an end there (S11 1.2)', () => {
+  it('puts the search over the top bar\'s middle at an end, as any other button (S11 1.2)', () => {
     const middles = { start: [], end: [] }
-    expect(spotOnBar(search, 'top', { x: 720 + 150, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'centre', index: 0 })
-    expect(spotOnBar(search, 'top', { x: 720 + 151, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'end', index: 0 })
-    expect(spotOnBar(settings, 'top', { x: 700, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'start', index: 0 })
-    expect(spotOnBar(search, 'bottom', { x: 720, y: 880 }, WINDOW, middles)).toEqual({ edge: 'bottom', segment: 'start', index: 0 })
+    expect(spotOnBar('top', { x: 700, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'start', index: 0 })
+    expect(spotOnBar('top', { x: 740, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'end', index: 0 })
   })
 })
 

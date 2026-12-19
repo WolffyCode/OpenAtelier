@@ -61,7 +61,7 @@ function ButtonRow({ id, name, icon, way, layout, placeOn, t }: {
   </div>
 }
 
-/** The window in small: the bars with buttons on them, a dot per button, the top bar's centre field as a bar. */
+/** The window in small: the bars with buttons on them, a dot per button. */
 function Preview({ layout, t }: Pick<BarChooserProps, 'layout' | 't'>) {
   return <div className={css.previewBox}>
     <span className={css.sec}>{t('chooser.preview')}</span>
@@ -73,8 +73,6 @@ function Preview({ layout, t }: Pick<BarChooserProps, 'layout' | 't'>) {
           {edge === 'top' && <i className={css.miniCanvas} />}
           {row.start.map(id => <i key={id} />)}
           <span className={css.miniGap} />
-          {row.centre.map(id => <i key={id} className={css.miniField} />)}
-          {row.centre.length > 0 && <span className={css.miniGap} />}
           {row.end.map(id => <i key={id} />)}
         </span>
       })}

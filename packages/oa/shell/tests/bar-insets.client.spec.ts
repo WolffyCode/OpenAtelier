@@ -26,8 +26,8 @@ function source<T>(initial: T): HostObservable<T> & { set(next: T): void } {
 
 const ALL_REGISTERED: RegisteredBarButtons = new Map(Object.values(BAR_BUTTON_IDS).map(id => [id, undefined]))
 const WITH_SIDES: BarLayout = {
-  top: { start: [sessions], centre: [], end: [zoom] }, left: { start: [search], centre: [], end: [] }, right: EMPTY_ROW,
-  bottom: { start: [], centre: [], end: [settings] },
+  top: { start: [sessions], end: [zoom] }, left: { start: [search], end: [] }, right: EMPTY_ROW,
+  bottom: { start: [], end: [settings] },
 }
 
 describe('what the bars take of the window', () => {

@@ -330,7 +330,7 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
   const canvasButton = runtime.renderSlot(BAR_CANVAS_SLOT, {})
   // The canvas's one bar button: the zoom chip, as the shell draws it on the top row.
-  const zoomChip = runtime.renderSlot(BAR_BUTTON_SLOT, { edge: 'top', segment: 'end' })
+  const zoomChip = runtime.renderSlot(BAR_BUTTON_SLOT, { edge: 'top' })
   const dispose = async (): Promise<void> => {
     await act(async () => { await release?.() })
   }

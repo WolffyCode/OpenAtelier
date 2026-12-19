@@ -28,7 +28,6 @@ function bell(edge: 'top' | 'left' = 'top') {
   const calls = { openRoll: vi.fn(), runAction: vi.fn(), holdRoll: vi.fn() }
   render(<Bell
     edge={edge}
-    segment='start'
     t={t as never}
     toggleCenter={panel.toggle}
     {...calls}

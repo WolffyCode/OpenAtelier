@@ -7969,7 +7969,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasBarRow',
-    declaration: 'export interface CanvasBarRow {\n    readonly start: readonly string[];\n    readonly centre: readonly string[];\n    readonly end: readonly string[];\n}',
+    declaration: 'export interface CanvasBarRow {\n    readonly start: readonly string[];\n    readonly end: readonly string[];\n}',
   },
   {
     name: 'CanvasBounds',

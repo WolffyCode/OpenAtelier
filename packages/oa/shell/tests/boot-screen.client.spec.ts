@@ -7,11 +7,14 @@ import { keepBootSnapshot, readBootSnapshot, type BootSnapshot } from '../src/bo
 import { importIcon } from '../src/boot/svg.ts'
 import { BAR_BUTTON_IDS } from '../src/contract.ts'
 
+/** A plugin's button drawn wider than an icon. */
+const WIDE_PLUGIN = 'plugin.wide'
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M1 1h14" stroke="currentColor"/></svg>'
 const SNAPSHOT: BootSnapshot = {
   language: 'zh',
   buttons: {
-    [BAR_BUTTON_IDS.search]: { width: 96, icon: ICON }, [BAR_BUTTON_IDS.settings]: { width: 28, icon: ICON },
+    [BAR_BUTTON_IDS.search]: { width: 28, icon: ICON }, [WIDE_PLUGIN]: { width: 96, icon: ICON },
+    [BAR_BUTTON_IDS.settings]: { width: 28, icon: ICON },
     [BAR_BUTTON_IDS.zoom]: { width: 52 },
   },
   canvasWidth: 91.75,
@@ -20,15 +23,15 @@ const SNAPSHOT: BootSnapshot = {
 
 /** A canvas whose search button went to the left bar. */
 const LEFT_SEARCH = {
-  top: { start: [], centre: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
-  left: { start: [BAR_BUTTON_IDS.search], centre: [], end: [] },
-  right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+  top: { start: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
+  left: { start: [BAR_BUTTON_IDS.search], end: [] },
+  right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
-/** The three kept buttons on the top row, in the snapshot's order. */
+/** Three kept buttons on the top row: a plugin's wide one, settings and the zoom. */
 const KEPT_TOP = {
-  top: { start: [BAR_BUTTON_IDS.search], centre: [], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
-  left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+  top: { start: [WIDE_PLUGIN], end: [BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom] },
+  left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
 /** A device storage the test fills. */
@@ -142,12 +145,8 @@ describe('the boot screen', () => {
     const { root, container } = open()
     expect(container.nextElementSibling).toBe(root())
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []].map(button => button.dataset.oaBootButton)
-    // The system default: the search in the top bar's centre, as a field 300 wide; settings and notifications on the
-    // right bar; the zoom on the bottom bar.
-    expect(drawn).toEqual([BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom])
-    const field = root()?.querySelector<HTMLElement>(`[data-oa-boot-button="${BAR_BUTTON_IDS.search}"]`)
-    expect(field?.hasAttribute('data-field')).toBe(true)
-    expect(field?.parentElement?.style.getPropertyValue('--oa-bar-centre-width')).toBe('300px')
+    // The system default: settings and notifications on the right bar; the zoom on the bottom bar.
+    expect(drawn).toEqual([BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom])
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(0)
     expect([...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-bar]') ?? []].map(bar => bar.dataset.oaBootBar)).toEqual(['top', 'right', 'bottom'])
     // Not the shell's bar attribute: what finds the shell's bars by it finds none of these.
@@ -162,7 +161,7 @@ describe('the boot screen', () => {
     const { root, page } = open({ snapshot: { ...SNAPSHOT, language: 'en', layout: KEPT_TOP } })
     const drawn = [...root()?.querySelectorAll<HTMLElement>('[data-oa-boot-button]') ?? []]
     expect(drawn.map(button => [button.dataset.oaBootButton, button.style.width, button.hasAttribute('data-wide')])).toEqual([
-      [BAR_BUTTON_IDS.search, '96px', true], [BAR_BUTTON_IDS.settings, '28px', false], [BAR_BUTTON_IDS.zoom, '52px', false],
+      [WIDE_PLUGIN, '96px', true], [BAR_BUTTON_IDS.settings, '28px', false], [BAR_BUTTON_IDS.zoom, '52px', false],
     ])
     expect(root()?.querySelectorAll('[data-oa-boot-button] svg')).toHaveLength(2)
     expect(drawn[2]?.firstElementChild?.getAttribute('style')).toBe('width: 16px;')

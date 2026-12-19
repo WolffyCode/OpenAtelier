@@ -187,11 +187,6 @@
   background: var(--dsw-alias-label-tertiary);
 }
 
-.miniBar i.miniField {
-  width: 36px;
-  border-radius: 2px;
-}
-
 .miniGap { flex: 1; }
 
 .miniBar[data-edge='top'] { top: 4px; left: 14px; right: 6px; height: 8px; }
