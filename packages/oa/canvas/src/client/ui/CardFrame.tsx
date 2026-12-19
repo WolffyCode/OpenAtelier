@@ -273,37 +273,21 @@ export function TabLabel({ tab, context }: { readonly tab: DrawnTab; readonly co
 }
 
 /**
- * The pin's tip second line (卡片实现规格 5.2, 6): what pinning or unpinning does, or, while the card is maximized,
- * why the pin is greyed and how to restore.
- * @param isPinned - whether the card is pinned.
- * @param isMaximized - whether it is maximized.
- * @param maximizeKeys - the keys of 放大 / 还原.
- * @param t - the canvas's copy.
- * @returns the line.
- */
-function pinDetailOf(isPinned: boolean, isMaximized: boolean, maximizeKeys: readonly string[], t: CardContext['t']): string {
-  const keys = maximizeKeys.join('')
-  if (isMaximized) return isPinned ? t('card.unpinMaximized', { keys }) : t('card.pinMaximized', { keys })
-  return isPinned ? t('card.unpinDetail') : t('card.pinDetail')
-}
-
-/**
- * One of the header's buttons on its right (卡片实现规格 5.2, 5.3): its tip below it, a press that never moves the card,
- * greyed with `aria-disabled` so its tip still shows; the ones a narrow card folds into 「⋯」 are marked.
- * @param props - its name and the tip's second line, the keys that do the same, whether it folds, is pressed, greyed or
- *   opens a menu, an attribute tests find it by, and what a press does.
+ * One of the header's buttons on its right (卡片实现规格 5.2): its tip below it, a press that never moves the card; the
+ * ones a narrow card folds into 「⋯」 are marked.
+ * @param props - its name and the tip's second line, the keys that do the same, whether it folds, is pressed or opens a
+ *   menu, an attribute tests find it by, and what a press does.
  * @returns the button.
  */
 function HeadButton({
-  label, detail, keys, folds = false, isPressed, isDisabled = false, opensMenu = false, isMenuOpen, marker, onPress, children,
+  label, detail, keys, folds = false, isPressed, opensMenu = false, isMenuOpen, marker, onPress, children,
 }: {
   readonly label: string
-  /** The tip's second line: what the button does, or why it is greyed (卡片实现规格 5.2, 5.3). */
+  /** The tip's second line: what the button does (卡片实现规格 5.2). */
   readonly detail?: string
   readonly keys?: readonly string[]
   readonly folds?: boolean
   readonly isPressed?: boolean
-  readonly isDisabled?: boolean
   readonly opensMenu?: boolean
   readonly isMenuOpen?: boolean
   readonly marker?: `data-${string}`
@@ -319,14 +303,13 @@ function HeadButton({
       {...marker === undefined ? {} : { [marker]: '' }}
       aria-label={label}
       aria-pressed={isPressed}
-      aria-disabled={isDisabled || undefined}
       aria-haspopup={opensMenu ? 'menu' : undefined}
       aria-expanded={opensMenu ? isMenuOpen : undefined}
       // A press on a button that opens a menu must not reach the open menu's outside-press dismissal first.
       onPointerDown={(event) => { if (opensMenu) event.stopPropagation() }}
       onClick={(event) => {
         event.stopPropagation()
-        if (!isDisabled) onPress(event.currentTarget)
+        onPress(event.currentTarget)
       }}
     >{children}</button>
   </Tooltip>
@@ -588,7 +571,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const maximizeKeys = headKeys.maximize
   // Pinned stays what the card is while it is maximized; the button is greyed then (卡片实现规格 6).
   const isPinned = record.pinned !== undefined
-  const pinDetail = pinDetailOf(isPinned, isMaximized, maximizeKeys, t)
+  const pinDetail = isPinned ? t('card.unpinDetail') : t('card.pinDetail')
   const moreOpener = useId()
   // Which of this card's menus is open, if one is: the 「⋯」's or a tab's.
   const menuOpener = useObserved(stage.menuOpener, opener => isOpenerOf(opener, moreOpener, tabs) ? opener : undefined)
@@ -1110,14 +1093,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
       <span ref={grow} className={css.grow} data-oa-head-blank='' />
       <div className={css.headActions}>
-        <HeadButton
+        {/* Maximized is the whole window: it offers neither pinning nor closing the card (卡片实现规格 7, owner 2026-12-19). */}
+        {!isMaximized && <HeadButton
           label={isPinned ? t('card.unpin') : t('card.pin')}
           detail={pinDetail}
           folds
           isPressed={isPinned}
-          isDisabled={isMaximized}
           onPress={togglePin}
-        ><Icon name={isPinned ? 'pin-filled' : 'general/pin'} size={16} /></HeadButton>
+        ><Icon name={isPinned ? 'pin-filled' : 'general/pin'} size={16} /></HeadButton>}
         <span className={css.headSlot} data-oa-folds=''><LinkButton cardId={cardId} context={context} /></span>
         <HeadButton label={t('card.add')} detail={t('card.addDetail')} folds marker='data-oa-add-tab' onPress={addTab}>
           <Icon name='general/add' size={16} />
@@ -1129,9 +1112,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         <HeadButton label={maximizeLabel} keys={maximizeKeys} onPress={toggleMaximize}>
           <Icon name={isMaximized ? 'restore-arrows' : 'max-arrows'} size={16} />
         </HeadButton>
-        <HeadButton label={t('card.close')} keys={headKeys.close} marker='data-oa-card-close' onPress={closeCard}>
+        {!isMaximized && <HeadButton label={t('card.close')} keys={headKeys.close} marker='data-oa-card-close' onPress={closeCard}>
           <Icon name='general/close' size={16} />
-        </HeadButton>
+        </HeadButton>}
       </div>
     </div>
     {/* In a window the system's buttons stay at the top left of a maximized card: a row is kept for them and for moving

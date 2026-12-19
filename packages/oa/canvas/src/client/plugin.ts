@@ -403,7 +403,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     model.statuses.follow(),
     model.followHostLinks(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('command.maximize'), reasons.noFocus)),
-    ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
+    ctx.shortcuts.register(closeCardCommand(stage, {
+      label: () => t('card.close'), noFocus: reasons.noFocus, whileMaximized: () => t('command.whileMaximized'),
+    })),
     ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, keyPan, {

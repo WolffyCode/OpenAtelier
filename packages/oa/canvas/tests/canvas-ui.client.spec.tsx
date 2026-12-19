@@ -339,20 +339,28 @@ describe('the header (K3)', () => {
     expect(card().querySelector('[data-window-drag]')).toBeNull()
   })
 
-  it('greys the pin of a maximized card, which keeps saying why instead of pinning', async () => {
-    const { canvas, stage, store, runtime } = await mountWithNotes()
+  it('offers neither pinning nor closing the card while it is maximized, and both again once restored (卡片实现规格 7)', async () => {
+    const { canvas, stage, runtime, menus } = await mountWithNotes()
     const first = await addNote(canvas, 'a')
     const head = () => headOf(cardElement(stage.container, first.cardId))
-    const pin = () => head().querySelector<HTMLButtonElement>('button[aria-label="Pin to screen"]')
-    expect(pin()?.getAttribute('aria-disabled')).toBeNull()
+    const buttons = () => [...head().querySelectorAll<HTMLButtonElement>('[data-control]')]
+      .filter(button => button.closest('[role="tab"]') === null).map(button => button.getAttribute('aria-label'))
+    const blankMenu = async () => {
+      fireEvent.contextMenu(head().querySelector('[data-oa-head-blank]') ?? document.body)
+      const opened = menus.opened.at(-1)
+      return opened === undefined ? [] : (await menus.actions(opened.target)).map(item => item.id)
+    }
+    expect(buttons()).toEqual(['Pin to screen', 'Card links', 'Add another tab', 'More', 'Maximize', 'Close card'])
+    expect(await blankMenu()).toEqual(expect.arrayContaining(['pin', 'close-card']))
     fireEvent.click(head().querySelector('button[aria-label="Maximize"]') ?? document.body)
     await act(async () => { await runtime.flush() })
-    expect(pin()?.getAttribute('aria-disabled')).toBe('true')
-    expect(pin()?.disabled).toBe(false)
-    fireEvent.click(pin() ?? document.body)
+    expect(buttons()).toEqual(['Card links', 'Add another tab', 'More', 'Restore'])
+    const maximizedMenu = await blankMenu()
+    expect(maximizedMenu.includes('pin') || maximizedMenu.includes('close-card')).toBe(false)
+    expect(maximizedMenu).toContain('link-card')
+    fireEvent.click(head().querySelector('button[aria-label="Restore"]') ?? document.body)
     await act(async () => { await runtime.flush() })
-    expect(store.snapshot.cards.find(card => card.id === first.cardId)?.pinned).toBeUndefined()
-    expect(head().querySelector('button[aria-label="Restore"]')).not.toBeNull()
+    expect(buttons()).toEqual(['Pin to screen', 'Card links', 'Add another tab', 'More', 'Maximize', 'Close card'])
   })
 
   it('opens 「⋯」 below it with the buttons folded into it: pin, card links and a new tab', async () => {
