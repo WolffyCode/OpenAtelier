@@ -1329,31 +1329,13 @@
     inset 0 -1px 0 rgba(0, 0, 0, .6);
 }
 
-.card[data-oa-status-light='flow']:not([data-focused]),
-.card[data-oa-status-light='lit']:not([data-focused]) {
+/* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins. */
+.card[data-oa-status-light='flow']:where(:not([data-focused])),
+.card[data-oa-status-light='lit']:where(:not([data-focused])) {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-st) 42%, #000), var(--oa-card-shadow);
 }
 
-/*
- * What the linkage marks a card with (S9 二, LinkCardMark.tsx), on the card's own shadow and filter so the card's
- * overflow does not clip it and the cards over it hide it (联动.html .card.dest, .card.pickhot, .dimcards). After the
- * status light's rules and as specific, so a mark wins over them while it lasts. --link-color is written on the card.
- */
-.card[data-oa-link-mark='panel-target']:not([data-maximized]) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000),
-    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent), var(--oa-card-shadow);
-}
-
-.card[data-oa-link-mark='pick-target']:not([data-maximized]) {
-  box-shadow: 0 0 0 1.5px var(--link-color), 0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent), var(--oa-card-shadow);
-}
-
-.card[data-oa-link-mark='pick-dim']:not([data-maximized]) {
-  filter: brightness(.82);
-}
-
-.card[data-oa-status-light='glow']:not([data-focused]) {
+.card[data-oa-status-light='glow']:where(:not([data-focused])) {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--oa-st) 62%, #000),
     0 0 0 4px color-mix(in srgb, var(--oa-st) 11%, transparent),
@@ -1365,6 +1347,26 @@
 .card[data-oa-status-light='flow'] .head,
 .card[data-oa-status-light='lit'] .head {
   background: radial-gradient(70% 140% at 18% 0%, color-mix(in srgb, var(--oa-st) 13%, transparent), transparent 70%), var(--oa-card-head-bg);
+}
+
+/*
+ * What the linkage marks a card with (S9 二, LinkCardMark.tsx), on the card's own shadow and filter so the card's
+ * overflow does not clip it and the cards over it hide it (联动.html .card.dest, .card.pickhot, .dimcards). After every
+ * status light's rule and as specific as they are, so a mark wins over a card's status light while it lasts. The card
+ * carries --link-color in its style; a maximized card carries no mark (LinkCardMark.tsx).
+ */
+.card[data-oa-link-mark='panel-target'] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000),
+    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent), var(--oa-card-shadow);
+}
+
+.card[data-oa-link-mark='pick-target'] {
+  box-shadow: 0 0 0 1.5px var(--link-color), 0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
+    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent), var(--oa-card-shadow);
+}
+
+.card[data-oa-link-mark='pick-dim'] {
+  filter: brightness(.82);
 }
 
 /* A tab that cannot open, is offline, archived or being made says so in its title's quieter color. */

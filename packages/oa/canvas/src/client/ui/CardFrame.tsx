@@ -39,7 +39,7 @@ import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
 import { holdsCanvasChord } from './canvas-chord.ts'
 import { LinkArrival } from './LinkArrival.tsx'
-import { LinkPickChip, useLinkMark } from './LinkCardMark.tsx'
+import { LinkPickChip, linkMarkColor, useLinkMark } from './LinkCardMark.tsx'
 import { useHeadAtTopEdge } from './use-head-at-top-edge.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
@@ -452,7 +452,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
-  const linkMark = useLinkMark(cardId, context, frame)
+  const linkMark = useLinkMark(cardId, context)
   const { rect } = card
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   // The strip's 新增页签 shows once there is a strip; a title row adds tabs from the card menu (K3 moves it to the header).
@@ -472,6 +472,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   let cardStyle: CSSProperties | undefined = placedStyle
   if (maximized !== undefined) cardStyle = maximized
   else if (pinned !== undefined) cardStyle = undefined
+  // The colour a link mark is drawn in (LinkCardMark.tsx); a pinned card's place is not React's, its colour is.
+  const linkColor = linkMarkColor(linkMark)
+  if (linkColor !== undefined) cardStyle = { ...cardStyle, '--link-color': linkColor } as CSSProperties
   // Where a tab dragged along the strip would go, in pixels from the header's left edge; and which tab is dragged.
   const [tabInsert, setTabInsert] = useState<number | undefined>(undefined)
   const [draggedTab, setDraggedTab] = useState<ComponentId | undefined>(undefined)

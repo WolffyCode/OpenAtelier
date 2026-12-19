@@ -816,6 +816,19 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   expect((await page.screenshot({ clip: shown })).equals(shownBefore), 'the outline is drawn where nothing covers it').toBe(false)
   // The outline is the target's own: the source carries no mark.
   expect(await card.getAttribute('data-oa-link-mark')).toBeNull()
+  // A status light on the target (出错, 等批准, not focused) does not take the outline off: the mark comes after every
+  // status light's rule and weighs as much (审查 0313 link-target-layer 复审).
+  const shadowOf = () => outline.evaluate(element => getComputedStyle(element).boxShadow)
+  const outlined = await shadowOf()
+  await outline.evaluate((element) => {
+    element.setAttribute('data-oa-status', 'error')
+    element.setAttribute('data-oa-status-light', 'glow')
+  })
+  expect(await shadowOf(), 'a glowing target keeps its outline').toBe(outlined)
+  await outline.evaluate((element) => {
+    element.removeAttribute('data-oa-status')
+    element.removeAttribute('data-oa-status-light')
+  })
 
   // Picking the card code files open into: the target, not under the pointer, is dimmed on its own card too.
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()

@@ -6,7 +6,7 @@
  * Only the 「开到这张」 chip is an element, inside the card.
  * @module
  */
-import { useLayoutEffect, useMemo, type RefObject } from 'react'
+import { useMemo } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CardId } from '../../types.ts'
 import type { CardLinkMark } from '../link-model.ts'
@@ -15,34 +15,27 @@ import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
 
-/** The card's variable the mark's shadow is drawn in; React's style never names it, so writing it here is safe. */
-const LINK_COLOR_VARIABLE = '--link-color'
-
 /**
- * The mark the linkage gives a card now, its colour written on the card for the card's own rules to draw.
+ * The mark the linkage gives a card now.
  * @param cardId - the card.
  * @param context - the card context.
- * @param frame - the card's element.
  * @returns the mark; undefined while it gives none, or while a card is maximized (nothing of the linkage shows then,
  *   S9 三).
  */
-export function useLinkMark(cardId: CardId, context: CardContext, frame: RefObject<HTMLDivElement | null>): CardLinkMark | undefined {
+export function useLinkMark(cardId: CardId, context: CardContext): CardLinkMark | undefined {
   const { stage } = context
   const markOf = useMemo(() => stage.model.links.cardMark(cardId), [stage, cardId])
-  const observed = useObserved(markOf)
+  const mark = useObserved(markOf)
   const maximized = useObserved(stage.model.maximized)
-  const mark = maximized === undefined ? observed : undefined
-  const color = colorOf(mark)
-  useLayoutEffect(() => {
-    const element = frame.current
-    if (element === null) return
-    if (color === undefined) element.style.removeProperty(LINK_COLOR_VARIABLE)
-    else element.style.setProperty(LINK_COLOR_VARIABLE, color)
-  }, [frame, color])
-  return mark
+  return maximized === undefined ? mark : undefined
 }
 
-function colorOf(mark: CardLinkMark | undefined): string | undefined {
+/**
+ * The colour a mark is drawn in, as the card's --link-color.
+ * @param mark - the card's mark.
+ * @returns a CSS colour; undefined for no mark and for the shade, which has none.
+ */
+export function linkMarkColor(mark: CardLinkMark | undefined): string | undefined {
   if (mark === undefined || mark.kind === 'pick-dim') return undefined
   if (mark.kind === 'pick-target') return linkColorOf([mark.scene])
   return linkColorOf(mark.scenes)
