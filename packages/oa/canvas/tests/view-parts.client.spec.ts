@@ -11,6 +11,7 @@ import {
 import { bodyOccurrence } from '../src/client/occurrences.ts'
 import { SEEN_AFTER_MS, SEEN_SHARE } from '../src/client/card-view.ts'
 import { componentSignals, windowForeground } from '../src/client/view-signals.ts'
+import { DRAG_MS } from '../src/client/ui/drag-motion.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -250,12 +251,16 @@ describe('stage controller', () => {
       vi.advanceTimersByTime(MERGE_DELAY_MS)
       const preview = stage.mergePreview.getSnapshot()
       if (!preview) throw new Error('Missing preview')
-      stage.land({ targetId: first.cardId, plan: preview.plan, line: undefined })
+      stage.land({ targetId: first.cardId, plan: preview.plan, landsAt: undefined })
       stage.endMove()
       expect(stage.mergePreview.getSnapshot()).toBeUndefined()
       expect(stage.takeLanding()).toMatchObject({
         tabIds: [], merged: [{ incoming: second.componentId, kept: first.componentId }],
       })
+      // The tab merged into flashes with the header's tint (卡片实现规格 11.2 并入), then nothing is landing.
+      expect(stage.landingCard.getSnapshot()).toEqual({ cardId: first.cardId, keptIds: [first.componentId] })
+      vi.advanceTimersByTime(DRAG_MS.tabInDelay + DRAG_MS.tint)
+      expect(stage.landingCard.getSnapshot()).toBeUndefined()
     } finally {
       vi.useRealTimers()
     }

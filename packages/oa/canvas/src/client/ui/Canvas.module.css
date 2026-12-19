@@ -635,12 +635,41 @@
   transition: box-shadow 220ms cubic-bezier(0.2, 0, 0, 1) 110ms;
 }
 
+/* A tab of the same content as one coming in takes it in rather than a second tab opening (卡片实现规格 11.2 待并):
+   while a release would merge, that tab is outlined in the merge tone and no line is drawn for it. */
+.tab[data-oa-tab-merging],
+.titleTab[data-oa-tab-merging] {
+  outline: 1.5px solid var(--oa-merge);
+  outline-offset: -1.5px;
+}
+
+/* Merged into (并入): it flashes in the merge tone and fades with the header's tint, 220 ms from 110 ms after the
+   release. The outline stays drawn, clear, so only its colour changes. */
+.tab[data-oa-tab-merged],
+.titleTab[data-oa-tab-merged] {
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
+  animation: tabMerged 220ms cubic-bezier(0.2, 0, 0, 1) 110ms backwards;
+}
+
+@keyframes tabMerged {
+  from {
+    outline-color: var(--oa-merge);
+    background-color: var(--oa-merge-bg);
+  }
+}
+
 /* With reduced motion every part of a merge goes straight to its end (K5, as the camera's do, S3 2.10). */
 @media (prefers-reduced-motion: reduce) {
   .card[data-merge-source],
   .card[data-merge-landing],
   .card[data-merge-landing] .head {
     transition: none;
+  }
+
+  .tab[data-oa-tab-merged],
+  .titleTab[data-oa-tab-merged] {
+    animation: none;
   }
 }
 

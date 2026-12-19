@@ -413,15 +413,23 @@ function followCovers(canvas: HTMLElement, barVisibility: HostObservable<BarVisi
 }
 
 /**
- * The insertion line drawn in a card's header while a release would merge into it, in viewport pixels.
+ * Where the chip lands in a card's header a release merges into (卡片实现规格 11.2 并入), in viewport pixels: the
+ * insertion line while tabs move in; the tab they merge into when every one does, or 「⌄ n」 while that tab is out of
+ * sight.
  * @param canvas - the canvas stage element.
  * @param cardId - the card merged into.
- * @returns its box; undefined while it is not drawn.
+ * @returns its box; undefined while none of them is drawn.
  */
-function insertLineOf(canvas: HTMLElement, cardId: CardId): ScreenBox | undefined {
-  const line = cardElementIn(canvas, cardId)?.querySelector('[data-oa-merge-insert]') ?? null
-  return line === null ? undefined : screenBoxOf(line)
+function landingPlaceOf(canvas: HTMLElement, cardId: CardId): ScreenBox | undefined {
+  const card = cardElementIn(canvas, cardId)
+  const place = card?.querySelector('[data-oa-merge-insert]')
+    ?? card?.querySelector('[data-oa-tab-merging]')
+    ?? card?.querySelector('[data-oa-tabs-more]')
+    ?? null
+  return place === null ? undefined : screenBoxOf(place)
 }
+
+const NO_TAB_IDS: readonly ComponentId[] = []
 
 /** A card the write leaves as it was keeps its tab: the dragged-out tab opens again after this long. */
 const LEFT_TAB_SETTLE_MS = 1000
@@ -482,9 +490,15 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const isSliding = useObserved(stage.slidingCards, sliding => sliding.has(cardId))
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = useObserved(stage.mergePreview, merge => merge?.sourceId === cardId && merge.tabId === undefined)
-  const isMergeTarget = useObserved(stage.mergePreview, merge => merge?.targetId === cardId)
+  const mergeInto = useObserved(stage.mergePreview, merge => (merge?.targetId === cardId ? merge.plan : undefined))
+  const isMergeTarget = mergeInto !== undefined
+  // While a release would merge in, the tabs that would take in a tab of the same content are outlined and no line is
+  // drawn for them; once merged they flash as the tint fades (卡片实现规格 11.2 待并、并入).
+  const keptOnRelease = new Set(mergeInto?.merged.map(merge => merge.kept))
+  const hasTabsMovingIn = mergeInto !== undefined && mergeInto.moved.length > 0
   // Merged into just now: the merge tint fades a little after the release (卡片实现规格 11.2 并入).
-  const isLanding = useObserved(stage.landingCard, landing => landing === cardId)
+  const isLanding = useObserved(stage.landingCard, landing => landing?.cardId === cardId)
+  const keptOnLanding = useObserved(stage.landingCard, landing => (landing?.cardId === cardId ? landing.keptIds : NO_TAB_IDS))
   // The tabs after an arriving one slide aside as it opens (slideTabs), from where they were while the card was the one
   // to merge into: read then, once, not on every draw of every card.
   const placesBeforeArrival = useRef<TabPlaces | undefined>(undefined)
@@ -731,7 +745,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const isMerged = hasMoved && !isCancelled && mergeTarget !== undefined
         if (isMoving) stage.minimap.reportArranging(false)
         // The chip, going with the preview, flies to where the tabs go (卡片实现规格 11.2 并入).
-        if (isMerged && merge) stage.land({ targetId: mergeTarget, plan: merge.plan, line: insertLineOf(canvas, mergeTarget) })
+        if (isMerged && merge) stage.land({ targetId: mergeTarget, plan: merge.plan, landsAt: landingPlaceOf(canvas, mergeTarget) })
         stage.endMove()
         let ghostGoes: GhostEnd = 'now'
         if (isMerged) ghostGoes = 'fade'
@@ -863,7 +877,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
         if (hasMoved && !isCancelled && mergeTarget !== undefined && merge) {
-          stage.land({ targetId: mergeTarget, plan: merge.plan, line: insertLineOf(canvas, mergeTarget) })
+          stage.land({ targetId: mergeTarget, plan: merge.plan, landsAt: landingPlaceOf(canvas, mergeTarget) })
         }
         // Should the write leave the tab where it was, its place opens again.
         const left = leaving
@@ -1049,6 +1063,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           data-tab={tabIdOf(tab)}
           data-menu-open={menuOpenOn(tab)}
           data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
+          data-oa-tab-merging={keptOnRelease.has(tabIdOf(tab)) ? '' : undefined}
+          data-oa-tab-merged={keptOnLanding.includes(tabIdOf(tab)) ? '' : undefined}
           onPointerDown={onTabPointerDown(tabIdOf(tab))}
           onDoubleClick={() => { if (tab.kind === 'component') stage.startRename(tab.record.id) }}
           onContextMenu={onTabContextMenu(tab)}
@@ -1080,6 +1096,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         className={css.titleTab}
         data-oa-title-tab=''
         data-menu-open={menuOpenOn(shown)}
+        data-oa-tab-merging={keptOnRelease.has(tabIdOf(shown)) ? '' : undefined}
+        data-oa-tab-merged={keptOnLanding.includes(tabIdOf(shown)) ? '' : undefined}
         onContextMenu={onTabContextMenu(shown)}
       >
         <TabLabel tab={shown} context={context} />
@@ -1106,7 +1124,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           <HiddenTabsMark componentIds={unseenTabIds} context={context} />
         </button>
       </Tooltip>}
-      {isMergeTarget && <span className={css.mergeInsert} data-oa-merge-insert='' />}
+      {hasTabsMovingIn && <span className={css.mergeInsert} data-oa-merge-insert='' />}
       {tabInsert !== undefined && <span className={css.tabInsert} data-oa-tab-insert='' style={{ left: tabInsert }} />}
       <span ref={grow} className={css.grow} data-oa-head-blank='' />
       <div className={css.headActions}>
