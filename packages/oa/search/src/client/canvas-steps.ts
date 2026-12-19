@@ -10,14 +10,14 @@ import type { CanvasModeChoice } from '@openatelier/canvas/client/canvases-contr
 import type { CanvasId } from '@openatelier/canvas/types'
 import { derived } from '@openatelier/canvas/client/observable'
 import type { ConfirmAnchor } from '@openatelier/shell/client/contract'
-import { projectColorVar } from '@openatelier/ui-brand/client/palette'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { searchStep, type RowBadge, type SearchItem, type SearchProvider, type SearchStep } from '../contract.ts'
 
 /** A canvas of the 「切换画布」 step. */
 interface CanvasItem extends SearchItem {
   readonly id: CanvasId
-  readonly color: string
+  readonly color: ProjectColorName
 }
 
 /** A mode of the 「换画布模式…」 step; what it does is its subtitle, after its name (S12 图 07). */

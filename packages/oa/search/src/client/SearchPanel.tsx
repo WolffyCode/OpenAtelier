@@ -8,7 +8,7 @@ import { Component, useCallback, useEffect, useRef, type KeyboardEvent as ReactK
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { PlaceChooser } from '@openatelier/shell/client/place-chooser'
 import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
-import { projectColorVar } from '@openatelier/ui-brand/client/palette'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
@@ -18,7 +18,7 @@ import css from './SearchPanel.module.css'
 /** The canvas the panel searches, for its「只搜」mark. */
 export interface SearchCanvasLabel {
   readonly name: string
-  readonly color: string
+  readonly color: ProjectColorName
 }
 
 /** What the panel registration injects. */

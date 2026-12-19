@@ -8,6 +8,7 @@
 import type { CSSProperties } from 'react'
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import css from './PlaceChooser.module.css'
 
@@ -28,7 +29,7 @@ export interface PlaceChoiceRow {
 
 /** The places on one canvas, under its square and name. */
 export interface PlaceChoiceGroup {
-  readonly canvas: { readonly name: string; readonly color: string }
+  readonly canvas: { readonly name: string; readonly color: ProjectColorName }
   /** 「当前画布」, or「会先切过去」. */
   readonly note: string
   readonly rows: readonly PlaceChoiceRow[]

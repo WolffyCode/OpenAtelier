@@ -127,7 +127,7 @@ async function start(): Promise<void> {
     useArea: selectorHook(area),
     useGuides: selectorHook(stage.guides),
     useCanvas: selectorHook(model.currentCanvas),
-    useCanvasColor: selectorHook(new ValueSource<string | undefined>(undefined)),
+    useCanvasColor: selectorHook(new ValueSource<CanvasLabel['color'] | undefined>(undefined)),
     // No canvas list here: the 「去哪一张」 chooser, which names the canvas, does not come up.
     useCanvasLabel: selectorHook(new ValueSource<CanvasLabel | undefined>(undefined)),
     useContextMenu: () => ({ getTriggerProps: () => ({}) }),

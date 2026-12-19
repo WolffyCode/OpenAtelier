@@ -5,7 +5,7 @@
  */
 import type { CSSProperties } from 'react'
 import { Icon } from './icons.tsx'
-import { projectColorVar } from './palette.ts'
+import { projectColorVar, type ProjectColorName } from './palette.ts'
 
 /** Where it is drawn: a chooser's group head (16), the canvas button (20), the naming card (22), a canvas menu row (24). */
 export type CanvasSquareSize = 'chip' | 'button' | 'naming' | 'row'
@@ -27,7 +27,7 @@ const GRADIENT_LIGHT_SHARE = '85%'
  * @param props - the canvas's color name and where the square is drawn.
  * @returns the square, hidden from assistive technology: the canvas's name says which canvas it is.
  */
-export function CanvasSquare({ color, size }: { readonly color: string; readonly size: CanvasSquareSize }) {
+export function CanvasSquare({ color, size }: { readonly color: ProjectColorName; readonly size: CanvasSquareSize }) {
   const { side, radius, icon } = SQUARE_SIZES[size]
   const canvasColor = projectColorVar(color)
   const style: CSSProperties = {

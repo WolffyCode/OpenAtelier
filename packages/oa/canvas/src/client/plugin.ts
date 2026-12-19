@@ -15,7 +15,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import {
   BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, barMenuPoint, type BarsAsideService,
 } from '@openatelier/shell/client/contract'
-import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService,
   type CardId, type SceneKind,
@@ -361,11 +361,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const preview = isRenamingShown ? naming.preview : undefined
     return { name: canvas.name, color: preview ?? canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
-  // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
-  const canvasColor = derived([canvasLabel], () => {
-    const color = canvasLabel.getSnapshot()?.color
-    return color === undefined ? undefined : projectColorVar(color)
-  })
+  const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),

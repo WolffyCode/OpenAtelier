@@ -72,9 +72,9 @@ export function projectColorToken(name: ProjectColorName): `--oa-project-color-$
 
 /**
  * The CSS value that draws in a canvas color.
- * @param name - the stored name; one outside the set draws in purple.
+ * @param name - the canvas color name.
  * @returns `var(--oa-project-color-…)`.
  */
-export function projectColorVar(name: string): string {
-  return `var(${projectColorToken(projectColorOf(name))})`
+export function projectColorVar(name: ProjectColorName): string {
+  return `var(${projectColorToken(name)})`
 }
