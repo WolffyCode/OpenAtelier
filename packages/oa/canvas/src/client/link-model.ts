@@ -33,6 +33,25 @@ export interface LinkFeatureRef {
   readonly scene: SceneKind
 }
 
+/**
+ * What the linkage marks a card with now, drawn on the card itself so the cards over it hide it like the rest of it:
+ * a target of the open panel's card, outlined in the colour of what goes into it (S9 二); while a scene picks its card,
+ * the card under the pointer lit in the scene's colour, and the others but the source dimmed.
+ */
+export type CardLinkMark =
+  | { readonly kind: 'panel-target'; readonly scenes: readonly SceneKind[] }
+  | { readonly kind: 'pick-target'; readonly scene: SceneKind }
+  | { readonly kind: 'pick-dim' }
+
+function sameMark(left: CardLinkMark | undefined, right: CardLinkMark | undefined): boolean {
+  if (left === undefined || right === undefined) return left === right
+  if (left.kind === 'panel-target' && right.kind === 'panel-target') {
+    return left.scenes.length === right.scenes.length && left.scenes.every((scene, index) => scene === right.scenes[index])
+  }
+  if (left.kind === 'pick-target' && right.kind === 'pick-target') return left.scene === right.scene
+  return left.kind === right.kind
+}
+
 /** What applies to one scene of one tab now, as the panel shows it. */
 export interface LinkFeature extends LinkFeatureRef {
   readonly cardId: CardId
@@ -172,6 +191,8 @@ export class LinkModel {
   readonly panel = new ValueSource<OpenLinkPanel | undefined>(undefined)
   /** The scene waiting for the user to click the card it should open into (S9 选联动卡片). */
   readonly picking = new ValueSource<LinkFeatureRef | undefined>(undefined)
+  /** The card under the pointer while picking, the one a press would pick. */
+  readonly pickPointed = new ValueSource<CardId | undefined>(undefined)
   /** Counts the presses beside any card while picking: the hint shakes once for each (S9 点空白处提示条晃一下). */
   readonly pickNudges = new ValueSource(0)
   /** The line the user clicked (S9 三: 2px, glowing, flowing, with its toolbar); this window only. */
@@ -200,6 +221,28 @@ export class LinkModel {
   featuresOf(componentId: ComponentId): HostObservable<readonly LinkFeature[]> {
     return derived([this.features], () => this.features.getSnapshot()
       .filter(feature => feature.componentId === componentId), sameItemsBy(sameFeature))
+  }
+
+  /**
+   * What the linkage marks a card with now: while picking, the card under the pointer is the pick (the source too, when
+   * the pointer is on it) and the other cards but the source are dimmed; else, with a card's panel open, each card its
+   * tabs open into is outlined in the colour of the first line into it.
+   * @param cardId - the card.
+   * @returns the mark; undefined for none.
+   */
+  cardMark(cardId: CardId): HostObservable<CardLinkMark | undefined> {
+    return derived([this.picking, this.pickPointed, this.panel, this.edges], (): CardLinkMark | undefined => {
+      const picking = this.picking.getSnapshot()
+      if (picking !== undefined) {
+        if (this.pickPointed.getSnapshot() === cardId) return { kind: 'pick-target', scene: picking.scene }
+        const sourceCard = this.options.records.getSnapshot().components.get(picking.componentId)?.cardId
+        return sourceCard === cardId ? undefined : { kind: 'pick-dim' }
+      }
+      const panelCard = this.panel.getSnapshot()?.cardId
+      if (panelCard === undefined) return undefined
+      const into = this.edges.getSnapshot().find(edge => edge.fromCard === panelCard && edge.toCard === cardId)
+      return into === undefined ? undefined : { kind: 'panel-target', scenes: into.scenes }
+    }, sameMark)
   }
 
   /**
@@ -327,7 +370,17 @@ export class LinkModel {
    */
   startPicking(ref: LinkFeatureRef): void {
     this.panel.set(undefined)
+    this.pickPointed.set(undefined)
     this.picking.set(ref)
+  }
+
+  /**
+   * The pointer came onto a card while picking, or off every card.
+   * @param cardId - the card under it; undefined off every card.
+   */
+  pointPick(cardId: CardId | undefined): void {
+    if (this.picking.getSnapshot() === undefined) return
+    this.pickPointed.set(cardId)
   }
 
   /**
@@ -391,6 +444,7 @@ export class LinkModel {
   /** Stop waiting for a click (Esc). */
   cancelPicking(): void {
     this.picking.set(undefined)
+    this.pickPointed.set(undefined)
   }
 
   /**
@@ -402,6 +456,7 @@ export class LinkModel {
     const ref = this.picking.getSnapshot()
     if (ref === undefined) return Promise.resolve()
     this.picking.set(undefined)
+    this.pickPointed.set(undefined)
     const sourceCard = this.options.records.getSnapshot().components.get(ref.componentId)?.cardId
     if (sourceCard !== undefined) this.panel.set({ cardId: sourceCard })
     return this.pickCard(ref, cardId)

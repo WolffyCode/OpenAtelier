@@ -591,17 +591,18 @@ function cardAt(document: Document, x: number, y: number): HTMLElement | undefin
  * @returns the highlight, while picking.
  */
 export function LinkPickLayer({ context }: { readonly context: CardContext }) {
-  const { stage, t } = context
+  const { stage } = context
   const links = stage.model.links
   const picking = useObserved(links.picking)
   const cards = useObserved(stage.model.drawn)
   const camera = useObserved(stage.camera.camera)
-  const [hovered, setHovered] = useState<string | undefined>(undefined)
+  const hovered = useObserved(links.pickPointed)
   useEffect(() => {
     if (picking === undefined) return undefined
     const document = globalThis.document
     const onMove = (event: PointerEvent): void => {
-      setHovered(cardAt(document, event.clientX, event.clientY)?.dataset.oaCard)
+      const card = cardAt(document, event.clientX, event.clientY)?.dataset.oaCard
+      links.pointPick(card === undefined ? undefined : stage.cardIdOf(card))
     }
     const onPress = (event: PointerEvent): void => {
       if (event.button !== 0) return
@@ -612,7 +613,6 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
         links.nudgePicking()
         return
       }
-      setHovered(undefined)
       links.finishPicking(stage.cardIdOf(card)).catch(reportFailure)
     }
     const onKey = (event: KeyboardEvent): void => {
@@ -639,16 +639,14 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   }, [picking, links, stage])
   if (picking === undefined) return null
   const sourceCard = stage.model.component(picking.componentId)?.cardId
-  // A pinned card is at its own size; any other at the camera's zoom (link-lines: the 56 is the card's own).
-  const boxes = cards.flatMap((card) => {
-    const element = globalThis.document.querySelector(`[data-oa-card="${CSS.escape(card.record.id)}"]`)
-    const zoom = card.record.pinned === undefined ? camera.zoom : 1
-    return element === null ? [] : [{ id: card.record.id, box: element.getBoundingClientRect(), zoom }]
-  })
-  const screenOf = (id: string | undefined) => {
-    const seen = boxes.find(candidate => candidate.id === id)
-    if (seen === undefined) return undefined
-    return { x: seen.box.left, y: seen.box.top, w: seen.box.width, h: seen.box.height, zoom: seen.zoom }
+  // Where a card is seen: a pinned card at its own size, any other at the camera's zoom (link-lines: the 56 is the
+  // card's own).
+  const screenOf = (id: CardId | undefined) => {
+    const card = cards.find(candidate => candidate.record.id === id)
+    const element = card === undefined ? null : globalThis.document.querySelector(`[data-oa-card="${CSS.escape(card.record.id)}"]`)
+    if (card === undefined || element === null) return undefined
+    const box = element.getBoundingClientRect()
+    return { x: box.left, y: box.top, w: box.width, h: box.height, zoom: card.record.pinned === undefined ? camera.zoom : 1 }
   }
   const from = screenOf(sourceCard)
   const to = hovered === sourceCard ? undefined : screenOf(hovered)
@@ -659,14 +657,6 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
       <circle className={css.lineEnd} cx={preview.start.x} cy={preview.start.y} r={3} />
       <polygon className={css.lineEnd} points={preview.arrow} />
     </svg>}
-    {boxes.map(({ id, box }) => {
-      const place = { left: box.left, top: box.top, width: box.width, height: box.height }
-      if (id === sourceCard && id !== hovered) return null
-      if (id !== hovered) return <span key={id} className={css.pickDim} style={place} />
-      return <span key={id} className={css.pickTarget} data-oa-link-pick-target={id} style={{ ...place, ...colorStyle(picking.scene) }}>
-        <span className={css.pickChip}><Icon name='link-chain' size={14} />{t('link.pickHere')}</span>
-      </span>
-    })}
   </>
 }
 
