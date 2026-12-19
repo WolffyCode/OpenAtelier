@@ -10,7 +10,7 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { randomUUID } from 'node:crypto'
-import { slideRightToClear } from '../layout/placement.ts'
+import { slideToClear } from '../layout/placement.ts'
 import { boundsOf, type Extent } from '../layout/world.ts'
 import { openCanvasesInOrder } from '../records.ts'
 import type { StoredChange, CanvasRecord, CanvasSnapshot, CardId, CardRecord, ComponentRecord } from '../types.ts'
@@ -104,7 +104,7 @@ export function repairChanges(snapshot: CanvasSnapshot, newCardId: () => CardId 
   const bounds = boundsOf(placed) ?? { x: 0, y: 0, w: 0, h: 0 }
   let topZ = Math.max(0, ...placed.map(card => card.z))
   for (const [, orphans] of orphanGroups) {
-    const rect = slideRightToClear({ x: bounds.x, y: bounds.y, ...RECOVERED_CARD_SIZE }, others)
+    const rect = slideToClear({ x: bounds.x, y: bounds.y, ...RECOVERED_CARD_SIZE }, others, 'right')
     topZ += 1
     const card: CardRecord = {
       id: newCardId(), canvasId: canvas.id, ...rect, z: topZ, status: 'pending',

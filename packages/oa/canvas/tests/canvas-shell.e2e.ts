@@ -1788,15 +1788,11 @@ it('opens the zoom menu from the chip on the bottom bar: above it, its right edg
   expect({ right: Math.round(menuBox.x + menuBox.width), bottom: Math.round(menuBox.y + menuBox.height) })
     .toEqual({ right: windowWidth - 12, bottom: Math.round(barBox.y) })
   expect(menuBox.width).toBeGreaterThanOrEqual(248)
-  // The zoom bar comes first, then the three items with their keys, then taking stacks apart: there with nothing
-  // stacked too, greyed with why (S10 规则「解开」).
+  // The zoom bar comes first, then the three items with their keys.
   const bar = menu.locator('[data-oa-zoom-bar]')
   expect(await bar.innerText()).toBe('100%')
   expect(await menu.getByRole('menuitem').evaluateAll((items: HTMLElement[]) => items.map(item => item.innerText.split('\n')[0]?.trim())))
-    .toEqual(['Fit all', 'Reveal focused card', 'Back to 100%', expect.stringMatching(/^Unstack cards/u)])
-  const unstackRow = menu.getByRole('menuitem').last()
-  expect(await unstackRow.getAttribute('aria-disabled')).toBe('true')
-  expect(await unstackRow.innerText()).toContain('No cards are stacked')
+    .toEqual(['Fit all', 'Reveal focused card', 'Back to 100%'])
   // A press on the bar's zoom in steps 10% and keeps the menu open.
   await bar.getByRole('button', { name: 'Zoom in' }).click()
   await expect.poll(() => chip.innerText()).toBe('110%')

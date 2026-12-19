@@ -478,7 +478,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // Each card reads only its own part of what the stage shares, so it redraws only when that part changes.
   const isPaired = useObserved(stage.model.pairedCards, paired => paired.has(cardId))
   const isClosing = useObserved(stage.closingCards, closing => closing.has(cardId))
-  const slide = useObserved(stage.slidingCards, sliding => sliding.get(cardId))
+  const isSliding = useObserved(stage.slidingCards, sliding => sliding.has(cardId))
   // Only a whole card moved gives way to the chip; a card a tab is dragged out of stays.
   const isMergeSource = useObserved(stage.mergePreview, merge => merge?.sourceId === cardId && merge.tabId === undefined)
   const isMergeTarget = useObserved(stage.mergePreview, merge => merge?.targetId === cardId)
@@ -981,7 +981,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-oa-closing={isClosing ? '' : undefined}
     // A card on its way out takes no keyboard, pointer or reader any more (卡片实现规格 8.1 第 4 条).
     inert={isClosing}
-    data-oa-sliding={slide}
+    data-oa-sliding={isSliding ? '' : undefined}
     data-oa-paired={isPaired ? '' : undefined}
     data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}

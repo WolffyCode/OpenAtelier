@@ -176,13 +176,8 @@
   to { opacity: 0; scale: 0.98; }
 }
 
-/* A card taken off a stack, or put back by its undo, slides to its place (S10 UNSTACK.slideMs) */
-.card[data-oa-sliding='unstack'] {
-  transition: left 420ms cubic-bezier(0.2, 0, 0, 1), top 420ms cubic-bezier(0.2, 0, 0, 1);
-}
-
 /* Cards a change of mode moves into the range slide there over 240 ms (S14 三). */
-.card[data-oa-sliding='fit'] {
+.card[data-oa-sliding] {
   transition: left 240ms cubic-bezier(0.2, 0, 0, 1), top 240ms cubic-bezier(0.2, 0, 0, 1);
 }
 

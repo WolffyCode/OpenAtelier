@@ -1,6 +1,6 @@
 /**
  * The zoom chip's menu (S11 1.6, S14 三): the zoom bar, then fit all, aim at the focused card and 100%, each with its
- * live key, then taking stacked cards apart (S10 三), then the canvas modes.
+ * live key, then the canvas modes.
  * @module
  */
 import type { MenuAction, ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -14,7 +14,6 @@ import { CAMERA_COMMAND_ICONS, CAMERA_COMMANDS } from './camera-commands.ts'
 import { CANVAS_MODES, MODE_ICONS, MODE_NAMES, MODE_REACHES, type CanvasModes } from './canvas-modes.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 import type { StageController } from './stage.ts'
-import { unstackItem } from './card-stacking.ts'
 
 /** The zoom chip's menu target; private to the canvas. */
 export const CANVAS_ZOOM_MENU_TARGET = 'canvas-zoom'
@@ -37,9 +36,9 @@ export type ZoomMenuModes = Pick<CanvasModes, 'mode' | 'setMode'>
 
 /**
  * Register the zoom menu (S11 1.6, S14 图 07): under the zoom bar its content row draws, framing all cards, aiming at
- * the focused card and back to 100%, each with its icon and live key, then taking stacked cards apart (S10 三), then
- * the canvas modes with the current one checked. Only the unlimited canvas zooms: on the others framing all and 100% are
- * greyed with why, and on one screen aiming is too, every card being in sight.
+ * the focused card and back to 100%, each with its icon and live key, then the canvas modes with the current one
+ * checked. Only the unlimited canvas zooms: on the others framing all and 100% are greyed with why, and on one screen
+ * aiming is too, every card being in sight.
  * @param menus - the context menu service.
  * @param stage - the window's stage: its camera and the focused card.
  * @param modes - the canvas shown's mode, and switching it.
@@ -54,7 +53,7 @@ export function registerZoomMenu(
     target: CANVAS_ZOOM_MENU_TARGET,
     order: ZOOM_MENU_ORDER,
     minWidth: ZOOM_MENU_WIDTH_PX,
-    observe: () => [stage.model.focused, stage.model.stackedCount, stage.model.maximized, modes.mode],
+    observe: () => [stage.model.focused, modes.mode],
     resolve: () => {
       const mode = modes.mode.getSnapshot()
       const noZoom = mode === 'free' ? {} : { disabled: true, disabledReason: t('mode.onlyFreeZooms') }
@@ -78,7 +77,6 @@ export function registerZoomMenu(
           run: () => { stage.camera.actualSize() },
           ...noZoom,
         },
-        { ...unstackItem(stage, t('stack.unstack')), afterContent: true, separatorBefore: true },
         ...CANVAS_MODES.map(each => modeItem(each, mode, modes, t)),
       ]
     },

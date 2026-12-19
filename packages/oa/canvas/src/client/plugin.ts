@@ -17,7 +17,7 @@ import {
 } from '@openatelier/shell/client/contract'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
-  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, ZOOM_CHIP_LEADING_SLOT, type CanvasService,
+  CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService,
   type CardId, type SceneKind,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
@@ -61,10 +61,8 @@ import { CanvasNamingCard } from './ui/CanvasNaming.tsx'
 import { registerCanvasRowMenu, CANVAS_ROW_MENU_TARGET } from './canvas-row-menu.ts'
 import { presentCanvasRemoval } from './canvas-removal.ts'
 import { CanvasStage } from './ui/CanvasStage.tsx'
-import { ZoomBar, ZoomChip } from './ui/Zoom.tsx'
-import { StackChip } from './ui/StackChip.tsx'
+import { ZOOM_ICON, ZoomBar, ZoomChip } from './ui/Zoom.tsx'
 import { CLOSE_UNDO_MS } from './card-closing.ts'
-import { STACK_ICON, UNSTACK_UNDO_MS } from './card-stacking.ts'
 import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 import type { CanvasRecordsView, WaitingWritesReport } from './records.ts'
@@ -321,13 +319,6 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       linkOut: (scenes, card) => t('close.linkOut', { classes: linkClassNames(scenes), card }),
       linkIn: (card, scenes) => t('close.linkIn', { card, classes: linkClassNames(scenes) }),
     },
-    stackingCopy: {
-      unstack: () => t('stack.unstack'),
-      unstacked: count => t('stack.unstacked', { count }),
-      undoTip: () => undoValidFor(UNSTACK_UNDO_MS),
-      restoreFirst: () => t('stack.restoreFirst'),
-      nothingStacked: () => t('stack.nothingStacked'),
-    },
     outOfReachDrop: () => t('drop.outOfReach'),
     zoomChip,
     closeAnchorOf: origin => closeAnchorIn(environment.window.document, origin),
@@ -482,19 +473,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       id: BAR_BUTTON_IDS.zoom,
       locale: CANVAS_LOCALE,
       inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, mode: modes.mode, isZoomMenuOpen } }),
-      children: { [ZOOM_CHIP_LEADING_SLOT]: { kind: 'single', scope: 'root' } },
     }, ZoomChip)),
-    // 「叠着 N」 before the zoom chip, wherever the chip is (S10 二).
-    ctx.slots.inject(ZOOM_CHIP_LEADING_SLOT, () => ctx.slots.register({
-      name: ZOOM_CHIP_LEADING_SLOT,
-      locale: CANVAS_LOCALE,
-      inject: () => ({
-        unstack: () => { stage.unstack() },
-        blockedReason: () => stage.unstackBlockedReason(),
-        hooks: { stackedCount: model.stackedCount, maximized: model.maximized },
-      }),
-    }, StackChip)),
-    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: STACK_ICON, press: toggleZoomMenu }),
+    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: ZOOM_ICON, press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,

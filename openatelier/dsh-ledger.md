@@ -1296,6 +1296,7 @@
 | 0313-D323 | `pnpm-lock.yaml` | 通知包加开发依赖 dsh-util-values（行视图比较用 deepEqualJson，审查 4.2） |
 | 0313-D342 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：画布记录、canvas-patch、create-canvas 多了栏的摆法（barLayout、barsHidden，CanvasBarLayout / CanvasBarRow） |
 | 0313-D342 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 多了 segment（顶栏正中段） |
+| 0313-D327 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：删掉叠卡整套后画布契约少了 `oa.canvas.zoom.leading`（「叠着 N」小牌的插槽）和 ZOOM_CHIP_LEADING_SLOT，插槽的出处行号跟着移 |
 
 ## 迁走
 
