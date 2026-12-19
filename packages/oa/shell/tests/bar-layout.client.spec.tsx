@@ -166,6 +166,22 @@ describe('where a dragged button would go', () => {
     expect(edgeAt({ x: 700, y: 400 }, WINDOW)).toBeUndefined()
   })
 
+  it('gives each bar its own corner where two meet, and off the bars the nearer one (S11 1.4 第 1 条)', () => {
+    const { width, height } = WINDOW
+    // The first button of a side bar is within the top row's reach, and on its own bar.
+    expect(edgeAt({ x: width - 22, y: 54 }, WINDOW)).toBe('right')
+    expect(edgeAt({ x: 22, y: 54 }, WINDOW)).toBe('left')
+    // The top row's right end and the bottom bar's ends stay theirs.
+    expect(edgeAt({ x: width - 22, y: 20 }, WINDOW)).toBe('top')
+    expect(edgeAt({ x: width - 22, y: height - 18 }, WINDOW)).toBe('bottom')
+    expect(edgeAt({ x: 22, y: height - 18 }, WINDOW)).toBe('bottom')
+    // The last button of a side bar is within the bottom bar's reach, and on its own bar.
+    expect(edgeAt({ x: width - 22, y: height - 50 }, WINDOW)).toBe('right')
+    // Inside the corner, off both bars, the nearer bar's reach wins.
+    expect(edgeAt({ x: width - 60, y: 50 }, WINDOW)).toBe('top')
+    expect(edgeAt({ x: width - 50, y: 60 }, WINDOW)).toBe('right')
+  })
+
   it('picks the end on the pointer side of the middle, after the buttons it has passed', () => {
     const middles = { start: [100, 130, 160], centre: [], end: [1340, 1370] }
     expect(spotOnBar(sessions, 'top', { x: 140, y: 20 }, WINDOW, middles)).toEqual({ edge: 'top', segment: 'start', index: 2 })
