@@ -38,12 +38,8 @@ export interface DeletedCanvasSummary {
   readonly deletedAt: number
 }
 
-/**
- * The canvas menu under the canvas button (S13 §2, §3, §7), one per window. A click on the button and ⇧⌘J open the same
- * menu; opened by keys, its bottom line explains them.
- */
+/** The canvas menu under the canvas button (S13 §2, §3, §7), one per window: a click on the button and ⇧⌘J open it. */
 export interface CanvasMenu {
-  readonly via: 'pointer' | 'keys'
   /** The canvas list, or its second page with the recently deleted canvases. */
   readonly page: 'list' | 'trash'
   /** The row picked by the keys or the pointer: an open canvas on the list, a deleted one on the trash page. */
