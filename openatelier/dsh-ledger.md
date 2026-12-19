@@ -1116,6 +1116,13 @@
 | 0313-D326 | `packages/client/shortcuts/README.zh.md` | 第五单：同上（中文） |
 | 0313-D326 | `packages/client/shortcuts/README.i18n.yaml` | 第五单：重记翻译配对 |
 | 0313-D326 | `apps/desktop/tests/keyboard.spec.ts` | 第五单：两处 installKeyboard 第四个参数从 true 改成跟原生输入共用的 PressClaims |
+| 0313-D328 | `packages/client/ui-conversation/src/client/contract/input.ts` | 「ni'hao」复用：DraftInitializationOptions 加 releaseAttachments，只配 replace，去掉草稿的附件，提示词就是整份草稿（OA 新页签的草稿只认这张卡自己打的字，复用来的空白会话带的旧附件一并去掉） |
+| 0313-D328 | `packages/client/ui-conversation/src/client/input/hub.ts` | 同上：requestDraftInitialization 遇 releaseAttachments + replace 先逐个 removeAttachment 再 releaseDraftAttachment，发送锁着时 remove 拒绝、附件留给那次发送 |
+| 0313-D328 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 加两条：不带 releaseAttachments 或发送锁着时附件留着；带了就清空并释放浏览器对象 |
+| 0313-D328 | `packages/client/ui-workspace/README.md` | startSession 选项说明补 releaseAttachments（StartSessionOptions 继承 DraftInitializationOptions） |
+| 0313-D328 | `packages/client/ui-workspace/README.zh.md` | 同上（中文） |
+| 0313-D328 | `packages/client/ui-workspace/README.i18n.yaml` | 重记翻译配对 |
+| 0313-D328 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：DraftInitializationOptions 多了 releaseAttachments |
 
 ## 删除
 
