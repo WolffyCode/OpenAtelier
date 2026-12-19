@@ -16,9 +16,9 @@ test('allows the shipped fonts but rejects a new binary and a renamed font in th
   }
   const run = (...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
   const check = () => spawnSync(process.execPath, [resolve('openatelier/scripts/check-before-push.ts')], { cwd, env, encoding: 'utf8' })
-  const original = git('rev-parse', 'b7dc5e6351')
   const directory = 'packages/oa/shell/src/client/assets/fonts/'
   const latin = directory + 'inter-latin-wght-normal.woff2'
+  const original = git('log', '-1', '--diff-filter=A', '--format=%H', '--', latin)
   run('init', '-q')
   run('update-ref', 'refs/remotes/origin/base', original + '^')
   run('update-ref', 'HEAD', original)
