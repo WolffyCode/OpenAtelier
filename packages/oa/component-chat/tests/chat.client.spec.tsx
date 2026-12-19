@@ -397,7 +397,7 @@ describe('recent conversations', () => {
     })
     // The recent Sessions are listed in the Sessions panel the Sessions button opens (a card no longer lists them, K2).
     const choose = () => {
-      runtime.renderSlot('oa.shell.bar.button', { edge: 'top', segment: 'start' })
+      runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
       runtime.renderSlot('shell.overlay', {})
       fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
     }
@@ -558,7 +558,7 @@ describe('recent conversations', () => {
 
   it('restores an archived session from the Sessions panel and keeps the list usable after a refusal', async () => {
     const { runtime, unarchive, canvas } = await recentBench()
-    runtime.renderSlot('oa.shell.bar.button', { edge: 'top', segment: 'start' })
+    runtime.renderSlot('oa.shell.bar.button', { edge: 'top' })
     runtime.renderSlot('shell.overlay', {})
     fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
     expect(document.activeElement).toBe(screen.getByRole('searchbox'))

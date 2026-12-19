@@ -77,7 +77,7 @@ describe('the canvas list (C7)', () => {
 
   it('makes a new canvas with the bars of the one shown, and one shown with the default bars without any (S11 1.4 第 6 条)', async () => {
     const barLayout = {
-      top: { start: [], centre: [], end: [] }, left: { start: ['search'], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+      top: { start: [], end: [] }, left: { start: ['search'], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
     }
     const { model, memory } = listOf([canvasOf('home', 0, { isDefault: true, name: 'Canvas 1', barLayout, barsHidden: true })])
     const copied = await model.create({ name: 'B', color: BLUE })

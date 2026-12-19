@@ -268,7 +268,7 @@ export type BarPlace = 'Top' | 'Left' | 'Right' | 'Bottom' | 'Off'
 export async function placeBarButtons(page: Page, places: readonly (readonly [string, BarPlace])[]): Promise<void> {
   const top = await page.locator('[data-oa-bar="top"]').boundingBox()
   if (top === null) throw new Error('The top row is not drawn')
-  // Between the canvas button and the centre's search: the row's own empty space.
+  // Right of the canvas button: the row's own empty space.
   await page.mouse.click(top.x + 260, 20, { button: 'right' })
   await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })

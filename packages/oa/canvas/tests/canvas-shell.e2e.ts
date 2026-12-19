@@ -374,7 +374,7 @@ it('renames the focused conversation and restores its archived entry from the Se
   await page.locator(focus).waitFor()
 })
 
-it('draws the top row 40 high: the canvas button from 84 alone at its start, the search field in its centre; settings and the bell on the right bar, the zoom chip on the bottom (S11 1.1, 1.2)', async () => {
+it('draws the top row 40 high: the canvas button from 84 alone in it; settings and the bell on the right bar, the zoom chip on the bottom (S11 1.1, 1.2)', async () => {
   const { page } = await openCanvas()
   const top = page.locator('[data-oa-bar="top"]')
   await top.locator('[data-oa-canvas-name]').waitFor()
@@ -391,7 +391,7 @@ it('draws the top row 40 high: the canvas button from 84 alone at its start, the
       parts: parts.map((part) => {
         const rect = part.getBoundingClientRect()
         const name = part.getAttribute('aria-label') ?? (part.textContent ?? '').trim()
-        return { name, width: rect.width, height: rect.height, middle: rect.top + rect.height / 2, centre: rect.left + rect.width / 2 }
+        return { name, middle: rect.top + rect.height / 2 }
       }),
     }
   })
@@ -399,9 +399,7 @@ it('draws the top row 40 high: the canvas button from 84 alone at its start, the
   // No fill and no line: the buttons sit on the canvas (S11 1.3).
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
-  expect(layout.parts.map(part => part.name)).toEqual(['Canvas: Canvas 1', 'Search'])
-  const [, search] = layout.parts
-  expect(search && { width: search.width, height: search.height, centre: search.centre }).toEqual({ width: 300, height: 28, centre: 840 })
+  expect(layout.parts.map(part => part.name)).toEqual(['Canvas: Canvas 1'])
   // Every part sits on the row's centre line, y = 20.
   for (const part of layout.parts) expect(Math.abs(part.middle - 20)).toBeLessThanOrEqual(0.5)
   // The right bar and the bottom bar, and the island is gone.
@@ -899,6 +897,9 @@ it('opens the search panel with ⇧⌘F at the top centre, matches pinyin first 
 
 it('opens and closes search from its bar button, closes it on Esc and outside, and leaves ⌘F to the tab (E4)', async () => {
   const { page } = await openCanvas()
+  // The search is on no bar by default (S11 1.1, 主人 12-19): put it on the top row first.
+  await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await placeBarButtons(page, [['Search', 'Top']])
   await page.evaluate(() => { window.__OA_PROBE__.searchTab('Files', ['登录页']) })
   const panel = page.locator('[data-oa-search]')
   const button = page.locator('[data-oa-search-opener]')

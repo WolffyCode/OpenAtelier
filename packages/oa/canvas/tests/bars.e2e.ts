@@ -1,7 +1,7 @@
 /**
- * The bars in the whole window (S11 1.1～1.4, 1.9): the system default, the search field in the top bar's centre,
- * dragging a button to another bar, the right-click menus on a button, on a bar and on the canvas's empty space,
- * 「边栏图标设置…」, hiding the bars, each canvas's own bars kept on the Host, and folding into the 「⋯」.
+ * The bars in the whole window (S11 1.1～1.4, 1.9): the system default, the search as a plain button, dragging a button
+ * to another bar, the right-click menus on a button, on a bar and on the canvas's empty space, 「边栏图标设置…」, hiding
+ * the bars, each canvas's own bars kept on the Host, and folding into the 「⋯」.
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -13,7 +13,7 @@ function barsOf(page: Page) {
     const bars: Record<string, (string | null)[][]> = {}
     for (const bar of document.querySelectorAll<HTMLElement>('[data-oa-bar]')) {
       const name = `${bar.dataset.oaBar ?? ''}${bar.dataset.oaHidden === undefined ? '' : ' hidden'}`
-      bars[name] = ['start', 'centre', 'end'].map(segment => [
+      bars[name] = ['start', 'end'].map(segment => [
         ...bar.querySelectorAll(`[data-segment="${segment}"] > [data-oa-bar-unit]`),
       ].map(unit => unit.getAttribute('data-oa-bar-unit')))
     }
@@ -39,34 +39,22 @@ function openMenus(page: Page) {
     .map(item => item.innerText.trim())))
 }
 
-/** The system default (S11 1.1): the search in the top bar's centre, settings over notifications on the right, the zoom. */
+/** The system default (S11 1.1, 主人 12-19): settings over notifications on the right, the zoom; the top row empty. */
 const DEFAULT_BARS = {
-  'top': [[], ['search'], []],
-  'right': [['settings', 'notifications'], [], []],
-  'bottom': [[], [], ['zoom']],
+  'top': [[], []],
+  'right': [['settings', 'notifications'], []],
+  'bottom': [[], ['zoom']],
 }
 
 /** The names the bars had before 12-18; none of them may show anywhere any more. */
 const OLD_NAMES = /Hide all bars|Show all bars|What goes on the bars/u
 
-it('lays out the system default: the search field in the top bar\'s centre, settings over the bell on the right, the zoom last on the bottom (S11 1.1, 1.2)', async () => {
+it('lays out the system default: settings over the bell on the right, the zoom last on the bottom, and nothing in the top row but the canvas button (S11 1.1, 1.2)', async () => {
   const { page } = await openCanvas()
-  const field = page.locator('[data-oa-bar="top"] [data-segment="centre"] button')
-  await field.waitFor()
+  await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   expect(await barsOf(page)).toEqual(DEFAULT_BARS)
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
-  const fieldBox = await field.boundingBox()
-  // 300 wide, 28 high, at the window's middle in the top row.
-  expect(fieldBox && { middle: fieldBox.x + fieldBox.width / 2, top: fieldBox.y, width: fieldBox.width, height: fieldBox.height })
-    .toEqual({ middle: viewport.width / 2, top: 6, width: 300, height: 28 })
-  const look = await field.evaluate((element: HTMLElement) => {
-    const style = getComputedStyle(element)
-    const word = element.querySelector('span')
-    const text = element.innerText.replaceAll(/\s+/gu, ' ').trim()
-    const wordSize = word && getComputedStyle(word).fontSize
-    return { radius: style.borderRadius, fill: style.backgroundColor, line: style.boxShadow, text, word: wordSize }
-  })
-  expect(look).toEqual({ radius: '6px', fill: 'rgb(25, 26, 28)', line: 'rgb(51, 53, 59) 0px 0px 0px 1px inset', text: 'Search ⇧ ⌘ F', word: '12.5px' })
+  expect(await page.locator('[data-oa-bar="top"] [data-oa-bar-unit]').count()).toBe(0)
   // Settings above the bell at the top of the right bar; the zoom chip ends the bottom bar, 8 from the corner.
   const [gear, bell] = [
     await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).boundingBox(),
@@ -78,44 +66,31 @@ it('lays out the system default: the search field in the top bar\'s centre, sett
   expect(chip && Math.round(chip.x + chip.width)).toBe(viewport.width - 8)
   // Only the canvas button stays in the top row's start: no divider after it.
   expect(await page.locator('[data-oa-bar-divider]').count()).toBe(0)
-  // A click is ⇧⌘F: the panel opens under it, the field pressed with the accent line while it shows.
-  await field.click()
-  await page.getByRole('dialog').waitFor()
-  expect(await field.getAttribute('aria-pressed')).toBe('true')
-  expect(await field.evaluate(element => getComputedStyle(element).boxShadow)).toContain('inset')
-  await page.keyboard.press('Escape')
-  await expect.poll(() => field.getAttribute('aria-pressed')).toBe('false')
 })
 
-it('drags the search out of the centre to an empty edge, where it is a plain button, and back into the centre (S11 1.4 第 1 条)', async () => {
+it('puts the search on a bar as a plain 28 × 28 button like the others, which opens the search and is pressed while it shows (S11 1.1, 1.4 第 1 条)', async () => {
   const { page, restart } = await openCanvas()
-  const field = page.locator('[data-oa-bar="top"] [data-segment="centre"] button')
-  await field.waitFor()
+  await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
+  await placeBarButtons(page, [['Search', 'Top']])
+  const search = page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Search', exact: true })
+  await search.waitFor()
+  expect((await barsOf(page)).top).toEqual([['search'], []])
+  expect(await search.boundingBox()).toMatchObject({ width: 28, height: 28 })
+  expect(await search.innerText()).toBe('')
+  await search.click()
+  await page.getByRole('dialog').waitFor()
+  expect(await search.getAttribute('aria-pressed')).toBe('true')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => search.getAttribute('aria-pressed')).toBe('false')
+  // Dragged to the empty left edge it goes there like any button, and stays after a restart.
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
-  await lift(page, field, { x: 22, y: viewport.height / 2 })
-  // The one empty edge shows its frame, lit under the pointer; a faint copy stays in the centre.
-  const frames = page.locator('[data-oa-drop-frame]')
-  expect(await frames.evaluateAll(list => list.map(frame => [frame.getAttribute('data-oa-drop-frame'), frame.hasAttribute('data-on')])))
-    .toEqual([['left', true]])
-  expect(await page.locator('[data-oa-lifted] button').evaluate(element => getComputedStyle(element).opacity)).toBe('0.25')
+  await lift(page, search, { x: 22, y: viewport.height / 2 })
   await page.mouse.up()
-  const leftSearch = { ...DEFAULT_BARS, top: [[], [], []], left: [['search'], [], []] }
+  const leftSearch = { ...DEFAULT_BARS, left: [['search'], []] }
   expect(await barsOf(page)).toEqual(leftSearch)
-  // Letting go was not a click: the search panel stays shut.
-  expect(await page.getByRole('dialog').count()).toBe(0)
-  const moved = page.locator('[data-oa-bar="left"]').getByRole('button', { name: 'Search', exact: true })
-  expect(await moved.boundingBox()).toMatchObject({ width: 28, height: 28 })
-  expect(await moved.innerText()).toBe('')
-
   await restart()
   await page.locator('[data-oa-bar="left"]').getByRole('button', { name: 'Search', exact: true }).waitFor()
   expect(await barsOf(page)).toEqual(leftSearch)
-  // Over the top row's middle it goes back into the centre, a field again.
-  await lift(page, page.locator('[data-oa-bar="left"]').getByRole('button', { name: 'Search', exact: true }), { x: viewport.width / 2 + 40, y: 20 })
-  const line = await page.locator('[data-oa-insertion]').boundingBox()
-  expect(line && Math.round(line.x + line.width / 2)).toBe(viewport.width / 2)
-  await page.mouse.up()
-  expect(await barsOf(page)).toEqual(DEFAULT_BARS)
 })
 
 it('fades cards under every bar over a band of 16 past the bar, on all four edges (S11 1.3, owner 2026-12-18)', async () => {
@@ -145,12 +120,12 @@ it('reorders on a side bar, puts a button back on Esc, and still opens it on a p
   // Past the bell's middle: after it.
   await lift(page, gear, { x: bell.x + bell.width / 2, y: bell.y + bell.height - 2 })
   await page.mouse.up()
-  expect((await barsOf(page)).right).toEqual([['notifications', 'settings'], [], []])
+  expect((await barsOf(page)).right).toEqual([['notifications', 'settings'], []])
   await lift(page, gear, { x: 22, y: 400 })
   await page.keyboard.press('Escape')
   expect(await page.locator('[data-oa-drop-frame]').count()).toBe(0)
   await page.mouse.up()
-  expect((await barsOf(page)).right).toEqual([['notifications', 'settings'], [], []])
+  expect((await barsOf(page)).right).toEqual([['notifications', 'settings'], []])
   await gear.click()
   await page.getByRole('dialog', { name: 'Settings' }).waitFor()
 })
@@ -185,14 +160,14 @@ it('moves, takes off and brings back buttons from the right-click menus, and res
   expect(await page.getByRole('menuitemradio').evaluateAll(list => list.map(item => item.getAttribute('aria-checked'))))
     .toEqual(['false', 'false', 'true', 'false'])
   await page.getByRole('menuitemradio', { name: 'Bottom bar' }).click()
-  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, right: [['notifications'], [], []], bottom: [['settings'], [], ['zoom']] })
+  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, right: [['notifications'], []], bottom: [['settings'], ['zoom']] })
   const bottom = await page.locator('[data-oa-bar="bottom"]').boundingBox()
   const viewport = page.viewportSize() ?? { width: 0, height: 0 }
   expect(bottom && { y: bottom.y + bottom.height, height: bottom.height }).toEqual({ y: viewport.height, height: 36 })
 
   await page.locator('[data-oa-bar-unit="notifications"] [data-oa-bar-icon-button]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Remove from the bar' }).click()
-  expect(await barsOf(page)).toEqual({ top: [[], ['search'], []], bottom: [['settings'], [], ['zoom']] })
+  expect(await barsOf(page)).toEqual({ top: [[], []], bottom: [['settings'], ['zoom']] })
 
   // A bar's empty space has only the last three; restoring puts the system default back.
   await page.mouse.click(400, 20, { button: 'right' })
@@ -213,14 +188,14 @@ it('chooses where each button goes in 「边栏图标设置…」, with the canv
   expect(rows).toEqual(['canvas', 'sessions', 'new-session', 'search', 'notifications', 'settings', 'zoom'])
   expect(await dialog.locator('[data-oa-chooser-row="canvas"] [role="radio"]').count()).toBe(0)
   const checked = (id: string) => dialog.locator(`[data-oa-chooser-row="${id}"] [aria-checked="true"]`).innerText()
-  expect([await checked('settings'), await checked('search'), await checked('sessions')]).toEqual(['Right', 'Top', 'Off'])
+  expect([await checked('settings'), await checked('search'), await checked('sessions')]).toEqual(['Right', 'Off', 'Off'])
   await dialog.getByRole('radiogroup', { name: 'New session' }).getByRole('radio', { name: 'Right' }).click()
-  await dialog.getByRole('radiogroup', { name: 'Search' }).getByRole('radio', { name: 'Off' }).click()
+  await dialog.getByRole('radiogroup', { name: 'Search' }).getByRole('radio', { name: 'Top' }).click()
   expect(await checked('new-session')).toBe('Right')
-  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, top: [[], [], []], right: [['settings', 'notifications', 'new-session'], [], []] })
-  // The preview: the right bar's three dots, the top bar without its centre field.
+  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, top: [['search'], []], right: [['settings', 'notifications', 'new-session'], []] })
+  // The preview: the right bar's three dots, the top bar's canvas button and the search.
   expect(await dialog.locator('[data-edge="right"] i').count()).toBe(3)
-  expect(await dialog.locator('[data-edge="top"] i').count()).toBe(1)
+  expect(await dialog.locator('[data-edge="top"] i').count()).toBe(2)
   await page.keyboard.press('Escape')
   await expect.poll(() => dialog.count()).toBe(0)
   // ⇧⌘F still reaches what is off the bars.
@@ -236,7 +211,7 @@ it('hides the bars with ⇧⌘\\, brings nothing out at any edge, shows them aga
   expect([await frameVariable('--oa-bar-right'), await frameVariable('--oa-bar-bottom')]).toEqual(['44px', '36px'])
   await page.mouse.move(800, 500)
   await page.keyboard.press('Shift+Meta+Backslash')
-  const hidden = { 'top hidden': [[], ['search'], []], 'right hidden': [['settings', 'notifications'], [], []], 'bottom hidden': [[], [], ['zoom']] }
+  const hidden = { 'top hidden': [[], []], 'right hidden': [['settings', 'notifications'], []], 'bottom hidden': [[], ['zoom']] }
   await expect.poll(() => barsOf(page)).toEqual(hidden)
   // Nothing of them is drawn or takes the pointer; the canvas button stays, and the edges give their room back.
   const drawnParts = () => page.evaluate(() => [...document.querySelectorAll('[data-oa-bar] button, [data-oa-zoom-chip]')]
@@ -319,7 +294,7 @@ it('keeps each canvas\'s own bars: a new canvas copies the shown one, restoring 
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   // Canvas A: the search to the left bar.
   await placeBarButtons(page, [['Search', 'Left']])
-  const leftSearch = { ...DEFAULT_BARS, top: [[], [], []], left: [['search'], [], []] }
+  const leftSearch = { ...DEFAULT_BARS, left: [['search'], []] }
   expect(await barsOf(page)).toEqual(leftSearch)
   const nameOf = () => page.locator('[data-oa-canvas-name]').innerText()
   const canvasA = await nameOf()
@@ -344,7 +319,7 @@ it('keeps each canvas\'s own bars: a new canvas copies the shown one, restoring 
   await expect.poll(() => other.locator('[data-oa-canvas-name]').innerText()).toBe(canvasA)
   await expect.poll(() => barsOf(other)).toEqual(leftSearch)
   await placeBarButtons(other, [['Settings', 'Bottom']])
-  const moved = { ...leftSearch, right: [['notifications'], [], []], bottom: [['settings'], [], ['zoom']] }
+  const moved = { ...leftSearch, right: [['notifications'], []], bottom: [['settings'], ['zoom']] }
   await expect.poll(() => barsOf(page)).toEqual(moved)
   // B still has the default.
   await switchTo(canvasB)
@@ -356,58 +331,25 @@ function overflowRows(page: Page) {
   return page.getByRole('menuitem').evaluateAll((list: HTMLElement[]) => list.map(item => item.innerText.split('\n')[0]?.trim()))
 }
 
-/** How wide the search field is drawn and how far its middle is from the window's. */
-function fieldGeometry(page: Page) {
-  return page.locator('[data-oa-bar="top"] [data-segment="centre"] button').evaluate((field) => {
-    const box = field.getBoundingClientRect()
-    const start = document.querySelector('[data-oa-bar="top"] [data-segment="start"]')?.getBoundingClientRect()
-    const offCentre = Math.abs(box.left + box.width / 2 - window.innerWidth / 2)
-    return { width: box.width, offCentre, gapAfterStart: start ? box.left - start.right : 0 }
-  })
-}
-
-it('shrinks the search field to 160 in a narrow window, then folds it into the top row\'s 「⋯」, keeps 120 to drag, and brings it back (S11 1.2, 1.9)', async () => {
-  const { page } = await openCanvas()
-  const top = page.locator('[data-oa-bar="top"]')
-  await top.locator('[data-segment="centre"] button').waitFor()
-  await page.setViewportSize({ width: 600, height: 900 })
-  await expect.poll(async () => (await fieldGeometry(page)).width).toBeLessThan(300)
-  const narrow = await fieldGeometry(page)
-  expect(narrow.width).toBeGreaterThanOrEqual(160)
-  expect(narrow.offCentre).toBeLessThanOrEqual(0.5)
-  expect(narrow.gapAfterStart).toBeGreaterThanOrEqual(0)
-  // Too narrow even for 160: the search folds into the 「⋯」 at the row's end, which opens it from there.
-  await page.setViewportSize({ width: 460, height: 900 })
-  const overflow = top.locator('[data-oa-bar-overflow]')
-  await overflow.waitFor()
-  expect((await barsOf(page)).top).toEqual([[], [], []])
-  const [overflowBox, start] = [await overflow.boundingBox(), await top.locator('[data-segment="start"]').boundingBox()]
-  expect(overflowBox && Math.round(overflowBox.x + overflowBox.width)).toBe(460 - 8)
-  expect(overflowBox && start && overflowBox.x - (start.x + start.width)).toBeGreaterThanOrEqual(120)
-  await overflow.click()
-  await page.getByRole('menuitem').first().waitFor()
-  expect(await overflowRows(page)).toEqual(['Search'])
-  expect((await page.getByRole('menu').innerText()).trim().endsWith('Widen the window to bring them back')).toBe(true)
-  await page.getByRole('menuitem', { name: /^Search/u }).click()
-  await page.getByRole('dialog').waitFor()
-  await page.keyboard.press('Escape')
-  await page.setViewportSize({ width: 1680, height: 1000 })
-  await expect.poll(() => barsOf(page)).toEqual(DEFAULT_BARS)
-  expect((await fieldGeometry(page)).width).toBe(300)
-})
-
-it('folds settings before the search field on a narrow top row, and the zoom chip last (S11 1.9)', async () => {
+it('folds the top row from the right as the window narrows: settings first, then the search, the zoom chip last, and keeps 120 to drag (S11 1.9)', async () => {
   const { page } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  await placeBarButtons(page, [['Settings', 'Top'], ['Zoom', 'Top']])
+  await placeBarButtons(page, [['Settings', 'Top'], ['Search', 'Top'], ['Zoom', 'Top']])
   const top = page.locator('[data-oa-bar="top"]')
-  // Settings at the start; the zoom from the bottom bar's end keeps the top row's end.
-  expect((await barsOf(page)).top).toEqual([['settings'], ['search'], ['zoom']])
-  await page.setViewportSize({ width: 570, height: 900 })
-  await top.locator('[data-oa-bar-overflow]').waitFor()
-  expect((await barsOf(page)).top).toEqual([[], ['search'], ['zoom']])
-  await page.setViewportSize({ width: 420, height: 900 })
-  await expect.poll(async () => (await barsOf(page)).top).toEqual([[], [], ['zoom']])
+  // Settings and the search at the start; the zoom from the bottom bar's end keeps the top row's end.
+  expect((await barsOf(page)).top).toEqual([['settings', 'search'], ['zoom']])
+  // Narrowed 10 at a time: what the row holds goes from all three to the zoom alone, one at a time, in folding order.
+  const seen: string[] = []
+  for (let width = 640; width >= 300; width -= 10) {
+    await page.setViewportSize({ width, height: 900 })
+    const now = JSON.stringify((await barsOf(page)).top)
+    if (seen.at(-1) !== now) seen.push(now)
+    const [overflow, start] = [await top.locator('[data-oa-bar-overflow]').boundingBox(), await top.locator('[data-segment="start"]').boundingBox()]
+    if (overflow !== null && start !== null) expect(overflow.x - (start.x + start.width), `at ${String(width)}`).toBeGreaterThanOrEqual(120)
+  }
+  expect(seen).toEqual([
+    JSON.stringify([['settings', 'search'], ['zoom']]), JSON.stringify([['search'], ['zoom']]), JSON.stringify([[], ['zoom']]),
+  ])
   await top.locator('[data-oa-bar-overflow]').click()
   await page.getByRole('menuitem').first().waitFor()
   expect(await overflowRows(page)).toEqual(['Settings', 'Search'])
@@ -418,12 +360,12 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
   const right = page.locator('[data-oa-bar="right"]')
   await right.getByRole('button', { name: 'Settings', exact: true }).waitFor()
   await placeBarButtons(page, [['Sessions', 'Right'], ['New session', 'Right'], ['Search', 'Right']])
-  expect((await barsOf(page)).right).toEqual([['settings', 'notifications', 'sessions', 'new-session', 'search'], [], []])
+  expect((await barsOf(page)).right).toEqual([['settings', 'notifications', 'sessions', 'new-session', 'search'], []])
   // 186 high: the right bar runs from the top row to the bottom bar, 110 of it, 98 inside its padding.
   await page.setViewportSize({ width: 1000, height: 186 })
   const overflow = right.locator('[data-oa-bar-overflow]')
   await overflow.waitFor()
-  expect((await barsOf(page)).right).toEqual([['notifications', 'search'], [], []])
+  expect((await barsOf(page)).right).toEqual([['notifications', 'search'], []])
   const [bar, button] = [await right.boundingBox(), await overflow.boundingBox()]
   // At the bottom of the bar, inside its 8 of padding.
   expect(bar && button && Math.round(bar.y + bar.height - (button.y + button.height))).toBe(8)
