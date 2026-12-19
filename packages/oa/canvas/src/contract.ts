@@ -30,11 +30,16 @@ export interface CanvasSceneMap {}
  * A tab kind lists its items in panel order. The first item on a line gives the line its colour.
  */
 export interface LinkItem {
-  /** The opening plugin declares the scene in its contract. Receivers use `accepts[scene]`. */ readonly scene: SceneKind
-  /** Localized name in the panel row and close confirmation (「代码文件、网页」). */ readonly label: () => string
-  /** An unknown icon name draws as `status/warning`. */ readonly icon: IconName
-  /** A name outside the palette draws in `graphite`. */ readonly color: PaletteName
-  /** `new` opens a new card each time. `pin` shares one card across this tab's pinned scenes. */ readonly rule: 'new' | 'pin'
+  /** The opening plugin declares the scene in its contract. Receivers use `accepts[scene]`. */
+  readonly scene: SceneKind
+  /** Localized name in the panel row and close confirmation (「代码文件、网页」). */
+  readonly label: () => string
+  /** An unknown icon name draws as `status/warning`. */
+  readonly icon: IconName
+  /** A name outside the palette draws in `graphite`. */
+  readonly color: PaletteName
+  /** `new` opens a new card each time. `pin` shares one card across this tab's pinned scenes. */
+  readonly rule: 'new' | 'pin'
 }
 
 /** A merged scene kind. */
