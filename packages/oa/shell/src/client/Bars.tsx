@@ -90,11 +90,21 @@ interface Drag {
 export function edgeAt(
   point: { readonly x: number; readonly y: number }, size: { readonly width: number; readonly height: number },
 ): BarEdge | undefined {
-  if (point.y <= TOP_ROW_PX + EDGE_REACH_PX) return 'top'
-  if (point.y >= size.height - BOTTOM_BAR_PX - EDGE_REACH_PX) return 'bottom'
-  if (point.x <= SIDE_BAR_PX + EDGE_REACH_PX) return 'left'
-  if (point.x >= size.width - SIDE_BAR_PX - EDGE_REACH_PX) return 'right'
-  return undefined
+  // How far the pointer is inside each bar's band: the top row and the bottom bar span the width, the side bars run
+  // between them, so on a bar it is that bar's. Only off every bar does the reach count, and there the nearest bar wins:
+  // the top of the right bar is within the top row's reach too, and a button dragged back there stays on its bar.
+  const pastBand: Record<BarEdge, number> = {
+    top: point.y - TOP_ROW_PX,
+    bottom: size.height - BOTTOM_BAR_PX - point.y,
+    left: point.x - SIDE_BAR_PX,
+    right: size.width - SIDE_BAR_PX - point.x,
+  }
+  const isOnTopRow = pastBand.top <= 0
+  if (isOnTopRow) return 'top'
+  const isOnBottomBar = pastBand.bottom <= 0
+  if (isOnBottomBar) return 'bottom'
+  const nearest = BAR_EDGES.reduce((best, edge) => (pastBand[edge] < pastBand[best] ? edge : best))
+  return pastBand[nearest] <= EDGE_REACH_PX ? nearest : undefined
 }
 
 /** The ends of a bar, where any button can go. */

@@ -155,6 +155,21 @@ it('reorders on a side bar, puts a button back on Esc, and still opens it on a p
   await page.getByRole('dialog', { name: 'Settings' }).waitFor()
 })
 
+it('leaves the first button of the right bar where it was when it is dragged off and back to where it was pressed (S11 1.4 第 1 条)', async () => {
+  const { page } = await openCanvas()
+  const gear = page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true })
+  await gear.waitFor()
+  const box = await gear.boundingBox()
+  if (box === null) throw new Error('The gear is not drawn')
+  // Its press is within the top row's reach as well, at the corner where the two bars meet.
+  const pressed = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await lift(page, gear, { x: 700, y: 400 })
+  await page.mouse.move(pressed.x, pressed.y, { steps: 8 })
+  expect(await page.locator('[data-oa-drop-target]').getAttribute('data-oa-bar')).toBe('right')
+  await page.mouse.up()
+  expect(await barsOf(page)).toEqual(DEFAULT_BARS)
+})
+
 it('moves, takes off and brings back buttons from the right-click menus, and restores the default (S11 1.4 第 2、3 条)', async () => {
   const { page } = await openCanvas()
   const gear = page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true })
