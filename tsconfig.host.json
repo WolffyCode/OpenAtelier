@@ -173,6 +173,7 @@
     { "path": "./packages/oa/hosts/tsconfig.host.json" },
     { "path": "./packages/oa/canvas/tsconfig.host.json" },
     { "path": "./packages/oa/chat-content-embedded/tsconfig.ids.json" },
+    { "path": "./packages/oa/component-chat/tsconfig.contract.json" },
     { "path": "./packages/util/error" },
     { "path": "./packages/util/package-manifest" },
     { "path": "./packages/util/plugin-detail" },

@@ -647,6 +647,8 @@
 | 0313-D400 | `tsconfig.base.json` | 地址场景由对话卡提供，移除画布联动类表的映射，登记对话卡的 link-scenes 子入口 |
 | 0313-D421 | `scripts/gen-third-party-notices.ts` | 从外壳分发的两份 OFL 取版权声明并链接许可原文，注明字体文件中的版本号 |
 | 0313-D421 | `THIRD_PARTY_NOTICES.md` | 由 gen-third-party-notices 生成 Inter 4.001 和 JetBrains Mono 2.211 的许可条目 |
+| 0313-D402 | `tsconfig.base.json` | 对话卡的跨端数据契约与浏览器服务各用自己的入口 |
+| 0313-D402 | `tsconfig.host.json` | 整窗测试引用对话卡的场景常量，只编译共享数据契约 |
 
 ## 定制
 
