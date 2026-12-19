@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
@@ -10,6 +11,7 @@ import {
 import { bodyOccurrence } from '../src/client/occurrences.ts'
 import { SEEN_AFTER_MS, SEEN_SHARE } from '../src/client/card-view.ts'
 import { componentSignals, windowForeground } from '../src/client/view-signals.ts'
+import { DRAG_MS } from '../src/client/ui/drag-motion.ts'
 import type { CardId, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
@@ -201,7 +203,9 @@ describe('stage controller', () => {
     expect(stage.mergePreview.getSnapshot()).toBeUndefined()
     stage.hoverHeader(a, b, { x: 20, y: 30 })
     vi.advanceTimersByTime(1)
-    expect(stage.mergePreview.getSnapshot()).toEqual({ sourceId: a, targetId: b })
+    expect(stage.mergePreview.getSnapshot()).toMatchObject({
+      sourceId: a, targetId: b, plan: { moved: harness.model.cards.getSnapshot()[0]?.componentIds, merged: [] },
+    })
     expect(stage.mergePointer.getSnapshot()).toEqual({ x: 20, y: 30 })
     stage.hoverHeader(a, undefined, at)
     expect(stage.mergePreview.getSnapshot()).toBeUndefined()
@@ -231,6 +235,35 @@ describe('stage controller', () => {
     stage.mergeCard(a, b)
     await settle()
     expect(harness.records.getSnapshot().cards.get(b)?.selected).toBe(shownBefore)
+  })
+
+  it('passes the preview’s survivors to the landing without adding them to the arriving tabs', async () => {
+    const harness = canvasHarness()
+    harness.model.registerType(testNoteType({ mergeSame: present => present }))
+    const { stage } = stageOf(harness)
+    const request = { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>('one') } } } as const
+    const first = await harness.model.open(request, { userInitiated: true })
+    const second = await harness.model.open(request, { userInitiated: true, inNewCard: true })
+    if (first.status !== 'opened' || second.status !== 'opened') throw new Error('Missing cards')
+    vi.useFakeTimers()
+    try {
+      stage.hoverHeader(second.cardId, first.cardId, { x: 10, y: 10 }, second.componentId)
+      vi.advanceTimersByTime(MERGE_DELAY_MS)
+      const preview = stage.mergePreview.getSnapshot()
+      if (!preview) throw new Error('Missing preview')
+      stage.land({ targetId: first.cardId, plan: preview.plan, landsAt: undefined })
+      stage.endMove()
+      expect(stage.mergePreview.getSnapshot()).toBeUndefined()
+      expect(stage.takeLanding()).toMatchObject({
+        tabIds: [], merged: [{ incoming: second.componentId, kept: first.componentId }],
+      })
+      // The tab merged into flashes with the header's tint (卡片实现规格 11.2 并入), then nothing is landing.
+      expect(stage.landingCard.getSnapshot()).toEqual({ cardId: first.cardId, keptIds: [first.componentId] })
+      vi.advanceTimersByTime(DRAG_MS.tabInDelay + DRAG_MS.tint)
+      expect(stage.landingCard.getSnapshot()).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('puts everything back when the Host refuses a merge, and the focus on the dragged card', async () => {

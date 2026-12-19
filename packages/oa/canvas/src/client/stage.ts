@@ -31,7 +31,7 @@ import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../types.ts'
 import type { SceneKind } from '../contract.ts'
 import { linkClassRank, linkColorOf } from './link-classes.ts'
-import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
+import type { CanvasModel, DrawnCard, DrawnTab, IntoCardPlan } from './canvas-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 import { KindGlyph } from './ui/KindGlyph.tsx'
 import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CloseOrigin } from './card-closing.ts'
@@ -127,6 +127,7 @@ export const MERGE_DELAY_MS = 120
  * 4-09, 卡片设计稿 动画二).
  */
 export interface MergePreview {
+  readonly plan: IntoCardPlan
   readonly sourceId: CardId
   readonly targetId: CardId
   /** The one tab dragged out of `sourceId`; undefined when the whole card is moved. */
@@ -174,11 +175,21 @@ export type GhostEnd = 'now' | 'fade' | 'after-back'
 
 /** Where a release puts tabs into a header (K5): the tabs that arrive and the insertion line they fly to. */
 export interface MergeLanding {
+  readonly merged: IntoCardPlan['merged']
   readonly targetId: CardId
   /** The tabs that arrive, in their order in the strip. */
   readonly tabIds: readonly ComponentId[]
-  /** The insertion line, in viewport pixels; undefined when it was not drawn. */
-  readonly line: ScreenBox | undefined
+  /**
+   * Where the chip lands, in viewport pixels: the insertion line while tabs move in, or the tab they all merge into
+   * (卡片实现规格 11.2 并入); undefined when neither was drawn.
+   */
+  readonly landsAt: ScreenBox | undefined
+}
+
+/** The card a release merged into while its merge tint fades, and its tabs that took in a tab of the same content. */
+export interface MergedInto {
+  readonly cardId: CardId
+  readonly keptIds: readonly ComponentId[]
 }
 
 /** An edge or corner being dragged. */
@@ -1104,26 +1115,30 @@ export class StageController {
   }
 
   /** The card a release merged into, while its merge tint fades (K5); undefined while none does. */
-  readonly landingCard = new ValueSource<CardId | undefined>(undefined)
+  readonly landingCard = new ValueSource<MergedInto | undefined>(undefined)
   /** The last release into a header, for the chip to fly to and the tabs to open; taken once read. */
   private landing: MergeLanding | undefined
   private landingTimer: ReturnType<typeof setTimeout> | undefined
 
   /**
    * A release puts tabs into a header: the chip flies to the insertion line, the tabs open there one after another,
-   * and the header's merge tint fades a little later (卡片实现规格 11.2「并入」).
-   * @param landing - the header, the tabs and the line.
+   * and the header's merge tint fades a little later; a tab one merges into flashes as the tint fades, and the chip
+   * flies to it when every tab merges (卡片实现规格 11.2「并入」).
+   * @param landing - the header, the plan the preview showed and where the chip lands.
    */
-  land(landing: MergeLanding): void {
-    this.landing = landing
-    this.landingCard.set(landing.targetId)
+  land(landing: Pick<MergeLanding, 'targetId' | 'landsAt'> & { readonly plan: IntoCardPlan }): void {
+    const { targetId, landsAt, plan } = landing
+    this.landing = { targetId, landsAt, tabIds: plan.moved, merged: plan.merged }
+    this.landingCard.set({ cardId: targetId, keptIds: plan.merged.map(merge => merge.kept) })
     clearTimeout(this.landingTimer)
     this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
-    this.expectArrivals(landing.tabIds, DRAG_MS.tabInDelay)
-    // A title line becomes a strip: the tab it was grows its tab look as the others open (卡片实现规格 11.2 并入).
+    this.expectArrivals(plan.moved, DRAG_MS.tabInDelay)
+    // A title line becomes a strip: the tab it was grows its tab look as the others open (卡片实现规格 11.2 并入). When
+    // every tab merges into what is there, no tab opens and a one-tab card keeps its title line.
     const target = this.drawnCard(landing.targetId)
     const [only] = target?.tabs ?? []
-    if (target?.tabs.length === 1 && only !== undefined) {
+    const isTitleLineGrowing = plan.moved.length > 0 && target?.tabs.length === 1
+    if (isTitleLineGrowing && only !== undefined) {
       const tabId = only.kind === 'component' ? only.record.id : only.placeholder.id
       this.arrivals.set(tabId, { at: performance.now() + DRAG_MS.tabInDelay, opens: false })
     }
@@ -1243,7 +1258,12 @@ export class StageController {
     // About to merge, the card is a chip that lines up with nothing: its guides go with the preview.
     this.mergeTimer = setTimeout(() => {
       this.guides.set([])
-      this.mergePreview.set(tabId === undefined ? { sourceId, targetId: candidate } : { sourceId, targetId: candidate, tabId })
+      const source = this.model.cards.getSnapshot().find(card => card.id === sourceId)
+      const shown = tabId ?? source?.selected
+      if (!source || !shown || !this.isMergeTarget(sourceId, candidate, tabId)) return
+      const tabIds = tabId === undefined ? source.componentIds : [tabId]
+      const plan = this.model.planIntoCard(sourceId, tabIds, candidate, shown)
+      this.mergePreview.set({ sourceId, targetId: candidate, plan, ...tabId === undefined ? {} : { tabId } })
     }, MERGE_DELAY_MS)
   }
 

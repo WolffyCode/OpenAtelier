@@ -170,15 +170,16 @@ function holdContent(copy: HTMLElement, element: HTMLElement): void {
 }
 
 /**
- * The chip flies to the insertion line of the header it merges into, shrinking and fading over its last quarter.
+ * The chip flies into the header it merges into, shrinking and fading over its last quarter: to the insertion line, or to
+ * the tab every tab it carries merges into (卡片实现规格 11.2 并入).
  * @param chip - the chip.
- * @param line - where the tabs go: the insertion line's box.
+ * @param landsAt - the insertion line's box, or the tab's.
  */
-export function landChip(chip: HTMLElement, line: ScreenBox): void {
+export function landChip(chip: HTMLElement, landsAt: ScreenBox): void {
   if (isMotionReduced(chip.ownerDocument.defaultView)) return
   const { copy, over } = flyingCopyOf(chip)
-  const landed = over({ left: line.left, top: line.top + (line.height - LANDING_CHIP.height) / 2, ...LANDING_CHIP })
-  const landing = { copy, landedLeft: line.left, zoom: screenBoxOf(chip).width / Math.max(1, chip.offsetWidth) }
+  const landed = over({ left: landsAt.left, top: landsAt.top + (landsAt.height - LANDING_CHIP.height) / 2, ...LANDING_CHIP })
+  const landing = { copy, landedLeft: landsAt.left, zoom: screenBoxOf(chip).width / Math.max(1, chip.offsetWidth) }
   landingChip = landing
   copy.animate([
     { ...over(screenBoxOf(chip)), opacity: 1 },

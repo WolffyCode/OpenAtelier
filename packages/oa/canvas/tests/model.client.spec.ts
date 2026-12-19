@@ -936,6 +936,114 @@ describe('focus, tabs and edits', () => {
   })
 })
 
+describe('same content entering one card', () => {
+  function pair(overrides: Parameters<typeof testNoteType>[0] = {}) {
+    const present = sameNoteCard('target', 'shared')
+    const incoming = sameNoteCard('source', 'shared', { linkGroups: ['source#all'] })
+    const harness = canvasHarness({ snapshot: {
+      canvases: [], cards: [present.card, incoming.card], components: [present.component, incoming.component],
+    } })
+    harness.model.registerType(testNoteType(overrides))
+    return { ...harness, present, incoming }
+  }
+
+  it('merges a tab with an omitted host and one naming the client host explicitly', async () => {
+    const present = sameNoteCard('target', 'shared')
+    const incoming = sameNoteCard('source', 'shared')
+    const { hostId: _host, ...local } = present.component
+    const client = { ...incoming.component, hostId: brandString<HostId>('client') }
+    const { model } = canvasHarness({ snapshot: {
+      canvases: [], cards: [present.card, incoming.card], components: [local, client],
+    } })
+    model.registerType(testNoteType({ host: 'client', mergeSame: current => current }))
+    await model.mergeTab(client.id, present.card.id)
+    expect(model.cards.getSnapshot()[0]?.componentIds).toEqual([local.id])
+    expect(model.focused.getSnapshot()).toEqual(present.target)
+  })
+
+  it('keeps the original, selecting it and handing over the last tab’s link groups', async () => {
+    const { model, present, incoming, records } = pair({ mergeSame: current => current })
+    const kept = present.component.id
+    const id = incoming.component.id
+    expect(model.planIntoCard(incoming.card.id, [id], present.card.id, id)).toEqual({
+      moved: [], merged: [{ incoming: id, kept }], shown: kept,
+    })
+    await model.mergeTab(id, present.card.id)
+    expect(records.getSnapshot().cards.has(incoming.card.id)).toBe(false)
+    expect(records.getSnapshot().cards.get(present.card.id)).toMatchObject({ selected: kept, linkGroups: ['source#all'] })
+    expect(model.component(id)).toBeUndefined()
+    expect(model.focused.getSnapshot()).toEqual(present.target)
+  })
+
+  it.each(['absent', 'declined', 'invalid', 'threw'])('keeps both tabs when the hook is %s', async (answer) => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mergeSame = () => {
+      if (answer === 'threw') throw new Error('broken hook')
+      if (answer === 'invalid') return { note: 'shared', unexpected: true }
+      return undefined
+    }
+    const { model, present, incoming } = pair(answer === 'absent' ? {} : { mergeSame })
+    await model.mergeTab(incoming.component.id, present.card.id)
+    expect(model.cards.getSnapshot()[0]?.componentIds).toEqual([present.component.id, incoming.component.id])
+    if (answer === 'invalid' || answer === 'threw') {
+      expect(report).toHaveBeenCalledWith(expect.any(String), TEST_NOTE_KIND, expect.anything())
+    } else {
+      expect(report).not.toHaveBeenCalled()
+    }
+    report.mockRestore()
+  })
+
+  it('restores the source and its focus if the write that would merge away its tab fails', async () => {
+    const { model, present, incoming, failures } = pair({ mergeSame: current => current })
+    model.focus(incoming.target, false)
+    await settle()
+    failures.push(new Error('refused'))
+    await expect(model.mergeTab(incoming.component.id, present.card.id)).rejects.toThrow('refused')
+    expect(model.component(incoming.component.id)).toEqual(incoming.component)
+    expect(model.focused.getSnapshot()).toEqual(incoming.target)
+  })
+
+  it('applies a new state on a move and on a directed open in the same card', async () => {
+    const { model, present, incoming } = pair({
+      identity: () => 'same', mergeSame: (current, next) => ({ note: current.note + '/' + next.note }),
+    })
+    await model.mergeTab(incoming.component.id, present.card.id)
+    expect(model.component(present.component.id)?.state).toEqual({ note: 'shared/shared' })
+    const result = await model.open(openRequest('again'), { card: present.card.id, alwaysNew: true, userInitiated: true })
+    expect(result).toEqual({ status: 'revealed', ...present.target })
+    expect(model.component(present.component.id)?.state).toEqual({ note: 'shared/shared/again' })
+  })
+
+  it('appends both neighbours in order and selects the survivor of the middle tab', async () => {
+    const present = sameNoteCard('target', 'middle')
+    const left = sameNoteCard('source', 'left')
+    const middle = { ...sameNoteCard('middle', 'middle').component, cardId: left.card.id, order: 1 }
+    const right = { ...sameNoteCard('right', 'right').component, cardId: left.card.id, order: 2 }
+    const { model } = canvasHarness({ snapshot: {
+      canvases: [], cards: [present.card, { ...left.card, selected: middle.id }],
+      components: [present.component, left.component, middle, right],
+    } })
+    model.registerType(testNoteType({ mergeSame: current => current }))
+    await model.mergeCard(left.card.id, present.card.id)
+    expect(model.cards.getSnapshot()[0]).toMatchObject({
+      componentIds: [present.component.id, left.component.id, right.id], selected: present.component.id,
+    })
+  })
+
+  it('checks again on release when another tab arrived after the preview', async () => {
+    const { model, present, incoming, externalWrite } = pair({ mergeSame: current => current })
+    const id = incoming.component.id
+    await model.setState(present.component.id, { note: 'different' })
+    expect(model.planIntoCard(incoming.card.id, [id], present.card.id, id).moved).toEqual([id])
+    const arrived = { ...sameNoteCard('arrival', 'shared').component, cardId: present.card.id, order: 1 }
+    externalWrite([{ type: 'component', value: arrived }])
+    await settle()
+    await model.mergeCard(incoming.card.id, present.card.id)
+    expect(model.component(id)).toBeUndefined()
+    expect(model.cards.getSnapshot()[0]?.selected).toBe(arrived.id)
+  })
+})
+
 describe('published views', () => {
   it('counts only the requested kind across stored tabs, including a closed card on a recoverable canvas', () => {
     const other = brandString<CanvasId>('other')
