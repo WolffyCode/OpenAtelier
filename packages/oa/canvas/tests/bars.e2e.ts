@@ -56,18 +56,24 @@ interface Box {
   readonly left: number
 }
 
-/** The boxes of each bar's buttons, as drawn. */
-function buttonBoxes(page: Page): Promise<Record<Edge, Box[]>> {
+/**
+ * The boxes of each bar's buttons, as drawn: the plain ones, 28 across the bar (S11 1.2), which the line is measured
+ * from, and all of them, the zoom pill too, which the comparison leaves out.
+ */
+function buttonBoxes(page: Page): Promise<{ plain: Record<Edge, Box[]>; all: Box[] }> {
   return page.evaluate((PLAIN_BUTTON) => {
-    const boxes: Record<string, Box[]> = {}
+    const plain: Record<string, Box[]> = {}
+    const all: Box[] = []
     for (const bar of document.querySelectorAll<HTMLElement>('[data-oa-bar]')) {
-      // The units are no boxes of their own; their buttons are, the plain ones 28 across the bar (S11 1.2).
+      // The units are no boxes of their own; their buttons are.
       const isAcross = bar.dataset.oaBar === 'left' || bar.dataset.oaBar === 'right'
-      boxes[bar.dataset.oaBar ?? ''] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect())
-        .filter(box => (isAcross ? box.width : box.height) === PLAIN_BUTTON)
-        .map(({ top, right, bottom, left }) => ({ top, right, bottom, left }))
+      const drawn = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+        .filter(box => box.width > 0 && box.height > 0)
+        .map(({ top, right, bottom, left, width, height }) => ({ top, right, bottom, left, across: isAcross ? width : height }))
+      plain[bar.dataset.oaBar ?? ''] = drawn.filter(box => box.across === PLAIN_BUTTON)
+      all.push(...drawn)
     }
-    return boxes
+    return { plain, all }
   }, PLAIN_BUTTON)
 }
 
@@ -253,10 +259,10 @@ it('cuts cards off under every bar 4 past its buttons, nothing of them past the 
   const buttons = await buttonBoxes(page)
   // Each edge's line, 4 past the inner edge of its plain buttons, as the window draws them.
   const lines: Record<Edge, number> = {
-    top: Math.max(...buttons.top.map(box => box.bottom)) + CUT_GAP,
-    left: Math.max(...buttons.left.map(box => box.right)) + CUT_GAP,
-    right: Math.min(...buttons.right.map(box => box.left)) - CUT_GAP,
-    bottom: Math.min(...buttons.bottom.map(box => box.top)) - CUT_GAP,
+    top: Math.max(...buttons.plain.top.map(box => box.bottom)) + CUT_GAP,
+    left: Math.max(...buttons.plain.left.map(box => box.right)) + CUT_GAP,
+    right: Math.min(...buttons.plain.right.map(box => box.left)) - CUT_GAP,
+    bottom: Math.min(...buttons.plain.bottom.map(box => box.top)) - CUT_GAP,
   }
   expect(lines).toEqual({ top: 38, left: 40, right: viewport.width - 40, bottom: viewport.height - 36 })
   // The canvas without the card, once the menu that placed the buttons has faded.
@@ -269,7 +275,7 @@ it('cuts cards off under every bar 4 past its buttons, nothing of them past the 
     await straddle(page, card, edge, lines[edge])
     const box = await card.boundingBox()
     if (box === null) throw new Error('the card is not drawn')
-    const cut = await cutAt(page, empty, await page.screenshot(), { edge, line: lines[edge], box, buttons: Object.values(buttons).flat() })
+    const cut = await cutAt(page, empty, await page.screenshot(), { edge, line: lines[edge], box, buttons: buttons.all })
     // Past the line the canvas is as it is without the card: no card, no soft pixel; just inside it the card shows.
     expect({ edge, isClear: cut.past <= ROUNDING }).toEqual({ edge, isClear: true })
     expect({ edge, isCardThere: cut.inside > CARD_SHOWS }).toEqual({ edge, isCardThere: true })
