@@ -636,26 +636,57 @@
 }
 
 /* A tab of the same content as one coming in takes it in rather than a second tab opening (卡片实现规格 11.2 待并):
-   while a release would merge, that tab is outlined in the merge tone and no line is drawn for it. */
+   while a release would merge, that tab is outlined in the merge tone and no line is drawn for it. The ring is an inset
+   shadow on a layer over the tab: it adds to the tab's own selected or menu ring rather than replacing it, and keeps
+   its 1.5 where an outline would be rounded to whole pixels. */
 .tab[data-oa-tab-merging],
-.titleTab[data-oa-tab-merging] {
-  outline: 1.5px solid var(--oa-merge);
-  outline-offset: -1.5px;
+.titleTab[data-oa-tab-merging],
+.tab[data-oa-tab-merged],
+.titleTab[data-oa-tab-merged] {
+  position: relative;
+}
+
+.tab[data-oa-tab-merging]::after,
+.titleTab[data-oa-tab-merging]::after,
+.tab[data-oa-tab-merged]::after,
+.titleTab[data-oa-tab-merged]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.tab[data-oa-tab-merging]::after,
+.titleTab[data-oa-tab-merging]::after {
+  box-shadow: inset 0 0 0 1.5px var(--oa-merge);
 }
 
 /* Merged into (并入): it flashes in the merge tone and fades with the header's tint, 220 ms from 110 ms after the
-   release. The outline stays drawn, clear, so only its colour changes. */
+   release. */
 .tab[data-oa-tab-merged],
 .titleTab[data-oa-tab-merged] {
-  outline: 1.5px solid transparent;
-  outline-offset: -1.5px;
-  animation: tabMerged 220ms cubic-bezier(0.2, 0, 0, 1) 110ms backwards;
+  animation: tabMergedFill 220ms cubic-bezier(0.2, 0, 0, 1) 110ms backwards;
 }
 
-@keyframes tabMerged {
+.tab[data-oa-tab-merged]::after,
+.titleTab[data-oa-tab-merged]::after {
+  animation: tabMergedRing 220ms cubic-bezier(0.2, 0, 0, 1) 110ms both;
+}
+
+@keyframes tabMergedFill {
   from {
-    outline-color: var(--oa-merge);
     background-color: var(--oa-merge-bg);
+  }
+}
+
+@keyframes tabMergedRing {
+  from {
+    box-shadow: inset 0 0 0 1.5px var(--oa-merge);
+  }
+
+  to {
+    box-shadow: inset 0 0 0 1.5px transparent;
   }
 }
 
@@ -668,7 +699,9 @@
   }
 
   .tab[data-oa-tab-merged],
-  .titleTab[data-oa-tab-merged] {
+  .titleTab[data-oa-tab-merged],
+  .tab[data-oa-tab-merged]::after,
+  .titleTab[data-oa-tab-merged]::after {
     animation: none;
   }
 }
