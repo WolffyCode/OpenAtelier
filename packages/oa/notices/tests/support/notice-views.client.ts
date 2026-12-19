@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CanvasId } from '@openatelier/canvas/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { NoticeKey, NoticeView } from '../../src/contract.ts'
+import type { NoticeCanvas, NoticeKey, NoticeView } from '../../src/contract.ts'
 
 /** Wednesday 2026-12-16 15:30 local time. */
 export const NOW = new Date(2026, 11, 16, 15, 30).getTime()
@@ -37,7 +37,7 @@ export function noticeView(id: string, view: Partial<NoticeView> = {}): NoticeVi
 }
 
 /** A canvas as a notice names it. */
-export const PURPLE_CANVAS = { id: brandString<CanvasId>('c1'), name: '登录重构', color: '#7a5cf0' }
+export const PURPLE_CANVAS: NoticeCanvas = { id: brandString<CanvasId>('c1'), name: '登录重构', color: 'purple' }
 
 /** @returns an `action` notice waiting for approval. */
 export function approval(id: string, view: Partial<NoticeView> = {}): NoticeView {
