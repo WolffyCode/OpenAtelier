@@ -8,6 +8,7 @@
 import type { CSSProperties } from 'react'
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import css from './PlaceChooser.module.css'
 
 /** The head's icon: the same content in several cards (S12 6.1). */
@@ -77,7 +78,8 @@ export function PlaceChooser({ head, sub, groups, extra, selected, foot, marks, 
     onPick={onPick}
   />
   return <div
-    className={className === undefined ? css.chooser : `${css.chooser} ${className}`}
+    ref={followScrolling}
+    className={className === undefined ? `${css.chooser} ${QUIET_SCROLL_CLASS}` : `${css.chooser} ${QUIET_SCROLL_CLASS} ${className}`}
     style={style}
     role='dialog'
     aria-label={head}

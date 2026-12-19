@@ -1,0 +1,93 @@
+/*
+ * The thin scrollbar of everything that scrolls in OpenAtelier (主人 12-17): the canvas's cards and menus, the settings,
+ * the notices, the shell's choosers and the search panel. A 4 px thumb, 6 px under the pointer, in a 10 px gutter that
+ * stays put; it shows only while its scroller scrolls (quiet-scroll.ts marks it) or the pointer is over that scroller,
+ * in the elevated pair. The root it is put on may scroll itself, or hold the scrollers.
+ *
+ * Hidden and shown on each thumb itself, above ui-theme scrollbar.css (its thumb rules are one pseudo-element and one
+ * hover deep), by the marks quiet-scroll.ts puts on the scroller itself, which restyle that one element. Toggling an
+ * inherited variable on the root restyled every element under it each time the pointer crossed its edge (a chat of 200
+ * messages, 5567 elements: 25 to 33 ms, a long frame while a tab is dragged out), and so did the root's `:hover`
+ * reaching the thumbs under it (a card of a 20-turn chat, 1537 elements on each crossing of its edge, 0313).
+ */
+.quiet {
+  --dsh-scrollbar-width: 10px;
+  --dsh-scrollbar-thumb-border: 3px;
+}
+
+.quiet::-webkit-scrollbar-thumb,
+.quiet ::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.quiet[data-oa-scrolling]::-webkit-scrollbar-thumb,
+.quiet [data-oa-scrolling]::-webkit-scrollbar-thumb {
+  background-color: var(--dsw-alias-scrollbar-bg-l2);
+}
+
+@media (hover: hover) {
+  .quiet::-webkit-scrollbar-thumb:hover,
+  .quiet ::-webkit-scrollbar-thumb:hover {
+    background-color: transparent;
+  }
+
+  .quiet[data-oa-scrolling]::-webkit-scrollbar-thumb:hover,
+  .quiet [data-oa-scrolling]::-webkit-scrollbar-thumb:hover {
+    background-color: var(--dsw-alias-scrollbar-hover-l2);
+  }
+
+  .quiet[data-oa-pointer-over]::-webkit-scrollbar-thumb,
+  .quiet [data-oa-pointer-over]::-webkit-scrollbar-thumb {
+    background-color: var(--dsw-alias-scrollbar-bg-l2);
+  }
+
+  .quiet[data-oa-pointer-over]::-webkit-scrollbar-thumb:hover,
+  .quiet [data-oa-pointer-over]::-webkit-scrollbar-thumb:hover {
+    background-color: var(--dsw-alias-scrollbar-hover-l2);
+  }
+
+  .quiet::-webkit-scrollbar-thumb:hover,
+  .quiet ::-webkit-scrollbar-thumb:hover {
+    --dsh-scrollbar-thumb-border: 2px;
+  }
+}
+
+/*
+ * A list that scrolls fades out over 16 px at whichever end has more of it out of sight (0313 第七单), the fade growing
+ * with the scroll so an end with nothing past it stays sharp. A list put on it as a flex child takes the room left.
+ */
+@property --oa-scroll-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --oa-scroll-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes scrollFadeStart {
+  to { --oa-scroll-fade-start: 16px; }
+}
+
+@keyframes scrollFadeEnd {
+  from { --oa-scroll-fade-end: 16px; }
+}
+
+.fadingEnds {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  mask-image: linear-gradient(
+    transparent,
+    black var(--oa-scroll-fade-start),
+    black calc(100% - var(--oa-scroll-fade-end)),
+    transparent
+  );
+  animation-name: scrollFadeStart, scrollFadeEnd;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(self y), scroll(self y);
+  animation-range: 0px 16px, calc(100% - 16px) 100%;
+}

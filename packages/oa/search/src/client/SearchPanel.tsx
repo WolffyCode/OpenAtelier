@@ -9,6 +9,7 @@ import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-c
 import { PlaceChooser } from '@openatelier/shell/client/place-chooser'
 import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
+import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
 import type { MatchRange } from './matching.ts'
 import type { SearchChoiceView, SearchModel, SearchView } from './search-model.ts'
@@ -151,7 +152,7 @@ function OpenPanel({ model, view, canvasLabel, t }: {
         </span>}
       </div>}
       {/* Card material (S12 二), not a menu: the rows are a plain list the input drives, the selected one marked current. */}
-      <div className={css.results} aria-label={view.placeholder}>
+      <div ref={followScrolling} className={`${css.results} ${QUIET_SCROLL_CLASS}`} aria-label={view.placeholder}>
         {view.heading !== undefined && <div className={css.heading} data-oa-search-heading=''>{view.heading}</div>}
         {view.emptyHint !== undefined && <div className={css.notice}>{view.emptyHint}</div>}
         {view.emptyHint === undefined && view.rows.length === 0 && <div className={css.notice}>{t('results.none')}</div>}

@@ -181,7 +181,6 @@
   min-height: 0;
   padding: 4px 6px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .notice {

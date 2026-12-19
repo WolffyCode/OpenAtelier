@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  builtEntrySpecifiers,
+  collectHandMappedEntries,
   collectPackageAliases,
   collectPackageNames,
+  mappedScopeSpecifiers,
   mappedSpecifiers,
   renderAliases,
   uncoveredPackages,
@@ -84,6 +87,31 @@ describe('generated tsconfig package aliases', () => {
     const names = collectPackageNames()
     expect(names).toContain('@deepseek-ai/dsh-typert-protocol')
     expect(uncoveredPackages(names, mappedSpecifiers(config))).toEqual([])
+  })
+
+  it('names the entry points of a hand-mapped package that resolve into built output', () => {
+    expect(builtEntrySpecifiers('@openatelier/kit', {
+      '.': { types: './lib/index.d.ts', default: './lib/index.js' },
+      './client/part': { types: './lib/types/client/part.d.ts', default: './lib/types/client/part.js' },
+      './ids': './lib/types/ids.js',
+      './package.json': './package.json',
+      './locale/*.json': './locale/*.json',
+      './assets/*': './lib/assets/*',
+      './remote': { types: './lib/typert.remote-client.d.ts', default: './lib/typert.remote-client.js' },
+    })).toEqual(['@openatelier/kit', '@openatelier/kit/client/part', '@openatelier/kit/ids'])
+    expect(builtEntrySpecifiers('@openatelier/plain', undefined)).toEqual([])
+  })
+
+  it('maps every entry point of the hand-mapped packages in the committed config', () => {
+    const config = readFileSync(resolve(root, 'tsconfig.base.json'), 'utf8')
+    const entries = collectHandMappedEntries()
+    // An entry added to a package's exports without its alias resolved to lib/types, which an unbuilt checkout
+    // lacks the stylesheet copies of (0313: ui-brand/client/quiet-scroll failed nine suites that way).
+    const quietScroll = '@openatelier/ui-brand/client/quiet-scroll'
+    expect(entries).toContain(quietScroll)
+    expect(uncoveredPackages(entries, mappedScopeSpecifiers(config))).toEqual([])
+    const withoutQuietScroll = config.split('\n').filter(line => !line.includes(`"${quietScroll}":`)).join('\n')
+    expect(uncoveredPackages(entries, mappedScopeSpecifiers(withoutQuietScroll))).toEqual([quietScroll])
   })
 
   it('leaves no wildcard that probes every package group', () => {

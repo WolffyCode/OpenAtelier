@@ -18,11 +18,14 @@ const OUT = process.env.OA_FRAMES_OUT
 const CHAT_TURNS = 20
 /** Long after the last animation of a release (the longest is 110 + 220). */
 const SETTLE_MS = 700
-/** Two frames at 60 Hz: a frame longer than this is a frame the user sees dropped. */
+/**
+ * Two frames at 60 Hz: a gap longer than this is a frame the user sees dropped. Recorded, not judged: how long a gap is
+ * depends on how busy the machine is (负责人 12-19); a long animation frame, the page's own work, is what is judged.
+ */
 const DROPPED_FRAME_MS = 32
 /**
- * The frames of a release that may take longer: the one that mounts the moved content in its card (a chat of 20 turns
- * is some 1500 elements to style and lay out, C11 mounts it once, on release).
+ * The long frames a release may take: the one that mounts the moved content in its card (a chat of 20 turns is some
+ * 1500 elements to style and lay out, C11 mounts it once, on release).
  */
 const MOUNT_FRAMES = 1
 /** Cards made for the press at 40% (the review's probe had 42), and how many of them at least are in sight there. */
@@ -34,6 +37,10 @@ const ZOOM_OUT_STEPS = 6
 const MEETS_PX = 2
 /** The chip a dragged-out tab opens from: the tab's width and 12 more, a header high (卡片实现规格 11.3 脱出). */
 const DETACHED_CHIP = { extra: 12, height: 36 }
+/** How many times the pointer goes into a card and out again. */
+const EDGE_CROSSINGS = 3
+/** A crossing of a card's edge restyles less than this share of the card: what comes under the pointer, some 60 here. */
+const EDGE_RESTYLE_CARD_SHARE = 0.1
 /** A press restyles less than this many cards' worth of elements: the card it moves, with what the press draws. */
 const RESTYLED_CARDS_AT_MOST = 2
 /** No single frame moves a box by more than this share of the whole way it moves. */
@@ -52,7 +59,7 @@ interface FrameReport {
   /** Frames that took longer than two at 60 Hz. */
   readonly framesOver32: number
   readonly frames: number
-  /** The long animation frames (over 50 ms) the browser reported, and their total time. */
+  /** The long animation frames (over 50 ms) the browser reported ending between the marks, and their total time. */
   readonly longAnimationFrames: number
   readonly longAnimationFrameMs: number
 }
@@ -176,7 +183,9 @@ function framesBetween(page: Page, from: number, to: number): Promise<FrameRepor
     if (log === undefined) throw new Error('The frames are not watched')
     const stamps = log.stamps.filter(stamp => stamp >= start && stamp <= end)
     const gaps = stamps.slice(1).map((stamp, index) => stamp - (stamps[index] ?? stamp))
-    const long = log.loaf.filter(frame => frame.start >= start && frame.start <= end)
+    // A frame counts where it ends: the frame that handles a release starts before the release is marked, with the
+    // task that marks it, and does its work after.
+    const long = log.loaf.filter(frame => frame.start + frame.duration > start && frame.start + frame.duration <= end)
     return {
       longestFrame: Math.round(Math.max(0, ...gaps)),
       framesOver32: gaps.filter(gap => gap > dropped).length,
@@ -311,7 +320,7 @@ function expectGlides(lefts: readonly number[], what: string) {
   expect(Math.max(0, ...steps), `${what}: ${JSON.stringify(lefts.map(Math.round))}`).toBeLessThanOrEqual(Math.max(MEETS_PX, travel * LARGEST_STEP_SHARE))
 }
 
-it('draws every frame of a merge by the header and of a tab dragged out within two frames at 60 Hz while dragged', async () => {
+it('draws a merge by the header and a tab dragged out with no long frame while dragged and one at most on release', async () => {
   const { page } = await openCanvas()
   const { first, second, secondId } = await twoLongChats(page)
   await watchFrames(page, false)
@@ -326,11 +335,11 @@ it('draws every frame of a merge by the header and of a tab dragged out within t
   })
   const report = { merge, dragOut }
   if (OUT !== undefined) writeFileSync(join(OUT, 'frames.json'), JSON.stringify(report, undefined, 2))
-  expect([merge.drag.framesOver32, dragOut.drag.framesOver32], JSON.stringify(report)).toEqual([0, 0])
+  expect([merge.drag.longAnimationFrames, dragOut.drag.longAnimationFrames], JSON.stringify(report)).toEqual([0, 0])
   // A release only mounts the moved content in its card: the cards around the one that went or came are no longer
   // restyled whole under the stylesheets' sibling rules (0313 弱兄弟选择器).
-  expect(merge.release.framesOver32, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
-  expect(dragOut.release.framesOver32, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
+  expect(merge.release.longAnimationFrames, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
+  expect(dragOut.release.longAnimationFrames, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
 })
 
 it('draws a merge and a tab dragged out so that each motion starts where the one before it left off', async () => {
@@ -407,6 +416,40 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   }
   const afterRelease = within(samples, out.released, out.end).slice(0, SETTLED_FRAMES)
   expect(afterRelease.flatMap(sample => sample.loading)).toEqual([])
+})
+
+it('restyles none of a card when the pointer crosses its edge, only what comes under the pointer (0313 细滚动条)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  for (let turn = 0; turn < CHAT_TURNS; turn += 1) {
+    await say(page, 'The card, turn ' + String(turn))
+    await page.locator('p').filter({ hasText: reply }).nth(turn).waitFor()
+  }
+  const card = page.locator(cards).first()
+  const body = await card.locator('[data-oa-card-body]').boundingBox()
+  if (body === null) throw new Error('No card body')
+  const cardElements = await card.evaluate(element => element.querySelectorAll('*').length + 1)
+  const inside = { x: body.x + body.width / 2, y: body.y + body.height / 2 }
+  const outside = { x: body.x - 60, y: inside.y }
+  await page.mouse.move(outside.x, outside.y)
+  await page.waitForTimeout(SETTLE_MS)
+  const directory = OUT ?? mkdtempSync(join(tmpdir(), 'oa-edge-crossing-'))
+  if (OUT === undefined) onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
+  const tracePath = join(directory, 'edge-crossing.trace.json')
+  await tracedInto(page, tracePath, async () => {
+    for (let crossing = 0; crossing < EDGE_CROSSINGS; crossing += 1) {
+      await page.mouse.move(inside.x, inside.y, { steps: 6 })
+      await page.waitForTimeout(100)
+      await page.mouse.move(outside.x, outside.y, { steps: 6 })
+      await page.waitForTimeout(100)
+    }
+  })
+  const largestRestyle = largestRestyleIn(tracePath)
+  const report = { cardElements, largestRestyle }
+  if (OUT !== undefined) writeFileSync(join(OUT, 'edge-crossing.json'), JSON.stringify(report, undefined, 2))
+  // The thumb shows by the hover of its own scroller: a crossing restyles the elements whose hover changes. The root's
+  // hover reaching the thumbs under it restyled the whole card on each crossing (1537 elements for this chat).
+  expect(largestRestyle, JSON.stringify(report)).toBeLessThan(cardElements * EDGE_RESTYLE_CARD_SHARE)
 })
 
 /** A card whose header point (headerPoint) is its own on the screen: no other card and no bar lies over it. */

@@ -8,6 +8,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import css from './SettingsOverlay.module.css'
 
 /** The command that opens the panel; the gear's tooltip shows its effective keys. */
@@ -68,9 +69,11 @@ function SettingsDialog({ renderFactorySlot, t, open, close, useSections, sectio
   const rows = useSections(items => items)
   const selected = rows.find(row => row.id === section) ?? rows[0]
   useModalLayer(panel, true, close)
+  // The panel's nav and content scroll with the thin scrollbar of OpenAtelier (quiet-scroll).
+  useEffect(() => followScrolling(panel.current), [])
   return <div className={css.backdrop}>
     <div className={css.mask} aria-hidden="true" onClick={close} />
-    <div ref={panel} tabIndex={-1} className={css.panel} role="dialog" aria-modal="true"
+    <div ref={panel} tabIndex={-1} className={`${css.panel} ${QUIET_SCROLL_CLASS}`} role="dialog" aria-modal="true"
       aria-labelledby={titleId} data-shortcut-modal="settings">
       <h2 id={titleId}>{t('title')}</h2>
       <button className={css.close} type="button" aria-label={t('close')} onClick={close}>

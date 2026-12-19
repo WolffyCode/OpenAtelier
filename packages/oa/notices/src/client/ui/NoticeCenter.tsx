@@ -13,6 +13,7 @@ import type { ContentPlace, PlaceDescription, PlaceWords, WhereChooserWords } fr
 import type { CanvasId } from '@openatelier/canvas/types'
 import { BAR_PANEL_ATTRIBUTE, BAR_PANEL_HEAD_ATTRIBUTE, placeAgainstBar } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import type { ClearedNotices, NoticeKey, NoticeOpening, NoticeView, UnreadCount } from '../../contract.ts'
 import { BELL_ICON } from './Bell.tsx'
 import { centerGroups, filterCounts, type CenterFilter, type CenterGroupName } from './center-groups.ts'
@@ -273,7 +274,7 @@ export function NoticeCenter({
       <span className={css.dndText}><b>{t('dnd.on')}</b><span>{t('dnd.detail')}</span></span>
       <button type='button' className={css.link} onClick={() => { setDoNotDisturb(false) }}>{t('dnd.off')}</button>
     </div>}
-    <div className={css.list} role='list'>
+    <div ref={followScrolling} className={`${css.list} ${QUIET_SCROLL_CLASS}`} role='list'>
       {groups.length === 0 && <div className={css.empty}>
         <Icon name={BELL_ICON} size={EMPTY_ICON_SIZE} />
         <b>{t('empty')}</b>

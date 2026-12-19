@@ -30,6 +30,8 @@ kind: "package-reference"
 
 画布色块用 `@openatelier/ui-brand/client/canvas-square` 的 `CanvasSquare` 画：`<CanvasSquare color={canvas.color} size='button' />` 把画布色画成斜向渐变、中间白色默认画布图标，大小有 16（`chip`，选择器的组头）、20（`button`，画布按钮）、22（`naming`，取名卡，换色时渐变过去）、24（`row`，画布下拉的一行）。全软件只这一份，别处要画就从这里拿，不另存一份。
 
+会滚动的地方用 `@openatelier/ui-brand/client/quiet-scroll` 的细滚动条：在一个根元素上加 `QUIET_SCROLL_CLASS`（根自己滚，或者里面有滚动的元素都行），再把 `followScrolling` 当它的 ref（ref 回调；手上是 ref 对象就写 `useEffect(() => followScrolling(element), [])`）。滑块 4px、槽 10px，只在它所在的滚动元素正在滚、或指针在这个滚动元素上时才显示，用高一层的那对颜色：`followScrolling` 给指针下的那个滚动元素打标记，指针跨过根的边时只重算这一个元素，不碰根底下的东西；面本身照 ui-theme 的规矩，仍按自己的高度重绑 `--dsh-scrollbar-thumb`。`FADING_ENDS_CLASS` 让列表在还有内容看不到的那一端淡出 16px。画布的卡和下拉、设置、通知、外壳的选择器、搜索面板都从这里拿，不另存一份。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
