@@ -1579,6 +1579,48 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   await expect.poll(anchor).toEqual(zoomed)
 })
 
+async function blankSessions(page: Page, count: number) {
+  const ids = () => page.evaluate(() => window.__OA_PROBE__.sessions()
+    .map(([, session]) => session).filter(session => session !== undefined))
+  await expect.poll(ids).toHaveLength(count)
+  return ids()
+}
+
+it('gives a new tab from the grid and a duplicate tab independent blank sessions before any typing', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const head = page.locator('[data-oa-card-head]')
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  const pair = await blankSessions(page, 2)
+  expect(new Set(pair).size).toBe(2)
+  await head.getByRole('tab').last().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Duplicate tab' }).click()
+  const sessions = await blankSessions(page, 3)
+  expect(new Set(sessions).size).toBe(3)
+  expect(sessions).toEqual(expect.arrayContaining(pair))
+  expect(await page.locator(cards).count()).toBe(1)
+  expect(await head.locator('[data-oa-sync-badge]').count()).toBe(0)
+})
+
+it.each(['open', 'closed'])('keeps a new session independent of another canvas’s blank session (%s card)', async (status) => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const original = await blankSessions(page, 1)
+  if (status === 'closed') {
+    await page.locator(cards).getByRole('button', { name: 'Close card' }).click()
+    await page.locator(cards).waitFor({ state: 'hidden' })
+  }
+  await page.locator('[data-oa-canvas-name]').click()
+  await page.getByRole('option', { name: /^New canvas/u }).click()
+  await page.locator('[data-oa-canvas-naming]').getByRole('textbox').press('Enter')
+  await page.locator('[data-oa-canvas-name]').filter({ hasText: 'Canvas 2' }).waitFor()
+  await newChat(page)
+  const created = await blankSessions(page, 1)
+  expect(created).not.toEqual(original)
+  expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
+})
+
 it('opens two blank sessions in succession and does not reuse a closed blank', async () => {
   const { page } = await openCanvas()
   const sessions = () => page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')

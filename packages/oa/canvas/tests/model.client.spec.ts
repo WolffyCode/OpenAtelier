@@ -937,6 +937,25 @@ describe('focus, tabs and edits', () => {
 })
 
 describe('published views', () => {
+  it('counts only the requested kind across stored tabs, including a closed card on a recoverable canvas', () => {
+    const other = brandString<CanvasId>('other')
+    const here = sameNoteCard('here', 'first')
+    const closed = sameNoteCard('closed', 'second', { canvasId: other, status: 'closed' })
+    const grid = newComponentRecord({
+      id: brandString<ComponentId>('grid'), cardId: here.card.id, order: 1, kind: GRID_KIND, state: null,
+    })
+    const { model } = noteHarness({ snapshot: {
+      canvases: [{ id: other, name: 'Other', color: 'purple', order: 1, status: 'deleted', deletedAt: MEMORY_NOW }],
+      cards: [here.card, closed.card],
+      components: [here.component, closed.component, grid],
+    } })
+    expect(model.components.getSnapshot().map(item => item.id)).toEqual([here.component.id, grid.id])
+    expect(model.storedComponentsOf(TEST_NOTE_KIND)).toEqual([
+      { hostId: LOCAL_HOST, state: here.component.state },
+      { hostId: LOCAL_HOST, state: closed.component.state },
+    ])
+  })
+
   it('lists cards and components of this canvas only, with closed ones and unregistered kinds', async () => {
     const otherCanvas = { id: brandString<CardId>('elsewhere'), canvasId: brandString('other') as never, x: 0, y: 0, w: 10, h: 10, z: 0, status: 'open' as const }
     const card = { id: brandString<CardId>('here'), canvasId: CANVAS_ID, x: 0, y: 0, w: 10, h: 10, z: 0, status: 'open' as const }

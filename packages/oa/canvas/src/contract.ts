@@ -490,7 +490,15 @@ export interface CanvasService {
   /** 1a: closing a card marks it closed and keeps its record; closing a tab deletes the component. */
   close(target: CardId | ComponentId): Promise<boolean>
   readonly cards: HostObservable<readonly CardSummary[]>
+  /** Tabs on the canvas shown, including those in closed cards. */
   readonly components: HostObservable<readonly ComponentSummary[]>
+  /**
+   * Component plugins can check which content their tabs still hold before allocating new content.
+   * @param kind - the component kind to look up.
+   * @returns a read-only snapshot of the host and opaque state of each recorded tab of this kind on every
+   * canvas, including closed cards and recoverable canvases. The caller tracks its own creations until recorded.
+   */
+  storedComponentsOf(kind: ComponentKind): readonly Pick<ComponentSummary, 'hostId' | 'state'>[]
   readonly focused: HostObservable<FocusTarget | undefined>
   readonly currentCanvas: HostObservable<CanvasId>
   /**
