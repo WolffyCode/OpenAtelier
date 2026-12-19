@@ -54,7 +54,7 @@
 .chip[aria-pressed='true'] {
   background: var(--dsw-alias-bg-multi-select);
   box-shadow: none;
-  color: var(--dsw-alias-label-primary-foreground);
+  color: var(--dsw-alias-label-on-color);
 }
 
 .chipCount {

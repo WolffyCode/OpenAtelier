@@ -8,6 +8,7 @@ import type { MenuAction, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-m
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
+import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 
 /** The stage the shell declares; the canvas registers its single occupant. */
 export const SHELL_STAGE_SLOT = 'oa.shell.stage'
@@ -55,6 +56,22 @@ export interface BarArrangementSource extends HostObservable<BarArrangement> {
   /** @param isHidden - whether the shown canvas's bars are hidden. */
   setHidden(isHidden: boolean): void
 }
+
+/** The color currently shown, including a preview, or undefined while the canvas loads. */
+export type AccentColorSource = HostObservable<ProjectColorName | undefined>
+
+/** The shell owns the accent derived from the shown canvas. */
+export interface AccentColorService {
+  /**
+   * Replace the previous color source.
+   * @param source - the shown canvas's observable color.
+   * @returns a release that restores the default only if this source is still current.
+   */
+  provide(source: AccentColorSource): () => void
+}
+
+/** The service name of {@link AccentColorService}. */
+export const ACCENT_COLOR_SERVICE = 'accentColor'
 
 /** `ctx.barArrangement`: where the canvas gives the shell the bars of the canvas shown. */
 export interface BarArrangementService {
@@ -505,6 +522,8 @@ declare module '@deepseek-ai/cordis' {
     barsAside: BarsAsideService
     /** The bars' items for menus outside the bars, provided by `@openatelier/shell`. */
     barControls: BarControlsService
+    /** Provided by the shell and fed by the canvas. */
+    accentColor: AccentColorService
     /** Where the shown canvas's bars come from, provided by `@openatelier/shell` and fed by the canvas. */
     barArrangement: BarArrangementService
   }

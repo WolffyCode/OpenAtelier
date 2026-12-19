@@ -2,6 +2,7 @@
 /** S16 二: the boot screen from the first frame until the application mounts. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FAILED_AT_START_MS } from '@openatelier/hosts/client/contract'
+import { accentPropertiesOf } from '../src/client/accent.ts'
 import { OpenAtelierBootScreen } from '../src/boot/screen.ts'
 import { keepBootSnapshot, readBootSnapshot, type BootSnapshot } from '../src/boot/snapshot.ts'
 import { importIcon } from '../src/boot/svg.ts'
@@ -154,7 +155,7 @@ describe('the boot screen', () => {
     // The canvas button never drawn: its placeholder as wide as the shell draws it.
     expect(root()?.querySelector<HTMLElement>('[data-oa-canvas-placeholder]')?.style.width).toBe('')
     // The tokens ride on the root itself: nothing else has delivered them yet.
-    expect(root()?.style.getPropertyValue('--oa-tone-primary')).toBe('#9b7cff')
+    expect(root()?.style.getPropertyValue('--oa-tone-primary')).toBe(accentPropertiesOf('purple')['--oa-tone-primary'])
   })
 
   it('draws the buttons it kept as wide as they were drawn, the canvas button\'s placeholder too, a block for one without an icon, in the kept language', () => {

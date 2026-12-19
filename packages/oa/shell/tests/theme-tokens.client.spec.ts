@@ -1,6 +1,7 @@
 // The dark palette carries G1's final values (画布UI设计/工具/令牌.css, G1-底色/底色定稿.html token tables); light values
 // only have to stay valid.
 import { expect, it } from 'vitest'
+import { ACCENT_TOKENS } from '../src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../src/client/theme-tokens.ts'
 
 /** Chromium draws a blurred, offset shadow above 72px in tiles with straight seams (S2, measured 12-16). */
@@ -12,29 +13,29 @@ function dark(token: string): string | undefined {
 
 /** The layers of a shadow list, split at the commas between layers. */
 function layers(shadow: string | undefined): string[] {
-  return (shadow ?? '').split(/,\s*(?![^()]*\))/u).map(layer => layer.trim())
+  return (shadow ?? '').split(/,\s*(?=(?:inset )?-?\d+(?:px)?\s)/u).map(layer => layer.trim())
 }
 
 /** The offsets, blur and spread of each shadow layer, without its color. */
 function geometry(shadow: string | undefined): string[] {
-  return layers(shadow).map(layer => layer.replace(/rgba?\([^)]*\)|#[0-9a-f]+/gu, '').trim())
+  return layers(shadow).map(layer => layer.split(/\s+(?:rgba?\(|color-mix\(|var\(|#)/u)[0] ?? '')
 }
 
-it('paints the canvas, cards, popups, text and the aurora purple tone with the G1 tokens (plan 甲)', () => {
+it('paints the canvas, cards, popups, text and the canvas accent with the G1 tokens (plan 甲)', () => {
   expect(dark('--dsw-alias-bg-base')).toBe('#26282c')
   expect(dark('--dsw-alias-bg-layer-1')).toBe('#191a1c')
   expect(dark('--dsw-alias-bg-layer-2')).toBe('#26282c')
   expect(dark('--dsw-alias-label-primary')).toBe('#dfe1e5')
   expect(dark('--dsw-alias-label-secondary')).toBe('#9fa2a8')
-  expect(dark('--dsw-alias-brand-primary')).toBe('#7a5cf0')
-  expect(dark('--dsw-alias-border-selected')).toBe('rgba(155, 124, 255, .88)')
-  expect(dark('--dsw-alias-bg-multi-select')).toBe('#3a3170')
+  expect(dark('--dsw-alias-brand-primary')).toBe('var(--oa-accent-fill)')
+  expect(dark('--dsw-alias-border-selected')).toBe('color-mix(in srgb, var(--oa-tone-primary) 88%, transparent)')
+  expect(dark('--dsw-alias-bg-multi-select')).toBe('color-mix(in srgb, var(--oa-tone-primary) 33%, #191a1c)')
   expect(dark('--dsw-alias-link')).toBe('#71a1fe')
   expect(dark('--oa-canvas-dot')).toBe('rgba(255, 255, 255, .09)')
-  expect(dark('--oa-tab-selected-fill')).toBe('#2c2752')
+  expect(dark('--oa-tab-selected-fill')).toBe('color-mix(in srgb, var(--oa-tone-primary) 21%, #191a1c)')
   expect([dark('--oa-zoom-pill-bg'), dark('--oa-zoom-pill-bg-hover')]).toEqual(['rgba(255, 255, 255, .06)', 'rgba(255, 255, 255, .11)'])
-  expect(dark('--oa-tab-selected-stroke')).toBe('#4a3f96')
-  expect(dark('--oa-tone-primary')).toBe('#9b7cff')
+  expect(dark('--oa-tab-selected-stroke')).toBe('color-mix(in srgb, var(--oa-tone-primary) 48%, #191a1c)')
+  expect(dark('--oa-link-line')).toBe('#9b7cff')
   expect(dark('--oa-tone-secondary')).toBe('#3dd6c3')
   expect(dark('--oa-guide')).toBe('var(--oa-tone-secondary)')
   expect(dark('--oa-kind-chat')).toBe('var(--oa-hue-sky)')
@@ -58,24 +59,49 @@ it('keeps the four card shadows of S2: normal, focus, dragged, pinned', () => {
   expect(geometry(dark('--oa-card-shadow'))).toEqual(['0 1px 0', '0 2px 6px', '0 12px 24px -6px', '0 32px 64px -14px'])
   expect(geometry(dark('--oa-card-shadow-focus'))).toEqual(['0 0 0 4px', '0 0 40px -6px', '0 1px 0', '0 14px 28px -6px', '0 38px 72px -14px'])
   expect(layers(dark('--oa-card-shadow-drag'))).toHaveLength(7)
-  expect(layers(dark('--oa-card-shadow-pinned'))[0]).toBe('0 0 0 1px rgba(155, 124, 255, .42)')
+  expect(layers(dark('--oa-card-shadow-pinned'))[0]).toBe('0 0 0 1px color-mix(in srgb, var(--oa-link-line) 42%, transparent)')
 })
 
 it('blurs no shadow layer beyond 72px', () => {
   const shadows = Object.entries(OPENATELIER_THEME_TOKENS).filter(([token]) => /shadow/u.test(token))
   for (const [token, modes] of shadows) {
-    for (const layer of layers(modes.dark)) {
-      const lengths = layer.replace(/inset|rgba?\([^)]*\)|#[0-9a-f]+/gu, '').trim().split(/\s+/u)
+    for (const layer of geometry(modes.dark)) {
+      const lengths = layer.replace(/^inset/u, '').trim().split(/\s+/u)
       const blur = Number.parseFloat(lengths[2] ?? '0')
       expect(blur, `${token}: ${layer}`).toBeLessThanOrEqual(MAX_SHADOW_BLUR_PX)
     }
   }
 })
 
+it('derives actions, selections, focus and notices from the current accent', () => {
+  for (const token of Object.values(ACCENT_TOKENS)) expect(dark(token)).toBeUndefined()
+  const actions = ['--dsw-alias-brand-primary', '--dsw-alias-button-info-fill', '--dsw-alias-state-business-primary']
+  for (const token of actions) expect(dark(token), token).toBe('var(--oa-accent-fill)')
+  for (const token of ['--dsw-alias-button-primary-hover', '--dsw-alias-button-info-hover']) {
+    expect(dark(token), token).toBe('var(--oa-accent-fill-hover)')
+  }
+  expect(dark('--dsw-alias-label-primary-foreground')).toBe('var(--oa-fg-on-accent)')
+  const tinted = [
+    '--dsw-alias-trajectory-accent', '--dsw-alias-border-selected', '--dsw-alias-appearance-selected-fill',
+    '--dsw-alias-appearance-selected-border', '--dsw-alias-bg-multi-select', '--dsw-alias-menu-hover',
+    '--oa-tab-selected-fill', '--oa-tab-selected-stroke', '--oa-fg-on-selected', '--oa-fg-on-selected-muted',
+    '--oa-card-shadow-focus', '--oa-card-rim-focus', '--oa-card-shadow-drag', '--oa-unread', '--oa-action-text',
+    '--oa-focus-ring', '--oa-notice-bg', '--oa-notice-ring',
+  ]
+  for (const token of tinted) {
+    const value = dark(token) ?? ''
+    expect(value, token).toContain('var(--oa-tone-primary)')
+    // The neutral grounds, white highlights and black shadow layers stay fixed.
+    const accent = value.replace(/#191a1c|#ffffff|#111214|rgba\(0, 0, 0, [^)]*\)/gu, '')
+    expect(accent, token).not.toMatch(/#|rgba?\(|hsla?\(|oklch\(/iu)
+  }
+})
+
 it('refers only to tokens it defines', () => {
+  const defined = new Set([...Object.keys(OPENATELIER_THEME_TOKENS), ...Object.values(ACCENT_TOKENS)])
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) {
     for (const [, name] of modes.dark.matchAll(/var\((--oa-[\w-]+)\)/gu)) {
-      expect(OPENATELIER_THEME_TOKENS[name ?? ''], `${token} uses ${String(name)}`).toBeDefined()
+      expect(defined.has(name ?? ''), `${token} uses ${String(name)}`).toBe(true)
     }
   }
 })

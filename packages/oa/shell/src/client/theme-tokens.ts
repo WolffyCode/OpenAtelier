@@ -39,10 +39,18 @@ const PROJECT_COLOR_VALUES: Record<ProjectColorName, string> = {
   green: '#5fad65',
 }
 
+/**
+ * @param name - a project color from the canvas palette.
+ * @returns its unmodified sRGB hex value.
+ */
+export function projectColorValue(name: ProjectColorName): string {
+  return PROJECT_COLOR_VALUES[name]
+}
+
 /** @returns the canvas colors' variables, named by the color set itself. */
 function projectColorTokens(): ThemeTokenOverrides {
   return Object.fromEntries(PROJECT_COLOR_NAMES.map(name => [
-    projectColorToken(name), { light: PROJECT_COLOR_VALUES[name], dark: PROJECT_COLOR_VALUES[name] },
+    projectColorToken(name), { light: projectColorValue(name), dark: projectColorValue(name) },
   ]))
 }
 
@@ -64,7 +72,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-bg-layer-3': { light: 'rgb(255, 255, 255)', dark: '#26282c' },
   '--dsw-alias-bg-module-platform': { light: 'rgb(245, 246, 247)', dark: '#26282c' },
   '--dsw-alias-bg-overlay': { light: 'rgb(233, 236, 242)', dark: '#33353b' },
-  '--dsw-alias-bg-multi-select': { light: 'rgb(245, 246, 247)', dark: '#3a3170' },
+  '--dsw-alias-bg-multi-select': { light: 'rgb(245, 246, 247)', dark: 'color-mix(in srgb, var(--oa-tone-primary) 33%, #191a1c)' },
   '--dsw-alias-hovercard-bg': { light: 'rgb(44, 44, 46)', dark: '#26282c' },
   '--dsw-alias-card-fill': { light: 'rgb(250, 250, 250)', dark: '#2e2f30' },
   '--dsw-alias-card-fill-hover': { light: 'rgb(245, 245, 245)', dark: '#33353b' },
@@ -88,7 +96,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-menu-separator': { light: 'var(--oa-border-popup)', dark: 'var(--oa-border-popup)' },
   '--dsh-menu-separator-width': { light: '1px', dark: '1px' },
   '--dsw-alias-menu-label': { light: 'rgb(15, 17, 21)', dark: '#d1d3d9' },
-  '--dsw-alias-menu-hover': { light: 'rgba(38, 49, 72, 0.06)', dark: '#3a3170' },
+  '--dsw-alias-menu-hover': { light: 'rgba(38, 49, 72, 0.06)', dark: 'color-mix(in srgb, var(--oa-tone-primary) 33%, #191a1c)' },
   '--dsw-alias-illustration-background': { light: 'rgb(245, 247, 250)', dark: '#26282c' },
   '--dsw-alias-markdown-code-block': { light: 'rgb(249, 250, 251)', dark: '#191a1c' },
   '--dsw-alias-markdown-code-block-banner': { light: 'rgb(249, 250, 251)', dark: '#212326' },
@@ -98,9 +106,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // Hairlines and the selected outline (--card-ring, --border-strong, --card-ring-focus).
   '--dsw-alias-border-l1': { light: 'rgba(0, 0, 0, 0.04)', dark: 'rgba(0, 0, 0, .45)' },
   '--dsw-alias-border-l2-darkmode-thin': { light: 'rgba(0, 0, 0, 0.1)', dark: 'rgba(0, 0, 0, .45)' },
-  '--dsw-alias-border-selected': { light: 'rgb(173, 178, 184)', dark: 'rgba(155, 124, 255, .88)' },
-  '--dsw-alias-appearance-selected-fill': { light: 'var(--dsw-alias-button-ghost-active-fill)', dark: '#2c2752' },
-  '--dsw-alias-appearance-selected-border': { light: 'rgb(97, 102, 107)', dark: '#4a3f96' },
+  '--dsw-alias-border-selected': { light: 'rgb(173, 178, 184)', dark: 'color-mix(in srgb, var(--oa-tone-primary) 88%, transparent)' },
+  '--dsw-alias-appearance-selected-fill': { light: 'var(--dsw-alias-button-ghost-active-fill)', dark: 'color-mix(in srgb, var(--oa-tone-primary) 21%, #191a1c)' },
+  '--dsw-alias-appearance-selected-border': { light: 'rgb(97, 102, 107)', dark: 'color-mix(in srgb, var(--oa-tone-primary) 48%, #191a1c)' },
   // Text, strongest to faintest (--fg-strong, --fg, --fg-secondary, --fg-muted, --fg-faint).
   '--dsw-alias-label-primary': { light: 'rgb(15, 17, 21)', dark: '#dfe1e5' },
   '--dsw-alias-label-primary-bluish': { light: 'rgb(14, 48, 116)', dark: '#dfe1e5' },
@@ -114,18 +122,16 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--dsw-alias-hovercard-label-tertiary': { light: 'rgb(173, 178, 184)', dark: '#8c8f95' },
   '--dsw-alias-menu-icon': { light: 'rgb(53, 54, 56)', dark: '#ced0d6' },
   '--dsw-alias-label-document-preview': { light: 'rgb(97, 102, 107)', dark: '#9fa2a8' },
-  // The tone's accent for primary actions, white text on it, and the link blue that stays (--accent, --accent-hover, --link,
-  // --fg-on-accent).
-  '--dsw-alias-brand-primary': { light: 'rgb(15, 17, 21)', dark: '#7a5cf0' },
-  '--dsw-alias-button-primary-hover': { light: 'rgb(67, 69, 74)', dark: '#8a6ef5' },
+  '--dsw-alias-brand-primary': { light: 'rgb(15, 17, 21)', dark: 'var(--oa-accent-fill)' },
+  '--dsw-alias-button-primary-hover': { light: 'rgb(67, 69, 74)', dark: 'var(--oa-accent-fill-hover)' },
   '--dsw-alias-button-primary-dimmed': { light: 'rgb(235, 238, 242)', dark: '#2e2f30' },
-  '--dsw-alias-label-primary-foreground': { light: 'rgb(255, 255, 255)', dark: '#ffffff' },
-  '--dsw-alias-button-info-fill': { light: 'rgb(65, 118, 230)', dark: '#7a5cf0' },
-  '--dsw-alias-button-info-hover': { light: 'rgb(122, 170, 255)', dark: '#8a6ef5' },
+  '--dsw-alias-label-primary-foreground': { light: 'rgb(255, 255, 255)', dark: 'var(--oa-fg-on-accent)' },
+  '--dsw-alias-button-info-fill': { light: 'rgb(65, 118, 230)', dark: 'var(--oa-accent-fill)' },
+  '--dsw-alias-button-info-hover': { light: 'rgb(122, 170, 255)', dark: 'var(--oa-accent-fill-hover)' },
   '--dsw-alias-link': { light: 'rgb(65, 118, 230)', dark: '#71a1fe' },
   '--dsw-alias-toast-action': { light: 'rgb(122, 170, 255)', dark: '#71a1fe' },
-  '--dsw-alias-state-business-primary': { light: 'rgb(65, 118, 230)', dark: '#7a5cf0' },
-  '--dsw-alias-trajectory-accent': { light: 'rgb(59, 130, 246)', dark: '#9b7cff' },
+  '--dsw-alias-state-business-primary': { light: 'rgb(65, 118, 230)', dark: 'var(--oa-accent-fill)' },
+  '--dsw-alias-trajectory-accent': { light: 'rgb(59, 130, 246)', dark: 'var(--oa-tone-primary)' },
   // Hover and pressed fills (--bg-hover, --bg-pressed) and the ghost and floating buttons.
   '--dsw-alias-interactive-bg-hover': { light: 'rgba(38, 49, 72, 0.06)', dark: '#ffffff17' },
   '--dsw-alias-interactive-bg-active': { light: 'rgba(38, 49, 72, 0.1)', dark: '#ffffff29' },
@@ -175,18 +181,16 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
-  '--oa-link-line': { light: '#3574f0', dark: 'var(--oa-tone-primary)' },
+  '--oa-link-line': { light: '#3574f0', dark: '#9b7cff' },
   '--oa-card-shadow-focus': {
     light: '0 1px 2px rgba(0, 0, 0, 0.1), 0 18px 44px -14px rgba(0, 0, 0, 0.24)',
-    dark: '0 0 0 4px rgba(155, 124, 255, .14), 0 0 40px -6px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 14px 28px -6px rgba(0, 0, 0, .58), 0 38px 72px -14px rgba(0, 0, 0, .82)',
+    dark: '0 0 0 4px color-mix(in srgb, var(--oa-tone-primary) 14%, transparent), 0 0 40px -6px color-mix(in srgb, var(--oa-tone-primary) 42%, transparent), 0 1px 0 #111214, 0 14px 28px -6px rgba(0, 0, 0, .58), 0 38px 72px -14px rgba(0, 0, 0, .82)',
   },
   '--oa-tab-inactive-fill': { light: '#ebecf0', dark: '#26282c' },
   '--oa-tab-inactive-stroke': { light: '#d3d5db', dark: '#40434a' },
-  '--oa-tab-selected-fill': { light: '#dbe6fb', dark: '#2c2752' },
-  '--oa-tab-selected-stroke': { light: '#a9c1f3', dark: '#4a3f96' },
-  // Our tone, aurora purple (令牌.css --tone-primary, --tone-secondary): the focus, unread and unsorted links take the
-  // primary; snap guides, merging and running take the secondary.
-  '--oa-tone-primary': { light: '#9b7cff', dark: '#9b7cff' },
+  '--oa-tab-selected-fill': { light: '#dbe6fb', dark: 'color-mix(in srgb, var(--oa-tone-primary) 21%, #191a1c)' },
+  '--oa-tab-selected-stroke': { light: '#a9c1f3', dark: 'color-mix(in srgb, var(--oa-tone-primary) 48%, #191a1c)' },
+  // The primary tone follows the shown canvas (accent.ts). Guides, merges and running keep the secondary tone.
   '--oa-tone-secondary': { light: '#3dd6c3', dark: '#3dd6c3' },
   '--oa-guide-glow': { light: '0 0 6px rgba(61, 214, 195, .55)', dark: '0 0 6px rgba(61, 214, 195, .55)' },
   '--oa-guide-fg': { light: '#101214', dark: '#101214' },
@@ -213,15 +217,15 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   '--oa-card-rim-focus': {
     light: 'inset 0 1px 0 rgba(208, 196, 255, .56), inset 0 0 0 1px rgba(155, 124, 255, .29), inset 0 -1px 0 rgba(0, 0, 0, .55)',
-    dark: 'inset 0 1px 0 rgba(208, 196, 255, .56), inset 0 0 0 1px rgba(155, 124, 255, .29), inset 0 -1px 0 rgba(0, 0, 0, .55)',
+    dark: 'inset 0 1px 0 color-mix(in srgb, color-mix(in srgb, var(--oa-tone-primary) 46%, #ffffff) 56%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--oa-tone-primary) 29%, transparent), inset 0 -1px 0 rgba(0, 0, 0, .55)',
   },
   '--oa-card-shadow-drag': {
     light: '0 0 0 1px #9b7cff, 0 0 0 4px rgba(155, 124, 255, .18), 0 0 52px -4px rgba(155, 124, 255, .50), 0 2px 0 #111214, 0 12px 24px rgba(0, 0, 0, .45), 0 30px 48px -6px rgba(0, 0, 0, .55), 0 56px 72px -18px rgba(0, 0, 0, .70)',
-    dark: '0 0 0 1px #9b7cff, 0 0 0 4px rgba(155, 124, 255, .18), 0 0 52px -4px rgba(155, 124, 255, .50), 0 2px 0 #111214, 0 12px 24px rgba(0, 0, 0, .45), 0 30px 48px -6px rgba(0, 0, 0, .55), 0 56px 72px -18px rgba(0, 0, 0, .70)',
+    dark: '0 0 0 1px var(--oa-tone-primary), 0 0 0 4px color-mix(in srgb, var(--oa-tone-primary) 18%, transparent), 0 0 52px -4px color-mix(in srgb, var(--oa-tone-primary) 50%, transparent), 0 2px 0 #111214, 0 12px 24px rgba(0, 0, 0, .45), 0 30px 48px -6px rgba(0, 0, 0, .55), 0 56px 72px -18px rgba(0, 0, 0, .70)',
   },
   '--oa-card-shadow-pinned': {
     light: '0 0 0 1px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
-    dark: '0 0 0 1px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
+    dark: '0 0 0 1px color-mix(in srgb, var(--oa-link-line) 42%, transparent), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
   },
   // What floats on the canvas in a card's material: the panels off the bars, the minimap (令牌.css --shadow-float).
   '--oa-shadow-float': {
@@ -257,8 +261,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-link-line-session': { light: 'var(--oa-kind-chat)', dark: 'var(--oa-kind-chat)' },
   // Badges, notices, search hits and the shell's own parts (S11, S12): counts, neutral badges, the notice row, its
   // amber variant, separators and switches.
-  '--oa-count-bg': { light: '#7a5cf0', dark: '#7a5cf0' },
-  '--oa-count-fg': { light: '#ffffff', dark: '#ffffff' },
+  '--oa-fg-on-tone': { light: '#ffffff', dark: '#191a1c' },
   '--oa-badge-bg': { light: '#33353b', dark: '#33353b' },
   '--oa-badge-fg': { light: '#dfe1e5', dark: '#dfe1e5' },
   '--oa-badge-bg-hover': { light: '#3a3c44', dark: '#3a3c44' },
@@ -298,12 +301,12 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-separator': { light: '#3a3c41', dark: '#3a3c41' },
   '--oa-fg-on-attention': { light: '#1d1405', dark: '#1d1405' },
   '--oa-attention-fg': { light: '#f0c477', dark: '#f0c477' },
-  '--oa-fg-on-selected-muted': { light: '#c8bdff', dark: '#c8bdff' },
+  '--oa-fg-on-selected-muted': { light: '#c8bdff', dark: 'color-mix(in srgb, var(--oa-tone-primary) 52%, #ffffff)' },
   // A card's state (S7 cards.css): the ground of a grey chip and of a badge, the read-only strip at a card's foot, and
   // the words of a primary way out on the selected-tab ground.
   '--oa-status-quiet-bg': { light: '#2a2b30', dark: '#2a2b30' },
   '--oa-status-strip-bg': { light: '#1d1e21', dark: '#1d1e21' },
-  '--oa-fg-on-selected': { light: '#ddd3ff', dark: '#ddd3ff' },
+  '--oa-fg-on-selected': { light: '#ddd3ff', dark: 'color-mix(in srgb, var(--oa-tone-primary) 33%, #ffffff)' },
   // The icons of a card header's buttons and of other toolbars (令牌.css --fg-icon).
   '--oa-fg-icon': { light: '#3c3e44', dark: '#ced0d6' },
   '--oa-switch-knob-off': { light: '#9a9da4', dark: '#9a9da4' },
