@@ -292,7 +292,9 @@ export class CanvasModel implements CanvasService {
     this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
     this.pairedCards = derived([this.focused, this.drawn, this.placesByContent], () => this.computePairedCards(), sameSet)
     this.extent = options.extent
-    this.links = new LinkModel({ records, canvas, registry, write: changes => this.write(changes), newId: options.newId })
+    this.links = new LinkModel({
+      records, canvas, registry, maximized: this.maximized, write: changes => this.write(changes), newId: options.newId,
+    })
     const { camera } = options
     this.view = new CardView({
       drawn: this.drawn, camera: camera.camera, area: camera.area, flight: camera.flight, maximized: this.maximized,

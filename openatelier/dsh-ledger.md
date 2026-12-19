@@ -645,6 +645,8 @@
 | 0313-D353 | `scripts/gen-tsconfig-paths.ts` | `--check` 也查 `@openatelier/*` 包：exports 里每个解析进 `./lib/` 的入口都要有一条同名的手写 paths，缺了报出名字（typert 生成的 `./lib/typert.*`、原样带的文件、带 `*` 的模式不算）；以前只查 `@deepseek-ai/dsh-` 的包名本身，OA 子入口漏了 paths 会悄悄解析到 lib，没打包的副本里就找不到样式表（D352） |
 | 0313-D353 | `scripts/gen-tsconfig-paths.spec.ts` | 哪些入口要映射的单测；提交的配置映射了全部 OA 入口，去掉 quiet-scroll 那一行就报它 |
 | 0313-D400 | `tsconfig.base.json` | 地址场景由对话卡提供，移除画布联动类表的映射，登记对话卡的 link-scenes 子入口 |
+| 0313-D421 | `scripts/gen-third-party-notices.ts` | 从外壳分发的两份 OFL 取版权声明并链接许可原文，注明字体文件中的版本号 |
+| 0313-D421 | `THIRD_PARTY_NOTICES.md` | 由 gen-third-party-notices 生成 Inter 4.001 和 JetBrains Mono 2.211 的许可条目 |
 
 ## 定制
 
