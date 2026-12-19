@@ -26,15 +26,15 @@ export type ComponentStateOf<K extends string> = K extends ComponentKind ? Canva
 /** Opening plugins declare their scenes and targets here by module augmentation. */
 export interface CanvasSceneMap {}
 
-/** A tab kind supplies the panel rows in order. The first item on a line gives it its colour. */
+/**
+ * A tab kind lists its items in panel order. The first item on a line gives the line its colour.
+ */
 export interface LinkItem {
-  readonly scene: SceneKind
-  /** Resolved in the opening plugin's current locale. */
-  readonly label: () => string
-  readonly icon: IconName
-  readonly color: PaletteName
-  /** A new card each time, or one shared card for the scenes this tab pins. */
-  readonly rule: 'new' | 'pin'
+  /** The opening plugin declares the scene in its contract. Receivers use `accepts[scene]`. */ readonly scene: SceneKind
+  /** Localized name in the panel row and close confirmation (「代码文件、网页」). */ readonly label: () => string
+  /** An unknown icon name draws as `status/warning`. */ readonly icon: IconName
+  /** A name outside the palette draws in `graphite`. */ readonly color: PaletteName
+  /** `new` opens a new card each time. `pin` shares one card across this tab's pinned scenes. */ readonly rule: 'new' | 'pin'
 }
 
 /** A merged scene kind. */

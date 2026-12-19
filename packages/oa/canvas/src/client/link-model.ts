@@ -31,6 +31,7 @@ const GROUP_SEPARATOR = '#'
 /** One scene of one tab. */
 export interface LinkFeatureRef {
   readonly componentId: ComponentId
+  // Without plugins the canvas compiles with `SceneKind` equal to `never`, so tab references use string keys.
   readonly scene: string
 }
 
@@ -481,7 +482,10 @@ export class LinkModel {
     return item
   }
 
-  /** Write rules, each back to `null` when it is the kind's own, so only what differs is stored. */
+  /**
+   * Rule keys stay strings because `SceneKind` is `never` when the canvas compiles without plugins.
+   * Reset a rule to `null` when it matches the kind's default so only changes are stored.
+   */
   private setRules(componentId: ComponentId, rules: readonly (readonly [string, LinkRule])[]): Promise<void> {
     const view = this.options.records.getSnapshot()
     const tab = this.linkingTab(view, componentId)
@@ -579,6 +583,7 @@ export class LinkModel {
     }>()
     for (const feature of this.features.getSnapshot()) {
       const toCard = feature.targetCardId
+      // Content no kind shows goes nowhere: it draws no line and links no card, though its group has a card.
       const goesNowhere = toCard === undefined || toCard === feature.cardId || !feature.hasReceiver
       if (goesNowhere) continue
       const key = feature.componentId + GROUP_SEPARATOR + toCard
