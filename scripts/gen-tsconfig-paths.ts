@@ -29,6 +29,17 @@ const END = '      // END generated package aliases'
 
 /** Package-name prefix the expanded aliases cover. */
 const PREFIX = '@deepseek-ai/dsh-'
+/**
+ * Scope whose packages map each entry point by hand, one alias per export: their subpaths name single source files
+ * (`@openatelier/canvas/client/contract` is `src/contract.ts`), which no directory alias can express.
+ */
+const HAND_MAPPED_SCOPE = '@openatelier/'
+/** Where a package's built output lives: an export into it resolves to lib/ unless an alias maps it to source. */
+const BUILT_OUTPUT = './lib/'
+/** Written by typert's generator rather than compiled from a source file, so there is no source an alias could name. */
+const GENERATED_OUTPUT = './lib/typert.'
+/** An export pattern's wildcard: such an export names the files a build places (shell's `./assets/*`), not one source. */
+const EXPORT_PATTERN_WILDCARD = '*'
 
 /** One workspace package the generated region maps. */
 interface PackageAlias {
@@ -38,12 +49,18 @@ interface PackageAlias {
   readonly source: string
 }
 
+/** The parts of a workspace manifest read here. */
+interface Manifest {
+  readonly name: string
+  readonly exports: unknown
+}
+
 /**
- * Read a workspace manifest's declared name.
+ * Read a workspace manifest's declared name and exports.
  * @param manifest - absolute path to a `package.json`.
- * @returns The declared name, or undefined when the file is absent or nameless.
+ * @returns The manifest, or undefined when the file is absent or nameless.
  */
-function packageName(manifest: string): string | undefined {
+function readManifest(manifest: string): Manifest | undefined {
   let parsed: unknown
   try {
     parsed = JSON.parse(readFileSync(manifest, 'utf8'))
@@ -51,22 +68,24 @@ function packageName(manifest: string): string | undefined {
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined
-  const name: unknown = (parsed as { name?: unknown }).name
-  return typeof name === 'string' ? name : undefined
+  const { name, exports } = parsed as { name?: unknown; exports?: unknown }
+  return typeof name === 'string' ? { name, exports } : undefined
 }
 
-/** One workspace package directory and the name its manifest declares. */
+/** One workspace package directory and the manifest it carries. */
 interface WorkspacePackage {
   readonly group: string
   readonly directory: string
   readonly name: string
+  readonly exports: unknown
 }
 
 /**
  * Walk `packages/<group>/<directory>` once, in a stable order.
- * @returns Every directory whose manifest names a `@deepseek-ai/dsh-` package and that carries `src`.
+ * @param prefix - the package-name prefix to keep.
+ * @returns Every directory whose manifest names a package under the prefix and that carries `src`.
  */
-function workspacePackages(): WorkspacePackage[] {
+function workspacePackages(prefix: string = PREFIX): WorkspacePackage[] {
   const packages = join(ROOT, 'packages')
   const found: WorkspacePackage[] = []
   for (const group of readdirSync(packages).sort()) {
@@ -74,9 +93,9 @@ function workspacePackages(): WorkspacePackage[] {
     if (!statSync(groupDir).isDirectory()) continue
     for (const directory of readdirSync(groupDir).sort()) {
       const packageDir = join(groupDir, directory)
-      const name = packageName(join(packageDir, 'package.json'))
-      if (name === undefined || !name.startsWith(PREFIX)) continue
-      if (existsSync(join(packageDir, 'src'))) found.push({ group, directory, name })
+      const manifest = readManifest(join(packageDir, 'package.json'))
+      if (manifest === undefined || !manifest.name.startsWith(prefix)) continue
+      if (existsSync(join(packageDir, 'src'))) found.push({ group, directory, ...manifest })
     }
   }
   return found
@@ -130,6 +149,54 @@ export function collectPackageNames(): string[] {
   return workspacePackages()
     .map(({ name }) => name)
     .sort((left, right) => left.localeCompare(right))
+}
+
+/**
+ * The specifiers of a package's exports that resolve into its built output.
+ *
+ * Exports of files the package ships as they are (`./package.json`, `./locale/*.json`), of typert's generated files
+ * and of patterns over what a build places need no alias; every other export into lib/ is compiled from a source file
+ * and must be mapped to it.
+ *
+ * @param name - the package's declared name.
+ * @param exports - the manifest's `exports` field.
+ * @returns The specifiers, in the order the manifest lists them.
+ */
+export function builtEntrySpecifiers(name: string, exports: unknown): string[] {
+  if (typeof exports !== 'object' || exports === null) return []
+  const specifiers: string[] = []
+  for (const [subpath, target] of Object.entries(exports)) {
+    const isConditional = typeof target === 'object' && target !== null
+    const resolved: unknown = isConditional ? (target as { default?: unknown }).default : target
+    if (typeof resolved !== 'string' || subpath.includes(EXPORT_PATTERN_WILDCARD)) continue
+    const isBuilt = resolved.startsWith(BUILT_OUTPUT) && !resolved.startsWith(GENERATED_OUTPUT)
+    if (isBuilt) specifiers.push(subpath === '.' ? name : `${name}${subpath.slice(1)}`)
+  }
+  return specifiers
+}
+
+/**
+ * Collect every entry point of the hand-mapped scope that must carry an alias.
+ * @returns The specifiers, sorted.
+ */
+export function collectHandMappedEntries(): string[] {
+  return workspacePackages(HAND_MAPPED_SCOPE)
+    .flatMap(({ name, exports }) => builtEntrySpecifiers(name, exports))
+    .sort((left, right) => left.localeCompare(right))
+}
+
+/**
+ * Read the specifiers of the hand-mapped scope a config maps, subpaths included.
+ * @param text - `tsconfig.base.json` contents.
+ * @returns The mapped specifiers.
+ */
+export function mappedScopeSpecifiers(text: string): Set<string> {
+  const keys = new Set<string>()
+  for (const match of text.matchAll(new RegExp(`^\\s*"(${HAND_MAPPED_SCOPE}[^"]+)":`, 'gm'))) {
+    const key = match[1]
+    if (key !== undefined) keys.add(key)
+  }
+  return keys
 }
 
 /**
@@ -220,11 +287,19 @@ if (process.argv[1] && import.meta.filename === resolve(process.argv[1])) {
   const current = readFileSync(CONFIG, 'utf8')
   const next = writeRegion(current, renderAliases(collectPackageAliases(), handWrittenSpecifiers(current)))
   const uncovered = uncoveredPackages(collectPackageNames(), mappedSpecifiers(next))
+  const uncoveredEntries = uncoveredPackages(collectHandMappedEntries(), mappedScopeSpecifiers(next))
   if (uncovered.length > 0) {
     console.error(
       'gen-tsconfig-paths: no alias maps '
       + `${uncovered.join(', ')}; add a hand-written entry, because a package named after `
       + 'something other than its directory cannot be generated.',
+    )
+    process.exitCode = 1
+  } else if (uncoveredEntries.length > 0) {
+    console.error(
+      'gen-tsconfig-paths: no alias maps the entry points '
+      + `${uncoveredEntries.join(', ')}; add a hand-written entry naming the source file each is built from, `
+      + 'or it resolves to built lib/ output that an unbuilt checkout does not have.',
     )
     process.exitCode = 1
   } else if (current === next) {
