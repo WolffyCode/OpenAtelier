@@ -38,3 +38,28 @@ it('takes references into the draft of a Session this window holds, and says whe
   input.canInsertReferences.mockReturnValueOnce(false)
   expect(provider?.canAttach?.(target('held'), undefined)).toBe(false)
 })
+
+it('makes what was typed into a card being made the whole draft of its Session, the attachments a reused one held let go', async () => {
+  const runtime = await SlotTestRuntime.create()
+  onTestFinished(() => runtime.dispose())
+  await runtime.sessions.add({ id: 'reused' })
+  const owner = runtime.sessions.retain(brandString<SessionId>('reused'))
+  onTestFinished(() => { owner.release() })
+  const requestDraftInitialization = vi.fn(() => 'applied' as const)
+  runtime.ctx.provide('conversation', { input: { requestDraftInitialization } } as never)
+  runtime.ctx.provide('uiWorkspace', {} as never)
+  runtime.ctx.provide('hosts', { local: undefined } as never)
+  let provider: ChatContentProvider | undefined
+  runtime.ctx.provide('chatComponent', {
+    registerContentProvider: (registered: ChatContentProvider) => {
+      provider = registered
+      return () => {}
+    },
+  } as never)
+  await runtime.mount({ apply, inject })
+  provider?.adoptDraft?.(target('reused'), undefined, '')
+  expect(requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
+    runtime.sessions.binding(brandString<SessionId>('reused')),
+    { prompt: '', whenDraftExists: 'replace', releaseAttachments: true },
+  )
+})

@@ -27,15 +27,16 @@ it('gives what was typed while the Session was made to its draft, then every lat
   expect(adoptDraft).toHaveBeenCalledTimes(2)
 })
 
-it('asks a provider that cannot answer at once, and leaves an empty draft alone', async () => {
+it('asks a provider that cannot answer at once, and empties the draft when nothing was typed (12-19 「ni\'hao」)', async () => {
+  // The Session made may be a blank one a closed tab left with its text; the new tab's draft is only what it typed.
   const resolve = vi.fn(async () => 'mine' as const)
   const { starting, adoptDraft } = drafts({ resolve })
   const tab = new AbortController()
   await starting.settle(tab.signal, target, undefined)
   expect(resolve).toHaveBeenCalledOnce()
-  expect(adoptDraft).not.toHaveBeenCalled()
+  expect(adoptDraft).toHaveBeenCalledExactlyOnceWith(target, undefined, '')
   starting.draftOf(tab.signal).write('x')
-  expect(adoptDraft).toHaveBeenCalledWith(target, undefined, 'x')
+  expect(adoptDraft).toHaveBeenLastCalledWith(target, undefined, 'x')
 })
 
 it('forgets the draft of a tab that went away', () => {

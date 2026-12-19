@@ -151,6 +151,19 @@ describe('conversation card', () => {
     expect([...service.sessionsOnCanvas.getSnapshot()]).toEqual(['a'])
   })
 
+  it('keeps the Session of a card closed for undo from a new conversation, so the undo brings back two different ones', async () => {
+    // A closed card keeps its tabs to reopen (its undo bar, then ⇧⌘T), so its blank Session stays out of reuse.
+    const { canvas, owner } = await bench()
+    const create = vi.fn(async (exclude: readonly SessionId[]) => exclude.includes(sid('a')) ? sid('b') : sid('a'))
+    await expect(owner.create({ cause: 'new', workspaceId, create })).resolves.toBe('a')
+    const closed = canvas.cards.getSnapshot()[0]!.id
+    await canvas.close(closed)
+    await expect(owner.create({ cause: 'new', workspaceId, create })).resolves.toBe('b')
+    await canvas.reveal(closed, { userInitiated: true, focus: true })
+    const sessions = canvas.components.getSnapshot().map(item => (item.state as ReturnType<typeof state>).target.session)
+    expect(sessions).toEqual([toOaSessionId(sid('a')), toOaSessionId(sid('b'))])
+  })
+
   it('cancels a pending creation without reviving its target', async () => {
     const { owner, canvas, count } = await bench()
     const late = Promise.withResolvers<SessionId>()
