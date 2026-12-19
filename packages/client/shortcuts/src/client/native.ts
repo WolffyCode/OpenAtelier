@@ -2,6 +2,7 @@
 import { modalSelector } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DesktopKeyboardApi, ShortcutConfigSnapshot } from '../protocol.ts'
 import type { ShortcutRegistry } from './registry.ts'
+import { chordOf, PressClaims } from './press-claims.ts'
 
 /**
  * Route native menu, main-frame, and embedded-frame input through the shared command registry.
@@ -10,13 +11,15 @@ import type { ShortcutRegistry } from './registry.ts'
  * @param registry - window-local command owner.
  * @param snapshot - latest accepted configuration.
  * @param reset - clears pending fixed sequences when native input bypasses DOM delivery.
+ * @param presses - shared with the DOM adapter: a press it already dispatched is not run again.
  * @returns disposer releasing native input.
  */
 export function installNativeKeyboard(window: Window, keyboard: DesktopKeyboardApi, registry: ShortcutRegistry,
-  snapshot: () => ShortcutConfigSnapshot, reset?: () => void): () => void {
+  snapshot: () => ShortcutConfigSnapshot, reset?: () => void, presses = new PressClaims()): () => void {
   return keyboard.subscribe((input) => {
     if (input.revision !== snapshot().revision) return
     reset?.()
+    if (input.kind !== 'menu' && !presses.take('native', chordOf(input), window.performance.now())) return
     let target = window.document.activeElement
     while (target?.shadowRoot?.activeElement != null && !target.matches('webview[data-sidebar-browser-frame]')) {
       target = target.shadowRoot.activeElement

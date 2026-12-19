@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { fireEvent } from '@testing-library/dom'
 import { installKeyboard, detectEnvironment } from '../src/client/dom.ts'
 import { ShortcutRegistry } from '../src/client/registry.ts'
+import { PressClaims } from '../src/client/press-claims.ts'
 import type { ShortcutFixedInput } from '../src/client/types.ts'
 import type { ShortcutCommandId } from '../src/protocol.ts'
 
@@ -36,7 +37,7 @@ it.each(['macos', 'windows'] as const)('leaves configurable %s shortcuts to nati
   const { registry, input, run } = mount('desktop', platform)
   dispose?.()
   const fixed = vi.fn<(input: ShortcutFixedInput) => void>()
-  dispose = installKeyboard(window, registry, fixed, true)
+  dispose = installKeyboard(window, registry, fixed, new PressClaims())
   expect(press(input, { ctrlKey: platform === 'windows', metaKey: platform === 'macos' }).defaultPrevented).toBe(false)
   registry.configure({ ...registry.config.getSnapshot(), revision: 'pair' as never,
     document: { schemaVersion: 2, profiles: { [`desktop:${platform}`]: {
