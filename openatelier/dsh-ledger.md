@@ -633,6 +633,14 @@
 | 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
 | 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
 | 0313-D350 | `packages/client/ui-theme/tests/sibling-selectors.client.spec.ts` | 新静态检查：所有包的样式表里，兄弟组合符（`+`、`~`，含 `:has()`、`:is()`、`:where()`、`:nth-*( of …)` 里面的）指到的那段必须有类、属性或 id，`:not()` 里的不算；不开白名单（0313 弱兄弟选择器） |
+| 0313-D351 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css` | `.flatList`、`.groupSection` 的「除第一个以外」改成 `> :where(:nth-child(n + 2))`：D346 的 `:not(:first-child)` 在没有键的末段里，会被 verify-css-selectors 当成每个重算元素都要求一遍的 :not 拦下；按位置写，两道检查都过，特异度不变 |
+| 0313-D351 | `packages/client/ui-workspace/tests/browser-styles.client.spec.ts` | 按新的选择器读 2px 行距 |
+| 0313-D351 | `packages/computer-use/cua/src/client/PermissionPanel.module.css` | `.card` 同上，改成 `> :where(:nth-child(n + 2))` |
+| 0313-D351 | `packages/experimental/inspector/src/client/settings/settings.module.css` | `.rows` 同上，改成 `> :where(:nth-child(n + 2))` |
+| 0313-D351 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 行间距三条规则拆成「每种行标记一条选择器」，每条都是单参数 `:where(标记)`：Chromium 只对单参数的 `:where()` 按里面的标记分桶，多参数的落进通配桶；左边沿用的空 Seat `:has()` 拆开后每条重复一次，按门禁的例外写法注明；`.older + 流` 那条单独成一条规则，仍记在基线里 |
+| 0313-D351 | `packages/client/ui-chat/tests/turn-tail-spacing.client.spec.ts` | 按每种标记一条的选择器对 Turn 尾部间距 |
+| 0313-D351 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 按每种标记一条的选择器对空 Seat 不占行距 |
+| 0313-D351 | `scripts/css-selectors.baseline.json` | `--prune` 退掉 ChatView 改写前那几条选择器的旧记录（规则已改写，或由例外注释说明） |
 
 ## 定制
 

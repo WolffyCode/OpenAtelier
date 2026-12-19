@@ -11,7 +11,9 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.rows > :where(:not(:first-child)) {
+/* Every child but the first, by position: `* + *` makes a node inserted anywhere restyle all its later siblings and
+   their subtrees, `:not(:first-child)` is tested on every restyled element (verify-css-selectors). */
+.rows > :where(:nth-child(n + 2)) {
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
