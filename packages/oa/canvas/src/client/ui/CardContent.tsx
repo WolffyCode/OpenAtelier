@@ -12,6 +12,7 @@ import type { HostObservable, PropsRenderSlots, Translate } from '@deepseek-ai/d
 import type { BarVisibility } from '@openatelier/shell/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { isReadOnly, type CannotOpen } from '../../contract.ts'
 import type { ComponentRecord } from '../../types.ts'
 import type { Placeholder } from '../canvas-model.ts'
@@ -20,8 +21,6 @@ import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import { componentSignals } from '../view-signals.ts'
 import css from './Canvas.module.css'
-import { followScrolling } from './quiet-scroll.ts'
-import quietScroll from './QuietScroll.module.css'
 import { CannotOpenContent, FailedStartContent, ReadOnlyStrip, readOnlyGuards, StatusSkeleton, useTabStatus } from './CardStatus.tsx'
 import { useObserved } from './use-observed.ts'
 
@@ -112,7 +111,7 @@ export function ComponentContent({ record, isOnlyTab, context }: {
   const readOnly = isReadOnly(status) ? status : undefined
   const guards = readOnly === undefined ? {} : readOnlyGuards()
   return <div className={css.body} data-oa-card-body='' data-oa-read-only={readOnly?.kind}>
-    <div ref={followScrolling} className={`${css.content} ${quietScroll.quiet}`} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
+    <div ref={followScrolling} className={`${css.content} ${QUIET_SCROLL_CLASS}`} data-stale={readOnly?.kind === 'offline' ? '' : undefined} {...guards}>
       <MountedBody record={record} implementation={type.implementation} context={context} />
     </div>
     {readOnly !== undefined && <ReadOnlyStrip componentId={record.id} status={readOnly} context={context} />}

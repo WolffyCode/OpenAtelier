@@ -131,13 +131,13 @@
   cursor: pointer;
 }
 
-/* The list scrolls on a raised panel: its thumb takes the raised surfaces' color, as the search panel's. */
+/* The list scrolls on a raised panel with the thin scrollbar of OpenAtelier (ui-brand quiet-scroll): its thumb takes
+   the raised surfaces' color, as the search panel's. */
 .list {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
   padding-bottom: 6px;
-  scrollbar-width: thin;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }

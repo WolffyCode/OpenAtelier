@@ -4,10 +4,11 @@
  * come and go with its card's UI.
  * @module
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { linkLineShape } from '../../layout/link-lines.ts'
 import { placePopup, type PopupAnchor, type PopupPlacement } from '../../layout/popup-placement.ts'
 import type { CardId, ComponentId } from '../../types.ts'
@@ -443,6 +444,11 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
   const card = cards.find(candidate => candidate.record.id === panel.cardId)
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  // The list is measured for the placement, and scrolls with the thin scrollbar of OpenAtelier (quiet-scroll).
+  const followList = useCallback((element: HTMLDivElement | null) => {
+    list.current = element
+    return followScrolling(element)
+  }, [])
   const [placement, setPlacement] = useState<PopupPlacement | undefined>(undefined)
   const tabIds = card?.tabs.flatMap(tab => tab.kind === 'component' ? [tab.record.id] : []) ?? []
   const shownTabs = panel.componentId === undefined ? tabIds : tabIds.filter(id => id === panel.componentId)
@@ -544,7 +550,7 @@ function LinkPanel({ panel, context }: { readonly panel: OpenLinkPanel; readonly
         onClick={() => { links.showPanel(undefined) }}
       ><Icon name='general/close' size={12} /></button>
     </div>
-    <div ref={list} className={css.list} data-oa-link-list='' style={listMaxHeight === undefined ? undefined : { maxHeight: listMaxHeight }}>
+    <div ref={followList} className={`${css.list} ${QUIET_SCROLL_CLASS}`} data-oa-link-list='' style={listMaxHeight === undefined ? undefined : { maxHeight: listMaxHeight }}>
       {shownTabs.map(componentId => <TabSection
         key={componentId}
         componentId={componentId}

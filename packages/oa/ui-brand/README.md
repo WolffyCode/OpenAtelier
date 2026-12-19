@@ -29,6 +29,8 @@ Name colors from the palette in `@openatelier/ui-brand/client/palette`: `PALETTE
 
 Draw a canvas's color square with `CanvasSquare` from `@openatelier/ui-brand/client/canvas-square`: `<CanvasSquare color={canvas.color} size='button' />` draws the canvas color as a diagonal gradient with the default canvas icon in white, at 16 (`chip`, a chooser's group head), 20 (`button`, the canvas button), 22 (`naming`, the naming card, fading to the color pointed at) or 24 (`row`, a canvas menu row). It is the one drawing of it; draw it from here rather than keeping a copy.
 
+Draw what scrolls with the thin scrollbar from `@openatelier/ui-brand/client/quiet-scroll`: put `QUIET_SCROLL_CLASS` on a root, which may scroll itself or hold the scrollers, and `followScrolling` as its ref (a ref callback; `useEffect(() => followScrolling(element), [])` with a ref object). A thumb is 4 px wide in a 10 px gutter and shows only while its scroller scrolls or the pointer is over the root, in the elevated pair; the surface still rebinds `--dsh-scrollbar-thumb` for its elevation as ui-theme asks. `FADING_ENDS_CLASS` makes a list fade out over 16 px at whichever end has more of it out of sight. The canvas's cards and menus, the settings, the notices, the shell's choosers and the search panel all draw it from here; draw it from here rather than keeping a copy.
+
 ## Understand the implementation
 
 The Host entry loads no services. The browser fills the conversation mark and a frame that passes through its children. Disposing the plugin removes the rules and both occupants.

@@ -14,6 +14,7 @@ import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepse
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import { FADING_ENDS_CLASS, followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import type {
   CanvasArrival, CanvasMark, CanvasMarkLevel, CanvasMenu as CanvasMenuState, CanvasSummary, DeletedCanvasSummary,
 } from '../../canvases-contract.ts'
@@ -25,8 +26,6 @@ import { CANVAS_BUTTON_ATTRIBUTE } from '../canvas-removal.ts'
 import type { CanvasMenuDrag } from '../canvases-model.ts'
 import type { CanvasLocaleKey } from '../locales.ts'
 import css from './CanvasMenu.module.css'
-import { followScrolling } from './quiet-scroll.ts'
-import quietScroll from './QuietScroll.module.css'
 
 type Copy = PropsLocale<'oaCanvas'>
 
@@ -440,7 +439,7 @@ function OpenMenu({
     : { left: placement.left, top: placement.top, maxHeight: placement.maxHeight }
   return <MenuSurface
     ref={box}
-    className={`${css.menu} ${quietScroll.quiet}`}
+    className={`${css.menu} ${QUIET_SCROLL_CLASS}`}
     style={style}
     phase={isClosing ? 'dismiss' : 'enter'}
     opensAbove={placement?.vertical === 'above'}
@@ -459,7 +458,7 @@ function OpenMenu({
         <span>{t('canvasMenu.title')}</span>
         <span className={css.headKeys}>{t('canvas.openSwitcher')} {switchKeys.join('')}</span>
       </div>
-      <div ref={list} className={`${css.list} ${quietScroll.fadingEnds}`}>
+      <div ref={list} className={`${css.list} ${FADING_ENDS_CLASS}`}>
         {withDropLine(canvases.map(canvas => <CanvasRow
           key={canvas.id}
           canvas={canvas}
@@ -514,7 +513,7 @@ function TrashPage({ trash, menu, actions, pickByPointer, list, now, t }: {
       <Icon name='general/chevronLeft' size={14} />
       <span>{t('canvasTrash.title')}</span>
     </button>
-    <div ref={list} className={`${css.list} ${quietScroll.fadingEnds}`}>
+    <div ref={list} className={`${css.list} ${FADING_ENDS_CLASS}`}>
       {trash.length === 0 && <div className={css.empty}>{t('canvasTrash.empty')}</div>}
       {trash.map(canvas => <div
         key={canvas.id}

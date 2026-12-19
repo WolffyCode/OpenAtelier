@@ -13,6 +13,7 @@
     "./client/icons": { "types": "./lib/types/client/icons.d.ts", "default": "./lib/types/client/icons.js" },
     "./client/palette": { "types": "./lib/types/client/palette.d.ts", "default": "./lib/types/client/palette.js" },
     "./client/canvas-square": { "types": "./lib/types/client/canvas-square.d.ts", "default": "./lib/types/client/canvas-square.js" },
+    "./client/quiet-scroll": { "types": "./lib/types/client/quiet-scroll.d.ts", "default": "./lib/types/client/quiet-scroll.js" },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
