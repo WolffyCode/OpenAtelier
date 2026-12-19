@@ -2,6 +2,7 @@
 import { modalSelector, observeComposition } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ShortcutContext, ShortcutFixedInput } from './types.ts'
 import type { ShortcutRegistry } from './registry.ts'
+import { chordOf, type PressClaims } from './press-claims.ts'
 import type { ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 
 /**
@@ -21,15 +22,31 @@ export function detectEnvironment(document: Document, navigator: Navigator): {
 }
 
 /**
+ * Whether a press reaches the page only: on macOS Desktop a Command combination pressed while an input method composes is
+ * sent to the page as keyCode 229 and skips before-input-event and the menu (`./press-claims.ts`), so native input never
+ * dispatches it. Every other press is native input's.
+ * @param event - the page's keydown.
+ * @param shortcuts - the window's runtime and platform.
+ * @returns whether the DOM adapter dispatches it.
+ */
+function reachesOnlyThePage(event: KeyboardEvent, shortcuts: Pick<ShortcutRegistry, 'runtime' | 'platform'>): boolean {
+  const isMacDesktop = shortcuts.runtime === 'desktop' && shortcuts.platform === 'macos'
+  // oxlint-disable-next-line typescript/no-deprecated -- Chromium marks the composing press with keyCode 229 (VKEY_PROCESSKEY).
+  const isComposingPress = event.isComposing && event.keyCode === 229
+  return isMacDesktop && isComposingPress && event.metaKey
+}
+
+/**
  * Install document composition tracking, modal-cache invalidation, and dispatch after local handlers.
  * @param window - input window owned by the client plugin.
  * @param shortcuts - command registry for this window.
  * @param fixed - optional fixed-sequence consumer after local controls.
- * @param native - native input owns configurable bindings; DOM delivery only feeds fixed actions.
+ * @param native - given when native input owns configurable bindings: DOM delivery then feeds fixed actions, and dispatches
+ * only a press native input never sees, sharing each press with it so one press runs once.
  * @returns disposer releasing every listener, the modal observer, and cached nodes.
  */
 export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry, 'dispatch' | 'runtime' | 'platform'>,
-  fixed?: (input: ShortcutFixedInput) => void, native = false): () => void {
+  fixed?: (input: ShortcutFixedInput) => void, native?: PressClaims): () => void {
   const document = window.document
   const composition = observeComposition(document)
   let pending = false
@@ -37,7 +54,7 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
   const reset = (): void => { fixed?.({ type: 'reset' }) }
   let deadKey = false
   let dialogs: NodeListOf<HTMLElement> | undefined
-  const blur = (): void => { deadKey = false; reset() }
+  const blur = (): void => { deadKey = false; reset(); native?.release() }
   const containsModal = (node: Node): boolean => node instanceof Element
     && (node.matches(modalSelector) || node.querySelector(modalSelector) !== null)
   const changedModals = (records: MutationRecord[]): void => {
@@ -49,7 +66,31 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
   const observer = new MutationObserver(changedModals)
   observer.observe(document.documentElement, { childList: true, subtree: true,
     attributes: true, attributeFilter: ['role', 'aria-modal', 'data-menu-popup'], attributeOldValue: true })
-  const capture = (): void => {
+  const contextOf = (event: KeyboardEvent): ShortcutContext => {
+    const target = event.composedPath().find(value => value instanceof Element)
+    const element = target instanceof Element ? target : document.activeElement
+    const region = element?.closest('.xterm') ? 'terminal'
+      : element?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') ? 'editable' : 'page'
+    // Local handlers can change modals before MutationObserver delivers its records.
+    changedModals(observer.takeRecords())
+    dialogs ??= document.querySelectorAll<HTMLElement>(modalSelector)
+    const top = dialogs[dialogs.length - 1]
+    return { region, modal: top === undefined ? null : top.dataset.shortcutModal ?? 'other', target: element }
+  }
+  const chordOfEvent = (event: KeyboardEvent): string => chordOf({ code: event.code, control: event.ctrlKey, alt: event.altKey,
+    shift: event.shiftKey, meta: event.metaKey })
+  // Before local handlers, as native input runs before the page: a composing editor must not keep the press from its command.
+  const dispatchComposingPress = (event: KeyboardEvent): void => {
+    if (native === undefined) return
+    native.noteKey(chordOfEvent(event), false)
+    if (!reachesOnlyThePage(event, shortcuts) || !native.take('dom', chordOfEvent(event), window.performance.now())) return
+    const gesture = { code: event.code, control: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey,
+      repeat: event.repeat, composing: false, defaultPrevented: false }
+    shortcuts.dispatch(gesture, contextOf(event), () => { event.preventDefault() })
+  }
+  const keyup = (event: KeyboardEvent): void => { native?.noteKey(chordOfEvent(event), true) }
+  const capture = (event: KeyboardEvent): void => {
+    dispatchComposingPress(event)
     if (pending) reset()
     window.clearTimeout(pendingTimer)
     changedModals(observer.takeRecords())
@@ -65,15 +106,7 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
     window.clearTimeout(pendingTimer)
     pendingTimer = undefined
     pending = false
-    const target = event.composedPath().find(value => value instanceof Element)
-    const element = target instanceof Element ? target : document.activeElement
-    const region = element?.closest('.xterm') ? 'terminal'
-      : element?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') ? 'editable' : 'page'
-    // Local handlers can change modals before MutationObserver delivers its records.
-    changedModals(observer.takeRecords())
-    dialogs ??= document.querySelectorAll<HTMLElement>(modalSelector)
-    const top = dialogs[dialogs.length - 1]
-    const context: ShortcutContext = { region, modal: top === undefined ? null : top.dataset.shortcutModal ?? 'other', target: element }
+    const context = contextOf(event)
     const guarded = composition.guards(event) || deadKey
       || event.getModifierState('AltGraph')
     const isDead = event.key === 'Dead'
@@ -88,7 +121,7 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
       if (commandDeadKey) deadKey = false
     }
     fixed?.({ type: 'keydown', gesture, context, consume })
-    if (native) return
+    if (native !== undefined) return
     shortcuts.dispatch({ ...gesture, composing: guarded || (isDead && !commandDeadKey),
       defaultPrevented: event.defaultPrevented }, context, consume)
   }
@@ -98,6 +131,7 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
   document.addEventListener('pointerdown', reset, true)
   window.addEventListener('keydown', capture, true)
   window.addEventListener('keydown', keydown)
+  window.addEventListener('keyup', keyup, true)
   window.addEventListener('blur', blur)
   return () => {
     pending = false
@@ -111,6 +145,7 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
     document.removeEventListener('pointerdown', reset, true)
     window.removeEventListener('keydown', capture, true)
     window.removeEventListener('keydown', keydown)
+    window.removeEventListener('keyup', keyup, true)
     window.removeEventListener('blur', blur)
   }
 }
