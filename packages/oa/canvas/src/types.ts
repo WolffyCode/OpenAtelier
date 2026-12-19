@@ -22,7 +22,7 @@ export type ComponentId = Branded<'openatelier.componentId'>
 export interface CanvasRecord {
   readonly id: CanvasId
   readonly name: string
-  /** A CSS color, one of the project colors for a canvas made in this version. */
+  /** The stored canvas color name. On read, `projectColorOf` validates it and returns a `ProjectColorName`. */
   readonly color: string
   /** Place in the canvas list, smallest first; fractions, so moving one canvas changes only its own. */
   readonly order: number
