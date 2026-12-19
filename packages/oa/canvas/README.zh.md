@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包负责浏览器服务 `ctx.canvas`，提供卡片放置、组件登记和焦点请求。公开类型由 `./client/contract` 声明。
+本包负责浏览器服务 `ctx.canvas`，提供卡片放置、组件登记和焦点请求。公开类型由 `./client/contract` 声明。组件插件从 `ctx.canvas.components` 读取当前画布的页签，调用 `ctx.canvas.storedComponentsOf(kind)` 查询所有画布上该种类仍有记录的页签的主机和状态，包括已关闭的卡和可恢复的画布。
 
 组件插件把自己的种类合并进 `CanvasComponentStateMap`，经 `ctx.canvas.registerType` 登记 `CanvasComponentType`，正文画在 `canvas.component.body` 里、键是它的实现名。类型的 `glyph` 取 `@openatelier/ui-brand/client/icons` 图标表里的名字，`color` 取 `@openatelier/ui-brand/client/palette` 色板里的名字，画布在页签和宫格里都照它画。每张新卡、卡里每个新加的页签都是宫格页签（`openatelier.canvas/grid`，画布自己的种类），列出所有带 `start` 的种类，按 `order` 排（不写是 1000），一样大按名字的中文顺序；`inGrid: false` 的种类只被别的页签打开，不进宫格。点一个种类，宫格页签就地变成它，卡的大小和位置不动，状态是 `start` 给的。`start` 或 `init` 还在跑时页签里显示种类登记在 `canvas.component.starting` 的界面（它接页签的键盘请求，这段时间打的字不丢）；没建成时页签原样留着，写明没建成，可以重试。同一个内容可以开在几张卡里：`open` 带 `inNewCard` 时，画布上已经有它也再开一张卡，开在 `near` 右边，没给就开在视野正中、压在那里的卡上面；`placesOf` 说出这个内容开在哪些地方，跨画布，不算删掉的画布。`ctx.canvas.kindOf(kind)` 读出一个种类现在登记的名字、图形和种类色，`ctx.canvas.titleOf(componentId)` 读出一个页签显示的标题，`ctx.canvas.cardNameOf(cardId)` 读出卡名（用户起的名字；没起就是第一个不是宫格的页签名，不止一个写「名字 等 N 个」，全是宫格写「空白卡 N」）和它取自哪个页签，搜索面板列卡时用；`ctx.canvas.sightOf(cardId)` 说出卡的中心偏向视野的哪一格、看不看得见，`ctx.canvas.unfinishedOf(componentId)` 说出页签还有什么没做完，给搜索面板的「已经开着」选择器用。`ctx.canvas.describePlace(place)` 说出一个页签所在的地方（哪一边、第几个页签、怎么画着），`ctx.canvas.placeWords(place)` 和 `sideWords(side)` 用画布自己的话把它写出来（「左边 · 第 2 个页签」「正在看」「右上」）：通知中心、搜索面板和画布自己的「去哪一张」都照这一份写；`ctx.canvas.whereChooserWords(name, count)` 给出「去哪一张」选择器外框上的字（「去哪一张？」「『名字』开在 n 张卡里」「当前画布」「会先切过去」「选 / 去 / 不去」），通知中心和画布都用它。契约用 `import type` 引，服务注入 `canvas`。页签里可能有没收尾的东西（没写盘的改动、在跑的进程）的种类经 `unfinished` 报出来，删画布前的确认会列出它们。
 

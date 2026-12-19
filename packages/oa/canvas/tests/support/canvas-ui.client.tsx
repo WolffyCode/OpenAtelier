@@ -309,6 +309,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
     })
     ctx.provide('barButtons', { describe: () => () => {}, anchorOf: () => undefined })
     ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
+    ctx.provide('accentColor', { provide: () => () => {} })
     ctx.provide('barArrangement', { provide: () => () => {} })
     await runtime.declare({
       [SHELL_STAGE_SLOT]: { kind: 'single', scope: 'root' }, [BAR_CANVAS_SLOT]: { kind: 'single', scope: 'root' },

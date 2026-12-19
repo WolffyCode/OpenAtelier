@@ -649,6 +649,7 @@
 | 0313-D421 | `THIRD_PARTY_NOTICES.md` | 由 gen-third-party-notices 生成 Inter 4.001 和 JetBrains Mono 2.211 的许可条目 |
 | 0313-D402 | `tsconfig.base.json` | 对话卡的跨端数据契约与浏览器服务各用自己的入口 |
 | 0313-D402 | `tsconfig.host.json` | 整窗测试引用对话卡的场景常量，只编译共享数据契约 |
+| 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 
 ## 定制
 
@@ -1318,6 +1319,9 @@
 | 0313-D401 | `pnpm-lock.yaml` | 通知和画布测试从对话卡契约读取场景 |
 | 0313-D401 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 场景声明移到对话卡后，重新生成插槽出处 |
 | 0313-D403 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 对话卡内容插槽声明移到浏览器服务，重新生成插槽出处 |
+| 0313-D380 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，画布契约新增跨画布查询 `storedComponentsOf`，两个插槽的出处行号随之更新 |
+| 0313-D381 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，对话组件契约新增 takenSessions，更新插槽出处行号 |
+| 0313-D361 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约增加 accentColor，三个插槽的来源行号随之更新 |
 
 ## 迁走
 

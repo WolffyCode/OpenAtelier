@@ -81,7 +81,7 @@ export class EmbeddedSessions {
       latest = new AbortController()
       const signal = AbortSignal.any([latest.signal, lifetime, info.component.signal])
       if (signal.aborted) return
-      const exclude = [...this.ctx.chatComponent.sessionsOnCanvas.getSnapshot()].map(toDshSessionId)
+      const exclude = this.ctx.chatComponent.takenSessions().map(toDshSessionId)
       let candidate: SessionReference | undefined
       try {
         const id = await this.ctx.uiWorkspace.connectWorkspace(workspace, { exclude })

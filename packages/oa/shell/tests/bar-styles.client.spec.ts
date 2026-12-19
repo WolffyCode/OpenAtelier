@@ -30,7 +30,7 @@ it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in 
   expect(button).toContain('width: 28px;')
   expect(button).toContain('height: 28px;')
   expect(button).toContain('border-radius: 6px;')
-  expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);')
+  expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--oa-tone-primary);')
 })
 
 it('hides the bars without drawing anything in their place, but what a button keeps shown (S11 1.4 第 8 条)', () => {

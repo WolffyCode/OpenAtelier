@@ -76,7 +76,9 @@ export interface ChatComponentService {
    * @returns the disposer for this registration.
    */
   registerContentProvider(provider: ChatContentProvider): () => void
-  /** Sessions held by chat components on the canvas, closed cards included. */
+  /** @returns local Sessions reserved by pending tabs or stored on any canvas, including closed cards. */
+  takenSessions(): readonly OaSessionId[]
+  /** Sessions on the current canvas, closed cards included. */
   readonly sessionsOnCanvas: HostObservable<ReadonlySet<OaSessionId>>
 }
 
