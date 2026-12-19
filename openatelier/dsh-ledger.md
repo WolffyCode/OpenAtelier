@@ -644,6 +644,7 @@
 | 0313-D352 | `tsconfig.base.json` | 补 `@openatelier/ui-brand/client/quiet-scroll` 一条手写 paths，指到 src：细滚动条挪进 ui-brand 时只加了 package.json 的 exports，漏了这条，测试经 exports 解析到没打包的 lib/types，找不到样式表 |
 | 0313-D353 | `scripts/gen-tsconfig-paths.ts` | `--check` 也查 `@openatelier/*` 包：exports 里每个解析进 `./lib/` 的入口都要有一条同名的手写 paths，缺了报出名字（typert 生成的 `./lib/typert.*`、原样带的文件、带 `*` 的模式不算）；以前只查 `@deepseek-ai/dsh-` 的包名本身，OA 子入口漏了 paths 会悄悄解析到 lib，没打包的副本里就找不到样式表（D352） |
 | 0313-D353 | `scripts/gen-tsconfig-paths.spec.ts` | 哪些入口要映射的单测；提交的配置映射了全部 OA 入口，去掉 quiet-scroll 那一行就报它 |
+| 0313-D400 | `tsconfig.base.json` | 地址场景由对话卡提供，移除画布联动类表的映射，登记对话卡的 link-scenes 子入口 |
 
 ## 定制
 
