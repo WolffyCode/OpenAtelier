@@ -211,6 +211,12 @@ function contentKeyOf(type: ErasedComponentType, hostId: HostId | undefined, sta
   return identity === undefined ? undefined : JSON.stringify([type.kind, hostId ?? CLIENT_HOST, identity])
 }
 
+function matchesContent(type: ErasedComponentType, hostId: HostId | undefined, state: unknown) {
+  const key = contentKeyOf(type, hostId, state)
+  if (key === undefined) return undefined
+  return (tab: ComponentRecord) => tab.kind === type.kind && contentKeyOf(type, tab.hostId, tab.state) === key
+}
+
 function samePlace(left: ContentPlace, right: ContentPlace): boolean {
   return left.canvasId === right.canvasId && left.cardId === right.cardId && left.componentId === right.componentId
 }
@@ -1011,7 +1017,8 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * The preview and the write each plan against the records available at that moment.
+   * For each tab entering a card, decide whether to append it or which existing tab to merge it into.
+   * Preview and release each use the latest records because the destination can change during a drag.
    * @param sourceId - card giving up the tabs.
    * @param tabIds - tabs in their strip order.
    * @param targetId - card receiving them.
@@ -1435,13 +1442,17 @@ export class CanvasModel implements CanvasService {
     return this.commitInto(card, type, hostId, state, userInitiated, { isNewCard: true, keepsCamera })
   }
 
-  /** A directed open only asks about tabs in its destination, even when another card shows the same content. */
+  /**
+   * Search only the destination card. As in 1.x, a link must open there even if another card shows the same
+   * content (link routing decision, 2026-12-17).
+   */
   private openIntoCard(
     card: CardRecord, type: ErasedComponentType, hostId: HostId | undefined, state: unknown,
     userInitiated: boolean, openedFrom?: ComponentId,
   ): StepOutcome<OpenResult> {
     const merge = this.mergeIn(this.componentsOf(card.id), type, hostId, state)
     const kept = merge && this.component(merge.kept)
+    // Keep the link source in sight. A fully visible destination only takes focus (镜头过渡规格 8).
     if (kept) return this.revealComponent(kept, userInitiated, userInitiated, 'least', merge.state)
     const extras = openedFrom === undefined ? {} : { openedFrom }
     return this.commitInto(card, type, hostId, state, userInitiated, extras)
@@ -1885,16 +1896,12 @@ export class CanvasModel implements CanvasService {
 
   /** The committed tabs of a canvas, in open or closed cards, that show the same content as this state. */
   private sameComponents(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord[] {
-    const identity = type.identityOf(state)
-    if (identity === undefined) return []
-    const hostKey = hostId ?? CLIENT_HOST
+    const matches = matchesContent(type, hostId, state)
+    if (!matches) return []
     const cardIds = new Set([...this.stored.cards.values()]
       .filter(card => card.canvasId === canvasId && card.status !== 'pending')
       .map(card => card.id))
-    return [...this.stored.components.values()].filter(component => cardIds.has(component.cardId)
-      && component.kind === type.kind
-      && (component.hostId ?? CLIENT_HOST) === hostKey
-      && type.identityOf(component.state) === identity)
+    return [...this.stored.components.values()].filter(component => cardIds.has(component.cardId) && matches(component))
   }
 
   private findSame(canvasId: CanvasId, type: ErasedComponentType, hostId: HostId | undefined, state: unknown): ComponentRecord | undefined {
@@ -1905,10 +1912,9 @@ export class CanvasModel implements CanvasService {
   private mergeIn(
     present: ComponentRecord[], type: ErasedComponentType, hostId: HostId | undefined, state: unknown,
   ): SameContentMerge | undefined {
-    const identity = type.identityOf(state)
-    if (identity === undefined) return undefined
-    const index = present.findIndex(tab => tab.kind === type.kind && tab.hostId === hostId
-      && type.identityOf(tab.state) === identity)
+    const matches = matchesContent(type, hostId, state)
+    if (!matches) return undefined
+    const index = present.findIndex(matches)
     const kept = present[index]
     if (!kept) return undefined
     const answer = type.mergeOf(kept.state, state)

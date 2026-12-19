@@ -947,6 +947,20 @@ describe('same content entering one card', () => {
     return { ...harness, present, incoming }
   }
 
+  it('merges a tab with an omitted host and one naming the client host explicitly', async () => {
+    const present = sameNoteCard('target', 'shared')
+    const incoming = sameNoteCard('source', 'shared')
+    const { hostId: _host, ...local } = present.component
+    const client = { ...incoming.component, hostId: brandString<HostId>('client') }
+    const { model } = canvasHarness({ snapshot: {
+      canvases: [], cards: [present.card, incoming.card], components: [local, client],
+    } })
+    model.registerType(testNoteType({ host: 'client', mergeSame: current => current }))
+    await model.mergeTab(client.id, present.card.id)
+    expect(model.cards.getSnapshot()[0]?.componentIds).toEqual([local.id])
+    expect(model.focused.getSnapshot()).toEqual(present.target)
+  })
+
   it('keeps the original, selecting it and handing over the last tab’s link groups', async () => {
     const { model, present, incoming, records } = pair({ mergeSame: current => current })
     const kept = present.component.id
