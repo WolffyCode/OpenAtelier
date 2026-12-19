@@ -1264,10 +1264,17 @@ it.each(['single card', 'whole card', 'one tab'])('keeps the original chat when 
   await page.locator('[data-oa-merge-chip]').waitFor()
   await page.mouse.up()
   const checkTabs = async () => {
-    await expect.poll(sessions).toEqual(expected)
+    // Across cards the record order can change on restart. Each tab must keep its own session.
+    await expect.poll(sessions).toHaveLength(expected.length)
+    expect(await sessions()).toEqual(expect.arrayContaining(expected))
     await expect.poll(() => page.locator(cards).count()).toBe(movesOneTab ? 2 : 1)
     expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
-    expect(await target.getByRole('tab').count()).toBe(mode === 'whole card' ? 2 : 0)
+    if (mode === 'whole card') {
+      const ids = () => target.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('data-tab')))
+      await expect.poll(ids).toEqual(expected.map(([id]) => id))
+    } else {
+      expect(await target.getByRole('tab').count()).toBe(0)
+    }
   }
   await checkTabs()
   const remaining = movesOneTab ? expected[1]?.[0] : undefined
