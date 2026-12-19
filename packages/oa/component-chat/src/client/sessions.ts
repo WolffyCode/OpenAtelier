@@ -95,26 +95,18 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   }
 
   private localSession(hostId: HostId | undefined, state: unknown): ConversationTargetOf<'session'> | undefined {
-    if (hostId !== undefined && hostId !== this.ctx.hosts.local) {
-      return undefined
-    }
+    if (hostId !== undefined && hostId !== this.ctx.hosts.local) return undefined
     const parsed = this.targets.state.safeParse(state)
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
-    if (!parsed.success || parsed.data.target.type !== 'session') {
-      return undefined
-    }
+    if (!parsed.success || parsed.data.target.type !== 'session') return undefined
     return parsed.data.target
   }
 
   private *entries() {
     for (const item of this.ctx.canvas.components.getSnapshot()) {
-      if (item.kind !== CHAT_KIND) {
-        continue
-      }
+      if (item.kind !== CHAT_KIND) continue
       const target = this.localSession(item.hostId, item.state)
-      if (target) {
-        yield { item, target }
-      }
+      if (target) yield { item, target }
     }
   }
 
@@ -211,6 +203,16 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return this.ctx.canvas.open(request, { userInitiated: true, ...near === undefined ? {} : { near } })
   }
 
+  /** @returns local Sessions unavailable for reuse until their tabs and reservations are gone. */
+  takenSessions(): readonly OaSessionId[] {
+    const taken = new Set([...this.pending.keys()].map(toOaSessionId))
+    for (const { hostId, state } of this.ctx.canvas.storedComponentsOf(CHAT_KIND)) {
+      const target = this.localSession(hostId, state)
+      if (target) taken.add(target.session)
+    }
+    return [...taken]
+  }
+
   private async initialize(
     request: WorkspaceCreateRequest,
     signal: AbortSignal,
@@ -218,14 +220,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   ): Promise<ChatState | undefined> {
     const active = AbortSignal.any([signal, this.lifetime.signal])
     if (active.aborted) return undefined
-    const exclude = new Set(this.pending.keys())
-    for (const { hostId, state } of this.ctx.canvas.storedComponentsOf(CHAT_KIND)) {
-      const target = this.localSession(hostId, state)
-      if (target) {
-        exclude.add(toDshSessionId(target.session))
-      }
-    }
-    const id = await request.create([...exclude])
+    const id = await request.create(this.takenSessions().map(toDshSessionId))
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
     if (active.aborted) return undefined
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
