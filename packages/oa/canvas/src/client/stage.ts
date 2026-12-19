@@ -140,6 +140,27 @@ export interface DetachedTab {
   readonly rect: WorldRect
 }
 
+/** What a gesture draws of a card it holds: the sides it moves of a card in the world, or a pinned card's place. */
+export type HeldPlace =
+  | { readonly kind: 'world'; readonly sides: Partial<WorldRect> }
+  | { readonly kind: 'pinned'; readonly place: PinnedPlace }
+
+/**
+ * The cards as a gesture draws them: each card's place with what the gesture holding it draws over it.
+ * @param drawn - the cards by their records.
+ * @param held - what the gestures hold.
+ * @returns the cards, the same objects where nothing is held.
+ */
+function drawnWithHeld(drawn: readonly DrawnCard[], held: ReadonlyMap<CardId, HeldPlace>): readonly DrawnCard[] {
+  if (held.size === 0) return drawn
+  return drawn.map((card) => {
+    const place = held.get(card.record.id)
+    if (place === undefined) return card
+    if (place.kind === 'pinned') return { ...card, record: { ...card.record, pinned: place.place } }
+    return { ...card, rect: { ...card.rect, ...place.sides } }
+  })
+}
+
 /** The place a card moved by its header left, drawn as a dashed ghost while the move lasts (卡片实现规格 11.2). */
 export interface MoveGhost {
   readonly cardId: CardId
@@ -266,6 +287,7 @@ export class StageController {
       return new Set(cards.filter(cardId => cardId !== undefined))
     }, sameSet)
     this.mounted = model.view.mountedAround(held)
+    this.drawnNow = derived([model.drawn, this.heldPlaces], () => drawnWithHeld(model.drawn.getSnapshot(), this.heldPlaces.getSnapshot()))
     this.minimap = new MinimapModel({
       drawn: model.drawn, focused: model.focused, maximized: model.maximized, extent: model.extent, registry,
     })
@@ -294,6 +316,40 @@ export class StageController {
    * a tab is dragged out of.
    */
   readonly mounted: HostObservable<ReadonlySet<CardId>>
+
+  /**
+   * The cards a move or a resize holds, and what it draws of them: a gesture draws its card every frame and writes the
+   * record once, on release (0313 第六单), so until then the record alone does not say where the card is.
+   */
+  readonly heldPlaces = new ValueSource<ReadonlyMap<CardId, HeldPlace>>(new Map())
+
+  /**
+   * The cards where they are drawn now: their records with what a gesture holding them draws over them. Whatever is
+   * drawn along with a card during a gesture reads this, the link lines' ends (主人 12-19: the arrow stayed where the
+   * dragged card had been).
+   */
+  readonly drawnNow: HostObservable<readonly DrawnCard[]>
+
+  /**
+   * Draw a card as a gesture holds it, until {@link letGo}.
+   * @param cardId - the card.
+   * @param place - what the gesture draws of it.
+   */
+  hold(cardId: CardId, place: HeldPlace): void {
+    this.heldPlaces.set(new Map([...this.heldPlaces.getSnapshot(), [cardId, place]]))
+  }
+
+  /**
+   * The gesture let the card go: it is drawn by its record again, the one the release wrote if it wrote one.
+   * @param cardId - the card.
+   */
+  letGo(cardId: CardId): void {
+    const held = this.heldPlaces.getSnapshot()
+    if (!held.has(cardId)) return
+    const rest = new Map(held)
+    rest.delete(cardId)
+    this.heldPlaces.set(rest)
+  }
 
   /**
    * Open the shared menu for a target.

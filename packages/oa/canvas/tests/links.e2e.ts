@@ -639,3 +639,107 @@ it('draws the lines from where the cards are drawn on a one-screen canvas the wi
   expect(drawnLine.y).toBeGreaterThanOrEqual(from.y)
   expect(drawnLine.y + drawnLine.height).toBeLessThanOrEqual(Math.min(from.y + from.height, to.y + to.height))
 })
+
+/** Where a line's ends and a card are drawn in one frame, in the canvas's own pixels. */
+interface LineFrame {
+  readonly start: readonly [number, number]
+  readonly end: readonly [number, number]
+  readonly card: { readonly left: number; readonly top: number; readonly right: number }
+}
+
+/** Below a card's top, in pixels at 100%, where its lines leave it and come into it (S9 三). */
+const LINE_DROP = 56
+/** How far apart a line's end and the side of the card it is on may be drawn in one frame: rounding. */
+const ENDS_MEET_PX = 1
+
+/**
+ * Sample, every frame of a motion, where a line's ends are drawn and where a card is.
+ * @param page - the page.
+ * @param lineSelector - the line.
+ * @param cardId - the card measured against.
+ * @param motion - what moves.
+ * @returns a sample for each frame the line was drawn in.
+ */
+async function lineFramesDuring(page: Page, lineSelector: string, cardId: string, motion: () => Promise<void>): Promise<LineFrame[]> {
+  await page.evaluate(({ line, card }) => {
+    const frames: LineFrame[] = []
+    const state = { frames, isSampling: true }
+    Object.assign(window, { __lineFrames: state })
+    const tick = (): void => {
+      const d = document.querySelector(`[data-oa-link-line="${line}"] path`)?.getAttribute('d') ?? ''
+      const stage = document.querySelector('[data-oa-canvas]')?.getBoundingClientRect()
+      const box = document.querySelector(`[data-oa-card="${card}"]`)?.getBoundingClientRect()
+      const numbers = (d.match(/-?[\d.]+/gu) ?? []).map(Number)
+      if (stage !== undefined && box !== undefined && numbers.length >= 4) {
+        frames.push({
+          start: [numbers[0] ?? 0, numbers[1] ?? 0],
+          end: [numbers.at(-2) ?? 0, numbers.at(-1) ?? 0],
+          card: { left: box.left - stage.left, top: box.top - stage.top, right: box.right - stage.left },
+        })
+      }
+      if (state.isSampling) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, { line: lineSelector, card: cardId })
+  await motion()
+  return page.evaluate(() => {
+    const state = (window as unknown as { __lineFrames: { frames: LineFrame[]; isSampling: boolean } }).__lineFrames
+    state.isSampling = false
+    return state.frames
+  })
+}
+
+/** A card's header held and moved by a distance in steps, one frame each, then let go. */
+async function dragHeadBy(page: Page, card: Locator, by: { readonly x: number; readonly y: number }) {
+  const box = await card.locator('[data-oa-card-head]').boundingBox()
+  if (box === null) throw new Error('no head')
+  const from = { x: box.x + box.width * 0.3, y: box.y + box.height / 2 }
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  // ⌘ moves the card freely: no snapping to the other card in between.
+  await page.keyboard.down('Meta')
+  await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 20 })
+  await page.keyboard.up('Meta')
+  await page.mouse.up()
+}
+
+it('keeps a line\'s ends on the cards every frame while either card is dragged or resized, and where the release left them (主人 12-19)', async () => {
+  const { page } = await openCanvas()
+  const { card, target, targetId, componentId } = await linkedPair(page)
+  const cardId = await card.getAttribute('data-oa-card') ?? ''
+  const lineKey = `${componentId}>${targetId}`
+  await page.keyboard.down('Alt')
+  await page.locator(`[data-oa-link-line="${lineKey}"]`).waitFor()
+  const endOff = (frame: LineFrame) => Math.hypot(frame.end[0] - frame.card.left, frame.end[1] - frame.card.top - LINE_DROP)
+  const startOff = (frame: LineFrame) => Math.hypot(frame.start[0] - frame.card.right, frame.start[1] - frame.card.top - LINE_DROP)
+  const expectMet = (frames: readonly LineFrame[], offOf: (frame: LineFrame) => number, what: string) => {
+    const moved = frames.filter((frame, index) => index > 0 && frame.card.left !== frames[0]?.card.left)
+    expect(moved.length, what).toBeGreaterThan(5)
+    expect(Math.max(...frames.map(offOf)), `${what}: ${JSON.stringify(frames.map(frame => Math.round(offOf(frame))))}`).toBeLessThanOrEqual(ENDS_MEET_PX)
+  }
+
+  // The card the line goes into, dragged down and right: the arrow stays on its left side, 56 below its top.
+  const targetDrag = await lineFramesDuring(page, lineKey, targetId, () => dragHeadBy(page, target, { x: 160, y: 120 }))
+  expectMet(targetDrag, endOff, 'dragging the target')
+  // The card it comes from, dragged up: the line leaves its right side, 56 below its top.
+  const sourceDrag = await lineFramesDuring(page, lineKey, cardId, () => dragHeadBy(page, card, { x: -40, y: -60 }))
+  expectMet(sourceDrag, startOff, 'dragging the source')
+  // The source's right side dragged out: the line leaves the side as it moves.
+  const right = await card.boundingBox()
+  if (right === null) throw new Error('no card')
+  const resize = await lineFramesDuring(page, lineKey, cardId, async () => {
+    await page.mouse.move(right.x + right.width - 2, right.y + right.height / 2)
+    await page.mouse.down()
+    await page.keyboard.down('Meta')
+    await page.mouse.move(right.x + right.width + 80, right.y + right.height / 2, { steps: 20 })
+    await page.keyboard.up('Meta')
+    await page.mouse.up()
+  })
+  const widened = resize.filter((frame, index) => index > 0 && frame.card.right !== resize[0]?.card.right)
+  expect(widened.length, 'resizing the source').toBeGreaterThan(5)
+  expect(Math.max(...resize.map(startOff)), 'resizing the source').toBeLessThanOrEqual(ENDS_MEET_PX)
+  // Let go, the line is drawn from the records the releases wrote: still on both cards.
+  const settled = await lineFramesDuring(page, lineKey, targetId, () => page.waitForTimeout(200))
+  expect(Math.max(...settled.map(endOff))).toBeLessThanOrEqual(ENDS_MEET_PX)
+  await page.keyboard.up('Alt')
+})
