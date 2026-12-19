@@ -247,6 +247,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   barVisibility: 'client-side whether the bars are hidden — packages/oa/shell/README.md owns the API',
   barsAside: 'client-side bars set aside while a card fills the window — packages/oa/shell/README.md owns the API',
   barControls: 'client-side items of the bars for menus outside them, named by the shell — packages/oa/shell/README.md owns the API',
+  accentColor: 'client-side accent of the shown canvas, including previews — packages/oa/shell/README.md owns the API',
   barArrangement: 'client-side source of the shown canvas\'s bars, which the canvas provides — packages/oa/shell/README.md owns the API',
   uiSession: 'client-side Session source adapter — packages/client/ui-session/README.md owns the API',
   // The panel exists only in a browser with settings access and has no Host class to project.
