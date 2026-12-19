@@ -139,7 +139,14 @@ export class InputHub implements SessionInputResolver {
     if (this.sessions().binding(binding.sessionId) !== binding) {
       throw new Error('conversation.input.requestDraftInitialization requires a retained Session binding')
     }
-    return this.shellFor(binding).requestDraftInitialization(options)
+    const shell = this.shellFor(binding)
+    if (options.releaseAttachments === true && options.whenDraftExists === 'replace') {
+      // The draft's own removal refuses while a send is locked, so an attachment riding a pending send stays its own.
+      for (const attachmentId of [...shell.snapshot.attachmentIds]) {
+        if (shell.removeAttachment(attachmentId)) this.conversation().releaseDraftAttachment(attachmentId)
+      }
+    }
+    return shell.requestDraftInitialization(options)
   }
 
   /**

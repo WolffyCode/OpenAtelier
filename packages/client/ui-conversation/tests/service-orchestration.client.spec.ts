@@ -186,6 +186,57 @@ describe('ConversationController', () => {
     await b.runtime.dispose()
   })
 
+  it('keeps a draft\'s attachments through a replace that does not release them, and while a send is locked', async () => {
+    const b = await bench()
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reused')
+    const revoked = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined)
+    try {
+      const binding = b.runtime.sessions.binding('s1')!
+      const [attachment] = b.root.createDrafts(binding.session.sessionId, [
+        new File([Uint8Array.of(1)], 'left.png', { type: 'image/png' }),
+      ], INLINE_IMAGES)
+      if (attachment === undefined) throw new Error('draft attachment missing')
+      b.shell.addAttachments([attachment.id])
+      b.shell.setDraft('left behind')
+      expect(b.hub.requestDraftInitialization(binding, { prompt: '', whenDraftExists: 'replace' })).toBe('applied')
+      expect(b.shell.snapshot).toMatchObject({ draft: '', attachmentIds: [attachment.id] })
+      b.shell.setDraft('left behind')
+      b.shell.submit()
+      const locked = { prompt: '', whenDraftExists: 'replace', releaseAttachments: true } as const
+      expect(b.hub.requestDraftInitialization(binding, locked)).toBe('blocked')
+      expect(b.shell.snapshot.attachmentIds).toEqual([attachment.id])
+      expect(revoked).not.toHaveBeenCalled()
+    } finally {
+      created.mockRestore()
+      revoked.mockRestore()
+    }
+    await b.runtime.dispose()
+  })
+
+  it('releases the attachments of a draft a request replaces whole', async () => {
+    const b = await bench()
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reused')
+    const revoked = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined)
+    try {
+      const binding = b.runtime.sessions.binding('s1')!
+      const [attachment] = b.root.createDrafts(binding.session.sessionId, [
+        new File([Uint8Array.of(1)], 'left.png', { type: 'image/png' }),
+      ], INLINE_IMAGES)
+      if (attachment === undefined) throw new Error('draft attachment missing')
+      b.shell.addAttachments([attachment.id])
+      b.shell.setDraft('left behind')
+      const whole = { prompt: '', whenDraftExists: 'replace', releaseAttachments: true } as const
+      expect(b.hub.requestDraftInitialization(binding, whole)).toBe('applied')
+      expect(b.shell.snapshot).toMatchObject({ draft: '', attachmentIds: [] })
+      expect(b.root.resolveDraftAttachments([attachment.id])).toEqual([])
+      expect(revoked).toHaveBeenCalledWith('blob:reused')
+    } finally {
+      created.mockRestore()
+      revoked.mockRestore()
+    }
+    await b.runtime.dispose()
+  })
+
   it('classifies image MIME drafts as images and other files as file drafts, uploading images only where accepted', async () => {
     const b = await bench()
     const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')

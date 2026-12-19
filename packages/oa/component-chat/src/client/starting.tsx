@@ -27,13 +27,13 @@ export class StartingDraft {
   }
 
   /**
-   * The Session exists: its draft takes what was typed so far, and every later change.
-   * @param adopt - writes the text as the Session's draft.
+   * The Session exists: its draft becomes what was typed so far, even nothing, and takes every later change. A new
+   * conversation may be a blank Session a closed tab left, and its draft is no one's now (12-19 「ni'hao」).
+   * @param adopt - writes the text as the Session's whole draft.
    */
   follow(adopt: (text: string) => void): void {
     this.adopt = adopt
-    const typed = this.text.getSnapshot()
-    if (typed !== '') adopt(typed)
+    adopt(this.text.getSnapshot())
   }
 }
 

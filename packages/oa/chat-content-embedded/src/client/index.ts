@@ -33,11 +33,11 @@ export function apply(ctx: Context): void {
     id: 'dsh-session',
     resolve: (target, host) => Promise.resolve(claim(target, host)),
     claimNow: claim,
-    // What was typed into a card while its Session was made becomes that Session's draft, caret at the end.
+    // What was typed into a card while its Session was made becomes that Session's whole draft, caret at the end.
     adoptDraft: (target, _host, text) => {
       const binding = bindingOf(target)
       if (binding === undefined) return
-      ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace' })
+      ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace', releaseAttachments: true })
     },
     canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,

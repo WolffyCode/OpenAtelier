@@ -253,7 +253,7 @@ export interface SessionInputResolver {
   requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions): DraftInitializationResult
 }
 
-/** Initial text for a target Session; attachments remain under their existing owner. */
+/** Initial text for a target Session; attachments remain under their existing owner unless released. */
 export interface DraftInitializationOptions {
   readonly prompt?: string
   /** `true` acts as `whenDraftExists: 'replace'`; ignored when `whenDraftExists` is set. */
@@ -265,6 +265,11 @@ export interface DraftInitializationOptions {
    * it is `replace` when `clearPreviousDraft` is true and `keep` otherwise.
    */
   readonly whenDraftExists?: 'replace' | 'append' | 'keep'
+  /**
+   * With `whenDraftExists: 'replace'`, also drop the draft's attachments and release their browser objects, so the
+   * prompt is the whole draft; ignored otherwise. Without it, attachments stay with the draft.
+   */
+  readonly releaseAttachments?: boolean
 }
 
 /** An initialization request never waits for a React mount or a remote catalog. */
