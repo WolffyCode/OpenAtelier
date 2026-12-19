@@ -13,7 +13,14 @@ import { NoticeModel } from '../../src/client/model.ts'
 /** @returns storage kept in a map. */
 export function memoryStorage(): NoticeStorage & { readonly values: Map<string, string> } {
   const values = new Map<string, string>()
-  return { values, getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } }
+  return {
+    values,
+    get length() { return values.size },
+    key: index => [...values.keys()][index] ?? null,
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value) },
+    removeItem: (key) => { values.delete(key) },
+  }
 }
 
 export const CANVAS_A = brandString<CanvasId>('canvas-a')
