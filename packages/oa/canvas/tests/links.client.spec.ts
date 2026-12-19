@@ -406,6 +406,67 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(closing.asked[1]?.lines).toEqual([{ color: 'var(--oa-link-line-code)', text: `${String(nameOf(from.cardId))} → ${CODE}+${WEB}` }])
   })
 
+  it('asks before closing a tab of a card with others that sends a line out, listing only its own lines; kept on No, no undo bar after (S9, 主人 12-19)', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const declining = recordingShell(false)
+    const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
+    const isShown = new ValueSource(true)
+    const stage = new StageController(harness.model, harness.registry, harness.cameraControl, isShown, menus, declining.services)
+    const host = await source('host')
+    const from = await source()
+    await harness.model.mergeTab(from.componentId, host.cardId)
+    const target = await openFrom(from.componentId, address(WEB, 'https://example.com'))
+    // Another card opens into the host card: that line goes to the card, which stays, so closing the tab does not list it.
+    const other = await source('other')
+    links.startPicking({ componentId: other.componentId, scene: WEB })
+    await links.finishPicking(host.cardId)
+    await openFrom(other.componentId, address(WEB, 'https://example.org'))
+    expect(links.edges.getSnapshot().some(edge => edge.fromComponent === other.componentId && edge.toCard === host.cardId)).toBe(true)
+    const nameOf = (cardId: CardId) => harness.model.cardNameOf(cardId)?.name
+    stage.closeTab(from.componentId)
+    await settle()
+    expect(declining.asked).toHaveLength(1)
+    expect(declining.asked[0]).toMatchObject({
+      title: `close tab ${stage.tabNameOf(from.componentId)}?`, warning: false, body: 'linked with 1:', danger: true,
+      lines: [{ color: 'var(--oa-link-line-code)', text: `${CODE}+${WEB} → ${String(nameOf(target.cardId))}` }],
+    })
+    // No (Esc): the tab and its line stay.
+    expect(harness.model.component(from.componentId)).toBeDefined()
+    expect(links.edges.getSnapshot().some(edge => edge.fromComponent === from.componentId)).toBe(true)
+    const closing = recordingShell(true)
+    const sure = new StageController(harness.model, harness.registry, harness.cameraControl, isShown, menus, closing.services)
+    sure.closeTab(from.componentId)
+    await settle()
+    expect(harness.model.component(from.componentId)).toBeUndefined()
+    expect(links.edges.getSnapshot().some(edge => edge.fromComponent === from.componentId)).toBe(false)
+    // Closing one tab offers no undo (卡片实现规格 8.2); only closing a card does.
+    expect(closing.shown).toEqual([])
+  })
+
+  it('closes a tab that sends no line out without asking, and the only tab of a linked card the way the card closes, with its undo', async () => {
+    const { harness, links, source, openFrom } = linkingHarness()
+    const closing = recordingShell(true)
+    const menus = { open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null) }
+    const isShown = new ValueSource(true)
+    const stage = new StageController(harness.model, harness.registry, harness.cameraControl, isShown, menus, closing.services)
+    const host = await source('host')
+    const quiet = await source()
+    await harness.model.mergeTab(quiet.componentId, host.cardId)
+    stage.closeTab(quiet.componentId)
+    await settle()
+    expect(closing.asked).toEqual([])
+    expect(harness.model.component(quiet.componentId)).toBeUndefined()
+    const single = await source()
+    await openFrom(single.componentId, address(CODE, 'a.ts'))
+    stage.closeTab(single.componentId)
+    await settle()
+    expect(closing.asked[0]?.title).toBe(`close card ${String(harness.model.cardNameOf(single.cardId)?.name)}?`)
+    expect(links.edges.getSnapshot()).toEqual([])
+    closing.shown[0]?.onUndo?.()
+    await settle()
+    expect(links.edges.getSnapshot()).toHaveLength(1)
+  })
+
   it('closes a card linked with nothing without asking', async () => {
     const { harness, source } = linkingHarness()
     const closing = recordingShell(true)
