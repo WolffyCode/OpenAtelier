@@ -1311,6 +1311,8 @@
 | 0313-D330 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加 BarEdgePixels、BarInsets.clip（裁线）和 BarsAsideService（放大期间把栏拿掉），插槽的出处行号跟着移 |
 | 0313-D354 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：删顶栏正中段后画布记录里栏的一行（CanvasBarRow）只剩 start、end |
 | 0313-D354 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 只剩 edge（segment 跟着正中段删了），插槽的出处行号跟着移 |
+| 0313-D401 | `pnpm-lock.yaml` | 通知和画布测试从对话卡契约读取场景 |
+| 0313-D401 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 场景声明移到对话卡后，重新生成插槽出处 |
 
 ## 迁走
 
