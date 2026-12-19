@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The accent follows the color the canvas provides: written on the element the theme's tokens are on, four variables
 // and nothing else, the newest source winning (主人 12-19).
 import { expect, it } from 'vitest'
@@ -48,7 +49,7 @@ it('writes only the four variables of the family', () => {
   expect([...element.style].sort()).toEqual(Object.values(ACCENT_TOKENS).sort())
 })
 
-it('follows the newest source; an older one let go changes nothing, the newest let go keeps its color', () => {
+it('follows the newest source; an older one let go changes nothing, releasing the newest restores the default', () => {
   const element = document.createElement('div')
   const presenter = new AccentPresenter(element)
   const older = colorSource('rose')
@@ -62,7 +63,7 @@ it('follows the newest source; an older one let go changes nothing, the newest l
   expect(written(element)).toEqual(accentPropertiesOf('green'))
   releaseNewer()
   expect(newer.listeners.size).toBe(0)
-  expect(written(element)).toEqual(accentPropertiesOf('green'))
+  expect(written(element)).toEqual(accentPropertiesOf('purple'))
 })
 
 it('takes the family off the element when disposed', () => {

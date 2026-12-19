@@ -6,6 +6,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { expectedAccent } from './support/expected-accent.ts'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { chromium, type Browser, type Page } from 'playwright'
@@ -171,7 +172,7 @@ describe('the frame and the chip (K9, G6)', () => {
     await expect.poll(async () => (await turning()).transform).not.toBe(first.transform)
     // The focused card keeps its outer ring and glow (主色 42%); the state lights only its inner ring.
     const focusShadow = await (await cardOf('focusRun')).evaluate(element => getComputedStyle(element).boxShadow)
-    expect(focusShadow).toContain('rgba(155, 124, 255, 0.42)')
+    expect(focusShadow).toContain((await expectedAccent(page, 'purple')).glow)
     // What wants the user's hands glows outside in its color; a reply only lights its ring.
     const approvalShadow = await (await cardOf('approval')).evaluate(element => getComputedStyle(element).boxShadow)
     const repliedShadow = await (await cardOf('replied')).evaluate(element => getComputedStyle(element).boxShadow)

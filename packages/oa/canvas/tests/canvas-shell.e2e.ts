@@ -2,6 +2,7 @@
  * The canvas and the shell in the whole window (开发员乙): boot, the Host link, the canvas list, settings and theme, the
  * bars, the camera's keys and gestures, and the Sessions panel. The cards' own suite is composition.e2e.ts.
  */
+import { expectedAccent } from './support/expected-accent.ts'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
@@ -266,7 +267,7 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   await page.mouse.up()
   expect(await dotsShown()).toBe('0')
   expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(25, 26, 28)')
-  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain('rgba(155, 124, 255, 0.88)')
+  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain((await expectedAccent(page, 'purple')).ring)
   const box = await stage.boundingBox()
   if (!box) throw new Error('canvas stage has no box')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -1464,6 +1465,87 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
   await menu.waitFor()
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
+})
+
+async function openRecoloring(page: Page, name = 'Canvas 1') {
+  await page.locator('[data-oa-canvas-button]').click()
+  const row = page.locator('[data-oa-canvas-row]').filter({ hasText: name })
+  await row.hover()
+  await row.getByRole('button', { name: /^More for/u }).click()
+  await page.getByRole('menuitem', { name: /^Rename and recolor/u }).click()
+  const naming = page.locator('[data-oa-canvas-naming]')
+  await naming.getByRole('textbox').click()
+  return naming
+}
+
+it('follows the canvas accent through recoloring, preview, cancellation and canvas switches without replacing card nodes', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  await card.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  const tab = card.getByRole('tab', { selected: true })
+  await tab.waitFor()
+  const naming = await openRecoloring(page)
+  const field = naming.getByRole('textbox')
+  const done = naming.getByRole('button', { name: /^Done/u })
+  const teal = await expectedAccent(page, 'teal')
+  const rose = await expectedAccent(page, 'rose')
+  const buttonColors = () => done.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [style.backgroundColor, style.color]
+  })
+  const selected = () => tab.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [style.backgroundColor, style.boxShadow]
+  })
+  const changes = await page.locator('[data-oa-canvas]').evaluateHandle((stage) => {
+    let count = 0
+    const observer = new MutationObserver((records) => { count += records.length })
+    observer.observe(stage, { childList: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      return count
+    }
+  })
+  await naming.getByRole('radio', { name: 'Teal' }).click()
+  await done.click()
+  await naming.waitFor({ state: 'detached' })
+  await openRecoloring(page)
+  await expect.poll(buttonColors).toEqual([teal.fill, teal.words])
+  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
+  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain(teal.ring)
+  const fieldShadow = () => field.evaluate(element => getComputedStyle(element).boxShadow)
+  await expect.poll(fieldShadow).toBe(teal.focus)
+  const swatch = naming.getByRole('radio', { name: 'Rose' })
+  await swatch.hover()
+  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await expect.poll(fieldShadow).toBe(rose.focus)
+  await expect.poll(selected).toEqual([rose.tab, rose.stroke])
+  await field.hover()
+  await expect.poll(buttonColors).toEqual([teal.fill, teal.words])
+  await swatch.hover()
+  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await page.keyboard.press('Escape')
+  await naming.waitFor({ state: 'detached' })
+  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
+  expect(await changes.evaluate(read => read())).toBe(0)
+  await changes.dispose()
+
+  const button = page.locator('[data-oa-canvas-button]')
+  await button.click()
+  await page.getByRole('option', { name: /^New canvas/u }).click()
+  await naming.getByRole('radio', { name: 'Rose' }).click()
+  await page.keyboard.press('Enter')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await openRecoloring(page, 'Canvas 2')
+  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await page.keyboard.press('Escape')
+  await naming.waitFor({ state: 'detached' })
+  await button.click()
+  await page.locator('[data-oa-canvas-row]').filter({ hasText: 'Canvas 1' }).click()
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await openRecoloring(page)
+  await expect.poll(buttonColors).toEqual([teal.fill, teal.words])
 })
 
 it('names a new canvas in the card, previews a color while recoloring, and brings a deleted canvas back from the second page (C7, S13 四、五、七)', async () => {

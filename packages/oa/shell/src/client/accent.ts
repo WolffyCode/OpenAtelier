@@ -59,7 +59,9 @@ export class AccentPresenter implements AccentColorService {
     follow()
     return () => {
       // A newer source replaced it already: that one stays.
-      if (this.releaseSource === release) release()
+      if (this.releaseSource !== release) return
+      release()
+      this.show(DEFAULT_PROJECT_COLOR)
     }
   }
 

@@ -23,6 +23,8 @@ import {
 } from '../client/bar-layout.ts'
 import bars from '../client/Bars.module.css'
 import { dictionaries, type ShellLocaleKey } from '../client/locales.ts'
+import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
+import { writeAccent } from '../client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../client/theme-tokens.ts'
 import { readBootSnapshot, type BootButton, type BootGlyph, type BootSnapshot } from './snapshot.ts'
 import { importIcon } from './svg.ts'
@@ -148,6 +150,7 @@ export class OpenAtelierBootScreen {
     this.root = element('div', css.screen)
     this.root.dataset.oaBoot = ''
     for (const [name, value] of Object.entries(OPENATELIER_THEME_TOKENS)) this.root.style.setProperty(name, value.dark)
+    writeAccent(this.root, DEFAULT_PROJECT_COLOR)
     // The bars of the canvas the window showed last; hidden, only the top row with the canvas button.
     const layout = this.snapshot?.isHidden === true ? NO_BUTTONS : this.snapshot?.layout ?? DEFAULT_BAR_LAYOUT
     this.page = element('div', css.page)

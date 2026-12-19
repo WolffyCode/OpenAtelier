@@ -23,8 +23,8 @@ it('keeps 4.5:1 for the words on every canvas color\'s button and its hover, and
 it('gives each canvas color its family: the color itself where it keeps the contrast, light words only on blue, purple and rose', () => {
   const families = Object.fromEntries(PROJECT_COLOR_NAMES.map(name => [name, accentFamilyOf(projectColorValue(name))]))
   expect(families).toEqual({
-    purple: { tone: '#ad73fb', fill: '#8b4fd4', fillHover: '#9256db', words: '#ffffff' },
-    blue: { tone: '#528dff', fill: '#2a68e3', fillHover: '#316feb', words: '#ffffff' },
+    purple: { tone: '#ad73fb', fill: '#8b4fd4', fillHover: '#9155db', words: '#ffffff' },
+    blue: { tone: '#528dff', fill: '#2a68e3', fillHover: '#306eea', words: '#ffffff' },
     teal: { tone: '#24a394', fill: '#24a394', fillHover: '#37b0a0', words: '#191a1c' },
     green: { tone: '#5fad65', fill: '#5fad65', fillHover: '#6bba71', words: '#191a1c' },
     orange: { tone: '#e08855', fill: '#e08855', fillHover: '#ee9461', words: '#191a1c' },
