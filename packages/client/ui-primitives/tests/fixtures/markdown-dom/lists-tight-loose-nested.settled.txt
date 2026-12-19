@@ -1,36 +1,36 @@
 <div class="_markdown_a633fb">
-  <ul>
+  <ul class="_list_a633fb">
     <li>
       #text "tight one"
     <li>
       #text "tight two\n"
-      <ul>
+      <ul class="_list_a633fb">
         <li>
           #text "child"
-  <ol>
+  <ol class="_list_a633fb">
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "first"
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "second"
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "ordered with start"
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "next"
-  <ul>
+  <ul class="_list_a633fb">
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "loose item one"
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "loose item two"
-      <p>
+      <p class="_paragraph_a633fb">
         #text "second paragraph of loose item"
     <li>
-      <p>
+      <p class="_paragraph_a633fb">
         #text "item with nested blocks"
       <div class="_block_3f7d3d md-code-block">
         <div class="_bannerWrap_3f7d3d">

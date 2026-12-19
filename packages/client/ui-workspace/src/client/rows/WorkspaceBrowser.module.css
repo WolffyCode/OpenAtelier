@@ -393,9 +393,11 @@
   padding-bottom: 16px;
 }
 
-.flatList > * + *,
+/* Every child but the first, by position: `* + *` makes a node inserted anywhere restyle all its later siblings and
+   their subtrees, `:not(:first-child)` is tested on every restyled element (verify-css-selectors). */
+.flatList > :where(:nth-child(n + 2)),
 .searchTree > [role='treeitem'] + [role='treeitem'],
-.groupSection > * + * {
+.groupSection > :where(:nth-child(n + 2)) {
   margin-top: 2px;
 }
 

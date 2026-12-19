@@ -1,9 +1,9 @@
 <div class="_markdown_a633fb">
-  <p>
+  <p class="_paragraph_a633fb">
     #text "Einstein wrote $E = mc^2$ inline."
-  <p>
+  <p class="_paragraph_a633fb">
     #text "$$\n\\frac{\\partial \\mathbf{u}}{\\partial t} + (\\mathbf{u} \\cdot \\nabla)\\mathbf{u} = -\\frac{1}{\\rho}\\nabla p\n$$"
-  <p>
+  <p class="_paragraph_a633fb">
     #text "Backslash inline (\\frac{1}{5}) and display:"
-  <p>
+  <p class="_paragraph_a633fb">
     #text "[\\frac{\\pi}{4} < \\theta < \\frac{\\pi}{2}]"

@@ -797,7 +797,7 @@
   margin: 0;
 }
 
-.retentionRule p + p {
+.retentionRule > p:where(:not(:first-child)) {
   margin-top: 6px;
 }
 

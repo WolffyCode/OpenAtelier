@@ -560,6 +560,87 @@
 | 0313-D341 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的两个浏览器服务 barControls、barArrangement 写进不投影的服务表（文档归外壳 README）；barVisibility 的说明去掉「贴边滑出」 |
 | 0313-D344 | `scripts/test-dom-environment.ts` | D281 给 jsdom 的默认 `document.fonts` 改成真正的事件目标（`ready` 落定、`status: 'loaded'`、能 addEventListener），ui-primitives 的 CommandText 听 `loadingdone` 不再在用例里抛错 |
 | 0313-D345 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 「在高一层的面上滚就要重绑滚动条色」那条：同一条规则里写了 `scrollbar-width: none` 的不算滚动容器（不画滑块）；OA 画布样式表里横着滚、藏了滚动条的页签条和 layer-2 的尺寸角标被误判 |
+| 0313-D346 | `packages/client/ui-agent-team/src/client/TeamDisableConfirmation.module.css` | `.copy p + p` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | `.warningPopover p + p:last-child` 改成 `> p:last-child:where(:not(:first-of-type))`，实际 DOM 新旧计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-creation-recommendations/src/client/Card.module.css` | `.info p + p`、`.locationOption > span + span` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-primitives/src/client/settings-form/fields.module.css` | 删掉 `.help > p + p`：死规则（负责人 12-19 定删，静态检查里不给 `:has` 开例外），又是弱兄弟选择器（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-schedule/src/client/TaskManagerPage.module.css` | `.retentionRule p + p` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-account/src/client/AccountSection.module.css` | `.amount > span + span::before` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-account/src/client/DesktopOnboarding.module.css` | `input:focus-visible + span` 改成 `+ .indicator`（那个 span 本来就是 .indicator），计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-models/src/client/WelcomeNotice.module.css` | `.copy p + p` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-settings-subagent/src/client/SubagentLimitsFields.module.css` | `.depthTable tr + tr` 改成 `tr:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-tool/src/client/tool/components/ToolDetails.module.css` | `.lines li + li` 标签换成 `:where(:not(:first-child))`（改成子选择器），实际 DOM 新旧计算样式逐项一样：兄弟组合符指到只有标签的那段时，插入节点会让后面的同名兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-user-questions/src/client/QuestionReplyView.module.css` | `.details > div + div` 改成 `> div:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css` | `.flatList > * + *`、`.groupSection > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/client/ui-workspace/tests/browser-styles.client.spec.ts` | 按新的选择器读 2px 行距 |
+| 0313-D346 | `packages/computer-use/cua/src/client/PermissionPanel.module.css` | `.card > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/experimental/inspector/src/client/settings/settings.module.css` | `.rows > * + *` 等价改写成 `> :where(:not(:first-child))`：兄弟组合符指到的那段没有类、属性、id 时，页面里任何地方插入节点都会让后面的兄弟连整棵子树重算（0313 弱兄弟选择器） |
+| 0313-D346 | `packages/experimental/timeline/src/client/timeline.css` | `.timeline-card-tasks>li+li` 改成 `>li:where(:not(:first-child))`，计算样式一样（0313 弱兄弟选择器） |
+| 0313-D347 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 对话流里行间距的三条兄弟规则，组合符后面那段原来只有 `:not()`，改成先用 `:where()` 点名每一行都有的标记（Seat 的 flow key、在跑状态、steering 和提交回显；栏里还有出错、更早历史和锚点），特异度不变：插一条消息不再让后面每一行连子树重算（0313 弱兄弟选择器） |
+| 0313-D347 | `packages/client/ui-chat/tests/turn-tail-spacing.client.spec.ts` | 按新的选择器对 Turn 尾部间距 |
+| 0313-D347 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 按新的选择器对空 Seat 不占行距 |
+| 0313-D348 | `packages/client/ui-primitives/src/client/input-modality.ts` | 指针拿着焦点时，在获焦元素自己身上打 `data-focus-from-pointer`（FOCUS_FROM_POINTER_ATTRIBUTE），焦点挪走、换成键盘时立刻摘；只有这里打和摘，用 WeakRef 记着，不留引用（0313 focus-visible 失效） |
+| 0313-D348 | `packages/client/ui-primitives/tests/input-modality.client.spec.ts` | 新五条：只标按下的控件；Tab 一下标记就摘；标记跟着焦点走；影子树只标宿主、不标里面；焦点在 body 上什么都不标 |
+| 0313-D348 | `packages/client/ui-primitives/README.md` | 说明输入方式模块给获焦元素打的标记 |
+| 0313-D348 | `packages/client/ui-primitives/README.zh.md` | 同上，中文 |
+| 0313-D348 | `packages/client/ui-primitives/README.i18n.yaml` | 中英对照重记 |
+| 0313-D348 | `packages/client/ui-theme/src/styles/focus.css` | 指针点出的焦点不画环那条，改成认获焦元素自己的标记：原来挂在 html 的属性上、最右边一段只有伪类，输入方式一换整页重算样式（4095 个元素）；`html body` 留着，管到的范围和特异度不变（0313 focus-visible 失效） |
+| 0313-D348 | `packages/client/ui-theme/tests/focus-ring-styles.client.spec.ts` | 期望的选择器改用 FOCUS_FROM_POINTER_ATTRIBUTE |
+| 0313-D348 | `packages/client/ui-theme/README.md` | 说明焦点环按获焦元素的标记藏 |
+| 0313-D348 | `packages/client/ui-theme/README.zh.md` | 同上，中文 |
+| 0313-D348 | `packages/client/ui-theme/README.i18n.yaml` | 中英对照重记 |
+| 0313-D349 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | h4～h6 后面紧跟列表、图片行前后那七条兄弟规则，组合符指到的 `p`、`ul/ol` 改成指到模块自己的 `.paragraph`、`.list`（包在 `:where()` 里，特异度不变）：流式消息每插一个块，不再让后面每个兄弟连子树重算（0313 弱兄弟选择器） |
+| 0313-D349 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 段落（普通、松散列表里、脚注里）挂 `css.paragraph`，列表（含脚注那个 ol）挂 `css.list`，任务列表的 contains-task-list 用 clsx 并上 |
+| 0313-D349 | `packages/client/ui-primitives/tests/markdown-corpus-class-diff.ts` | 新：比对 Markdown DOM 语料跟某个提交时的，只许元素多出 class，别的（元素、文字、属性、顺序、文件）一处不许变；这次重录前跑过 |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/blockquote-nested.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/blockquote-nested.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/cjk-strong-and-inline-code-url.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/entities-and-escapes.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/entities-and-escapes.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/footnotes.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/footnotes.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/gfm-strikethrough-and-literals.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/gfm-strikethrough-and-literals.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/hard-breaks-and-hr.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/hard-breaks-and-hr.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/heading-tight-against-list.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/heading-tight-against-list.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/headings-and-paragraphs.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/headings-and-paragraphs.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/images.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/images.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/inline-code-with-newline.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/inline-code-with-newline.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/links-and-autolinks.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/links-and-autolinks.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-inline-and-display.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-inline-and-display.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/raw-html-dropped.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/raw-html-dropped.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/reference-links-and-images.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/reference-links-and-images.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/streaming-typical-partial.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/streaming-typical-partial.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.settled.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D349 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/task-lists.streaming.txt` | 重录：段落、列表多了 `css.paragraph`、`css.list` 两个类，别的没变（markdown-corpus-class-diff 核过） |
+| 0313-D350 | `packages/client/ui-theme/tests/sibling-selectors.client.spec.ts` | 新静态检查：所有包的样式表里，兄弟组合符（`+`、`~`，含 `:has()`、`:is()`、`:where()`、`:nth-*( of …)` 里面的）指到的那段必须有类、属性或 id，`:not()` 里的不算；不开白名单（0313 弱兄弟选择器） |
+| 0313-D351 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css` | `.flatList`、`.groupSection` 的「除第一个以外」改成 `> :where(:nth-child(n + 2))`：D346 的 `:not(:first-child)` 在没有键的末段里，会被 verify-css-selectors 当成每个重算元素都要求一遍的 :not 拦下；按位置写，两道检查都过，特异度不变 |
+| 0313-D351 | `packages/client/ui-workspace/tests/browser-styles.client.spec.ts` | 按新的选择器读 2px 行距 |
+| 0313-D351 | `packages/computer-use/cua/src/client/PermissionPanel.module.css` | `.card` 同上，改成 `> :where(:nth-child(n + 2))` |
+| 0313-D351 | `packages/experimental/inspector/src/client/settings/settings.module.css` | `.rows` 同上，改成 `> :where(:nth-child(n + 2))` |
+| 0313-D351 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 行间距三条规则拆成「每种行标记一条选择器」，每条都是单参数 `:where(标记)`：Chromium 只对单参数的 `:where()` 按里面的标记分桶，多参数的落进通配桶；左边沿用的空 Seat `:has()` 拆开后每条重复一次，按门禁的例外写法注明；`.older + 流` 那条单独成一条规则，仍记在基线里 |
+| 0313-D351 | `packages/client/ui-chat/tests/turn-tail-spacing.client.spec.ts` | 按每种标记一条的选择器对 Turn 尾部间距 |
+| 0313-D351 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 按每种标记一条的选择器对空 Seat 不占行距 |
+| 0313-D351 | `scripts/css-selectors.baseline.json` | `--prune` 退掉 ChatView 改写前那几条选择器的旧记录（规则已改写，或由例外注释说明） |
 
 ## 定制
 

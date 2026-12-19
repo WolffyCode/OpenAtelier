@@ -317,7 +317,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
     case 'text':
       return node.value
     case 'paragraph':
-      return <p key={key}>{renderChildren(node.children, context)}</p>
+      return <p key={key} className={css.paragraph}>{renderChildren(node.children, context)}</p>
     case 'heading':
       return createElement(`h${node.depth}`, { key }, ...renderChildren(node.children, context))
     case 'blockquote':
@@ -476,11 +476,10 @@ function listItemLoose(item: Md.ListItem): boolean {
 
 function renderList(node: Md.List, key: Key, context: MarkdownRenderContext): ReactNode {
   const loose = listLoose(node)
-  const properties: { start?: number; className?: string } = {}
+  const isTaskList = node.children.some(item => typeof item.checked === 'boolean')
+  // The list class is what the sibling rules of the stylesheet lead to (MarkdownText.module.css).
+  const properties: { start?: number; className: string } = { className: clsx(css.list, isTaskList && 'contains-task-list') }
   if (typeof node.start === 'number' && node.start !== 1) properties.start = node.start
-  if (node.children.some(item => typeof item.checked === 'boolean')) {
-    properties.className = 'contains-task-list'
-  }
   return createElement(
     node.ordered === true ? 'ol' : 'ul',
     { key, ...properties },
@@ -514,7 +513,7 @@ function renderListItem(
     const isParagraph = 'paragraph' in entry
     if (loose || index !== 0 || !isParagraph) parts.push('\n')
     if (!isParagraph) parts.push(entry.element)
-    else if (loose) parts.push(<p key={`p-${index}`}>{entry.paragraph}</p>)
+    else if (loose) parts.push(<p key={`p-${index}`} className={css.paragraph}>{entry.paragraph}</p>)
     else parts.push(<Fragment key={`p-${index}`}>{entry.paragraph}</Fragment>)
   }
   const tail = entries[entries.length - 1]
@@ -840,7 +839,7 @@ export function renderFootnoteSection(context: MarkdownRenderContext): ReactNode
     const body: ReactNode[] = entries.map((entry, index) => (
       'paragraph' in entry
         ? (
-          <p key={`p-${index}`}>
+          <p key={`p-${index}`} className={css.paragraph}>
             {entry.paragraph}
             {entry === tail && <>{' '}{backrefs}</>}
           </p>
@@ -860,7 +859,7 @@ export function renderFootnoteSection(context: MarkdownRenderContext): ReactNode
   return (
     <section key="footnotes" data-footnotes className="footnotes">
       <h2 id="footnote-label" className="sr-only">{context.labels.footnotes}</h2>
-      <ol>{items}</ol>
+      <ol className={css.list}>{items}</ol>
     </section>
   )
 }

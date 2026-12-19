@@ -7,5 +7,5 @@
             #text "a"
           <th>
             #text "b"
-  <p>
+  <p class="_paragraph_a633fb">
     #text "after"

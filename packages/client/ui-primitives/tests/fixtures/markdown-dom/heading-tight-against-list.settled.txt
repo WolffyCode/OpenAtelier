@@ -1,14 +1,14 @@
 <div class="_markdown_a633fb">
   <h4>
     #text "Small heading"
-  <ul>
+  <ul class="_list_a633fb">
     <li>
       #text "one"
     <li>
       #text "two"
   <h5>
     #text "Next"
-  <ol>
+  <ol class="_list_a633fb">
     <li>
       #text "a"
     <li>

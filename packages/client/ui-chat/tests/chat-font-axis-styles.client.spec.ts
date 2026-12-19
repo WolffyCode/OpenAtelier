@@ -167,7 +167,9 @@ describe('chat flow font-size axis', () => {
     expect(empty).toContain('height: 0')
     expect(empty).not.toContain('display: none')
     expect(css).toContain(`:is(.column, :global([data-slot="conversation.chat.flow"])) > :not([hidden]):not(.textInteraction):not(${emptySelector})`)
-    expect(css).toContain(`~ :not([hidden]):not(.textInteraction):not(${emptySelector})`)
+    // The row after the combinator is named by each mark a row of the column has, one selector for each (ChatView.module.css).
+    const marks = ['[data-chat-flow-key]', '[data-chat-running]', '[data-pending-steering]', '[data-submission-echo]', '.openError', '.older', ':global([data-slot])']
+    for (const mark of marks) expect(css).toContain(`~ :where(${mark}):not([hidden]):not(.textInteraction):not(${emptySelector})`)
   })
 
   it('the interrupted-turn tag stays fixed like the dense token variants', () => {

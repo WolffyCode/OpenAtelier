@@ -46,12 +46,16 @@ describe('Turn tail slot spacing', () => {
     const header = view.slice(view.indexOf('/* The Turn header has 16px clearance'))
     const rule = header.slice(0, header.indexOf('}') + 1)
     const empty = String.raw`:empty, :has(> [data-slot="conversation.chat.node"]:empty)`
+    // The row after a control is named by each mark a row has, one selector for each (ChatView.module.css).
+    const marks = ['[data-chat-flow-key]', '[data-chat-running]', '[data-pending-steering]', '[data-submission-echo]']
     // A visible control keeps its 16px clearance for every following row, echoes included.
-    expect(rule).toContain(String.raw`[data-chat-flow-kind="turn-process"]:not(${empty}) + :not([hidden])`)
+    for (const mark of marks) expect(rule).toContain(String.raw`[data-chat-flow-kind="turn-process"]:not(${empty}) + :where(${mark}):not([hidden])`)
     // After any control, including an empty running one, the 16px clearance skips local echoes,
     // which stay at the input gap until their durable rows replace them.
-    expect(rule).toContain(String.raw`[data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(${empty}))`
-      + ':not(.running):not([data-submission-echo], [data-pending-steering])')
+    for (const mark of marks) {
+      expect(rule).toContain(String.raw`[data-chat-flow-kind="turn-process"] + :where(${mark}):not([hidden]):not(.flowItem:is(${empty}))`
+        + ':not(.running):not([data-submission-echo], [data-pending-steering])')
+    }
   })
 })
 

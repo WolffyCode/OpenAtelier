@@ -50,14 +50,17 @@
   margin: 16px 0;
 }
 
-/* Tighten h4–h6 against a following list (design: 8px gap). */
-.markdown :where(h4, h5, h6) + :where(ul, ol) {
+/* Tighten h4–h6 against a following list (design: 8px gap). A sibling combinator here and below leads only to the
+   classes the renderer puts on its paragraphs and lists (render.tsx): to a bare tag, every block a streaming message
+   inserts would restyle each sibling after it and its whole subtree, as Chromium cannot tell which ones such a rule
+   reaches (0313 弱兄弟选择器). In :where(), so each rule keeps its specificity. */
+.markdown :where(h4, h5, h6) + :where(.list) {
   margin-top: 8px;
 }
 
-.markdown :where(h4):has(+ :where(ul, ol)),
-.markdown :where(h5):has(+ :where(ul, ol)),
-.markdown :where(h6):has(+ :where(ul, ol)) {
+.markdown :where(h4):has(+ :where(.list)),
+.markdown :where(h5):has(+ :where(.list)),
+.markdown :where(h6):has(+ :where(.list)) {
   margin-bottom: 8px;
 }
 
@@ -527,26 +530,26 @@
 /* The negative margin collapses with a neighbor's margin. These neighbors leave less than the
    paragraph gap in the body variant: tables, a blockquote's bottom, a code block's 11px bottom, and
    the 4px top of a list nested in a list item. Each margin below restores the paragraph gap. */
-.markdown:not(.compact) .tableScroll + p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))) {
+.markdown:not(.compact) .tableScroll + p:where(.paragraph):has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))) {
   margin-top: calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap));
 }
 /* A blockquote has no bottom margin of its own, but its last child's margin collapses through it, so
    the gap goes on the blockquote: it collapses with whatever comes through, and the following image
    paragraph keeps its negative margin. */
-.markdown:not(.compact) blockquote:has(+ p > .imageButton ~ .imageButton):not(:has(+ p > :not(.imageButton))) {
+.markdown:not(.compact) blockquote:has(+ p:where(.paragraph) > .imageButton ~ .imageButton):not(:has(+ p:where(.paragraph) > :not(.imageButton))) {
   margin-bottom: var(--dsl-markdown-paragraph-gap);
 }
 .markdown:not(.compact) p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))):has(+ .tableScroll) {
   margin-bottom: calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap));
 }
-.markdown:not(.compact) :is(.fenceSeat, :global(.md-code-block)) + p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))) {
+.markdown:not(.compact) :is(.fenceSeat, :global(.md-code-block)) + p:where(.paragraph):has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))) {
   margin-top: max(calc(-1 * var(--dsl-markdown-image-half-gap)), calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap) - 11px));
 }
-.markdown li > p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))):has(+ :is(ul, ol)) {
+.markdown li > p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))):has(+ :is(ul, ol):where(.list)) {
   margin-bottom: max(calc(-1 * var(--dsl-markdown-image-half-gap)), calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap) - 4px));
 }
 /* Two adjacent negative margins collapse into one; the earlier image paragraph restores the gap instead. */
-.markdown p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))):has(+ p > .imageButton ~ .imageButton):not(:has(+ p > :not(.imageButton))) {
+.markdown p:has(> .imageButton ~ .imageButton):not(:has(> :not(.imageButton))):has(+ p:where(.paragraph) > .imageButton ~ .imageButton):not(:has(+ p:where(.paragraph) > :not(.imageButton))) {
   margin-bottom: calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap));
 }
 /* Blockquotes and list items have no padding, so an image paragraph's negative margin at their edge
