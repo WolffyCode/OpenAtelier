@@ -18,11 +18,14 @@ const OUT = process.env.OA_FRAMES_OUT
 const CHAT_TURNS = 20
 /** Long after the last animation of a release (the longest is 110 + 220). */
 const SETTLE_MS = 700
-/** Two frames at 60 Hz: a frame longer than this is a frame the user sees dropped. */
+/**
+ * Two frames at 60 Hz: a gap longer than this is a frame the user sees dropped. Recorded, not judged: how long a gap is
+ * depends on how busy the machine is (负责人 12-19); a long animation frame, the page's own work, is what is judged.
+ */
 const DROPPED_FRAME_MS = 32
 /**
- * The frames of a release that may take longer: the one that mounts the moved content in its card (a chat of 20 turns
- * is some 1500 elements to style and lay out, C11 mounts it once, on release).
+ * The long frames a release may take: the one that mounts the moved content in its card (a chat of 20 turns is some
+ * 1500 elements to style and lay out, C11 mounts it once, on release).
  */
 const MOUNT_FRAMES = 1
 /** Cards made for the press at 40% (the review's probe had 42), and how many of them at least are in sight there. */
@@ -52,7 +55,7 @@ interface FrameReport {
   /** Frames that took longer than two at 60 Hz. */
   readonly framesOver32: number
   readonly frames: number
-  /** The long animation frames (over 50 ms) the browser reported, and their total time. */
+  /** The long animation frames (over 50 ms) the browser reported ending between the marks, and their total time. */
   readonly longAnimationFrames: number
   readonly longAnimationFrameMs: number
 }
@@ -176,7 +179,9 @@ function framesBetween(page: Page, from: number, to: number): Promise<FrameRepor
     if (log === undefined) throw new Error('The frames are not watched')
     const stamps = log.stamps.filter(stamp => stamp >= start && stamp <= end)
     const gaps = stamps.slice(1).map((stamp, index) => stamp - (stamps[index] ?? stamp))
-    const long = log.loaf.filter(frame => frame.start >= start && frame.start <= end)
+    // A frame counts where it ends: the frame that handles a release starts before the release is marked, with the
+    // task that marks it, and does its work after.
+    const long = log.loaf.filter(frame => frame.start + frame.duration > start && frame.start + frame.duration <= end)
     return {
       longestFrame: Math.round(Math.max(0, ...gaps)),
       framesOver32: gaps.filter(gap => gap > dropped).length,
@@ -311,7 +316,7 @@ function expectGlides(lefts: readonly number[], what: string) {
   expect(Math.max(0, ...steps), `${what}: ${JSON.stringify(lefts.map(Math.round))}`).toBeLessThanOrEqual(Math.max(MEETS_PX, travel * LARGEST_STEP_SHARE))
 }
 
-it('draws every frame of a merge by the header and of a tab dragged out within two frames at 60 Hz while dragged', async () => {
+it('draws a merge by the header and a tab dragged out with no long frame while dragged and one at most on release', async () => {
   const { page } = await openCanvas()
   const { first, second, secondId } = await twoLongChats(page)
   await watchFrames(page, false)
@@ -326,11 +331,11 @@ it('draws every frame of a merge by the header and of a tab dragged out within t
   })
   const report = { merge, dragOut }
   if (OUT !== undefined) writeFileSync(join(OUT, 'frames.json'), JSON.stringify(report, undefined, 2))
-  expect([merge.drag.framesOver32, dragOut.drag.framesOver32], JSON.stringify(report)).toEqual([0, 0])
+  expect([merge.drag.longAnimationFrames, dragOut.drag.longAnimationFrames], JSON.stringify(report)).toEqual([0, 0])
   // A release only mounts the moved content in its card: the cards around the one that went or came are no longer
   // restyled whole under the stylesheets' sibling rules (0313 弱兄弟选择器).
-  expect(merge.release.framesOver32, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
-  expect(dragOut.release.framesOver32, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
+  expect(merge.release.longAnimationFrames, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
+  expect(dragOut.release.longAnimationFrames, JSON.stringify(report)).toBeLessThanOrEqual(MOUNT_FRAMES)
 })
 
 it('draws a merge and a tab dragged out so that each motion starts where the one before it left off', async () => {
