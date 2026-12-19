@@ -21,6 +21,9 @@ import type {
 import { channelOf, NOWHERE_WAITING } from './waiting-writes.client.ts'
 import type { WaitingWrites } from '../../src/client/records.ts'
 
+/** Where the top row, always there, cuts cards (S11 1.3): 38 down, 4 past its buttons; the other edges have no bar. */
+export const TOP_ROW_CLIP = { top: 38, right: 0, bottom: 0, left: 0 }
+
 /** A card's name as the tests write it: 「名字 等 N 个」and 「空白卡 N」 (卡片实现规格 8.1). */
 export const TEST_CARD_NAME_COPY = {
   many: (name: string, count: number) => `${name} 等 ${String(count)} 个`,
@@ -59,6 +62,8 @@ export interface MemoryCanvasOptions {
   readonly area?: AreaSize
   /** What the shell's bars take of each edge; none by default. */
   readonly insets?: AreaInsets
+  /** Where the bars cut cards (`ctx.barInsets` `clip`); the top row's alone when not given. */
+  readonly clip?: AreaInsets
   /** The camera's clock; flights land at once by default. */
   readonly motion?: CameraMotion
   readonly notifyUnsupported: () => void
@@ -133,7 +138,7 @@ export function memoryCanvas(options: MemoryCanvasOptions) {
     area,
     insets: () => options.insets ?? NO_INSETS,
     extent: () => extent.getSnapshot(),
-    cardArea: () => cardAreaOf(area.getSnapshot(), options.insets ?? NO_INSETS),
+    cardArea: () => cardAreaOf(area.getSnapshot(), options.clip ?? TOP_ROW_CLIP),
     onLocked: () => {},
     isLocked: () => model.maximized.getSnapshot() !== undefined,
     worldCards: () => model.drawn.getSnapshot().map(card => card.record).filter(card => !isPinned(card)),

@@ -31,9 +31,13 @@ const WITH_SIDES: BarLayout = {
 }
 
 describe('what the bars take of the window', () => {
-  it('counts the top row always and a side or the bottom bar only while it has buttons', () => {
-    expect(insetsOf(DEFAULT_BAR_LAYOUT)).toEqual({ top: 40, right: 44, bottom: 36, left: 0 })
-    expect(insetsOf(WITH_SIDES)).toEqual({ top: 40, right: 0, bottom: 36, left: 44 })
+  it('counts the top row always and a side or the bottom bar only while it has buttons, each cut 4 past its buttons', () => {
+    // The lines (S11 1.3, owner 2026-12-19): the top row's buttons end at 34, a side bar's at 36 in from the edge, the
+    // bottom bar's start 4 below its top edge; an edge without a bar cuts nothing.
+    expect(insetsOf(DEFAULT_BAR_LAYOUT)).toEqual({
+      top: 40, right: 44, bottom: 36, left: 0, clip: { top: 38, right: 40, bottom: 36, left: 0 },
+    })
+    expect(insetsOf(WITH_SIDES)).toEqual({ top: 40, right: 0, bottom: 36, left: 44, clip: { top: 38, right: 0, bottom: 36, left: 40 } })
   })
 
   it('follows the layout and the registered buttons, keeps the top row when hidden, and gives a new value only on a change', () => {
@@ -44,16 +48,16 @@ describe('what the bars take of the window', () => {
     const listener = vi.fn()
     insets.subscribe(listener)
     const first = insets.getSnapshot()
-    expect(first).toEqual({ top: 40, right: 0, bottom: 36, left: 44 })
+    expect(first).toEqual({ top: 40, right: 0, bottom: 36, left: 44, clip: { top: 38, right: 0, bottom: 36, left: 40 } })
     registered.set(new Map(ALL_REGISTERED))
     expect(insets.getSnapshot()).toBe(first)
     // A button not registered is not drawn, so its bar takes nothing.
     registered.set(new Map([...ALL_REGISTERED].filter(([id]) => id !== search)))
-    expect(insets.getSnapshot()).toEqual({ top: 40, right: 0, bottom: 36, left: 0 })
+    expect(insets.getSnapshot()).toEqual({ top: 40, right: 0, bottom: 36, left: 0, clip: { top: 38, right: 0, bottom: 36, left: 0 } })
     registered.set(ALL_REGISTERED)
     // Hidden: only the top row is taken.
     visibility.set({ isHidden: true })
-    expect(insets.getSnapshot()).toEqual({ top: 40, right: 0, bottom: 0, left: 0 })
+    expect(insets.getSnapshot()).toEqual({ top: 40, right: 0, bottom: 0, left: 0, clip: { top: 38, right: 0, bottom: 0, left: 0 } })
     layout.set(DEFAULT_BAR_LAYOUT)
     expect(listener).toHaveBeenCalledTimes(5)
   })

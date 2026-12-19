@@ -372,14 +372,14 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   await page.keyboard.up('Alt')
 })
 
-it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, faded under the bars (S9, A5)', async () => {
+it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, cut under the bars (S9, A5)', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   await page.keyboard.down('Alt')
   await line.waitFor()
-  // The stage draws the layer under the cards, then the world of cards, then the bars' fade over both.
-  expect(await page.locator('[data-oa-canvas]').evaluate((stage) => {
-    return [...stage.children].flatMap((child) => {
+  // The stage draws the layer under the cards, then the world of cards, both in the layer the bars cut.
+  expect(await page.locator('[data-oa-canvas] > [data-oa-clipped]').evaluate((clipped) => {
+    return [...clipped.children].flatMap((child) => {
       if (child.hasAttribute('data-oa-under-cards')) return ['under']
       if (child.hasAttribute('data-oa-world')) return ['world']
       return []

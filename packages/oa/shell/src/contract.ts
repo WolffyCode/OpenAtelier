@@ -121,16 +121,26 @@ export interface BarButtonsService {
 /** The service name of {@link BarButtonsService}. */
 export const BAR_BUTTONS_SERVICE = 'barButtons'
 
+/** Pixels in from each window edge. */
+export interface BarEdgePixels {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
 /**
  * How many pixels of each window edge the bars take from the canvas (S11 1.3), as the window lays them out now: the
  * top row always, a side or the bottom bar only while it has buttons. With the bars hidden only the top row counts.
  * The canvas keeps what it frames inside the rest.
  */
-export interface BarInsets {
-  readonly top: number
-  readonly right: number
-  readonly bottom: number
-  readonly left: number
+export interface BarInsets extends BarEdgePixels {
+  /**
+   * Where cards under the bars are cut off (S11 1.3, owner 2026-12-19), and where the card area of a bounded canvas
+   * ends (S14 二): 4 past the inner edge of each bar's buttons, so 38 down from the top, 40 in from a side and the
+   * bottom bar's top edge; 0 on an edge without a bar.
+   */
+  readonly clip: BarEdgePixels
 }
 
 /** The service name of `ctx.barInsets`, a `HostObservable<BarInsets>`. */

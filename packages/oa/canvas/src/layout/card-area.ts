@@ -1,26 +1,26 @@
 /**
- * The card area (S14 二): where cards are laid out on a bounded canvas — the canvas area less the bars that have
- * buttons, 12 more in from each of those sides, and 46 down from the top (the top row's buttons end at 34, then 12).
+ * The card area (S14 二): where cards are laid out on a bounded canvas — on each edge with a bar, up to the line the bar
+ * cuts cards at, 4 past its buttons (S11 1.3); on an edge without one, 12 in from the window's edge (owner 2026-12-19:
+ * 栏边缝隙大，对齐到裁线).
  * @module
  */
 import type { AreaInsets, AreaSize } from './world.ts'
 import type { ScreenRect } from '../types.ts'
 
-/** Room kept from the bars and the window's edges (S14 二). */
+/** Room kept from a window edge without a bar (S14 二). */
 const CARD_AREA_GAP_PX = 12
-/** Where the top row's buttons end: 28 high, centered in its 40 (S11 1.2). */
-const TOP_ROW_BUTTONS_BOTTOM_PX = 34
 
 /**
  * The card area of a canvas area.
  * @param area - the canvas area's size.
- * @param insets - what the bars take of each edge.
+ * @param clip - where the bars cut cards, from each window edge (`ctx.barInsets` `clip`); 0 on an edge without a bar.
  * @returns the card area in screen pixels relative to the canvas area, at least one pixel each way.
  */
-export function cardAreaOf(area: AreaSize, insets: AreaInsets): ScreenRect {
-  const left = insets.left + CARD_AREA_GAP_PX
-  const top = TOP_ROW_BUTTONS_BOTTOM_PX + CARD_AREA_GAP_PX
-  const right = area.width - insets.right - CARD_AREA_GAP_PX
-  const bottom = area.height - insets.bottom - CARD_AREA_GAP_PX
+export function cardAreaOf(area: AreaSize, clip: AreaInsets): ScreenRect {
+  const edge = (line: number) => line > 0 ? line : CARD_AREA_GAP_PX
+  const left = edge(clip.left)
+  const top = edge(clip.top)
+  const right = area.width - edge(clip.right)
+  const bottom = area.height - edge(clip.bottom)
   return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) }
 }

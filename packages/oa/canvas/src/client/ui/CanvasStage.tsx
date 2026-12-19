@@ -349,12 +349,13 @@ export function CanvasStage({
     onPointerMove={onPointerMove}
     onPointerLeave={onPointerLeave}
   >
-    <div ref={dots} className={css.dots} data-oa-dots='' aria-hidden='true' />
-    <div ref={setUnderCards} className={css.underCards} data-oa-under-cards='' aria-hidden='true' />
-    <div ref={world} className={css.world} data-oa-world=''>
-      <CardLayer {...layer} />
+    <div className={css.clipped} data-oa-clipped=''>
+      <div ref={dots} className={css.dots} data-oa-dots='' aria-hidden='true' />
+      <div ref={setUnderCards} className={css.underCards} data-oa-under-cards='' aria-hidden='true' />
+      <div ref={world} className={css.world} data-oa-world=''>
+        <CardLayer {...layer} />
+      </div>
     </div>
-    <div className={css.barFade} aria-hidden='true' />
     <CardOverlays {...layer} />
     <EdgeDots dots={edgeDots} stage={stage} />
     <Minimap stage={stage} />

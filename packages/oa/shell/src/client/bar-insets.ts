@@ -1,27 +1,46 @@
 /**
  * What the bars take of each window edge (S11 1.3): one model the frame writes its CSS variables from and `ctx.barInsets`
- * hands to the canvas, so what the cards fade under and what the camera frames inside never disagree.
+ * hands to the canvas, so where cards are cut under the bars and what the camera frames inside never disagree.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { BarEdge, BarInsets, BarLayout, BarVisibility } from '../contract.ts'
+import type { BarEdge, BarEdgePixels, BarInsets, BarLayout, BarVisibility } from '../contract.ts'
 import {
-  BOTTOM_BAR_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type RegisteredBarButtons,
+  BOTTOM_BAR_PX, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, placedLayout, type RegisteredBarButtons,
 } from './bar-layout.ts'
 
+/** How far past a bar's buttons cards under it are cut off (S11 1.3, owner 2026-12-19). */
+const CLIP_GAP_PX = 4
+
+/**
+ * What bars of these sizes take, with the line cards are cut at: 4 past the inner edge of each bar's buttons, which
+ * sit in the middle of the bar, so 38 down from the top, 40 in from a side and the bottom bar's top edge. An edge
+ * without a bar takes and cuts nothing.
+ * @param taken - the pixels each edge's bar takes.
+ * @returns the insets.
+ */
+function withClip(taken: BarEdgePixels): BarInsets {
+  const lineOf = (inset: number) => inset > 0 ? (inset + PLAIN_BUTTON_PX) / 2 + CLIP_GAP_PX : 0
+  const clip = { top: lineOf(taken.top), right: lineOf(taken.right), bottom: lineOf(taken.bottom), left: lineOf(taken.left) }
+  return { ...taken, clip }
+}
+
 /** What hidden bars take: the top row alone, which is always there. */
-const HIDDEN_INSETS: BarInsets = { top: TOP_ROW_PX, right: 0, bottom: 0, left: 0 }
+const HIDDEN_INSETS: BarInsets = withClip({ top: TOP_ROW_PX, right: 0, bottom: 0, left: 0 })
 
 /**
  * The insets of a layout as the window draws it: the top row always, a side or the bottom bar while it has buttons.
  * @param layout - the buttons as drawn.
- * @returns the pixels each edge's bar takes.
+ * @returns the pixels each edge's bar takes, and where cards are cut under them.
  */
 export function insetsOf(layout: BarLayout): BarInsets {
   const width = (edge: BarEdge, size: number) => hasButtons(layout[edge]) ? size : 0
-  return { top: TOP_ROW_PX, right: width('right', SIDE_BAR_PX), bottom: width('bottom', BOTTOM_BAR_PX), left: width('left', SIDE_BAR_PX) }
+  const right = width('right', SIDE_BAR_PX)
+  const left = width('left', SIDE_BAR_PX)
+  return withClip({ top: TOP_ROW_PX, right, bottom: width('bottom', BOTTOM_BAR_PX), left })
 }
 
+// The lines follow from what the bars take, so the four sizes say whether anything changed.
 function isSame(one: BarInsets, other: BarInsets): boolean {
   return one.top === other.top && one.right === other.right && one.bottom === other.bottom && one.left === other.left
 }

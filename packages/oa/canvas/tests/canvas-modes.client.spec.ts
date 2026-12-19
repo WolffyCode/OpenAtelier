@@ -6,10 +6,11 @@ import { CanvasModes, CanvasRange } from '../src/client/canvas-modes.ts'
 import type { CanvasLocaleKey } from '../src/client/locales.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import type { ModeSketchesProps } from '../src/client/ui/ModeSketch.tsx'
-import { NO_INSETS, type AreaInsets } from '../src/layout/world.ts'
+import { NO_INSETS } from '../src/layout/world.ts'
 import { isPinned } from '../src/records.ts'
 import type { CanvasRecord, CardId } from '../src/types.ts'
 import { CANVAS_ID, canvasHarness, settle, type HarnessOptions } from './support/canvas-harness.client.ts'
+import { TOP_ROW_CLIP } from './support/memory-canvas.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
 import { recordingReport, unreachable } from './support/waiting-writes.client.ts'
 
@@ -28,7 +29,7 @@ function keyCopy(key: CanvasLocaleKey, values?: Record<string, unknown>): string
 async function modesWith(answer: boolean, options: HarnessOptions = {}) {
   const harness = canvasHarness({ ...options, snapshot: { canvases: [CANVAS], cards: [], components: [] } })
   harness.model.registerType(testNoteType())
-  const insets = new ValueSource<AreaInsets>(NO_INSETS)
+  const insets = new ValueSource({ ...NO_INSETS, clip: TOP_ROW_CLIP })
   const range = new CanvasRange({ records: harness.records, canvas: harness.shownCanvas, area: harness.area, insets })
   // The harness's model reads its own range source; the plugin hands it the range itself.
   range.extent.subscribe(() => { harness.extent.set(range.extent.getSnapshot()) })
@@ -103,15 +104,16 @@ describe('switching the canvas mode (S14 三)', () => {
     await modes.setMode('fixed')
     expect(asked).toEqual([])
     const stored = harness.records.getSnapshot().canvases.get(CANVAS_ID)?.extent
-    // At 100% around the middle (world 950, 760) the camera is at 450, 360; the card area is 12 in, 46 down, 976 × 742.
-    expect(stored).toEqual({ mode: 'fixed', base: { left: 462, top: 406, right: 1438, bottom: 1148 } })
+    // At 100% around the middle (world 950, 760) the camera is at 450, 360; the card area is 12 in, from the top row's
+    // line at 38 down, 976 × 750.
+    expect(stored).toEqual({ mode: 'fixed', base: { left: 462, top: 398, right: 1438, bottom: 1148 } })
     expect(range.extent.getSnapshot()).toMatchObject({ mode: 'fixed', bounds: stored?.base })
     expect(harness.camera.getSnapshot()).toEqual({ x: 450, y: 360, zoom: 1 })
   })
 
   it('asks first when cards are outside, naming each and how it comes in, and leaves everything on no', async () => {
     const { harness, modes, asked, open } = await modesWith(false)
-    // In sight at 100% the card area starts 46 down: a card at the top edge would be outside too.
+    // In sight at 100% the card area starts 12 in and 38 down: a card at the left or the top edge is outside.
     await open(0, 100)
     await open(5000, 0)
     const before = harness.records.getSnapshot()
@@ -140,8 +142,8 @@ describe('switching the canvas mode (S14 三)', () => {
     const sketch = (asked[0]?.figure as { props: ModeSketchesProps } | undefined)?.props
     expect(sketch?.staying).toHaveLength(1)
     // Growing right, the card above the range at 5000 comes down into it and keeps its place along.
-    expect(sketch?.moves.map(move => [move.from.y, move.to.x, move.to.y >= 46])).toEqual([[0, 5000, true]])
-    expect(sketch?.range).toEqual({ left: 0, top: 46, bottom: 788 })
+    expect(sketch?.moves.map(move => [move.from.y, move.to.x, move.to.y >= 38])).toEqual([[0, 5000, true]])
+    expect(sketch?.range).toEqual({ left: 0, top: 38, bottom: 788 })
     expect(harness.records.getSnapshot()).toBe(before)
   })
 

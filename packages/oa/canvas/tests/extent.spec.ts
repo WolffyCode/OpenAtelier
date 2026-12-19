@@ -3,14 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { FREE_EXTENT, baseFor, cameraInExtent, extentOf } from '../src/extent.ts'
 import { cardAreaOf } from '../src/layout/card-area.ts'
 
-/** A 1440 × 900 canvas area with only the top row: the card area is 12 in from the sides and 46 down. */
-const AREA = cardAreaOf({ width: 1440, height: 900 }, { top: 40, right: 0, bottom: 0, left: 0 })
+/** A card area the ranges below are laid on, 12 in from the sides of a 1440 × 900 canvas area and 46 down. */
+const AREA = { x: 12, y: 46, w: 1416, h: 842 }
 
 describe('the card area', () => {
-  it('is the canvas area less the bars that have buttons, 12 more in from each side and 46 down from the top', () => {
-    expect(AREA).toEqual({ x: 12, y: 46, w: 1416, h: 842 })
-    const sideBars = { top: 40, right: 44, bottom: 36, left: 44 }
-    expect(cardAreaOf({ width: 1440, height: 900 }, sideBars)).toEqual({ x: 56, y: 46, w: 1328, h: 806 })
+  it('ends where the bars cut cards on each edge with a bar, and 12 in from an edge without one (S14 二, owner 2026-12-19)', () => {
+    // Only the top row: cut at 38, 4 past its buttons.
+    expect(cardAreaOf({ width: 1440, height: 900 }, { top: 38, right: 0, bottom: 0, left: 0 })).toEqual({ x: 12, y: 38, w: 1416, h: 850 })
+    // Every bar: 40 in from each side, the bottom bar's top edge 36 up.
+    const everyBar = { top: 38, right: 40, bottom: 36, left: 40 }
+    expect(cardAreaOf({ width: 1440, height: 900 }, everyBar)).toEqual({ x: 40, y: 38, w: 1360, h: 826 })
   })
 })
 

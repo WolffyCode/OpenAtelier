@@ -115,12 +115,12 @@ it('renders the stage, the top row, bottom and overlay without mounting the orig
   expect([...view.container.querySelectorAll<HTMLElement>('[data-edge]')].map(part => `${part.dataset.edge ?? ''} ${part.dataset.part ?? ''}`))
     .toEqual(['top centre', 'right start'])
   const frame = bars[0]?.parentElement as HTMLElement
-  // The top row always fades cards under it, 16 past its 40 (S11 1.3); the right bar too; an edge without a bar takes and
-  // fades nothing.
+  // Cards are cut 4 past the buttons (S11 1.3, owner 2026-12-19): under the top row's 40 at 38, under the right bar's 44
+  // at 40 from the edge; an edge without a bar takes and cuts nothing.
   const variables = [
-    '--oa-bar-top', '--oa-bar-top-fade', '--oa-bar-right', '--oa-bar-right-fade', '--oa-bar-bottom', '--oa-bar-bottom-fade', '--toast-bottom',
+    '--oa-bar-top', '--oa-clip-top', '--oa-bar-right', '--oa-clip-right', '--oa-bar-bottom', '--oa-clip-bottom', '--oa-clip-left', '--toast-bottom',
   ]
-  expect(variables.map(name => frame.style.getPropertyValue(name))).toEqual(['40px', '16px', '44px', '16px', '0px', '0px', '18px'])
+  expect(variables.map(name => frame.style.getPropertyValue(name))).toEqual(['40px', '38px', '44px', '40px', '0px', '0px', '0px', '18px'])
 })
 
 it('opens a button\'s menu on the button, the bar\'s on its empty space, and the canvas button keeps its own', async () => {
@@ -174,16 +174,16 @@ it('hides the bars but the canvas button, gives the canvas their room, and bring
   const bars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
     .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaHidden === undefined ? '' : ' hidden'}:${bar.textContent}`)
   const frame = view.container.querySelector<HTMLElement>('[data-oa-bar="top"]')?.parentElement as HTMLElement
-  const insets = () => ['--oa-bar-top', '--oa-bar-left', '--oa-bar-left-fade'].map(name => frame.style.getPropertyValue(name))
+  const insets = () => ['--oa-bar-top', '--oa-clip-top', '--oa-bar-left', '--oa-clip-left'].map(name => frame.style.getPropertyValue(name))
   const hiddenBars = ['top hidden:CanvasSearch', 'left hidden:Sessions']
   expect(bars()).toEqual(hiddenBars)
-  expect(insets()).toEqual(['40px', '0px', '0px'])
+  expect(insets()).toEqual(['40px', '38px', '0px', '0px'])
   for (const [x, y] of [[3, 400], [600, 20], [1020, 400], [600, 765]] as const) {
     act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y })) })
     act(() => { vi.advanceTimersByTime(1000) })
     expect(bars()).toEqual(hiddenBars)
   }
-  expect(insets()).toEqual(['40px', '0px', '0px'])
+  expect(insets()).toEqual(['40px', '38px', '0px', '0px'])
 })
 
 it('opens tooltips and menus toward the canvas from every edge', () => {

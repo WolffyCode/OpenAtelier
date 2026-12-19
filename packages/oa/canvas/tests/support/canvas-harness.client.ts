@@ -15,6 +15,8 @@ export interface HarnessOptions {
   readonly area?: AreaSize
   /** The shell's bars over the canvas (ctx.barInsets); none when not given. */
   readonly insets?: AreaInsets
+  /** Where the bars cut cards (`ctx.barInsets` `clip`); the top row's alone when not given. */
+  readonly clip?: AreaInsets
   /** The canvas range; the unlimited canvas when not given. */
   readonly extent?: CanvasExtent
   /** The window's link to each host; every host connected when not given. */

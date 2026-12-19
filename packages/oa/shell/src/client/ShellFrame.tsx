@@ -15,11 +15,6 @@ import css from './ShellFrame.module.css'
 
 /** The bar at the bottom centre sits this far above the window's bottom, or above the bottom bar (S11 1.8). */
 const TOAST_GAP_PX = 18
-/**
- * How far past a bar cards fade in under it, the same on all four edges (S11 1.3, owner 2026-12-18: opaque to 40 at the
- * top and gone by 56), so a card against a bar loses only a narrow strip.
- */
-const BAR_FADE_PX = 16
 
 type TitleProps = Pick<PropsRuntime<'root'>, 'useSessions'> & PropsLocale<'common'>
   & InjectFace<{ hooks: { commandTarget: HostObservable<SessionId | undefined> } }>
@@ -59,24 +54,24 @@ function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
 }
 
 /**
- * The bars' insets as CSS variables on the frame, for the canvas to fade cards under the bars (S11 1.3) and the bar at
- * the bottom centre to clear the bottom bar: what each edge's bar takes and how far past it cards fade in. An edge
- * without a bar takes nothing and fades nothing.
+ * The bars' insets as CSS variables on the frame, for the canvas to cut cards under the bars (S11 1.3) and the bar at
+ * the bottom centre to clear the bottom bar: what each edge's bar takes, and the line cards are cut at. An edge without
+ * a bar takes nothing and cuts nothing.
  * @param insets - what the bars take, from the same model as `ctx.barInsets`.
  * @returns the CSS variables written on the frame.
  */
 function insetVariables(insets: BarInsets): CSSProperties {
   const px = (value: number) => `${String(value)}px`
-  const fade = (inset: number) => px(inset > 0 ? BAR_FADE_PX : 0)
+  const { clip } = insets
   return {
     '--oa-bar-top': px(insets.top),
-    '--oa-bar-top-fade': px(BAR_FADE_PX),
     '--oa-bar-left': px(insets.left),
-    '--oa-bar-left-fade': fade(insets.left),
     '--oa-bar-right': px(insets.right),
-    '--oa-bar-right-fade': fade(insets.right),
     '--oa-bar-bottom': px(insets.bottom),
-    '--oa-bar-bottom-fade': fade(insets.bottom),
+    '--oa-clip-top': px(clip.top),
+    '--oa-clip-left': px(clip.left),
+    '--oa-clip-right': px(clip.right),
+    '--oa-clip-bottom': px(clip.bottom),
     '--toast-bottom': px(insets.bottom + TOAST_GAP_PX),
   } as CSSProperties
 }

@@ -4,6 +4,7 @@ import { CameraController, cardFlightRole, type CameraMotion, type LockedGesture
 import { ValueSource } from '../src/client/observable.ts'
 import { FREE_EXTENT, extentOf, type CanvasExtent } from '../src/extent.ts'
 import { cardAreaOf } from '../src/layout/card-area.ts'
+import { TOP_ROW_CLIP } from './support/memory-canvas.client.ts'
 import { NO_INSETS, type AreaInsets, type Camera, type WorldRect } from '../src/layout/world.ts'
 import type { CardId } from '../src/types.ts'
 
@@ -36,7 +37,7 @@ function controllerWith(
   const refused: LockedGesture[] = []
   const controller = new CameraController({
     camera, area: new ValueSource(area), insets: () => insets, isLocked: () => false,
-    extent: () => extent, cardArea: () => cardAreaOf(area, insets), onLocked: (gesture) => { refused.push(gesture) },
+    extent: () => extent, cardArea: () => cardAreaOf(area, TOP_ROW_CLIP), onLocked: (gesture) => { refused.push(gesture) },
     worldCards: () => cards, motion,
   })
   return { camera, controller, refused }
@@ -188,9 +189,10 @@ describe('camera flights', () => {
 })
 
 describe('a bounded canvas (S14 四、五)', () => {
-  const right = extentOf({ mode: 'right', base: { left: 0, top: 0, bottom: 842 } }, { w: 1416, h: 842 })
-  const fixed = extentOf({ mode: 'fixed', base: { left: 0, top: 0, right: 1416, bottom: 842 } }, { w: 1416, h: 842 })
-  const atRest = { x: -12, y: -46, zoom: 1 }
+  // The card area of a 1440 × 900 area under the top row alone: 12 in from the sides, from its line at 38 down to 12 short.
+  const right = extentOf({ mode: 'right', base: { left: 0, top: 0, bottom: 850 } }, { w: 1416, h: 850 })
+  const fixed = extentOf({ mode: 'fixed', base: { left: 0, top: 0, right: 1416, bottom: 850 } }, { w: 1416, h: 850 })
+  const atRest = { x: -12, y: -38, zoom: 1 }
 
   it('refuses every zoom at a fixed 100% and says so each time', () => {
     const { camera, controller, refused } = controllerWith(manualMotion().motion, [], NO_INSETS, right)
@@ -208,7 +210,7 @@ describe('a bounded canvas (S14 四、五)', () => {
     const { camera, controller, refused } = controllerWith(manualMotion().motion, [], NO_INSETS, right)
     camera.set(atRest)
     controller.panBy({ x: -300, y: -80 })
-    expect(camera.getSnapshot()).toEqual({ x: 288, y: -46, zoom: 1 })
+    expect(camera.getSnapshot()).toEqual({ x: 288, y: -38, zoom: 1 })
     controller.panBy({ x: 900, y: 0 })
     expect(camera.getSnapshot()).toEqual(atRest)
     expect(refused).toEqual([])
@@ -229,9 +231,9 @@ describe('a bounded canvas (S14 四、五)', () => {
     growing.controller.reveal(card('far', { x: 4000, y: 300, w: 480, h: 360 }), aimed)
     const path = growing.controller.flight.getSnapshot()?.path ?? []
     expect(path.length).toBeGreaterThan(0)
-    expect(path.every(step => step.zoom === 1 && step.y === -46)).toBe(true)
+    expect(path.every(step => step.zoom === 1 && step.y === -38)).toBe(true)
     clock.advance(600)
-    expect(growing.camera.getSnapshot()).toEqual({ x: 3520, y: -46, zoom: 1 })
+    expect(growing.camera.getSnapshot()).toEqual({ x: 3520, y: -38, zoom: 1 })
     const still = controllerWith(clock.motion, [], NO_INSETS, fixed)
     still.camera.set(atRest)
     still.controller.reveal(card('far', { x: 4000, y: 300, w: 480, h: 360 }), aimed)

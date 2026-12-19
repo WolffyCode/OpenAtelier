@@ -63,7 +63,8 @@ export interface CanvasRangeSources {
   readonly records: CanvasRecords
   readonly canvas: HostObservable<CanvasId>
   readonly area: HostObservable<AreaSize>
-  readonly insets: HostObservable<AreaInsets>
+  /** The bars (`ctx.barInsets`): the card area ends where they cut cards. */
+  readonly insets: HostObservable<{ readonly clip: AreaInsets }>
 }
 
 /** The range of the canvas shown, and the card area it is laid on. */
@@ -81,7 +82,7 @@ export class CanvasRange {
 
   /** @returns the card area on the screen, relative to the canvas area (S14 二). */
   cardArea(): ScreenRect {
-    return cardAreaOf(this.sources.area.getSnapshot(), this.sources.insets.getSnapshot())
+    return cardAreaOf(this.sources.area.getSnapshot(), this.sources.insets.getSnapshot().clip)
   }
 }
 

@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { openAnotherWindow, openCanvas, placeBarButtons } from './support/composition-window.ts'
+import { cards, newChat, openAnotherWindow, openCanvas, placeBarButtons } from './support/composition-window.ts'
 
 /** The registration ids of each drawn bar's buttons, by part; hidden bars marked. */
 function barsOf(page: Page) {
@@ -30,6 +30,129 @@ async function lift(page: Page, button: Locator, to: { readonly x: number; reado
   await page.mouse.down()
   await page.mouse.move(from.x + 10, from.y + 10, { steps: 3 })
   await page.mouse.move(to.x, to.y, { steps: 8 })
+}
+
+/** The four edges with a bar. */
+type Edge = 'top' | 'left' | 'right' | 'bottom'
+const EDGES: readonly Edge[] = ['top', 'left', 'right', 'bottom']
+/** Cards are cut this far past the inner edge of a bar's buttons (S11 1.3, owner 2026-12-19). */
+const CUT_GAP = 4
+/** A plain bar button across its bar (S11 1.2). */
+const PLAIN_BUTTON = 28
+/** How much a channel may differ where nothing changed: the screenshot rounds the background's gradient. */
+const ROUNDING = 1
+/** How much the pixels just inside a line differ on average, at least, where the card is drawn over the canvas. */
+const CARD_SHOWS = 2
+/** A closed menu fades out within this. */
+const MENU_GONE_MS = 400
+/** The minimap comes up while the canvas moves and is gone this long after (S11 1.7: a second, then 300ms). */
+const MINIMAP_GONE_MS = 1600
+
+/** A box as the window draws it. */
+interface Box {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
+/** The boxes of each bar's buttons, as drawn. */
+function buttonBoxes(page: Page): Promise<Record<Edge, Box[]>> {
+  return page.evaluate((PLAIN_BUTTON) => {
+    const boxes: Record<string, Box[]> = {}
+    for (const bar of document.querySelectorAll<HTMLElement>('[data-oa-bar]')) {
+      // The units are no boxes of their own; their buttons are, the plain ones 28 across the bar (S11 1.2).
+      const isAcross = bar.dataset.oaBar === 'left' || bar.dataset.oaBar === 'right'
+      boxes[bar.dataset.oaBar ?? ''] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+        .filter(box => (isAcross ? box.width : box.height) === PLAIN_BUTTON)
+        .map(({ top, right, bottom, left }) => ({ top, right, bottom, left }))
+    }
+    return boxes
+  }, PLAIN_BUTTON)
+}
+
+/** ⇧⌘ + drag the canvas until the card's middle is on an edge's line, then wait for the minimap to go. */
+async function straddle(page: Page, card: Locator, edge: Edge, line: number) {
+  const box = await card.boundingBox()
+  if (box === null) throw new Error('the card is not drawn')
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const isAcross = edge === 'left' || edge === 'right'
+  const by = isAcross ? { x: line - middle.x, y: 0 } : { x: 0, y: line - middle.y }
+  // From the middle of the window: where the card is now may be under a bar, which takes the press.
+  const from = viewportMiddle(page)
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('Meta')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 10 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  await page.keyboard.up('Shift')
+  await page.mouse.move(from.x, from.y)
+  await page.waitForTimeout(MINIMAP_GONE_MS)
+}
+
+function viewportMiddle(page: Page) {
+  const viewport = page.viewportSize()
+  return { x: (viewport?.width ?? 0) / 2, y: (viewport?.height ?? 0) / 2 }
+}
+
+/**
+ * Compare the window with the card over an edge's line against the window without it, along the card: the most any
+ * channel differs past the line (the bars' buttons left out), and the least the rows or columns just inside it differ
+ * on average.
+ */
+function cutAt(page: Page, before: Buffer, after: Buffer, at: {
+  readonly edge: Edge
+  readonly line: number
+  readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+  readonly buttons: readonly Box[]
+}) {
+  return page.evaluate(async ({ before, after, edge, line, box, buttons }) => {
+    const pixelsOf = async (png: string) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const context = canvas.getContext('2d')
+      if (context === null) throw new Error('no 2d context')
+      context.drawImage(image, 0, 0)
+      return { width: image.width, height: image.height, data: context.getImageData(0, 0, image.width, image.height).data }
+    }
+    const [empty, drawn] = [await pixelsOf(before), await pixelsOf(after)]
+    const differs = (x: number, y: number) => {
+      const at = (y * empty.width + x) * 4
+      return Math.max(...[0, 1, 2].map(channel => Math.abs((empty.data[at + channel] ?? 0) - (drawn.data[at + channel] ?? 0))))
+    }
+    // A button's hover ring reaches 2 past it.
+    const isOnButton = (x: number, y: number) => buttons.some((button) => {
+      const isAcrossIt = x >= button.left - 2 && x < button.right + 2
+      return isAcrossIt && y >= button.top - 2 && y < button.bottom + 2
+    })
+    const isAcross = edge === 'left' || edge === 'right'
+    // Along the card, clear of its own rounded corners.
+    const [start, length] = isAcross ? [box.y, box.height] : [box.x, box.width]
+    const [from, to] = [Math.ceil(start) + 16, Math.floor(start + length) - 16]
+    const size = isAcross ? empty.width : empty.height
+    const pastFrom = edge === 'top' || edge === 'left' ? 0 : line
+    const pastTo = edge === 'top' || edge === 'left' ? line : size
+    const insideFrom = edge === 'top' || edge === 'left' ? line : line - 3
+    const point = (along: number, across: number) => isAcross ? [across, along] as const : [along, across] as const
+    let past = 0
+    let inside = Number.POSITIVE_INFINITY
+    for (let along = from; along < to; along += 1) {
+      for (let across = pastFrom; across < pastTo; across += 1) {
+        const [x, y] = point(along, across)
+        if (!isOnButton(x, y)) past = Math.max(past, differs(x, y))
+      }
+    }
+    for (let across = insideFrom; across < insideFrom + 3; across += 1) {
+      let total = 0
+      for (let along = from; along < to; along += 1) total += differs(...point(along, across))
+      inside = Math.min(inside, total / (to - from))
+    }
+    return { past, inside }
+  }, { ...at, before: before.toString('base64'), after: after.toString('base64') })
 }
 
 /** Each open menu's own items, the first menu first; a submenu's items are its own. */
@@ -118,21 +241,39 @@ it('drags the search out of the centre to an empty edge, where it is a plain but
   expect(await barsOf(page)).toEqual(DEFAULT_BARS)
 })
 
-it('fades cards under every bar over a band of 16 past the bar, on all four edges (S11 1.3, owner 2026-12-18)', async () => {
+it('cuts cards off under every bar 4 past its buttons, nothing of them past the line, on all four edges (S11 1.3, owner 2026-12-19)', async () => {
   const { page } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  // The default has the top row, the right and the bottom bar; the gear on the left makes the fourth.
-  await placeBarButtons(page, [['Settings', 'Left']])
+  // The default has the top row, the right and the bottom bar; the gear on the left makes the fourth, and Sessions puts
+  // a plain button beside the zoom chip, which is lower than one.
+  await placeBarButtons(page, [['Settings', 'Left'], ['Sessions', 'Bottom']])
   expect(Object.keys(await barsOf(page)).sort()).toEqual(['bottom', 'left', 'right', 'top'])
-  // Each edge's gradient: opaque up to what the bar takes, gone 16 past it.
-  const bands = () => page.locator('[data-oa-canvas]').evaluate((stage) => {
-    const fade = [...stage.children].find(child => getComputedStyle(child).maskImage.includes('linear-gradient'))
-    if (fade === undefined) throw new Error('no fade under the bars')
-    const gradients = getComputedStyle(fade).maskImage.match(/linear-gradient\((?:[^()]|\([^()]*\))*\)/gu) ?? []
-    return gradients.map(gradient => [...gradient.matchAll(/(-?[\d.]+)px/gu)].map(match => Number(match[1])))
-  })
-  // Top, bottom, left, right, as the canvas writes them (Canvas.module.css .barFade).
-  expect(await bands()).toEqual([[40, 56], [36, 52], [44, 60], [44, 60]])
+  const viewport = page.viewportSize()
+  if (viewport === null) throw new Error('no viewport')
+  const buttons = await buttonBoxes(page)
+  // Each edge's line, 4 past the inner edge of its plain buttons, as the window draws them.
+  const lines: Record<Edge, number> = {
+    top: Math.max(...buttons.top.map(box => box.bottom)) + CUT_GAP,
+    left: Math.max(...buttons.left.map(box => box.right)) + CUT_GAP,
+    right: Math.min(...buttons.right.map(box => box.left)) - CUT_GAP,
+    bottom: Math.min(...buttons.bottom.map(box => box.top)) - CUT_GAP,
+  }
+  expect(lines).toEqual({ top: 38, left: 40, right: viewport.width - 40, bottom: viewport.height - 36 })
+  // The canvas without the card, once the menu that placed the buttons has faded.
+  await expect.poll(() => page.getByRole('menu').count()).toBe(0)
+  await page.waitForTimeout(MENU_GONE_MS)
+  const empty = await page.screenshot()
+  await newChat(page)
+  const card = page.locator(cards)
+  for (const edge of EDGES) {
+    await straddle(page, card, edge, lines[edge])
+    const box = await card.boundingBox()
+    if (box === null) throw new Error('the card is not drawn')
+    const cut = await cutAt(page, empty, await page.screenshot(), { edge, line: lines[edge], box, buttons: Object.values(buttons).flat() })
+    // Past the line the canvas is as it is without the card: no card, no soft pixel; just inside it the card shows.
+    expect({ edge, isClear: cut.past <= ROUNDING }).toEqual({ edge, isClear: true })
+    expect({ edge, isCardThere: cut.inside > CARD_SHOWS }).toEqual({ edge, isCardThere: true })
+  }
 })
 
 it('reorders on a side bar, puts a button back on Esc, and still opens it on a plain click (S11 1.4 第 1 条)', async () => {
