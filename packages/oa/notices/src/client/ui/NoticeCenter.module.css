@@ -307,7 +307,9 @@
   color: var(--dsw-alias-label-caption);
 }
 
-.source > :where(:not(:first-child))::before {
+/* Every child but the first, by position: `* + *` makes a node inserted anywhere restyle all its later siblings and
+   their subtrees, `:not(:first-child)` is tested on every restyled element (verify-css-selectors). */
+.source > :where(:nth-child(n + 2))::before {
   content: '·';
   margin-right: 6px;
 }
