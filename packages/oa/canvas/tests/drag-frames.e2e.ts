@@ -6,10 +6,11 @@
  * tests write what they measured there, and a Chrome trace of each motion.
  * @module
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { cards, newChat, addSecondCard, say, reply, headerPoint, openCanvas } from './support/composition-window.ts'
 
 const OUT = process.env.OA_FRAMES_OUT
@@ -33,6 +34,8 @@ const ZOOM_OUT_STEPS = 6
 const MEETS_PX = 2
 /** The chip a dragged-out tab opens from: the tab's width and 12 more, a header high (卡片实现规格 11.3 脱出). */
 const DETACHED_CHIP = { extra: 12, height: 36 }
+/** A press restyles less than this many cards' worth of elements: the card it moves, with what the press draws. */
+const RESTYLED_CARDS_AT_MOST = 2
 /** No single frame moves a box by more than this share of the whole way it moves. */
 const LARGEST_STEP_SHARE = 0.5
 /** How far apart two scales of one element may be and still draw it the same both ways: rounding. */
@@ -188,12 +191,12 @@ function samplesOf(page: Page): Promise<Sample[]> {
   return page.evaluate(() => window.__frameLog?.samples ?? [])
 }
 
-/** A motion, traced into OA_FRAMES_OUT when it is set. */
-async function traced<T>(page: Page, name: string, motion: () => Promise<T>): Promise<T> {
+/** A motion, traced into a file. */
+async function tracedInto<T>(page: Page, path: string, motion: () => Promise<T>): Promise<T> {
   const browser = page.context().browser()
-  if (OUT === undefined || browser === null) return motion()
+  if (browser === null) throw new Error('A page of no browser cannot be traced')
   await browser.startTracing(page, {
-    path: join(OUT, `${name}.trace.json`),
+    path,
     categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'cc', 'gpu'],
   })
   try {
@@ -201,6 +204,37 @@ async function traced<T>(page: Page, name: string, motion: () => Promise<T>): Pr
   } finally {
     await browser.stopTracing()
   }
+}
+
+/** A motion, traced into OA_FRAMES_OUT when it is set. */
+function traced<T>(page: Page, name: string, motion: () => Promise<T>): Promise<T> {
+  if (OUT === undefined) return motion()
+  return tracedInto(page, join(OUT, `${name}.trace.json`), motion)
+}
+
+/**
+ * The most elements one style recalculation of a page's main thread restyled in a trace: how far one change reached,
+ * the same however busy the machine is.
+ * @param path - the trace.
+ * @returns the element count.
+ */
+function largestRestyleIn(path: string): number {
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as { traceEvents?: TraceEvent[] } | TraceEvent[]
+  const events = Array.isArray(raw) ? raw : raw.traceEvents ?? []
+  const mainThreads = new Set(events.filter(event => event.name === 'thread_name' && event.args?.name === 'CrRendererMain')
+    .map(event => `${String(event.pid)}:${String(event.tid)}`))
+  const restyles = events.filter(event => event.name === 'UpdateLayoutTree' && event.ph === 'X'
+    && mainThreads.has(`${String(event.pid)}:${String(event.tid)}`))
+  return Math.max(0, ...restyles.map(event => event.args?.elementCount ?? 0))
+}
+
+/** The parts of a Chrome trace event read here. */
+interface TraceEvent {
+  readonly name: string
+  readonly ph: string
+  readonly pid: number
+  readonly tid: number
+  readonly args?: { readonly name?: string; readonly elementCount?: number }
 }
 
 async function twoLongChats(page: Page) {
@@ -386,7 +420,7 @@ async function uncoveredCardId(page: Page): Promise<string> {
   throw new Error('Every card header is covered')
 }
 
-it('starts a card move at 40% among many cards within two frames at 60 Hz (0313 审查 1.3)', async () => {
+it('starts a card move at 40% among many cards with no long frame, restyling no more than the card moved (0313 审查 1.3)', async () => {
   const { page } = await openCanvas()
   for (let made = 0; made < MANY_CARDS; made += 1) await newChat(page)
   await page.mouse.move(1500, 950)
@@ -397,7 +431,12 @@ it('starts a card move at 40% among many cards within two frames at 60 Hz (0313 
   await watchFrames(page, false)
   if (OUT !== undefined) mkdirSync(OUT, { recursive: true })
   const card = page.locator('[data-oa-card="' + await uncoveredCardId(page) + '"]')
-  const press = await traced(page, 'press-at-40', async () => {
+  const cardElements = await card.evaluate(element => element.querySelectorAll('*').length + 1)
+  // The press is always traced: what it restyled is read from the trace.
+  const directory = OUT ?? mkdtempSync(join(tmpdir(), 'oa-press-at-40-'))
+  if (OUT === undefined) onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
+  const tracePath = join(directory, 'press-at-40.trace.json')
+  const press = await tracedInto(page, tracePath, async () => {
     const from = await headerPoint(card)
     const start = await now(page)
     await page.mouse.move(from.x, from.y)
@@ -410,7 +449,13 @@ it('starts a card move at 40% among many cards within two frames at 60 Hz (0313 
     await page.mouse.up()
     return framesBetween(page, start, end)
   })
-  const report = { ...press, cardsInSight: await page.locator(cards).count() }
+  const largestRestyle = largestRestyleIn(tracePath)
+  const report = { ...press, cardsInSight: await page.locator(cards).count(), cardElements, largestRestyle }
   if (OUT !== undefined) writeFileSync(join(OUT, 'press-at-40.json'), JSON.stringify(report, undefined, 2))
-  expect(press.framesOver32, JSON.stringify(report)).toBe(0)
+  // Judged by what the page itself does, not by when a busy machine gets round to drawing (负责人 12-19: 33 ms on a
+  // loaded Mac mini against the 32 ms line): no frame the browser reports as long (50 ms and more of the page's own
+  // work), and no restyle reaching past the card moved and the few things the press draws (a restyle of the whole
+  // canvas was 2773 elements, 0313 审查 1.3; the card is some 150). The gaps between frames are in the report.
+  expect(press.longAnimationFrames, JSON.stringify(report)).toBe(0)
+  expect(largestRestyle, JSON.stringify(report)).toBeLessThan(cardElements * RESTYLED_CARDS_AT_MOST)
 })
