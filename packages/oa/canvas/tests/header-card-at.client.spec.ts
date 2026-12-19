@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { ValueSource } from '../src/client/observable.ts'
 import { StageController } from '../src/client/stage.ts'
-import { MAXIMIZED_GAP } from '../src/client/ui/screen-placement.ts'
 import { CARD_HEAD_HEIGHT } from '../src/layout/world.ts'
 import type { CardId, ScreenRect } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
@@ -86,7 +85,7 @@ describe('the card header under a dragged card or tab, from the model (拖出页
     expect(stage.headerCardAt({ x: 20, y: 10 }, dragged, NOTHING_OVER)).toBe(world)
   })
 
-  it('puts a maximized card above everything, filling the canvas 10 in, its header at 100%', async () => {
+  it('puts a maximized card above everything, filling the whole window, its header at 100% (卡片实现规格 7)', async () => {
     const harness = canvasHarness()
     const stage = stageOf(harness)
     const dragged = await cardAt(harness, 2000, 2000)
@@ -94,12 +93,12 @@ describe('the card header under a dragged card or tab, from the model (拖出页
     const pinned = await cardAt(harness, 3000, 3000)
     await harness.model.pinCard(pinned, { x: 50, y: 0, w: 200, h: 150, scale: 1 })
     const maximized = await cardAt(harness, 4000, 4000)
-    harness.model.maximize(maximized)
-    expect(stage.headerCardAt({ x: 100, y: MAXIMIZED_GAP + CARD_HEAD_HEIGHT / 2 }, dragged, NOTHING_OVER)).toBe(maximized)
-    expect(stage.headerCardAt({ x: 100, y: MAXIMIZED_GAP + CARD_HEAD_HEIGHT + 1 }, dragged, NOTHING_OVER)).toBeUndefined()
-    // In its gap the cards under it still show.
-    expect(stage.headerCardAt({ x: 100, y: MAXIMIZED_GAP / 2 }, dragged, NOTHING_OVER)).toBe(pinned)
     expect(stage.headerCardAt({ x: 5, y: 5 }, dragged, NOTHING_OVER)).toBe(world)
+    harness.model.maximize(maximized)
+    expect(stage.headerCardAt({ x: 100, y: CARD_HEAD_HEIGHT / 2 }, dragged, NOTHING_OVER)).toBe(maximized)
+    expect(stage.headerCardAt({ x: 100, y: CARD_HEAD_HEIGHT + 1 }, dragged, NOTHING_OVER)).toBeUndefined()
+    // Nothing under it shows, to the window's corner.
+    expect(stage.headerCardAt({ x: 5, y: 5 }, dragged, NOTHING_OVER)).toBe(maximized)
   })
 
   it.each([0.5, 0.2])('turns world places into the screen through a zoomed and panned camera (%s)', async (zoom) => {

@@ -22,7 +22,7 @@ import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit, type FitMove } from '../layout/placement.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
-import { MAXIMIZED_GAP, PINNED_Z_BASE } from './ui/screen-placement.ts'
+import { PINNED_Z_BASE } from './ui/screen-placement.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
 import { isPinned } from '../records.ts'
 import { CARD_HEAD_HEIGHT, rectsOverlap, type AreaSize, type Extent, type Point, type WorldRect } from '../layout/world.ts'
@@ -1150,11 +1150,9 @@ export class StageController {
     const { id, pinned, z } = card.record
     const camera = this.camera.camera.getSnapshot()
     if (this.model.maximized.getSnapshot() === id) {
-      // A maximized card fills the canvas inside the bars, MAXIMIZED_GAP in, at 100%, above everything (spec 4-11).
-      const usable = screenRectOf(this.camera.usableViewport(), camera)
-      const box = {
-        x: usable.x + MAXIMIZED_GAP, y: usable.y + MAXIMIZED_GAP, w: usable.w - 2 * MAXIMIZED_GAP, h: usable.h - 2 * MAXIMIZED_GAP,
-      }
+      // A maximized card fills the whole window at 100%, above everything (卡片实现规格 7).
+      const area = this.camera.area.getSnapshot()
+      const box = { x: 0, y: 0, w: area.width, h: area.height }
       return { id, box, z: Number.POSITIVE_INFINITY, headBottom: box.y + CARD_HEAD_HEIGHT }
     }
     if (pinned !== undefined) {

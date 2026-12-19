@@ -440,14 +440,17 @@ function Segments({ edge, row, before, overflow, centreWidth, dragged, offlineRe
 /**
  * The top row, the bars with buttons on them and, while a button is dragged, where it can go. While the bars are
  * hidden, only the window buttons and the canvas button show: the rest is laid out where it would be and not drawn,
- * so the bell's line still rolls out from where the bell is (S11 1.4 第 8 条).
- * @param props - the buttons as placed, whether the bars are hidden, what a drag does, the menu bindings, the copy and
- *   the slot renderer.
+ * so the bell's line still rolls out from where the bell is (S11 1.4 第 8 条). Set aside while a card fills the window
+ * (卡片实现规格 7), the canvas button goes too and the top row moves the window no more: the card's own top does.
+ * @param props - the buttons as placed, whether the bars are hidden or set aside, what a drag does, the menu bindings,
+ *   the copy and the slot renderer.
  * @returns the bars.
  */
-export function Bars({ placed: layout, visibility, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
+export function Bars({ placed: layout, visibility, isAside, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
   readonly placed: BarLayout
   readonly visibility: BarVisibility
+  /** Whether something fills the window, with every bar set aside (`ctx.barsAside`). */
+  readonly isAside: boolean
   /** How the window reaches the backend. */
   readonly reach: HostReach
   /** Whether a plugin draws the canvas button. */
@@ -560,14 +563,15 @@ export function Bars({ placed: layout, visibility, reach, isCanvasButtonDrawn, a
   return <>
     {/* The whole top row moves the window on the Mac desktop (S15 一): one band 40 high across the window, before the
         row in document order, so the row's buttons, which declare no drag of their own, still take their clicks. */}
-    <div className={css.windowDrag} data-window-drag='' aria-hidden='true' />
+    {!isAside && <div className={css.windowDrag} data-window-drag='' aria-hidden='true' />}
     {drawn.map(edge => <div
       key={edge}
       className={edge === 'top' ? css.topRow : `${css.bar} ${css[edge]}`}
       {...{ [BAR_ATTRIBUTE]: edge }}
       data-window-drag-controls={edge === 'top' ? '' : undefined}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}
-      data-oa-hidden={visibility.isHidden || undefined}
+      data-oa-hidden={visibility.isHidden || isAside || undefined}
+      data-oa-aside={isAside || undefined}
       {...menuTrigger(menus, { kind: BAR_MENU_TARGET, value: { edge } })}
     >
       {segments(edge)}

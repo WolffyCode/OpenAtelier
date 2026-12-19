@@ -64,14 +64,9 @@ export function placementStyle(placement: ScreenPlacement) {
   }
 }
 
-/** How far a maximized card stays from the canvas area's edges, past the bars (卡片实现规格 7: 四边留 10). */
-export const MAXIMIZED_GAP = 10
-
 /**
- * The style that fills the canvas area with a maximized card at 100% (卡片实现规格 7): 10 clear of each edge, and of
- * the bars the shell has buttons on, which it gives as `--oa-bar-top`, `--oa-bar-right`, `--oa-bar-bottom` and
- * `--oa-bar-left` on the window frame. Read in CSS, the card follows a bar that comes or goes without the canvas
- * hearing of it.
+ * The style that fills the whole window with a maximized card at 100% (卡片实现规格 7, owner 2026-12-19: 放大就是完全
+ * 全屏): the canvas area is the window, and the bars are set aside meanwhile.
  * @param camera - the camera.
  * @param area - the canvas area's size.
  * @param area.width - its width.
@@ -80,15 +75,11 @@ export const MAXIMIZED_GAP = 10
  * @returns the element style.
  */
 export function maximizedStyle(camera: Camera, area: { width: number; height: number }, z: number) {
-  const zoom = String(camera.zoom)
-  const gap = `${String(MAXIMIZED_GAP)}px`
-  const across = `var(--oa-bar-left, 0px) - var(--oa-bar-right, 0px) - ${gap} - ${gap}`
-  const down = `var(--oa-bar-top, 0px) - var(--oa-bar-bottom, 0px) - ${gap} - ${gap}`
   return {
-    left: `calc(${String(camera.x)}px + (var(--oa-bar-left, 0px) + ${gap}) / ${zoom})`,
-    top: `calc(${String(camera.y)}px + (var(--oa-bar-top, 0px) + ${gap}) / ${zoom})`,
-    width: `calc(${String(area.width)}px - ${across})`,
-    height: `calc(${String(area.height)}px - ${down})`,
+    left: camera.x,
+    top: camera.y,
+    width: area.width,
+    height: area.height,
     transform: `scale(${String(ACTUAL_SIZE / camera.zoom)})`,
     transformOrigin: '0 0',
     zIndex: z,

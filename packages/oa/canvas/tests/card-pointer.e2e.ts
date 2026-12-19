@@ -90,6 +90,16 @@ const drawnRectOf = (id: string) => page.locator(`[data-oa-card="${id}"]`).evalu
   { x: element.offsetLeft, y: element.offsetTop, w: element.offsetWidth, h: element.offsetHeight }
 ))
 
+/**
+ * Bring down the head of a maximized card with one tab, tucked away above the window (卡片实现规格 7): the pointer at
+ * the window's top edge, until the head has slid all the way in.
+ * @param id - the card.
+ */
+async function bringHeadDown(id: string): Promise<void> {
+  await page.mouse.move(400, 2)
+  await expect.poll(async () => Math.round((await head(id).boundingBox())?.y ?? Number.NaN)).toBe(0)
+}
+
 /** A point on a card's header away from its tabs and buttons. */
 async function headSpot(id: string): Promise<{ x: number; y: number }> {
   const box = await head(id).boundingBox()
@@ -497,6 +507,7 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
     // Pinned stays what the card is; the pin is greyed while maximized (卡片实现规格 6).
     expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).getAttribute('aria-disabled')).toBe('true')
+    await bringHeadDown(a)
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
     await expect.poll(() => boxOf(a)).toEqual(pinnedBox)
     expect((await cardOf(a))?.pinned).toBeDefined()
@@ -578,6 +589,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
     expect(await headHeight(a)).toBeCloseTo(HEAD_HEIGHT_PX, PIXEL_DIGITS)
+    await bringHeadDown(a)
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
     await expect.poll(() => page.locator(`[data-oa-card="${a}"][data-maximized]`).count()).toBe(0)
     expect(await headHeight(a)).toBeCloseTo(seen, PIXEL_DIGITS)
@@ -718,6 +730,7 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
     expect(await camera()).toEqual(before)
     await page.locator(`[data-oa-card="${b}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${b}"][data-maximized]`).waitFor()
+    await bringHeadDown(b)
     await pressHead(b)
     await page.mouse.move(4, 450, { steps: 8 })
     await page.waitForTimeout(FRAMES_MS)

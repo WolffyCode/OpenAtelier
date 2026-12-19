@@ -27,6 +27,7 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
       barLayout: HostObservable<BarLayout>
       barChooser: HostObservable<boolean>
       barVisibility: HostObservable<BarVisibility>
+      barsAside: HostObservable<boolean>
       barButtonDescriptions: HostObservable<BarButtonDescriptions>
       barInsets: HostObservable<BarInsets>
       hostReach: HostObservable<HostReach>
@@ -82,14 +83,15 @@ function insetVariables(insets: BarInsets): CSSProperties {
  *   and the confirmation.
  */
 export function ShellFrame({
-  renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarButtonDescriptions,
-  useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, ...title
+  renderSlot, overlays, bars, bootLook, useBarButtons, useBarLayout, useBarChooser, useBarVisibility, useBarsAside,
+  useBarButtonDescriptions, useBarInsets, useHostReach, useIsCanvasButtonDrawn, useContextMenu, ...title
 }: FrameProps) {
   const menus = useContextMenu()
   const registered = useBarButtons(buttons => buttons)
   const wanted = useBarLayout(value => value)
   const isChoosing = useBarChooser(value => value)
   const visibility = useBarVisibility(value => value)
+  const isAside = useBarsAside(value => value)
   const descriptions = useBarButtonDescriptions(value => value)
   const layout = useMemo(() => placedLayout(wanted, registered), [wanted, registered])
   const barInsets = useBarInsets(value => value)
@@ -100,8 +102,8 @@ export function ShellFrame({
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
     <Bars
-      placed={layout} visibility={visibility} reach={reach} isCanvasButtonDrawn={isCanvasButtonDrawn} actions={bars} menus={menus}
-      t={overlays.t} renderSlot={renderSlot}
+      placed={layout} visibility={visibility} isAside={isAside} reach={reach} isCanvasButtonDrawn={isCanvasButtonDrawn} actions={bars}
+      menus={menus} t={overlays.t} renderSlot={renderSlot}
     />
     <div data-shell-bottom className={css.bottom}>{renderSlot('shell.bottom', {})}</div>
     <div data-shell-overlay className={css.overlay}>{renderSlot('shell.overlay', {})}</div>

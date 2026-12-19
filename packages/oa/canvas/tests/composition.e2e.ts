@@ -8,9 +8,12 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS, sessionsButton,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
+
+/** Where the top row starts in a window, after the window buttons (S15 一, Bars.module.css --oa-top-row-start). */
+const TOP_ROW_START_IN_A_WINDOW = 84
 
 async function dropNote(page: Page, target: Locator) {
   const transfer = await page.evaluateHandle(() => {
@@ -780,11 +783,12 @@ it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out b
   await page.keyboard.press('Escape')
   await head.getByRole('button', { name: 'Unpin', exact: true }).click()
   await expect.poll(() => card.getAttribute('data-pinned')).toBeNull()
-  // Maximized, the pin stays in sight but greyed; a press does nothing.
+  // Maximized, the pin is in the head that comes down from the window's top edge, greyed; a press does nothing.
   await resizeCardTo(page, card, 480)
   await page.locator(editor).click()
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  await bringHeadDown(page)
   const pin = head.getByRole('button', { name: 'Pin to screen', exact: true })
   expect(await pin.getAttribute('aria-disabled')).toBe('true')
   // Greyed with aria-disabled, so the click is forced: the button still takes it, and does nothing.
@@ -1080,7 +1084,13 @@ it('folds a card\'s strip and names the card from the header\'s blank, opens it 
   expect(await head.locator('[data-oa-card-name-field]').count()).toBe(0)
 })
 
-it('maximizes a chat card over the canvas and restores it, keeping its draft and its editor', async () => {
+/** How many parts of the bars are drawn: the top row, the side and the bottom bars, the canvas button and the zoom chip. */
+function shownOnBars(page: Page) {
+  return page.evaluate(() => [...document.querySelectorAll('[data-oa-bar] *')]
+    .filter(part => getComputedStyle(part).visibility === 'visible' && part.getBoundingClientRect().width > 0).length)
+}
+
+it('maximizes a chat card to the whole window, bars set aside, and restores it, keeping its draft and its editor (卡片实现规格 7)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   await page.keyboard.insertText('half a thought')
@@ -1091,33 +1101,33 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   const stage = await page.locator('[data-oa-canvas]').boundingBox()
   if (!placed || !stage) throw new Error('No card or canvas')
   const isMaximized = () => card.evaluate(element => element.hasAttribute('data-maximized'))
-  // 10 clear of each edge and of the bars the shell has buttons on (卡片实现规格 7); these stand in for the shell's.
-  const bars = { top: 40, right: 44, bottom: 0, left: 0 }
-  await page.locator('[data-oa-canvas]').evaluate((element: HTMLElement, insets) => {
-    for (const [side, inset] of Object.entries(insets)) element.style.setProperty(`--oa-bar-${side}`, `${String(inset)}px`)
-  }, bars)
-  const filled = {
-    x: stage.x + bars.left + 10,
-    y: stage.y + bars.top + 10,
-    width: stage.width - bars.left - bars.right - 20,
-    height: stage.height - bars.top - bars.bottom - 20,
-  }
+  const filled = { x: Math.round(stage.x), y: Math.round(stage.y), width: Math.round(stage.width), height: Math.round(stage.height) }
   const box = async () => {
     const current = await card.boundingBox()
     if (!current) throw new Error('No card box')
     return { x: Math.round(current.x), y: Math.round(current.y), width: Math.round(current.width), height: Math.round(current.height) }
   }
+  const bars = await shownOnBars(page)
+  expect(bars).toBeGreaterThan(0)
   await card.getByRole('button', { name: 'Maximize' }).click()
   await expect.poll(isMaximized).toBe(true)
+  // The whole window, nothing of the canvas around it: no bar, no canvas button, no zoom chip, no edge, corner or light.
   expect(await box()).toEqual(filled)
-  // Buttons moved onto the left bar push the card in at once, with nothing to tell the canvas.
-  const setLeftBar = (inset: string) => page.locator('[data-oa-canvas]').evaluate((element: HTMLElement, value) => {
-    element.style.setProperty('--oa-bar-left', value)
-  }, inset)
-  await setLeftBar('44px')
-  expect(await box()).toEqual({ ...filled, x: filled.x + 44, width: filled.width - 44 })
-  await setLeftBar('0px')
-  expect(await page.locator('[data-oa-shade]').count()).toBe(1)
+  expect(await shownOnBars(page)).toBe(0)
+  expect(await card.evaluate(element => [getComputedStyle(element).borderRadius, getComputedStyle(element).boxShadow]))
+    .toEqual(['0px', 'none'])
+  // One tab: no head until the pointer is at the window's top edge; the content starts under the window buttons' row.
+  const head = card.locator('[data-oa-card-head]')
+  const headTop = async () => (await head.boundingBox())?.y
+  await expect.poll(headTop).toBeLessThan(0)
+  expect(await card.locator('[data-window-drag]').boundingBox()).toMatchObject({ y: stage.y, height: 40 })
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + 3)
+  await expect.poll(headTop).toBe(stage.y)
+  // Away from it, the head stays a second, then goes back up.
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)
+  await page.waitForTimeout(500)
+  expect(await headTop()).toBe(stage.y)
+  await expect.poll(headTop, { timeout: 3000 }).toBeLessThan(0)
   // Neither pan nor zoom moves the canvas under a maximized card.
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)
   await page.keyboard.down('Shift')
@@ -1141,19 +1151,44 @@ it('maximizes a chat card over the canvas and restores it, keeping its draft and
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(isMaximized).toBe(false)
   expect(await card.boundingBox()).toEqual(placed)
+  // Restored, the bars are back as they were.
+  expect(await shownOnBars(page)).toBe(bars)
   await page.locator(editor).click()
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(isMaximized).toBe(true)
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(isMaximized).toBe(false)
-  const head = await card.locator('[data-oa-card-head]').boundingBox()
-  if (!head) throw new Error('No card header')
-  await page.mouse.dblclick(head.x + 160, head.y + head.height / 2)
+  const placedHead = await head.boundingBox()
+  if (!placedHead) throw new Error('No card header')
+  await page.mouse.dblclick(placedHead.x + 160, placedHead.y + placedHead.height / 2)
   await expect.poll(isMaximized).toBe(true)
+  await bringHeadDown(page)
   await card.getByRole('button', { name: 'Restore' }).click()
   await expect.poll(isMaximized).toBe(false)
   expect(await page.locator(editor).getAttribute('data-probe')).toBe('same editor')
   expect(await page.locator(editor).textContent()).toContain('half a thought')
+})
+
+it('keeps the tab strip of a maximized card with tabs at the window\'s top, after the window buttons, and none in full screen (卡片实现规格 7)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards).first()
+  const head = card.locator('[data-oa-card-head]')
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await expect.poll(() => head.getByRole('tab').count()).toBe(2)
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  // With tabs the head stays, at the window's top; its strip starts after the window buttons, where the top row does.
+  expect(await card.getAttribute('data-oa-head-tucked')).toBeNull()
+  expect((await head.boundingBox())?.y).toBe(0)
+  const stripStart = async () => (await head.getByRole('tablist').boundingBox())?.x ?? 0
+  expect(await stripStart()).toBeGreaterThanOrEqual(TOP_ROW_START_IN_A_WINDOW)
+  expect(await shownOnBars(page)).toBe(0)
+  // Full screen takes the window buttons away: the strip moves to the left.
+  await page.evaluate(() => { document.documentElement.toggleAttribute('data-fullscreen', true) })
+  await expect.poll(stripStart).toBeLessThan(TOP_ROW_START_IN_A_WINDOW)
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
 })
 
 it('restores a maximized card before a new card opens', async () => {

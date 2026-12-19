@@ -153,6 +153,38 @@ it('draws only the registered buttons of the layout, and a bar only with a butto
   expect(placedLayout(moved, registered).left).toEqual({ start: [BAR_BUTTON_IDS.sessions], centre: [], end: [] })
 })
 
+it('sets every bar aside while a card fills the window, the canvas button too, and gives them back as they were (卡片实现规格 7)', async () => {
+  const { runtime } = await mountShell()
+  const { slots } = runtime
+  slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings }, () => <button>Settings</button>)
+  slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>)
+  const view = runtime.renderRoot()
+  const bars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
+    .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaHidden === undefined ? '' : ' hidden'}${bar.dataset.oaAside === undefined ? '' : ' aside'}`)
+  const band = () => view.container.querySelectorAll('[data-window-drag]').length
+  const insets = runtime.ctx.barInsets.getSnapshot()
+  expect(bars()).toEqual(['top', 'right'])
+  expect(band()).toBe(1)
+  let giveBack = () => {}
+  act(() => { giveBack = runtime.ctx.barsAside.setAside() })
+  // Laid out where they are, so the bell's line still rolls out from its place; the top row moves the window no more.
+  expect(bars()).toEqual(['top hidden aside', 'right hidden aside'])
+  expect(band()).toBe(0)
+  // What the bars take stays, so a bounded canvas's card area does not change under the card; the canvas's 隐藏边栏 too.
+  expect(runtime.ctx.barInsets.getSnapshot()).toBe(insets)
+  expect(runtime.ctx.barVisibility.getSnapshot().isHidden).toBe(false)
+  act(() => { giveBack() })
+  expect(bars()).toEqual(['top', 'right'])
+  expect(band()).toBe(1)
+  // Given back once, a second call does nothing to another holder.
+  let other = () => {}
+  act(() => { other = runtime.ctx.barsAside.setAside() })
+  act(() => { giveBack() })
+  expect(bars()).toEqual(['top hidden aside', 'right hidden aside'])
+  act(() => { other() })
+  expect(bars()).toEqual(['top', 'right'])
+})
+
 it('hides the bars but the canvas button, gives the canvas their room, and brings nothing out at the edges (S11 1.4 第 8 条)', async () => {
   const leftBar = {
     ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], centre: [], end: [] },

@@ -400,6 +400,20 @@ export async function say(page: Page, text: string) {
   throw new Error(`the message "${text}" did not leave the input after ${String(SEND_ATTEMPTS)} presses of Enter`)
 }
 
+/**
+ * Bring down the head of the maximized card with one tab, tucked away above the window (卡片实现规格 7): the pointer at
+ * the window's top edge, until the head has slid all the way in.
+ * @param page - the window.
+ * @returns the head.
+ */
+export async function bringHeadDown(page: Page): Promise<Locator> {
+  const head = page.locator('[data-oa-head-tucked] [data-oa-card-head]')
+  const width = page.viewportSize()?.width ?? 0
+  await page.mouse.move(width / 2, 2)
+  await expect.poll(async () => Math.round((await head.boundingBox())?.y ?? Number.NaN)).toBe(0)
+  return head
+}
+
 /** A point on a card's header left of its buttons: on its title, or on its tabs when it has several. */
 export async function headerPoint(card: Locator) {
   const box = await card.locator('[data-oa-card-head]').boundingBox()

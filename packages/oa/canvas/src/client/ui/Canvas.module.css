@@ -69,6 +69,11 @@
   clip-path: inset(var(--oa-clip-top, 0px) var(--oa-clip-right, 0px) var(--oa-clip-bottom, 0px) var(--oa-clip-left, 0px));
 }
 
+/* A maximized card is the whole window, the bars set aside (卡片实现规格 7): nothing is cut. */
+.stage[data-oa-maximized] > .clipped {
+  clip-path: none;
+}
+
 /* ⇧⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
 .stage[data-chord-held],
 .stage[data-chord-held] * {
@@ -148,8 +153,53 @@
   will-change: transform;
 }
 
-.card[data-maximized] {
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-maximized);
+/*
+ * Maximized is the whole window (卡片实现规格 7, owner 2026-12-19: 放大就是完全全屏): no edge, no rounded corners, no
+ * light around it, focused as it always is. In a window the system's buttons stay at the top left, so the head starts
+ * after them, where the top row does (S15 一).
+ */
+.card[data-maximized],
+.card[data-maximized][data-focused] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.card[data-maximized]::after {
+  box-shadow: none;
+}
+
+.card[data-maximized] > .head {
+  border-radius: 0;
+  padding-left: var(--oa-top-row-start, 12px);
+}
+
+/* One tab: no head; it comes down over the content from the window's top edge and goes back up (use-head-at-top-edge). */
+.card[data-oa-head-tucked] > .head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  transform: translateY(-100%);
+  transition: transform 160ms var(--oa-ease);
+}
+
+.card[data-oa-head-tucked][data-oa-head-out] > .head {
+  transform: none;
+}
+
+/* The row kept for the window buttons and for moving the window; full screen has neither. */
+.windowRow {
+  flex: none;
+  height: 40px;
+}
+
+:global(html[data-fullscreen]) .windowRow {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-oa-head-tucked] > .head { transition: none; }
 }
 
 /* Another card shows what the focused card shows (S12 6.1): a dashed ring of the secondary tone, 4 outside, drawn as
@@ -889,12 +939,6 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
-}
-
-/* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
-.shade {
-  position: absolute;
-  background: var(--oa-scrim);
 }
 
 /* A place in the header's row for a button another part draws (the card link button, L1). */

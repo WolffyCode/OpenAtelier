@@ -158,6 +158,23 @@ export interface BarVisibility {
 export const BAR_VISIBILITY_SERVICE = 'barVisibility'
 
 /**
+ * `ctx.barsAside`: every bar set aside while something fills the whole window, a maximized card (卡片实现规格 7): none
+ * shows, the canvas button and the zoom chip included, and the top row moves the window no more; the bell's line still
+ * rolls out from where the bell is, as while the bars are hidden. It is not the canvas's 隐藏边栏 and is kept nowhere:
+ * what the bars take ({@link BarInsets}) stays, and once released the bars are as they were.
+ */
+export interface BarsAsideService {
+  /**
+   * Set the bars aside, for as long as the caller holds them.
+   * @returns what gives them back; calling it again does nothing.
+   */
+  setAside(): () => void
+}
+
+/** The service name of {@link BarsAsideService}. */
+export const BARS_ASIDE_SERVICE = 'barsAside'
+
+/**
  * Put on what a bar button draws that still shows while the bars are hidden (S11 1.4 第 8 条): the bell's line rolling
  * out, from where the bell is when the bars show. The rest of the bars is laid out as usual but not drawn.
  */
@@ -489,6 +506,8 @@ declare module '@deepseek-ai/cordis' {
     barInsets: HostObservable<BarInsets>
     /** Whether the bars are hidden, provided by `@openatelier/shell`. */
     barVisibility: HostObservable<BarVisibility>
+    /** The bars set aside while something fills the window, provided by `@openatelier/shell`. */
+    barsAside: BarsAsideService
     /** The bars' items for menus outside the bars, provided by `@openatelier/shell`. */
     barControls: BarControlsService
     /** Where the shown canvas's bars come from, provided by `@openatelier/shell` and fed by the canvas. */

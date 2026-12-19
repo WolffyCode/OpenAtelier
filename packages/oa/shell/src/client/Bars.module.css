@@ -282,12 +282,14 @@
 
 /*
  * The bars hidden (S11 1.4 第 8 条): laid out as they are, so the bell's line rolls out from where the bell is, but not
- * drawn and not taking the pointer; the top row keeps the canvas button. What a button marks as still shown shows.
+ * drawn and not taking the pointer; the top row keeps the canvas button, except while the bars are set aside for a card
+ * filling the window (卡片实现规格 7). What a button marks as still shown shows.
  */
 .bar[data-oa-hidden],
 .topRow[data-oa-hidden] .unit,
 .topRow[data-oa-hidden] [data-oa-bar-divider],
-.topRow[data-oa-hidden] [data-oa-bar-overflow] {
+.topRow[data-oa-hidden] [data-oa-bar-overflow],
+.topRow[data-oa-aside] {
   visibility: hidden;
 }
 

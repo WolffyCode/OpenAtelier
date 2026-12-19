@@ -132,6 +132,7 @@ export function CanvasStage({
   const menus = useContextMenu()
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
+  const isMaximized = useMaximized(cardId => cardId !== undefined)
   const tier = useObserved(stage.camera.tier)
   const shownCanvas = useRef(canvasId)
   useEffect(() => {
@@ -299,8 +300,6 @@ export function CanvasStage({
   // phase sees every press first, so a pan also starts on card content that stops its own pointer events.
   const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const target = elementOf(event.target)
-    // The shade under a maximized card is not the empty canvas: a click there neither clears the focus nor pans.
-    if (target.hasAttribute('data-oa-shade')) return
     const cardId = cardIdAt(target)
     const isPanStart = event.button === 0 && holdsCanvasChord(event) && !stage.isMaximized() && isPanSurface(target)
     if (isPanStart) {
@@ -342,6 +341,7 @@ export function CanvasStage({
     className={css.stage}
     data-oa-canvas={canvasId}
     data-oa-tier={tier}
+    data-oa-maximized={isMaximized ? '' : undefined}
     style={canvasColor === undefined ? undefined : { '--oa-canvas-color': canvasColor } as CSSProperties}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}

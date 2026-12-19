@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, openCanvas, newChat, storedRecord } from './support/composition-window.ts'
+import { cards, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
 
 const panel = '[data-oa-link-panel]'
 const CODE = 'openatelier.core/code'
@@ -500,6 +500,8 @@ it('draws no line while a card is maximized, and previews a line to the card und
   await page.keyboard.down('Alt')
   await expect.poll(() => line.count()).toBe(0)
   await page.keyboard.up('Alt')
+  // A maximized card with one tab keeps its head above the window until the pointer is at the top edge (卡片实现规格 7).
+  await bringHeadDown(page)
   await target.locator('[data-oa-card-head]').getByRole('button', { name: 'Restore', exact: true }).click()
   await openCardPanel(page, card)
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()

@@ -24,7 +24,7 @@ import { LinkLines } from './LinkLines.tsx'
 import { OpenChoiceLayer } from './OpenChoice.tsx'
 import { LinkPanelLayer, LinkPickLayer } from './LinkPanel.tsx'
 import type { StageInjected } from './CanvasStage.tsx'
-import { maximizedStyle, placementStyle, screenPlacement } from './screen-placement.ts'
+import { maximizedStyle } from './screen-placement.ts'
 import css from './Canvas.module.css'
 import { useObserved } from './use-observed.ts'
 
@@ -46,9 +46,8 @@ export type CardLayerProps = Pick<
   readonly underCards: HTMLElement | null
 }
 
-/** A maximized card and its shade stay above every card the records raise (CSS z-index limit). */
+/** A maximized card stays above every card the records raise (CSS z-index limit). */
 const MAXIMIZED_Z = 2147483646
-const SHADE_Z = MAXIMIZED_Z - 1
 
 /**
  * The chip a moved card turns into while a release merges it into another card (卡片实现规格 11.1, 11.2 待并): 196 by 36
@@ -270,9 +269,6 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
   const isMaximizedDrawn = cards.some(card => card.record.id === maximizedId)
   const maximizedView = isMaximizedDrawn ? maximizedCamera : undefined
   const maximized = maximizedView === undefined ? undefined : maximizedStyle(maximizedView, area, MAXIMIZED_Z)
-  const shade = maximizedView === undefined
-    ? undefined
-    : screenPlacement(maximizedView, { x: 0, y: 0, w: area.width, h: area.height }, SHADE_Z)
   // What comes and goes while a card is dragged or maximized is drawn after the cards: a node inserted before them
   // restyles every card after it, chats and all, under the stylesheets' sibling rules (+, ~) that Chrome can only
   // follow to every later sibling (0313 第六单: 3094 elements on the first move of a drag between two 20-turn chats).
@@ -286,7 +282,6 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
       menus={menus}
       context={context}
     />)}
-    {shade !== undefined && <div className={css.shade} data-oa-shade='' style={placementStyle(shade)} />}
     {ghost !== undefined && <MoveGhostMark ghost={ghost} context={context} />}
     {detachedTab !== undefined && detachedFrom !== undefined
       && <DetachedTabCard card={detachedFrom} detached={detachedTab} zIndex={aboveEveryCard} context={context} />}
