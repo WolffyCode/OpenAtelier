@@ -239,7 +239,7 @@
 
 .option[aria-checked='true'] {
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary-foreground);
+  color: var(--dsw-alias-label-on-color);
   font-weight: 600;
 }
 
@@ -344,7 +344,7 @@
 .mate[aria-checked='true'] .checkbox::after {
   width: 7px;
   height: 4px;
-  border: 1.6px solid var(--dsw-alias-label-primary-foreground);
+  border: 1.6px solid var(--oa-fg-on-tone);
   border-top: 0;
   border-right: 0;
   transform: rotate(-45deg) translate(1px, -1px);
@@ -400,20 +400,14 @@
   white-space: nowrap;
 }
 
-/* ---- picking a card (S9 二): the card under the pointer lights in the scene's colour, the others but the source dim ---- */
-.pickTarget {
-  position: fixed;
-  z-index: 39;
-  border-radius: 8px;
-  box-shadow:
-    inset 0 0 0 1.5px var(--link-color),
-    0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent);
-  pointer-events: none;
-}
-
+/*
+ * ---- picking a card (S9 二): the card under the pointer lights in the scene's colour, the others but the source dim ----
+ * The light and the shade are the card's own (Canvas.module.css [data-oa-link-mark]); only the chip is drawn in it,
+ * over its content (联动.html .picklbl).
+ */
 .pickChip {
   position: absolute;
+  z-index: 6;
   top: 48px;
   right: 14px;
   display: inline-flex;
@@ -427,14 +421,6 @@
   color: var(--dsw-alias-bg-layer-1);
   font-size: 12px;
   font-weight: 600;
-}
-
-/* S9 dims with brightness(.82); a shade of the scrim over the card gives the same. */
-.pickDim {
-  position: fixed;
-  z-index: 38;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--oa-scrim) 52%, transparent);
   pointer-events: none;
 }
 
@@ -487,17 +473,6 @@
 
 .lineEnd {
   fill: var(--link-color);
-}
-
-/* While a card's panel is open, the cards it opens into get a thin outline in the kind's colour. */
-.lineTarget {
-  position: absolute;
-  z-index: 29;
-  border-radius: 8px;
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent);
-  pointer-events: none;
 }
 
 .lineTip {

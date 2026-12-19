@@ -159,16 +159,19 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
   const isPinned = stage.isPinned(cardId)
   const linked = stage.model.links.linkedCardCount(cardId).getSnapshot()
   const heading = { label: t('menu.cardSection'), icon: namedMenuIcon('oi/general/layers'), detail: t('menu.cardSectionDetail') }
+  const opening = { separatorBefore: true, headingBefore: heading }
   const pin: MenuAction = {
     id: 'pin', label: isPinned ? t('card.unpin') : t('menu.pinCard'), icon: namedMenuIcon(isPinned ? 'pin-filled' : 'general/pin'),
-    separatorBefore: true, headingBefore: heading, ...greyedFor(isMaximized ? t('menu.whileMaximized') : undefined),
-    run: () => { stage.togglePin(cardId) },
+    ...opening, run: () => { stage.togglePin(cardId) },
   }
+  // Maximized is the whole window: it offers neither pinning nor closing the card (卡片实现规格 7, owner 2026-12-19), so
+  // the section opens on its links.
   const rows: MenuAction[] = [
-    pin,
+    ...isMaximized ? [] : [pin],
     {
       id: 'link-card', label: t('link.menuCard'), icon: namedMenuIcon('link-chain'),
       ...linked > 0 ? { note: t('menu.linked', { count: linked }) } : {},
+      ...isMaximized ? opening : {},
       run: () => { stage.model.links.showPanel({ cardId }) },
     },
     { id: 'add-tab', label: t('card.add'), icon: namedMenuIcon('general/add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) },
@@ -192,10 +195,12 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
       },
     )
   }
-  rows.push({
-    id: 'close-card', label: t('card.close'), icon: namedMenuIcon(CLOSE_CARD_ICON), commandId: CLOSE_CARD_COMMAND, separatorBefore: true,
-    run: () => { stage.closeCard(cardId) },
-  })
+  if (!isMaximized) {
+    rows.push({
+      id: 'close-card', label: t('card.close'), icon: namedMenuIcon(CLOSE_CARD_ICON), commandId: CLOSE_CARD_COMMAND,
+      separatorBefore: true, run: () => { stage.closeCard(cardId) },
+    })
+  }
   return rows
 }
 
@@ -232,7 +237,8 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
 
 /**
  * The header buttons a narrow card folds into 「⋯」 (卡片实现规格 5.1): pin or unpin, card links and a new tab. A
- * pinned card keeps its lit pin out beside 「⋯」, so only card links and the new tab are in it then.
+ * pinned card keeps its lit pin out beside 「⋯」, and a maximized one offers no pinning, so only card links and the new
+ * tab are in it then.
  * @param stage - the canvas view.
  * @param cardId - the card.
  * @param t - the canvas's copy.
@@ -241,7 +247,8 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
 function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
   const links = { id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId }) } }
   const addTab = { id: 'add-tab', label: t('card.add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) }
-  if (stage.isPinned(cardId)) return [links, addTab]
+  // A lit pin stays out beside 「⋯」; maximized, there is no pinning at all (卡片实现规格 7).
+  if (stage.isPinned(cardId) || stage.isMaximized()) return [links, addTab]
   return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, links, addTab]
 }
 

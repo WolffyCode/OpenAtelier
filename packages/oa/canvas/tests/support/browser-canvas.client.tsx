@@ -15,6 +15,8 @@ import { StageController } from '../../src/client/stage.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CanvasLabel } from '../../src/client/ui/CanvasMenu.tsx'
 import type { CardId, CardPatchFields } from '../../src/types.ts'
+import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
+import { writeAccent } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
@@ -72,6 +74,7 @@ function memoryStorage(): DeviceStorage {
 async function start(): Promise<void> {
   // The stage sits under the shell's dark tokens, as in the window, so what the canvas draws from them shows here too.
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
+  writeAccent(document.body, DEFAULT_PROJECT_COLOR)
   const world = memoryCanvas({ area: { width: window.innerWidth, height: window.innerHeight }, notifyUnsupported: () => {} })
   const { model, registry, camera, cameraControl, area, records, echoes, externalWrite, failures, extent } = world
   // Tabs are titled by their note, so one card can carry a title far longer than its header.

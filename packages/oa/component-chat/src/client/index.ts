@@ -80,6 +80,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const sessionStatuses = new SessionStatusModel(ctx.uiSession.sessionStatus, () => Date.now())
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
+    takenSessions: () => sessions.takenSessions(),
     registerTargetType: definition => targets.register(definition),
     registerContentProvider(provider) {
       if (providers.getSnapshot().some(item => item.id === provider.id)) {

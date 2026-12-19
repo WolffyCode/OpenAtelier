@@ -59,8 +59,8 @@
 }
 
 .field:focus {
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary),
-    0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 25%, transparent);
+  box-shadow: inset 0 0 0 1px var(--oa-focus-ring),
+    0 0 0 3px color-mix(in srgb, var(--oa-focus-ring) 25%, transparent);
 }
 
 .duplicate {

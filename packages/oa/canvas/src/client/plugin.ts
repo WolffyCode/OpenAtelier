@@ -107,6 +107,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     close: target => model.close(target),
     cards: model.cards,
     components: model.components,
+    storedComponentsOf: kind => model.storedComponentsOf(kind),
     focused: model.focused,
     currentCanvas: model.currentCanvas,
     placesOf: request => model.placesOf(request),
@@ -375,6 +376,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
+    ctx.accentColor.provide(canvasColor),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
     ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
     // A maximized card is the whole window: no bar while it is (卡片实现规格 7).
@@ -399,7 +401,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     model.statuses.follow(),
     model.followHostLinks(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('command.maximize'), reasons.noFocus)),
-    ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
+    ctx.shortcuts.register(closeCardCommand(stage, {
+      label: () => t('card.close'), noFocus: reasons.noFocus, whileMaximized: () => t('command.whileMaximized'),
+    })),
     ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, keyPan, {

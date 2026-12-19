@@ -21,6 +21,8 @@ import { StageController } from '../../src/client/stage.ts'
 import { recordingShell } from './stage-services.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CanvasLabel } from '../../src/client/ui/CanvasMenu.tsx'
+import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
+import { writeAccent } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { LOCAL_HOST, memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
@@ -93,6 +95,7 @@ function renderSlot(name: string): ReactNode {
 
 async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
+  writeAccent(document.body, DEFAULT_PROJECT_COLOR)
   const links = new Map<HostId, ValueSource<HostLinkStatus>>([
     [LOCAL_HOST, new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })],
     [SECOND_HOST, new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })],
