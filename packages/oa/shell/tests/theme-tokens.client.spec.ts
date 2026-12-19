@@ -32,6 +32,7 @@ it('paints the canvas, cards, popups, text and the aurora purple tone with the G
   expect(dark('--dsw-alias-link')).toBe('#71a1fe')
   expect(dark('--oa-canvas-dot')).toBe('rgba(255, 255, 255, .09)')
   expect(dark('--oa-tab-selected-fill')).toBe('#2c2752')
+  expect([dark('--oa-zoom-pill-bg'), dark('--oa-zoom-pill-bg-hover')]).toEqual(['rgba(255, 255, 255, .06)', 'rgba(255, 255, 255, .11)'])
   expect(dark('--oa-tab-selected-stroke')).toBe('#4a3f96')
   expect(dark('--oa-tone-primary')).toBe('#9b7cff')
   expect(dark('--oa-tone-secondary')).toBe('#3dd6c3')

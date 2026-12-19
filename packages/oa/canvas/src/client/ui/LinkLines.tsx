@@ -5,7 +5,7 @@
  * (all), while a card's panel is open (all of that card's, its targets outlined), and into the focused card when it is a
  * target; never while a card is maximized.
  * A line drawn can be clicked: it glows and flows, with a bar to change its rule or 断开 it. Lines are drawn on the
- * screen from the cards' records, so they keep their width at every zoom and reach cards out of sight. They lie on the
+ * screen from where the cards are drawn, so they keep their width at every zoom and reach cards out of sight. They lie on the
  * canvas under the cards (S9「线在画布那一层」): seen in the gaps between cards, going under them, and cut under the bars
  * like the cards; what goes with a line (its tip, its bar, the panel's outlines) stays over the cards.
  * @module
@@ -148,15 +148,22 @@ function LineLayer({ context, underCards, edges, shown, targetsOfPanel, selected
   const links = stage.model.links
   const camera = useObserved(stage.camera.camera)
   const area = useObserved(stage.camera.area)
-  const drawn = useObserved(stage.model.drawn)
+  // Where the cards are drawn now, a card a gesture holds where the gesture has it: the lines go along with a card being
+  // dragged or resized, and only this layer draws again (主人 12-19).
+  const drawn = useObserved(stage.drawnNow)
+  const detached = useObserved(stage.detachedTab)
   const [hovered, setHovered] = useState<{ readonly key: string; readonly x: number; readonly y: number } | undefined>(undefined)
   const root = useRef<SVGSVGElement>(null)
   const rectOf = (cardId: CardId): LineEnd | undefined => {
     const card = drawn.find(candidate => candidate.record.id === cardId)
     return card === undefined ? undefined : seenEnd(card, camera, area)
   }
+  // A tab dragged out of its card starts its lines from the card it is drawn as.
+  const startOf = (edge: LinkEdge): LineEnd | undefined => detached?.tabId === edge.fromComponent
+    ? { ...screenRectOf(detached.rect, camera), zoom: camera.zoom }
+    : rectOf(edge.fromCard)
   const lines: DrawnLine[] = shown.flatMap((edge) => {
-    const from = rectOf(edge.fromCard)
+    const from = startOf(edge)
     const to = rectOf(edge.toCard)
     if (from === undefined || to === undefined) return []
     const slot = edges.filter(other => other.fromCard === edge.fromCard).indexOf(edge)

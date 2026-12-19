@@ -264,6 +264,9 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-badge-bg': { light: '#33353b', dark: '#33353b' },
   '--oa-badge-fg': { light: '#dfe1e5', dark: '#dfe1e5' },
   '--oa-badge-bg-hover': { light: '#3a3c44', dark: '#3a3c44' },
+  // The zoom chip's faint fill, and the lighter one under the pointer (令牌.css --zoom-pill-bg, S11 1.2 丁, 主人 12-19).
+  '--oa-zoom-pill-bg': { light: 'rgba(38, 49, 72, 0.06)', dark: 'rgba(255, 255, 255, .06)' },
+  '--oa-zoom-pill-bg-hover': { light: 'rgba(38, 49, 72, 0.11)', dark: 'rgba(255, 255, 255, .11)' },
   '--oa-notice-tail': { light: '#24252a', dark: '#24252a' },
   '--oa-notice-bg': {
     light: 'color-mix(in srgb, var(--oa-tone-primary) 16%, var(--oa-notice-tail))',
