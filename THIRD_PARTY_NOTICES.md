@@ -34,6 +34,13 @@ The Cordis framework and its foundation libraries are source-vendored into this 
 | `@deepseek-ai/cordis-plugin-im-markdown` | `@satorijs/markdown` | [vendor/im/markdown](vendor/im/markdown/) | MIT |
 | `@deepseek-ai/cordis-plugin-im-adapter-telegram` | — | [vendor/im/adapter-telegram](vendor/im/adapter-telegram/) | MIT |
 
+## OpenAtelier shell fonts
+
+| Font | Version | Copyright | Full license |
+| --- | --- | --- | --- |
+| Inter | 4.001 | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | [SIL Open Font License 1.1](packages/oa/shell/src/client/assets/fonts/Inter-OFL.txt) |
+| JetBrains Mono | 2.211 | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) JetBrainsMono-Italic[wght].ttf: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | [SIL Open Font License 1.1](packages/oa/shell/src/client/assets/fonts/JetBrainsMono-OFL.txt) |
+
 ## Runtime npm dependencies
 
 External packages installed for runtime use or embedded in distributed Host or browser artifacts. Browser inputs are resolved through the shipping tsdown and Vite configurations, independently of npm dependency sections. Host embedding declarations identify the distributing package and its embedded dependencies. The tier covers every plugin a user can mount from `cordis.yml` — not only what the `dsh` CLI, Web UI, and Python SDK runtime load by default.

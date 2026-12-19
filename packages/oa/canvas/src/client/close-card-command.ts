@@ -1,6 +1,6 @@
 /**
  * ⇧⌘W closes the focused card (卡片实现规格 5.2, 13): it goes the way the header's close button goes, asking first when
- * something is unfinished (8.1).
+ * something is unfinished (8.1). A maximized card is the whole window and is not closed while it is (7).
  * @module
  */
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -20,17 +20,25 @@ export interface CloseCardStage {
   closeCard(cardId: CardId): void
 }
 
+/** What the command says: its name, and why nothing happens. */
+export interface CloseCardCopy {
+  readonly label: () => string
+  /** Without a focused card there is none to close. */
+  readonly noFocus: () => string
+  /** A maximized card is not closed until it is restored (卡片实现规格 7, owner 2026-12-19). */
+  readonly whileMaximized: () => string
+}
+
 /**
  * The close-card command.
  * @param stage - the canvas view controller.
- * @param label - the command's copy.
- * @param noFocus - why nothing happens without a focused card.
+ * @param copy - the command's name and its reasons.
  * @returns the command to register with the shortcut service.
  */
-export function closeCardCommand(stage: CloseCardStage, label: () => string, noFocus: () => string): ShortcutCommand {
+export function closeCardCommand(stage: CloseCardStage, copy: CloseCardCopy): ShortcutCommand {
   return {
     id: CLOSE_CARD_COMMAND,
-    label,
+    label: copy.label,
     icon: CLOSE_CARD_ICON,
     aliases: ['close card'],
     // The browser keeps ⇧⌘W for closing the window, so the web adds ⌥; Linux on the web has no default.
@@ -38,9 +46,9 @@ export function closeCardCommand(stage: CloseCardStage, label: () => string, noF
     regions: ['page', 'editable', 'terminal'],
     modals: [],
     resolve: () => {
-      // The maximized card is the focused one; without either there is no card to close.
-      const cardId = stage.model.maximized.getSnapshot() ?? stage.model.focused.getSnapshot()?.cardId
-      if (cardId === undefined) return { status: 'blocked', reason: noFocus() }
+      if (stage.model.maximized.getSnapshot() !== undefined) return { status: 'blocked', reason: copy.whileMaximized() }
+      const cardId = stage.model.focused.getSnapshot()?.cardId
+      if (cardId === undefined) return { status: 'blocked', reason: copy.noFocus() }
       return { status: 'handled', run: () => { stage.closeCard(cardId) } }
     },
   }

@@ -107,6 +107,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     close: target => model.close(target),
     cards: model.cards,
     components: model.components,
+    storedComponentsOf: kind => model.storedComponentsOf(kind),
     focused: model.focused,
     currentCanvas: model.currentCanvas,
     placesOf: request => model.placesOf(request),
@@ -361,9 +362,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const preview = isRenamingShown ? naming.preview : undefined
     return { name: canvas.name, color: preview ?? canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
-  // The window glows in the shown canvas's color (S1, owner 12-17); the stage draws it, the color comes from the list.
-  const canvasColor = derived([canvasLabel], () => {
-    const color = canvasLabel.getSnapshot()?.color
+  const shownColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
+  const canvasColor = derived([shownColor], () => {
+    const color = shownColor.getSnapshot()
     return color === undefined ? undefined : projectColorVar(color)
   })
   const reasons: PageCommandReasons = {
@@ -379,6 +380,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
+    ctx.accentColor.provide(shownColor),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
     ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
     // A maximized card is the whole window: no bar while it is (卡片实现规格 7).
@@ -403,7 +405,9 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     model.statuses.follow(),
     model.followHostLinks(),
     ctx.shortcuts.register(maximizeCommand(stage, () => t('command.maximize'), reasons.noFocus)),
-    ctx.shortcuts.register(closeCardCommand(stage, () => t('card.close'), reasons.noFocus)),
+    ctx.shortcuts.register(closeCardCommand(stage, {
+      label: () => t('card.close'), noFocus: reasons.noFocus, whileMaximized: () => t('command.whileMaximized'),
+    })),
     ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, keyPan, {

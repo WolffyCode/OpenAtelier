@@ -2079,6 +2079,16 @@ export class CanvasModel implements CanvasService {
       }))
   }
 
+  storedComponentsOf(kind: ComponentKind): readonly Pick<ComponentSummary, 'hostId' | 'state'>[] {
+    const matches = []
+    for (const component of this.stored.components.values()) {
+      if (component.kind === kind) {
+        matches.push({ hostId: component.hostId, state: component.state })
+      }
+    }
+    return matches
+  }
+
   private computeComponents(): ComponentSummary[] {
     const summaries: ComponentSummary[] = []
     for (const card of this.canvasCards()) {

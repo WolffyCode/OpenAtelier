@@ -498,19 +498,20 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
     expect(landed.x).toBeGreaterThanOrEqual(0)
   })
 
-  it('maximizes a pinned card and restores it to its pinned place, its pin greyed meanwhile', async () => {
+  it('maximizes a pinned card and restores it to its pinned place, no pin offered meanwhile', async () => {
     const { a } = await ids()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
     const pinnedBox = await boxOf(a)
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
-    // Pinned stays what the card is; the pin is greyed while maximized (卡片实现规格 6).
-    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).getAttribute('aria-disabled')).toBe('true')
+    // Pinned stays what the card is; maximized, there is no pin to change it (卡片实现规格 6, 7).
     await bringHeadDown(a)
+    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).count()).toBe(0)
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
     await expect.poll(() => boxOf(a)).toEqual(pinnedBox)
     expect((await cardOf(a))?.pinned).toBeDefined()
+    expect(await page.locator(`[data-oa-card="${a}"] button[aria-label="card.unpin"]`).count()).toBe(1)
   })
 })
 

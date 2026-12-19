@@ -1,6 +1,6 @@
 /**
  * Generate `THIRD_PARTY_NOTICES.md` from the workspace manifests: every
- * external dependency named by a workspace `package.json`, the vendored-package
+ * external dependency named by a workspace `package.json`, the bundled shell fonts, the vendored-package
  * manifest in `vendor/README.md`, the Python `pyproject.toml` files, the shared
  * Python distribution lock, and the pnpm patch list. npm metadata comes from the installed
  * store, so the tree must be installed. `--check` verifies the committed
@@ -796,6 +796,23 @@ ${rows.join('\n')}
 `
 }
 
+function renderShellFonts(): string {
+  const directory = 'packages/oa/shell/src/client/assets/fonts'
+  const sources = [
+    { name: 'Inter', version: '4.001', file: 'Inter-OFL.txt' },
+    { name: 'JetBrains Mono', version: '2.211', file: 'JetBrainsMono-OFL.txt' },
+  ]
+  return sources.map(({ name, version, file }) => {
+    const path = directory + '/' + file
+    const license = readFileSync(resolve(root, path), 'utf8')
+    const copyright = license.split(/\r?\n/u)[0]
+    if (!copyright?.startsWith('Copyright ') || !license.includes('SIL Open Font License, Version 1.1')) {
+      throw new Error('Check font attribution in ' + path)
+    }
+    return `| ${name} | ${version} | ${copyright} | [SIL Open Font License 1.1](${path}) |`
+  }).join('\n')
+}
+
 /**
  * Render the complete notices document.
  * @returns The exact bytes THIRD_PARTY_NOTICES.md must hold after resolving browser inputs.
@@ -844,6 +861,12 @@ The Cordis framework and its foundation libraries are source-vendored into this 
 | Package | Upstream name | Source | License |
 | --- | --- | --- | --- |
 ${vendored.map(row => `| \`${row.npmName}\` | ${row.upstreamName === undefined ? '—' : `\`${row.upstreamName}\``} | [${row.sourceDirectory}](${row.sourceDirectory}/) | MIT |`).join('\n')}
+
+## OpenAtelier shell fonts
+
+| Font | Version | Copyright | Full license |
+| --- | --- | --- | --- |
+${renderShellFonts()}
 
 ## Runtime npm dependencies
 
