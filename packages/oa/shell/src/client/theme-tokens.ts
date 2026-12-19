@@ -223,10 +223,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: '0 0 0 1px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
     dark: '0 0 0 1px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
   },
-  '--oa-card-shadow-maximized': {
-    light: '0 30px 72px rgba(0, 0, 0, .62), 0 12px 32px rgba(0, 0, 0, .35)',
-    dark: '0 30px 72px rgba(0, 0, 0, .62), 0 12px 32px rgba(0, 0, 0, .35)',
-  },
   // What floats on the canvas in a card's material: the panels off the bars, the minimap (令牌.css --shadow-float).
   '--oa-shadow-float': {
     light: '0 0 0 1px rgba(0, 0, 0, .45), 0 1px 0 #111214, 0 2px 6px rgba(0, 0, 0, .30), 0 12px 24px -6px rgba(0, 0, 0, .50), 0 32px 64px -14px rgba(0, 0, 0, .72)',

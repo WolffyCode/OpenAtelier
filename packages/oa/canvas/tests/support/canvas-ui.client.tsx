@@ -294,11 +294,19 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   const storage = options.storage ?? memoryStorage()
   const toasts = new RecordingToasts()
   const confirm = new RecordingConfirm()
+  // How many hold the bars aside (卡片实现规格 7: a maximized card).
+  const barsAside = new ValueSource(0)
   if (options.standInShell !== false) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
-    ctx.provide('barInsets', { getSnapshot: () => NO_INSETS, subscribe: () => () => {} })
+    ctx.provide('barInsets', { getSnapshot: () => ({ ...NO_INSETS, clip: NO_INSETS }), subscribe: () => () => {} })
     ctx.provide('barVisibility', { getSnapshot: () => ({ isHidden: false }), subscribe: () => () => {} })
+    ctx.provide('barsAside', {
+      setAside: () => {
+        barsAside.set(barsAside.getSnapshot() + 1)
+        return () => { barsAside.set(barsAside.getSnapshot() - 1) }
+      },
+    })
     ctx.provide('barButtons', { describe: () => () => {}, anchorOf: () => undefined })
     ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
     ctx.provide('barArrangement', { provide: () => () => {} })
@@ -307,7 +315,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
       [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },
     })
   }
-  return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm, hostLink, reconnect }
+  return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm, hostLink, reconnect, barsAside }
 }
 
 /**

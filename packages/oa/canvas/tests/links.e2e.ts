@@ -5,7 +5,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, openCanvas, newChat, storedRecord } from './support/composition-window.ts'
+import { cards, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
 
 const panel = '[data-oa-link-panel]'
 const CODE = 'openatelier.core/code'
@@ -372,14 +372,14 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   await page.keyboard.up('Alt')
 })
 
-it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, faded under the bars (S9, A5)', async () => {
+it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, cut under the bars (S9, A5)', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   await page.keyboard.down('Alt')
   await line.waitFor()
-  // The stage draws the layer under the cards, then the world of cards, then the bars' fade over both.
-  expect(await page.locator('[data-oa-canvas]').evaluate((stage) => {
-    return [...stage.children].flatMap((child) => {
+  // The stage draws the layer under the cards, then the world of cards, both in the layer the bars cut.
+  expect(await page.locator('[data-oa-canvas] > [data-oa-clipped]').evaluate((clipped) => {
+    return [...clipped.children].flatMap((child) => {
       if (child.hasAttribute('data-oa-under-cards')) return ['under']
       if (child.hasAttribute('data-oa-world')) return ['world']
       return []
@@ -491,16 +491,23 @@ it('selects a drawn line with a click, shows its bar and tip, and 断开 it so t
   expect(await page.locator(`[data-oa-card="${targetId}"]`).count()).toBe(1)
 })
 
-it('draws no line while a card is maximized, and previews a line to the card under the pointer while picking', async () => {
+it('draws no line while a card is maximized, back between the cards where they are on restore, and previews a line while picking', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   await line.waitFor()
+  const lineBox = () => line.locator('path').first().boundingBox()
+  const drawn = await lineBox()
   await target.locator('[data-oa-card-head]').getByRole('button', { name: 'Maximize', exact: true }).click()
   await expect.poll(() => line.count()).toBe(0)
   await page.keyboard.down('Alt')
   await expect.poll(() => line.count()).toBe(0)
   await page.keyboard.up('Alt')
+  // A maximized card with one tab keeps its head above the window until the pointer is at the top edge (卡片实现规格 7).
+  await bringHeadDown(page)
   await target.locator('[data-oa-card-head]').getByRole('button', { name: 'Restore', exact: true }).click()
+  // Restored, the line comes back between the two cards where they are drawn, not where the maximized card was.
+  await line.waitFor()
+  await expect.poll(lineBox).toEqual(drawn)
   await openCardPanel(page, card)
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
   await page.locator(`[data-oa-link-choices="${CODE}"] [data-oa-link-choice="existing"]`).click()

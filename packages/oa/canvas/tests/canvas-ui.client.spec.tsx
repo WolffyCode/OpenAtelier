@@ -319,6 +319,26 @@ describe('the header (K3)', () => {
     expect(labels(head)).toEqual(order)
   })
 
+  it('sets the bars aside while a card is maximized, gives them back on restore, and cuts nothing meanwhile (卡片实现规格 7)', async () => {
+    const { canvas, stage, runtime, barsAside } = await mountWithNotes()
+    const first = await addNote(canvas, 'a')
+    const card = () => cardElement(stage.container, first.cardId)
+    const canvasRoot = () => stage.container.querySelector<HTMLElement>('[data-oa-canvas]')
+    fireEvent.click(headOf(card()).querySelector('button[aria-label="Maximize"]') ?? document.body)
+    await act(async () => { await runtime.flush() })
+    expect(barsAside.getSnapshot()).toBe(1)
+    expect(canvasRoot()?.hasAttribute('data-oa-maximized')).toBe(true)
+    // One tab: the head is tucked away, a row kept above the content for the window buttons.
+    expect(card().hasAttribute('data-oa-head-tucked')).toBe(true)
+    expect(card().querySelector('[data-window-drag]')).not.toBeNull()
+    fireEvent.click(headOf(card()).querySelector('button[aria-label="Restore"]') ?? document.body)
+    await act(async () => { await runtime.flush() })
+    expect(barsAside.getSnapshot()).toBe(0)
+    expect(canvasRoot()?.hasAttribute('data-oa-maximized')).toBe(false)
+    expect(card().hasAttribute('data-oa-head-tucked')).toBe(false)
+    expect(card().querySelector('[data-window-drag]')).toBeNull()
+  })
+
   it('greys the pin of a maximized card, which keeps saying why instead of pinning', async () => {
     const { canvas, stage, store, runtime } = await mountWithNotes()
     const first = await addNote(canvas, 'a')

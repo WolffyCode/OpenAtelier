@@ -116,16 +116,26 @@ export interface BarButtonsService {
 /** The service name of {@link BarButtonsService}. */
 export const BAR_BUTTONS_SERVICE = 'barButtons'
 
+/** Pixels in from each window edge. */
+export interface BarEdgePixels {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
 /**
  * How many pixels of each window edge the bars take from the canvas (S11 1.3), as the window lays them out now: the
  * top row always, a side or the bottom bar only while it has buttons. With the bars hidden only the top row counts.
  * The canvas keeps what it frames inside the rest.
  */
-export interface BarInsets {
-  readonly top: number
-  readonly right: number
-  readonly bottom: number
-  readonly left: number
+export interface BarInsets extends BarEdgePixels {
+  /**
+   * Where cards under the bars are cut off (S11 1.3, owner 2026-12-19), and where the card area of a bounded canvas
+   * ends (S14 二): 4 past the inner edge of each bar's buttons, so 38 down from the top, 40 in from a side and the
+   * bottom bar's top edge; 0 on an edge without a bar.
+   */
+  readonly clip: BarEdgePixels
 }
 
 /** The service name of `ctx.barInsets`, a `HostObservable<BarInsets>`. */
@@ -141,6 +151,23 @@ export interface BarVisibility {
  * hidden ({@link BarInsets}), so what lies over the canvas changes when this does.
  */
 export const BAR_VISIBILITY_SERVICE = 'barVisibility'
+
+/**
+ * `ctx.barsAside`: every bar set aside while something fills the whole window, a maximized card (卡片实现规格 7): none
+ * shows, the canvas button and the zoom chip included, and the top row moves the window no more; the bell's line still
+ * rolls out from where the bell is, as while the bars are hidden. It is not the canvas's 隐藏边栏 and is kept nowhere:
+ * what the bars take ({@link BarInsets}) stays, and once released the bars are as they were.
+ */
+export interface BarsAsideService {
+  /**
+   * Set the bars aside, for as long as the caller holds them.
+   * @returns what gives them back; calling it again does nothing.
+   */
+  setAside(): () => void
+}
+
+/** The service name of {@link BarsAsideService}. */
+export const BARS_ASIDE_SERVICE = 'barsAside'
 
 /**
  * Put on what a bar button draws that still shows while the bars are hidden (S11 1.4 第 8 条): the bell's line rolling
@@ -474,6 +501,8 @@ declare module '@deepseek-ai/cordis' {
     barInsets: HostObservable<BarInsets>
     /** Whether the bars are hidden, provided by `@openatelier/shell`. */
     barVisibility: HostObservable<BarVisibility>
+    /** The bars set aside while something fills the window, provided by `@openatelier/shell`. */
+    barsAside: BarsAsideService
     /** The bars' items for menus outside the bars, provided by `@openatelier/shell`. */
     barControls: BarControlsService
     /** Where the shown canvas's bars come from, provided by `@openatelier/shell` and fed by the canvas. */

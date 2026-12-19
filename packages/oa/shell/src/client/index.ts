@@ -7,8 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  BAR_ARRANGEMENT_SERVICE, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, CONFIRM_SERVICE,
-  TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
+  BAR_ARRANGEMENT_SERVICE, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE, BARS_ASIDE_SERVICE,
+  CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -21,6 +21,7 @@ import { BAR_OVERFLOW_MENU_TARGET, barControls, registerBarMenus, registerOverfl
 import { BarButtonDescriptionStore, registeredBarButtons } from './bar-buttons.ts'
 import { drawnButtonAnchor } from './Bars.tsx'
 import { followBarInsets } from './bar-insets.ts'
+import { BarsAside } from './bars-aside.ts'
 import { canvasButtonDrawn, followHostReach } from './bar-offline.ts'
 import { shiftPrimaryKey } from '../command-keys.ts'
 import { ShellLayout } from './layout.ts'
@@ -50,6 +51,7 @@ export const inject = ['slots', 'theme', 'locale', 'uiSession', 'sessions']
 export function apply(ctx: Context): void {
   // The shown canvas's bars (S11 1.4 第 6 条), kept with the canvas: the menus and the frame share this one view of them.
   const bars = new BarArrangementStore(bootedArrangement(window.localStorage))
+  const barsAside = new BarsAside()
   const barChooser = createSnapshotStore(false)
   const barButtonDescriptions = new BarButtonDescriptionStore(id => drawnButtonAnchor(id, bars.layout.getSnapshot()))
   const barButtons = registeredBarButtons(ctx)
@@ -115,6 +117,7 @@ export function apply(ctx: Context): void {
     const releaseDescriptions = ctx.reflect.provide(BAR_BUTTONS_SERVICE, barButtonDescriptions)
     const releaseInsets = ctx.reflect.provide(BAR_INSETS_SERVICE, barInsets)
     const releaseVisibility = ctx.reflect.provide(BAR_VISIBILITY_SERVICE, bars.visibility)
+    const releaseAside = ctx.reflect.provide(BARS_ASIDE_SERVICE, barsAside)
     const releaseControls = ctx.reflect.provide(BAR_CONTROLS_SERVICE, barControls(bars, chooserActions, t))
     const releaseArrangement = ctx.reflect.provide(BAR_ARRANGEMENT_SERVICE, bars)
     const layout = new ShellLayout()
@@ -133,7 +136,7 @@ export function apply(ctx: Context): void {
       inject: () => ({
         hooks: {
           commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout: bars.layout, barChooser,
-          barVisibility: bars.visibility,
+          barVisibility: bars.visibility, barsAside: barsAside.isAside,
           barButtonDescriptions, barInsets, hostReach, isCanvasButtonDrawn,
         },
         overlays: { toasts, confirm, t },
@@ -149,6 +152,7 @@ export function apply(ctx: Context): void {
       await releaseInsets()
       await releaseArrangement()
       await releaseControls()
+      await releaseAside()
       await releaseVisibility()
       await releaseDescriptions()
       await releaseConfirm()

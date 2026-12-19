@@ -6,7 +6,7 @@
  * target; never while a card is maximized.
  * A line drawn can be clicked: it glows and flows, with a bar to change its rule or 断开 it. Lines are drawn on the
  * screen from where the cards are drawn, so they keep their width at every zoom and reach cards out of sight. They lie on the
- * canvas under the cards (S9「线在画布那一层」): seen in the gaps between cards, going under them, and faded under the bars
+ * canvas under the cards (S9「线在画布那一层」): seen in the gaps between cards, going under them, and cut under the bars
  * like the cards; what goes with a line (its tip, its bar, the panel's outlines) stays over the cards.
  * @module
  */

@@ -6,14 +6,14 @@
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
-  BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, barMenuPoint,
+  BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, barMenuPoint, type BarsAsideService,
 } from '@openatelier/shell/client/contract'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
@@ -381,6 +381,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
     ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
+    // A maximized card is the whole window: no bar while it is (卡片实现规格 7).
+    barsAsideWhileMaximized(model.maximized, ctx.barsAside),
     // ⌘W closes the focused tab the way its × does, asking first when it has not finished something (8.2).
     ctx.sidebarRight.registerPageCommandHandler({ resolve: command => resolvePageCommand(command, pageTarget, reasons) }),
     registerCanvasMenus(ctx.contextMenus, stage, { controls: ctx.barControls, visibility: ctx.barVisibility }, t),
@@ -573,5 +575,29 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     foreground.dispose()
     await connection.dispose()
     releaseLocale()
+  }
+}
+
+/**
+ * Hold the bars aside while a card is maximized (卡片实现规格 7, owner 2026-12-19: 放大就是完全全屏), and give them back
+ * when it is restored; the canvas's 隐藏边栏 is not touched.
+ * @param maximized - the maximized card, if any.
+ * @param aside - the shell's bars aside.
+ * @returns what stops following, giving the bars back.
+ */
+function barsAsideWhileMaximized(maximized: HostObservable<CardId | undefined>, aside: BarsAsideService): () => void {
+  let giveBack: (() => void) | undefined
+  const follow = () => {
+    const isMaximized = maximized.getSnapshot() !== undefined
+    if (isMaximized && giveBack === undefined) giveBack = aside.setAside()
+    if (isMaximized || giveBack === undefined) return
+    giveBack()
+    giveBack = undefined
+  }
+  const stop = maximized.subscribe(follow)
+  follow()
+  return () => {
+    stop()
+    giveBack?.()
   }
 }

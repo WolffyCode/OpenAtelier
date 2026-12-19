@@ -125,6 +125,14 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'oa/shell/src/client/Bars.tsx',
     height: ['height', '40px'],
   },
+  {
+    // A maximized OpenAtelier card with one tab fills the window, the top row set aside: its own row at the top keeps
+    // the window buttons' place and moves the window (卡片实现规格 7).
+    file: 'oa/canvas/src/client/ui/Canvas.module.css',
+    selector: '.windowRow',
+    markup: 'oa/canvas/src/client/ui/CardFrame.tsx',
+    height: ['height', '40px'],
+  },
 ]
 
 /**

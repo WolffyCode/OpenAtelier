@@ -34,7 +34,11 @@ it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in 
 })
 
 it('hides the bars without drawing anything in their place, but what a button keeps shown (S11 1.4 第 8 条)', () => {
-  const hidden = rule('.bar[data-oa-hidden], .topRow[data-oa-hidden] .unit, .topRow[data-oa-hidden] [data-oa-bar-divider], .topRow[data-oa-hidden] [data-oa-bar-overflow]')
+  // Set aside for a card filling the window, the top row goes whole, the canvas button too (卡片实现规格 7).
+  const hidden = rule([
+    '.bar[data-oa-hidden]', '.topRow[data-oa-hidden] .unit', '.topRow[data-oa-hidden] [data-oa-bar-divider]',
+    '.topRow[data-oa-hidden] [data-oa-bar-overflow]', '.topRow[data-oa-aside]',
+  ].join(', '))
   expect(hidden?.trim()).toBe('visibility: hidden;')
   expect(rule('[data-oa-hidden] :global([data-oa-bar-shown-while-hidden])')?.trim()).toBe('visibility: visible;')
   expect(css).not.toMatch(/peek/u)

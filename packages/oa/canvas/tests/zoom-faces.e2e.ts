@@ -6,7 +6,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { addSecondCard, cards, focus, newChat, openCanvas } from './support/composition-window.ts'
+import { addSecondCard, cards, focus, newChat, openCanvas, bringHeadDown } from './support/composition-window.ts'
 
 const tierOf = (page: Page) => page.locator('[data-oa-canvas]').getAttribute('data-oa-tier')
 const zoomOf = (page: Page) => page.locator('[data-oa-world]').evaluate(element => new DOMMatrix(getComputedStyle(element).transform).a)
@@ -52,6 +52,8 @@ it('draws a card view only from 50% down to 30%: no input, moved from anywhere, 
   await expect.poll(() => first.getAttribute('data-maximized')).toBe('')
   expect(await first.getAttribute('data-oa-face')).toBeNull()
   expect(await body.evaluate(element => element.closest('[inert]') !== null)).toBe(false)
+  // One tab: its head comes down from the window's top edge (卡片实现规格 7).
+  await bringHeadDown(page)
   await first.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect.poll(() => first.getAttribute('data-oa-face')).toBe('view')
   // A double click flies back to 100% with the card in the middle, and what was typed is still there.

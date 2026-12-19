@@ -41,8 +41,8 @@
 
 /* The owner wants a plain canvas, with the dots only while a card is moved or resized (演示页 30-卡片.css .canvas.arranging),
    over the glow. They are a layer of their own under the world, which the stage sizes, spaces and moves with the camera
-   (CanvasStage.tsx placeDotGrid): showing them and panning under them redraws no card, and the bars' fade (below) draws
-   no grid of its own. */
+   (CanvasStage.tsx placeDotGrid): showing them and panning under them redraws no card, and they are cut under the bars
+   with the cards (.clipped). */
 .dots {
   position: absolute;
   background-image: radial-gradient(circle at center, var(--oa-canvas-dot, transparent) 1px, transparent 1.2px);
@@ -51,25 +51,27 @@
   will-change: transform, opacity;
 }
 
-.stage[data-arranging] > .dots {
+.stage[data-arranging] .dots {
   opacity: 1;
 }
 
 /*
- * Cards fade out under the shell's bars (S11 1.3): the canvas itself again, the same background and glow, shown only
- * along the edges with a bar. The shell writes how much of each edge its bars take and how far past it the fade runs;
- * an edge without a bar has both 0. Above the cards, below what is pinned, maximized or dragged over them.
+ * The canvas's own layers, cut off under the shell's bars (S11 1.3, owner 2026-12-19: 到哪没就是没): no fade, no blur;
+ * past the line the shell writes for each edge with a bar, 4 past its buttons, the canvas itself shows, the same
+ * background and glow. An edge without a bar has 0 and the cards reach the window's edge. Every card the world draws is
+ * cut, pinned ones too; what is drawn over the world (the guides, the merge chip, the link panel) is not. It takes no
+ * input itself, only what is drawn in it does.
  */
-.barFade {
+.clipped {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: inherit;
-  mask-image:
-    linear-gradient(to bottom, #000 var(--oa-bar-top, 0px), transparent calc(var(--oa-bar-top, 0px) + var(--oa-bar-top-fade, 0px))),
-    linear-gradient(to top, #000 var(--oa-bar-bottom, 0px), transparent calc(var(--oa-bar-bottom, 0px) + var(--oa-bar-bottom-fade, 0px))),
-    linear-gradient(to right, #000 var(--oa-bar-left, 0px), transparent calc(var(--oa-bar-left, 0px) + var(--oa-bar-left-fade, 0px))),
-    linear-gradient(to left, #000 var(--oa-bar-right, 0px), transparent calc(var(--oa-bar-right, 0px) + var(--oa-bar-right-fade, 0px)));
+  clip-path: inset(var(--oa-clip-top, 0px) var(--oa-clip-right, 0px) var(--oa-clip-bottom, 0px) var(--oa-clip-left, 0px));
+}
+
+/* A maximized card is the whole window, the bars set aside (卡片实现规格 7): nothing is cut. */
+.stage[data-oa-maximized] > .clipped {
+  clip-path: none;
 }
 
 /* ⇧⌘ held: a drag pans anywhere, so the hand shows over the cards too (演示页 10-页面和画布.css .canvas.meta-held). */
@@ -90,22 +92,23 @@
   display: contents;
 }
 
-/* Under the cards, on the canvas (S9「线在画布那一层」): drawn before the world, so the cards go over it and the bars'
-   fade over both. */
+/* Under the cards, on the canvas (S9「线在画布那一层」): drawn before the world, so the cards go over it, and cut under the
+   bars with them. */
 .underCards {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-/* The cards' layer of its own: the camera moves it on the compositor, and what changes on the stage around it (the dots,
-   the bars' fade) redraws none of the cards (0313 审查 1.2). */
+/* The cards' layer of its own: the camera moves it on the compositor, and what changes on the stage around it (the dots)
+   redraws none of the cards (0313 审查 1.2). Its cards take input inside the cut layer, which takes none. */
 .world {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
   will-change: transform;
+  pointer-events: auto;
 }
 
 /* A card is an island lit from above (S2 卡片立体感 方案二 · 边缘光 · 强一档): its ring and shadow outside, a rim of
@@ -150,8 +153,53 @@
   will-change: transform;
 }
 
-.card[data-maximized] {
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-maximized);
+/*
+ * Maximized is the whole window (卡片实现规格 7, owner 2026-12-19: 放大就是完全全屏): no edge, no rounded corners, no
+ * light around it, focused as it always is. In a window the system's buttons stay at the top left, so the head starts
+ * after them, where the top row does (S15 一).
+ */
+.card[data-maximized],
+.card[data-maximized][data-focused] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.card[data-maximized]::after {
+  box-shadow: none;
+}
+
+.card[data-maximized] > .head {
+  border-radius: 0;
+  padding-left: var(--oa-top-row-start, 12px);
+}
+
+/* One tab: no head; it comes down over the content from the window's top edge and goes back up (use-head-at-top-edge). */
+.card[data-oa-head-tucked] > .head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  transform: translateY(-100%);
+  transition: transform 160ms var(--oa-ease);
+}
+
+.card[data-oa-head-tucked][data-oa-head-out] > .head {
+  transform: none;
+}
+
+/* The row kept for the window buttons and for moving the window; full screen has neither. */
+.windowRow {
+  flex: none;
+  height: 40px;
+}
+
+:global(html[data-fullscreen]) .windowRow {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-oa-head-tucked] > .head { transition: none; }
 }
 
 /* Another card shows what the focused card shows (S12 6.1): a dashed ring of the secondary tone, 4 outside, drawn as
@@ -891,12 +939,6 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
-}
-
-/* A maximized card fills the canvas over this shade; a click on the shade does nothing (spec 4-11). */
-.shade {
-  position: absolute;
-  background: var(--oa-scrim);
 }
 
 /* A place in the header's row for a button another part draws (the card link button, L1). */

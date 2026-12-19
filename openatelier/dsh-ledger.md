@@ -1123,6 +1123,8 @@
 | 0313-D328 | `packages/client/ui-workspace/README.zh.md` | 同上（中文） |
 | 0313-D328 | `packages/client/ui-workspace/README.i18n.yaml` | 重记翻译配对 |
 | 0313-D328 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：DraftInitializationOptions 多了 releaseAttachments |
+| 0313-D331 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | 放大就是完全全屏（卡片实现规格 7）：OA 放大的单页签卡顶上那一行（canvas Canvas.module.css `.windowRow`，CardFrame.tsx 标 data-window-drag）登记进拖窗口行清单，高 40 |
+| 0313-D331 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的浏览器服务 barsAside（放大期间把栏拿掉）写进不投影的服务表，文档归外壳 README |
 
 ## 删除
 
@@ -1305,6 +1307,7 @@
 | 0313-D342 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 多了 segment（顶栏正中段） |
 | 0313-D327 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：删掉叠卡整套后画布契约少了 `oa.canvas.zoom.leading`（「叠着 N」小牌的插槽）和 ZOOM_CHIP_LEADING_SLOT，插槽的出处行号跟着移 |
 | 0313-D329 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：component-chat 契约 adoptDraft 说明写长（新页签草稿只认自己打的字），插槽的出处行号跟着移 |
+| 0313-D330 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加 BarEdgePixels、BarInsets.clip（裁线）和 BarsAsideService（放大期间把栏拿掉），插槽的出处行号跟着移 |
 | 0313-D354 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：删顶栏正中段后画布记录里栏的一行（CanvasBarRow）只剩 start、end |
 | 0313-D354 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 只剩 edge（segment 跟着正中段删了），插槽的出处行号跟着移 |
 

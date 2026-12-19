@@ -39,6 +39,7 @@ import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
 import { holdsCanvasChord } from './canvas-chord.ts'
 import { LinkArrival } from './LinkArrival.tsx'
+import { useHeadAtTopEdge } from './use-head-at-top-edge.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 /**
@@ -455,6 +456,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   // The strip's 新增页签 shows once there is a strip; a title row adds tabs from the card menu (K3 moves it to the header).
   const hasTabStrip = tabs.length > 1
   const isMaximized = maximized !== undefined
+  // Maximized with one tab, the card shows no head; it comes down from the window's top edge (卡片实现规格 7).
+  const isHeadTucked = isMaximized && !hasTabStrip
+  const isHeadOut = useHeadAtTopEdge(isHeadTucked, head)
   const pinned = isMaximized ? undefined : record.pinned
   // Every property a pinned card's drawing writes (below) is set here too, so a card that stops being pinned, or is
   // maximized while pinned, is drawn by React alone.
@@ -997,6 +1001,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-oa-paired={isPaired ? '' : undefined}
     data-oa-flight={flight}
     data-maximized={isMaximized ? '' : undefined}
+    data-oa-head-tucked={isHeadTucked ? '' : undefined}
+    data-oa-head-out={isHeadOut ? '' : undefined}
     data-pinned={pinned === undefined ? undefined : ''}
     data-merge-source={isMergeSource ? '' : undefined}
     data-merge-target={isMergeTarget ? '' : undefined}
@@ -1128,6 +1134,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         </HeadButton>
       </div>
     </div>
+    {/* In a window the system's buttons stay at the top left of a maximized card: a row is kept for them and for moving
+        the window (卡片实现规格 7). */}
+    {isHeadTucked && <div className={css.windowRow} data-window-drag='' aria-hidden='true' />}
     {/* The content stays mounted while the card is view only, so nothing half typed is lost; it takes no input then. */}
     <div className={css.contentSlot} inert={isViewOnly}>
       {contentTab?.kind === 'component' && contentTab.record.kind === GRID_KIND && <GridContent key={contentTab.record.id} record={contentTab.record} context={context} />}

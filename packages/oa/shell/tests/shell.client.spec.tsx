@@ -113,12 +113,12 @@ it('renders the stage, the top row, bottom and overlay without mounting the orig
   expect(segments).toEqual([['start', 'Canvas'], ['end', '']])
   expect([...view.container.querySelectorAll<HTMLElement>('[data-edge]')].map(part => part.dataset.edge)).toEqual(['right'])
   const frame = bars[0]?.parentElement as HTMLElement
-  // The top row always fades cards under it, 16 past its 40 (S11 1.3); the right bar too; an edge without a bar takes and
-  // fades nothing.
+  // Cards are cut 4 past the buttons (S11 1.3, owner 2026-12-19): under the top row's 40 at 38, under the right bar's 44
+  // at 40 from the edge; an edge without a bar takes and cuts nothing.
   const variables = [
-    '--oa-bar-top', '--oa-bar-top-fade', '--oa-bar-right', '--oa-bar-right-fade', '--oa-bar-bottom', '--oa-bar-bottom-fade', '--toast-bottom',
+    '--oa-bar-top', '--oa-clip-top', '--oa-bar-right', '--oa-clip-right', '--oa-bar-bottom', '--oa-clip-bottom', '--oa-clip-left', '--toast-bottom',
   ]
-  expect(variables.map(name => frame.style.getPropertyValue(name))).toEqual(['40px', '16px', '44px', '16px', '0px', '0px', '18px'])
+  expect(variables.map(name => frame.style.getPropertyValue(name))).toEqual(['40px', '38px', '44px', '40px', '0px', '0px', '0px', '18px'])
 })
 
 it('opens a button\'s menu on the button, the bar\'s on its empty space, and the canvas button keeps its own', async () => {
@@ -156,6 +156,38 @@ it('draws only the registered buttons of the layout, and a bar only with a butto
   expect(placedLayout(moved, registered).left).toEqual({ start: [BAR_BUTTON_IDS.sessions], end: [] })
 })
 
+it('sets every bar aside while a card fills the window, the canvas button too, and gives them back as they were (卡片实现规格 7)', async () => {
+  const { runtime } = await mountShell()
+  const { slots } = runtime
+  slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings }, () => <button>Settings</button>)
+  slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>)
+  const view = runtime.renderRoot()
+  const bars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
+    .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaHidden === undefined ? '' : ' hidden'}${bar.dataset.oaAside === undefined ? '' : ' aside'}`)
+  const band = () => view.container.querySelectorAll('[data-window-drag]').length
+  const insets = runtime.ctx.barInsets.getSnapshot()
+  expect(bars()).toEqual(['top', 'right'])
+  expect(band()).toBe(1)
+  let giveBack = () => {}
+  act(() => { giveBack = runtime.ctx.barsAside.setAside() })
+  // Laid out where they are, so the bell's line still rolls out from its place; the top row moves the window no more.
+  expect(bars()).toEqual(['top hidden aside', 'right hidden aside'])
+  expect(band()).toBe(0)
+  // What the bars take stays, so a bounded canvas's card area does not change under the card; the canvas's 隐藏边栏 too.
+  expect(runtime.ctx.barInsets.getSnapshot()).toBe(insets)
+  expect(runtime.ctx.barVisibility.getSnapshot().isHidden).toBe(false)
+  act(() => { giveBack() })
+  expect(bars()).toEqual(['top', 'right'])
+  expect(band()).toBe(1)
+  // Given back once, a second call does nothing to another holder.
+  let other = () => {}
+  act(() => { other = runtime.ctx.barsAside.setAside() })
+  act(() => { giveBack() })
+  expect(bars()).toEqual(['top hidden aside', 'right hidden aside'])
+  act(() => { other() })
+  expect(bars()).toEqual(['top', 'right'])
+})
+
 it('hides the bars but the canvas button, gives the canvas their room, and brings nothing out at the edges (S11 1.4 第 8 条)', async () => {
   const leftBar = {
     ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] },
@@ -177,16 +209,16 @@ it('hides the bars but the canvas button, gives the canvas their room, and bring
   const bars = () => [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
     .map(bar => `${bar.dataset.oaBar ?? ''}${bar.dataset.oaHidden === undefined ? '' : ' hidden'}:${bar.textContent}`)
   const frame = view.container.querySelector<HTMLElement>('[data-oa-bar="top"]')?.parentElement as HTMLElement
-  const insets = () => ['--oa-bar-top', '--oa-bar-left', '--oa-bar-left-fade'].map(name => frame.style.getPropertyValue(name))
+  const insets = () => ['--oa-bar-top', '--oa-clip-top', '--oa-bar-left', '--oa-clip-left'].map(name => frame.style.getPropertyValue(name))
   const hiddenBars = ['top hidden:CanvasSearch', 'left hidden:Sessions']
   expect(bars()).toEqual(hiddenBars)
-  expect(insets()).toEqual(['40px', '0px', '0px'])
+  expect(insets()).toEqual(['40px', '38px', '0px', '0px'])
   for (const [x, y] of [[3, 400], [600, 20], [1020, 400], [600, 765]] as const) {
     act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y })) })
     act(() => { vi.advanceTimersByTime(1000) })
     expect(bars()).toEqual(hiddenBars)
   }
-  expect(insets()).toEqual(['40px', '0px', '0px'])
+  expect(insets()).toEqual(['40px', '38px', '0px', '0px'])
 })
 
 it('opens tooltips and menus toward the canvas from every edge', () => {
