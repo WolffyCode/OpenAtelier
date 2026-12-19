@@ -534,8 +534,6 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
           canvasShown: canvases.current,
           canvasTrash: canvases.trash,
           switchKeys: commandKeys(CANVAS_LIST_COMMANDS.openSwitcher),
-          createKeys: commandKeys(CANVAS_LIST_COMMANDS.createDefault),
-          removeKeys: commandKeys(CANVAS_LIST_COMMANDS.askRemove),
         },
       }),
     }, CanvasMenu)),

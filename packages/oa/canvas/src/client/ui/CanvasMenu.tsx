@@ -152,8 +152,6 @@ export type CanvasMenuInjected = {
     readonly canvasShown: HostObservable<CanvasId>
     readonly canvasTrash: HostObservable<readonly DeletedCanvasSummary[]>
     readonly switchKeys: CommandKeys
-    readonly createKeys: CommandKeys
-    readonly removeKeys: CommandKeys
   }
   /** The time now, to say how long ago a canvas was deleted. */
   readonly now: () => number
@@ -194,7 +192,7 @@ function useDismissedMenu(menu: CanvasMenuState | undefined) {
 
 function OpenMenu({
   menu, isClosing, actions, now, useCanvasList, useCanvasShown, useCanvasTrash, useCanvasMenuDrag, useCanvasMarks,
-  useSwitchKeys, useCreateKeys, useRemoveKeys, t,
+  useSwitchKeys, t,
 }: MenuProps & {
   readonly menu: CanvasMenuState
   /** It fades out: it takes no pointer and no key, and the keyboard has gone back already. */
@@ -205,8 +203,6 @@ function OpenMenu({
   const canvases = useCanvasList(list => list)
   const shown = useCanvasShown(id => id)
   const switchKeys = useSwitchKeys(keys => keys)
-  const createKeys = useCreateKeys(keys => keys)
-  const removeKeys = useRemoveKeys(keys => keys)
   const trash = useCanvasTrash(list => list)
   const drag = useCanvasMenuDrag(value => value)
   const marks = useCanvasMarks(value => value)
@@ -417,20 +413,6 @@ function OpenMenu({
     actions.pick(id)
     actions.openRowMenu(id, { x: (menuBox?.right ?? rowBox.right) + ROW_MENU_GAP_PX, y: rowBox.top - MENU_ANCHOR_GAP_PX })
   }, [actions])
-  // Opened by ⇧⌘J the bottom line explains the keys; opened by a click, how to use the menu (S13 二、三).
-  const keysFoot = <>
-    <Keys keys={['↑↓']} />{t('canvasMenu.keysPick')}
-    <Keys keys={['↩']} />{t('canvasMenu.keysSwitch')}
-    <Keys keys={switchKeys} />{t('canvasMenu.keysNext')}
-    <Keys keys={['Esc']} />{t('canvasMenu.keysClose')}
-  </>
-  const pointerFoot = <>
-    {t('canvasMenu.footHow')}
-    <br />
-    <Keys keys={createKeys} />{t('canvasMenu.footNew')}
-    <Keys keys={removeKeys} />{t('canvasMenu.footRemove')}
-  </>
-  const foot = menu.via === 'keys' ? keysFoot : pointerFoot
   const dragged = canvases.find(canvas => canvas.id === drag?.canvasId)
 
   // Its width stays the stylesheet's 316, which the placement measures it by.
@@ -449,7 +431,6 @@ function OpenMenu({
     aria-label={t('canvasMenu.title')}
     aria-activedescendant={menu.selected === undefined ? undefined : `oa-canvas-row-${menu.selected}`}
     tabIndex={-1}
-    data-via={menu.via}
     data-row-lifted={dragged === undefined ? undefined : ''}
     onKeyDown={onKeyDown}
   >
@@ -492,7 +473,6 @@ function OpenMenu({
         <span>{t('canvasMenu.trash')}</span>
         <span className={css.note}>{trash.length}<Icon name='general/chevronRight' size={12} /></span>
       </div>}
-      <div className={css.foot}>{foot}</div>
     </div> : <TrashPage trash={trash} menu={menu} actions={actions} pickByPointer={pickByPointer} list={list} now={now} t={t} />}
   </MenuSurface>
 }
@@ -539,10 +519,6 @@ function TrashPage({ trash, menu, actions, pickByPointer, list, now, t }: {
         </span>
       </div>)}
     </div>
-    <div className={css.foot}>
-      {t('canvasTrash.foot')}
-      <Keys keys={['Esc']} />{t('canvasTrash.footBack')}
-    </div>
   </div>
 }
 
@@ -567,12 +543,6 @@ export function deletedWhen(deletedAt: number, now: number, t: Translate<CanvasL
 /** 「n 张卡」, with one card said as one. */
 function cardsOf(count: number, t: Copy['t']): string {
   return count === 1 ? t('canvasMenu.oneCard') : t('canvasMenu.cards', { count: String(count) })
-}
-
-/** Keycaps in a thin frame, as the menu's bottom lines show them. */
-function Keys({ keys }: { readonly keys: readonly string[] }) {
-  if (keys.length === 0) return null
-  return <span className={css.keys}>{keys.join('')}</span>
 }
 
 /**

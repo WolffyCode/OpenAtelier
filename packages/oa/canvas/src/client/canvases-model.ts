@@ -96,11 +96,9 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
   openSwitcher(): void {
     const menu = this.menu.getSnapshot()
     if (menu === undefined) {
-      this.menu.set({ via: 'keys', page: 'list', selected: this.shown.getSnapshot() })
+      this.menu.set({ page: 'list', selected: this.shown.getSnapshot() })
       return
     }
-    // ⇧⌘J on a menu opened by a click goes on by keys from there.
-    if (menu.via !== 'keys') this.menu.set({ ...menu, via: 'keys' })
     this.pickNext()
   }
 
@@ -109,7 +107,7 @@ export class CanvasesModel implements Omit<CanvasesService, 'setMode' | 'modeCho
       this.menu.set(undefined)
       return
     }
-    this.menu.set({ via: 'pointer', page: 'list', selected: this.shown.getSnapshot() })
+    this.menu.set({ page: 'list', selected: this.shown.getSnapshot() })
   }
 
   pickNext(): void {

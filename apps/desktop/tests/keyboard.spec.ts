@@ -10,6 +10,7 @@ import type { DesktopShortcutInput, ShortcutBinding, ShortcutCommandId, Shortcut
 import { ShortcutRegistry } from '@deepseek-ai/dsh-client-shortcuts/src/client/registry.ts'
 import { installKeyboard } from '@deepseek-ai/dsh-client-shortcuts/src/client/dom.ts'
 import { installNativeKeyboard } from '@deepseek-ai/dsh-client-shortcuts/src/client/native.ts'
+import { PressClaims } from '@deepseek-ai/dsh-client-shortcuts/src/client/press-claims.ts'
 import type { DesktopBrowserLeaseId, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { DESKTOP_IPC } from '../src/ipc.ts'
 
@@ -479,10 +480,11 @@ it.each(['C', 'V', 'Z'])('delivers Windows Edit %s to the editor and physical in
   registry.register({ ...f.definitions[0]!, label: () => 'Toggle sidebar', aliases: [], regions: ['page', 'editable'], modals: [],
     resolve: () => ({ status: 'handled', run }) })
   let nativeInput: (input: DesktopShortcutInput) => void = () => {}
+  const presses = new PressClaims()
   onTestFinished(installNativeKeyboard(window, {
     closeWindow: vi.fn(), subscribe: (listener) => { nativeInput = listener; return () => {} },
-  }, registry, () => registry.config.getSnapshot()))
-  onTestFinished(installKeyboard(window, registry, undefined, true))
+  }, registry, () => registry.config.getSnapshot(), undefined, presses))
+  onTestFinished(installKeyboard(window, registry, undefined, presses))
   f.contents.send.mockImplementation((channel: string, input: DesktopShortcutInput) => {
     if (channel === DESKTOP_IPC.shortcutsInput) nativeInput(input)
   })
@@ -631,9 +633,10 @@ it.each(['macos', 'windows'] as const)('keeps %s chord presses singular across n
   registry.register({ ...f.definitions[0]!, label: () => 'Toggle sidebar', aliases: [], regions: ['page'], modals: [],
     resolve: () => ({ status: 'handled', run }) })
   let deliver: (input: DesktopShortcutInput) => void = () => {}
+  const presses = new PressClaims()
   onTestFinished(installNativeKeyboard(window, { closeWindow: vi.fn(), subscribe: (listener) => { deliver = listener; return () => {} } },
-    registry, () => registry.config.getSnapshot()))
-  onTestFinished(installKeyboard(window, registry, undefined, true))
+    registry, () => registry.config.getSnapshot(), undefined, presses))
+  onTestFinished(installKeyboard(window, registry, undefined, presses))
   f.contents.send.mockImplementation((channel: string, input: DesktopShortcutInput) => {
     if (channel === DESKTOP_IPC.shortcutsInput) deliver(input)
   })

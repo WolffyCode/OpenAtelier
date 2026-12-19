@@ -13,6 +13,7 @@ import type { ShortcutContext, ShortcutRunResult, Shortcuts } from './types.ts'
 import type { ShortcutCommandId } from '../protocol.ts'
 import type { ShortcutFixedInput } from './types.ts'
 import { installNativeKeyboard } from './native.ts'
+import { PressClaims } from './press-claims.ts'
 import { KEY_NAMES_NAMESPACE, keyNameDictionaries, spokenKeyNames, type SpokenKey } from './key-names.ts'
 
 export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, ShortcutRunResult, Shortcuts } from './types.ts'
@@ -79,16 +80,18 @@ export default class ShortcutsService extends Service implements Shortcuts {
     }
     const web = this.runtime === 'web' ? webShortcutStorage(window, this.platform, publish) : undefined
     this.adapter = web ?? desktopShortcutStorage(window)
+    // One press runs once across the native and DOM adapters (./press-claims.ts).
+    const presses = new PressClaims()
     if (keyboard !== undefined) ctx.effect(() => installNativeKeyboard(window, keyboard, this.registry,
-      () => this.config.getSnapshot(), () => { this.fixedInput({ type: 'reset' }) }), 'shortcuts: native keyboard')
+      () => this.config.getSnapshot(), () => { this.fixedInput({ type: 'reset' }) }, presses), 'shortcuts: native keyboard')
     ctx.effect(() => {
       const off = this.adapter?.subscribe(publish)
       return () => { this.active = false; off?.(); web?.dispose() }
     }, 'shortcuts: preferences')
     this.syncDefinitions()
+    const isNativeOwned = keyboard !== undefined && (this.platform === 'macos' || this.platform === 'windows')
     ctx.effect(() => {
-      const off = installKeyboard(window, this.registry, (input) => { this.fixedInput(input) },
-        keyboard !== undefined && (this.platform === 'macos' || this.platform === 'windows'))
+      const off = installKeyboard(window, this.registry, (input) => { this.fixedInput(input) }, isNativeOwned ? presses : undefined)
       return () => { off(); this.fixedListeners.clear() }
     }, 'shortcuts: keyboard')
     ctx.effect(() => ctx.locale.subscribe(() => { this.registry.refreshLabels() }), 'shortcuts: locale')
