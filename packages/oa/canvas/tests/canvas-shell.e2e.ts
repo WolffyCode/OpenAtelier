@@ -459,6 +459,27 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
   await expect.poll(() => tip.count()).toBe(0)
 })
 
+it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter one under the pointer, the pressed one while its menu is open (S11 1.2 丁, 主人 12-19)', async () => {
+  const { page } = await openCanvas()
+  const chip = page.locator('[data-oa-zoom-chip]')
+  await chip.waitFor()
+  const look = () => chip.evaluate((element) => {
+    const style = getComputedStyle(element)
+    const box = element.getBoundingClientRect()
+    return { height: box.height, radius: style.borderRadius, padding: style.padding, fill: style.backgroundColor, line: style.boxShadow }
+  })
+  await page.mouse.move(700, 400)
+  const box = await chip.boundingBox()
+  expect(box && box.width).toBeGreaterThanOrEqual(40)
+  expect(await look()).toEqual({ height: 24, radius: '12px', padding: '0px 9px', fill: 'rgba(255, 255, 255, 0.06)', line: 'none' })
+  await chip.hover()
+  await expect.poll(async () => (await look()).fill).toBe('rgba(255, 255, 255, 0.11)')
+  await chip.click()
+  await expect.poll(() => chip.getAttribute('aria-expanded')).toBe('true')
+  expect(await look()).toMatchObject({ fill: 'rgba(255, 255, 255, 0.16)', line: 'none' })
+  await page.keyboard.press('Escape')
+})
+
 it('zooms the canvas with ⇧⌘+ ⇧⌘− (the keypad\'s too) ⇧⌘0, frames all with ⇧⌘1, brings the focused card back with ⇧⌘2, and draws by tier', async () => {
   const { page } = await openCanvas()
   await newChat(page)
