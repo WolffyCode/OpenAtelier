@@ -170,7 +170,7 @@ it('waits for the backend on the boot screen with the kept bars, fails after 60 
   await screen.waitFor({ state: 'detached', timeout: HOST_BACK_TIMEOUT_MS })
   // The canvas is there under the bars (its world layer has no box of its own), the shell's real bars with it.
   await boot.locator('[data-oa-world]').waitFor({ state: 'attached' })
-  await boot.locator('[data-oa-bar="top"] [data-oa-bar-unit]').first().waitFor()
+  await boot.locator('[data-oa-bar="right"] [data-oa-bar-unit]').first().waitFor()
   await shot(boot, '07-handed-off')
 })
 

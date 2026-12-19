@@ -45,15 +45,14 @@ export interface CanvasRecord {
 
 /**
  * Where one canvas's bar buttons are, as the shell lays them out (S11 1.1): for each window edge, the registration ids
- * of the buttons at the two ends of its bar and in its centre, in order. The canvas keeps it; what the ids, edges and
+ * of the buttons at the two ends of its bar, in order. The canvas keeps it; what the ids, edges and
  * parts mean is the shell's.
  */
 export type CanvasBarLayout = Readonly<Record<'top' | 'left' | 'right' | 'bottom', CanvasBarRow>>
 
-/** The buttons at the two ends and in the centre of one bar, by registration id. */
+/** The buttons at the two ends of one bar, by registration id. */
 export interface CanvasBarRow {
   readonly start: readonly string[]
-  readonly centre: readonly string[]
   readonly end: readonly string[]
 }
 

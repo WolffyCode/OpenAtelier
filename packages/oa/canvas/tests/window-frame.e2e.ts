@@ -52,7 +52,7 @@ async function openOnMac() {
   return opened
 }
 
-/** An empty stretch of the top row, right of the search field in its centre. */
+/** An empty stretch of the top row, right of the canvas button. */
 const TOP_ROW_GAP: [number, number] = [1200, 20]
 /** The corner the system draws the window buttons in, left of the canvas button. */
 const WINDOW_BUTTONS_CORNER: [number, number] = [40, 20]
@@ -69,14 +69,13 @@ it('moves the window from the top row\'s empty stretches and its window-button c
   expect(drags([1000, 39])).toBe(true)
   expect(drags([1000, 40])).toBe(false)
   expect(drags(UNDER_TOP_ROW)).toBe(false)
-  // The default top row: the canvas button, and the search field in the centre (S11 1.1).
-  for (const name of [/^Search/u, /^Canvas:/u]) {
-    expect(drags(await middleOf(topButton(page, name))), String(name)).toBe(false)
-  }
+  // The default top row holds the canvas button alone (S11 1.1).
+  expect(drags(await middleOf(topButton(page, /^Canvas:/u)))).toBe(false)
 })
 
 it('keeps the window buttons\' corner and every freed stretch for dragging with the bars hidden (⇧⌘\\, S15 图 04)', async () => {
   const { page } = await openOnMac()
+  await placeBarButtons(page, [['Search', 'Top']])
   const searchSpot = await middleOf(topButton(page, /^Search/u))
   const canvasButton = await middleOf(topButton(page, /^Canvas:/u))
   await page.mouse.move(800, 500)
@@ -111,13 +110,14 @@ it('lets what opens from the top row take its presses: the Sessions panel subtra
 
 it('has no window drag at all in full screen: the window does not move and a double click does nothing (S15 五)', async () => {
   const { page } = await openOnMac()
-  const before = await middleOf(topButton(page, /^Search/u))
+  await placeBarButtons(page, [['Zoom', 'Top']])
+  const before = await middleOf(topButton(page, /^Zoom/u))
   await page.evaluate(() => { document.documentElement.dataset.fullscreen = 'true' })
   const regions = await windowRegions(page)
   expect(regions.some(region => region.draggable)).toBe(false)
   expect(isDraggableAt(regions, ...TOP_ROW_GAP)).toBe(false)
-  // The buttons stay where they were: going full screen moves nothing on the row.
-  expect(await middleOf(topButton(page, /^Search/u))).toEqual(before)
+  // The row's right part stays where it was: going full screen moves only the left part over.
+  expect(await middleOf(topButton(page, /^Zoom/u))).toEqual(before)
 })
 
 it('puts the canvas button at the left in full screen and after the window buttons in a window, its name 12px (S15 五, owner 2026-12-18)', async () => {
@@ -140,7 +140,6 @@ it('puts the canvas button at the left in full screen and after the window butto
   expect(await look()).toEqual(inWindow)
   const sessionsInWindow = await sessions()
   const zoomInWindow = await zoom()
-  const searchInWindow = await middleOf(topButton(page, /^Search/u))
   // The row's left part slides over in 160ms on the shared ease (S15 五).
   expect(await page.locator('[data-oa-bar="top"]').evaluate(row => [getComputedStyle(row).transitionProperty, getComputedStyle(row).transitionDuration]))
     .toEqual(['left', '0.16s'])
@@ -150,11 +149,10 @@ it('puts the canvas button at the left in full screen and after the window butto
   const rowSettled = () => page.locator('[data-oa-bar="top"]').evaluate(row => row.getAnimations().length === 0)
   await expect.poll(rowSettled).toBe(true)
   await expect.poll(look).toEqual({ ...inWindow, button: 12, square: 16 })
-  // The buttons after it come along; the right part and the search field in the centre stay.
+  // The buttons after it come along; the right part stays.
   const [sessionsX, sessionsY] = sessionsInWindow
   expect(await sessions()).toEqual([sessionsX - 72, sessionsY])
   expect(await zoom()).toEqual(zoomInWindow)
-  expect(await middleOf(topButton(page, /^Search/u))).toEqual(searchInWindow)
   // The canvas menu grows from the button where it now stands.
   await button.click()
   const menu = page.locator('[data-oa-canvas-menu]')

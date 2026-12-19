@@ -93,27 +93,25 @@ it('renders the stage, the top row, bottom and overlay without mounting the orig
   expect(slots.spec('sidebar')).toBeUndefined()
   expect(slots.spec('rightbar')).toBeUndefined()
   slots.register({ name: SHELL_STAGE_SLOT }, () => <div>Stage</div>)
-  const button = (name: string) => ({ edge, segment }: { readonly edge: string; readonly segment: string }) => (
-    <button data-edge={edge} data-part={segment}>{name}</button>
-  )
+  const button = (name: string) => ({ edge }: { readonly edge: string }) => <button data-edge={edge}>{name}</button>
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.settings }, button('Settings'))
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, button('Search'))
-  // Sessions is off the bars by default, and a plugin's own button until the user puts it on one (S11 1.1, 1.4).
+  // Sessions and the search are off the bars by default, and a plugin's own button until the user puts it on one (S11 1.1,
+  // 1.4).
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.sessions }, button('Sessions'))
   slots.register({ name: BAR_BUTTON_SLOT, id: 'plugin.timer' }, button('Timer'))
   slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>)
   slots.register({ name: 'shell.bottom' }, () => <div>Bottom</div>)
   slots.register({ name: 'shell.overlay', id: 'dialog' }, () => <div>Overlay</div>)
   const view = runtime.renderRoot()
-  expect(view.container.textContent).toBe('StageCanvasSearchSettingsBottomOverlay')
+  expect(view.container.textContent).toBe('StageCanvasSettingsBottomOverlay')
   const bars = [...view.container.querySelectorAll<HTMLElement>('[data-oa-bar]')]
   // The top row and the right bar; the zoom, the bottom bar's one button, is not registered here.
   expect(bars.map(bar => bar.dataset.oaBar)).toEqual(['top', 'right'])
   const segments = [...bars[0]?.children ?? []].map(part => [part.getAttribute('data-segment'), part.textContent])
-  // The canvas button alone at the start, without a divider; the search in the centre.
-  expect(segments).toEqual([['start', 'Canvas'], ['centre', 'Search'], ['end', '']])
-  expect([...view.container.querySelectorAll<HTMLElement>('[data-edge]')].map(part => `${part.dataset.edge ?? ''} ${part.dataset.part ?? ''}`))
-    .toEqual(['top centre', 'right start'])
+  // The canvas button alone at the start, without a divider.
+  expect(segments).toEqual([['start', 'Canvas'], ['end', '']])
+  expect([...view.container.querySelectorAll<HTMLElement>('[data-edge]')].map(part => part.dataset.edge)).toEqual(['right'])
   const frame = bars[0]?.parentElement as HTMLElement
   // Cards are cut 4 past the buttons (S11 1.3, owner 2026-12-19): under the top row's 40 at 38, under the right bar's 44
   // at 40 from the edge; an edge without a bar takes and cuts nothing.
@@ -125,6 +123,11 @@ it('renders the stage, the top row, bottom and overlay without mounting the orig
 
 it('opens a button\'s menu on the button, the bar\'s on its empty space, and the canvas button keeps its own', async () => {
   const { runtime, openedMenus } = await mountShell()
+  const searchOnTop = { ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] } }
+  const arrangement = runtime.ctx.get('barArrangement') as BarArrangementService
+  arrangement.provide({
+    getSnapshot: () => ({ layout: searchOnTop, isHidden: false }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
+  })
   const { slots } = runtime
   slots.register({ name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search }, () => <button>Search</button>)
   slots.register({ name: BAR_CANVAS_SLOT }, () => <button onContextMenu={(event) => { event.preventDefault() }}>Canvas</button>)
@@ -146,11 +149,11 @@ it('opens a button\'s menu on the button, the bar\'s on its empty space, and the
 it('draws only the registered buttons of the layout, and a bar only with a button on it', () => {
   const registered = new Map([BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.settings, 'plugin.timer'].map(id => [id, undefined]))
   expect(placedLayout(DEFAULT_BAR_LAYOUT, registered)).toEqual({
-    top: { start: [], centre: [], end: [] }, left: { start: [], centre: [], end: [] },
-    right: { start: [BAR_BUTTON_IDS.settings], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+    top: { start: [], end: [] }, left: { start: [], end: [] },
+    right: { start: [BAR_BUTTON_IDS.settings], end: [] }, bottom: { start: [], end: [] },
   })
-  const moved = { ...DEFAULT_BAR_LAYOUT, left: { start: [BAR_BUTTON_IDS.sessions, 'plugin.gone'], centre: [], end: [] } }
-  expect(placedLayout(moved, registered).left).toEqual({ start: [BAR_BUTTON_IDS.sessions], centre: [], end: [] })
+  const moved = { ...DEFAULT_BAR_LAYOUT, left: { start: [BAR_BUTTON_IDS.sessions, 'plugin.gone'], end: [] } }
+  expect(placedLayout(moved, registered).left).toEqual({ start: [BAR_BUTTON_IDS.sessions], end: [] })
 })
 
 it('sets every bar aside while a card fills the window, the canvas button too, and gives them back as they were (卡片实现规格 7)', async () => {
@@ -187,8 +190,8 @@ it('sets every bar aside while a card fills the window, the canvas button too, a
 
 it('hides the bars but the canvas button, gives the canvas their room, and brings nothing out at the edges (S11 1.4 第 8 条)', async () => {
   const leftBar = {
-    ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], centre: [], end: [] },
-    left: { start: [BAR_BUTTON_IDS.sessions], centre: [], end: [] },
+    ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] },
+    left: { start: [BAR_BUTTON_IDS.sessions], end: [] },
   }
   const { runtime } = await mountShell()
   const arrangement = runtime.ctx.get('barArrangement') as BarArrangementService

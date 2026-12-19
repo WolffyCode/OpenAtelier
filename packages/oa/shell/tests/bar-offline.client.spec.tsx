@@ -38,10 +38,10 @@ describe('how the window reaches the backend', () => {
 /** A canvas with every built-in button on its top row. */
 const TOP_ONLY: BarLayout = {
   top: {
-    start: [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search], centre: [],
+    start: [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search],
     end: [BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom],
   },
-  left: { start: [], centre: [], end: [] }, right: { start: [], centre: [], end: [] }, bottom: { start: [], centre: [], end: [] },
+  left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
 /** What each ResizeObserver the bars make calls when what it watches changes size. */

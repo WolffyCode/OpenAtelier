@@ -3,7 +3,7 @@
  * canvas from whichever bar it is on.
  * @module
  */
-import { ShortcutKeys, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, HostObservable, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_ICON_BUTTON_ATTRIBUTE, towardCanvas, type BarButtonProps } from '@openatelier/shell/client/contract'
 import type { SessionsPanelState } from './sessions-panel.tsx'
@@ -70,37 +70,20 @@ export type SearchButtonInjected = {
 }
 
 /**
- * The search button (E4, S12 一.1): it opens and closes the search panel and looks pressed while the panel is open. In
- * the top bar's centre it is drawn like a text field (S11 1.2): magnifier, the faint word and its keycaps, as wide as
- * the shell gives it; on any other part of a bar it is a plain icon button, its tip carrying the keys.
- * @param props - the bar's edge and part, the toggle, keys and open hooks and copy.
+ * The search button (E4, S12 一.1): a plain icon button, like the others on any bar (S11 1.1), that opens and closes the
+ * search panel and looks pressed while the panel is open; its tip carries the keys.
+ * @param props - the bar's edge, the toggle, keys and open hooks and copy.
  * @returns the search button.
  */
 export function SearchButton(
-  { edge, segment, t, toggle, useSearchKeys, useSearchOpen }: BarButtonProps & Copy & InjectFace<SearchButtonInjected>,
+  { edge, t, toggle, useSearchKeys, useSearchOpen }: BarButtonProps & Copy & InjectFace<SearchButtonInjected>,
 ) {
   const keys = useSearchKeys(value => value)
   const isOpen = useSearchOpen(value => value)
-  if (segment !== 'centre') {
-    return <Tooltip label={t('searchHint')} shortcutKeys={keys} side={towardCanvas(edge)}>
-      <button type="button" {...{ [BAR_ICON_BUTTON_ATTRIBUTE]: '' }} aria-label={t('search')} aria-pressed={isOpen}
-        {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }} onClick={toggle}>
-        <Icon name={BAR_BUTTON_ICONS.search} />
-      </button>
-    </Tooltip>
-  }
-  return <Tooltip label={t('searchHint')} side={towardCanvas(edge)}>
-    <button
-      type="button"
-      className={css.search}
-      aria-label={t('search')}
-      aria-pressed={isOpen}
-      {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }}
-      onClick={toggle}
-    >
-      <Icon name={BAR_BUTTON_ICONS.search} size={14} />
-      <span className={css.placeholder}>{t('search')}</span>
-      {keys.length > 0 && <ShortcutKeys keys={keys} className={css.keys} />}
+  return <Tooltip label={t('searchHint')} shortcutKeys={keys} side={towardCanvas(edge)}>
+    <button type="button" {...{ [BAR_ICON_BUTTON_ATTRIBUTE]: '' }} aria-label={t('search')} aria-pressed={isOpen}
+      {...{ [SEARCH_OPENER_ATTRIBUTE]: '' }} onClick={toggle}>
+      <Icon name={BAR_BUTTON_ICONS.search} />
     </button>
   </Tooltip>
 }
