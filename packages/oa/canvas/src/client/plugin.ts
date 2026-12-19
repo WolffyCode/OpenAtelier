@@ -107,6 +107,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     close: target => model.close(target),
     cards: model.cards,
     components: model.components,
+    storedComponentsOf: kind => model.storedComponentsOf(kind),
     focused: model.focused,
     currentCanvas: model.currentCanvas,
     placesOf: request => model.placesOf(request),

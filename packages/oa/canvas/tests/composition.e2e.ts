@@ -830,6 +830,15 @@ it('closes the other tabs without asking while a conversation there is still run
   expect(await page.locator(cards).count()).toBe(1)
 })
 
+async function chooseFolder(page: Page, directory: string) {
+  await page.getByText('Default workspace', { exact: true }).click()
+  await page.getByText(/Open folder|Add workspace|Open workspace|Choose folder/i).first().click()
+  await page.getByRole('button', { name: 'Edit path' }).click()
+  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
+  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+}
+
 it('keeps the original card and draft when selecting a workspace with a non-ASCII path', async () => {
   const { page, sandbox } = await openCanvas()
   const directory = join(sandbox.home, '中文 目录')
@@ -840,12 +849,7 @@ it('keeps the original card and draft when selecting a workspace with a non-ASCI
   await dropNote(page, page.locator(cards))
   const attachment = page.getByText('中文 附件.txt', { exact: true })
   await attachment.waitFor()
-  await page.getByText('Default workspace', { exact: true }).click()
-  await page.getByText(/Open folder|Add workspace|Open workspace|Choose folder/i).first().click()
-  await page.getByRole('button', { name: 'Edit path' }).click()
-  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
-  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
-  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await chooseFolder(page, directory)
   await page.getByText('中文 目录', { exact: true }).first().waitFor()
   expect(await page.locator(cards).getAttribute('data-oa-card')).toBe(original)
   await attachment.waitFor()
@@ -1592,6 +1596,89 @@ it('restores moved and resized cards and the pointer-anchored camera after resta
   await restart()
   await expect.poll(rect).toEqual(saved)
   await expect.poll(anchor).toEqual(zoomed)
+})
+
+async function blankSessions(page: Page, count: number, previous: readonly string[] = []) {
+  const ids = () => page.evaluate(() => window.__OA_PROBE__.sessions()
+    .map(([, session]) => session).filter(session => session !== undefined))
+  await expect.poll(async () => (await ids()).filter(id => !previous.includes(id))).toHaveLength(count)
+  return ids()
+}
+
+it('gives a new tab from the grid and a duplicate tab independent blank sessions before any typing', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const head = page.locator('[data-oa-card-head]')
+  await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+  await page.getByText('Chat', { exact: true }).click()
+  const pair = await blankSessions(page, 2)
+  expect(new Set(pair).size).toBe(2)
+  await head.getByRole('tab').last().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Duplicate tab' }).click()
+  const sessions = await blankSessions(page, 3)
+  expect(new Set(sessions).size).toBe(3)
+  expect(sessions).toEqual(expect.arrayContaining(pair))
+  expect(await page.locator(cards).count()).toBe(1)
+  expect(await head.locator('[data-oa-sync-badge]').count()).toBe(0)
+})
+
+async function closeOriginalIfNeeded(page: Page, status: string) {
+  if (status === 'closed') {
+    await page.locator(cards).getByRole('button', { name: 'Close card' }).click()
+    await page.locator(cards).waitFor({ state: 'hidden' })
+  }
+}
+
+async function createSecondCanvas(page: Page) {
+  await page.locator('[data-oa-canvas-name]').click()
+  await page.getByRole('option', { name: /^New canvas/u }).click()
+  await page.locator('[data-oa-canvas-naming]').getByRole('textbox').press('Enter')
+  await page.locator('[data-oa-canvas-name]').filter({ hasText: 'Canvas 2' }).waitFor()
+}
+
+it.each(['open', 'closed'])('keeps a new session independent of another canvas’s blank session (%s card)', async (status) => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const original = await blankSessions(page, 1)
+  await closeOriginalIfNeeded(page, status)
+  await createSecondCanvas(page)
+  await newChat(page)
+  const created = await blankSessions(page, 1)
+  expect(created).not.toEqual(original)
+  expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
+})
+
+it.each(['open', 'closed'])('skips a blank on another canvas when switching workspaces (%s card)', async (status) => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  await createSecondCanvas(page)
+  await newChat(page)
+  const away = await blankSessions(page, 1)
+  const switchTo = async (name: string) => {
+    const button = page.locator('[data-oa-canvas-name]')
+    await button.click()
+    await page.locator('[data-oa-canvas-row]').filter({ hasText: name }).click()
+    await button.filter({ hasText: name }).waitFor()
+  }
+
+  // Make the first tab the only candidate in this workspace.
+  await switchTo('Canvas 1')
+  const first = await blankSessions(page, 1)
+  const folder = 'Shared workspace'
+  const directory = join(sandbox.home, folder)
+  mkdirSync(directory)
+  await chooseFolder(page, directory)
+  await page.locator(cards).getByText(folder, { exact: true }).waitFor()
+  const original = await blankSessions(page, 1, first)
+  await closeOriginalIfNeeded(page, status)
+
+  await switchTo('Canvas 2')
+  await page.locator(cards).getByText('Default workspace', { exact: true }).click()
+  await page.getByText(folder, { exact: true }).click()
+  await page.locator(cards).getByText(folder, { exact: true }).waitFor()
+  const created = await blankSessions(page, 1, away)
+  expect(created).not.toEqual(original)
+  expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
 })
 
 it('opens two blank sessions in succession and does not reuse a closed blank', async () => {
