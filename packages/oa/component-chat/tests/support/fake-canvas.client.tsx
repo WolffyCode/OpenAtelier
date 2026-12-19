@@ -49,6 +49,10 @@ export class FakeCanvas implements CanvasService {
 
   constructor(readonly runtime: SlotTestRuntime) {}
 
+  storedComponentsOf(kind: ComponentKind) {
+    return this.components.getSnapshot().filter(item => item.kind === kind)
+  }
+
   placesOf(_request: SceneRequest) {
     return this.places
   }

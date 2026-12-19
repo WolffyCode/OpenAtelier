@@ -104,11 +104,12 @@ describe('conversation card', () => {
   })
 
   it('excludes a reserved blank before its component appears and releases unpublished references on unload', async () => {
-    const { owner, canvas, count, plugin } = await bench()
+    const { owner, canvas, count, plugin, service } = await bench()
     canvas.publishAfterReturn = true
     const create = vi.fn(async (excluded: readonly SessionId[]) => excluded.includes(sid('a')) ? sid('b') : sid('a'))
     const start = () => owner.create({ cause: 'new', workspaceId, create })
     await expect(start()).resolves.toBe('a')
+    expect(service.takenSessions()).toEqual(['a'])
     await expect(start()).resolves.toBe('b')
     expect(create).toHaveBeenLastCalledWith([sid('a')])
     expect(count('a')).toBe(1)

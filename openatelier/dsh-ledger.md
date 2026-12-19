@@ -644,6 +644,9 @@
 | 0313-D352 | `tsconfig.base.json` | 补 `@openatelier/ui-brand/client/quiet-scroll` 一条手写 paths，指到 src：细滚动条挪进 ui-brand 时只加了 package.json 的 exports，漏了这条，测试经 exports 解析到没打包的 lib/types，找不到样式表 |
 | 0313-D353 | `scripts/gen-tsconfig-paths.ts` | `--check` 也查 `@openatelier/*` 包：exports 里每个解析进 `./lib/` 的入口都要有一条同名的手写 paths，缺了报出名字（typert 生成的 `./lib/typert.*`、原样带的文件、带 `*` 的模式不算）；以前只查 `@deepseek-ai/dsh-` 的包名本身，OA 子入口漏了 paths 会悄悄解析到 lib，没打包的副本里就找不到样式表（D352） |
 | 0313-D353 | `scripts/gen-tsconfig-paths.spec.ts` | 哪些入口要映射的单测；提交的配置映射了全部 OA 入口，去掉 quiet-scroll 那一行就报它 |
+| 0313-D421 | `scripts/gen-third-party-notices.ts` | 从外壳分发的两份 OFL 取版权声明并链接许可原文，注明字体文件中的版本号 |
+| 0313-D421 | `THIRD_PARTY_NOTICES.md` | 由 gen-third-party-notices 生成 Inter 4.001 和 JetBrains Mono 2.211 的许可条目 |
+| 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 
 ## 定制
 
@@ -1311,6 +1314,9 @@
 | 0313-D354 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：删顶栏正中段后画布记录里栏的一行（CanvasBarRow）只剩 start、end |
 | 0313-D354 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 只剩 edge（segment 跟着正中段删了），插槽的出处行号跟着移 |
 | 0313-D382 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，画布种类登记新增 mergeSame，更新插槽出处行号 |
+| 0313-D380 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，画布契约新增跨画布查询 `storedComponentsOf`，两个插槽的出处行号随之更新 |
+| 0313-D381 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，对话组件契约新增 takenSessions，更新插槽出处行号 |
+| 0313-D361 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约增加 accentColor，三个插槽的来源行号随之更新 |
 
 ## 迁走
 
