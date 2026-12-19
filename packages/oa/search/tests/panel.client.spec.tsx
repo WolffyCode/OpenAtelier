@@ -7,7 +7,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { CanvasId } from '@openatelier/canvas/types'
 import type { SearchItem, SearchProvider } from '../src/contract.ts'
 import { SearchModel } from '../src/client/search-model.ts'
-import { SearchPanel } from '../src/client/SearchPanel.tsx'
+import { SearchPanel, type SearchCanvasLabel } from '../src/client/SearchPanel.tsx'
 
 afterEach(cleanup)
 
@@ -23,7 +23,7 @@ function tab(id: string, order: number, items: readonly SearchItem[], row: Searc
 
 function Panel({ model }: { readonly model: SearchModel }) {
   const view = useSyncExternalStore(listener => model.view.subscribe(listener), () => model.view.getSnapshot())
-  const label = { name: 'Canvas 1', color: 'purple' }
+  const label: SearchCanvasLabel = { name: 'Canvas 1', color: 'purple' }
   return <SearchPanel
     model={model}
     useView={select => select(view)}

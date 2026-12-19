@@ -10,7 +10,6 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContentPlace, SceneRequest } from '@openatelier/canvas/client/contract'
 import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
-import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { NoticeCanvas } from '../contract.ts'
 
 /** How long going to a card on another canvas waits for that canvas to come up. */
@@ -111,7 +110,7 @@ export function canvasPlaces(ctx: Context): NoticePlaces {
     canvasOf: (canvasId) => {
       const summary = ctx.canvases.list.getSnapshot().find(listed => listed.id === canvasId)
       if (summary === undefined) return undefined
-      return { id: summary.id, name: summary.name, color: projectColorVar(summary.color) }
+      return { id: summary.id, name: summary.name, color: summary.color }
     },
     kindNameOf: (componentId) => {
       const component = canvas.components.getSnapshot().find(listed => listed.id === componentId)

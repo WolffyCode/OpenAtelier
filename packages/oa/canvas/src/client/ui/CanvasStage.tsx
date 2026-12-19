@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarVisibility } from '@openatelier/shell/client/contract'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { SnapGuide } from '../../layout/snap.ts'
 import { ZOOM_MAX, type AreaSize, type Camera } from '../../layout/world.ts'
 import type { CanvasId, CardId } from '../../types.ts'
@@ -38,7 +39,7 @@ export type StageInjected = {
     readonly guides: HostObservable<readonly SnapGuide[]>
     readonly canvas: HostObservable<CanvasId>
     /** The shown canvas's color, for the window's glow; undefined before the list has it. */
-    readonly canvasColor: HostObservable<string | undefined>
+    readonly canvasColor: HostObservable<ProjectColorName | undefined>
     /** The shown canvas's name and palette color, for the 「去哪一张」 chooser's group; undefined before the list has it. */
     readonly canvasLabel: HostObservable<CanvasLabel | undefined>
   }
@@ -342,7 +343,7 @@ export function CanvasStage({
     data-oa-canvas={canvasId}
     data-oa-tier={tier}
     data-oa-maximized={isMaximized ? '' : undefined}
-    style={canvasColor === undefined ? undefined : { '--oa-canvas-color': canvasColor } as CSSProperties}
+    style={canvasColor === undefined ? undefined : { '--oa-canvas-color': projectColorVar(canvasColor) } as CSSProperties}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
     onContextMenu={onContextMenu}

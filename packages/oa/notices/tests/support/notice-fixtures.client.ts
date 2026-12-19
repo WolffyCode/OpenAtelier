@@ -46,8 +46,8 @@ export class FakeCanvases implements NoticePlaces {
   readonly goToCard = vi.fn(async (_cardId: CardId, _tabId: ComponentId | undefined, _canvasId: CanvasId | undefined) => {})
   readonly openSession = vi.fn(async (_sessionId: string) => {})
   private readonly canvases: ReadonlyMap<CanvasId, NoticeCanvas> = new Map([
-    [CANVAS_A, { id: CANVAS_A, name: '登录重构', color: 'var(--project-purple)' }],
-    [CANVAS_B, { id: CANVAS_B, name: '发版', color: 'var(--project-teal)' }],
+    [CANVAS_A, { id: CANVAS_A, name: '登录重构', color: 'purple' }],
+    [CANVAS_B, { id: CANVAS_B, name: '发版', color: 'teal' }],
   ])
 
   sessionPlaces = (sessionId: string): readonly ContentPlace[] => this.sessions.get(sessionId) ?? []

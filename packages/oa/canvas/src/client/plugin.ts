@@ -15,7 +15,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import {
   BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, barMenuPoint, type BarsAsideService,
 } from '@openatelier/shell/client/contract'
-import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService,
   type CardId, type LinkItem,
@@ -360,11 +360,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const preview = isRenamingShown ? naming.preview : undefined
     return { name: canvas.name, color: preview ?? canvas.color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
-  const shownColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
-  const canvasColor = derived([shownColor], () => {
-    const color = shownColor.getSnapshot()
-    return color === undefined ? undefined : projectColorVar(color)
-  })
+  const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
   const reasons: PageCommandReasons = {
     noFocus: () => t('command.noFocus'),
     closing: () => t('command.closing'),
@@ -378,7 +374,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
-    ctx.accentColor.provide(shownColor),
+    ctx.accentColor.provide(canvasColor),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
     ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
     // A maximized card is the whole window: no bar while it is (卡片实现规格 7).
