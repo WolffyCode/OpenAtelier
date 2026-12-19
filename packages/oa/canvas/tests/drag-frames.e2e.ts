@@ -314,10 +314,19 @@ function expectMeets(drawn: Drawn | undefined, box: Drawn | undefined, what: str
   }
 }
 
-function expectGlides(lefts: readonly number[], what: string) {
-  const travel = Math.abs((lefts.at(-1) ?? 0) - (lefts[0] ?? 0))
+function expectGlides(frames: readonly Sample[], tabId: string, what: string, slideLeftBy?: number) {
+  const lefts = frames.map((frame) => {
+    const tab = frame.tabs[tabId]
+    if (!tab) throw new Error(`${what} missing at ${String(frame.time)} ms`)
+    return tab.left
+  })
+  const first = lefts[0]
+  const last = lefts.at(-1)
+  if (first === undefined || last === undefined) throw new Error(`No frames for ${what}`)
+  const travel = Math.abs(last - first)
   const steps = lefts.slice(1).map((left, index) => Math.abs(left - (lefts[index] ?? left)))
   expect(Math.max(0, ...steps), `${what}: ${JSON.stringify(lefts.map(Math.round))}`).toBeLessThanOrEqual(Math.max(MEETS_PX, travel * LARGEST_STEP_SHARE))
+  if (slideLeftBy !== undefined) expect(Math.abs(first - last - slideLeftBy), what).toBeLessThanOrEqual(MEETS_PX)
 }
 
 it('draws a merge by the header and a tab dragged out with no long frame while dragged and one at most on release', async () => {
@@ -376,23 +385,27 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   expectMeets(merging[lastChip + 1]?.flying[0], merging[lastChip]?.chip, 'the chip flies on from where it was')
   // The tab that comes, at the strip's end where the insertion line was, opens from nothing to its width; the tab
   // already there does not jump.
-  const landing = within(samples, merge.released, merge.end)
+  // A frame timestamp can precede the input its callback observes. The chip and the detached card mark the
+  // actual handoffs: outside the strip's lifetime its single tab is drawn as a title with no tab box.
+  const landing = merging.slice(lastChip + 1)
   const landedTabs = Object.entries(landing.at(-1)?.tabs ?? {})
   const arrivedId = landedTabs.toSorted(([, left], [, right]) => right.left - left.left)[0]?.[0] ?? ''
   const arrived = landing.map(sample => sample.tabs[arrivedId]).filter(tab => tab !== undefined)
   expect(arrived[0]?.opacity).toBe(0)
   expect(arrived.at(-1)?.opacity).toBe(1)
   const stayingId = Object.keys(landing.at(-1)?.tabs ?? {}).find(id => id !== arrivedId) ?? ''
-  expectGlides(landing.map(sample => sample.tabs[stayingId]?.left ?? 0), 'the tab already there')
+  expectGlides(landing, stayingId, 'the tab already there')
 
   // 脱出: the card a tab becomes opens from a chip the tab's width and 12 more, a header high; the tab left behind slides
   // to the strip's start without a jump.
-  const leaving = within(samples, out.start, out.released)
+  const dropping = within(samples, out.start, out.end)
+  const lastDetached = dropping.findLastIndex(sample => sample.detached !== undefined)
+  const leaving = dropping.slice(0, lastDetached + 1)
   const firstDetached = leaving.find(sample => sample.detached !== undefined)?.detached
   expect(Math.abs((firstDetached?.width ?? 0) - (out.tabWidth + DETACHED_CHIP.extra))).toBeLessThanOrEqual(MEETS_PX)
   expect(Math.abs((firstDetached?.height ?? 0) - DETACHED_CHIP.height)).toBeLessThanOrEqual(MEETS_PX)
   const leftBehind = Object.keys(leaving[0]?.tabs ?? {}).find(id => id !== out.leavingId) ?? ''
-  expectGlides(leaving.map(sample => sample.tabs[leftBehind]?.left ?? 0), 'the tab left behind')
+  expectGlides(leaving, leftBehind, 'the tab left behind', out.tabWidth)
   // The copy closing where the tab was ends where the tab left behind begins: no two names are drawn over each other.
   const closings = leaving.flatMap(sample => sample.flyingTabs
     .filter(copy => copy.width > 0 && copy.opacity > 0)
@@ -404,8 +417,6 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
     expect(copy.left + copy.width, 'the closing copy against the tab left behind').toBeLessThanOrEqual(behind.left + MEETS_PX)
   }
   // On release the card lands where the card the tab was dragged out as was drawn.
-  const dropping = within(samples, out.start, out.end)
-  const lastDetached = dropping.findLastIndex(sample => sample.detached !== undefined)
   const landed = dropping[lastDetached + 1]
   const newCardId = Object.keys(landed?.cards ?? {}).find(id => id !== secondId) ?? ''
   expectMeets(landed?.cards[newCardId], dropping[lastDetached]?.detached, 'the new card lands where it was dragged')
@@ -414,7 +425,7 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   for (const switched of switches) {
     expect(within(samples, switched, switched + SETTLE_MS).slice(0, SETTLED_FRAMES).flatMap(sample => sample.loading), 'a tab switched to').toEqual([])
   }
-  const afterRelease = within(samples, out.released, out.end).slice(0, SETTLED_FRAMES)
+  const afterRelease = dropping.slice(lastDetached + 1, lastDetached + 1 + SETTLED_FRAMES)
   expect(afterRelease.flatMap(sample => sample.loading)).toEqual([])
 })
 
