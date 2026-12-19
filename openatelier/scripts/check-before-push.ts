@@ -12,14 +12,15 @@ assert.equal(git('diff', '--ignore-space-at-eol', upstream, snapshot), '')
 assert.equal(git('show', '-s', '--format=%P', join), `${upstream} ${snapshot}`)
 assert.equal(git('rev-parse', `${join}^{tree}`), git('rev-parse', `${upstream}^{tree}`))
 
-// Only reviewed assets qualify. A new subset or a renamed file needs its own source and licence review.
-const shellFonts = new Set([
+// Only these exact files match the versions in gen-third-party-notices.ts. Replacing a font requires
+// reviewing its source, version and licence together with the new blob, even if its name stays the same.
+const shellFontBlobs = new Map([
   // b7dc5e6351: Inter Latin for shell text, SIL OFL 1.1 (Inter-OFL.txt).
-  'packages/oa/shell/src/client/assets/fonts/inter-latin-wght-normal.woff2',
+  ['packages/oa/shell/src/client/assets/fonts/inter-latin-wght-normal.woff2', '808ce167a5ad86f09a4989773cdab7a40d3bb590'],
   // b7dc5e6351: Inter Latin Extended for additional UI languages, SIL OFL 1.1 (Inter-OFL.txt).
-  'packages/oa/shell/src/client/assets/fonts/inter-latin-ext-wght-normal.woff2',
+  ['packages/oa/shell/src/client/assets/fonts/inter-latin-ext-wght-normal.woff2', '71eb703af7d8701cb490775a3d23bd5790b22863'],
   // b7dc5e6351: JetBrains Mono Latin for code, SIL OFL 1.1 (JetBrainsMono-OFL.txt).
-  'packages/oa/shell/src/client/assets/fonts/jetbrains-mono-latin-wght-normal.woff2',
+  ['packages/oa/shell/src/client/assets/fonts/jetbrains-mono-latin-wght-normal.woff2', 'cd5102a44c763f1cfe9f2b199fd5d7257491c0dd'],
 ])
 
 const sensitive = /\/Users\/(?!example\/)[\w.-]+\/|(?:gh[pousr]_|github_pat_|sk-)[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_-]?key|token|password)\s*[:=]\s*['"][\w-]{20,}['"]|(?:company|internal)\.(?:local|corp)\b/i
@@ -31,11 +32,16 @@ for (const commit of commits) {
   const diff = ['diff', '--no-renames', '--diff-filter=AMT', `${commit}^`, commit]
   for (const file of git(...diff, '--name-only', '-z').split('\0').filter(Boolean)) {
     if (privatePath.test(file) || sensitive.test(file)) throw new Error(`Review path ${commit} ${file}`)
+    const expectedBlob = shellFontBlobs.get(file)
+    if (expectedBlob !== undefined) {
+      const blob = git('rev-parse', '--verify', `${commit}:${file}`)
+      if (blob !== expectedBlob) throw new Error(`Review binary source ${commit} ${file}`)
+      console.log(`Review shell font ${commit} ${file}`)
+      continue
+    }
     const patch = git(...diff, '--no-ext-diff', '--no-textconv', '-U0', '--', file)
     if (/^Binary files /m.test(patch)) {
-      if (shellFonts.has(file)) {
-        console.log(`Review shell font ${commit} ${file}`)
-      } else if (/^apps\/desktop\/oa-icons\/(?:alpha|beta|dev|release)\/icon\.(?:png|icns)$/.test(file)) {
+      if (/^apps\/desktop\/oa-icons\/(?:alpha|beta|dev|release)\/icon\.(?:png|icns)$/.test(file)) {
         console.log(`Review application icon ${commit} ${file}`)
       } else {
         throw new Error(`Review binary source ${commit} ${file}`)

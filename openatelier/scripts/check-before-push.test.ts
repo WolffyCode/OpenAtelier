@@ -1,4 +1,4 @@
-/** Run the push gate on the original font commit and on two isolated follow-up trees. */
+/** Run the push gate on the original font commit and on isolated follow-up trees. */
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { git } from './check-dsh-ledger.ts'
 
-test('allows the shipped fonts but rejects a new binary and a renamed font in the same directory', (t) => {
+test('allows the shipped fonts but rejects new, renamed and replaced files in the same directory', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'oa-push-fonts-'))
   t.after(() => { rmSync(cwd, { recursive: true, force: true }) })
   const env = {
@@ -30,15 +30,22 @@ test('allows the shipped fonts but rejects a new binary and a renamed font in th
     assert.ok(accepted.stdout.includes('Review shell font ' + original + ' ' + file))
   }
   const font = run('rev-parse', original + ':' + latin)
-  for (const name of ['other.bin', 'renamed.woff2']) {
-    const path = directory + name
+  const replacement = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+    cwd, env, input: Buffer.alloc(4096), encoding: 'utf8',
+  }).trim()
+  const variants = [
+    { path: directory + 'other.bin', blob: replacement, rename: false },
+    { path: directory + 'renamed.woff2', blob: font, rename: true },
+    { path: latin, blob: replacement, rename: false },
+  ]
+  for (const { path, blob, rename } of variants) {
     run('read-tree', original)
-    if (name === 'renamed.woff2') run('update-index', '--force-remove', latin)
-    run('update-index', '--add', '--cacheinfo', '100644,' + font + ',' + path)
+    if (rename) run('update-index', '--force-remove', latin)
+    run('update-index', '--add', '--cacheinfo', '100644,' + blob + ',' + path)
     const next = run('commit-tree', run('write-tree'), '-p', original, '-m', 'Unexpected binary')
     run('update-ref', 'HEAD', next)
     const rejected = check()
-    assert.notEqual(rejected.status, 0)
+    assert.notEqual(rejected.status, 0, path)
     assert.ok(rejected.stderr.includes('Review binary source ' + next + ' ' + path), rejected.stderr)
   }
 })
