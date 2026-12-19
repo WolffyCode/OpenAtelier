@@ -1310,6 +1310,7 @@
 | 0313-D330 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约加 BarEdgePixels、BarInsets.clip（裁线）和 BarsAsideService（放大期间把栏拿掉），插槽的出处行号跟着移 |
 | 0313-D354 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成：删顶栏正中段后画布记录里栏的一行（CanvasBarRow）只剩 start、end |
 | 0313-D354 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 只剩 edge（segment 跟着正中段删了），插槽的出处行号跟着移 |
+| 0313-D380 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，画布契约新增跨画布查询 `storedComponentsOf`，两个插槽的出处行号随之更新 |
 
 ## 迁走
 
