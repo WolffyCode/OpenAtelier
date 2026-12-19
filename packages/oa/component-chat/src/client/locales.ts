@@ -1,6 +1,11 @@
 /** Copy of the chat component (its card, the Sessions panel and its search tab), in every language the client ships. */
 
 export const zh = {
+  'link.class.code': '代码文件',
+  'link.class.document': '文档',
+  'link.class.image': '图片',
+  'link.class.web': '网页地址',
+  'link.class.subagent': '子 agent',
   sessions: '会话', recent: '最近的会话', filter: '找会话', opening: '这个会话正在打开。',
   restore: '取消归档', locate: '在这张画布上', unread: '未读', 'state.running': '在跑', defaultWorkspace: '默认工作区',
   filters: '显示', 'filter.all': '全部', 'filter.running': '在跑', 'filter.unread': '未读', 'filter.archived': '已归档',
@@ -34,6 +39,11 @@ export const zh = {
 export type ChatLocaleKey = keyof typeof zh
 
 export const en = {
+  'link.class.code': 'Code files',
+  'link.class.document': 'Documents',
+  'link.class.image': 'Images',
+  'link.class.web': 'Web addresses',
+  'link.class.subagent': 'Sub-agents',
   sessions: 'Sessions', recent: 'Recent sessions', filter: 'Find sessions', opening: 'This session is opening.',
   restore: 'Unarchive', locate: 'On this canvas', unread: 'Unread', 'state.running': 'Running', defaultWorkspace: 'Default workspace',
   filters: 'Show', 'filter.all': 'All', 'filter.running': 'Running', 'filter.unread': 'Unread', 'filter.archived': 'Archived',
@@ -64,6 +74,11 @@ export const en = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
+  'link.class.code': 'コードファイル',
+  'link.class.document': 'ドキュメント',
+  'link.class.image': '画像',
+  'link.class.web': 'Web アドレス',
+  'link.class.subagent': 'サブエージェント',
   sessions: 'セッション', recent: '最近のセッション', filter: 'セッションを探す', opening: 'このセッションを開いています。',
   restore: 'アーカイブを解除', locate: 'このキャンバス上', unread: '未読', 'state.running': '実行中', defaultWorkspace: 'デフォルトのワークスペース',
   filters: '表示', 'filter.all': 'すべて', 'filter.running': '実行中', 'filter.unread': '未読', 'filter.archived': 'アーカイブ済み',
@@ -94,6 +109,11 @@ export const ja = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
+  'link.class.code': 'Archivos de código',
+  'link.class.document': 'Documentos',
+  'link.class.image': 'Imágenes',
+  'link.class.web': 'Direcciones web',
+  'link.class.subagent': 'Subagentes',
   sessions: 'Sesiones', recent: 'Sesiones recientes', filter: 'Buscar sesiones', opening: 'Esta sesión se está abriendo.',
   restore: 'Desarchivar', locate: 'En este lienzo', unread: 'No leído', 'state.running': 'En marcha', defaultWorkspace: 'Espacio de trabajo predeterminado',
   filters: 'Mostrar', 'filter.all': 'Todos', 'filter.running': 'En marcha', 'filter.unread': 'No leídos', 'filter.archived': 'Archivados',
@@ -124,6 +144,11 @@ export const es = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
+  'link.class.code': 'Fichiers de code',
+  'link.class.document': 'Documents',
+  'link.class.image': 'Images',
+  'link.class.web': 'Adresses web',
+  'link.class.subagent': 'Sous-agents',
   sessions: 'Sessions', recent: 'Sessions récentes', filter: 'Trouver des sessions', opening: 'Cette session est en cours d’ouverture.',
   restore: 'Désarchiver', locate: 'Sur ce canevas', unread: 'Non lu', 'state.running': 'En cours', defaultWorkspace: 'Espace de travail par défaut',
   filters: 'Afficher', 'filter.all': 'Tout', 'filter.running': 'En cours', 'filter.unread': 'Non lues', 'filter.archived': 'Archivées',
@@ -154,6 +179,11 @@ export const fr = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
+  'link.class.code': 'Codedateien',
+  'link.class.document': 'Dokumente',
+  'link.class.image': 'Bilder',
+  'link.class.web': 'Webadressen',
+  'link.class.subagent': 'Sub-Agenten',
   sessions: 'Sitzungen', recent: 'Letzte Sitzungen', filter: 'Sitzungen finden', opening: 'Diese Sitzung wird geöffnet.',
   restore: 'Archivierung aufheben', locate: 'Auf dieser Leinwand', unread: 'Ungelesen', 'state.running': 'Läuft', defaultWorkspace: 'Standardarbeitsbereich',
   filters: 'Anzeigen', 'filter.all': 'Alle', 'filter.running': 'Läuft', 'filter.unread': 'Ungelesen', 'filter.archived': 'Archiviert',
@@ -184,6 +214,11 @@ export const de = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
+  'link.class.code': 'Файлы кода',
+  'link.class.document': 'Документы',
+  'link.class.image': 'Изображения',
+  'link.class.web': 'Веб-адреса',
+  'link.class.subagent': 'Субагенты',
   sessions: 'Сеансы', recent: 'Недавние сеансы', filter: 'Найти сеансы', opening: 'Этот сеанс открывается.',
   restore: 'Вернуть из архива', locate: 'На этом холсте', unread: 'Не прочитано', 'state.running': 'Выполняется', defaultWorkspace: 'Рабочее пространство по умолчанию',
   filters: 'Показать', 'filter.all': 'Все', 'filter.running': 'Выполняются', 'filter.unread': 'Не прочитанные', 'filter.archived': 'В архиве',
@@ -214,6 +249,11 @@ export const ru = {
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
+  'link.class.code': 'Arquivos de código',
+  'link.class.document': 'Documentos',
+  'link.class.image': 'Imagens',
+  'link.class.web': 'Endereços web',
+  'link.class.subagent': 'Subagentes',
   sessions: 'Sessões', recent: 'Sessões recentes', filter: 'Encontrar sessões', opening: 'Esta sessão está abrindo.',
   restore: 'Desarquivar', locate: 'Nesta tela', unread: 'Não lido', 'state.running': 'Em execução', defaultWorkspace: 'Espaço de trabalho padrão',
   filters: 'Mostrar', 'filter.all': 'Todos', 'filter.running': 'Em execução', 'filter.unread': 'Não lidas', 'filter.archived': 'Arquivadas',

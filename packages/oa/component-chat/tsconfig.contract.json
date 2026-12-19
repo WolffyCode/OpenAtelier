@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.contract.tsbuildinfo" },
+  "files": ["src/contract.ts"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../client/ui-slots" },
+    { "path": "../../client/ui-conversation/tsconfig.client.json" },
+    { "path": "../agent-contracts" },
+    { "path": "../hosts/tsconfig.client.json" },
+    { "path": "../canvas/tsconfig.client.json" }
+  ]
+}

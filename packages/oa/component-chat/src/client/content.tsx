@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ConversationTarget } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import {
-  CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
+  CHAT_CONTENT_SLOT, type ConversationTarget, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
 } from '../contract.ts'
 
 

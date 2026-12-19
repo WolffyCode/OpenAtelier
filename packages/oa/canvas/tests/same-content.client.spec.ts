@@ -1,3 +1,4 @@
+import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
@@ -8,11 +9,11 @@ import { testNoteType } from './support/test-note.client.ts'
 
 /** A note a conversation opens, one per Session: the same Session is the same content. */
 const sessionNote = testNoteType({
-  accepts: { 'openatelier.core/conversation': target => ({ note: target.target.session }) },
+  accepts: { [CHAT_SCENES.conversation]: target => ({ note: target.target.session }) },
 })
 
 function conversation(session: string): SceneRequest {
-  return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
+  return { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
 }
 
 function opened(result: OpenResult): { readonly cardId: CardId; readonly componentId: ComponentId } {

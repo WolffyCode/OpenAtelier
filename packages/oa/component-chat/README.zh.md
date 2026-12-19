@@ -24,7 +24,7 @@ kind: "package-reference"
 
 本包负责浏览器服务 `ctx.chatComponent`，提供对话目标登记、正文提供者和画布会话集合。公开类型由 `./client/contract` 声明。
 
-要加一种对话目标的包，把它合并进 `ConversationTargetMap`，再经 `ctx.chatComponent.registerTargetType` 登记。正文提供者经 `registerContentProvider` 登记，正文画在 `oa.chat.content` 里、键是它的 id。
+对话卡在 `./client/contract` 中声明 `CHAT_SCENES` 和目标类型。`./client/link-scenes` 的 `sceneOfAddress` 区分代码文件、文档、图片、网页地址和子 agent。要加一种对话目标的包，把它合并进 `ConversationTargetMap`，再经 `ctx.chatComponent.registerTargetType` 登记。正文提供者经 `registerContentProvider` 登记，正文画在 `oa.chat.content` 里、键是它的 id。
 
 从栏上的「会话」按钮打开最近的会话；面板贴着按钮所在的那条栏、靠按钮那一侧的窗口边弹出，有会话在跑时按钮外圈转一道弧。列表在本地按会话标题和工作区名称过滤，启用正文搜索时再追加其他命中。勾选「显示已归档」后，可以查看已归档会话并取消归档。选择画布上已有的会话会定位到原卡片，已关闭的卡片也会重新打开。本插件还给搜索面板登记「对话」页签：当前画布上开着卡的会话，在跑、回了话的在前，每个写出这张画布上开了几张卡；↩ 先问「去哪一张？」在它开着的几张卡里选，或在焦点卡右边新建卡片打开。
 

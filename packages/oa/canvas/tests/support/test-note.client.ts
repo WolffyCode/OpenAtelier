@@ -3,6 +3,7 @@
  * scene, and lets the canvas be tested without knowing the chat component. Registered only in tests.
  * @module
  */
+import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
 import { z } from 'zod'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
 
@@ -43,7 +44,7 @@ export function testNoteType(overrides: Partial<CanvasComponentType<'openatelier
     identity: state => state.note,
     start: () => ({ note: 'initial' }),
     accepts: {
-      'openatelier.core/conversation': target => target.target.session === DECLINED_SESSION ? undefined : { note: target.target.session },
+      [CHAT_SCENES.conversation]: target => target.target.session === DECLINED_SESSION ? undefined : { note: target.target.session },
     },
     ...overrides,
   }

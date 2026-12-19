@@ -58,6 +58,7 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@openatelier/canvas": "workspace:~",
+    "@openatelier/component-chat": "workspace:~",
     "@openatelier/hosts": "workspace:~",
     "@openatelier/shell": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",

@@ -14,7 +14,7 @@ import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh
 import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
+import { CHAT_KIND, CHAT_SCENES, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, contentHook } from './content.tsx'
 import { BAR_BUTTON_ICONS, NewSessionButton, SearchButton, SessionsButton, type CommandKeys } from './bar-buttons.tsx'
@@ -106,9 +106,9 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     state: targets.state,
     identity: state => targets.identity(state),
     accepts: {
-      'openatelier.core/conversation': ({ target }) => targets.has(target.type) ? { target } : undefined,
+      [CHAT_SCENES.conversation]: ({ target }) => targets.has(target.type) ? { target } : undefined,
       // A sub-agent a conversation names by its address opens as that sub-agent's own conversation (S9 「子 agent」).
-      'openatelier.core/subagent': ({ address }) => {
+      [CHAT_SCENES.subagent]: ({ address }) => {
         const session = parseSubagentChatAddress(address)
         return session === undefined ? undefined : { target: conversationTargetOf(session) }
       },
@@ -116,11 +116,11 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     tabMenu: chatTabMenu(ctx),
     // What a conversation opens all goes into one card of its own out of the box (S9 出厂默认, owner 2026-12-17).
     opens: [
-      { scene: 'openatelier.core/code', rule: 'pin' },
-      { scene: 'openatelier.core/document', rule: 'pin' },
-      { scene: 'openatelier.core/image', rule: 'pin' },
-      { scene: 'openatelier.core/web', rule: 'pin' },
-      { scene: 'openatelier.core/subagent', rule: 'pin' },
+      { scene: CHAT_SCENES.code, label: () => t('link.class.code'), icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' },
+      { scene: CHAT_SCENES.document, label: () => t('link.class.document'), icon: 'fileTypes/markdown', color: 'paper', rule: 'pin' },
+      { scene: CHAT_SCENES.image, label: () => t('link.class.image'), icon: 'image/fitContent', color: 'apricot', rule: 'pin' },
+      { scene: CHAT_SCENES.web, label: () => t('link.class.web'), icon: 'oi/general/web', color: 'orchid', rule: 'pin' },
+      { scene: CHAT_SCENES.subagent, label: () => t('link.class.subagent'), icon: 'oi/toolwindows/agents', color: 'sky', rule: 'pin' },
     ],
     // Files from the system dropped on a chat card go into its input (S9 L6).
     filesDropLabel: ref => t('drop.into', { name: ctx.canvas.titleOf(ref.id)?.getSnapshot() ?? t('chat') }),

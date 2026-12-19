@@ -8,20 +8,13 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToastHandle, ToastService } from '@openatelier/shell/client/contract'
 import type { ComponentId } from '../types.ts'
 import { HINT_SHOWN_MS, type GestureHints } from './gesture-hints.ts'
-import { linkClassOf } from './link-classes.ts'
-import type { LinkFeatureRef, LinkModel } from './link-model.ts'
+import type { LinkModel } from './link-model.ts'
 import type { CanvasLocaleKey } from './locales.ts'
 
 /** What the hint names: the canvas's copy and a tab's name. */
 export interface PickHintCopy {
   readonly t: Translate<CanvasLocaleKey>
   readonly tabName: (componentId: ComponentId) => string
-}
-
-function hintText({ componentId, scene }: LinkFeatureRef, { t, tabName }: PickHintCopy): string {
-  const linkClass = linkClassOf(scene)
-  const name = linkClass === undefined ? scene : t(linkClass.label)
-  return t('link.pickHint', { source: tabName(componentId), name })
 }
 
 /**
@@ -36,8 +29,10 @@ export function followLinkPicking(links: LinkModel, toasts: ToastService, copy: 
   const releasePicking = links.picking.subscribe(() => {
     const picking = links.picking.getSnapshot()
     shown?.dismiss()
-    const hint = picking === undefined ? undefined : { kind: 'hint', icon: 'link', text: hintText(picking, copy), detail: copy.t('link.pickCancel') } as const
-    shown = hint === undefined ? undefined : toasts.show(hint)
+    shown = undefined
+    if (picking === undefined) return
+    const text = copy.t('link.pickHint', { source: copy.tabName(picking.componentId), name: picking.item.label() })
+    shown = toasts.show({ kind: 'hint', icon: 'link', text, detail: copy.t('link.pickCancel') })
   })
   const releaseNudges = links.pickNudges.subscribe(() => { shown?.nudge() })
   return () => {

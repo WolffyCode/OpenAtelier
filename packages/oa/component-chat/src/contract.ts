@@ -1,6 +1,5 @@
 /**
- * Contract of the chat component (browser side): types and constants. Conversation target types belong to the canvas
- * contract; this module holds only what the chat component itself owns.
+ * Contract of the chat component (browser side): types and constants. The chat registers its own scenes and target types.
  * @module @openatelier/component-chat/client/contract
  */
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -8,19 +7,54 @@ import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type {
-  CanvasComponentInfo, ConversationTarget, ConversationTargetKind,
-} from '@openatelier/canvas/client/contract'
+import type { CanvasComponentInfo } from '@openatelier/canvas/client/contract'
 
 /** The chat component kind. */
 export const CHAT_KIND = 'openatelier.chat'
 /** The literal type of {@link CHAT_KIND}. */
 export type ChatKind = typeof CHAT_KIND
 
+/**
+ * Conversation target kinds; open to declaration merging. 1a has `session` only. Other kinds are merged in by the
+ * package that provides them and registered through the chat component.
+ */
+export interface ConversationTargetMap {
+  session: { readonly session: OaSessionId; readonly parent?: OaSessionId }
+}
+/** A merged conversation target kind. */
+export type ConversationTargetKind = Extract<keyof ConversationTargetMap, string>
+/** A conversation target: its `type` tag plus that kind's fields. */
+export type ConversationTarget = {
+  [T in ConversationTargetKind]: { readonly type: T } & ConversationTargetMap[T]
+}[ConversationTargetKind]
+
+/** What a tab names when it opens a file, a web page or a sub-agent: its path or address, as its links and tools say it. */
+export interface AddressTarget {
+  readonly address: string
+}
+
+/** Scenes opened by chat tabs and conversation lists. */
+export const CHAT_SCENES = {
+  conversation: 'openatelier.chat/conversation',
+  code: 'openatelier.chat/code',
+  document: 'openatelier.chat/document',
+  image: 'openatelier.chat/image',
+  web: 'openatelier.chat/web',
+  subagent: 'openatelier.chat/subagent',
+} as const
+
 /** Persisted state of the `openatelier.chat` kind. */
 export interface ChatState { readonly target: ConversationTarget }
 
 declare module '@openatelier/canvas/client/contract' {
+  interface CanvasSceneMap {
+    [CHAT_SCENES.conversation]: { readonly target: ConversationTarget }
+    [CHAT_SCENES.code]: AddressTarget
+    [CHAT_SCENES.document]: AddressTarget
+    [CHAT_SCENES.image]: AddressTarget
+    [CHAT_SCENES.web]: AddressTarget
+    [CHAT_SCENES.subagent]: AddressTarget
+  }
   interface CanvasComponentStateMap {
     'openatelier.chat': ChatState
   }

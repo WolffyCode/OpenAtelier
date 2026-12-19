@@ -3,10 +3,11 @@
  * going to a card when the user opens a notice. Only through `ctx.canvas` and `ctx.canvases`.
  * @module
  */
+import { CHAT_SCENES, type ConversationTargetMap } from '@openatelier/component-chat/client/contract'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ContentPlace, ConversationTargetMap, SceneRequest } from '@openatelier/canvas/client/contract'
+import type { ContentPlace, SceneRequest } from '@openatelier/canvas/client/contract'
 import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
 import { projectColorVar } from '@openatelier/ui-brand/client/palette'
 import type { NoticeCanvas } from '../contract.ts'
@@ -45,7 +46,7 @@ export interface NoticePlaces {
  */
 function sessionScene(sessionId: string): SceneRequest {
   const session = brandString<SessionId>(sessionId)
-  return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session } } }
+  return { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session } } }
 }
 
 /**

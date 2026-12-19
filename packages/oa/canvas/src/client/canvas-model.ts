@@ -23,7 +23,8 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords, SceneRequest, CardStatus, TabStatus, UnfinishedTab,
+  OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
+  CanvasSceneMap, SceneKind, CardStatus, TabStatus, UnfinishedTab,
   UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
@@ -55,6 +56,13 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 /** The host part of an identity key for a component that has no host. */
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
+/** The canvas compiles without plugins, when the public discriminated union has no members. */
+interface OpenScene {
+  readonly scene: SceneKind
+  readonly target: CanvasSceneMap[SceneKind]
+  readonly host?: HostId
+}
+
 /** The glyph of a tab whose kind no plugin registers now (S12 三: a card tab without an icon of its own). */
 const UNKNOWN_KIND_GLYPH: IconName = 'general/layout'
 const NO_CARDS: ReadonlySet<CardId> = new Set()
@@ -303,7 +311,7 @@ export class CanvasModel implements CanvasService {
     return this.options.registry.register(type)
   }
 
-  open(request: SceneRequest, options: OpenOptions): Promise<OpenResult> {
+  open(request: OpenScene, options: OpenOptions): Promise<OpenResult> {
     return this.settle(this.enqueue(() => this.openStep(request, options)))
   }
 
@@ -446,7 +454,7 @@ export class CanvasModel implements CanvasService {
     return type === undefined ? undefined : { label: type.label, glyph: type.glyph, color: type.color }
   }
 
-  placesOf(request: SceneRequest): HostObservable<readonly ContentPlace[]> {
+  placesOf(request: OpenScene): HostObservable<readonly ContentPlace[]> {
     return derived([this.placesByContent, this.options.registry.revision], () => {
       const acceptor = this.acceptorOf(request)
       if (!acceptor.ok) return NO_PLACES
@@ -478,7 +486,7 @@ export class CanvasModel implements CanvasService {
     return this.stored.canvases.get(canvasId)?.name
   }
 
-  canOpen(request: SceneRequest): HostObservable<boolean> {
+  canOpen(request: OpenScene): HostObservable<boolean> {
     return derived([this.options.registry.revision], () => this.acceptorOf(request).ok)
   }
 
@@ -1148,7 +1156,7 @@ export class CanvasModel implements CanvasService {
 
   // ---- open --------------------------------------------------------------------------------------------------------
 
-  private acceptorOf(request: SceneRequest): { readonly ok: true; readonly type: ErasedComponentType; readonly state: unknown }
+  private acceptorOf(request: OpenScene): { readonly ok: true; readonly type: ErasedComponentType; readonly state: unknown }
     | { readonly ok: false; readonly reason: 'no-acceptor' | 'unsupported' } {
     const host = request.host ?? this.options.localHost
     let hasAcceptor = false
@@ -1163,7 +1171,7 @@ export class CanvasModel implements CanvasService {
     return { ok: false, reason: hasAcceptor ? 'unsupported' : 'no-acceptor' }
   }
 
-  private openStep(request: SceneRequest, options: OpenOptions): StepOutcome<OpenResult> {
+  private openStep(request: OpenScene, options: OpenOptions): StepOutcome<OpenResult> {
     const acceptor = this.acceptorOf(request)
     if (!acceptor.ok) {
       this.options.notifyUnsupported()
@@ -1206,7 +1214,7 @@ export class CanvasModel implements CanvasService {
     const { result } = outcome
     // Where the user's open went lights up; an agent's open in the background lights nothing (S9 L7).
     const isArrival = result.status === 'opened' || result.status === 'revealed'
-    if (options.userInitiated && isArrival) this.links.noteArrival(result.cardId, request.scene, result.status === 'revealed')
+    if (options.userInitiated && isArrival) this.links.noteArrival(result.cardId, { componentId: linked.from, scene: request.scene }, result.status === 'revealed')
     return outcome
   }
 

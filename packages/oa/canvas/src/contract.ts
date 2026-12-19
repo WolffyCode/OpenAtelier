@@ -8,7 +8,6 @@ import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { z } from 'zod'
-import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
@@ -17,20 +16,6 @@ import type { CanvasMark } from './canvases-contract.ts'
 
 export type { CanvasId, CardId, ComponentId } from './types.ts'
 
-/**
- * Conversation target kinds; open to declaration merging. 1a has `session` only. Other kinds are merged in by the
- * package that provides them and registered through the chat component.
- */
-export interface ConversationTargetMap {
-  session: { readonly session: OaSessionId; readonly parent?: OaSessionId }
-}
-/** A merged conversation target kind. */
-export type ConversationTargetKind = Extract<keyof ConversationTargetMap, string>
-/** A conversation target: its `type` tag plus that kind's fields. */
-export type ConversationTarget = {
-  [T in ConversationTargetKind]: { readonly type: T } & ConversationTargetMap[T]
-}[ConversationTargetKind]
-
 /** Component kind to persisted state. Each component plugin merges in its own entry. */
 export interface CanvasComponentStateMap {}
 /** A merged component kind. */
@@ -38,35 +23,17 @@ export type ComponentKind = Extract<keyof CanvasComponentStateMap, string>
 /** The state of kind `K`; `unknown` when `K` is not a merged kind (the canvas implementation passes `string`). */
 export type ComponentStateOf<K extends string> = K extends ComponentKind ? CanvasComponentStateMap[K] : unknown
 
-/** What a tab names when it opens a file, a web page or a sub-agent: its path or address, as its links and tools say it. */
-export interface AddressTarget {
-  readonly address: string
-}
+/** Opening plugins declare their scenes and targets here by module augmentation. */
+export interface CanvasSceneMap {}
 
-/**
- * Scene to target. Cross-plugin scenes are defined by the canvas under `openatelier.core/`. A scene is also a kind of
- * content a tab opens through its links (S9 联动的类): which card it goes into is the tab's rule for that scene.
- */
-export interface CanvasSceneMap {
-  /** A conversation, as a conversation list opens it (S9 「对话」). */
-  'openatelier.core/conversation': { readonly target: ConversationTarget }
-  /** A file of code (S9 「代码文件」). */
-  'openatelier.core/code': AddressTarget
-  /** A document: Markdown, plain text, PDF (S9 「文档」). */
-  'openatelier.core/document': AddressTarget
-  /** A picture (S9 「图片」). */
-  'openatelier.core/image': AddressTarget
-  /** A web address (S9 「网页地址」). */
-  'openatelier.core/web': AddressTarget
-  /** A sub-agent a conversation started, by the address its conversation names it with (S9 「子 agent」). */
-  'openatelier.core/subagent': AddressTarget
-}
-/**
- * How a kind's tabs open one scene out of the box (S9 出厂默认; 1.x: only these two, the user alone picks a card):
- * `new` a new card each time; `pin` one card for every scene the tab pins, beside the tab the first time.
- */
-export interface LinkOpening {
+/** A tab kind supplies the panel rows in order. The first item on a line gives it its colour. */
+export interface LinkItem {
   readonly scene: SceneKind
+  /** Resolved in the opening plugin's current locale. */
+  readonly label: () => string
+  readonly icon: IconName
+  readonly color: PaletteName
+  /** A new card each time, or one shared card for the scenes this tab pins. */
   readonly rule: 'new' | 'pin'
 }
 
@@ -236,7 +203,7 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    * linkage panel (S9): opening one with `from` set to such a tab goes where the tab's rule for it says, not wherever
    * it is already shown. Their order is the panel's.
    */
-  readonly opens?: readonly LinkOpening[]
+  readonly opens?: readonly LinkItem[]
   readonly availability?: (ref: ComponentRef<K>) => HostObservable<Availability>
   /**
    * What a tab is doing (S7): its card's chip and frame light from it, and notices read it through `statusOf`. Undefined

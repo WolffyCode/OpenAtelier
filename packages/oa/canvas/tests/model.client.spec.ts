@@ -1,8 +1,9 @@
+import { CHAT_SCENES, type ConversationTarget } from '@openatelier/component-chat/client/contract'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { ComponentCreateContext, ConversationTarget, OpenResult, SceneRequest } from '../src/contract.ts'
+import type { ComponentCreateContext, OpenResult, SceneRequest } from '../src/contract.ts'
 import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
 import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
@@ -20,7 +21,7 @@ function sessionTarget(session: string): ConversationTarget {
 }
 
 function openRequest(session: string, host?: HostId): SceneRequest {
-  return { scene: 'openatelier.core/conversation', target: { target: sessionTarget(session) }, ...host === undefined ? {} : { host } }
+  return { scene: CHAT_SCENES.conversation, target: { target: sessionTarget(session) }, ...host === undefined ? {} : { host } }
 }
 
 /** A sent change as `type:status`, so a test can read the write order. */
@@ -111,7 +112,7 @@ describe('open a scene', () => {
 
   it('rejects a state the kind schema refuses', async () => {
     const { model } = canvasHarness()
-    model.registerType(testNoteType({ accepts: { 'openatelier.core/conversation': () => ({ note: 1 }) as never } }))
+    model.registerType(testNoteType({ accepts: { [CHAT_SCENES.conversation]: () => ({ note: 1 }) as never } }))
     expect(await model.open(openRequest('s1'), { userInitiated: false })).toEqual({ status: 'rejected', reason: 'invalid-target' })
   })
 

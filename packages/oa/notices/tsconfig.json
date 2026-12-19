@@ -12,6 +12,7 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../util/brand" },
     { "path": "../canvas/tsconfig.client.json" },
+    { "path": "../component-chat/tsconfig.contract.json" },
     { "path": "../hosts/tsconfig.client.json" },
     { "path": "../shell" },
     { "path": "../ui-brand" }

@@ -1,3 +1,4 @@
+import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { cardPatchOf, committedChanges, isPinned, newComponentRecord, type StoredRecords } from '../src/records.ts'
@@ -333,8 +334,8 @@ describe('linkage: a tab\'s rules and the cards of its groups (S9)', () => {
   const target = brandString<CardId>('target')
   const other = brandString<CardId>('other')
   const linkedTo = (cardId: CardId): CardRecord => ({ ...card, id: cardId })
-  const CODE = 'openatelier.core/code'
-  const WEB = 'openatelier.core/web'
+  const CODE = CHAT_SCENES.code
+  const WEB = CHAT_SCENES.web
 
   it('sets and takes back a tab\'s rules scene by scene, keeping the scenes a change does not name', () => {
     const [first] = settle([{ type: 'component-links', id: x.id, rules: { [CODE]: { choice: 'new' } } }], stored([card], [x]))

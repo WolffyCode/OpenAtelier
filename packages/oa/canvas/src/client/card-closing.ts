@@ -4,7 +4,7 @@
  * services (stage-services.ts).
  * @module
  */
-import type { SceneKind } from '../contract.ts'
+import type { LinkItem } from '../contract.ts'
 import type { CardId, ComponentId } from '../types.ts'
 
 /** A card fades out and shrinks a little this long before it closes (8.1 第 4 条). */
@@ -37,9 +37,9 @@ export interface CardClosingCopy {
   /** 「它连着 n 张卡，关掉以后这几条线断开，那几张卡留着：」 (S9 五) */
   readonly linkedBody: (count: number) => string
   /** A card this one's tabs open into: 「代码文件、文档 → 『卡名』」. */
-  readonly linkOut: (scenes: readonly SceneKind[], card: string) => string
+  readonly linkOut: (items: readonly LinkItem[], card: string) => string
   /** A card whose tabs open into this one: 「『卡名』 → 对话」. */
-  readonly linkIn: (card: string, scenes: readonly SceneKind[]) => string
+  readonly linkIn: (card: string, items: readonly LinkItem[]) => string
 }
 
 /** Where a close was asked from: a card, or one of its tabs. */

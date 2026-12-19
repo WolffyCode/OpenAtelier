@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
-import { sceneOfAddress } from '@openatelier/canvas/client/link-classes'
+import { sceneOfAddress } from '@openatelier/component-chat/client/link-scenes'
 import { CHAT_KIND } from '@openatelier/component-chat/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 

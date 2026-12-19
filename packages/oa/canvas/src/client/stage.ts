@@ -29,8 +29,8 @@ import { CARD_HEAD_HEIGHT, rectsOverlap, type AreaSize, type Extent, type Point,
 import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../types.ts'
-import type { SceneKind } from '../contract.ts'
-import { linkClassRank, linkColorOf } from './link-classes.ts'
+import type { LinkItem } from '../contract.ts'
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 import { KindGlyph } from './ui/KindGlyph.tsx'
@@ -821,18 +821,18 @@ export class StageController {
 
   /**
    * The links closing a card breaks (S9 五): a line per card its tabs open into, 「类、类 → 『去处』」, then one per card
-   * whose tabs open into it, 「『来源』 → 类」; each in the colour of its first kind in S9's order. The cards stay.
+   * whose tabs open into it, 「『来源』 → 类」; each in the colour of its first kind in source order. The cards stay.
    * @param cardId - the card closing.
    * @returns the lines, none when it is linked with no other card, and how many cards it is linked with.
    */
   private brokenLinksOf(cardId: CardId): BrokenLinks {
-    const goingTo = new Map<CardId, Set<SceneKind>>()
-    const comingFrom = new Map<CardId, Set<SceneKind>>()
+    const goingTo = new Map<CardId, Set<LinkItem>>()
+    const comingFrom = new Map<CardId, Set<LinkItem>>()
     for (const edge of this.model.links.edges.getSnapshot()) {
       const isOut = edge.fromCard === cardId && edge.toCard !== cardId
       const isIn = edge.toCard === cardId && edge.fromCard !== cardId
-      if (isOut) addScenes(goingTo, edge.toCard, edge.scenes)
-      if (isIn) addScenes(comingFrom, edge.fromCard, edge.scenes)
+      if (isOut) addItems(goingTo, edge.toCard, edge.items)
+      if (isIn) addItems(comingFrom, edge.fromCard, edge.items)
     }
     return { cardCount: this.model.links.linkedCardCount(cardId).getSnapshot(), lines: this.linkLines(goingTo, comingFrom) }
   }
@@ -845,24 +845,26 @@ export class StageController {
    * @returns the lines and how many cards they go to; none when the tab sends no line out.
    */
   private brokenLinksOfTab(tabId: ComponentId, cardId: CardId): BrokenLinks {
-    const goingTo = new Map<CardId, Set<SceneKind>>()
+    const goingTo = new Map<CardId, Set<LinkItem>>()
     for (const edge of this.model.links.edges.getSnapshot()) {
       const isOut = edge.fromComponent === tabId && edge.toCard !== cardId
-      if (isOut) addScenes(goingTo, edge.toCard, edge.scenes)
+      if (isOut) addItems(goingTo, edge.toCard, edge.items)
     }
     return { cardCount: goingTo.size, lines: this.linkLines(goingTo, new Map()) }
   }
 
-  /** A line per linked card, 「类、类 → 『去处』」 out then 「『来源』 → 类」 in, each in the colour of its first kind in S9's order. */
-  private linkLines(goingTo: ReadonlyMap<CardId, Set<SceneKind>>, comingFrom: ReadonlyMap<CardId, Set<SceneKind>>): ConfirmLine[] {
+  /** A line per linked card, 「类、类 → 『去处』」 out then 「『来源』 → 类」 in, each in the colour of its first kind in source order. */
+  private linkLines(goingTo: ReadonlyMap<CardId, Set<LinkItem>>, comingFrom: ReadonlyMap<CardId, Set<LinkItem>>): ConfirmLine[] {
     const copy = this.shell.closingCopy
-    const lineOf = (scenes: Set<SceneKind>, text: (ordered: readonly SceneKind[]) => string): ConfirmLine => {
-      const ordered = [...scenes].toSorted((left, right) => linkClassRank(left) - linkClassRank(right))
-      return { color: linkColorOf(ordered), text: text(ordered) }
+    const lineOf = (items: Set<LinkItem>, text: (ordered: readonly LinkItem[]) => string): ConfirmLine => {
+      const ordered = [...items]
+      const first = ordered[0]
+      if (first === undefined) throw new Error('A linked card must have a link item')
+      return { color: paletteVar(first.color), text: text(ordered) }
     }
     return [
-      ...[...goingTo].map(([other, scenes]) => lineOf(scenes, ordered => copy.linkOut(ordered, this.cardNameOf(other)))),
-      ...[...comingFrom].map(([other, scenes]) => lineOf(scenes, ordered => copy.linkIn(this.cardNameOf(other), ordered))),
+      ...[...goingTo].map(([other, items]) => lineOf(items, ordered => copy.linkOut(ordered, this.cardNameOf(other)))),
+      ...[...comingFrom].map(([other, items]) => lineOf(items, ordered => copy.linkIn(this.cardNameOf(other), ordered))),
     ]
   }
 
@@ -1426,9 +1428,9 @@ interface CloseQuestion {
 /** A question asked from a menu grows from the point the menu opened at. */
 const MENU_POINT_SIZE = 1
 
-function addScenes(byCard: Map<CardId, Set<SceneKind>>, cardId: CardId, scenes: readonly SceneKind[]): void {
-  const kept = byCard.get(cardId) ?? new Set<SceneKind>()
-  for (const scene of scenes) kept.add(scene)
+function addItems(byCard: Map<CardId, Set<LinkItem>>, cardId: CardId, items: readonly LinkItem[]): void {
+  const kept = byCard.get(cardId) ?? new Set<LinkItem>()
+  for (const item of items) kept.add(item)
   byCard.set(cardId, kept)
 }
 

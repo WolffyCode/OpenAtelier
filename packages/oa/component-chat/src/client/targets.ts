@@ -4,8 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ConversationTarget, ConversationTargetKind } from '@openatelier/canvas/client/contract'
-import type { ChatState, ConversationTargetDefinition } from '../contract.ts'
+import type { ConversationTarget, ConversationTargetKind, ChatState, ConversationTargetDefinition } from '../contract.ts'
 import { OA_CHAT_ALREADY_EXISTS } from './error-codes.ts'
 
 const id = z.string().min(1).transform(value => brandString<OaSessionId>(value))

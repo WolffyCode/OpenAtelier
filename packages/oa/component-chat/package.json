@@ -20,6 +20,10 @@
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },
+    "./client/link-scenes": {
+      "types": "./lib/types/client/link-scenes.d.ts",
+      "default": "./lib/types/client/link-scenes.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },

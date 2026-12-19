@@ -7,13 +7,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { linkLineShape } from '../../layout/link-lines.ts'
 import { placePopup, type PopupAnchor, type PopupPlacement } from '../../layout/popup-placement.ts'
 import type { CardId, ComponentId } from '../../types.ts'
-import { linkClassOf } from '../link-classes.ts'
-import type { LinkEdge, LinkFeature, LinkFeatureRef, OpenLinkPanel } from '../link-model.ts'
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import type { LinkEdge, LinkFeature, OpenLinkPanel } from '../link-model.ts'
 import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
@@ -30,13 +29,8 @@ const CHIP_NAME_LENGTH = 10
 const HEAD_END_WIDTH = 24
 const ELLIPSIS = '…'
 
-/** The scene colour; a scene outside the class table takes the plain link colour. */
-function colorOf(scene: LinkFeature['scene']): string {
-  return linkClassOf(scene)?.color ?? 'var(--oa-link-line)'
-}
-
-function colorStyle(scene: LinkFeature['scene']): CSSProperties {
-  return { '--link-color': colorOf(scene) } as CSSProperties
+function colorStyle(item: LinkFeature['item']): CSSProperties {
+  return { '--link-color': paletteVar(item.color) } as CSSProperties
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -101,20 +95,14 @@ function summaryOf(feature: LinkFeature, features: readonly LinkFeature[], names
   if (feature.choice === 'existing') return t('link.state.existing', { name: target ?? '' })
   const sameTabMembers = features.filter(other => other.componentId === feature.componentId && other.group === feature.group)
   const leader = sameTabMembers[0] ?? feature
-  if (leader.scene !== feature.scene) return t('link.state.with', { name: classLabel(leader, context) })
+  if (leader.scene !== feature.scene) return t('link.state.with', { name: leader.item.label() })
   const isAlone = feature.mates.length === 0
   if (isAlone) return target === undefined ? t('link.state.aloneNone') : t('link.state.alone', { name: target })
   return target === undefined ? t('link.state.pinnedNone') : t('link.state.pinned', { name: target })
 }
 
-function classLabel(feature: LinkFeatureRef, context: CardContext): string {
-  const linkClass = linkClassOf(feature.scene)
-  return linkClass === undefined ? feature.scene : context.t(linkClass.label)
-}
-
-function ClassIcon({ feature }: { readonly feature: LinkFeatureRef }) {
-  const linkClass = linkClassOf(feature.scene)
-  return linkClass === undefined ? null : <Icon name={linkClass.icon} size={14} />
+function ClassIcon({ feature }: { readonly feature: LinkFeature }) {
+  return <Icon name={feature.item.icon} size={14} />
 }
 
 /** The tab's kind glyph in its kind colour, as its label shows it. */
@@ -151,7 +139,7 @@ function Together({ feature, features, names, context }: {
       className={css.mate}
       aria-checked={isTogether}
       data-oa-link-mate={other.scene}
-      style={colorStyle(other.scene)}
+      style={colorStyle(other.item)}
       onClick={() => { links.setTogether(feature, other, !isTogether).catch(reportFailure) }}
     >
       <span className={css.checkbox} />
@@ -162,7 +150,7 @@ function Together({ feature, features, names, context }: {
   }
   return <div className={css.mates} data-oa-link-together=''>
     <div className={css.matesTitle}>{target === undefined ? t('link.togetherNone') : t('link.together', { name: target })}</div>
-    {own.map(other => mate(other, classLabel(other, context)))}
+    {own.map(other => mate(other, other.item.label()))}
     {others.length > 0 && <button
       type='button'
       className={css.mate}
@@ -173,7 +161,7 @@ function Together({ feature, features, names, context }: {
       <Icon name={isOthersOpen ? 'general/chevronDown' : 'general/chevronRight'} size={12} />
       {t('link.otherCards', { count: others.length })}
     </button>}
-    {isOthersOpen && others.map(other => mate(other, t('link.mateOther', { tab: names.tab(other.componentId), name: classLabel(other, context) })))}
+    {isOthersOpen && others.map(other => mate(other, t('link.mateOther', { tab: names.tab(other.componentId), name: other.item.label() })))}
   </div>
 }
 
@@ -195,7 +183,7 @@ function Choices({ feature, features, names, context }: {
     { choice: 'existing', label: t('link.choice.existing'), run: () => { links.startPicking(feature) } },
   ] as const
   return <div data-oa-link-choices={feature.scene}>
-    {isDisabled && <div className={css.warn} data-oa-link-warn='no-receiver' title={t('link.noReceiverTip', { name: classLabel(feature, context) })}>
+    {isDisabled && <div className={css.warn} data-oa-link-warn='no-receiver' title={t('link.noReceiverTip', { name: feature.item.label() })}>
       <Icon name='status/warning' size={12} />{t('link.state.noReceiver')}
     </div>}
     {feature.closedPick !== undefined && <div className={css.warn} data-oa-link-warn='closed-pick'>
@@ -265,13 +253,13 @@ function SceneRow({ feature, features, names, context, isOpen, onToggle }: {
       aria-expanded={isOpen}
       data-oa-link-scene={feature.scene}
       data-shown={feature.hasReceiver}
-      style={colorStyle(feature.scene)}
+      style={colorStyle(feature.item)}
       onClick={() => { onToggle(isOpen ? undefined : feature.scene) }}
     >
       <span className={css.chevron}><Icon name={isOpen ? 'general/chevronDown' : 'general/chevronRight'} size={12} /></span>
       <i className={css.dot} />
       <ClassIcon feature={feature} />
-      <span className={css.name}>{classLabel(feature, context)}</span>
+      <span className={css.name}>{feature.item.label()}</span>
       <span className={css.summary}>{summaryOf(feature, features, names, context)}</span>
     </button>
     {isOpen && <Choices feature={feature} features={features} names={names} context={context} />}
@@ -303,7 +291,7 @@ function TabSection({ componentId, isCurrent, features, names, context, isOpen, 
     </div>
   }
   const isChanged = own.some(feature => feature.isChanged)
-  const classes = own.map(feature => classLabel(feature, context)).join('、')
+  const classes = own.map(feature => feature.item.label()).join('、')
   const [first] = own
   return <div data-oa-link-tab={componentId}>
     <div
@@ -336,8 +324,8 @@ function TabSection({ componentId, isCurrent, features, names, context, isOpen, 
           key={feature.scene}
           className={css.dot}
           data-oa-link-dot={feature.scene}
-          style={colorStyle(feature.scene)}
-          title={t('link.dotTip', { name: classLabel(feature, context), state: summaryOf(feature, features, names, context) })}
+          style={colorStyle(feature.item)}
+          title={t('link.dotTip', { name: feature.item.label(), state: summaryOf(feature, features, names, context) })}
         />)}
       </span>
     </div>
@@ -370,7 +358,7 @@ function OpenedInto({ cardId, edges, names, context }: {
     {sources.map(edge => <SourceChip
       key={edge.fromComponent}
       source={edge.fromComponent}
-      scenes={edge.scenes}
+      items={edge.items}
       label={shortened(names.tab(edge.fromComponent))}
       names={names}
       context={context}
@@ -394,11 +382,11 @@ function OpenedFrom({ source, cardId, edges, names, context }: {
 }) {
   const { t } = context
   // The chip takes the colours of the line it came along; one that no rule sends here any more is plain.
-  const scenes = edges.find(edge => edge.fromComponent === source && edge.toCard === cardId)?.scenes ?? []
+  const items = edges.find(edge => edge.fromComponent === source && edge.toCard === cardId)?.items ?? []
   return <div className={css.footer} data-oa-link-opened-from=''>
     <SourceChip
       source={source}
-      scenes={scenes}
+      items={items}
       label={t('link.openedFrom', { source: shortened(names.tab(source)) })}
       names={names}
       context={context}
@@ -410,9 +398,9 @@ function OpenedFrom({ source, cardId, edges, names, context }: {
  * A source tab as a chip (S9 四): a dot for each kind of content it sends along, its icon, its name and ⌖; a click
  * goes back to it.
  */
-function SourceChip({ source, scenes, label, names, context }: {
+function SourceChip({ source, items, label, names, context }: {
   readonly source: ComponentId
-  readonly scenes: readonly LinkFeature['scene'][]
+  readonly items: readonly LinkFeature['item'][]
   readonly label: string
   readonly names: Names
   readonly context: CardContext
@@ -420,7 +408,7 @@ function SourceChip({ source, scenes, label, names, context }: {
   const { t } = context
   return <Tooltip label={t('link.revealSource', { source: names.tab(source) })} detail={t('link.revealDetail')} portal>
     <button type='button' className={css.chip} data-oa-link-source={source} onClick={() => { backTo(source, context) }}>
-      {scenes.map(scene => <i key={scene} className={css.dot} style={colorStyle(scene)} />)}
+      {items.map(item => <i key={item.scene} className={css.dot} style={colorStyle(item)} />)}
       <KindIcon componentId={source} context={context} size={12} />
       {label}
       <Icon name='general/locate' size={12} />
@@ -654,7 +642,7 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   const to = hovered === sourceCard ? undefined : screenOf(hovered)
   const preview = from === undefined || to === undefined ? undefined : linkLineShape(from, to, 0)
   return <>
-    {preview !== undefined && <svg className={css.pickLines} style={colorStyle(picking.scene)} data-oa-link-pick-line=''>
+    {preview !== undefined && <svg className={css.pickLines} style={colorStyle(picking.item)} data-oa-link-pick-line=''>
       <path className={css.linePreview} d={preview.path} />
       <circle className={css.lineEnd} cx={preview.start.x} cy={preview.start.y} r={3} />
       <polygon className={css.lineEnd} points={preview.arrow} />
@@ -663,7 +651,7 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
       const place = { left: box.left, top: box.top, width: box.width, height: box.height }
       if (id === sourceCard && id !== hovered) return null
       if (id !== hovered) return <span key={id} className={css.pickDim} style={place} />
-      return <span key={id} className={css.pickTarget} data-oa-link-pick-target={id} style={{ ...place, ...colorStyle(picking.scene) }}>
+      return <span key={id} className={css.pickTarget} data-oa-link-pick-target={id} style={{ ...place, ...colorStyle(picking.item) }}>
         <span className={css.pickChip}><Icon name='link-chain' size={14} />{t('link.pickHere')}</span>
       </span>
     })}

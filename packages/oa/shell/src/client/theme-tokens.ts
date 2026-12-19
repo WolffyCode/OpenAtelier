@@ -249,12 +249,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-kind-doc': { light: paletteVar('paper'), dark: paletteVar('paper') },
   '--oa-kind-files': { light: paletteVar('apricot-light'), dark: paletteVar('apricot-light') },
   '--oa-kind-terminal': { light: paletteVar('graphite'), dark: paletteVar('graphite') },
-  '--oa-link-line-code': { light: 'var(--oa-kind-editor)', dark: 'var(--oa-kind-editor)' },
-  '--oa-link-line-doc': { light: 'var(--oa-kind-doc)', dark: 'var(--oa-kind-doc)' },
-  '--oa-link-line-web': { light: 'var(--oa-kind-browser)', dark: 'var(--oa-kind-browser)' },
-  '--oa-link-line-agent': { light: 'var(--oa-kind-chat)', dark: 'var(--oa-kind-chat)' },
-  '--oa-link-line-image': { light: 'var(--oa-kind-image)', dark: 'var(--oa-kind-image)' },
-  '--oa-link-line-session': { light: 'var(--oa-kind-chat)', dark: 'var(--oa-kind-chat)' },
   // Badges, notices, search hits and the shell's own parts (S11, S12): counts, neutral badges, the notice row, its
   // amber variant, separators and switches.
   '--oa-count-bg': { light: '#7a5cf0', dark: '#7a5cf0' },

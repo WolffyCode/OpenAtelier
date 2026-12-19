@@ -15,9 +15,8 @@
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { LinkOpening, LinkPointing, SceneKind } from '../contract.ts'
+import type { LinkItem, LinkPointing, SceneKind } from '../contract.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
-import { linkClassRank } from './link-classes.ts'
 import { derived, sameItemsBy, ValueSource } from './observable.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import type { TypeRegistry } from './registry.ts'
@@ -30,16 +29,21 @@ const GROUP_SEPARATOR = '#'
 /** One scene of one tab. */
 export interface LinkFeatureRef {
   readonly componentId: ComponentId
-  readonly scene: SceneKind
+  readonly scene: string
+}
+
+interface LinkPick extends LinkFeatureRef {
+  readonly item: LinkItem
 }
 
 /** What applies to one scene of one tab now, as the panel shows it. */
 export interface LinkFeature extends LinkFeatureRef {
+  readonly item: LinkItem
   readonly cardId: CardId
   /** The choice in force; a picked card that was closed reads as `pin` (see {@link LinkFeature.closedPick}). */
   readonly choice: LinkRule['choice']
   /** The kind's choice out of the box. */
-  readonly factory: LinkOpening['rule']
+  readonly factory: LinkItem['rule']
   /** The tab changed this scene's rule (the panel's 「恢复默认」). */
   readonly isChanged: boolean
   /** The group of a pinned scene. */
@@ -59,8 +63,9 @@ export interface LinkEdge {
   readonly fromComponent: ComponentId
   readonly fromCard: CardId
   readonly toCard: CardId
-  /** The scenes going along it that some kind shows, in S9's order; the first gives the line its colour. */
+  /** The scenes going along it that some kind shows, in the source kind's order; the first gives the line its colour. */
   readonly scenes: readonly SceneKind[]
+  readonly items: readonly [LinkItem, ...LinkItem[]]
 }
 
 /** One line, as the source tab and the card it goes to name it. */
@@ -80,6 +85,7 @@ export type LinkRoute =
  * {@link LINK_ARRIVAL_MS}. `wasOpen` when the open only showed again what the card already had (「已开着 · 切过来了」).
  */
 export interface LinkArrival {
+  readonly item: LinkItem
   readonly cardId: CardId
   readonly scene: SceneKind
   readonly wasOpen: boolean
@@ -110,7 +116,7 @@ export interface LinkModelOptions {
 interface LinkingTab {
   readonly component: ComponentRecord
   readonly card: CardRecord
-  readonly openings: readonly LinkOpening[]
+  readonly openings: readonly LinkItem[]
 }
 
 function tabGroupOf(componentId: ComponentId): string {
@@ -122,8 +128,8 @@ function aloneGroupOf(ref: LinkFeatureRef): string {
   return ref.componentId + GROUP_SEPARATOR + ref.scene
 }
 
-function factoryRuleOf(componentId: ComponentId, opening: LinkOpening): LinkRule {
-  if (opening.rule === 'new') return { choice: 'new' }
+function factoryRuleOf(componentId: ComponentId, item: LinkItem): LinkRule {
+  if (item.rule === 'new') return { choice: 'new' }
   return { choice: 'pin', group: tabGroupOf(componentId) }
 }
 
@@ -143,7 +149,7 @@ function sameRefs(left: readonly LinkFeatureRef[], right: readonly LinkFeatureRe
 
 function sameFeature(left: LinkFeature, right: LinkFeature): boolean {
   return sameRef(left, right) && left.cardId === right.cardId && left.choice === right.choice
-    && left.factory === right.factory && left.isChanged === right.isChanged && left.group === right.group
+    && left.item === right.item && left.isChanged === right.isChanged && left.group === right.group
     && sameRefs(left.mates, right.mates) && left.targetCardId === right.targetCardId
     && left.closedPick === right.closedPick && left.hasReceiver === right.hasReceiver
 }
@@ -153,12 +159,12 @@ function sameLine(left: LinkLineRef | undefined, right: LinkLineRef | undefined)
 }
 
 function samePointing(left: LinkPointing | undefined, right: LinkPointing | undefined): boolean {
-  return left?.from === right?.from && left?.scene === right?.scene
+  return left?.from === right?.from && Object.is(left?.scene, right?.scene)
 }
 
 function sameEdge(left: LinkEdge, right: LinkEdge): boolean {
   return left.fromComponent === right.fromComponent && left.fromCard === right.fromCard && left.toCard === right.toCard
-    && left.scenes.length === right.scenes.length && left.scenes.every((scene, index) => scene === right.scenes[index])
+    && left.items.length === right.items.length && left.items.every((item, index) => item === right.items[index])
 }
 
 
@@ -168,10 +174,12 @@ export class LinkModel {
   readonly features: HostObservable<readonly LinkFeature[]>
   /** Every tab-to-card link of the canvas shown. */
   readonly edges: HostObservable<readonly LinkEdge[]>
+  private readonly panelSource = new ValueSource<OpenLinkPanel | undefined>(undefined)
+  private readonly pickingSource = new ValueSource<LinkPick | undefined>(undefined)
   /** The panel open in this window. */
-  readonly panel = new ValueSource<OpenLinkPanel | undefined>(undefined)
+  readonly panel: HostObservable<OpenLinkPanel | undefined> = this.panelSource
   /** The scene waiting for the user to click the card it should open into (S9 选联动卡片). */
-  readonly picking = new ValueSource<LinkFeatureRef | undefined>(undefined)
+  readonly picking: HostObservable<LinkPick | undefined> = this.pickingSource
   /** Counts the presses beside any card while picking: the hint shakes once for each (S9 点空白处提示条晃一下). */
   readonly pickNudges = new ValueSource(0)
   /** The line the user clicked (S9 三: 2px, glowing, flowing, with its toolbar); this window only. */
@@ -240,11 +248,11 @@ export class LinkModel {
   routeOf(from: ComponentId, scene: SceneKind, alwaysNew: boolean): LinkRoute | undefined {
     const view = this.options.records.getSnapshot()
     const tab = this.linkingTab(view, from)
-    const opening = tab?.openings.find(candidate => candidate.scene === scene)
-    if (tab === undefined || opening === undefined) return undefined
+    const item = tab?.openings.find(candidate => candidate.scene === scene)
+    if (tab === undefined || item === undefined) return undefined
     const source = tab.card
     if (alwaysNew) return { kind: 'new-card', source, from, group: undefined }
-    const feature = this.resolve(view, tab, opening, this.groupCards(view))
+    const feature = this.resolve(view, tab, item, this.groupCards(view))
     const target = feature.targetCardId === undefined ? undefined : view.cards.get(feature.targetCardId)
     // A group's card that is the source's own card (the tab was dragged into it) is no place to open beside the source:
     // a new card takes the group. A card the user picked is where they said, even their own.
@@ -318,7 +326,7 @@ export class LinkModel {
    * @param panel - the panel; undefined closes it.
    */
   showPanel(panel: OpenLinkPanel | undefined): void {
-    this.panel.set(panel)
+    this.panelSource.set(panel)
   }
 
   /**
@@ -326,8 +334,8 @@ export class LinkModel {
    * @param ref - the scene of a tab.
    */
   startPicking(ref: LinkFeatureRef): void {
-    this.panel.set(undefined)
-    this.picking.set(ref)
+    this.panelSource.set(undefined)
+    this.pickingSource.set({ componentId: ref.componentId, scene: ref.scene, item: this.itemOf(ref) })
   }
 
   /**
@@ -346,12 +354,13 @@ export class LinkModel {
   /**
    * The user's open by a link reached a card.
    * @param cardId - the card it went to.
-   * @param scene - what was opened.
+   * @param source - the tab and scene that triggered the open.
    * @param wasOpen - whether the card already showed it, and it was only shown again.
    */
-  noteArrival(cardId: CardId, scene: SceneKind, wasOpen: boolean): void {
+  noteArrival(cardId: CardId, source: LinkFeatureRef, wasOpen: boolean): void {
+    const item = this.itemOf(source)
     const count = (this.arrival.getSnapshot()?.count ?? 0) + 1
-    this.arrival.set({ cardId, scene, wasOpen, at: performance.now(), count })
+    this.arrival.set({ cardId, item, scene: item.scene, wasOpen, at: performance.now(), count })
   }
 
   /**
@@ -390,7 +399,7 @@ export class LinkModel {
 
   /** Stop waiting for a click (Esc). */
   cancelPicking(): void {
-    this.picking.set(undefined)
+    this.pickingSource.set(undefined)
   }
 
   /**
@@ -401,22 +410,31 @@ export class LinkModel {
   finishPicking(cardId: CardId): Promise<void> {
     const ref = this.picking.getSnapshot()
     if (ref === undefined) return Promise.resolve()
-    this.picking.set(undefined)
+    this.pickingSource.set(undefined)
     const sourceCard = this.options.records.getSnapshot().components.get(ref.componentId)?.cardId
-    if (sourceCard !== undefined) this.panel.set({ cardId: sourceCard })
+    if (sourceCard !== undefined) this.panelSource.set({ cardId: sourceCard })
     return this.pickCard(ref, cardId)
   }
 
+  private itemOf(ref: LinkFeatureRef): LinkItem {
+    const tab = this.linkingTab(this.options.records.getSnapshot(), ref.componentId)
+    const item = tab?.openings.find(candidate => candidate.scene === ref.scene)
+    if (item === undefined) {
+      throw new Error(`No link item for ${ref.componentId} opening ${ref.scene}`)
+    }
+    return item
+  }
+
   /** Write rules, each back to `null` when it is the kind's own, so only what differs is stored. */
-  private setRules(componentId: ComponentId, rules: readonly (readonly [SceneKind, LinkRule])[]): Promise<void> {
+  private setRules(componentId: ComponentId, rules: readonly (readonly [string, LinkRule])[]): Promise<void> {
     const view = this.options.records.getSnapshot()
     const tab = this.linkingTab(view, componentId)
     if (tab === undefined) return Promise.resolve()
     const changes: Record<string, LinkRule | null> = {}
     for (const [scene, rule] of rules) {
-      const opening = tab.openings.find(candidate => candidate.scene === scene)
-      if (opening === undefined) continue
-      const isFactory = sameRule(rule, factoryRuleOf(componentId, opening))
+      const item = tab.openings.find(candidate => candidate.scene === scene)
+      if (item === undefined) continue
+      const isFactory = sameRule(rule, factoryRuleOf(componentId, item))
       changes[scene] = isFactory ? null : rule
     }
     if (Object.keys(changes).length === 0) return Promise.resolve()
@@ -448,14 +466,14 @@ export class LinkModel {
 
   /** One scene of a tab as it applies now; `mates` are filled in by the caller, which sees every scene. */
   private resolve(
-    view: CanvasRecordsView, tab: LinkingTab, opening: LinkOpening, groupCards: ReadonlyMap<string, CardRecord>,
+    view: CanvasRecordsView, tab: LinkingTab, item: LinkItem, groupCards: ReadonlyMap<string, CardRecord>,
   ): LinkFeature {
     const { component, card } = tab
-    const ref: LinkFeatureRef = { componentId: component.id, scene: opening.scene }
-    const own = component.linkRules?.[opening.scene]
-    const rule = own ?? factoryRuleOf(component.id, opening)
-    const hasReceiver = this.isShown(opening.scene)
-    const base = { ...ref, cardId: card.id, factory: opening.rule, isChanged: own !== undefined, mates: [], hasReceiver }
+    const ref: LinkFeatureRef = { componentId: component.id, scene: item.scene }
+    const own = component.linkRules?.[item.scene]
+    const rule = own ?? factoryRuleOf(component.id, item)
+    const hasReceiver = this.isShown(item.scene)
+    const base = { ...ref, item, cardId: card.id, factory: item.rule, isChanged: own !== undefined, mates: [], hasReceiver }
     if (rule.choice === 'new') {
       return { ...base, choice: 'new', group: undefined, targetCardId: undefined, closedPick: undefined }
     }
@@ -484,7 +502,7 @@ export class LinkModel {
       for (const component of tabs) {
         const tab = this.linkingTab(view, component.id)
         if (tab === undefined) continue
-        for (const opening of tab.openings) resolved.push(this.resolve(view, tab, opening, groupCards))
+        for (const item of tab.openings) resolved.push(this.resolve(view, tab, item, groupCards))
       }
     }
     return resolved.map((feature) => {
@@ -497,24 +515,24 @@ export class LinkModel {
   }
 
   private computeEdges(): LinkEdge[] {
-    const byPair = new Map<string, { edge: LinkEdge; scenes: SceneKind[] }>()
+    const byPair = new Map<string, {
+      fromComponent: ComponentId
+      fromCard: CardId
+      toCard: CardId
+      items: [LinkItem, ...LinkItem[]]
+    }>()
     for (const feature of this.features.getSnapshot()) {
       const toCard = feature.targetCardId
-      // Content no kind shows goes nowhere: it draws no line and links no card, though its group has a card.
       const goesNowhere = toCard === undefined || toCard === feature.cardId || !feature.hasReceiver
       if (goesNowhere) continue
       const key = feature.componentId + GROUP_SEPARATOR + toCard
-      const entry = byPair.get(key)
-      if (entry === undefined) {
-        const scenes = [feature.scene]
-        byPair.set(key, { edge: { fromComponent: feature.componentId, fromCard: feature.cardId, toCard, scenes }, scenes })
-        continue
+      const edge = byPair.get(key)
+      if (edge === undefined) {
+        byPair.set(key, { fromComponent: feature.componentId, fromCard: feature.cardId, toCard, items: [feature.item] })
+      } else {
+        edge.items.push(feature.item)
       }
-      entry.scenes.push(feature.scene)
     }
-    return [...byPair.values()].map(({ edge, scenes }) => ({
-      ...edge,
-      scenes: scenes.toSorted((left, right) => linkClassRank(left) - linkClassRank(right)),
-    }))
+    return [...byPair.values()].map(edge => ({ ...edge, scenes: edge.items.map(item => item.scene) }))
   }
 }

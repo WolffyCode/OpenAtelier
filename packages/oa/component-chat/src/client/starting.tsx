@@ -7,9 +7,8 @@
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ConversationTarget } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { ChatContentProvider } from '../contract.ts'
+import type { ConversationTarget, ChatContentProvider } from '../contract.ts'
 import css from './Starting.module.css'
 
 /** The text typed into one chat tab being made. */

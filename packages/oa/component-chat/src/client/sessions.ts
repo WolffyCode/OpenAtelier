@@ -9,7 +9,7 @@ import type { CardId, ComponentCreateContext, ComponentId, OpenResult, SceneRequ
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { StartingDrafts } from './starting.tsx'
-import { CHAT_KIND, type ChatState, type ConversationTargetOf } from '../contract.ts'
+import { CHAT_KIND, CHAT_SCENES, type ChatState, type ConversationTargetOf } from '../contract.ts'
 import { OA_CHAT_CONFLICT, OA_CHAT_WORKSPACE_UNAVAILABLE } from './error-codes.ts'
 import { observe, type Targets } from './targets.ts'
 import { ConnectionsInSight, type HeldConversation } from './connections-in-sight.ts'
@@ -47,7 +47,7 @@ export function conversationTargetOf(target: SessionTarget): ConversationTargetO
 }
 
 function conversationScene(target: ConversationTargetOf<'session'>): SceneRequest {
-  return { scene: 'openatelier.core/conversation', target: { target } }
+  return { scene: CHAT_SCENES.conversation, target: { target } }
 }
 
 /** Open components own local drafts independently of the mounted conversation. */
