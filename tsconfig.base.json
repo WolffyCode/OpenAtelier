@@ -33,6 +33,7 @@
       "@openatelier/ui-brand/client/icons": ["./packages/oa/ui-brand/src/client/icons.tsx"],
       "@openatelier/ui-brand/client/palette": ["./packages/oa/ui-brand/src/client/palette.ts"],
       "@openatelier/ui-brand/client/canvas-square": ["./packages/oa/ui-brand/src/client/canvas-square.tsx"],
+      "@openatelier/ui-brand/client/quiet-scroll": ["./packages/oa/ui-brand/src/client/quiet-scroll.ts"],
       "@openatelier/notices": ["./packages/oa/notices/src/index.ts"],
       "@openatelier/notices/client": ["./packages/oa/notices/src/client/index.ts"],
       "@openatelier/notices/client/contract": ["./packages/oa/notices/src/contract.ts"],

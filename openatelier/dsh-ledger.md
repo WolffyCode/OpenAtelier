@@ -641,6 +641,7 @@
 | 0313-D351 | `packages/client/ui-chat/tests/turn-tail-spacing.client.spec.ts` | 按每种标记一条的选择器对 Turn 尾部间距 |
 | 0313-D351 | `packages/client/ui-chat/tests/chat-font-axis-styles.client.spec.ts` | 按每种标记一条的选择器对空 Seat 不占行距 |
 | 0313-D351 | `scripts/css-selectors.baseline.json` | `--prune` 退掉 ChatView 改写前那几条选择器的旧记录（规则已改写，或由例外注释说明） |
+| 0313-D352 | `tsconfig.base.json` | 补 `@openatelier/ui-brand/client/quiet-scroll` 一条手写 paths，指到 src：细滚动条挪进 ui-brand 时只加了 package.json 的 exports，漏了这条，测试经 exports 解析到没打包的 lib/types，找不到样式表 |
 
 ## 定制
 
