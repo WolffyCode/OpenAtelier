@@ -37,6 +37,10 @@ const ZOOM_OUT_STEPS = 6
 const MEETS_PX = 2
 /** The chip a dragged-out tab opens from: the tab's width and 12 more, a header high (卡片实现规格 11.3 脱出). */
 const DETACHED_CHIP = { extra: 12, height: 36 }
+/** How many times the pointer goes into a card and out again. */
+const EDGE_CROSSINGS = 3
+/** A crossing of a card's edge restyles less than this share of the card: what comes under the pointer, some 60 here. */
+const EDGE_RESTYLE_CARD_SHARE = 0.1
 /** A press restyles less than this many cards' worth of elements: the card it moves, with what the press draws. */
 const RESTYLED_CARDS_AT_MOST = 2
 /** No single frame moves a box by more than this share of the whole way it moves. */
@@ -412,6 +416,40 @@ it('draws a merge and a tab dragged out so that each motion starts where the one
   }
   const afterRelease = within(samples, out.released, out.end).slice(0, SETTLED_FRAMES)
   expect(afterRelease.flatMap(sample => sample.loading)).toEqual([])
+})
+
+it('restyles none of a card when the pointer crosses its edge, only what comes under the pointer (0313 细滚动条)', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  for (let turn = 0; turn < CHAT_TURNS; turn += 1) {
+    await say(page, 'The card, turn ' + String(turn))
+    await page.locator('p').filter({ hasText: reply }).nth(turn).waitFor()
+  }
+  const card = page.locator(cards).first()
+  const body = await card.locator('[data-oa-card-body]').boundingBox()
+  if (body === null) throw new Error('No card body')
+  const cardElements = await card.evaluate(element => element.querySelectorAll('*').length + 1)
+  const inside = { x: body.x + body.width / 2, y: body.y + body.height / 2 }
+  const outside = { x: body.x - 60, y: inside.y }
+  await page.mouse.move(outside.x, outside.y)
+  await page.waitForTimeout(SETTLE_MS)
+  const directory = OUT ?? mkdtempSync(join(tmpdir(), 'oa-edge-crossing-'))
+  if (OUT === undefined) onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
+  const tracePath = join(directory, 'edge-crossing.trace.json')
+  await tracedInto(page, tracePath, async () => {
+    for (let crossing = 0; crossing < EDGE_CROSSINGS; crossing += 1) {
+      await page.mouse.move(inside.x, inside.y, { steps: 6 })
+      await page.waitForTimeout(100)
+      await page.mouse.move(outside.x, outside.y, { steps: 6 })
+      await page.waitForTimeout(100)
+    }
+  })
+  const largestRestyle = largestRestyleIn(tracePath)
+  const report = { cardElements, largestRestyle }
+  if (OUT !== undefined) writeFileSync(join(OUT, 'edge-crossing.json'), JSON.stringify(report, undefined, 2))
+  // The thumb shows by the hover of its own scroller: a crossing restyles the elements whose hover changes. The root's
+  // hover reaching the thumbs under it restyled the whole card on each crossing (1537 elements for this chat).
+  expect(largestRestyle, JSON.stringify(report)).toBeLessThan(cardElements * EDGE_RESTYLE_CARD_SHARE)
 })
 
 /** A card whose header point (headerPoint) is its own on the screen: no other card and no bar lies over it. */
