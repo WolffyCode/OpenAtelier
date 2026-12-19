@@ -644,8 +644,9 @@ export class StageController {
   }
 
   /**
-   * Close one tab (卡片实现规格 8.2): its ×, 「关闭页签」 and ⌘W. A tab that has not finished something asks first; the
-   * only tab of its card closes the card (D13), with the card's question and its undo.
+   * Close one tab (卡片实现规格 8.2): its ×, 「关闭页签」 and ⌘W. A tab that has not finished something, or sends a link
+   * line out to another card, asks first (S9 规则表「关有联动的卡」); the only tab of its card closes the card (D13), with
+   * the card's question and its undo.
    * @param tabId - the tab.
    */
   closeTab(tabId: ComponentId): void {
@@ -705,10 +706,15 @@ export class StageController {
       return
     }
     const work = this.model.unfinishedOf(tabId)
-    if (work !== undefined && cardId !== undefined) {
-      const title = this.shell.closingCopy.tabQuestion(this.tabNameOf(tabId))
-      const isSure = await this.askToClose(this.closeButtonQuestion(title, [{ cardId, componentId: tabId, work }], { cardId, tabId }))
-      if (!isSure) return
+    if (cardId !== undefined) {
+      // Only the lines this tab sends out break: the lines into its card stay with the card (S9 规则表「关有联动的卡」).
+      const brokenLinks = this.brokenLinksOfTab(tabId, cardId)
+      const unfinished = work === undefined ? [] : [{ cardId, componentId: tabId, work }]
+      if (unfinished.length > 0 || brokenLinks.lines.length > 0) {
+        const title = this.shell.closingCopy.tabQuestion(this.tabNameOf(tabId))
+        const isSure = await this.askToClose({ ...this.closeButtonQuestion(title, unfinished, { cardId, tabId }), brokenLinks })
+        if (!isSure) return
+      }
     }
     await this.model.close(tabId)
   }
@@ -782,16 +788,36 @@ export class StageController {
       if (isOut) addScenes(goingTo, edge.toCard, edge.scenes)
       if (isIn) addScenes(comingFrom, edge.fromCard, edge.scenes)
     }
+    return { cardCount: this.model.links.linkedCardCount(cardId).getSnapshot(), lines: this.linkLines(goingTo, comingFrom) }
+  }
+
+  /**
+   * The links closing one tab of a card with others breaks (S9 规则表「关有联动的卡」, 主人 12-19): only the lines it sends
+   * out, one per card it opens into; the lines into its card stay, as the card does.
+   * @param tabId - the tab closing.
+   * @param cardId - its card.
+   * @returns the lines and how many cards they go to; none when the tab sends no line out.
+   */
+  private brokenLinksOfTab(tabId: ComponentId, cardId: CardId): BrokenLinks {
+    const goingTo = new Map<CardId, Set<SceneKind>>()
+    for (const edge of this.model.links.edges.getSnapshot()) {
+      const isOut = edge.fromComponent === tabId && edge.toCard !== cardId
+      if (isOut) addScenes(goingTo, edge.toCard, edge.scenes)
+    }
+    return { cardCount: goingTo.size, lines: this.linkLines(goingTo, new Map()) }
+  }
+
+  /** A line per linked card, 「类、类 → 『去处』」 out then 「『来源』 → 类」 in, each in the colour of its first kind in S9's order. */
+  private linkLines(goingTo: ReadonlyMap<CardId, Set<SceneKind>>, comingFrom: ReadonlyMap<CardId, Set<SceneKind>>): ConfirmLine[] {
     const copy = this.shell.closingCopy
     const lineOf = (scenes: Set<SceneKind>, text: (ordered: readonly SceneKind[]) => string): ConfirmLine => {
       const ordered = [...scenes].toSorted((left, right) => linkClassRank(left) - linkClassRank(right))
       return { color: linkColorOf(ordered), text: text(ordered) }
     }
-    const lines = [
+    return [
       ...[...goingTo].map(([other, scenes]) => lineOf(scenes, ordered => copy.linkOut(ordered, this.cardNameOf(other)))),
       ...[...comingFrom].map(([other, scenes]) => lineOf(scenes, ordered => copy.linkIn(this.cardNameOf(other), ordered))),
     ]
-    return { cardCount: this.model.links.linkedCardCount(cardId).getSnapshot(), lines }
   }
 
   /** Let a card fade out before it closes; with reduced motion it goes at once. */
