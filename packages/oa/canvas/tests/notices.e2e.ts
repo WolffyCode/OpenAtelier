@@ -50,6 +50,49 @@ async function openCenter(page: Page) {
   await page.locator(CENTER).evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)))
 }
 
+it('updates an existing notice swatch when its canvas changes color and keeps that color on another canvas', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  await notify(page, {
+    id: 'color', kind: 'fixture.approval', ask: 'approval', title: 'Login fix', about: { sessionId: await sessionOf(page) },
+    actions: [{ id: 'allow', label: 'Allow once' }],
+  })
+  const center = page.locator(CENTER)
+  const row = center.locator('[data-oa-notice-row]').filter({ hasText: 'Login fix' })
+  const swatch = row.getByText('Canvas 1', { exact: true }).locator('span')
+  const color = () => swatch.evaluate(element => getComputedStyle(element).backgroundColor)
+  const button = page.locator('[data-oa-canvas-button]')
+  const stage = page.locator('[data-oa-canvas]')
+  const canvasColor = () => stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))
+  await openCenter(page)
+  const original = await canvasColor()
+  expect(await color()).toBe(original)
+  await page.keyboard.press('Escape')
+  await center.waitFor({ state: 'detached' })
+
+  await button.click()
+  const first = page.locator('[data-oa-canvas-row]').first()
+  await first.hover()
+  await first.getByRole('button', { name: /^More for/u }).click()
+  await page.getByRole('menuitem', { name: /^Rename and recolor/u }).click()
+  const naming = page.locator('[data-oa-canvas-naming]')
+  await naming.getByRole('radio', { name: 'Teal' }).click()
+  await naming.getByRole('button', { name: /^Done/u }).click()
+  await naming.waitFor({ state: 'detached' })
+  const teal = 'rgb(36, 163, 148)'
+  await expect.poll(canvasColor).toBe(teal)
+  await openCenter(page)
+  await expect.poll(color).toBe(teal)
+  await page.keyboard.press('Escape')
+  await center.waitFor({ state: 'detached' })
+
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await expect.poll(canvasColor).not.toBe(teal)
+  await openCenter(page)
+  expect(await color()).toBe(teal)
+})
+
 it('opens the center off the bell, answers an approval in it, and shows what came of it before it joins today', async () => {
   const { page } = await openCanvas()
   await newChat(page)

@@ -5,7 +5,7 @@
  * @module @openatelier/notices/client/contract
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasMark } from '@openatelier/canvas/client/canvases-contract'
+import type { CanvasMark, CanvasSummary } from '@openatelier/canvas/client/canvases-contract'
 import type { ContentPlace } from '@openatelier/canvas/client/contract'
 import type { CanvasId, CardId, ComponentId } from '@openatelier/canvas/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -169,7 +169,7 @@ export interface NoticeSource extends NoticeAbout {
 export interface NoticeCanvas {
   readonly id: CanvasId
   readonly name: string
-  readonly color: string
+  readonly color: CanvasSummary['color']
 }
 
 /** An older notice merged under a newer one of its group (「还有 n 条」). */
