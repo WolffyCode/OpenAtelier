@@ -36,10 +36,10 @@ The Cordis framework and its foundation libraries are source-vendored into this 
 
 ## OpenAtelier shell fonts
 
-| Font | Import commit | Copyright | Full license |
+| Font | Version | Copyright | Full license |
 | --- | --- | --- | --- |
-| Inter | b7dc5e6351 | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | [SIL Open Font License 1.1](packages/oa/shell/src/client/assets/fonts/Inter-OFL.txt) |
-| JetBrains Mono | b7dc5e6351 | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) JetBrainsMono-Italic[wght].ttf: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | [SIL Open Font License 1.1](packages/oa/shell/src/client/assets/fonts/JetBrainsMono-OFL.txt) |
+| Inter | 4.001 | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | [SIL Open Font License 1.1](packages/oa/shell/src/client/assets/fonts/Inter-OFL.txt) |
+| JetBrains Mono | 2.211 | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) JetBrainsMono-Italic[wght].ttf: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | [SIL Open Font License 1.1](packages/oa/shell/src/client/assets/fonts/JetBrainsMono-OFL.txt) |
 
 ## Runtime npm dependencies
 

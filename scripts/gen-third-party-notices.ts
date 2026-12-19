@@ -799,17 +799,17 @@ ${rows.join('\n')}
 function renderShellFonts(): string {
   const directory = 'packages/oa/shell/src/client/assets/fonts'
   const sources = [
-    { name: 'Inter', file: 'Inter-OFL.txt' },
-    { name: 'JetBrains Mono', file: 'JetBrainsMono-OFL.txt' },
+    { name: 'Inter', version: '4.001', file: 'Inter-OFL.txt' },
+    { name: 'JetBrains Mono', version: '2.211', file: 'JetBrainsMono-OFL.txt' },
   ]
-  return sources.map(({ name, file }) => {
+  return sources.map(({ name, version, file }) => {
     const path = directory + '/' + file
     const license = readFileSync(resolve(root, path), 'utf8')
     const copyright = license.split(/\r?\n/u)[0]
     if (!copyright?.startsWith('Copyright ') || !license.includes('SIL Open Font License, Version 1.1')) {
       throw new Error('Check font attribution in ' + path)
     }
-    return `| ${name} | b7dc5e6351 | ${copyright} | [SIL Open Font License 1.1](${path}) |`
+    return `| ${name} | ${version} | ${copyright} | [SIL Open Font License 1.1](${path}) |`
   }).join('\n')
 }
 
@@ -864,7 +864,7 @@ ${vendored.map(row => `| \`${row.npmName}\` | ${row.upstreamName === undefined ?
 
 ## OpenAtelier shell fonts
 
-| Font | Import commit | Copyright | Full license |
+| Font | Version | Copyright | Full license |
 | --- | --- | --- | --- |
 ${renderShellFonts()}
 
