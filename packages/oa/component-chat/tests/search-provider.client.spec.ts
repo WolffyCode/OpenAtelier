@@ -1,5 +1,5 @@
 /** The search panel's conversations tab (E4, S12 三, 对话): Sessions on this canvas, their state, where they are open. */
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { conversationsTab } from '../src/client/search-provider.ts'

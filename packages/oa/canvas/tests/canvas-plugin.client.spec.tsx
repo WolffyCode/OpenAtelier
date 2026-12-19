@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { act, fireEvent } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'

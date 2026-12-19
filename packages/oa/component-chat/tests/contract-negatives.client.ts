@@ -4,7 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CardId } from '@openatelier/canvas/client/contract'
 import { toDshSessionId, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { CHAT_KIND, CHAT_SCENES, type ChatState } from '@openatelier/component-chat/client/contract'
+import { CHAT_KIND, CHAT_SCENES, type ChatState } from '@openatelier/component-chat/contract'
 
 export async function negatives(ctx: Context, state: ChatState, card: CardId, dshId: SessionId, oaId: OaSessionId): Promise<void> {
   // @ts-expect-error a DSH Session id is not an OaSessionId

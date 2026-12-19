@@ -1,5 +1,5 @@
 /** How a place an open tab is in is said as structure (S11 2.10「去哪一张」, S12 5.1「已经开着」). */
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'

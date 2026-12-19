@@ -1,4 +1,4 @@
-import { CHAT_SCENES, type ConversationTarget } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES, type ConversationTarget } from '@openatelier/component-chat/contract'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'

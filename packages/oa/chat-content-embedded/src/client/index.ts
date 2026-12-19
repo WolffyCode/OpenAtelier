@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import { type ConversationTarget, CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/contract'
+import type { ConversationTarget } from '@openatelier/component-chat/contract'
+import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import { toDshSessionId } from '../session-ids.ts'
 

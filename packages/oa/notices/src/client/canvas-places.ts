@@ -3,7 +3,8 @@
  * going to a card when the user opens a notice. Only through `ctx.canvas` and `ctx.canvases`.
  * @module
  */
-import { CHAT_SCENES, type ConversationTargetMap } from '@openatelier/component-chat/client/contract'
+import type {} from '@openatelier/component-chat/client/service'
+import { CHAT_SCENES, type ConversationTargetMap } from '@openatelier/component-chat/contract'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'

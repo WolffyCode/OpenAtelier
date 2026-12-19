@@ -3,8 +3,7 @@
  * files, picking a card, and what a conversation opens landing where the panel says. The probe registers a code
  * viewer, so code files have a card that shows them; the other kinds of content have none and are greyed out.
  */
-import { paletteVar } from '@openatelier/ui-brand/client/palette'
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
@@ -129,8 +128,9 @@ it('draws a plugin-defined Note row and the line in its registered colour', asyn
   await openCardPanel(page, source)
   const row = page.locator(`[data-oa-link-scene="${NOTE_SCENE}"]`)
   await expect.poll(() => row.textContent()).toContain('Note')
+  const noteColour = 'var(--oa-hue-apricot-light)'
   const lineColour = (locator: Locator) => locator.evaluate(element => element.getAttribute('style'))
-  expect(await lineColour(row)).toContain(paletteVar('apricot-light'))
+  expect(await lineColour(row)).toContain(noteColour)
   await row.click()
   await page.locator(`[data-oa-link-choices="${NOTE_SCENE}"] [data-oa-link-choice="existing"]`).click()
   await chat.card.locator('[data-oa-card-head]').click()
@@ -138,7 +138,7 @@ it('draws a plugin-defined Note row and the line in its registered colour', asyn
   await page.keyboard.press('Escape')
   await source.locator('[data-oa-card-head]').hover()
   const outgoing = page.locator(`[data-oa-link-line$=">${chat.cardId}"]`)
-  await expect.poll(() => lineColour(outgoing)).toContain(paletteVar('apricot-light'))
+  await expect.poll(() => lineColour(outgoing)).toContain(noteColour)
 })
 
 it('stops picking on Esc and changes nothing', async () => {

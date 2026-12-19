@@ -36,7 +36,7 @@ kind: "package-reference"
 每个组件插件都要在自己包里的 `*.client.spec.ts` 中，对自己的种类跑 [`tests/support/component-contract.client.ts`](tests/support/component-contract.client.ts) 里的 `describeComponentContract(type, fixtures)`。它检查状态存取一次以后不变、`identity` 存取前后一致、`accepts` 该接的接、该拒的拒、种类的 `start` 还在跑时关掉宫格页签，不留组件也不留卡、持久化样本里没有 `dsh-resource://` 地址和 `blob:` 地址。从 `packages/oa/<包>/tests/` 里的测试按这个相对路径引：
 
 ```ts ignore-check
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describeComponentContract } from '../../canvas/tests/support/component-contract.client.ts'
 
 describeComponentContract(chatType, {

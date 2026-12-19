@@ -3,7 +3,7 @@
  * scene, and lets the canvas be tested without knowing the chat component. Registered only in tests.
  * @module
  */
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { z } from 'zod'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
 

@@ -2,7 +2,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { expect, it, vi } from 'vitest'
-import type { ChatContentProvider } from '../src/contract.ts'
+import type { ChatContentProvider } from '../src/client/service.ts'
 import { StartingDrafts } from '../src/client/starting.tsx'
 
 const target = { type: 'session' as const, session: brandString<OaSessionId>('made') }

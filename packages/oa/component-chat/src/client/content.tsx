@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import {
-  CHAT_CONTENT_SLOT, type ConversationTarget, type ChatContentInfo, type ChatContentProvider, type ChatKind, type UseChatContentInfo,
-} from '../contract.ts'
+import type { ConversationTarget, ChatKind } from '../contract.ts'
+import { CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type UseChatContentInfo } from './service.ts'
 
 
 type Copy = PropsLocale<'oaChat'>

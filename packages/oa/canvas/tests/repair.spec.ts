@@ -1,4 +1,3 @@
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { RECOVERED_CARD_SIZE, repairChanges } from '../src/host/repair.ts'
@@ -75,18 +74,19 @@ describe('read-time repair', () => {
 })
 
 describe('read-time repair of links', () => {
-  const CODE = CHAT_SCENES.code
-  const WEB = CHAT_SCENES.web
-  const DOCUMENT = CHAT_SCENES.document
+  const PRIMARY_SCENE = 'fixture/primary'
+  const SECONDARY_SCENE = 'fixture/secondary'
+  const EMPTY_SCENE = 'fixture/empty'
+  const NEW_SCENE = 'fixture/new'
 
   it('drops a tab\'s pick of a card that is gone, on another canvas or about to go, and keeps its other rules', () => {
     const elsewhere = card('elsewhere', { canvasId: brandString<CanvasId>('other') })
     const empty = card('empty-pending', { status: 'pending' })
     const linkRules = {
-      [CODE]: { choice: 'existing' as const, cardId: brandString<CardId>('target') },
-      [WEB]: { choice: 'existing' as const, cardId: elsewhere.id },
-      [DOCUMENT]: { choice: 'existing' as const, cardId: empty.id },
-      [CHAT_SCENES.image]: { choice: 'new' as const },
+      [PRIMARY_SCENE]: { choice: 'existing' as const, cardId: brandString<CardId>('target') },
+      [SECONDARY_SCENE]: { choice: 'existing' as const, cardId: elsewhere.id },
+      [EMPTY_SCENE]: { choice: 'existing' as const, cardId: empty.id },
+      [NEW_SCENE]: { choice: 'new' as const },
     }
     const opener = { ...component('a', 'source', 0), linkRules }
     const changes = repairChanges({
@@ -96,9 +96,9 @@ describe('read-time repair of links', () => {
     }, mint)
     expect(changes).toContainEqual({ type: 'component', value: {
       ...component('a', 'source', 0),
-      linkRules: { [CODE]: linkRules[CODE], [CHAT_SCENES.image]: { choice: 'new' } },
+      linkRules: { [PRIMARY_SCENE]: linkRules[PRIMARY_SCENE], [NEW_SCENE]: { choice: 'new' } },
     } })
-    const onlyGone = { ...component('c', 'only', 0), linkRules: { [CODE]: { choice: 'existing' as const, cardId: brandString<CardId>('gone') } } }
+    const onlyGone = { ...component('c', 'only', 0), linkRules: { [PRIMARY_SCENE]: { choice: 'existing' as const, cardId: brandString<CardId>('gone') } } }
     const dropped = repairChanges({ canvases: [canvas], cards: [card('only', { selected: onlyGone.id })], components: [onlyGone] }, mint)
     expect(dropped).toEqual([{ type: 'component', value: component('c', 'only', 0) }])
   })

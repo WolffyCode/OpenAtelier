@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_KIND, CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSidebarRightController } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/service.ts'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { CHAT_KIND } from '@openatelier/component-chat/client/contract'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 

@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ChatContentProvider } from '@openatelier/component-chat/client/contract'
+import type { ChatContentProvider } from '@openatelier/component-chat/client/service'
 import { toOaSessionId } from '../src/session-ids.ts'
 import { apply, inject } from '../src/client/index.ts'
 

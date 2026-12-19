@@ -34,7 +34,7 @@ It also owns `ctx.canvases`, the canvas list, with its types in `./client/canvas
 Every component plugin runs `describeComponentContract(type, fixtures)` from [`tests/support/component-contract.client.ts`](tests/support/component-contract.client.ts) against its type, in a `*.client.spec.ts` file of its own package. It checks that states survive a storage round trip unchanged, that `identity` is stable across it, what `accepts` takes and declines, that closing a grid tab while the kind's `start` runs leaves no component and no card behind, and that persisted samples hold no `dsh-resource://` address or `blob:` URL. Import it by this relative path, from a test in `packages/oa/<package>/tests/`:
 
 ```ts ignore-check
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describeComponentContract } from '../../canvas/tests/support/component-contract.client.ts'
 
 describeComponentContract(chatType, {

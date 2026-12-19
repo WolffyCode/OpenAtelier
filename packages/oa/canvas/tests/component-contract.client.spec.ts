@@ -1,5 +1,5 @@
 // The component contract test (0310 §2.6) run on the test note, and its checker run on types that break each rule.
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'

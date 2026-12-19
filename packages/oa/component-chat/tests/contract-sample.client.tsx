@@ -8,7 +8,8 @@ import type { HostObservable, PropsRuntime, PropsRenderSlots } from '@deepseek-a
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
-import { CHAT_KIND, CHAT_SCENES, type ChatContentInfo, type ConversationTarget, type ChatKind, type ChatState, type ConversationTargetDefinition } from '@openatelier/component-chat/client/contract'
+import { CHAT_KIND, CHAT_SCENES, type ConversationTarget, type ChatKind, type ChatState } from '@openatelier/component-chat/contract'
+import type { ChatContentInfo, ConversationTargetDefinition } from '@openatelier/component-chat/client/service'
 import type {} from '@openatelier/shell/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 

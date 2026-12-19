@@ -1,4 +1,4 @@
-import { CHAT_SCENES } from '@openatelier/component-chat/client/contract'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it } from 'vitest'
 import { sceneOfAddress } from '../src/client/link-scenes.ts'
 
