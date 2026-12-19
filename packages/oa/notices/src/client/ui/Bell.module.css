@@ -28,7 +28,7 @@
   border-radius: 7px;
   background: var(--oa-unread);
   box-shadow: 0 0 0 2px var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary-foreground);
+  color: var(--oa-fg-on-tone);
   font-size: 9.5px;
   font-weight: 700;
   line-height: 14px;

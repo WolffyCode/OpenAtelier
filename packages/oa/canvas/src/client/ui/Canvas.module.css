@@ -982,7 +982,7 @@
 
 .headButton:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), 0 0 0 4px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
+  box-shadow: 0 0 0 1px var(--oa-focus-ring), 0 0 0 4px color-mix(in srgb, var(--oa-focus-ring) 30%, transparent);
 }
 
 /* Greyed, yet its tip still says why (卡片实现规格 5.3): the pin while the card is maximized. */
@@ -1324,7 +1324,7 @@
 .card[data-oa-status-light='flow']::after,
 .card[data-oa-status-light='lit']::after {
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, var(--dsw-alias-label-primary-foreground)),
+    inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, var(--dsw-alias-label-on-color)),
     inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 34%, transparent),
     inset 0 -1px 0 rgba(0, 0, 0, .6);
 }
@@ -1389,7 +1389,7 @@
     transparent 0 70%,
     color-mix(in srgb, var(--oa-st) 30%, transparent) 84%,
     var(--oa-st) 96%,
-    color-mix(in srgb, var(--oa-st) 40%, var(--dsw-alias-label-primary-foreground)) 99%,
+    color-mix(in srgb, var(--oa-st) 40%, var(--dsw-alias-label-on-color)) 99%,
     transparent 100%
   );
   transform: translate(-50%, -50%);
@@ -1438,7 +1438,7 @@
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--oa-st) 78%, var(--dsw-alias-label-primary-foreground));
+  color: color-mix(in srgb, var(--oa-st) 78%, var(--dsw-alias-label-on-color));
   background: color-mix(in srgb, var(--oa-st) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 30%, transparent);
 }

@@ -239,7 +239,7 @@
 
 .option[aria-checked='true'] {
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary-foreground);
+  color: var(--dsw-alias-label-on-color);
   font-weight: 600;
 }
 
@@ -344,7 +344,7 @@
 .mate[aria-checked='true'] .checkbox::after {
   width: 7px;
   height: 4px;
-  border: 1.6px solid var(--dsw-alias-label-primary-foreground);
+  border: 1.6px solid var(--oa-fg-on-tone);
   border-top: 0;
   border-right: 0;
   transform: rotate(-45deg) translate(1px, -1px);

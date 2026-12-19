@@ -37,7 +37,7 @@
 .dot[data-count] {
   width: 18px;
   height: 18px;
-  color: var(--oa-count-fg);
+  color: var(--oa-fg-on-tone);
   font-size: 10px;
   font-weight: 700;
   line-height: 18px;
