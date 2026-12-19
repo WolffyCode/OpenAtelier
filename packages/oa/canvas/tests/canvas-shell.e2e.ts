@@ -139,9 +139,9 @@ it('makes a canvas with ⇧⌘E, each canvas keeping its cards, camera and focus
   expect((await canvasList(page)).list).toHaveLength(2)
   // ⇧⌘J opens the canvas menu on the canvas shown; a second press picks the next, going round; ↩ switches.
   await page.keyboard.press('Shift+Meta+KeyJ')
-  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: second })
+  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ page: 'list', selected: second })
   await page.keyboard.press('Shift+Meta+KeyJ')
-  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ via: 'keys', page: 'list', selected: home })
+  await expect.poll(async () => (await canvasList(page)).menu).toEqual({ page: 'list', selected: home })
   await page.keyboard.press('Enter')
   await canvasName.filter({ hasText: 'Canvas 1' }).waitFor()
   await page.locator(cards + '[data-focused]').waitFor()
@@ -1384,9 +1384,6 @@ it('opens the canvas menu from the canvas button: 40-high rows, the shown one ch
     { text: ['Canvas 1', 'Default', '0 cards · Infinite canvas'], shown: false, picked: 'false', height: 40 },
     { text: ['Canvas 2', '0 cards · Infinite canvas'], shown: true, picked: 'true', height: 40 },
   ])
-  expect(await menu.innerText()).toContain('makes one at once')
-  // The delete key is written as macOS writes it: ⌥⇧⌘⌫ on the web, not the key's name.
-  expect(await menu.innerText()).toMatch(/⌥\s*⇧\s*⌘\s*⌫\s*deletes the canvas shown/u)
 
   // The default canvas's 「⋯」: its menu opens beside the canvas menu, level with the row, delete greyed out.
   const first = rows.nth(0)
@@ -1513,6 +1510,38 @@ it('names a new canvas in the card, previews a color while recoloring, and bring
   await button.filter({ hasText: 'Release' }).waitFor()
   await expect.poll(() => menu.count()).toBe(0)
   expect(await button.locator('[data-oa-flash]').count()).toBe(1)
+})
+
+/** What a page of the canvas menu ends with: its last part's class, the one under every row. */
+function lastPartOf(menu: Locator) {
+  return menu.evaluate(element => element.querySelector('[class*="page"]')?.lastElementChild?.className ?? '')
+}
+
+it('writes no hint lines in the canvas menu: opened by a click or by ⇧⌘J, it ends with its last row, the deleted page with its list (主人 12-19)', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  const menu = page.locator('[data-oa-canvas-menu]')
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+  await page.mouse.move(900, 600)
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await page.keyboard.press('Alt+Shift+Meta+Backspace')
+  await page.locator('[data-oa-confirm]').getByRole('button', { name: 'Delete' }).click()
+  await button.filter({ hasText: 'Canvas 1' }).waitFor()
+
+  await button.click()
+  await menu.waitFor()
+  const lastRow = menu.getByRole('option', { name: /^Recently deleted canvases/u })
+  expect(await lastPartOf(menu)).toBe(await lastRow.getAttribute('class'))
+  await page.keyboard.press('Escape')
+  await expect.poll(() => menu.count()).toBe(0)
+  await page.keyboard.press('Shift+Meta+KeyJ')
+  await menu.waitFor()
+  expect(await lastPartOf(menu)).toBe(await lastRow.getAttribute('class'))
+  await lastRow.click()
+  await menu.locator('[data-oa-canvas-row][data-deleted]').waitFor()
+  expect(await lastPartOf(menu)).toMatch(/list/u)
+  expect(await menu.innerText()).not.toMatch(/Esc/u)
 })
 
 it('drags a canvas menu row to reorder: past 4 pixels it lifts over a drop line, the rows slide 160ms, Esc puts it back; ⌥↑ / ⌥↓ move the picked one (C7, S13 九)', async () => {
@@ -1644,7 +1673,7 @@ const MANY_CANVASES = 30
 const LIST_FADE = '16px'
 const SHOTS = process.env.OA_NOTICE_SHOTS
 
-it('keeps a long canvas menu in the window: the head and bottom lines stay, the rows scroll with a fade at the end that has more, keys and a drag bring a row into view, and it fades out as it shuts (0313 第七单)', async () => {
+it('keeps a long canvas menu in the window: the head and bottom rows stay, the rows scroll with a fade at the end that has more, keys and a drag bring a row into view, and it fades out as it shuts (0313 第七单)', async () => {
   const { page } = await openCanvas()
   const button = page.locator('[data-oa-canvas-button]')
   await button.filter({ hasText: 'Canvas 1' }).waitFor()
@@ -1662,14 +1691,14 @@ it('keeps a long canvas menu in the window: the head and bottom lines stay, the 
   const rows = menu.locator('[data-oa-canvas-row]')
   const look = () => menu.evaluate((element) => {
     const scroller = element.querySelector<HTMLElement>('[class*="list"]')
-    const foot = element.querySelector('[class*="foot"]')
+    const bottom = [...element.querySelectorAll('[class*="action"]')].at(-1)
     const head = element.querySelector('[class*="head"]')
-    if (!scroller || !foot || !head) throw new Error('The canvas menu has no list, head or foot')
+    if (!scroller || !bottom || !head) throw new Error('The canvas menu has no list, head or bottom row')
     const style = getComputedStyle(scroller)
     return {
       menu: element.getBoundingClientRect().toJSON() as DOMRect,
       head: head.getBoundingClientRect().toJSON() as DOMRect,
-      foot: foot.getBoundingClientRect().toJSON() as DOMRect,
+      bottom: bottom.getBoundingClientRect().toJSON() as DOMRect,
       scrolls: scroller.scrollHeight > scroller.clientHeight,
       fade: [style.getPropertyValue('--oa-scroll-fade-start'), style.getPropertyValue('--oa-scroll-fade-end')],
     }
@@ -1679,11 +1708,11 @@ it('keeps a long canvas menu in the window: the head and bottom lines stay, the 
     await rows.nth(MANY_CANVASES - 1).waitFor({ state: 'attached' })
     await playedOut(menu)
     const seen = await look()
-    // Under the button, the bottom 8 or more above the window's, the head and the bottom lines inside it.
+    // Under the button, the bottom 8 or more above the window's, the head and the bottom row inside it.
     expect(Math.round(seen.menu.top)).toBe(40)
     expect(seen.menu.bottom).toBeLessThanOrEqual(height - 8)
     expect(seen.head.top).toBeGreaterThanOrEqual(seen.menu.top)
-    expect(seen.foot.bottom).toBeLessThanOrEqual(seen.menu.bottom)
+    expect(seen.bottom.bottom).toBeLessThanOrEqual(seen.menu.bottom)
     expect(seen.scrolls).toBe(true)
     return seen
   }

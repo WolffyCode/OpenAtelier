@@ -112,7 +112,7 @@ export interface CanvasListProbe {
   current: string
   list: { id: string; name: string; isDefault: boolean; cardCount: number }[]
   trash: { id: string; name: string }[]
-  menu: { via: string; page: string; selected?: string } | null
+  menu: { page: string; selected?: string } | null
   removal: { canvasId: string; refused?: string } | null
 }
 
