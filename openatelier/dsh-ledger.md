@@ -1317,6 +1317,7 @@
 | 0313-D354 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：`oa.shell.bar.button` 的 BarButtonProps 只剩 edge（segment 跟着正中段删了），插槽的出处行号跟着移 |
 | 0313-D401 | `pnpm-lock.yaml` | 通知和画布测试从对话卡契约读取场景 |
 | 0313-D401 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 场景声明移到对话卡后，重新生成插槽出处 |
+| 0313-D403 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 对话卡内容插槽声明移到浏览器服务，重新生成插槽出处 |
 
 ## 迁走
 
