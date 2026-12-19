@@ -1105,7 +1105,7 @@
 | 0313-D324 | `apps/desktop/tests/main-startup.spec.ts` | 加：别的框架、别的窗口要重启被拒、主框架能重启；boot-failed 子框架被拒的说法跟着变成 unowned renderer |
 | 0313-D326 | `packages/client/shortcuts/src/client/dom.ts` | 第五单：macOS 桌面版输入法组字时按的 ⌘ 组合（keyCode 229、isComposing），Chromium 只交给页面、不经 before-input-event 和菜单；DOM 这一侧只在这时、在局部处理器之前分派可配命令，其余照旧归原生输入 |
 | 0313-D326 | `packages/client/shortcuts/src/client/native.ts` | 第五单：原生输入跟 DOM 共用一份 PressClaims，DOM 已经分派过的同一下不再执行 |
-| 0313-D326 | `packages/client/shortcuts/src/client/press-claims.ts` | 第五单：新文件。同一下按键只分派一次（Chromium 收掉组字又带编辑命令时，会把同一下再转给原生输入） |
+| 0313-D326 | `packages/client/shortcuts/src/client/press-claims.ts` | 第五单：新文件。同一下按键只分派一次（Chromium 收掉组字又带编辑命令时，会把同一下再转给原生输入）；导出的 take、chordOf 带说明句 |
 | 0313-D326 | `packages/client/shortcuts/src/client/index.ts` | 第五单：建一份 PressClaims，交给原生和 DOM 两个适配器 |
 | 0313-D326 | `packages/client/shortcuts/tests/composing-press.client.spec.ts` | 第五单：新用例。组字中的 ⌘ 组合由页面分派、在编辑器之前；其余归原生输入；Windows 不动；同一下只分派一次；松开或按了别的键算下一下 |
 | 0313-D326 | `packages/client/shortcuts/tests/dom.client.spec.ts` | 第五单：installKeyboard 第四个参数从 true 改成 PressClaims |

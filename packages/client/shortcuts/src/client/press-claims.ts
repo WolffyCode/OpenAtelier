@@ -19,6 +19,7 @@ export class PressClaims {
   private held: { readonly source: PressSource; readonly chord: string; readonly at: number } | undefined
 
   /**
+   * Claim a press for an adapter about to dispatch it; the other adapter's report of the same press is refused.
    * @param source - the adapter about to dispatch.
    * @param chord - the press's code and modifiers (`chordOf`).
    * @param now - current monotonic milliseconds.
@@ -63,6 +64,7 @@ export interface PressKeys {
 }
 
 /**
+ * Name a press by its key and modifiers, so both adapters' reports of it compare equal.
  * @param press - the code and modifiers of a press.
  * @returns one string for the same key with the same modifiers.
  */
