@@ -403,7 +403,7 @@ it('folds settings before the search field on a narrow top row, and the zoom chi
   const top = page.locator('[data-oa-bar="top"]')
   // Settings at the start; the zoom from the bottom bar's end keeps the top row's end.
   expect((await barsOf(page)).top).toEqual([['settings'], ['search'], ['zoom']])
-  await page.setViewportSize({ width: 560, height: 900 })
+  await page.setViewportSize({ width: 570, height: 900 })
   await top.locator('[data-oa-bar-overflow]').waitFor()
   expect((await barsOf(page)).top).toEqual([[], ['search'], ['zoom']])
   await page.setViewportSize({ width: 420, height: 900 })
