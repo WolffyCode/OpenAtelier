@@ -5,8 +5,8 @@
  * @module
  */
 import type { CSSProperties } from 'react'
-import type { CardId } from '../../types.ts'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import type { CardId } from '../../types.ts'
 import { LINK_ARRIVAL_MS } from '../link-model.ts'
 import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'

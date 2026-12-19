@@ -8,9 +8,9 @@
  */
 import { useMemo } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CardId } from '../../types.ts'
 import type { CardLinkMark } from '../link-model.ts'
-import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
