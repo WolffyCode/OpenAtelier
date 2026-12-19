@@ -605,7 +605,7 @@
 }
 
 .card[data-pinned][data-focused] {
-  box-shadow: 0 0 0 1px var(--oa-link-line), 0 0 0 4px color-mix(in srgb, var(--oa-link-line) 16%, transparent),
+  box-shadow: 0 0 0 1px var(--oa-pinned-ring), 0 0 0 4px color-mix(in srgb, var(--oa-pinned-ring) 16%, transparent),
     var(--oa-card-shadow-pinned);
 }
 

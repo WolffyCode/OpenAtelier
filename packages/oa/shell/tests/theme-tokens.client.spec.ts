@@ -35,7 +35,7 @@ it('paints the canvas, cards, popups, text and the canvas accent with the G1 tok
   expect(dark('--oa-tab-selected-fill')).toBe('color-mix(in srgb, var(--oa-tone-primary) 21%, #191a1c)')
   expect([dark('--oa-zoom-pill-bg'), dark('--oa-zoom-pill-bg-hover')]).toEqual(['rgba(255, 255, 255, .06)', 'rgba(255, 255, 255, .11)'])
   expect(dark('--oa-tab-selected-stroke')).toBe('color-mix(in srgb, var(--oa-tone-primary) 48%, #191a1c)')
-  expect(dark('--oa-link-line')).toBe('#9b7cff')
+  expect(dark('--oa-pinned-ring')).toBe('#9b7cff')
   expect(dark('--oa-tone-secondary')).toBe('#3dd6c3')
   expect(dark('--oa-guide')).toBe('var(--oa-tone-secondary)')
   expect(dark('--oa-kind-chat')).toBe('var(--oa-hue-sky)')
@@ -59,7 +59,7 @@ it('keeps the four card shadows of S2: normal, focus, dragged, pinned', () => {
   expect(geometry(dark('--oa-card-shadow'))).toEqual(['0 1px 0', '0 2px 6px', '0 12px 24px -6px', '0 32px 64px -14px'])
   expect(geometry(dark('--oa-card-shadow-focus'))).toEqual(['0 0 0 4px', '0 0 40px -6px', '0 1px 0', '0 14px 28px -6px', '0 38px 72px -14px'])
   expect(layers(dark('--oa-card-shadow-drag'))).toHaveLength(7)
-  expect(layers(dark('--oa-card-shadow-pinned'))[0]).toBe('0 0 0 1px color-mix(in srgb, var(--oa-link-line) 42%, transparent)')
+  expect(layers(dark('--oa-card-shadow-pinned'))[0]).toBe('0 0 0 1px color-mix(in srgb, var(--oa-pinned-ring) 42%, transparent)')
 })
 
 it('blurs no shadow layer beyond 72px', () => {

@@ -173,7 +173,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // openIdea draws these lines a full pixel wide.
   '--oa-border': { light: '#ebecf0', dark: '#26282c' },
   // Popups floating on the canvas (令牌.css --border-popup, --shadow-popup), text fields in them (--bg-field,
-  // --border-strong), the unread dot (--link-line) and the folder icon's fill (expui nodes/folder_dark).
+  // --border-strong), the fixed ring of a pinned card and the folder icon's fill (expui nodes/folder_dark).
   '--oa-border-popup': { light: '#d3d5db', dark: '#33353b' },
   '--oa-shadow-popup': {
     light: '0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2)',
@@ -181,7 +181,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
-  '--oa-link-line': { light: '#3574f0', dark: '#9b7cff' },
+  '--oa-pinned-ring': { light: '#3574f0', dark: '#9b7cff' },
   '--oa-card-shadow-focus': {
     light: '0 1px 2px rgba(0, 0, 0, 0.1), 0 18px 44px -14px rgba(0, 0, 0, 0.24)',
     dark: '0 0 0 4px color-mix(in srgb, var(--oa-tone-primary) 14%, transparent), 0 0 40px -6px color-mix(in srgb, var(--oa-tone-primary) 42%, transparent), 0 1px 0 #111214, 0 14px 28px -6px rgba(0, 0, 0, .58), 0 38px 72px -14px rgba(0, 0, 0, .82)',
@@ -225,7 +225,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   '--oa-card-shadow-pinned': {
     light: '0 0 0 1px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
-    dark: '0 0 0 1px color-mix(in srgb, var(--oa-link-line) 42%, transparent), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
+    dark: '0 0 0 1px color-mix(in srgb, var(--oa-pinned-ring) 42%, transparent), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
   },
   // What floats on the canvas in a card's material: the panels off the bars, the minimap (令牌.css --shadow-float).
   '--oa-shadow-float': {
@@ -240,8 +240,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-canvas-glow-angle': { light: '135deg', dark: '135deg' },
   '--oa-canvas-glow-strength': { light: '18%', dark: '18%' },
   '--oa-canvas-glow-reach': { light: '70%', dark: '70%' },
-  // The palette kinds pick their colors from (S6), the kind colors, and the link lines by the kind of card they lead
-  // to.
+  // Each kind picks its own colour and its outgoing link colours from the same palette.
   ...paletteTokens(),
   '--oa-kind-chat': { light: paletteVar('sky'), dark: paletteVar('sky') },
   '--oa-kind-sessions': { light: paletteVar('sky-light'), dark: paletteVar('sky-light') },
