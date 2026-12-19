@@ -466,9 +466,6 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   let cardStyle: CSSProperties | undefined = placedStyle
   if (maximized !== undefined) cardStyle = maximized
   else if (pinned !== undefined) cardStyle = undefined
-  // While a pinned card is dragged on the screen, where it is drawn before the write lands.
-  const pinnedDrag = useRef<PinnedPlace | undefined>(undefined)
-  const drawPinned = useRef<() => void>(() => {})
   // Where a tab dragged along the strip would go, in pixels from the header's left edge; and which tab is dragged.
   const [tabInsert, setTabInsert] = useState<number | undefined>(undefined)
   const [draggedTab, setDraggedTab] = useState<ComponentId | undefined>(undefined)
@@ -532,7 +529,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     if (pinned === undefined || element === null) return undefined
     const { camera, area } = stage.camera
     const draw = (): void => {
-      const screen = clampedIntoArea(pinnedDrag.current ?? pinned, area.getSnapshot())
+      const held = stage.heldPlaces.getSnapshot().get(cardId)
+      const screen = clampedIntoArea(held?.kind === 'pinned' ? held.place : pinned, area.getSnapshot())
       const placement = screenPlacement(camera.getSnapshot(), screen, PINNED_Z_BASE + record.z, screen.scale)
       element.style.left = `${String(placement.left)}px`
       element.style.top = `${String(placement.top)}px`
@@ -542,18 +540,45 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       element.style.transformOrigin = '0 0'
       element.style.zIndex = String(placement.z)
     }
-    drawPinned.current = draw
     draw()
     const releaseCamera = camera.subscribe(draw)
     const releaseArea = area.subscribe(draw)
+    const releaseHeld = stage.heldPlaces.subscribe(draw)
     // The style React gives the card next overwrites all of it: clearing it here would undo a maximized card's scale,
     // which React has already set by the time this runs.
     return () => {
       releaseCamera()
       releaseArea()
-      drawPinned.current = () => {}
+      releaseHeld()
     }
-  }, [stage, pinned, record.z])
+  }, [stage, cardId, pinned, record.z])
+  // A card in the world that a move or resize holds is drawn where the gesture has it, every frame, outside React: the
+  // card is not rendered again while it moves (0313 第六单). Let go, it is drawn by its record again, the one the
+  // release wrote; React keeps every side no gesture holds on the record meanwhile (review R4).
+  useLayoutEffect(() => {
+    const element = frame.current
+    if (pinned !== undefined || element === null) return undefined
+    let drawnSides: Partial<WorldRect> | undefined
+    const draw = (): void => {
+      const held = stage.heldPlaces.getSnapshot().get(cardId)
+      const sides = held?.kind === 'world' ? held.sides : undefined
+      if (sides === drawnSides) return
+      const wasHeld = drawnSides !== undefined
+      drawnSides = sides
+      const stored = stage.model.drawn.getSnapshot().find(drawn => drawn.record.id === cardId)?.rect
+      const shown = sides ?? (wasHeld ? stored : undefined)
+      if (shown === undefined) return
+      for (const [field, property] of STYLE_OF_FIELD) {
+        const value = shown[field]
+        if (value !== undefined) element.style[property] = `${String(value)}px`
+      }
+    }
+    const releaseHeld = stage.heldPlaces.subscribe(draw)
+    return () => {
+      releaseHeld()
+      stage.letGo(cardId)
+    }
+  }, [stage, cardId, pinned])
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
   const headKeys = useObserved(context.headKeys)
   const maximizeKeys = headKeys.maximize
@@ -614,17 +639,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     return () => { element.removeEventListener('wheel', onWheel) }
   }, [hasTabStrip])
 
-  // A gesture holds only the sides it moves: the preview writes those, and React keeps the others on the card record,
-  // so a size or place another window sets meanwhile shows at once and stays after the release (review R4).
-  const preview = (moved: Partial<WorldRect>): void => {
-    const style = frame.current?.style
-    /* v8 ignore next -- a drag only starts on a mounted card */
-    if (style === undefined) return
-    for (const [field, property] of STYLE_OF_FIELD) {
-      const value = moved[field]
-      if (value !== undefined) style[property] = `${String(value)}px`
-    }
-  }
+  // A gesture holds only the sides it moves, so a size or place another window sets meanwhile shows at once and stays
+  // after the release (review R4).
+  const preview = (moved: Partial<WorldRect>): void => { stage.hold(cardId, { kind: 'world', sides: moved }) }
   const zoom = (): number => stage.camera.camera.getSnapshot().zoom
   // The canvas shows its dot grid only while a card is moved or resized (Canvas.module.css .stage[data-arranging]).
   const markArranging = (isArranging: boolean): void => {
@@ -717,14 +734,10 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         else if (isCancelled) ghostGoes = 'after-back'
         stage.endMoveGhost(ghostGoes)
         suppressClick.current = hasMoved
-        if (!hasMoved || isCancelled) return
-        if (mergeTarget === undefined) {
-          stage.placeCard(cardId, { x: place.x, y: place.y })
-          return
-        }
+        if (hasMoved && !isCancelled && mergeTarget === undefined) stage.placeCard(cardId, { x: place.x, y: place.y })
         // The card goes with the merge; should the Host refuse it, the card is back where it was.
-        preview({ x: rect.x, y: rect.y })
-        stage.mergeCard(cardId, mergeTarget)
+        if (isMerged) stage.mergeCard(cardId, mergeTarget)
+        stage.letGo(cardId)
       },
     })
     view?.addEventListener('keydown', onKeyDown, true)
@@ -887,15 +900,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     followDrag(event, {
       move: (dx, dy) => {
         markArranging(true)
-        pinnedDrag.current = moved(dx, dy)
-        drawPinned.current()
+        stage.hold(cardId, { kind: 'pinned', place: moved(dx, dy) })
       },
       end: (hasMoved, dx, dy) => {
         markArranging(false)
-        pinnedDrag.current = undefined
         suppressClick.current = hasMoved
         if (hasMoved) stage.placePinned(cardId, moved(dx, dy))
-        else drawPinned.current()
+        stage.letGo(cardId)
       },
     })
   }
@@ -924,6 +935,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         stage.endMove()
         setResizedSize(undefined)
         if (hasMoved) stage.placeCard(cardId, resizedFields(place, edge))
+        stage.letGo(cardId)
       },
     })
   }
