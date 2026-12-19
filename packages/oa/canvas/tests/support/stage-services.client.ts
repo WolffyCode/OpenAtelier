@@ -18,6 +18,7 @@ export function recordingShell(answer = true): RecordedShell {
   const asked: ConfirmRequest[] = []
   const shown: ToastRequest[] = []
   const services: StageShellServices = {
+    storage: { getItem: () => null, setItem: () => {} },
     confirm: {
       ask: (question) => {
         asked.push(question)

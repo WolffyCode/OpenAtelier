@@ -23,12 +23,12 @@ describe('how the window reaches the backend', () => {
     expect(hostReachOf({ state: 'failed', since: 0, atStart: false })).toBe('down')
   })
 
-  it('greys every fixed button but settings at the start, only 新会话 once cut off, and never a plugin\'s own', () => {
+  it('greys every fixed button but settings at the start, only the kind button once cut off, and never a plugin\'s own', () => {
     const fixed = Object.values(BAR_BUTTON_IDS)
     const greyAtStart = fixed.filter(id => offlineReasonOf(id, 'starting', t) !== undefined)
     expect(greyAtStart).toEqual(fixed.filter(id => id !== BAR_BUTTON_IDS.settings))
-    expect(fixed.filter(id => offlineReasonOf(id, 'down', t) !== undefined)).toEqual([BAR_BUTTON_IDS.newSession])
-    expect(offlineReasonOf(BAR_BUTTON_IDS.newSession, 'down', t)).toBe('bar.offlineNewSession')
+    expect(fixed.filter(id => offlineReasonOf(id, 'down', t) !== undefined)).toEqual([])
+    expect(offlineReasonOf(CARD_BUTTON, 'down', t, 'cards')).toBe('bar.offlineCard')
     expect(offlineReasonOf(BAR_BUTTON_IDS.search, 'starting', t)).toBe('bar.offlineStarting')
     expect(offlineReasonOf('plugin.timer', 'starting', t)).toBeUndefined()
     expect(fixed.filter(id => offlineReasonOf(id, 'connected', t) !== undefined)).toEqual([])
@@ -36,9 +36,10 @@ describe('how the window reaches the backend', () => {
 })
 
 /** A canvas with every built-in button on its top row. */
+const CARD_BUTTON = 'kind:fixture'
 const TOP_ONLY: BarLayout = {
   top: {
-    start: [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search],
+    start: [BAR_BUTTON_IDS.sessions, CARD_BUTTON, BAR_BUTTON_IDS.search],
     end: [BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.zoom],
   },
   left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
@@ -77,9 +78,10 @@ async function mountShell(link: HostLinkStatus) {
   })
   const button = (name: string) => () => <button onClick={() => { pressed.push(name) }}><svg viewBox='0 0 16 16'><path d={`M0 0h${String(name.length)}`} /></svg>{name}</button>
   const pressed: string[] = []
-  for (const id of [BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings]) {
+  for (const id of [BAR_BUTTON_IDS.sessions, CARD_BUTTON, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings]) {
     runtime.slots.register({ name: BAR_BUTTON_SLOT, id }, button(id))
   }
+  ctx.barButtons.describe({ id: CARD_BUTTON, group: 'cards', icon: 'g-note', press: () => {} })
   const view = runtime.renderRoot()
   const grey = () => [...view.container.querySelectorAll('[data-oa-offline] button')].map(part => part.textContent)
   return { runtime, view, status, grey, pressed }
@@ -88,7 +90,7 @@ async function mountShell(link: HostLinkStatus) {
 describe('the bars without the backend', () => {
   it('draw the canvas button\'s placeholder and grey the buttons at the start, and give them back once connected', async () => {
     const { runtime, view, status, grey, pressed } = await mountShell({ state: 'starting', since: 0 })
-    expect(grey()).toEqual([BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search])
+    expect(grey()).toEqual([BAR_BUTTON_IDS.sessions, CARD_BUTTON, BAR_BUTTON_IDS.search])
     expect(view.container.querySelector('[data-oa-canvas-placeholder]')).not.toBeNull()
     const greySearch = view.container.querySelector<HTMLElement>('[data-oa-offline] [inert] button')
     expect(greySearch?.closest('[inert]')).not.toBeNull()
@@ -103,14 +105,14 @@ describe('the bars without the backend', () => {
     expect(view.container.textContent).toContain('Canvas')
   })
 
-  it('grey only 新会话 once cut off while in use, the canvas button staying', async () => {
+  it('grey only the kind button once cut off while in use, the canvas button staying', async () => {
     const { runtime, view, status, grey } = await mountShell({ state: 'connected', since: 0 })
     await act(async () => { runtime.slots.register({ name: BAR_CANVAS_SLOT }, () => <button>Canvas</button>) })
     act(() => { status.set({ state: 'reconnecting', since: 1 }) })
-    expect(grey()).toEqual([BAR_BUTTON_IDS.newSession])
+    expect(grey()).toEqual([CARD_BUTTON])
     expect(view.container.querySelector('[data-oa-canvas-placeholder]')).toBeNull()
     act(() => { status.set({ state: 'failed', since: 2, atStart: false }) })
-    expect(grey()).toEqual([BAR_BUTTON_IDS.newSession])
+    expect(grey()).toEqual([CARD_BUTTON])
   })
 })
 
@@ -119,7 +121,7 @@ describe('the snapshot for the boot screen', () => {
     const { runtime } = await mountShell({ state: 'connected', since: 0 })
     const snapshot = readBootSnapshot(window.localStorage)
     expect(Object.keys(snapshot?.buttons ?? {})).toEqual([
-      BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings,
+      BAR_BUTTON_IDS.sessions, CARD_BUTTON, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.settings,
     ])
     expect(snapshot?.buttons[BAR_BUTTON_IDS.search]?.icon).toContain('xmlns="http://www.w3.org/2000/svg"')
     expect(typeof snapshot?.buttons[BAR_BUTTON_IDS.search]?.width).toBe('number')

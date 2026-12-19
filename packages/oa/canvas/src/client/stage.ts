@@ -289,6 +289,7 @@ export class StageController {
     this.mounted = model.view.mountedAround(held)
     this.drawnNow = derived([model.drawn, this.heldPlaces], () => drawnWithHeld(model.drawn.getSnapshot(), this.heldPlaces.getSnapshot()))
     this.minimap = new MinimapModel({
+      storage: shell.storage,
       drawn: model.drawn, focused: model.focused, maximized: model.maximized, extent: model.extent, registry,
     })
     this.fileDrops = new FileDrops({

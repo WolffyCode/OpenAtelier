@@ -10,6 +10,7 @@ import type { ContextMenuTarget, MenuAction, MenuContribution, MenuPoint } from 
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId, HostLinkStatus } from '@openatelier/hosts/client/contract'
 import type { PageCommandHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { BarButtonInfo } from '@openatelier/shell/client/contract'
 import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import {
   BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, SHELL_STAGE_SLOT, type ConfirmRequest, type ToastHandle, type ToastRequest,
@@ -296,6 +297,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
   const confirm = new RecordingConfirm()
   // How many hold the bars aside (卡片实现规格 7: a maximized card).
   const barsAside = new ValueSource(0)
+  const buttons = new Map<string, BarButtonInfo>()
   if (options.standInShell !== false) {
     ctx.provide('toasts', toasts)
     ctx.provide('confirm', confirm)
@@ -307,7 +309,13 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
         return () => { barsAside.set(barsAside.getSnapshot() - 1) }
       },
     })
-    ctx.provide('barButtons', { describe: () => () => {}, anchorOf: () => undefined })
+    ctx.provide('barButtons', {
+      describe(info) {
+        buttons.set(info.id, info)
+        return () => { buttons.delete(info.id) }
+      },
+      anchorOf: () => undefined,
+    })
     ctx.provide('barControls', { menuItems: () => [], chooserName: () => 'Bar icon settings' })
     ctx.provide('barArrangement', { provide: () => () => {} })
     await runtime.declare({
@@ -315,7 +323,7 @@ export async function prepareCanvasRuntime(options: CanvasUiOptions = {}) {
       [BAR_BUTTON_SLOT]: { kind: 'list', scope: 'root' },
     })
   }
-  return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm, hostLink, reconnect, barsAside }
+  return { runtime, menus, store, storage, sidebar, shortcuts, toasts, confirm, hostLink, reconnect, barsAside, buttons }
 }
 
 /**
@@ -337,7 +345,7 @@ export async function mountCanvasUi(options: CanvasUiOptions = {}) {
   const canvas = ctx.get('canvas') as CanvasService
   const stage = runtime.renderSlot(SHELL_STAGE_SLOT, {})
   const canvasButton = runtime.renderSlot(BAR_CANVAS_SLOT, {})
-  // The canvas's one bar button: the zoom chip, as the shell draws it on the top row.
+  // The zoom chip as the shell draws it on the top row.
   const zoomChip = runtime.renderSlot(BAR_BUTTON_SLOT, { edge: 'top' })
   const dispose = async (): Promise<void> => {
     await act(async () => { await release?.() })

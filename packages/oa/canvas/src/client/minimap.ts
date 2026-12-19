@@ -10,6 +10,7 @@ import type { CanvasExtent } from '../extent.ts'
 import type { WorldRect } from '../layout/world.ts'
 import type { CardId, CardRecord, ComponentId } from '../types.ts'
 import type { FocusTarget } from '../contract.ts'
+import type { DeviceStorage } from './device-storage.ts'
 import { derived, sameItemsBy, ValueSource } from './observable.ts'
 
 /** After a move stops the minimap stays this long, then fades over {@link MINIMAP_FADE_MS} (S11 1.7). */
@@ -49,6 +50,7 @@ export interface MappedKinds {
 
 /** What the minimap is worked out from. */
 export interface MinimapSources {
+  readonly storage: DeviceStorage
   readonly drawn: HostObservable<readonly MappedCard[]>
   readonly focused: HostObservable<FocusTarget | undefined>
   readonly maximized: HostObservable<CardId | undefined>
@@ -57,6 +59,18 @@ export interface MinimapSources {
   readonly registry: MappedKinds
   /** The clock the fade waits on; the system one when not given. */
   readonly after?: (ms: number, run: () => void) => () => void
+}
+
+const PIN_KEY = 'openatelier.canvas.minimap.pinned'
+
+// The last choice seeds new windows. Open windows keep their own preference.
+function readPinned(storage: DeviceStorage): boolean {
+  try {
+    return storage.getItem(PIN_KEY) === 'true'
+  } catch (error) {
+    console.warn('canvas: could not read minimap preference', error)
+    return false
+  }
 }
 
 const SYSTEM_AFTER = (ms: number, run: () => void): (() => void) => {
@@ -84,6 +98,9 @@ export class MinimapModel {
    */
   readonly cards: HostObservable<readonly MinimapCard[]>
 
+  private readonly storage: DeviceStorage
+  private readonly pinned: ValueSource<boolean>
+  readonly isPinned: HostObservable<boolean>
   private readonly moving = new ValueSource<MinimapPhase>('hidden')
   private arranging = 0
   private cancelWait: () => void = () => {}
@@ -92,10 +109,14 @@ export class MinimapModel {
   /** @param sources - the window's cards, focus, maximized card and kinds. */
   constructor(sources: MinimapSources) {
     const { drawn, focused, maximized, extent, registry } = sources
+    this.storage = sources.storage
+    this.pinned = new ValueSource(readPinned(this.storage))
+    this.isPinned = this.pinned
     this.after = sources.after ?? SYSTEM_AFTER
-    this.phase = derived([this.moving, maximized, extent], () => {
+    this.phase = derived([this.moving, maximized, extent, this.isPinned], () => {
       const isWholeCanvasShown = maximized.getSnapshot() !== undefined || extent.getSnapshot().mode === 'fixed'
-      return isWholeCanvasShown ? 'hidden' : this.moving.getSnapshot()
+      if (isWholeCanvasShown) return 'hidden'
+      return this.isPinned.getSnapshot() ? 'shown' : this.moving.getSnapshot()
     })
     this.cards = derived([drawn, focused, registry.revision], () => {
       const focusedCard = focused.getSnapshot()?.cardId
@@ -112,6 +133,17 @@ export class MinimapModel {
           }
         })
     }, sameItemsBy(sameCard))
+  }
+
+  /** Change this window immediately, even when the device cannot retain the preference. */
+  togglePinned(): void {
+    const next = !this.pinned.getSnapshot()
+    this.pinned.set(next)
+    try {
+      this.storage.setItem(PIN_KEY, String(next))
+    } catch (error) {
+      console.warn('canvas: could not store minimap preference', error)
+    }
   }
 
   /**

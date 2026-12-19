@@ -1,7 +1,6 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -17,7 +16,7 @@ import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contr
 import { CHAT_KIND, type ChatComponentService, type ChatContentProvider } from '../contract.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, contentHook } from './content.tsx'
-import { BAR_BUTTON_ICONS, NewSessionButton, SearchButton, SessionsButton, type CommandKeys } from './bar-buttons.tsx'
+import { BAR_BUTTON_ICONS, SearchButton, SessionsButton, type CommandKeys } from './bar-buttons.tsx'
 import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
@@ -44,9 +43,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     oaChat: ChatLocaleKey
   }
 }
-
-// Commands registered by ui-workspace (packages/client/ui-workspace/src/client/shortcuts.ts); the bar buttons show their keys.
-const NEW_SESSION_COMMAND = 'session.new' as ShortcutCommandId
 
 /**
  * Follow a command's effective keycaps in the shortcut catalog, so a user rebinding shows on the bar buttons.
@@ -205,10 +201,6 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       hooks: { sessionsPanel: panel.store },
     }),
   }, SessionsPanel)), 'component-chat: sessions panel')
-  ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
-    name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.newSession, locale,
-    inject: () => ({ start: () => { ctx.uiWorkspace.startSession() }, hooks: { newSessionKeys: commandKeys(ctx, NEW_SESSION_COMMAND) } }),
-  }, NewSessionButton)), 'component-chat: new session')
   // What the chooser writes about each conversation (S9 七); the heading names what goes in.
   const choiceWords = (name: string): ChoiceWords => ({
     heading: t('addTo.heading', { name }), lastUsed: t('addTo.lastUsed'), viewing: t('addTo.viewing'), cannotTake: t('addTo.cannotTake'),
@@ -266,17 +258,13 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       hooks: { searchKeys: commandKeys(ctx, SEARCH_TOGGLE_COMMAND), searchOpen: ctx.search.isOpen },
     }),
   }, SearchButton)), 'component-chat: search')
-  // The shell lists the three where their own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
+  // The shell lists the buttons where their own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
   ctx.inject(['barButtons'], (scope) => {
     scope.effect(() => scope.barButtons.describe({
-      id: BAR_BUTTON_IDS.sessions, icon: BAR_BUTTON_ICONS.sessions, press: (anchor) => { panel.toggle(anchor) },
+      id: BAR_BUTTON_IDS.sessions, group: 'system', icon: BAR_BUTTON_ICONS.sessions, press: (anchor) => { panel.toggle(anchor) },
     }), 'component-chat: sessions button description')
     scope.effect(() => scope.barButtons.describe({
-      id: BAR_BUTTON_IDS.newSession, icon: BAR_BUTTON_ICONS.newSession, command: NEW_SESSION_COMMAND,
-      press: () => { ctx.uiWorkspace.startSession() },
-    }), 'component-chat: new session description')
-    scope.effect(() => scope.barButtons.describe({
-      id: BAR_BUTTON_IDS.search, icon: BAR_BUTTON_ICONS.search, command: SEARCH_TOGGLE_COMMAND,
+      id: BAR_BUTTON_IDS.search, group: 'system', icon: BAR_BUTTON_ICONS.search, command: SEARCH_TOGGLE_COMMAND,
       press: () => { ctx.search.toggle() },
     }), 'component-chat: search description')
   })

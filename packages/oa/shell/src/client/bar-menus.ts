@@ -170,7 +170,7 @@ function foldedButtonRow(id: string, edge: BarEdge, buttons: FoldedButtonSource,
   if (info === undefined) {
     return { id, label: name, icon: namedMenuIcon(UNDESCRIBED_ICON), disabled: true }
   }
-  const offlineReason = offlineReasonOf(id, buttons.hostReach.getSnapshot(), t)
+  const offlineReason = offlineReasonOf(id, buttons.hostReach.getSnapshot(), t, info.group)
   if (offlineReason !== undefined) {
     return { id, label: name, icon: namedMenuIcon(info.icon), disabled: true, disabledReason: offlineReason }
   }

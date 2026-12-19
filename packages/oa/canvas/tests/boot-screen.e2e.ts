@@ -6,7 +6,7 @@
  *   screen hands off to the canvas. The desktop shell's wait for its backend is played by holding the page's boot gate.
  * - Handing off, nothing on the bars moves: each kept button and the canvas button's placeholder stand where the shell
  *   then draws them, as wide.
- * - In use, cut off: only 新会话 is grey and says why; it comes back with the backend.
+ * - In use, cut off: only the chat kind is grey and says why; it comes back with the backend.
  * With `OA_BOOT_SHOTS` set to a folder, the boot screen's pictures land there at 1440 × 900, twice the pixels, dark.
  */
 import { mkdirSync } from 'node:fs'
@@ -214,27 +214,27 @@ it.each(['window', 'full screen'] as const)('hands off to the shell without movi
   }
 })
 
-it('greys only 新会话 while the backend is down in use, says why when pointed at, and gives it back once the backend is back', async () => {
+it('greys only the chat kind while the backend is down in use, says why when pointed at, and gives it back once the backend is back', async () => {
   const { page, stopHost, startHost } = await openCanvas()
   // On no bar by default (S11 1.1): put it on one.
-  await placeBarButtons(page, [['New session', 'Top']])
-  const newSession = page.locator('[data-oa-bar-unit="new-session"]')
-  await newSession.locator('button').waitFor()
+  await placeBarButtons(page, [['Chat', 'Top']])
+  const chatButton = page.locator('[data-oa-bar-unit="kind:openatelier.chat"]')
+  await chatButton.locator('button').waitFor()
   await stopHost()
-  await newSession.locator('[data-oa-offline]').waitFor({ timeout: HOST_DOWN_TIMEOUT_MS })
+  await chatButton.locator('[data-oa-offline]').waitFor({ timeout: HOST_DOWN_TIMEOUT_MS })
   expect(await page.locator('[data-oa-bar-unit] [data-oa-offline]').count()).toBe(1)
-  const box = await newSession.locator('[data-oa-offline]').boundingBox()
-  if (box === null) throw new Error('新会话 is not drawn')
+  const box = await chatButton.locator('[data-oa-offline]').boundingBox()
+  if (box === null) throw new Error('Chat is not drawn')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.getByText('The backend is offline; new sessions open once it is back', { exact: true }).waitFor()
-  await shot(page, '08-down-new-session')
+  await page.getByText('The backend is offline. Reconnect to open a new card', { exact: true }).waitFor()
+  await shot(page, '08-down-chat')
   const before = await page.locator(cards).count()
   await page.mouse.down()
   await page.mouse.up()
   await page.waitForTimeout(500)
   expect(await page.locator(cards).count()).toBe(before)
   await startHost()
-  await newSession.locator('[data-oa-offline]').waitFor({ state: 'detached', timeout: HOST_BACK_TIMEOUT_MS })
+  await chatButton.locator('[data-oa-offline]').waitFor({ state: 'detached', timeout: HOST_BACK_TIMEOUT_MS })
 })
 
 declare global {

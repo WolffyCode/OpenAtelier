@@ -5,6 +5,7 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
+import { MINIMAP_LINGER_MS, MINIMAP_FADE_MS } from '../src/client/minimap.ts'
 import { cards, newChat, openAnotherWindow, openCanvas, placeBarButtons } from './support/composition-window.ts'
 
 /** The registration ids of each drawn bar's buttons, by part; hidden bars marked. */
@@ -332,14 +333,16 @@ it('chooses where each button goes in 「边栏图标设置…」, with the canv
   const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
   await dialog.waitFor()
   const rows = await dialog.locator('[data-oa-chooser-row]').evaluateAll(list => list.map(row => row.getAttribute('data-oa-chooser-row')))
-  expect(rows).toEqual(['canvas', 'sessions', 'new-session', 'search', 'notifications', 'settings', 'zoom'])
+  expect(rows).toEqual(expect.arrayContaining(['canvas', 'kind:openatelier.chat', 'sessions', 'search', 'minimap',
+    'notifications', 'settings', 'zoom']))
+  expect(await dialog.getByRole('radiogroup', { name: 'New session', exact: true }).count()).toBe(0)
   expect(await dialog.locator('[data-oa-chooser-row="canvas"] [role="radio"]').count()).toBe(0)
   const checked = (id: string) => dialog.locator(`[data-oa-chooser-row="${id}"] [aria-checked="true"]`).innerText()
   expect([await checked('settings'), await checked('search'), await checked('sessions')]).toEqual(['Right', 'Off', 'Off'])
-  await dialog.getByRole('radiogroup', { name: 'New session' }).getByRole('radio', { name: 'Right' }).click()
+  await dialog.getByRole('radiogroup', { name: 'Chat' }).getByRole('radio', { name: 'Right' }).click()
   await dialog.getByRole('radiogroup', { name: 'Search' }).getByRole('radio', { name: 'Top' }).click()
-  expect(await checked('new-session')).toBe('Right')
-  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, top: [['search'], []], right: [['settings', 'notifications', 'new-session'], []] })
+  expect(await checked('kind:openatelier.chat')).toBe('Right')
+  expect(await barsOf(page)).toEqual({ ...DEFAULT_BARS, top: [['search'], []], right: [['settings', 'notifications', 'kind:openatelier.chat'], []] })
   // The preview: the right bar's three dots, the top bar's canvas button and the search.
   expect(await dialog.locator('[data-edge="right"] i').count()).toBe(3)
   expect(await dialog.locator('[data-edge="top"] i').count()).toBe(2)
@@ -527,8 +530,8 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
   const { page } = await openCanvas()
   const right = page.locator('[data-oa-bar="right"]')
   await right.getByRole('button', { name: 'Settings', exact: true }).waitFor()
-  await placeBarButtons(page, [['Sessions', 'Right'], ['New session', 'Right'], ['Search', 'Right']])
-  expect((await barsOf(page)).right).toEqual([['settings', 'notifications', 'sessions', 'new-session', 'search'], []])
+  await placeBarButtons(page, [['Sessions', 'Right'], ['Chat', 'Right'], ['Search', 'Right']])
+  expect((await barsOf(page)).right).toEqual([['settings', 'notifications', 'sessions', 'kind:openatelier.chat', 'search'], []])
   // 186 high: the right bar runs from the top row to the bottom bar, 110 of it, 98 inside its padding.
   await page.setViewportSize({ width: 1000, height: 186 })
   const overflow = right.locator('[data-oa-bar-overflow]')
@@ -539,10 +542,35 @@ it('folds a side bar too short for its buttons into the 「⋯」 at its bottom,
   expect(bar && button && Math.round(bar.y + bar.height - (button.y + button.height))).toBe(8)
   await overflow.click()
   await page.getByRole('menuitem').first().waitFor()
-  expect(await overflowRows(page)).toEqual(['Settings', 'New session', 'Sessions'])
+  expect(await overflowRows(page)).toEqual(['Chat', 'Settings', 'Sessions'])
   expect((await page.getByRole('menu').innerText()).trim().endsWith('Make the window taller to bring them back')).toBe(true)
   // Beside the bar, 6 past its inner edge, into the canvas, kept inside the window.
   const menuBox = await page.getByRole('menu').boundingBox()
   expect(menuBox && Math.round(menuBox.x + menuBox.width)).toBe(1000 - 44 - 6)
   expect(menuBox && menuBox.y + menuBox.height).toBeLessThanOrEqual(186 - 12)
+})
+
+it('opens a new chat from the left bar and toggles the persistent minimap from the bottom bar', async () => {
+  const { page } = await openCanvas()
+  await placeBarButtons(page, [['Chat', 'Left'], ['Minimap', 'Bottom']])
+  const chat = page.locator('[data-oa-bar="left"] [data-oa-bar-unit="kind:openatelier.chat"] button')
+  await chat.click()
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  await page.locator(cards).getByText('New session', { exact: true }).first().waitFor()
+  await chat.click()
+  await expect.poll(() => page.locator(cards).count()).toBe(2)
+  await expect.poll(async () => {
+    const sessions = await page.evaluate<[string, string | undefined][]>('window.__OA_PROBE__.sessions()')
+    return new Set(sessions.map(([, session]) => session).filter(Boolean)).size
+  }).toBe(2)
+  const button = page.locator('[data-oa-bar="bottom"] [data-oa-bar-unit="minimap"] button')
+  await button.click()
+  await expect.poll(() => button.getAttribute('aria-pressed')).toBe('true')
+  const map = page.locator('[data-oa-minimap]')
+  await map.waitFor()
+  await page.waitForTimeout(MINIMAP_LINGER_MS + MINIMAP_FADE_MS)
+  expect(await map.getAttribute('data-oa-minimap')).toBe('shown')
+  await button.click()
+  await expect.poll(() => button.getAttribute('aria-pressed')).toBe('false')
+  await expect.poll(() => map.count()).toBe(0)
 })
