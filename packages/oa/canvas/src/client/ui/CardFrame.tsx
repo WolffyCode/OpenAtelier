@@ -569,7 +569,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const maximizeLabel = isMaximized ? t('card.restore') : t('card.maximize')
   const headKeys = useObserved(context.headKeys)
   const maximizeKeys = headKeys.maximize
-  // Pinned stays what the card is while it is maximized; the button is greyed then (卡片实现规格 6).
+  // A pinned card stays pinned while it is maximized, so restoring it brings it back on the screen where it was; the
+  // button is not drawn then, as maximized offers no pinning (卡片实现规格 6、7).
   const isPinned = record.pinned !== undefined
   const pinDetail = isPinned ? t('card.unpinDetail') : t('card.pinDetail')
   const moreOpener = useId()
