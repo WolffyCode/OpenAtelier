@@ -647,6 +647,12 @@ interface LineFrame {
   readonly card: { readonly left: number; readonly top: number; readonly right: number }
 }
 
+declare global {
+  interface Window {
+    __lineFrames?: { readonly frames: LineFrame[]; isSampling: boolean }
+  }
+}
+
 /** Below a card's top, in pixels at 100%, where its lines leave it and come into it (S9 三). */
 const LINE_DROP = 56
 /** How far apart a line's end and the side of the card it is on may be drawn in one frame: rounding. */
@@ -664,7 +670,7 @@ async function lineFramesDuring(page: Page, lineSelector: string, cardId: string
   await page.evaluate(({ line, card }) => {
     const frames: LineFrame[] = []
     const state = { frames, isSampling: true }
-    Object.assign(window, { __lineFrames: state })
+    window.__lineFrames = state
     const tick = (): void => {
       const d = document.querySelector(`[data-oa-link-line="${line}"] path`)?.getAttribute('d') ?? ''
       const stage = document.querySelector('[data-oa-canvas]')?.getBoundingClientRect()
@@ -683,7 +689,8 @@ async function lineFramesDuring(page: Page, lineSelector: string, cardId: string
   }, { line: lineSelector, card: cardId })
   await motion()
   return page.evaluate(() => {
-    const state = (window as unknown as { __lineFrames: { frames: LineFrame[]; isSampling: boolean } }).__lineFrames
+    const state = window.__lineFrames
+    if (state === undefined) throw new Error('The line frames are not sampled')
     state.isSampling = false
     return state.frames
   })
