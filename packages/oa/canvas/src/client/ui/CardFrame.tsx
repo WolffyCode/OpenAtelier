@@ -39,7 +39,7 @@ import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
 import { holdsCanvasChord } from './canvas-chord.ts'
 import { LinkArrival } from './LinkArrival.tsx'
-import { LinkCardMark } from './LinkCardMark.tsx'
+import { LinkPickChip, useLinkMark } from './LinkCardMark.tsx'
 import { useHeadAtTopEdge } from './use-head-at-top-edge.ts'
 
 const EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
@@ -452,6 +452,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const head = useRef<HTMLDivElement>(null)
   const { record, tabs, selected } = card
   const cardId: CardId = record.id
+  const linkMark = useLinkMark(cardId, context, frame)
   const { rect } = card
   const shown = tabs.find(tab => tabIdOf(tab) === selected)
   // The strip's 新增页签 shows once there is a strip; a title row adds tabs from the card menu (K3 moves it to the header).
@@ -1009,13 +1010,14 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-merge-target={isMergeTarget ? '' : undefined}
     data-merge-landing={isLanding ? '' : undefined}
     data-file-drop-target={fileDropLabel === undefined ? undefined : ''}
+    data-oa-link-mark={linkMark?.kind}
     data-oa-face={tier === 'normal' ? undefined : tier}
     {...frameStatusAttributes(cardStatus)}
     style={cardStyle}
   >
     <StatusFlow cardId={cardId} status={cardStatus} />
     <LinkArrival cardId={cardId} context={context} />
-    <LinkCardMark cardId={cardId} context={context} />
+    <LinkPickChip mark={linkMark} context={context} />
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
     <div
       ref={head}

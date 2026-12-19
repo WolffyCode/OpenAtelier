@@ -402,22 +402,12 @@
 
 /*
  * ---- picking a card (S9 二): the card under the pointer lights in the scene's colour, the others but the source dim ----
- * Both are drawn inside their card (LinkCardMark.tsx), over its content and its rim, so a card over it hides them.
+ * The light and the shade are the card's own (Canvas.module.css [data-oa-link-mark]); only the chip is drawn in it,
+ * over its content (联动.html .picklbl).
  */
-.pickTarget {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 0 0 1.5px var(--link-color),
-    0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent);
-  pointer-events: none;
-}
-
 .pickChip {
   position: absolute;
+  z-index: 6;
   top: 48px;
   right: 14px;
   display: inline-flex;
@@ -431,15 +421,6 @@
   color: var(--dsw-alias-bg-layer-1);
   font-size: 12px;
   font-weight: 600;
-}
-
-/* S9 dims with brightness(.82); a shade of the scrim over the card gives the same. */
-.pickDim {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--oa-scrim) 52%, transparent);
   pointer-events: none;
 }
 
@@ -492,21 +473,6 @@
 
 .lineEnd {
   fill: var(--link-color);
-}
-
-/*
- * While a card's panel is open, the cards it opens into get a thin outline in the kind's colour, drawn inside each card
- * (LinkCardMark.tsx) over its rim, so a card over it hides it as it hides the rest of the card.
- */
-.lineTarget {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent);
-  pointer-events: none;
 }
 
 .lineTip {

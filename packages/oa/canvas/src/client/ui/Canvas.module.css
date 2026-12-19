@@ -1334,6 +1334,25 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-st) 42%, #000), var(--oa-card-shadow);
 }
 
+/*
+ * What the linkage marks a card with (S9 二, LinkCardMark.tsx), on the card's own shadow and filter so the card's
+ * overflow does not clip it and the cards over it hide it (联动.html .card.dest, .card.pickhot, .dimcards). After the
+ * status light's rules and as specific, so a mark wins over them while it lasts. --link-color is written on the card.
+ */
+.card[data-oa-link-mark='panel-target']:not([data-maximized]) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000),
+    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent), var(--oa-card-shadow);
+}
+
+.card[data-oa-link-mark='pick-target']:not([data-maximized]) {
+  box-shadow: 0 0 0 1.5px var(--link-color), 0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
+    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent), var(--oa-card-shadow);
+}
+
+.card[data-oa-link-mark='pick-dim']:not([data-maximized]) {
+  filter: brightness(.82);
+}
+
 .card[data-oa-status-light='glow']:not([data-focused]) {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--oa-st) 62%, #000),
