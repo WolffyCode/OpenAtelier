@@ -985,25 +985,6 @@
   box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary), 0 0 0 4px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
 }
 
-/* Greyed, yet its tip still says why (卡片实现规格 5.3): the pin while the card is maximized. */
-.headButton[aria-disabled='true'] {
-  cursor: default;
-}
-
-.headButton[aria-disabled='true'] > svg {
-  opacity: 0.35;
-}
-
-@media (hover: hover) {
-  .headButton[aria-disabled='true']:hover {
-    background: none;
-  }
-}
-
-.headButton[aria-disabled='true']:active {
-  background: none;
-}
-
 /* A narrow card keeps only 「⋯ · 放大/还原 · 关闭」: pin, link and new tab go into 「⋯」, but a lit pin stays out beside
    it so the card still shows it is pinned (卡片实现规格 5.1). */
 .headButton[data-oa-head-more] {
