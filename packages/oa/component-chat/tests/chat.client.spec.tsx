@@ -225,6 +225,7 @@ describe('conversation card', () => {
     const parsed = type.state.parse(JSON.parse(saved))
     expect(parsed.target).toMatchObject({ session: 'child', parent: 'a' })
     expect(type.identity!(parsed)).toBe(type.identity!(state('child')))
+    expect(type.mergeSame!(parsed, state('child'))).toBe(parsed)
     expect(type.state.safeParse({ target: { type: 'session', session: 12 } }).success).toBe(false)
     const missing = { target: { type: 'not-installed', path: '中文 目录' } }
     expect(type.state.parse(missing)).toEqual(missing)

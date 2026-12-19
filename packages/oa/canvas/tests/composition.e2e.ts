@@ -1219,6 +1219,65 @@ it('keeps a card pinned to the screen through a restart, and closes it while pin
   await expect.poll(() => page.locator(cards).count()).toBe(0)
 })
 
+it.each(['single card', 'whole card', 'one tab'])('keeps the original chat when the same session lands in its card (%s)', async (mode) => {
+  const { page, sandbox, restart } = await openCanvas()
+  const sessions = () => page.evaluate(() => window.__OA_PROBE__.sessions())
+  await newChat(page)
+  await say(page, 'Open this session twice')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const original = await sessions()
+  const targetId = String(await page.locator(cards).getAttribute('data-oa-card'))
+  const target = page.locator('[data-oa-card="' + targetId + '"]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await page.locator('[data-oa-search-row]').first().click()
+  await page.getByText('Open in a new card', { exact: true }).click()
+  const source = page.locator('[data-oa-card]:not([data-oa-card="' + targetId + '"])')
+  await source.locator('[data-oa-sync-badge="2"]').waitFor()
+  await target.locator('[data-oa-sync-badge="2"]').waitFor()
+  const sourceId = String(await source.getAttribute('data-oa-card'))
+  const expected = [...original]
+  if (mode !== 'single card') {
+    await source.getByRole('button', { name: 'Add another tab', exact: true }).click()
+    await source.getByText('Chat', { exact: true }).click()
+    const other = async () => (await sessions()).find(([, id]) => id !== undefined && id !== original[0]?.[1])
+    await expect.poll(other).toBeDefined()
+    const extra = await other()
+    if (!extra) throw new Error('Missing second chat')
+    expected.push(extra)
+    await source.getByRole('tab').first().click()
+  }
+
+  const onto = await headerPoint(target)
+  const movesOneTab = mode === 'one tab'
+  if (movesOneTab) {
+    const box = await source.getByRole('tab').first().boundingBox()
+    if (!box) throw new Error('Missing shared tab')
+    const x = box.x + box.width / 2
+    await page.mouse.move(x, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x, box.y + 200, { steps: 6 })
+  } else {
+    await source.locator('[data-oa-head-blank]').hover()
+    await page.mouse.down()
+  }
+  await page.mouse.move(onto.x, onto.y, { steps: 12 })
+  await page.locator('[data-oa-merge-chip]').waitFor()
+  await page.mouse.up()
+  const checkTabs = async () => {
+    await expect.poll(sessions).toEqual(expected)
+    await expect.poll(() => page.locator(cards).count()).toBe(movesOneTab ? 2 : 1)
+    expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
+    expect(await target.getByRole('tab').count()).toBe(mode === 'whole card' ? 2 : 0)
+  }
+  await checkTabs()
+  const remaining = movesOneTab ? expected[1]?.[0] : undefined
+  await expect.poll(() => storedRecord(sandbox.home, sourceId)?.selected).toBe(remaining)
+  if (!movesOneTab) expect(storedRecord(sandbox.home, sourceId)).toBeUndefined()
+  expect(storedRecord(sandbox.home, targetId)?.selected).toBe(original[0]?.[0])
+  await restart()
+  await checkTabs()
+})
+
 it('merges a chat card into another by its header on the real Host, and keeps both tabs after restart', async () => {
   const { page, restart, sandbox } = await openCanvas()
   const sessions = () => page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')

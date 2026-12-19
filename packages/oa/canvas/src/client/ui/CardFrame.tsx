@@ -731,7 +731,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const isMerged = hasMoved && !isCancelled && mergeTarget !== undefined
         if (isMoving) stage.minimap.reportArranging(false)
         // The chip, going with the preview, flies to where the tabs go (卡片实现规格 11.2 并入).
-        if (isMerged) stage.land({ targetId: mergeTarget, tabIds: tabs.map(tabIdOf), line: insertLineOf(canvas, mergeTarget) })
+        if (isMerged && merge) stage.land({ targetId: mergeTarget, plan: merge.plan, line: insertLineOf(canvas, mergeTarget) })
         stage.endMove()
         let ghostGoes: GhostEnd = 'now'
         if (isMerged) ghostGoes = 'fade'
@@ -862,8 +862,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         delete canvas.dataset.arranging
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
-        if (hasMoved && !isCancelled && mergeTarget !== undefined) {
-          stage.land({ targetId: mergeTarget, tabIds: [tabId], line: insertLineOf(canvas, mergeTarget) })
+        if (hasMoved && !isCancelled && mergeTarget !== undefined && merge) {
+          stage.land({ targetId: mergeTarget, plan: merge.plan, line: insertLineOf(canvas, mergeTarget) })
         }
         // Should the write leave the tab where it was, its place opens again.
         const left = leaving
