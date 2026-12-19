@@ -14,6 +14,8 @@
  * going (only what is in sight is drawn) loses neither.
  * @module
  */
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { OA_CANVAS_LINK_ITEM_MISSING } from '../error-codes.ts'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LinkItem, LinkPointing, SceneKind } from '../contract.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, LinkRule } from '../types.ts'
@@ -474,7 +476,7 @@ export class LinkModel {
     const tab = this.linkingTab(this.options.records.getSnapshot(), ref.componentId)
     const item = tab?.openings.find(candidate => candidate.scene === ref.scene)
     if (item === undefined) {
-      throw new Error(`No link item for ${ref.componentId} opening ${ref.scene}`)
+      throw new HarnessError(`No link item for ${ref.componentId} opening ${ref.scene}`, OA_CANVAS_LINK_ITEM_MISSING)
     }
     return item
   }

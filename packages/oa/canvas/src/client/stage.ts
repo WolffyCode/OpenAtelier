@@ -29,7 +29,7 @@ import { CARD_HEAD_HEIGHT, rectsOverlap, type AreaSize, type Extent, type Point,
 import { derived, sameSet, ValueSource } from './observable.ts'
 import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../types.ts'
-import type { LinkItem } from '../contract.ts'
+import type { LinkEdge } from './link-model.ts'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
@@ -826,8 +826,8 @@ export class StageController {
    * @returns the lines, none when it is linked with no other card, and how many cards it is linked with.
    */
   private brokenLinksOf(cardId: CardId): BrokenLinks {
-    const goingTo = new Map<CardId, Set<LinkItem>>()
-    const comingFrom = new Map<CardId, Set<LinkItem>>()
+    const goingTo = new Map<CardId, LinkEdge['items']>()
+    const comingFrom = new Map<CardId, LinkEdge['items']>()
     for (const edge of this.model.links.edges.getSnapshot()) {
       const isOut = edge.fromCard === cardId && edge.toCard !== cardId
       const isIn = edge.toCard === cardId && edge.fromCard !== cardId
@@ -845,7 +845,7 @@ export class StageController {
    * @returns the lines and how many cards they go to; none when the tab sends no line out.
    */
   private brokenLinksOfTab(tabId: ComponentId, cardId: CardId): BrokenLinks {
-    const goingTo = new Map<CardId, Set<LinkItem>>()
+    const goingTo = new Map<CardId, LinkEdge['items']>()
     for (const edge of this.model.links.edges.getSnapshot()) {
       const isOut = edge.fromComponent === tabId && edge.toCard !== cardId
       if (isOut) addItems(goingTo, edge.toCard, edge.items)
@@ -854,17 +854,17 @@ export class StageController {
   }
 
   /** A line per linked card, 「类、类 → 『去处』」 out then 「『来源』 → 类」 in, each in the colour of its first kind in source order. */
-  private linkLines(goingTo: ReadonlyMap<CardId, Set<LinkItem>>, comingFrom: ReadonlyMap<CardId, Set<LinkItem>>): ConfirmLine[] {
+  private linkLines(
+    goingTo: ReadonlyMap<CardId, LinkEdge['items']>, comingFrom: ReadonlyMap<CardId, LinkEdge['items']>,
+  ): ConfirmLine[] {
     const copy = this.shell.closingCopy
-    const lineOf = (items: Set<LinkItem>, text: (ordered: readonly LinkItem[]) => string): ConfirmLine => {
-      const ordered = [...items]
-      const first = ordered[0]
-      if (first === undefined) throw new Error('A linked card must have a link item')
-      return { color: paletteVar(first.color), text: text(ordered) }
-    }
     return [
-      ...[...goingTo].map(([other, items]) => lineOf(items, ordered => copy.linkOut(ordered, this.cardNameOf(other)))),
-      ...[...comingFrom].map(([other, items]) => lineOf(items, ordered => copy.linkIn(this.cardNameOf(other), ordered))),
+      ...[...goingTo].map(([other, items]) => ({
+        color: paletteVar(items[0].color), text: copy.linkOut(items, this.cardNameOf(other)),
+      })),
+      ...[...comingFrom].map(([other, items]) => ({
+        color: paletteVar(items[0].color), text: copy.linkIn(this.cardNameOf(other), items),
+      })),
     ]
   }
 
@@ -1428,10 +1428,14 @@ interface CloseQuestion {
 /** A question asked from a menu grows from the point the menu opened at. */
 const MENU_POINT_SIZE = 1
 
-function addItems(byCard: Map<CardId, Set<LinkItem>>, cardId: CardId, items: readonly LinkItem[]): void {
-  const kept = byCard.get(cardId) ?? new Set<LinkItem>()
-  for (const item of items) kept.add(item)
-  byCard.set(cardId, kept)
+function addItems(byCard: Map<CardId, LinkEdge['items']>, cardId: CardId, items: LinkEdge['items']): void {
+  const kept = byCard.get(cardId)
+  if (kept === undefined) {
+    byCard.set(cardId, items)
+    return
+  }
+  const added = items.filter(item => !kept.includes(item))
+  if (added.length > 0) byCard.set(cardId, [...kept, ...added])
 }
 
 function reportFailure(error: unknown): void {
