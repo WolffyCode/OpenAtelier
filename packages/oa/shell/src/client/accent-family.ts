@@ -71,7 +71,9 @@ const CONTRAST_FLARE = 0.05
  * @returns its channels.
  */
 function parseHex(hex: string): Rgb {
-  if (!HEX_COLOR.test(hex)) throw new Error(`accent family: ${hex} is not #rrggbb`)
+  if (!HEX_COLOR.test(hex)) {
+    throw /* plain-error: Only a palette or conversion bug can produce invalid hex. */ new TypeError(`accent family: ${hex} is not #rrggbb`)
+  }
   const channel = (start: number) => Number.parseInt(hex.slice(start, start + 2), HEX_RADIX) / CHANNEL_MAX
   return { red: channel(1), green: channel(3), blue: channel(5) }
 }
