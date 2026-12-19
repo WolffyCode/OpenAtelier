@@ -62,8 +62,8 @@ const DRAWINGS = {
   'canvas-fixed': { grid: 16, root: { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' }, body: <><rect x='2.5' y='2.5' width='11' height='11' rx='2' /><rect x='5' y='5' width='2.5' height='2.5' rx='.6' /><rect x='8.5' y='5' width='2.5' height='2.5' rx='.6' /><rect x='5' y='8.5' width='2.5' height='2.5' rx='.6' /><rect x='8.5' y='8.5' width='2.5' height='2.5' rx='.6' /></> },
   'session-new': { grid: 16, root: { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' }, body: <><path d='M7.5 2.5h-3a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-3' /><path d='M12 2.2a1.25 1.25 0 0 1 1.8 1.8L8.4 9.4 6.2 10l.6-2.2z' /></> },
   'canvas-default': { grid: 16, root: { fill: 'none', stroke: 'currentColor', strokeWidth: '1.3', strokeLinecap: 'round', strokeLinejoin: 'round' }, body: <><rect x='2' y='2.5' width='6.5' height='5' rx='1.2' /><rect x='7.5' y='8.5' width='6.5' height='5' rx='1.2' /></> },
-  // Two rounded cards stacked, the front one lower left hiding a corner of the one behind (S11 1.2, 主人 12-18): the zoom,
-  // and 「叠着 N」 before it.
+  // Two rounded cards one over the other, the front one lower left hiding a corner of the one behind (S11 1.2, 主人 12-18):
+  // the zoom.
   'stack-cards': { grid: 16, root: { fill: 'none', stroke: 'currentColor', strokeWidth: '1.25', strokeLinecap: 'round', strokeLinejoin: 'round' }, body: <><path d='M5.5 6.5V5A1.5 1.5 0 0 1 7 3.5h5A1.5 1.5 0 0 1 13.5 5v3A1.5 1.5 0 0 1 12 9.5h-1.5' /><rect x='2.5' y='6.5' width='8' height='6' rx='1.5' /></> },
   'sync-cards': { grid: 12, root: { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' }, body: <><path d='M4 3.5V2a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H8.5' /><rect x='1' y='3.5' width='7.5' height='7.5' rx='1' /></> },
   'zoom-locked': { grid: 12, root: { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' }, body: <><path d='M4 4.5V4a2 2 0 0 1 4 0v.5' /><rect x='2.5' y='4.5' width='7' height='6' rx='1' /><path d='M6 6.75v1.5' /></> },

@@ -21,7 +21,6 @@ import { MinimapModel } from './minimap.ts'
 import type { CameraController } from './camera-controller.ts'
 import { CANVAS_ZOOM_MENU_TARGET, ZOOM_CHIP_OPENER } from './zoom-menu.ts'
 import { boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, type BoundsHit, type FitMove } from '../layout/placement.ts'
-import type { UnstackMove } from '../layout/unstack.ts'
 import { DRAG_MS, type ScreenBox } from './ui/drag-motion.ts'
 import { MAXIMIZED_GAP, PINNED_Z_BASE } from './ui/screen-placement.ts'
 import { snapMove, snapResize, type SnapGuide } from '../layout/snap.ts'
@@ -32,12 +31,11 @@ import { clampedIntoArea, screenRectOf, worldRectOf } from './screen-rect.ts'
 import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../types.ts'
 import type { SceneKind } from '../contract.ts'
 import { linkClassRank, linkColorOf } from './link-classes.ts'
-import type { CanvasModel, CardPlace, DrawnCard, DrawnTab } from './canvas-model.ts'
+import type { CanvasModel, DrawnCard, DrawnTab } from './canvas-model.ts'
 import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 import { KindGlyph } from './ui/KindGlyph.tsx'
 import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CloseOrigin } from './card-closing.ts'
 import type { StageShellServices } from './stage-services.ts'
-import { UNSTACK_SLIDE_MS, UNSTACK_UNDO_MS } from './card-stacking.ts'
 import type { PageCommandTarget } from './page-commands.ts'
 
 /** A pointer has to move this far before a press becomes a drag (spec「平移」). */
@@ -47,14 +45,6 @@ export const FIT_SLIDE_MS = 240
 /** A tab's glyph on a row of the close question: the shell's confirm draws row icons at 14 (卡片实现规格 8.1 第 3 条). */
 const CONFIRM_ROW_GLYPH_SIZE = 14
 
-/** Why a card slides to a new place, which says how long it takes. */
-export type CardSlide = 'unstack' | 'fit'
-
-const SLIDE_MS: Readonly<Record<CardSlide, number>> = { unstack: UNSTACK_SLIDE_MS, fit: FIT_SLIDE_MS }
-
-function sameSlides(left: ReadonlyMap<CardId, CardSlide>, right: ReadonlyMap<CardId, CardSlide>): boolean {
-  return left.size === right.size && [...left].every(([cardId, slide]) => right.get(cardId) === slide)
-}
 /** How near an edge of the canvas area the pointer of a moved card scrolls the canvas that way (演示页 EDGE_PAN_ZONE). */
 export const EDGE_PAN_ZONE_PX = 28
 /**
@@ -812,11 +802,8 @@ export class StageController {
     return tab === undefined ? undefined : this.registry.effective(tab.kind)
   }
 
-  /**
-   * Cards sliding to a new place, drawn with their place eased: where taking stacks apart, or its undo, puts them (S10
-   * 三), and into the range a change of mode gives (S14 三).
-   */
-  readonly slidingCards = new ValueSource<ReadonlyMap<CardId, CardSlide>>(new Map(), sameSlides)
+  /** Cards sliding to a new place, drawn with their place eased: into the range a change of mode gives (S14 三). */
+  readonly slidingCards = new ValueSource<ReadonlySet<CardId>>(new Set(), sameSet)
 
   /**
    * What the zoom chip is drawn as on its bar now, as the shell says: the minimap keeps to the corner near it (S11 1.7).
@@ -826,66 +813,13 @@ export class StageController {
     return this.shell.zoomChip()
   }
 
-  /**
-   * Why the stacks cannot be taken apart now, for the 「叠着 N」 badge and the menu rows (S10 固定、放大着).
-   * @returns the reason; undefined when they can.
-   */
-  unstackBlockedReason(): string | undefined {
-    const copy = this.shell.stackingCopy
-    if (this.isMaximized()) return copy.restoreFirst()
-    if (this.model.stackedCount.getSnapshot() === 0) return copy.nothingStacked()
-    return undefined
-  }
-
-  /**
-   * Take the shown canvas's stacks apart (S10 三): the badge, the zoom menu and the empty canvas's menu. The cards
-   * lying over others slide to free spots in one write; the camera and the focus stay; a bar offers to undo it.
-   */
-  unstack(): void {
-    this.unstackAll().catch(reportFailure)
-  }
-
-  private async unstackAll(): Promise<void> {
-    if (this.unstackBlockedReason() !== undefined) return
-    const moves = this.model.unstackPlan()
-    if (moves.length === 0) return
-    const before = moves.map(move => this.placeOf(move.id)).filter(place => place !== undefined)
-    this.slide(moves.map(move => move.id), 'unstack')
-    // The cards move here at once; the undo bar comes with them, not with the Host's answer, which waits while it is away.
-    const written = this.model.moveCards(moves.map(move => ({ ...move, isOnTop: false })))
-    this.shell.toasts.show({
-      kind: 'undo', text: this.shell.stackingCopy.unstacked(moves.length), ms: UNSTACK_UNDO_MS, undoTitle: this.shell.stackingCopy.undoTip(),
-      onUndo: () => { this.undoUnstack(moves, before) },
-    })
-    await written
-  }
-
-  /** Put the cards taken apart back, all but the ones the user has moved since: those stay where they put them. */
-  private undoUnstack(moves: readonly UnstackMove<CardId>[], before: readonly CardPlace[]): void {
-    // The moves are where the cards were drawn; a scaled range stores them elsewhere, so compare with where they are drawn.
-    const isStillWhereMoved = (place: CardPlace): boolean => {
-      const moved = moves.find(move => move.id === place.id)
-      const now = this.drawnCard(place.id)?.rect
-      return moved !== undefined && now !== undefined && now.x === moved.rect.x && now.y === moved.rect.y
-    }
-    const untouched = before.filter(isStillWhereMoved)
-    if (untouched.length === 0) return
-    this.slide(untouched.map(place => place.id), 'unstack')
-    this.model.restoreCards(untouched).catch(reportFailure)
-  }
-
   /** Let cards ease to their new place; with reduced motion they jump. */
-  private slide(cardIds: readonly CardId[], slide: CardSlide): void {
+  private slide(cardIds: readonly CardId[]): void {
     if (this.shell.isMotionReduced()) return
-    const sliding = new Map(this.slidingCards.getSnapshot())
-    for (const cardId of cardIds) sliding.set(cardId, slide)
-    this.slidingCards.set(sliding)
+    this.slidingCards.set(new Set([...this.slidingCards.getSnapshot(), ...cardIds]))
     setTimeout(() => {
-      const stillSliding = new Map(this.slidingCards.getSnapshot())
-      // A later slide of the same card keeps it sliding for its own time.
-      for (const cardId of cardIds) if (stillSliding.get(cardId) === slide) stillSliding.delete(cardId)
-      this.slidingCards.set(stillSliding)
-    }, SLIDE_MS[slide])
+      this.slidingCards.set(new Set([...this.slidingCards.getSnapshot()].filter(cardId => !cardIds.includes(cardId))))
+    }, FIT_SLIDE_MS)
   }
 
   /**
@@ -894,15 +828,8 @@ export class StageController {
    * @returns the write.
    */
   moveCardsIn(moves: readonly FitMove<CardId>[]): Promise<void> {
-    this.slide(moves.map(move => move.id), 'fit')
+    this.slide(moves.map(move => move.id))
     return this.model.moveCards(moves)
-  }
-
-  /** Where an open card of the shown canvas lies and how high. */
-  private placeOf(cardId: CardId): CardPlace | undefined {
-    const record = this.model.drawn.getSnapshot().find(card => card.record.id === cardId)?.record
-    if (record === undefined) return undefined
-    return { id: record.id, x: record.x, y: record.y, z: record.z }
   }
 
   /** The card a tab being made is shown in: a placeholder has no stored record yet. */

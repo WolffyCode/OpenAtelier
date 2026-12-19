@@ -37,7 +37,6 @@ import type { CanvasBounds, CanvasExtent } from '../extent.ts'
 import type { Extent, WorldRect } from '../layout/world.ts'
 import { fitScaleOf, shownRectOf, storedFieldsOf, type FitScale } from '../layout/fit-scale.ts'
 import { sightOf } from '../layout/sight.ts'
-import { planUnstack, stackedCountOf, type StackedCard, type UnstackMove } from '../layout/unstack.ts'
 import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { describePlace } from './place-description.ts'
@@ -142,21 +141,6 @@ export interface DrawnCard {
   readonly minSize: Extent
   readonly tabs: readonly DrawnTab[]
   readonly selected: ComponentId | undefined
-}
-
-/** Where a card lies and how high: what an undo of taking a stack apart puts back. */
-export interface CardPlace {
-  readonly id: CardId
-  readonly x: number
-  readonly y: number
-  readonly z: number
-}
-
-/** The open cards a stack is counted and taken apart from, as drawn: pinned cards are not in the world (S10 固定、放大着). */
-function stackableOf(cards: readonly DrawnCard[]): StackedCard<CardId>[] {
-  return cards
-    .filter(card => card.record.status === 'open' && !isPinned(card.record))
-    .map(card => ({ id: card.record.id, rect: card.rect, z: card.record.z }))
 }
 
 /** What the open steps return: the result, and the write that makes it durable. */
@@ -268,8 +252,6 @@ export class CanvasModel implements CanvasService {
   readonly currentCanvas: HostObservable<CanvasId>
   /** The cards to draw, lowest first. */
   readonly drawn: HostObservable<readonly DrawnCard[]>
-  /** How many of the shown canvas's cards lie under another card (「叠着 N」, S10 二). */
-  readonly stackedCount: HostObservable<number>
   readonly cards: HostObservable<readonly CardSummary[]>
   readonly components: HostObservable<readonly ComponentSummary[]>
   /**
@@ -297,7 +279,6 @@ export class CanvasModel implements CanvasService {
     this.shownCanvasId = canvas.getSnapshot()
     const sources = [records, canvas, this.local, registry.revision]
     this.drawn = derivedList([...sources, options.extent], () => this.computeDrawn(), card => card.record.id, sameDrawnCard)
-    this.stackedCount = derived([this.drawn], () => stackedCountOf(stackableOf(this.drawn.getSnapshot())))
     this.cards = derived([records, canvas, registry.revision, options.extent], () => this.computeCards(), sameItemsBy(sameCardSummary))
     this.components = derived(sources, () => this.computeComponents(), sameItemsBy(sameComponentSummary))
     this.placesByContent = derived([records, registry.revision], () => this.computePlacesByContent())
@@ -851,32 +832,8 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
-   * Where the shown canvas's stacked cards go when the user takes them apart (S10 三).
-   * @returns the moves, none when no card lies over another.
-   */
-  unstackPlan(): UnstackMove<CardId>[] {
-    return planUnstack(stackableOf(this.drawn.getSnapshot()), this.bounds())
-  }
-
-  /**
-   * Put cards back where they were and as high as they were, in one write: the undo of taking a stack apart (S10 三).
-   * A card closed since is left alone.
-   * @param places - each card's place and height before.
-   * @returns the write.
-   */
-  restoreCards(places: readonly CardPlace[]): Promise<void> {
-    const changes: CanvasChange[] = []
-    for (const place of places) {
-      const card = this.cardRecord(place.id)
-      if (card?.status !== 'open') continue
-      changes.push({ type: 'card', value: { ...card, x: place.x, y: place.y, z: place.z } })
-    }
-    return changes.length === 0 ? NOTHING_WRITTEN : this.write(changes)
-  }
-
-  /**
    * Move cards in one write, as a change of mode moves them in (S14 三); one that lies over cards comes on top.
-   * @param moves - where the cards are drawn now: from {@link planFitInto} once the mode is changed, or {@link unstackPlan}.
+   * @param moves - where the cards are drawn now: from {@link planFitInto} once the mode is changed.
    * @returns the write.
    */
   moveCards(moves: readonly FitMove<CardId>[]): Promise<void> {

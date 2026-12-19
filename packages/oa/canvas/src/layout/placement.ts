@@ -109,70 +109,35 @@ export function isClearSpot(rect: WorldRect, others: readonly WorldRect[]): bool
   return blockersOf(rect, others).length === 0
 }
 
-/**
- * Slide rightwards from `start` until the spot is free, jumping past the blocking cards each time, so cards placed in
- * a row line up.
- * @param start - the first spot tried.
- * @param others - the cards already there.
- * @returns the first free spot to the right.
- */
-export function slideRightToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
-  let candidate = start
-  let blockers = blockersOf(candidate, others)
-  while (blockers.length > 0) {
-    candidate = { ...candidate, x: Math.max(...blockers.map(blocker => blocker.x + blocker.w)) + CARD_GAP }
-    blockers = blockersOf(candidate, others)
-  }
-  return candidate
+/** Which way a card slides to find room. */
+export type SlideDirection = 'right' | 'down'
+
+/** Where a slide puts the card next: one gap past the far edge of the cards blocking it, the way it slides. */
+const PAST_BLOCKERS: Record<SlideDirection, (candidate: WorldRect, blockers: readonly WorldRect[]) => WorldRect> = {
+  right: (candidate, blockers) => ({ ...candidate, x: Math.max(...blockers.map(blocker => blocker.x + blocker.w)) + CARD_GAP }),
+  down: (candidate, blockers) => ({ ...candidate, y: Math.max(...blockers.map(blocker => blocker.y + blocker.h)) + CARD_GAP }),
 }
 
 /**
- * Slide downwards from `start` until the spot is free, jumping past the blocking cards each time: how a card moved
- * into a range that grows down finds room (S14 三).
+ * Slide from `start` the given way until the spot is free, jumping past the blocking cards each time, so cards placed
+ * in a row line up: rightwards for a new card (K10), and rightwards or downwards for a card moved into a range that grows
+ * that way (S14 三).
  * @param start - the first spot tried.
  * @param others - the cards already there.
- * @returns the first free spot below.
+ * @param direction - which way it slides.
+ * @returns the first free spot that way.
  */
-export function slideDownToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
+export function slideToClear(start: WorldRect, others: readonly WorldRect[], direction: SlideDirection): WorldRect {
   let candidate = start
-  let blockers = blockersOf(candidate, others)
+  let ahead = others
+  let blockers = blockersOf(candidate, ahead)
   while (blockers.length > 0) {
-    candidate = { ...candidate, y: Math.max(...blockers.map(blocker => blocker.y + blocker.h)) + CARD_GAP }
-    blockers = blockersOf(candidate, others)
-  }
-  return candidate
-}
-
-/**
- * Slide leftwards from `start` until the spot is free, jumping past the blocking cards each time: one of the four ways
- * a card taken off a stack looks for room (S10 三).
- * @param start - the first spot tried.
- * @param others - the cards already there.
- * @returns the first free spot to the left.
- */
-export function slideLeftToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
-  let candidate = start
-  let blockers = blockersOf(candidate, others)
-  while (blockers.length > 0) {
-    candidate = { ...candidate, x: Math.min(...blockers.map(blocker => blocker.x)) - CARD_GAP - candidate.w }
-    blockers = blockersOf(candidate, others)
-  }
-  return candidate
-}
-
-/**
- * Slide upwards from `start` until the spot is free, jumping past the blocking cards each time: one of the four ways
- * a card taken off a stack looks for room (S10 三).
- * @param start - the first spot tried.
- * @param others - the cards already there.
- * @returns the first free spot above.
- */
-export function slideUpToClear(start: WorldRect, others: readonly WorldRect[]): WorldRect {
-  let candidate = start
-  let blockers = blockersOf(candidate, others)
-  while (blockers.length > 0) {
-    candidate = { ...candidate, y: Math.min(...blockers.map(blocker => blocker.y)) - CARD_GAP - candidate.h }
-    blockers = blockersOf(candidate, others)
+    candidate = PAST_BLOCKERS[direction](candidate, blockers)
+    // The cards jumped past stay behind for good, as the slide only goes on one way, so they are not judged again: judged
+    // with the gap added back, a fractional place can land one ulp short of clear and repeat the same jump forever (the
+    // hang of 12-18). Without them each round passes one more card, and the slide ends.
+    ahead = ahead.filter(other => !blockers.includes(other))
+    blockers = blockersOf(candidate, ahead)
   }
   return candidate
 }
@@ -231,7 +196,7 @@ function nextRowsBelow(row: WorldRect, others: readonly WorldRect[], bounds: Can
  */
 export function findSpotFrom(start: WorldRect, others: readonly WorldRect[], bounds: CanvasBounds): WorldRect {
   const row = { ...start, y: clampedStart(start.y, start.h, bounds.top, bounds.bottom) }
-  const slid = slideRightToClear(row, others)
+  const slid = slideToClear(row, others, 'right')
   if (isInsideBounds(slid, bounds)) return slid
   if (bounds.bottom === undefined) return nextRowsBelow(row, others, bounds)
   const area = closedAreaOf(bounds)
@@ -358,8 +323,8 @@ export function planFitInto<Id extends string>(
 
 function fitMoveOf<Id extends string>(id: Id, atEdge: WorldRect, placed: readonly WorldRect[], bounds: CanvasBounds): FitMove<Id> {
   if (isClearSpot(atEdge, placed)) return { id, rect: atEdge, isOnTop: false }
-  if (bounds.right === undefined) return { id, rect: slideRightToClear(atEdge, placed), isOnTop: false }
-  if (bounds.bottom === undefined) return { id, rect: slideDownToClear(atEdge, placed), isOnTop: false }
+  if (bounds.right === undefined) return { id, rect: slideToClear(atEdge, placed, 'right'), isOnTop: false }
+  if (bounds.bottom === undefined) return { id, rect: slideToClear(atEdge, placed, 'down'), isOnTop: false }
   const area = closedAreaOf(bounds)
   const free = area === undefined ? undefined : firstFreeIn({ w: atEdge.w, h: atEdge.h }, area, placed)
   if (free !== undefined) return { id, rect: free, isOnTop: false }

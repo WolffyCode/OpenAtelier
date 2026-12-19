@@ -4,7 +4,7 @@ import {
 } from '../src/layout/camera.ts'
 import {
   boundsHitsOf, clampIntoBounds, clampResizeIntoBounds, isClearSpot, placeBeside,
-  placeHeadAt, placeInView, placeNear, planFitInto, slideRightToClear,
+  placeHeadAt, placeInView, placeNear, planFitInto, slideToClear,
 } from '../src/layout/placement.ts'
 import { FREE_EXTENT } from '../src/extent.ts'
 import {
@@ -152,7 +152,7 @@ describe('placement', () => {
     expect(placeBeside(SIZE, card, [], FREE)).toEqual({ x: 212, y: 0, ...SIZE })
     const blocker = { x: 212, y: 0, w: 100, h: 100 }
     expect(placeBeside(SIZE, card, [card, blocker], FREE)).toEqual({ x: 324, y: 0, ...SIZE })
-    expect(slideRightToClear({ x: 0, y: 0, ...SIZE }, [card, blocker])).toEqual({ x: 324, y: 0, ...SIZE })
+    expect(slideToClear({ x: 0, y: 0, ...SIZE }, [card, blocker], 'right')).toEqual({ x: 324, y: 0, ...SIZE })
   })
 
   it('finds the first free spot in view, else right of the top row', () => {
