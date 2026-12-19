@@ -331,28 +331,49 @@ function overflowRows(page: Page) {
   return page.getByRole('menuitem').evaluateAll((list: HTMLElement[]) => list.map(item => item.innerText.split('\n')[0]?.trim()))
 }
 
-it('folds the top row from the right as the window narrows: settings first, then the search, the zoom chip last, and keeps 120 to drag (S11 1.9)', async () => {
+/** Frames the bars take to measure again after a resize and fold what no longer fits. */
+const SETTLE_FRAMES = 4
+
+/**
+ * A window this narrow folds every button of the top row and still keeps 120 to drag beside the canvas button and the
+ * 「⋯」; narrower than about 350, the canvas button and the 「⋯」 alone leave less.
+ */
+const NARROWEST_KEEPING_DRAG = 380
+
+it('folds the top row as the window narrows: settings first, the search with it once the 「⋯」 takes settings\' room, the zoom chip last, keeping 120 to drag (S11 1.9)', async () => {
   const { page } = await openCanvas()
   await page.locator('[data-oa-bar="right"]').getByRole('button', { name: 'Settings', exact: true }).waitFor()
   await placeBarButtons(page, [['Settings', 'Top'], ['Search', 'Top'], ['Zoom', 'Top']])
   const top = page.locator('[data-oa-bar="top"]')
   // Settings and the search at the start; the zoom from the bottom bar's end keeps the top row's end.
   expect((await barsOf(page)).top).toEqual([['settings', 'search'], ['zoom']])
-  // Narrowed 10 at a time: what the row holds goes from all three to the zoom alone, one at a time, in folding order.
+  // Narrowed 10 at a time. Folding settings frees as much as the 「⋯」 then takes, so the search folds in the same step;
+  // the zoom chip folds last.
   const seen: string[] = []
-  for (let width = 640; width >= 300; width -= 10) {
+  for (let width = 640; width >= NARROWEST_KEEPING_DRAG; width -= 10) {
     await page.setViewportSize({ width, height: 900 })
+    // The bars measure again after a resize and fold in the frames after: read them once those have gone by.
+    await page.evaluate(count => new Promise<void>((done) => {
+      let frames = count
+      const tick = () => {
+        frames -= 1
+        if (frames <= 0) done()
+        else requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }), SETTLE_FRAMES)
     const now = JSON.stringify((await barsOf(page)).top)
     if (seen.at(-1) !== now) seen.push(now)
-    const [overflow, start] = [await top.locator('[data-oa-bar-overflow]').boundingBox(), await top.locator('[data-segment="start"]').boundingBox()]
-    if (overflow !== null && start !== null) expect(overflow.x - (start.x + start.width), `at ${String(width)}`).toBeGreaterThanOrEqual(120)
+    const overflow = top.locator('[data-oa-bar-overflow]')
+    if (await overflow.count() === 0) continue
+    const [overflowBox, start] = [await overflow.boundingBox(), await top.locator('[data-segment="start"]').boundingBox()]
+    if (overflowBox !== null && start !== null) expect(overflowBox.x - (start.x + start.width), `at ${String(width)}`).toBeGreaterThanOrEqual(120)
   }
-  expect(seen).toEqual([
-    JSON.stringify([['settings', 'search'], ['zoom']]), JSON.stringify([['search'], ['zoom']]), JSON.stringify([[], ['zoom']]),
-  ])
+  expect(seen).toEqual([JSON.stringify([['settings', 'search'], ['zoom']]), JSON.stringify([[], ['zoom']]), JSON.stringify([[], []])])
   await top.locator('[data-oa-bar-overflow]').click()
   await page.getByRole('menuitem').first().waitFor()
-  expect(await overflowRows(page)).toEqual(['Settings', 'Search'])
+  // The 「⋯」 lists them in folding order: settings first, the zoom last.
+  expect(await overflowRows(page)).toEqual(['Settings', 'Search', 'Zoom'])
 })
 
 it('folds a side bar too short for its buttons into the 「⋯」 at its bottom, from the bottom up, and opens the menu beside it (S11 1.9, 图 24)', async () => {
