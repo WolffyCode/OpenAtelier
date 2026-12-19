@@ -708,20 +708,39 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   expect(await unpin.locator('svg').getAttribute('data-oa-icon')).toBe('pin-filled')
   expect(await styleOf(unpin, 'color')).toEqual(['rgb(113, 161, 254)'])
   await unpin.click()
-  // Maximized: the pin is greyed with aria-disabled, its icon at 35%, no ground under the pointer.
+  // Maximized, with its tabs: the whole window, so no pin and no closing the card; links, a new tab and 还原 stay, and
+  // each tab keeps its own × (卡片实现规格 7, owner 2026-12-19).
   await maximize.click()
   await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
-  const pin = head.getByRole('button', { name: 'Pin to screen', exact: true })
-  expect(await pin.getAttribute('aria-disabled')).toBe('true')
-  expect(await pin.evaluate(button => (button as HTMLButtonElement).disabled)).toBe(false)
-  expect(await styleOf(pin.locator('svg'), 'opacity')).toEqual(['0.35'])
-  await pin.hover()
-  expect(await styleOf(pin, 'background-color')).toEqual(['rgba(0, 0, 0, 0)'])
-  // Greyed, its tip still shows and says why (卡片实现规格 5.3, 6).
-  await expect.poll(() => page.getByRole('tooltip').innerText()).toMatch(/Cannot pin while maximized; restore first/u)
+  const headButtons = () => head.locator('button[data-control]:visible').evaluateAll(buttons => buttons
+    .filter(button => button.closest('[role="tab"]') === null).map(button => button.getAttribute('aria-label')))
+  expect(await headButtons()).toEqual(['Card links', 'Add another tab', 'Restore'])
+  expect(await head.getByRole('tab').first().getByRole('button', { name: 'Close tab' }).count()).toBe(1)
+  // Not from the blank's menu either, nor by ⇧⌘W (the web's ⌥⇧⌘W); the search panel's command says why at the bottom.
+  await head.locator('[data-oa-head-blank]').click({ button: 'right' })
+  const items = await page.getByRole('menuitem').allInnerTexts()
+  expect(items.some(item => /Pin card|Unpin|Close card/u.test(item))).toBe(false)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Meta+Alt+Shift+KeyW')
+  await page.waitForTimeout(300)
+  expect(await card.count()).toBe(1)
+  const panel = page.locator('[data-oa-search]')
+  await page.keyboard.press('Meta+Shift+KeyF')
+  await panel.waitFor()
+  await panel.getByRole('tab', { name: 'Commands', exact: true }).click()
+  await panel.locator('input').fill('close card')
+  await expect.poll(() => panel.locator('[data-oa-search-row]').first().innerText()).toContain('Close card')
+  await page.keyboard.press('Enter')
+  await page.getByText('Maximized; restore first').waitFor()
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  expect(await card.count()).toBe(1)
+  expect(await card.getAttribute('data-maximized')).toBe('')
   expect(await head.getByRole('button', { name: 'Restore', exact: true }).locator('svg').getAttribute('data-oa-icon')).toBe('restore-arrows')
   await head.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
+  // Restored, both are back as they were.
+  expect(await headButtons()).toEqual(['Pin to screen', 'Card links', 'Add another tab', 'Maximize', 'Close card'])
   // A double click on the blank maximizes, another restores.
   await head.locator('[data-oa-head-blank]').dblclick()
   await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
@@ -783,17 +802,13 @@ it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out b
   await page.keyboard.press('Escape')
   await head.getByRole('button', { name: 'Unpin', exact: true }).click()
   await expect.poll(() => card.getAttribute('data-pinned')).toBeNull()
-  // Maximized, the pin is in the head that comes down from the window's top edge, greyed; a press does nothing.
+  // Maximized with one tab, the head that comes down from the window's top edge has no pin and no 关闭, nor 「⋯」 a pin.
   await resizeCardTo(page, card, 480)
   await page.locator(editor).click()
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
   await bringHeadDown(page)
-  const pin = head.getByRole('button', { name: 'Pin to screen', exact: true })
-  expect(await pin.getAttribute('aria-disabled')).toBe('true')
-  // Greyed with aria-disabled, so the click is forced: the button still takes it, and does nothing.
-  await pin.click({ force: true })
-  expect(await card.getAttribute('data-pinned')).toBeNull()
+  expect(await visibleButtons()).toEqual(['Card links', 'Add another tab', 'Restore'])
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
 })
