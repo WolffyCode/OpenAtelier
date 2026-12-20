@@ -107,8 +107,11 @@ const STATE_SESSIONS: readonly TreeSession[] = [
   session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0, status: STATUS.unread }),
 ]
 
+const UNASSIGNED = MAIN_SESSIONS.filter(each => each.project === null)
+
 /** 图 09: acme-api open with two, web-app folded with one. */
 const PROJECT_HOVER_SESSIONS: readonly TreeSession[] = [
+  ...UNASSIGNED,
   session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
   session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
   session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS }),
@@ -116,6 +119,7 @@ const PROJECT_HOVER_SESSIONS: readonly TreeSession[] = [
 
 /** 图 24 (the draft's tPinnedAndAcme with two): one pinned, then acme-api with two. */
 const PINNED_AND_TWO: readonly TreeSession[] = [
+  ...UNASSIGNED,
   session('fix', { title: '修登录被踢出', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.unread }),
   session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
   session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
