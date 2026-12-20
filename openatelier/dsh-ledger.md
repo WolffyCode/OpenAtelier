@@ -1440,6 +1440,7 @@
 | 0316-D851 | `pnpm-lock.yaml` | 记录对话树页签画廊用的测试依赖 |
 | 0316-D852 | `pnpm-lock.yaml` | 记录对话树页签去掉侧边栏依赖 |
 | 0316-D853 | `pnpm-lock.yaml` | 记录对话树页签第②批的远程访问依赖 |
+| 0316-D854 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，画布组件主体槽的对话树占用者改成新页签画面 |
 
 ## 迁走
 
