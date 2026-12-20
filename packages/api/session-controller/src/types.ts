@@ -102,6 +102,8 @@ export interface SessionSummary {
   /** Current for attached Sessions; otherwise the persistence format status when reported. */
   readonly formatStatus?: 'current' | 'migration-required'
   readonly sessionId: SessionId
+  /** Creation time from the stored session header, absent on older list results. */
+  readonly createdAt?: number
   readonly updatedAt: number
   readonly running: boolean
   readonly blank: boolean

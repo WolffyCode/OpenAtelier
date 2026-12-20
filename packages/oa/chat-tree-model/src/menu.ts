@@ -1,6 +1,6 @@
 /** Menu eligibility and execution share the same projection of the current target. */
 import type { directory } from './directory.ts'
-import type { CopyField, Invoke, MenuGroup, MenuItem, MenuTarget, PluginAction, Ports, TreeRow } from './types.ts'
+import type { CopyField, Invoke, MenuGroup, MenuItem, MenuTarget, PluginAction, Ports, Preferences, TreeRow } from './types.ts'
 
 type Direct = Exclude<Invoke['action'], 'plugin' | 'preferences' | 'copy'>
 type Inputs = {
@@ -36,9 +36,30 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     return { action: 'copy', field, value, disabled: false, command: { type: 'invoke', key, action: 'copy', field } }
   }
 
-  if (key === 'tab') {
-    group(direct('new'), canPick && direct('addProject'))
-    group(direct('expandAll'), direct('collapseAll'))
+  if (key === 'display') {
+    const { preferences } = view
+    const choice = (option: NonNullable<MenuItem['option']>, checked: boolean, value: Partial<Preferences>): MenuItem => ({
+      action: 'preferences', option, checked, disabled: false, command: { type: 'invoke', action: 'preferences', key, value },
+    })
+    const submenu = (option: NonNullable<MenuItem['option']>, items: MenuItem[]): MenuItem => ({
+      action: 'preferences', option, disabled: false, items,
+    })
+    const options = [...view.projects.map(project => project.id), null]
+    const included = preferences.filter.length ? preferences.filter : options
+    group(submenu('group', (['location', 'status'] as const).map(item =>
+      choice(item, preferences.group === item, { group: item }))),
+    preferences.group === 'location' && submenu('sort', (['prompt', 'created', 'manual'] as const).map(item =>
+      choice(item, preferences.sort === item, { sort: item }))),
+    submenu('show', (['showTime', 'showProject'] as const).map(item =>
+      choice(item, preferences[item], { [item]: !preferences[item] }))),
+    options.length > 1 && submenu('filter', options.map((project) => {
+      const checked = included.includes(project)
+      const filter = checked ? included.filter(id => id !== project) : [...included, project]
+      return { ...choice('project', checked, { filter: filter.length === options.length ? [] : filter }), project }
+    })))
+  } else if (key === 'tab') {
+    group(direct('new'), direct('search'), canPick && direct('addProject'))
+    group(direct('expandAll'), direct('collapseAll'), direct('showArchive'))
   } else if (row?.type === 'section') {
     switch (row.section) {
       case 'projects':
@@ -46,7 +67,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
         group(direct('expandAll'), direct('collapseAll'))
         break
       case 'unassigned':
-        group(direct('new'))
+        group(direct('new'), direct('showArchive', view.archived.get(null) ?? 0))
         break
       case 'pins':
         group(view.pinRows.every(session => session.can.includes('unpin')) && direct('unpinAll'))
@@ -63,17 +84,27 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     group(project.can.includes('new') && direct('new'))
     group(project.can.includes('reveal') && direct('reveal'), copy('path', project.path))
     group(row.unread > 0 && direct('readProject'),
-      project.can.includes('archive') && direct('archiveProject', row.archivable))
+      direct('showArchive', row.archived), project.can.includes('archive') && direct('archiveProject', row.archivable))
     group(project.can.includes('rename') && direct('rename'), direct('removeProject'))
   } else if (row?.type === 'node' && 'session' in row.node) {
     const { session } = row.node
     const can = session.can
-    if (session.archived || row.node.edge || view.forest.nodes.get(session.id)?.isCycleAnchor) return groups
+    if (session.archived || row.restoreOwner) {
+      if (can.includes('open')) group(direct('open'))
+      if (!row.restoreOwner && session.archived && can.includes('restore')) group(direct('restore'))
+      if (row.restoreOwner) {
+        const items = [copy('id', session.id)]
+        if (session.title) items.unshift(copy('title', session.title))
+        group({ action: 'copy', disabled: false, items })
+      }
+      return groups
+    }
+    if (row.node.edge || view.forest.nodes.get(session.id)?.isCycleAnchor) return groups
     if (can.includes('open')) group(direct('open'), direct('openNew'))
     const pin = row.pinned ? 'unpin' : 'pin'
     const mark = session.status.unread ? 'read' : 'unread'
     const canMark = can.includes(mark) && (mark === 'read' || (!row.aggregate.running && !session.status.pending))
-    group(can.includes(pin) && direct(pin), canMark && direct(mark), can.includes('archive') && direct('select'))
+    group(can.includes(pin) && direct(pin), canMark && direct(mark), !view.searching && can.includes('archive') && direct('select'))
     const items: MenuItem[] = []
     if (session.title !== null) items.push(copy('title', session.title))
     items.push(copy('id', session.id))

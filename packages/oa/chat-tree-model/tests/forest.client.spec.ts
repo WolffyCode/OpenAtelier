@@ -27,13 +27,13 @@ describe('conversation ownership', () => {
     expect(forest.nodes.get(id('a'))?.isCycleAnchor).toBe(true)
   })
 
-  it('does not promote a cycle outlet that sorts before its source, or a missing parent’s branch', () => {
+  it('keeps cycle outlets nested and promotes the branch of a deleted parent', () => {
     const forest = build(['a', 'd', 'e', 'm', 'n'], [
       agent('d', 'e'), agent('e', 'd'), agent('d', 'a'), agent('missing', 'm'), agent('m', 'n'),
     ])
-    expect(forest.roots).toEqual([id('d')])
+    expect(forest.roots).toEqual([id('d'), id('m')])
     expect(forest.nodes.get(id('a'))?.owner?.parent).toBe('d')
-    expect(forest.nodes.has(id('n'))).toBe(false)
+    expect(forest.nodes.get(id('n'))?.owner?.parent).toBe('m')
   })
 
   it('keeps the first owner in appearance order across shuffles; ignores duplicate sources and back edges', () => {

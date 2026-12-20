@@ -18,7 +18,7 @@ import type { TreeRegistry } from '../adapter/index.ts'
 import { DetailCard } from './DetailCard.tsx'
 import { PopupMenu } from './PopupMenu.tsx'
 import { STEP_CAP_LEVEL, type RowEnv } from './rows.tsx'
-import { treeMenuOf, type MenuSubject, type TreeMenu } from './tree-menu.ts'
+import { treeMenuOf, type TreeMenu } from './tree-menu.ts'
 import { ROW_PX, SECTION_GAP_PX, TreeList } from './TreeList.tsx'
 import { TreeFooter, TreeStrips } from './TreeStrips.tsx'
 import { TreeTop } from './TreeTop.tsx'
@@ -55,13 +55,11 @@ const SKELETON_DELAY_MS = 300
 /** The grey bars' widths, varied like rows of titles (v2 draft tSkeleton). */
 const SKELETON_WIDTHS = ['62%', '78%', '54%', '70%', '46%', '66%'] as const
 
-/** A menu open on a row, the tab's top or 「显示和筛选」. */
-interface OpenMenu {
+/** Display checks follow the current snapshot, including a save that finishes while the menu is open. */
+type OpenMenu = {
   readonly label: string
-  readonly menu: TreeMenu
   readonly at: { readonly x: number; readonly y: number }
-  readonly key: TreeKey | null
-}
+} & ({ readonly key: TreeKey; readonly menu: TreeMenu } | { readonly key: null })
 
 /** The row the pointer rests on, once the rest has lasted. */
 interface Resting {
@@ -90,6 +88,12 @@ function useDelayed(isOn: boolean, delayMs: number): boolean {
     return () => { clearTimeout(timer) }
   }, [isOn, delayMs])
   return isShown
+}
+
+function SearchSummary({ snapshot, t }: { readonly snapshot: TreeSnapshot; readonly t: Translate }) {
+  if (snapshot.overflow) return <div className={css.searchFoot}>{t('search.limit')}</div>
+  if (!snapshot.matches) return <div className={css.noResult}>{t('search.none', { query: snapshot.search?.query ?? '' })}</div>
+  return <div className={css.searchFoot}>{t('search.count', { count: snapshot.matches })}</div>
 }
 
 function TreeSkeleton() {
@@ -175,28 +179,37 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     if (selecting && !confirming) scroller?.focus({ preventScroll: true })
   }, [scroller, selecting, confirming])
   const [menu, setMenu] = useState<OpenMenu>()
+  const searchInput = useRef<HTMLInputElement>(null)
+  const searching = snapshot.search !== null
+  const archived = snapshot.archive !== null
+  useEffect(() => {
+    if (archived) scroller?.focus({ preventScroll: true })
+  }, [archived, scroller])
+  useEffect(() => {
+    if (searching) searchInput.current?.focus()
+  }, [searching])
   const [resting, rest] = useRest()
   const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
   useEffect(() => model.onEvent((event) => {
     if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
+    if (event.type === 'focusSearch') searchInput.current?.focus()
   }), [model])
-  const openMenuOn = useCallback((subject: MenuSubject, key: TreeKey | null, label: string, at: OpenMenu['at']): void => {
-    rest(null, null)
-    const menuTarget = key ?? (subject === 'display' ? 'display' : 'tab')
-    const look = { t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects }
-    const next = treeMenuOf(model.menu(menuTarget), subject, look)
-    setMenu(next.entries.length ? { label, key, at, menu: next } : undefined)
-  }, [rest, t, catalog, snapshot.projects, model])
   const openRowMenu = useCallback((key: TreeKey, at: OpenMenu['at']): void => {
     const index = model.indexOf(key)
     const row = model.rows(index, index + 1)[0]
     if (row === undefined) return
-    openMenuOn(row, key, t('menu.of', { name: rowName(row, t) }), at)
-  }, [model, openMenuOn, t])
+    rest(null, null)
+    const next = treeMenuOf(model.menu(key), row, { t, keysOf: id => keysLabel(catalog, id), projects: snapshot.projects })
+    setMenu(next.entries.length ? { label: t('menu.of', { name: rowName(row, t) }), key, at, menu: next } : undefined)
+  }, [model, rest, t, catalog, snapshot.projects])
   const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
-    openMenuOn('display', null, t('top.display'), at)
-  }, [openMenuOn, t])
+    rest(null, null)
+    if (model.menu('display').length) setMenu({ key: null, label: t('top.display'), at })
+  }, [model, rest, t])
+  const shown = menu?.key === null
+    ? treeMenuOf(model.menu('display'), 'display', { t, keysOf: id => keysLabel(catalog, id), projects: snapshot.projects })
+    : menu?.menu
   const watchedKey = menu?.key
   useEffect(() => {
     if (!watchedKey) return undefined
@@ -221,17 +234,17 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     })
   }, [watchedKey, model, t, catalog, snapshot.projects, legacyMenu])
   const choose = useCallback((id: string): void => {
-    const command = menu?.menu.commands.get(id)
+    const command = shown?.commands.get(id)
     setMenu(undefined)
     if (command !== undefined) send(command)
-  }, [menu, send])
-  const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+  }, [shown, send])
+  const pressKey = useCallback((event: KeyboardEvent<HTMLElement>, scope: 'tree' | 'row' | 'edit' | 'search'): void => {
+    if (menu) return
     setKeyboardLed(true)
-    const scope = event.target === scroller ? 'tree' : 'row'
     const input = {
       code: event.code, commandId: bindingFor(event, catalog), control: event.ctrlKey,
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
-      composing: event.nativeEvent.isComposing, scope: event.target instanceof HTMLInputElement ? 'edit' : scope,
+      composing: event.nativeEvent.isComposing, scope,
     } as const
     const resolved = resolveTreeKey(input, snapshot)
     if (resolved === undefined) return
@@ -245,12 +258,18 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     const element = scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(resolved.key)}"]`)
     const box = element?.getBoundingClientRect()
     if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
-  }
+  }, [menu, catalog, snapshot, send, scroller, openRowMenu])
+  const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => pressKey(event, 'search'), [pressKey])
   const env: Omit<RowEnv, 'flashing'> = {
     selecting,
     t,
     now,
     focus: isKeyboardLed ? snapshot.focus : null,
+    searchSelection: searching && !menu ? snapshot.focus : null,
+    searching,
+    projects: snapshot.projects,
+    showProject: snapshot.state.preferences.showProject,
+    archived,
     menuOn: menu?.key ?? null,
     editing: snapshot.editing,
     send,
@@ -267,6 +286,9 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     >
       <TreeStrips snapshot={snapshot} now={now} t={t} send={send} />
       <TreeTop
+        searchInput={searchInput}
+        onSearchKey={pressSearchKey}
+        displayOpen={menu?.key === null}
         snapshot={snapshot}
         t={t}
         send={send}
@@ -277,23 +299,30 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
         className={css.body}
         tabIndex={0}
         data-dim={isOffline}
+        onKeyDown={(event) => {
+          if (event.target instanceof HTMLInputElement) pressKey(event, 'edit')
+          else if (event.target === event.currentTarget) pressKey(event, 'tree')
+          else if (!(event.target instanceof HTMLButtonElement)) pressKey(event, 'row')
+        }}
         onFocus={(event) => { setKeyboardLed(event.target.matches(':focus-visible')) }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardLed(false) }}
         onPointerDown={() => { setKeyboardLed(false) }}
-        onKeyDown={pressKey}
         onScroll={() => { rest(null, null) }}
       >
         {isSkeleton
           ? <TreeSkeleton />
           : <TreeArea model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
+        {snapshot.search && snapshot.search.query !== '' && <SearchSummary snapshot={snapshot} t={t} />}
       </div>
       <TreeFooter snapshot={snapshot} t={t} send={send} />
       {restingDetail === undefined || resting === undefined
         ? null
-        : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)} now={now} t={t} />}
-      {menu === undefined
+        : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)}
+          now={now} t={t} searching={searching} />}
+      {menu === undefined || !shown?.entries.length
         ? null
-        : <PopupMenu label={menu.label} entries={menu.menu.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
+        : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu}
+          display={menu.key === null} search={searching} />}
       {renderSlot('sidebar.workspaces.directoryFlow', {
         open: picking !== undefined,
         busy: false,

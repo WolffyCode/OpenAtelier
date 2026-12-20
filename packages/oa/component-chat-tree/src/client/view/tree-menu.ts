@@ -36,6 +36,7 @@ export interface TreeMenu {
 
 /** A conversation's words, by action (3.5 对话行; 3.13 真子 agent). */
 const CONVERSATION_LABELS = {
+  detach: 'menu.detach',
   open: 'menu.open',
   openNew: 'menu.openNew',
   pin: 'menu.pin',
@@ -98,6 +99,7 @@ const COPY_LABELS: Readonly<Record<CopyField, LocaleKey>> = {
 
 /** v1's letters (tree-menus.ts): one per item, pressed while the menu is open. */
 const CONVERSATION_LETTERS: Readonly<Partial<Record<Action, string>>> = {
+  detach: 'I',
   open: 'O', openNew: 'N', pin: 'P', unpin: 'P', read: 'U', unread: 'U', select: 'V', fork: 'D', copy: 'C',
   reveal: 'F', rename: 'R', stop: 'S', archive: 'A', stopArchive: 'A', restore: 'U',
 }
@@ -166,6 +168,10 @@ function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undef
 }
 
 function letterOf(item: MenuItem, family: Family): string | undefined {
+  if (family === 'display') {
+    const letters: Partial<Record<NonNullable<MenuItem['option']>, string>> = { group: 'G', sort: 'S', show: 'D', filter: 'P' }
+    return item.option && letters[item.option]
+  }
   if (family === 'conversation' && item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
   return letterTableOf(family)[item.action]
 }
@@ -184,10 +190,11 @@ function isCountInLabel(item: MenuItem): boolean {
  */
 export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, look: MenuLook): TreeMenu {
   const family = familyOf(subject)
+  const archived = typeof subject !== 'string' && subject.type === 'node' && 'session' in subject.node && subject.node.session.archived
   const commands = new Map<string, Command>()
   const commandIds = new Map<string, ShortcutCommandId>()
   const entryOf = (item: MenuItem, id: string): PopupMenuItem[] => {
-    const label = labelOf(item, family, look)
+    const label = archived && item.action === 'open' ? look.t('archive.readOnly') : labelOf(item, family, look)
     if (label === undefined) return []
     if (item.command !== undefined) commands.set(id, item.command)
     if (item.commandId !== undefined) commandIds.set(id, item.commandId)
@@ -199,6 +206,7 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       hint: isCountInLabel(item) || (family === 'project' && item.action === 'copy') ? undefined : item.value,
       keys: treeKeyLabel(item.action) ?? (item.commandId === undefined ? undefined : look.keysOf(item.commandId)),
       letter: letterOf(item, family),
+      preference: item.option === 'group' || item.option === 'sort' ? item.option : undefined,
       isDisabled: item.disabled,
       isChecked: item.checked,
       submenu,

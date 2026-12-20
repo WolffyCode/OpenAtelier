@@ -15,6 +15,7 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 export interface GalleryScene {
+  readonly page?: 'archive' | 'projectArchive' | 'emptyArchive' | 'family' | 'ownArchive' | 'branchArchive' | 'results' | 'noResults' | 'context' | 'display' | 'status' | 'manual'
   readonly name: string
   /** The card's place and size on the draft's page (01 measures x 60, y 60, 380 × 780). */
   readonly at: { readonly x: number; readonly y: number }
@@ -44,7 +45,17 @@ const ALL_ACTIONS = ['open', 'new', 'pin', 'unpin', 'rename', 'read', 'unread', 
 
 // Test data names its own ids; the model's brands are only for ids it gives out.
 const projectId = (name: string) => brandString<ProjectId>(`project:${name}`)
-const sessionId = (name: string) => brandString<Id>(`session:${name}`)
+const ids = new Map<string, Id>([['search-0', brandString<Id>('session-c9e421fa-61d8-4781-9a57-8afb02731d54')]])
+
+/** Stable fixture IDs keep project lists, pins and edges pointing to the same UUID. */
+export function sessionId(name: string): Id {
+  const known = ids.get(name)
+  if (known) return known
+  const prefix = (0xa000 + ids.size).toString(16)
+  const id = brandString<Id>(`session-${prefix}5e73-7ae8-4dc4-a4cd-b2e6768353a1`)
+  ids.set(name, id)
+  return id
+}
 
 function project(name: string, path: string, createdAt = NOW - 30 * DAY_MS): TreeProject {
   return { id: projectId(name), path, title: name, createdAt, availability: 'ok', can: ALL_ACTIONS }
@@ -158,6 +169,7 @@ const ONLY_ACME: TreeState = { ...initialTreeState(), projects: [ACME.id] }
 const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
 
 export const GALLERY_SCENES: readonly GalleryScene[] = [
+  ...directoryScenes(),
   {
     name: '07-项目', at: { x: 770, y: 60 }, size: { w: 330, h: 400 },
     state: { ...TWO_PROJECTS, projects: [ACME.id, WEB.id, BILLING.id] },
@@ -262,3 +274,74 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
     state: ONLY_ACME,
   },
 ]
+
+function directoryScenes(): GalleryScene[] {
+  const history = ['旧版限流方案', '试 Redis 集群', '接口超时统一', '随手查个正则', '上次的记录'].map((title, index) => {
+    const ago = ([0, 1, 3, 12, 15][index] ?? index) * DAY_MS
+    const cli = (['claude', 'codex', 'deepseek'] as const)[index] ?? 'claude'
+    return {
+      ...session('archived-' + String(index), { title, project: index < 3 ? ACME.id : null, cli, ago }),
+      archived: true, archivedAt: NOW - ago,
+    }
+  })
+  const archived = catalogOf(history, { archiveOrder: history.map(item => item.id) })
+  const parent = { ...history[0]!, title: '补会话过期的测试' }
+  const children = ['找会话写入点', '审查员：看 diff', '复查并发锁', '补过期用例', '测试员：跑端到端'].map((title, i) => ({
+    ...session(title, { title, project: ACME.id, cli: i === 1 || i === 2 ? 'codex' : 'claude', ago: HOUR_MS }),
+    archived: i === 0,
+  }))
+  const family = catalogOf([parent, ...children, ...history.slice(1, 4)], {
+    edges: children.map((child, order) => ({
+      role: 'agent', parent: order === 2 ? sessionId('审查员：看 diff') : parent.id, child: child.id, order,
+    })),
+  })
+  const orphan = session('orphan', { title: '核对旧日志', project: ACME.id, cli: 'codex', ago: HOUR_MS })
+  const archivedOrphan = history[0]!
+  const missing = catalogOf([orphan, archivedOrphan], {
+    edges: [orphan, archivedOrphan].map((child, order) => ({
+      role: 'agent', parent: sessionId('deleted'), child: child.id, order,
+    })),
+    archiveOrder: [archivedOrphan.id],
+  })
+  const pages = Array.from({ length: 25 }, (_, i) => ({
+    ...session('page-' + String(i), { title: '记录 ' + String(i + 1), project: ACME.id, cli: 'claude', ago: i * DAY_MS }),
+    archived: true, archivedAt: NOW - i * DAY_MS,
+  }))
+  const searchable = ['🚀会话和会话', '再试会话', '对话草案'].map((title, index) =>
+    session('search-' + String(index), { title, project: ACME.id, cli: 'codex', ago: index * HOUR_MS }))
+  const matches = MAIN_SESSIONS.slice(1, 3)
+  const withChild = catalogOf([
+    ...matches, session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
+    session('research', { title: '调研员：读旧实现', project: ACME.id, cli: 'codex', ago: 4 * HOUR_MS }),
+    session('check', { title: '核对会话限流', project: ACME.id, cli: 'codex', ago: 4 * HOUR_MS }),
+  ], { edges: [
+    { role: 'agent', parent: sessionId('rate'), child: sessionId('research'), order: 0 },
+    { role: 'agent', parent: sessionId('research'), child: sessionId('check'), order: 0 },
+  ] })
+  const groups = catalogOf([...MAIN_SESSIONS.slice(0, 7), ...ARCHIVED], {
+    pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(item => item.id),
+  })
+  const at = (x: number, w: number, h: number) => ({ at: { x, y: 60 }, size: { w, h } })
+  return [
+    { name: '16-上级已不存在', ...at(40, 360, 560), state: ONLY_ACME, catalog: missing },
+    { name: '16-分页', ...at(40, 360, 820), state: ONLY_ACME,
+      catalog: catalogOf(pages, { archiveOrder: pages.map(item => item.id) }) },
+    { name: '17-范围', ...at(40, 360, 420), state: ONLY_ACME,
+      catalog: catalogOf([...searchable, ...ARCHIVED], { archiveOrder: ARCHIVED.map(item => item.id), searchLimit: 2 }) },
+    { name: '16-归档祖先', page: 'family', at: { x: 440, y: 540 }, size: { w: 440, h: 340 }, catalog: archived, state: ONLY_ACME },
+    { name: '30d-单独归档', page: 'ownArchive', ...at(920, 480, 340), catalog: archived, state: ONLY_ACME },
+    { name: '30e-父已归档', page: 'branchArchive', ...at(460, 440, 340), catalog: family,
+      state: { ...ONLY_ACME, expandedNodes: [parent.id, sessionId('审查员：看 diff')] } },
+    { name: '16-已归档', page: 'archive', ...at(40, 360, 560), catalog: archived, state: ONLY_ACME },
+    { name: '16-只看项目', page: 'projectArchive', ...at(760, 340, 300), catalog: archived, state: ONLY_ACME },
+    { name: '16-空', page: 'emptyArchive', ...at(1120, 300, 300), catalog: catalogOf([]), state: ONLY_ACME },
+    { name: '17-搜索', page: 'results', ...at(40, 360, 420), catalog: withChild, state: ONLY_ACME },
+    { name: '17-没命中', page: 'noResults', ...at(440, 330, 300), catalog: withChild, state: ONLY_ACME },
+    { name: '17-右键', page: 'context', ...at(800, 340, 420), catalog: catalogOf(matches), state: ONLY_ACME },
+    { name: '17b-显示', page: 'display', ...at(40, 360, 520), catalog: groups, state: TWO_PROJECTS },
+    { name: '17b-状态', page: 'status', ...at(760, 360, 560), catalog: groups,
+      state: { ...TWO_PROJECTS, preferences: { ...TWO_PROJECTS.preferences, group: 'status', filter: [ACME.id] } } },
+    { name: '14-手动', page: 'manual', ...at(460, 360, 480), catalog: groups,
+      state: { ...TWO_PROJECTS, preferences: { ...TWO_PROJECTS.preferences, sort: 'manual' } } },
+  ]
+}

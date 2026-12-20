@@ -19,8 +19,9 @@ type Line = readonly [label: string, value: string]
 /** The gap and vertical offset in 对话树目录 04. */
 const CARD_GAP_PX = 18
 const ABOVE_ROW_PX = 40
-/** Project hint in 对话树目录 09, measured from the top left of the project row. */
-const PROJECT_OFFSET = { x: 120, y: 30 } as const
+/** Offsets from the row's top left in 对话树目录 09, 17 and 16 respectively. */
+const ROW_TIP_OFFSET = { x: 120, y: 30 } as const
+const ARCHIVE_TIP_OFFSET = { x: 150, y: 30 } as const
 /** Kept clear of the window's bottom edge. */
 const VIEWPORT_MARGIN_PX = 8
 
@@ -51,12 +52,14 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
     ? t('detail.unassigned')
     : `${detail.project.title} · ${abbreviateHomePath(detail.project.path)}`
   const lastPrompt = session.lastPromptAt === undefined ? undefined : clockLabel(session.lastPromptAt, now, t)
+  const archivedAt = session.archivedAt === undefined ? undefined : clockLabel(session.archivedAt, now, t)
   const lines = [
     lineOf(t('detail.cli'), session.cli?.name, 'cli', detail, t),
     lineOf(t('detail.model'), session.model, 'model', detail, t),
     [t('detail.location'), location] as const,
     [t('detail.status'), t(STATE_WORDS[row.priority])] as const,
     lineOf(t('detail.lastPrompt'), lastPrompt, 'lastPromptAt', detail, t),
+    session.archived ? lineOf(t('detail.archivedAt'), archivedAt, 'archivedAt', detail, t) : undefined,
     [t('detail.id'), session.id] as const,
     lineOf(t('detail.forkOf'), detail.forkTitle, 'forkOf', detail, t),
   ]
@@ -72,7 +75,8 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
  * @param props.t - the tab's dictionary.
  * @returns the card, or null for a row with nothing to show.
  */
-export function DetailCard({ detail, row, title, now, t }: {
+export function DetailCard({ detail, row, title, now, t, searching }: {
+  readonly searching: boolean
   readonly detail: Detail
   readonly row: HTMLElement
   readonly title: string
@@ -83,6 +87,8 @@ export function DetailCard({ detail, row, title, now, t }: {
   const [place, setPlace] = useState<{ readonly left: number; readonly top: number }>()
   const lines = linesOf(detail, now, t)
   const project = detail.row.type === 'project' ? detail.row.project : undefined
+  const path = searching && detail.row.type === 'node' && detail.row.path.length ? detail.row.path : undefined
+  const owner = detail.restoreOwner
   useLayoutEffect(() => {
     const element = card.current
     if (element !== null && !element.matches(':popover-open')) element.showPopover()
@@ -96,15 +102,28 @@ export function DetailCard({ detail, row, title, now, t }: {
     const rightmost = window.innerWidth - VIEWPORT_MARGIN_PX - width
     let candidate = right <= rightmost ? right : bounds.left - CARD_GAP_PX - width
     let desiredTop = rowBox.top - ABOVE_ROW_PX
-    if (project) {
-      candidate = rowBox.left + PROJECT_OFFSET.x
-      desiredTop = rowBox.top + PROJECT_OFFSET.y
+    if (owner || project || path) {
+      const offset = owner ? ARCHIVE_TIP_OFFSET : ROW_TIP_OFFSET
+      candidate = rowBox.left + offset.x
+      desiredTop = rowBox.top + offset.y
     }
     const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(candidate, rightmost))
     const top = Math.max(VIEWPORT_MARGIN_PX, Math.min(desiredTop, lowest))
     setPlace({ left, top })
-  }, [row, lines.length, project])
+  }, [row, lines.length, project, path, owner])
   const style = place === undefined ? { visibility: 'hidden' as const } : { left: place.left, top: place.top }
+  if (owner && detail.row.type === 'node') {
+    const direct = detail.row.node.edge?.parent === owner.id
+    return <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
+      {t('archive.inherited')}<br />
+      <span>{t(direct ? 'archive.owner' : 'archive.ancestor', { name: owner.title ?? t('row.untitled') })}</span>
+    </div>
+  }
+  if (path) {
+    return <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
+      {[...path, title].join(' › ')}<br />{t('search.depth', { depth: path.length + 1 })}
+    </div>
+  }
   if (project) {
     const detailText = project.availability === 'missing'
       ? t('row.missing')

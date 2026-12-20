@@ -15,15 +15,18 @@ const YESTERDAY_LIMIT_MS = DAY_MS + DAY_MS
  * @param at - epoch ms of the moment; one in the future (a clock off) reads as now.
  * @param now - epoch ms now.
  * @param t - the tab's dictionary.
+ * @param context - the archive spells out how long ago a numbered interval was.
  * @returns 「刚刚」, 「3 分钟」, 「2 小时」, 「昨天」 or 「4 天」 in the current language.
  */
-export function timeLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>): string {
+export function timeLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>, context: 'row' | 'archive' = 'row'): string {
   const elapsed = now - at
-  if (elapsed < MINUTE_MS) return t('time.now')
-  if (elapsed < HOUR_MS) return t('time.minutes', { count: Math.floor(elapsed / MINUTE_MS) })
-  if (elapsed < DAY_MS) return t('time.hours', { count: Math.floor(elapsed / HOUR_MS) })
-  if (elapsed < YESTERDAY_LIMIT_MS) return t('time.yesterday')
-  return t('time.days', { count: Math.floor(elapsed / DAY_MS) })
+  if (elapsed < MINUTE_MS) return context === 'archive' ? t('archive.now') : t('time.now')
+  if (elapsed >= DAY_MS && elapsed < YESTERDAY_LIMIT_MS) return context === 'archive' ? t('archive.yesterday') : t('time.yesterday')
+  let time: string
+  if (elapsed < HOUR_MS) time = t('time.minutes', { count: Math.floor(elapsed / MINUTE_MS) })
+  else if (elapsed < DAY_MS) time = t('time.hours', { count: Math.floor(elapsed / HOUR_MS) })
+  else time = t('time.days', { count: Math.floor(elapsed / DAY_MS) })
+  return context === 'archive' ? t('archive.elapsed', { time }) : time
 }
 
 /** Two digits, as a clock writes hours and minutes. */

@@ -22,6 +22,8 @@ export interface TitledSessionSummary extends SessionSummary {
 export interface SessionListEntry {
   sessionId: SessionId
   title?: string
+  /** Creation time from the stored session header, absent on older list results. */
+  readonly createdAt?: number
   updatedAt: number
   running: boolean
   /**

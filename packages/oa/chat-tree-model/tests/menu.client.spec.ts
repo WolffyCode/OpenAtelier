@@ -60,6 +60,39 @@ it('does not unarchive an id that another writer already archived', async () => 
   expect(model.getSnapshot().undo).toBeNull()
 })
 
+it('keeps the undo strip for a partially restored batch and clears it after the last individual restore', async () => {
+  const second = { ...first, id: peer, title: 'second' }
+  const { model, key, replies, update, effects } = fixture([first, second])
+  await model.dispatch({ type: 'invoke', key: key('project'), action: 'archiveProject' })
+  replies.push({ ok: true, changed: [id, peer] })
+  await model.dispatch({ type: 'confirm' })
+  update({ sessions: [{ ...first, archived: true }, { ...second, archived: true }] })
+  expect(model.getSnapshot().undo?.ids).toEqual([id, peer])
+  await model.dispatch({ type: 'invoke', key: 'tab', action: 'showArchive' })
+  await model.dispatch({ type: 'invoke', key: key('node'), action: 'restore' })
+  update({ sessions: [first, { ...second, archived: true }] })
+  expect(model.getSnapshot().undo).toEqual({ ids: [peer], titles: ['second'] })
+  await model.dispatch({ type: 'invoke', key: key('node'), action: 'restore' })
+  update({ sessions: [first, second] })
+  expect(model.getSnapshot().undo).toBeNull()
+  expect(effects.slice(1)).toEqual([{ type: 'restore', ids: [id] }, { type: 'restore', ids: [peer] }])
+})
+
+it('keeps undo scoped to this batch when a restored conversation is archived again elsewhere', async () => {
+  const second = { ...first, id: peer }
+  const { model, key, replies, update, effects } = fixture([first, second])
+  await model.dispatch({ type: 'invoke', key: key('project'), action: 'archiveProject' })
+  replies.push({ ok: true, changed: [id, peer] })
+  await model.dispatch({ type: 'confirm' })
+  const archived = [{ ...first, archived: true }, { ...second, archived: true }]
+  update({ sessions: archived })
+  update({ sessions: [first, { ...second, archived: true }] })
+  update({ sessions: archived })
+  await model.dispatch({ type: 'undo' })
+  expect(effects.at(-1)).toEqual({ type: 'restore', ids: [peer] })
+  expect(model.getSnapshot().undo).toBeNull()
+})
+
 it('rejects the complete group on activity or a changed membership, including pinned roots', async () => {
   const second = { ...first, id: peer }
   const { model, key, effects, update } = fixture([first, second])

@@ -27,6 +27,11 @@ const WARN_ICON_PX = 13
 export interface RowEnv {
   readonly selecting: boolean
   readonly t: Translate
+  readonly projects: TreeSnapshot['projects']
+  readonly searching: boolean
+  readonly searchSelection: TreeKey | null
+  readonly archived: boolean
+  readonly showProject: boolean
   readonly now: number
   /** The keyboard's row, while the list has the keyboard. */
   readonly focus: TreeKey | null
@@ -44,11 +49,12 @@ export interface RowEnv {
 }
 
 /** The quick actions a row's hover buttons draw (3.4). */
-type QuickAction = 'archive' | 'unpin' | 'new' | 'addProject' | 'more'
+type QuickAction = 'archive' | 'unpin' | 'new' | 'addProject' | 'more' | 'restore'
 
 /** The hover buttons each quick action draws, and the word it is read as. */
 const QUICK_LOOK: Readonly<Record<QuickAction, { readonly icon: TreeIconRole; readonly label: Parameters<Translate>[0] }>> = {
   archive: { icon: 'archive', label: 'row.archive' },
+  restore: { icon: 'restore', label: 'row.restore' },
   unpin: { icon: 'unpin', label: 'row.unpin' },
   new: { icon: 'newConversation', label: 'row.newHere' },
   addProject: { icon: 'add', label: 'section.addProject' },
@@ -58,6 +64,11 @@ const QUICK_LOOK: Readonly<Record<QuickAction, { readonly icon: TreeIconRole; re
 /** The names of the sections the list shows in this batch (3.1). */
 const SECTION_NAMES: Readonly<Partial<Record<Section, Parameters<Translate>[0]>>> = {
   pins: 'section.pins',
+  attention: 'state.attention',
+  failed: 'state.failed',
+  running: 'state.running',
+  unread: 'state.unread',
+  done: 'section.done',
   projects: 'section.projects',
   unassigned: 'section.unassigned',
 }
@@ -166,6 +177,11 @@ function rowFlags(row: TreeRow, env: RowEnv) {
 
 function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
   const nameKey = SECTION_NAMES[row.section]
+  if (row.section === 'archive') {
+    const project = env.projects.find(item => item.id === row.project)
+    return <div className={css.archiveGroup}>{project?.title ?? env.t('section.unassigned')}</div>
+  }
+  if (env.searching) return <div className={css.searchHeading}>{nameKey && env.t(nameKey)}</div>
   const isOpen = row.expanded === true
   const isEmpty = row.count === 0
   return (
@@ -196,8 +212,24 @@ function NameField({ env, editing }: { readonly env: RowEnv; readonly editing: N
   )
 }
 
+function marked(text: string, hits: TreeRow['hits']): ReactNode {
+  if (!hits.length) return text
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const [from, to] of hits) {
+    parts.push(text.slice(at, from), <mark key={from} className={css.match}>{text.slice(from, to)}</mark>)
+    at = to
+  }
+  parts.push(text.slice(at))
+  return parts
+}
+
 function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
   const { project } = row
+  if (env.searching) return <div className={css.searchProject}>
+    <span className={css.icon}><TreeIcon role="folderOpen" size={ROW_ICON_PX} /></span>
+    <span className={css.title}>{marked(project.title, row.hits)}</span>
+  </div>
   const isOpen = row.expanded === true
   if (env.editing?.key === row.key) {
     return (
@@ -256,6 +288,13 @@ function Guides({ level }: { readonly level: number }) {
   return <>{lines}{deep}</>
 }
 
+function archiveLabel(row: RowOf<'node'>, env: RowEnv): string {
+  const session = 'session' in row.node ? row.node.session : undefined
+  if (row.restoreOwner) return env.t(session?.archived ? 'archive.separate' : 'archive.inherited')
+  if (session?.archivedAt === undefined) return env.t('detail.unknown')
+  return timeLabel(session.archivedAt, env.now, env.t, 'archive')
+}
+
 function NodeRow({ row, env, isUnderProject }: {
   readonly row: RowOf<'node'>
   readonly env: RowEnv
@@ -265,7 +304,9 @@ function NodeRow({ row, env, isUnderProject }: {
   const session = 'session' in row.node ? row.node.session : undefined
   const isUntitled = row.title === null
   const title = row.title ?? env.t('row.untitled')
-  const level = Math.max(row.depth - 1, 0)
+  const level = env.searching ? 0 : Math.max(row.depth - 1, 0)
+  const parent = env.searching || (env.archived && !level) ? row.path.at(-1) : undefined
+  const project = env.showProject && !isUnderProject && !env.archived ? env.projects.find(item => item.id === session?.project) : undefined
   const style = { '--level': level } as CSSProperties
   if (env.editing?.key === row.key) {
     return (
@@ -282,20 +323,40 @@ function NodeRow({ row, env, isUnderProject }: {
       className={`${css.row} ${css.node}`}
       style={style}
       data-checked={row.checked}
-      data-opened={row.opened}
-      data-under-project={isUnderProject}
+      data-opened={env.searching ? row.key === env.searchSelection : row.opened}
+      data-under-project={env.archived || isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
       onMouseLeave={() => { env.rest(null, null) }}
       {...rowFlags(row, env)}
       {...rowEvents(row, env)}
     >
       <Guides level={level} />
-      {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
+      {row.expanded === undefined || env.searching ? <span className={css.chevronSlot} /> : (
+        <button className={css.chevron} type="button" data-open={!isFolded}
+          aria-expanded={!isFolded} aria-label={title}
+          onClick={(event) => {
+            event.stopPropagation()
+            env.send({ type: 'expand', key: row.key, value: isFolded })
+          }}
+        ><TreeIcon role="chevron" size={CHEVRON_PX} /></button>
+      )}
       <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
-      <span className={css.title} data-drag-title="" data-untitled={isUntitled}>{title}</span>
-      {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
-      {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
-      {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
+      <span className={css.title} data-drag-title="" data-untitled={isUntitled}>
+        {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
+      </span>
+      {project && <span className={css.meta}>{project.title}</span>}
+      {isFolded && <Descendants row={row} t={env.t} />}
+      {row.missingParent && <span className={css.meta}>{env.t('row.missingParent')}</span>}
+      {env.archived && (
+        <span className={row.restoreOwner ? css.meta : `${css.meta} ${css.swap}`}>
+          {archiveLabel(row, env)}
+        </span>
+      )}
+      {!env.archived && <>
+        {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
+        {!isFolded && <StateMark priority={row.priority} t={env.t} />}
+        {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
+      </>}
       {row.checked && <span className={css.check}><Icon name="lucide/check" size={16} /></span>}
       <QuickActions row={row} env={env} />
     </div>
@@ -314,6 +375,7 @@ function EmptyRow({ row, env }: {
   readonly row: RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>
   readonly env: RowEnv
 }) {
+  if (row.type === 'emptyArchive') return <div className={css.noResult}>{env.t('empty.archive')}</div>
   return <div className={`${css.row} ${css.hint}`}>{env.t(EMPTY_WORDS[row.type])}</div>
 }
 

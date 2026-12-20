@@ -814,6 +814,15 @@
 | 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D818 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按字段名描述普通分叉测试，断言不变 |
+| 0316-D820 | `packages/api/session-controller/src/client/sessions/lineage.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/client/sessions/manager.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/client/sessions/service.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/list.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/types.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/tests/list-scheduling.host.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D822 | `packages/workspace/workspace/src/index.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
+| 0316-D822 | `packages/workspace/workspace/tests/workspace.spec.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
 | 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 | 0316-D905 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 
@@ -1541,6 +1550,8 @@
 | 0316-D814 | `docs/subsystems/workspace.md` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 | 0316-D814 | `docs/subsystems/workspace.zh.md` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 | 0316-D814 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
+| 0316-D821 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成会话创建时间的 API 目录 |
+| 0316-D819 | `pnpm-lock.yaml` | 仅登记对话树引用的搜索服务 |
 
 ## 迁走
 

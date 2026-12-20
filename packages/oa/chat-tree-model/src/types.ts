@@ -127,7 +127,9 @@ export type Section = 'pins' | 'projects' | 'unassigned' | 'archive' | Priority 
 
 /** Structural depth excludes headings and projects. */
 export type Common = {
-  /** Outermost archived ancestor whose restoration is required first. */
+  /** Direct parent absent from the ready catalog. */
+  readonly missingParent?: boolean
+  /** Nearest explicitly archived ancestor, including when a higher one also blocks restoration. */
   readonly restoreOwner?: { readonly id: Id; readonly title: string | null }
   readonly key: TreeKey
   readonly depth: number
@@ -186,7 +188,9 @@ export type DetailField = 'cli' | 'model' | 'createdAt' | 'lastPromptAt' | 'last
 
 /** Absent fields listed in unknown are pending. */
 export type Detail = {
-  /** Outermost archived ancestor whose restoration is required first. */
+  /** Direct parent absent from the ready catalog. */
+  readonly missingParent?: boolean
+  /** Nearest explicitly archived ancestor, including when a higher one also blocks restoration. */
   readonly restoreOwner?: { readonly id: Id; readonly title: string | null }
   readonly row: TreeRow
   readonly unknown: readonly DetailField[]
