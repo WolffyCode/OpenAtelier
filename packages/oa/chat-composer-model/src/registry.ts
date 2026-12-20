@@ -132,7 +132,7 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
           listener()
         }),
         ctx.remote.$on('permission-presets/catalog-changed', () => { void reloadModes() }),
-        ctx.on('locale/change', listener),
+        ctx.permissionOptions.subscribe(listener),
         ctx.on('connection/reset', () => { void reloadModes() }),
       ]
       void reloadModes()

@@ -11,7 +11,7 @@ import { apply, inject } from '../src/client/index.ts'
 
 function provideComposerServices(runtime: SlotTestRuntime) {
   runtime.ctx.provide('locale', new LocaleRuntime(runtime.ctx))
-  runtime.ctx.provide('permissionOptions', { read: () => [] })
+  runtime.ctx.provide('permissionOptions', { read: () => [], subscribe: () => () => {} })
   runtime.ctx.provide('hostStatus', {} as never)
   runtime.ctx.provide('modelDirectories', {} as never)
   runtime.ctx.provide('remote.models', {} as never)
