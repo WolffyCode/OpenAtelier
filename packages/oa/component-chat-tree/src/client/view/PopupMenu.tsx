@@ -35,6 +35,7 @@ export interface PopupMenuItem {
   readonly isChecked?: boolean | undefined
   /** Given, picking the item opens it. */
   readonly submenu?: readonly PopupMenuEntry[] | undefined
+  readonly preference?: 'group' | 'sort' | undefined
 }
 
 interface Point {
@@ -44,6 +45,7 @@ interface Point {
 
 /** One panel: the root menu, or a submenu an item opened beside the panel it is in. */
 interface Panel {
+  readonly minWidth?: number
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -56,6 +58,9 @@ const CHECK_MARK = '✓'
 const EDGE_MARGIN_PX = 6
 /** A submenu overlaps the panel it opens from by this much (v1 SUBMENU_OVERLAP). */
 const SUBMENU_OVERLAP_PX = 4
+/** Minimum widths and horizontal separation in 对话树目录 05, 14, 17 and 17b. */
+const MENU_WIDTH_PX = { row: 230, display: 200, search: 250, sort: 180, group: 160 } as const
+const DISPLAY_SUBMENU_GAP_PX = 6
 
 type KeyAction = 'previous' | 'next' | 'back' | 'pick' | 'enterSubmenu' | 'leaveSubmenu'
 
@@ -225,7 +230,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       tabIndex={-1}
       popover="manual"
       className={`${V1_TOKENS_CLASS} ${css.menu}`}
-      style={position ?? { visibility: 'hidden' }}
+      style={{ minWidth: panel.minWidth, ...(position ?? { visibility: 'hidden' }) }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}
     >
@@ -283,8 +288,17 @@ interface OpenSubmenu {
 
 function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | undefined {
   if (item.submenu === undefined || item.isDisabled === true) return undefined
+  const menu = element.closest<HTMLElement>('[role="menu"]')
+  if (item.preference && menu) {
+    // The fixed popover may still be scaling in when the pointer arrives. Anchor to its final layout.
+    const beside = new DOMRect(menu.offsetLeft, menu.offsetTop, menu.offsetWidth, menu.offsetHeight)
+    // Group aligns with the panel (17b), sort with its own row (14).
+    const top = item.preference === 'sort' ? element.offsetTop - menu.scrollTop : 0
+    const anchor = { x: beside.right + DISPLAY_SUBMENU_GAP_PX, y: beside.top + top }
+    return { item, panel: { label: item.label, entries: item.submenu, anchor, beside, minWidth: MENU_WIDTH_PX[item.preference] } }
+  }
   const itemBox = element.getBoundingClientRect()
-  const beside = element.closest('[role="menu"]')?.getBoundingClientRect() ?? itemBox
+  const beside = menu?.getBoundingClientRect() ?? itemBox
   const anchor = { x: beside.right - SUBMENU_OVERLAP_PX, y: itemBox.top - EDGE_MARGIN_PX }
   return { item, panel: { label: item.label, entries: item.submenu, anchor, beside } }
 }
@@ -298,7 +312,9 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
  * @param props.onClose - it should close.
  * @returns the menu's panels.
  */
-export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
+export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, search }: {
+  readonly display?: boolean
+  readonly search?: boolean
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -309,7 +325,15 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
   const [submenus, setSubmenus] = useState<readonly OpenSubmenu[]>([])
   useCloseOnOutsidePointer(layerRef, onClose)
   useReturnFocus(layerRef)
-  const panels: readonly Panel[] = [{ label, entries, anchor }, ...submenus.map(open => open.panel)]
+  let minWidth: number = MENU_WIDTH_PX.row
+  if (display) minWidth = MENU_WIDTH_PX.display
+  else if (search) minWidth = MENU_WIDTH_PX.search
+  const panels: Panel[] = [{ label, entries, anchor, minWidth }]
+  for (const open of submenus) {
+    const item = panels.at(-1)?.entries.find(entry => entry.kind === 'item' && entry.id === open.item.id)
+    if (item?.kind !== 'item' || !item.submenu) break
+    panels.push({ ...open.panel, label: item.label, entries: item.submenu })
+  }
   const actionsAt = (depth: number): PanelActions => {
     const openAt = (item: PopupMenuItem, element: HTMLElement): boolean => {
       const submenu = submenuOf(item, element)

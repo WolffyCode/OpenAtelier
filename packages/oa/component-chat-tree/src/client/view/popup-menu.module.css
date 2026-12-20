@@ -6,12 +6,19 @@
 }
 /* The top layer centres a popover and gives it a border and colours of its own: undone here. Taller than the window,
    it scrolls inside. */
+.menu,
+.menu *,
+.menu::before,
+.menu::after,
+.menu *::before,
+.menu *::after {
+  box-sizing: border-box;
+}
 .menu {
   -webkit-app-region: no-drag;
   position: fixed;
   inset: auto;
   margin: 0;
-  box-sizing: border-box;
   min-width: 230px;
   max-width: min(400px, calc(100vw - 12px));
   max-height: calc(100vh - 12px);

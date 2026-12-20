@@ -16,7 +16,8 @@ import { writeAccent } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { TreeView, type TreeViewProps } from '../../src/client/view/ChatTreeTab.tsx'
 import { zh } from '../../src/client/view/locales.ts'
-import { GALLERY_SCENES, type GalleryScene } from './scenes.client.ts'
+import { GALLERY_SCENES, sessionId, type GalleryScene } from './scenes.client.ts'
+import { directoryExample } from './directory.client.ts'
 
 declare global {
   interface Window {
@@ -94,7 +95,7 @@ function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly mo
     model, t: translate, shortcutCatalog: constant([]),
     renderSlot: (name, owner) => {
       if (name !== 'sidebar.session.row.trailing' || !scene.name.startsWith('18-')) return null
-      if (!('sessionId' in owner) || String(owner.sessionId) !== 'session:rate') return null
+      if (!('sessionId' in owner) || String(owner.sessionId) !== sessionId('rate')) return null
       return (
         <span data-plugin-badge="" style={{
           flex: 'none', height: 16, padding: '0 6px', borderRadius: 8, background: 'var(--v-wash-2)',
@@ -111,7 +112,7 @@ function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly mo
   return <div data-oa-card="" data-gallery-scene={scene.name} style={style}>{createElement(TreeView, props)}</div>
 }
 
-function start(): void {
+async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
   document.body.classList.add(V1_TOKENS_CLASS)
   writeAccent(document.body, 'purple')
@@ -119,7 +120,7 @@ function start(): void {
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
   const catalog = changingCatalog(scene.catalog)
-  const model = createTreeModel(portsOf(catalog, scene.state, scene.name === '11-选择'))
+  const model = await directoryExample(createTreeModel(portsOf(catalog, scene.state, scene.name === '11-选择')), scene)
   createRoot(root).render(<SceneCard scene={scene} model={model} />)
   requestAnimationFrame(() => {
     if (scene.then !== undefined) catalog.change(scene.then)
@@ -132,4 +133,4 @@ function start(): void {
   })
 }
 
-start()
+void start()

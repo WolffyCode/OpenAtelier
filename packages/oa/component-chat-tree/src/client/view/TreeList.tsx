@@ -14,6 +14,9 @@ import css from './tree.module.css'
 export const ROW_PX = 28
 /** The gap above every section header but the first (v1 tree.module.css `.sectionHeader:not(:first-child)`). */
 export const SECTION_GAP_PX = 12
+/** The smaller group label and its top margin on the archive page (对话树目录 16). */
+const ARCHIVE_GROUP_LABEL_PX = 22
+const ARCHIVE_GROUP_GAP_PX = 8
 /** Rows drawn past each edge of the viewport, so a short scroll shows no blank. */
 const OVERSCAN_ROWS = 8
 /** How long a row just added stays lit (v1 `@keyframes flash`). */
@@ -43,7 +46,11 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scroller,
-    estimateSize: index => ROW_PX + (hasGapAbove(model.rowInfo(index)?.type, index) ? SECTION_GAP_PX : 0),
+    estimateSize: (index) => {
+      const type = model.rowInfo(index)?.type
+      if (env.archived && type === 'section') return ARCHIVE_GROUP_LABEL_PX + ARCHIVE_GROUP_GAP_PX
+      return ROW_PX + (hasGapAbove(type, index) ? SECTION_GAP_PX : 0)
+    },
     getItemKey: index => model.rowInfo(index)?.key ?? index,
     overscan: OVERSCAN_ROWS,
   })
@@ -90,7 +97,7 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
             data-index={item.index}
             ref={invalid?.key === row.key ? virtualizer.measureElement : undefined}
             className={css.slot}
-            data-gap={hasGapAbove(row.type, item.index)}
+            data-gap={!env.archived && hasGapAbove(row.type, item.index)}
             style={{ transform: `translateY(${item.start}px)` }}
           >
             <TreeRowView row={row} env={rowEnv} isUnderProject={model.rowInfo(item.index)?.underProject === true} />
