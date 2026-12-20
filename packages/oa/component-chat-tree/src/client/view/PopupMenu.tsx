@@ -7,8 +7,9 @@
  * @module
  */
 import {
-  useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react'
+import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './popup-menu.module.css'
 
 /** One entry of a menu: an item, or the line parting two groups. */
@@ -102,6 +103,11 @@ function letterOf(event: KeyboardEvent<HTMLElement>): string | undefined {
 }
 
 /** A panel's keys: none of them goes on to the tree under it. */
+/** A right click on an open menu brings up no other menu. */
+function keepSystemMenuAway(event: MouseEvent): void {
+  event.preventDefault()
+}
+
 function panelKeyHandler(
   items: readonly PopupMenuItem[],
   hot: { readonly id: string | undefined; readonly set: (id: string | undefined) => void },
@@ -206,7 +212,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
     actions.onHover(item, element)
   }, [actions])
   return (
-    <div
+    <MenuSurface
       ref={ref}
       role="menu"
       aria-label={panel.label}
@@ -215,7 +221,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       className={css.menu}
       style={position ?? { visibility: 'hidden' }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
-      onContextMenu={(event) => { event.preventDefault() }}
+      onContextMenu={keepSystemMenuAway}
     >
       {panel.entries.map(entry => entry.kind === 'separator'
         ? <div key={entry.id} role="separator" className={css.separator} />
@@ -230,7 +236,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
             onPick={actions.onPick}
           />
         ))}
-    </div>
+    </MenuSurface>
   )
 }
 

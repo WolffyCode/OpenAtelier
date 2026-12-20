@@ -1,4 +1,5 @@
-/* v1's popup menu (v1's packages/ui/src/popup-menu.module.css) in v1's colour tokens: each panel is a
+/* v1's popup menu (v1's packages/ui/src/popup-menu.module.css) in v1's geometry and colour tokens; the fill and blur
+   are the shared MenuSurface's, as every menu in the window (ui-theme menu-surfaces.client.spec.ts). Each panel is a
    manual popover in the top layer, laid out in the window; the layer itself takes no room. */
 .layer {
   display: contents;
@@ -20,7 +21,6 @@
   padding: 5px;
   border: 1px solid var(--v-menu-border);
   border-radius: 9px;
-  background: var(--v-popover);
   color: var(--v-fg);
   font-size: var(--v-text-base);
   line-height: 1.5;

@@ -111,8 +111,10 @@
   cursor: pointer;
   transition: background var(--tree-hover-ms) var(--v-ease);
 }
-.topButton:hover {
-  background: var(--v-hover);
+@media (hover: hover) and (pointer: fine) {
+  .topButton:hover {
+    background: var(--v-hover);
+  }
 }
 .topButton > svg {
   flex: none;
@@ -139,10 +141,15 @@
   cursor: pointer;
   transition: background var(--tree-hover-ms) var(--v-ease), color var(--tree-hover-ms);
 }
-.barButton:hover,
 .barButton[data-open='true'] {
   background: var(--v-hover);
   color: var(--v-fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .barButton:hover {
+    background: var(--v-hover);
+    color: var(--v-fg);
+  }
 }
 .archivedButton {
   display: flex;
@@ -206,9 +213,13 @@
   cursor: default;
   transition: background var(--tree-hover-ms) var(--v-ease);
 }
-.row:hover,
 .row[data-menu-open='true'] {
   background: var(--v-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--v-hover);
+  }
 }
 .row[data-opened='true'] {
   background: var(--v-wash-4);
@@ -242,9 +253,13 @@
   cursor: default;
   transition: background var(--tree-hover-ms) var(--v-ease), color var(--tree-hover-ms);
 }
-.section:hover,
 .section[data-menu-open='true'] {
   color: var(--v-fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .section:hover {
+    color: var(--v-fg);
+  }
 }
 .section[data-focused='true'] {
   box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
@@ -313,20 +328,34 @@
   flex: none;
 }
 /* A conversation shows its buttons for the pointer only; a section header for the keys too (v1 tree.module.css). */
-.row:is(:hover, [data-menu-open='true']) .actions,
-.section:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions,
+.row[data-menu-open='true'] .actions,
+.section:is([data-menu-open='true'], [data-focused='true']) .actions,
 .actions[data-always='true'] {
   display: flex;
 }
-.row:is(:hover, [data-menu-open='true']) .swap {
+.row[data-menu-open='true'] .swap {
   display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .row:hover .actions,
+  .section:hover .actions {
+    display: flex;
+  }
+  .row:hover .swap {
+    display: none;
+  }
 }
 /* An empty section keeps its ＋ in sight; its ⋯ waits for the pointer (3.4). */
 .section .actions[data-always='true'] .mini[data-more] {
   display: none;
 }
-.section:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions[data-always='true'] .mini[data-more] {
+.section:is([data-menu-open='true'], [data-focused='true']) .actions[data-always='true'] .mini[data-more] {
   display: grid;
+}
+@media (hover: hover) and (pointer: fine) {
+  .section:hover .actions[data-always='true'] .mini[data-more] {
+    display: grid;
+  }
 }
 .mini {
   display: grid;
@@ -341,9 +370,11 @@
   cursor: pointer;
   transition: background 0.15s var(--v-ease), color 0.15s;
 }
-.mini:hover {
-  background: var(--v-hover-strong);
-  color: var(--v-fg);
+@media (hover: hover) and (pointer: fine) {
+  .mini:hover {
+    background: var(--v-hover-strong);
+    color: var(--v-fg);
+  }
 }
 
 /* The state, before the time: a 7px dot, or a 10px ring turning while it runs (3.3). */
@@ -390,15 +421,19 @@
   padding-left: var(--tree-text);
   color: var(--v-fg-xmuted);
 }
-.hint:hover {
-  background: none;
+@media (hover: hover) and (pointer: fine) {
+  .hint:hover {
+    background: none;
+  }
 }
 .hint[data-kind='more'] {
   color: var(--v-fg-muted);
   cursor: pointer;
 }
-.hint[data-kind='more']:hover {
-  color: var(--v-fg);
+@media (hover: hover) and (pointer: fine) {
+  .hint[data-kind='more']:hover {
+    color: var(--v-fg);
+  }
 }
 
 /* The forest (3.13). A node's icon sits where v1 put a conversation's (the project name's column under a project, the
@@ -479,7 +514,6 @@
   padding: 10px 12px;
   border: 1px solid var(--v-menu-border);
   border-radius: 9px;
-  background: var(--v-popover);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
   color: var(--v-fg);
   font-size: var(--v-text-sm);

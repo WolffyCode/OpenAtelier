@@ -5,6 +5,7 @@
  * @module
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Detail, DetailField, Priority } from '@openatelier/chat-tree-model'
@@ -89,7 +90,7 @@ export function DetailCard({ detail, row, title, now, t }: {
   if (lines.length === 0) return null
   const style = place === undefined ? { visibility: 'hidden' as const } : { left: place.left, top: place.top }
   return (
-    <div ref={card} popover="manual" className={css.detail} style={style} role="tooltip">
+    <MenuSurface ref={card} popover="manual" className={css.detail} style={style} role="tooltip">
       <div className={css.detailTitle}>{title}</div>
       {lines.map(([label, value]) => (
         <div key={label} className={css.detailRow}>
@@ -97,6 +98,6 @@ export function DetailCard({ detail, row, title, now, t }: {
           <span className={css.detailValue}>{value}</span>
         </div>
       ))}
-    </div>
+    </MenuSurface>
   )
 }
