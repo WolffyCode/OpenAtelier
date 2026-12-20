@@ -44,6 +44,7 @@
 .search:focus { border-color: var(--v-outline); }
 .search + .list { height: calc(var(--list-height) - 35px); }
 .heading { padding: 9px 10px 4px; color: var(--v-fg-xmuted); font: var(--v-text-xs) var(--v-font-code); }
+.row svg { flex: none; }
 .row { display: flex; align-items: center; gap: 9px; width: 100%; height: calc(var(--v-row) + 4px); padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--v-fg-muted); font: inherit; white-space: nowrap; cursor: pointer; }
 .row[aria-current=true] { background: var(--v-wash-2); color: var(--v-fg); }
 @media (hover: hover) and (pointer: fine) {

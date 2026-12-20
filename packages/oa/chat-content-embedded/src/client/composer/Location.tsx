@@ -60,8 +60,11 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
     const viewport = element.closest('[data-conversation-scroll]')
     const anchor = element.parentElement
     if (!viewport || !anchor) return
+    const gap = 8
+    const listHeight = element.querySelector<HTMLElement>('[data-list]')?.offsetHeight
+    if (!listHeight) return
     function position() {
-      if (!element || !viewport || !anchor) return
+      if (!element || !viewport || !anchor || !listHeight) return
       const rect = anchor.getBoundingClientRect()
       const bounds = viewport.getBoundingClientRect()
       const before = rect.top - bounds.top
@@ -69,10 +72,10 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
       const below = before < element.offsetHeight && after > before
       const scale = rect.height / anchor.offsetHeight
       element.toggleAttribute('data-below', below)
-      element.style.setProperty('--place-width', String((bounds.right - rect.left) / scale) + 'px')
+      element.style.setProperty('--place-width', String((bounds.right - rect.left) / scale - gap) + 'px')
       const available = (below ? after : before) / scale
       const chrome = element.offsetHeight - (element.querySelector<HTMLElement>('[data-list]')?.offsetHeight ?? 0)
-      element.style.setProperty('--list-height', String(Math.min(196, available - chrome - 8)) + 'px')
+      element.style.setProperty('--list-height', String(Math.min(listHeight, available - chrome - gap)) + 'px')
     }
     const resize = new ResizeObserver(position)
     resize.observe(viewport)
@@ -92,7 +95,7 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
         <div className={css.title}>{t('host')}</div>
         <div className={css.list} data-list="">
           <div className={css.row} aria-current="true">
-            <Icon name="lucide/laptop" size={15} />{computerName(host, t('local'))}
+            <Icon name="lucide/laptop" size={15} /><span className={css.name}>{computerName(host, t('local'))}</span>
             <span className={css.dot} data-online={host?.online} />
           </div>
         </div>
