@@ -723,6 +723,10 @@
 | 0315-D706 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | addOnly 时打开就直接选目录、不出菜单，建好的工作区经 onPick 报回 |
 | 0315-D712 | `packages/client/ui-permission-presets/src/client/index.ts` | 通过 permissionOptions 共享当前会话预设的本地化名字和确认说明 |
 | 0315-D714 | `packages/client/ui-permission-presets/src/client/index.ts` | 向预设名称消费者提供语言变更订阅 |
+| 0315-D715 | `scripts/gen-cordis-catalog.ts` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.md` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.zh.md` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.i18n.yaml` | 登记会话权限选项的文档归属 |
 | 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
