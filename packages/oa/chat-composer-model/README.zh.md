@@ -1,0 +1,49 @@
+---
+description: "OpenAtelier 对话输入框的会话选择和按键提示。"
+kind: "package-reference"
+---
+
+# @openatelier/chat-composer-model
+
+[English](README.md) | 中文
+
+## 概述
+
+嵌入对话插件管理输入框模型。默认配置依次列出 DeepSeek、Claude 和 Codex。当前只有 DSH 后端能发送消息，两个本地 CLI 暂不可用。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+插件调用一次 `createComposerRegistry(ctx, config)`，每个会话视图调用 `open(binding, instance)`。通过 `getSnapshot` 读取快照并订阅变化，视图卸载时释放实例。插件卸载时释放整个注册表。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+每个视图独立浏览模型。选定模型或强度后，模型目录更新共享的会话选择。注册表按主机、运行环境和连接在内存中记住成功的选择，直到插件卸载。编辑器负责发送和键盘事件。模型提供按键提示并处理选择器导航。
+
+<a id="model-experience"></a>
+## 模型体验
+
+间接影响。模型和推理强度通过已有的会话选择服务生效。
+
+#### KV Cache 影响
+
+输入框不添加提示词前缀。切换模型可能影响缓存复用。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 跨运行环境带上下文需要后端支持。没有用量数据时省略相应指标。
+
+<a id="dev-note"></a>
+### 开发备注
+
+测试使用虚构的模型清单和会话数据。
