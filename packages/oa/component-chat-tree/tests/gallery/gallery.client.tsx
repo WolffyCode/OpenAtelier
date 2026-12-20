@@ -5,6 +5,8 @@
  * draft. The scene comes from `window.__TREE_SCENE__`, set before the page loads; the page publishes
  * `window.oaTreeGallery` once drawn.
  */
+// The shell's base sheet, for the fonts every portal (the project tip) reads off the page, as in the window.
+import '../../../../client/ui-theme/src/styles/base.css'
 import { createElement, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createTreeModel, type Catalog, type Ports, type TreeModel, type TreeState } from '@openatelier/chat-tree-model'

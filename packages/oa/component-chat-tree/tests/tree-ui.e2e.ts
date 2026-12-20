@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import { cards, headerPoint, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
 
 const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
 const WINDOW = { width: 1440, height: 900 } as const
@@ -34,9 +34,11 @@ async function treeWindow() {
 }
 
 /** Make a tree tab the way a user does: 新增卡片 on the empty canvas, then the kind in the grid. */
-async function newTreeCard(page: Page): Promise<Locator> {
+async function newTreeCard(page: Page, onGrid?: () => Promise<void>): Promise<Locator> {
   await page.mouse.click(BLANK_SPOT.x, BLANK_SPOT.y, { button: 'right' })
   await page.getByRole('menuitem', { name: '新增卡片' }).click()
+  await page.getByRole('button', { name: 'agent对话树' }).waitFor()
+  await onGrid?.()
   await page.getByRole('button', { name: 'agent对话树' }).click()
   const card = page.locator(cards, { hasText: '对话树目录' }).first()
   await card.getByText('暂无项目').waitFor()
@@ -66,6 +68,16 @@ async function startInProject(page: Page, card: Locator, text: string): Promise<
   const row = rowOf(card, SCRIPTED_TITLE)
   await row.waitFor()
   return row
+}
+
+/** Press a card's header, rest over a point until the merge chip shows, and let go (canvas composition.e2e.ts). */
+async function mergeAt(page: Page, card: Locator, onto: { x: number; y: number }): Promise<void> {
+  const from = await headerPoint(card)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(onto.x, onto.y, { steps: 12 })
+  await page.locator('[data-oa-merge-chip]').waitFor()
+  await page.mouse.up()
 }
 
 /** The conversation cards: every card but the tree's. */
@@ -149,4 +161,27 @@ it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card aft
   await detail.waitFor()
   expect((await boxOf(detail)).width).toBe(260)
   await shoot(page, '04-悬停')
+})
+
+it('offers the tree in the grid under its kind 甲: the list glyph in sky (图 23)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page, () => shoot(page, '23-宫格'))
+  await expect.poll(() => card.locator('[role="tab"], [data-oa-card-head]').first().textContent()).toContain('对话树目录')
+  await shoot(page, '23-页签')
+})
+
+it('sits as a tab beside a conversation in one card, the conversation tab keeping its state (图 20)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await addProject(page, card)
+  await startInProject(page, card, '修登录被踢出')
+  const chat = chatCardsOf(page).first()
+  await mergeAt(page, chat, await headerPoint(card))
+  await expect.poll(() => page.locator(cards).count()).toBe(1)
+  const merged = page.locator(cards).first()
+  const tabs = merged.locator('[role="tab"]')
+  await expect.poll(() => tabs.count()).toBe(2)
+  await tabs.filter({ hasText: '对话树目录' }).click()
+  await rowOf(merged, PROJECT_FOLDER).waitFor()
+  await shoot(page, '20-多页签')
 })

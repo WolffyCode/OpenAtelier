@@ -46,8 +46,8 @@ const ALL_ACTIONS = ['open', 'new', 'rename', 'read', 'unread', 'fork', 'stop', 
 const projectId = (name: string) => brandString<ProjectId>(`project:${name}`)
 const sessionId = (name: string) => brandString<Id>(`session:${name}`)
 
-function project(name: string, path: string): TreeProject {
-  return { id: projectId(name), path, title: name, createdAt: NOW - 30 * DAY_MS, availability: 'ok', can: ALL_ACTIONS }
+function project(name: string, path: string, createdAt = NOW - 30 * DAY_MS): TreeProject {
+  return { id: projectId(name), path, title: name, createdAt, availability: 'ok', can: ALL_ACTIONS }
 }
 
 function session(name: string, fields: {
@@ -65,7 +65,8 @@ function session(name: string, fields: {
   }
 }
 
-const ACME = project('acme-api', '~/code/acme-api')
+/** acme-api was made on 12-03 at 14:20, the time 图 09's tip shows. */
+const ACME = project('acme-api', '~/code/acme-api', new Date(2026, 11, 3, 14, 20).getTime())
 const WEB = project('web-app', '~/code/web-app')
 
 /** The draft's main list (图 01): one pinned, acme-api open with nine (five shown), web-app folded, two loose. */
@@ -106,6 +107,32 @@ const STATE_SESSIONS: readonly TreeSession[] = [
   session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0, status: STATUS.unread }),
 ]
 
+/** 图 09: acme-api open with two, web-app folded with one. */
+const PROJECT_HOVER_SESSIONS: readonly TreeSession[] = [
+  session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
+  session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
+  session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS }),
+]
+
+/** 图 24 (the draft's tPinnedAndAcme with two): one pinned, then acme-api with two. */
+const PINNED_AND_TWO: readonly TreeSession[] = [
+  session('fix', { title: '修登录被踢出', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.unread }),
+  session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
+  session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
+]
+
+/** 图 20: the same with 补会话过期的测试 running on top. */
+const PINNED_AND_ACME: readonly TreeSession[] = [
+  ...PINNED_AND_TWO,
+  session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
+]
+
+/** 图 04: one pinned, then acme-api with four; the pointer rests on 查限流顺序. */
+const HOVER_SESSIONS: readonly TreeSession[] = [
+  ...PINNED_AND_ACME,
+  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'deepseek', ago: HOUR_MS, status: STATUS.unread }),
+]
+
 const ARCHIVED: readonly TreeSession[] = ['old1', 'old2', 'old3'].map(name => ({
   ...session(name, { title: name, project: ACME.id, cli: 'claude', ago: 10 * DAY_MS }),
   archived: true,
@@ -120,6 +147,7 @@ function catalogOf(sessions: readonly TreeSession[], fields: Partial<Catalog> = 
 }
 
 const TWO_PROJECTS: TreeState = { ...initialTreeState(), projects: [ACME.id, WEB.id] }
+const ONLY_ACME: TreeState = { ...initialTreeState(), projects: [ACME.id] }
 
 /** The draft's card on its 1440 × 900 page (图 01). */
 const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
@@ -154,8 +182,36 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
     state: TWO_PROJECTS,
   },
   {
-    name: '20-窄卡260', at: DRAFT_CARD.at, size: { w: 260, h: 520 },
-    catalog: catalogOf(MAIN_SESSIONS, { pinnedSessionIds: [sessionId('fix')] }),
+    name: '04-悬停', at: { x: 40, y: 60 }, size: { w: 360, h: 520 },
+    catalog: catalogOf([...HOVER_SESSIONS, ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+    state: ONLY_ACME,
+  },
+  {
+    name: '09-悬停项目', at: DRAFT_CARD.at, size: { w: 380, h: 420 },
+    catalog: catalogOf([...PROJECT_HOVER_SESSIONS, ...ARCHIVED], { archiveOrder: ARCHIVED.map(each => each.id) }),
     state: TWO_PROJECTS,
+  },
+  {
+    name: '20-窄卡260', at: { x: 40, y: 60 }, size: { w: 260, h: 460 },
+    catalog: catalogOf([...PINNED_AND_ACME, ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+    state: ONLY_ACME,
+  },
+  {
+    name: '20-卡330', at: { x: 330, y: 60 }, size: { w: 330, h: 460 },
+    catalog: catalogOf([...PINNED_AND_ACME, ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+    state: ONLY_ACME,
+  },
+  {
+    name: '24-键盘', at: { x: 40, y: 60 }, size: { w: 360, h: 520 },
+    catalog: catalogOf([...PINNED_AND_TWO, ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id), open: [sessionId('migrate')],
+    }),
+    state: ONLY_ACME,
   },
 ]

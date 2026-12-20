@@ -105,7 +105,7 @@ describe('main list (图 01)', () => {
   })
 
   it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card after resting (图 04)', async () => {
-    const page = await openScene('01-主列表')
+    const page = await openScene('04-悬停')
     const row = rowNamed(page, '查限流顺序')
     await row.hover()
     const buttons = row.locator('button')
@@ -157,7 +157,51 @@ describe('narrow tree (图 20)', () => {
     const row = rowNamed(page, '查限流顺序')
     await row.hover()
     await expect.poll(() => row.locator('button:visible').count()).toBe(1)
+    // The draft's 260 card rests on a running conversation (图 20).
+    await rowNamed(page, '补会话过期的测试').hover()
     await shoot(page, '20-窄卡260')
+    await page.close()
+  })
+
+  it('keeps the times and both hover buttons at 330', async () => {
+    const page = await openScene('20-卡330')
+    await expect.poll(() => page.locator('[data-time]').first().isVisible()).toBe(true)
+    const row = rowNamed(page, '查限流顺序')
+    await row.hover()
+    await expect.poll(() => row.locator('button:visible').count()).toBe(2)
+    await page.mouse.move(PAGE.width - 10, PAGE.height - 10)
+    await shoot(page, '20-卡330')
+    await page.close()
+  })
+})
+
+describe('project hover (图 09)', () => {
+  it('shows 「⋯」 and ✎ on a project, and after resting its whole path and when it was made', async () => {
+    const page = await openScene('09-悬停项目')
+    await rowNamed(page, 'web-app').click()
+    const project = rowNamed(page, 'acme-api')
+    await project.hover()
+    await expect.poll(() => project.locator('button:visible').count()).toBe(2)
+    const tip = page.locator('[role="tooltip"]', { hasText: '~/code/acme-api' })
+    await tip.waitFor()
+    expect(await tip.textContent()).toContain('创建于 12-03 14:20')
+    await shoot(page, '09-悬停项目')
+    await page.close()
+  })
+})
+
+describe('keyboard (图 24)', () => {
+  it('rings the keys\' row only once a key is pressed', async () => {
+    const page = await openScene('24-键盘')
+    const row = rowNamed(page, '迁移会话表')
+    await row.click()
+    await page.mouse.move(PAGE.width - 10, PAGE.height - 10)
+    expect(await row.getAttribute('data-focused')).toBe('false')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(() => row.getAttribute('data-focused')).toBe('true')
+    await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
+    await shoot(page, '24-键盘')
     await page.close()
   })
 })
