@@ -6,12 +6,10 @@
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { memo } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Command, Id, TreeKey, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
 import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
-import { clockLabel, timeLabel } from './time-label.ts'
+import { timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
@@ -180,17 +178,21 @@ const ProjectRow = memo(function ProjectRow({ row, env }: { readonly row: RowOf<
   const { project } = row
   const isOpen = row.expanded === true
   const isMissing = project.availability === 'missing'
-  const tipDetail = isMissing ? env.t('row.missing') : env.t('tip.created', { time: clockLabel(project.createdAt, env.now, env.t) })
   return (
-    <Tooltip label={abbreviateHomePath(project.path)} detail={tipDetail} portal>
-      <div className={css.row} data-missing={isMissing} {...rowFlags(row, env)} {...rowEvents(row, env)}>
-        <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
-        <span className={css.title}>{project.title}</span>
-        {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
-        <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
-        <QuickActions row={row} env={env} />
-      </div>
-    </Tooltip>
+    <div
+      className={css.row}
+      data-missing={isMissing}
+      onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
+      onMouseLeave={() => { env.rest(null, null) }}
+      {...rowFlags(row, env)}
+      {...rowEvents(row, env)}
+    >
+      <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+      <span className={css.title}>{project.title}</span>
+      {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
+      <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
+      <QuickActions row={row} env={env} />
+    </div>
   )
 })
 

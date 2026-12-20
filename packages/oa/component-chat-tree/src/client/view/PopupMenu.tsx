@@ -9,6 +9,7 @@
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react'
+import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './popup-menu.module.css'
 
@@ -219,7 +220,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       aria-label={panel.label}
       tabIndex={-1}
       popover="manual"
-      className={css.menu}
+      className={`${V1_TOKENS_CLASS} ${css.menu}`}
       style={position ?? { visibility: 'hidden' }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}

@@ -504,6 +504,24 @@
   }
 }
 
+/* Project path and creation time use the same text treatment (对话树目录 09, .v-title). */
+.projectTip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  background: #2b2d31;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.45);
+  color: var(--v-fg);
+  font: var(--v-text-sm) / 1.5 var(--v-font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 /* The detail card: right of the tree card, the menus' material, 260 wide (3.4). */
 .detail {
   position: fixed;
