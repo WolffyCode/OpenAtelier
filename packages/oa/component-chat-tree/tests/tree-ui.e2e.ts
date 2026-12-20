@@ -4,7 +4,7 @@
  * pointer and the keys, as a user does it (对话规格 3.1～3.4, 3.10, 3.11, 6.2). The window is Chinese at 1440 × 900 and
  * 2×, so its shots lie beside the draft's; they go to OA_TREE_SHOTS.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -20,9 +20,12 @@ const PROJECT_FOLDER = 'acme-api'
 /** The scripted model names every conversation after its reply. */
 const SCRIPTED_TITLE = 'script completed'
 
-async function shoot(page: Page, name: string): Promise<void> {
+/** A shot of the window, with the card it is about boxed beside it so the parallel check can crop the same card. */
+async function shoot(page: Page, name: string, card?: Locator): Promise<void> {
   mkdirSync(SHOTS, { recursive: true })
   await page.screenshot({ path: join(SHOTS, `real-${name}.png`) })
+  if (card === undefined) return
+  writeFileSync(join(SHOTS, `real-${name}.box.json`), JSON.stringify(await boxOf(card)))
 }
 
 /** A Chinese 2× window on a fresh canvas with the scripted model, and the sandbox it runs in. */
@@ -93,12 +96,12 @@ it('makes a tree from the grid, adds a project through the chooser and shows it 
   const { page } = await treeWindow()
   const card = await newTreeCard(page)
   await expect.poll(() => rowOf(card, '对话').locator('button[aria-label="新对话（不放项目）"]').isVisible()).toBe(true)
-  await shoot(page, '02-新树')
+  await shoot(page, '02-新树', card)
   await addProject(page, card)
   await expect.poll(() => card.getByText('暂无对话').count()).toBe(2)
   const project = await boxOf(rowOf(card, PROJECT_FOLDER))
   expect(project.height).toBe(28)
-  await shoot(page, '07-添加项目')
+  await shoot(page, '07-添加项目', card)
 })
 
 it('lists a conversation under its project once its first message is sent, with its time and state (图 01, 03)', async () => {
@@ -111,7 +114,7 @@ it('lists a conversation under its project once its first message is sent, with 
   // A conversation under a project starts its icon in the project name's column (3.2).
   expect(Math.round(icon.x - project.x)).toBe(36)
   await expect.poll(() => row.locator('[data-time]').textContent()).toBe('刚刚')
-  await shoot(page, '01-一个项目')
+  await shoot(page, '01-一个项目', card)
 })
 
 it('folds a project by a click and by ← →, keeping its most pressing state at its end (图 01, 24)', async () => {
@@ -132,7 +135,7 @@ it('folds a project by a click and by ← →, keeping its most pressing state a
   await page.keyboard.press('ArrowRight')
   await expect.poll(() => conversations.count()).toBe(1)
   await expect.poll(() => project.getAttribute('data-focused')).toBe('true')
-  await shoot(page, '24-键盘焦点')
+  await shoot(page, '24-键盘焦点', card)
 })
 
 it('opens a conversation from its row: the card it is in takes the focus; ⇧ click opens another (图 22)', async () => {
@@ -147,7 +150,7 @@ it('opens a conversation from its row: the card it is in takes the focus; ⇧ cl
   await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
   await row.click({ modifiers: ['Shift'] })
   await expect.poll(() => chatCards.count()).toBe(2)
-  await shoot(page, '22-点一行')
+  await shoot(page, '22-点一行', card)
 })
 
 it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card after resting (图 04)', async () => {
@@ -160,14 +163,14 @@ it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card aft
   const detail = page.locator('[role="tooltip"]', { hasText: '对话 ID' })
   await detail.waitFor()
   expect((await boxOf(detail)).width).toBe(260)
-  await shoot(page, '04-悬停')
+  await shoot(page, '04-悬停', card)
 })
 
 it('offers the tree in the grid under its kind 甲: the list glyph in sky (图 23)', async () => {
   const { page } = await treeWindow()
   const card = await newTreeCard(page, () => shoot(page, '23-宫格'))
   await expect.poll(() => card.locator('[role="tab"], [data-oa-card-head]').first().textContent()).toContain('对话树目录')
-  await shoot(page, '23-页签')
+  await shoot(page, '23-页签', card)
 })
 
 it('sits as a tab beside a conversation in one card, the conversation tab keeping its state (图 20)', async () => {
@@ -183,5 +186,5 @@ it('sits as a tab beside a conversation in one card, the conversation tab keepin
   await expect.poll(() => tabs.count()).toBe(2)
   await tabs.filter({ hasText: '对话树目录' }).click()
   await rowOf(merged, PROJECT_FOLDER).waitFor()
-  await shoot(page, '20-多页签')
+  await shoot(page, '20-多页签', merged)
 })
