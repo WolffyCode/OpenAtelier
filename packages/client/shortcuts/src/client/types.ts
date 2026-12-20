@@ -61,13 +61,13 @@ export interface ShortcutGesture {
   readonly composing: boolean
   readonly defaultPrevented: boolean
 }
-/** Local fixed input delivered after controls, or a sequence-invalidating interaction. */
-export type ShortcutFixedInput = {
+/** Local fixed input delivered after controls. */
+export interface ShortcutFixedInput {
   readonly type: 'keydown'
   readonly gesture: ShortcutGesture
   readonly context: ShortcutContext
   consume(): void
-} | { readonly type: 'reset' }
+}
 /** Read-only input action contributed while its owning feature is mounted. */
 export interface ShortcutFixedCommand {
   readonly id: ShortcutCommandId
@@ -92,11 +92,6 @@ export interface Shortcuts {
   readonly catalog: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
   readonly config: ObservableSnapshot<ShortcutConfigSnapshot>
   readonly fixedCatalog: ObservableSnapshot<readonly ShortcutFixedCatalogEntry[]>
-  /**
-   * Host-configured maximum interval between the two Escape presses of a stop sequence, in milliseconds;
-   * each read returns the latest synced value.
-   */
-  readonly stopSequenceMs: number
   /**
    * Contribute one fixed action and reserve its keys against editable bindings.
    * @param command - owner-localized name, group, readable keys, and reserved physical combinations.

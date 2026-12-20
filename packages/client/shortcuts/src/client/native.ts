@@ -10,15 +10,13 @@ import { chordOf, PressClaims } from './press-claims.ts'
  * @param keyboard - top-frame preload capability.
  * @param registry - window-local command owner.
  * @param snapshot - latest accepted configuration.
- * @param reset - clears pending fixed sequences when native input bypasses DOM delivery.
  * @param presses - shared with the DOM adapter: a press it already dispatched is not run again.
  * @returns disposer releasing native input.
  */
 export function installNativeKeyboard(window: Window, keyboard: DesktopKeyboardApi, registry: ShortcutRegistry,
-  snapshot: () => ShortcutConfigSnapshot, reset?: () => void, presses = new PressClaims()): () => void {
+  snapshot: () => ShortcutConfigSnapshot, presses = new PressClaims()): () => void {
   return keyboard.subscribe((input) => {
     if (input.revision !== snapshot().revision) return
-    reset?.()
     if (input.kind !== 'menu' && !presses.take('native', chordOf(input), window.performance.now())) return
     let target = window.document.activeElement
     while (target?.shadowRoot?.activeElement != null && !target.matches('webview[data-sidebar-browser-frame]')) {

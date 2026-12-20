@@ -20,9 +20,8 @@ it.each(['macos', 'windows'] as const)('prioritizes %s custom native bindings ac
   registry.configure({ ...registry.config.getSnapshot(), revision: 'custom' as never,
     document: { schemaVersion: 1, profiles: { [`desktop:${platform}`]: { 'session.new': { code: 'KeyC', modifiers: ['primary'] } } } } })
   let deliver: (input: DesktopShortcutInput) => void = () => {}
-  const reset = vi.fn()
   const off = installNativeKeyboard(window, { subscribe: (listener) => { deliver = listener; return () => {} }, closeWindow: vi.fn() },
-    registry, () => registry.config.getSnapshot(), reset)
+    registry, () => registry.config.getSnapshot())
   const input: DesktopShortcutInput = { kind: 'keyboard', frameName: '', revision: registry.config.getSnapshot().revision,
     code: 'KeyC', control: platform === 'windows', alt: false, shift: false, meta: platform === 'macos', repeat: false }
   const target = document.createElement('textarea')
@@ -31,11 +30,9 @@ it.each(['macos', 'windows'] as const)('prioritizes %s custom native bindings ac
   target.focus()
   deliver(input)
   expect(run).toHaveBeenCalledTimes(1)
-  expect(reset).toHaveBeenCalledTimes(1)
   deliver({ ...input, repeat: true })
   deliver({ ...input, revision: 'old' as typeof input.revision })
   expect(run).toHaveBeenCalledTimes(1)
-  expect(reset).toHaveBeenCalledTimes(2)
   terminal.className = ''
   deliver(input)
   expect(run).toHaveBeenCalledTimes(2)

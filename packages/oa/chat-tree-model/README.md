@@ -29,7 +29,7 @@ The forest gives each session one owning parent. References never add activity. 
 
 ## Model Experience
 
-None. The directory reads session metadata and produces no model input.
+None, as the directory reads session metadata without contributing model input.
 
 #### KV Cache effect
 

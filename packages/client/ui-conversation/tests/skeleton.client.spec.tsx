@@ -29,7 +29,7 @@ import { conversationPhase } from '../src/client/contract/snapshot.ts'
 import { HeroShell } from '../src/client/skeleton/EmptyHero.tsx'
 import './control-row-dom.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
-import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
+import { withDefaultBarView } from './default-bar-view.client.tsx'
 import type {
   ComposerBarOwnerProps, ConversationContentInputProps, ConversationContentProps,
   WorkspaceSelectedHandler, WorkspaceSessionAdopter,
@@ -146,6 +146,8 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** The occurrence's composer offers the Workspace itself. */
+    composerOwnsWorkspace?: boolean
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -212,6 +214,7 @@ function mount(
   /** Owner share handed to the two composer tool-row seats, per render. */
   const seatOwners: { key: string; owner: unknown }[] = []
   let pickerOwner: unknown
+  let barOwner: ComposerBarOwnerProps | undefined
   const frameOwners: HeroFrameOwnerProps[] = []
   let actionsOwner: ConversationViewActionsOwnerProps | undefined
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
@@ -306,6 +309,7 @@ function mount(
       // The real entry, mounted the way the outlet composes it: standard kit
       // (shared with the root's props below) + this entry's inject + owner.
       const bar = owner as ComposerBarOwnerProps
+      barOwner = bar
       return (
         <InputBar
           sessionId={SID}
@@ -339,12 +343,12 @@ function mount(
           stop={stop}
           t={t}
           renderSlotChain={(_key, _owner, options) => options?.fallback}
-          renderSlot={((key: string, seatOwner: object) => {
+          renderSlot={withDefaultBarView((key, seatOwner) => {
             // The bar's own seats: recorded so a case can assert what share
             // each tool-row control received.
             seatOwners.push({ key, owner: seatOwner })
             return null
-          }) as InputBarProps['renderSlot']}
+          })}
           {...bar}
         />
       )
@@ -406,7 +410,9 @@ function mount(
         <ConversationContent
           {...({
             ...common, ...runtimeProps, ...input, ...options.embedded === true && { variant: 'embedded' as const },
-            ...options.surface !== undefined && { surface: options.surface }, useFactorySlot,
+            ...options.surface !== undefined && { surface: options.surface },
+            ...options.composerOwnsWorkspace !== undefined && { composerOwnsWorkspace: options.composerOwnsWorkspace },
+            useFactorySlot,
           })}
         />
       </FactoryViewsTestContext.Provider>
@@ -438,6 +444,7 @@ function mount(
     session, conversation, slotCalls, headerFactory, lineageOwners, seatOwners,
     open,
     pickerOwner: () => pickerOwner,
+    barOwner: () => barOwner,
     frameOwner: () => frameOwners.at(-1),
     setPinned,
     actionsOwner: () => {
@@ -667,6 +674,45 @@ describe('ConversationRoot resident composer', () => {
     act(() => { owner.onPick(wid('second')) })
     expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
     expect(b.view.getByText('Selected Folder')).toBeTruthy()
+  })
+
+  it('hands the composer the same Workspace picker the Hero chip drives', () => {
+    const b = mount(
+      sessionSnapshotOf({ blank: true }),
+      [
+        { ...workspace('one'), sessionIds: [SID] },
+        { ...workspace('second'), title: 'Selected Folder' },
+      ],
+    )
+    const picker = () => b.barOwner()?.workspace
+    expect(picker()).toMatchObject({ isOpen: false, selectedId: wid('one') })
+    act(() => { picker()?.open() })
+    expect((b.pickerOwner() as { open: boolean }).open).toBe(true)
+    expect(picker()?.isOpen).toBe(true)
+    act(() => { picker()?.close() })
+    expect((b.pickerOwner() as { open: boolean }).open).toBe(false)
+    act(() => { picker()?.pick(wid('second')) })
+    expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
+    expect(picker()?.selectedId).toBe(wid('second'))
+    expect(b.view.getByText('Selected Folder')).toBeTruthy()
+  })
+
+  it.each([false, true])('draws the Hero Workspace row unless the composer offers the Workspace (composerOwnsWorkspace %s)', (owns) => {
+    const b = mount(
+      sessionSnapshotOf({ blank: true }),
+      [
+        { ...workspace('one'), sessionIds: [SID] },
+        { ...workspace('second'), title: 'Selected Folder' },
+      ],
+      undefined,
+      { composerOwnsWorkspace: owns },
+    )
+    expect(b.view.queryByRole('button', { name: '选择工作区' }) === null).toBe(owns)
+    expect(b.slotCalls.includes('conversation.hero.workspace')).toBe(!owns)
+    expect(b.slotCalls.includes('conversation.hero.agentPreset')).toBe(!owns)
+    // The composer keeps the same picker either way.
+    act(() => { b.barOwner()?.workspace?.pick(wid('second')) })
+    expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
   })
 
   it('keeps a rejected first prompt engaging instead of returning to the Hero', () => {
