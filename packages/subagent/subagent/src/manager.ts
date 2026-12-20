@@ -151,6 +151,7 @@ export class SubagentManager {
   private readonly materializations = new Set<Materialization>()
   /** Per-child serializer shared by delivery, release, and disposal. */
   private readonly locks = new ChildLock()
+  private readonly releasing = new Set<SessionId>()
   /** Structural Cordis owner of every Activation handle. */
   private readonly ownerCtx: Context
   /** Exact subagent tree roots whose host teardown has closed admission. */
@@ -180,6 +181,32 @@ export class SubagentManager {
       const activation = this.resident.get(session.id)
       if (activation?.kind === 'local' && activation.handle.agent.session === session) foldLocalResult(activation, event)
     }, { global: true })
+    ctx.on('workspace/release-child', async ({ sessionId, parentId, stopActivity, commit }) => {
+      await this.locks.run(sessionId, async () => {
+        const activation = this.resident.get(sessionId)
+        if (activation?.kind === 'external' || activation?.closing) {
+          throw new SubagentError('Child is unavailable for release', 'CONTINUATION_UNAVAILABLE')
+        }
+        {
+          using current = await this.observeContinuation(sessionId, new AbortController().signal)
+          const identity = current.projections?.values.subagent
+          if (current.header.parentSession !== parentId || current.header.origin !== 'subagent'
+            || !current.header.cwd || identity?.mode !== 'continuable' || identity.seq < current.inheritedEventCount) {
+            throw new SubagentError('Child lacks its own continuable identity', 'NOT_RESUMABLE')
+          }
+        }
+        if (!stopActivity && activation && activation.handle.agent.status === 'running') {
+          throw new SubagentError('Running child must stop before release', 'CONTINUATION_UNAVAILABLE')
+        }
+        this.releasing.add(sessionId)
+        try {
+          if (activation) await this.dispose(activation)
+          await commit()
+        } finally {
+          this.releasing.delete(sessionId)
+        }
+      })
+    })
     installSubagentArchiveAdmission(ctx, (agent) => {
       const activation = this.resident.get(agent.id)
       return activation !== undefined && activationAgent(activation) === agent ? activation.ancestors : undefined
@@ -525,6 +552,7 @@ export class SubagentManager {
     if (this.ctx.agents.get(caller.id) !== caller) {
       throw new SubagentError('subagent tree access requires the exact live caller', 'UNAUTHORIZED')
     }
+    if (this.released(caller.id)) return caller
     const identity = this.host.identityOf(caller.session)
     const delegated = caller.session.header.origin === 'subagent' || identity != null && caller.session.isOwnSeq(identity.seq)
     const activation = this.resident.get(caller.id)
@@ -534,6 +562,10 @@ export class SubagentManager {
       throw new SubagentError('agent has no active runtime owner', 'UNAUTHORIZED')
     }
     return caller
+  }
+
+  private released(id: SessionId): boolean {
+    return this.ctx.get('workspaceRegistry')?.detachedSessions?.some(item => item.sessionId === id) ?? false
   }
 
   /** Capture creation ancestry separately from the root that owns the new instance. */
@@ -608,6 +640,7 @@ export class SubagentManager {
     const pathFromRoot = (): string | undefined => names.reduce<string | undefined>(joinAgentPath, '')
     while (true) {
       signal.throwIfAborted()
+      if (this.released(header.id)) break
       const parentId = header.parentSession
       const identity = projections?.values.subagent
       if (parentId === undefined || identity == null || identity.seq < inheritedEventCount) break
@@ -623,7 +656,7 @@ export class SubagentManager {
       if (parentId === root?.id) return { root, ancestors, path: pathFromRoot() }
       ;({ header, projections, inheritedEventCount } = parent)
     }
-    if (root === undefined && ancestors.length > 0 && header.origin !== 'subagent') {
+    if (root === undefined && ancestors.length > 0 && (header.origin !== 'subagent' || this.released(header.id))) {
       const owner = this.ctx.agents.get(header.id)
       if (owner === undefined || this.rootOf(owner) !== owner) {
         throw new SubagentError('subagent tree root is not live', 'CONTINUATION_UNAVAILABLE')
@@ -1321,7 +1354,8 @@ export class SubagentManager {
 
   /** Deliver the captured execution result to the durable direct parent after cleanup. */
   private notifySettlement(activation: Activation, terminal: SubagentResult): void {
-    if (!activation.accepted || activation.delivery === 'caller') return
+    if (!activation.accepted || activation.delivery === 'caller' || this.releasing.has(activation.childId)
+      || this.released(activation.childId)) return
     try {
       const parentId = activation.ancestors.at(-1) as SessionId
       const parent = this.ctx.agents.get(parentId)
@@ -1374,6 +1408,9 @@ export class SubagentManager {
       this.assertAdmitting(root)
       options.signal.throwIfAborted()
       const result = await this.locks.run(childId, async () => {
+        if (childId !== root.id && this.released(childId)) {
+          throw new SubagentError('Child is now an independent conversation', 'UNAUTHORIZED')
+        }
         if (childId === root.id) {
           if (contentHasImage(content)) await this.assertImageCapable(root, options.signal)
           options.signal.throwIfAborted()

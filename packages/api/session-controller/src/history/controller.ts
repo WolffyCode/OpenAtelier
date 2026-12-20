@@ -39,7 +39,7 @@ export class HistoryController {
     const spec = resolveHistoryRequest(request)
     try {
       return await this.usingObservation({ sessionId: addressId(request.address), projection: request.address.kind === 'subagent' }, signal, (observation) => {
-        validateObservationAddress(request.address, observation)
+        validateObservationAddress(request.address, observation, this.ctx)
         return history(observation, spec)
       })
     } catch (error: unknown) {
@@ -201,9 +201,12 @@ export class HistoryController {
  * Validate an Address against the exact read used by a Controller.
  * @param address - caller-supplied Session address.
  * @param observation - borrowed read; subagent addresses require projections.
+ * @param ctx - Host owning the durable release records.
  */
-export function validateObservationAddress(address: SessionAddress, observation: SessionObservation): void {
+export function validateObservationAddress(address: SessionAddress, observation: SessionObservation, ctx: Context): void {
   if (observation.header.cwd === undefined) rejectNotFound(address)
+  if (address.kind === 'session' && observation.header.origin === 'subagent'
+    && ctx.get('workspaceRegistry')?.detachedSessions?.some(record => record.sessionId === observation.header.id)) return
   validateAddress(address, observation.header, observation.inheritedEventCount, observation.projections)
 }
 

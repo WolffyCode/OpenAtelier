@@ -498,7 +498,7 @@ export class SessionCommandController {
       }
       agent = found.agent
     }
-    if (hasApiSessionSubagentOwner(agent.session)) {
+    if (hasApiSessionSubagentOwner(this.ctx, agent.session)) {
       const snapshot = this.ctx.sessionProjections.getProjections(agent.session, ['subagent'])
       // A stopped subagent unit fails the ownership check as its own fold did.
       if ('error' in snapshot) throw snapshot.error
@@ -560,7 +560,7 @@ export class SessionCommandController {
         { sessionId: request.sessionId },
       )
     }
-    if (hasApiSessionSubagentOwner(agent.session)) {
+    if (hasApiSessionSubagentOwner(this.ctx, agent.session)) {
       throw apiSessionSubagentOwnershipError(request.sessionId)
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })

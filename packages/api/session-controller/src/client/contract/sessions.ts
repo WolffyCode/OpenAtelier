@@ -65,6 +65,10 @@ export interface SessionRetainInfo {
 
 /** The sessions-service face injected as `ctx.sessions`. */
 export interface ISessions {
+  /** Apply irreversible releases from the committed Workspace snapshot.
+   * @param ids - Released Session ids, including any already observed.
+   */
+  applyDetachedSessions(ids: readonly SessionId[]): void
   /** Host catalog and local reference-source counts; navigation belongs to view owners. */
   readonly list: ObservableSnapshot<SessionListState>
   /**

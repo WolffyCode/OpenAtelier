@@ -5,7 +5,7 @@ import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionReference } from '../src/client/contract/sessions.ts'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { LlmAttemptId } from '@deepseek-ai/dsh-llm'
+import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import { SESSION_FORMAT_VERSION, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { ok, streamHandle, type RemoteMock } from '@deepseek-ai/dsh-remote-mock'
@@ -767,6 +767,43 @@ describe('borrow-only bindings', () => {
 })
 
 describe('catalog-addressed navigation', () => {
+  it('keeps both retained views and an in-flight child prompt when its subsequent prompts become independent', async ({ bench }) => {
+    const b = bench()
+    const id = sid('child')
+    const address = { parentSessionId: sid('root'), childSessionId: id, mode: 'continuable' as const }
+    await feedList(b, [{ id: 'root' }, { id: 'child', origin: 'subagent', parentId: 'root' }])
+    using first = b.svc.retain(address, { source: 'controllerOperation' })
+    using second = b.svc.retain(id, { source: 'gateway' })
+    await Promise.all([first.ready, second.ready])
+    const gate = Promise.withResolvers<Awaited<ReturnType<typeof b.mock.remote.subagents.prompt>>>()
+    b.mock.remote.subagents.prompt.mockReturnValueOnce(gate.promise)
+    const send = first.binding.session.prompt([{ type: 'text', text: 'before' }], 'queue')
+    b.svc.applyDetachedSessions([id])
+    b.svc.applyDetachedSessions([id])
+    b.svc.applyDetachedSessions([])
+    gate.resolve(ok({ messageId: brandString<MessageId>('accepted') }))
+    await expect(send).resolves.toMatchObject({ ok: true })
+    expect(second.binding).toBe(first.binding)
+    expect(b.svc.subagentAddress(id)).toBeUndefined()
+    await second.binding.session.prompt([{ type: 'text', text: 'after' }], 'queue')
+    using link = b.svc.retain(address, { source: 'gateway' })
+    await link.binding.session.prompt([{ type: 'text', text: 'link' }], 'queue')
+    expect(b.mock.log.requests('subagents/prompt')).toHaveLength(1)
+    expect(b.mock.log.requests('session/prompt')).toMatchObject([{ sessionId: id }, { sessionId: id }])
+  })
+
+  it('applies releases before the initial catalog even when the Host retains the child header', async ({ bench }) => {
+    const b = bench()
+    const id = sid('child')
+    b.svc.applyDetachedSessions([id])
+    await feedList(b, [{ id: 'root' }, { id: 'child', origin: 'subagent', parentId: 'root' }])
+    using child = b.svc.retain(id, { source: 'gateway' })
+    await child.ready
+    await child.binding.session.prompt([{ type: 'text', text: 'reopened' }], 'queue')
+    expect(b.mock.log.requests('subagents/prompt')).toHaveLength(0)
+    expect(b.mock.log.requests('session/prompt')).toMatchObject([{ sessionId: id }])
+  })
+
   it('retains a projected child independently of its parent and shares its history generation', async ({ bench }) => {
     const b = bench()
     await feedList(b, [{ id: 'root' }])

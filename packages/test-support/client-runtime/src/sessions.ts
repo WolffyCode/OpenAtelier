@@ -630,8 +630,18 @@ export class TestSessions implements ISessions {
     return id
   }
 
+  private readonly detached = new Set<SessionId>()
+
+  /** Apply the same one-way address change as the client manager.
+   * @param ids - Released conversation ids.
+   */
+  applyDetachedSessions(ids: readonly SessionId[]): void {
+    for (const id of ids) this.detached.add(id)
+  }
+
   /** Resolve a retained or catalog-derived address independently of a view. */
   subagentAddress(id: SessionId): SubagentAddress | undefined {
+    if (this.detached.has(id)) return undefined
     const retained = this.addresses.get(id)
     if (retained !== undefined) return retained
     for (const [parentSessionId, projections] of Object.entries(this.list.getSnapshot().projectionsBySession)) {

@@ -851,6 +851,19 @@
 | 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
 | 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 | 0316-D905 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
+| 0316-D826 | `packages/api/session-controller/src/agent.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/client/contract/sessions.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/client/sessions/manager.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/client/sessions/service.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/commands.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/history/controller.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/web/controller.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/tests/transport.host.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/subagent/subagent/src/manager.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/subagent/subagent/tests/continuation-presets.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/test-support/client-runtime/src/sessions.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
 
 ## 定制
 

@@ -43,7 +43,7 @@ export class WebController {
         if (remoteErrorOf(error)?.code === 'session/not-found') rejectNotFound(request.address)
         throw error
       })
-    validateObservationAddress(request.address, observation)
+    validateObservationAddress(request.address, observation, this.ctx)
     let opening: SessionFollowFrame = {
       type: 'snapshot',
       header: { ...observation.header },
@@ -60,7 +60,8 @@ export class WebController {
     // activation continues on its own retained lease. Promotion starts before the opening is
     // delivered, so a consumer that stops after the snapshot still gets the activation it asked for.
     if (request.activate === true && !signal.aborted
-      && observation.header.origin !== 'subagent' && observation.source === 'prepared') {
+      && (observation.header.origin !== 'subagent' || request.address.kind === 'session')
+      && observation.source === 'prepared') {
       const promotion = observation.retain()
       observation[Symbol.dispose]()
       try {
