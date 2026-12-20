@@ -737,6 +737,8 @@
 | 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
 | 0316-D802 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成含对话树模型公开类型的客户端检查目录 |
 | 0316-D804 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 对话树使用独立的声明名后重新生成，保留会话和输入框的检查类型 |
+| 0316-D900 | `packages/client/ui-reference/src/client/session-drop.ts` | 按嵌入输入框实例接收会话引用并归还焦点 |
+| 0316-D900 | `packages/client/ui-reference/tests/session-drop.client.spec.tsx` | 按嵌入输入框实例接收会话引用并归还焦点 |
 
 ## 定制
 
