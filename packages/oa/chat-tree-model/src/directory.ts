@@ -19,7 +19,7 @@ function base(key: TreeKey, parentKey?: TreeKey): Common {
 }
 
 function quickFor(session: TreeSession, pinned: boolean, running: boolean): readonly Action[] {
-  if (pinned) return ['unpin', 'more']
+  if (pinned) return session.can.includes('unpin') ? ['unpin', 'more'] : ['more']
   if (running || !session.can.includes('archive')) return ['more']
   return ['archive', 'more']
 }
@@ -55,6 +55,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const opened = new Set(catalog.open)
   const pins = new Set(catalog.pinnedSessionIds)
   const pinned = new Map<Id, TreeSession>()
+  const byProject = new Map<ProjectId | null, TreeSession[]>()
   const archived = new Map<ProjectId | null, number>()
   let archivedCount = 0
   for (const id of forest.roots) {
@@ -64,7 +65,12 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     if (session.archived) {
       archivedCount++
       archived.set(session.project, (archived.get(session.project) ?? 0) + 1)
-    } else if (pins.has(id)) {
+      continue
+    }
+    const projectRoots = byProject.get(session.project) ?? []
+    projectRoots.push(session)
+    byProject.set(session.project, projectRoots)
+    if (pins.has(id)) {
       pinned.set(id, session)
     } else {
       group.push(session)
@@ -131,12 +137,13 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     if (!projects.length) append({ ...base('no-projects' as TreeKey, projectHeader.key), type: 'emptyProjects' })
     for (const project of projects) {
       const members = required(groups.get(project.id))
-      const item = header(projectKey(project.id), members, projectHeader.key)
+      const allMembers = byProject.get(project.id) ?? []
+      const item = header(projectKey(project.id), allMembers, projectHeader.key)
       append({
         ...item, type: 'project', project, archived: archived.get(project.id) ?? 0,
-        unread: members.filter(member => member.status.unread).length,
-        archivable: members.filter(member => member.can.includes('archive')).length,
-        quick: project.availability === 'missing' ? ['more'] : ['more', 'new'],
+        unread: allMembers.filter(member => member.status.unread && member.can.includes('read')).length,
+        archivable: allMembers.filter(member => member.can.includes('archive')).length,
+        quick: project.availability === 'missing' || !project.can.includes('new') ? ['more'] : ['more', 'new'],
       })
       if (item.expanded) list(item.key, members.sort(byPrompt))
     }
@@ -145,5 +152,5 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const last = header('unassigned' as TreeKey, unassigned)
   append({ ...last, type: 'section', section: 'unassigned', count: unassigned.length, quick: ['new', 'more'] })
   if (last.expanded) list(last.key, unassigned.sort(byPrompt))
-  return { entries, positions, projects, projectsById, sessions, forest, archivedCount }
+  return { entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals }
 }

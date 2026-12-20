@@ -1,4 +1,6 @@
 /** One tree per component, with shared facts and serialized component writes. */
+import { menuFor, enabledItem } from './menu.ts'
+import type { Id, MenuTarget, MenuGroup, Invoke, PluginAction, TreeSession } from './types.ts'
 import { required } from './required.ts'
 import type {
   Catalog, Command, Detail, DetailField, TreeKey, Ports, ProjectId, Result, TreeRow, TreeSnapshot, TreeEvent, TreeModel, TreeState,
@@ -48,6 +50,10 @@ export function createTreeModel(ports: Ports): TreeModel {
   let view = directory(catalog, state, shown)
   let focus: TreeKey | null = null
   let issue: TreeSnapshot['issue'] = null
+  let confirmation: TreeSnapshot['confirmation'] = null
+  let editing: TreeSnapshot['editing'] = null
+  let undo: TreeSnapshot['undo'] = null
+  let forkSource: Id | undefined
   let disposed = false
   const isDisposed = () => disposed
   let writing = false
@@ -60,7 +66,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       ...(catalog.active === undefined ? {} : { active: catalog.active }),
       canPick: catalog.canPick, focus, issue, archivedCount: view.archivedCount,
       filtered: state.preferences.filter.length > 0, search: null, selection: null, archive: null,
-      matches: 0, overflow: false, editing: null, confirmation: null, undo: null, busy: [],
+      matches: 0, overflow: false, editing, confirmation, undo, busy: [],
     }
   }
 
@@ -192,6 +198,221 @@ export function createTreeModel(ports: Ports): TreeModel {
     return ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse', ...(pointer ? { pointer } : {}) })
   }
 
+  function rowOf(key: MenuTarget): TreeRow | undefined {
+    return key === 'tab' || key === 'display' ? undefined : find(key)
+  }
+
+  function menu(key: MenuTarget, plugins?: readonly PluginAction[]): readonly MenuGroup[] {
+    if (disposed || catalog.connection.phase !== 'ready') return []
+    const row = rowOf(key)
+    const session = row?.type === 'node' && 'session' in row.node ? row.node.session : undefined
+    const actions = plugins ?? (session ? ports.pluginActions(session.id) : [])
+    return menuFor(key, row, { view, canPick: catalog.canPick, shortcut: command => ports.shortcut(command), plugins: actions })
+  }
+
+  async function resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]> {
+    const row = rowOf(key)
+    if (row?.type !== 'node' || !('session' in row.node) || !ports.resolvePlugins) return menu(key)
+    return menu(key, await ports.resolvePlugins(row.node.session.id))
+  }
+
+  function edit(text: string): Result {
+    if (!editing) return unavailable
+    const key = editing.key
+    const row = find(key)
+    const value = text.trim()
+    if (!value) editing = { key, text, error: 'empty' }
+    else if (row?.type === 'project' && view.projects.some(project => project.id !== row.project.id && project.title === value)) {
+      editing = { key, text, error: 'duplicate' }
+    } else editing = { key, text }
+    publish(false)
+    return ok
+  }
+
+  async function commitEdit(): Promise<Result> {
+    if (!editing) return unavailable
+    edit(editing.text)
+    const { key, text, error } = editing
+    if (error) return { ok: false, code: error, action: 'rename' }
+    const row = find(key)
+    const title = text.trim()
+    if (!row || !enabledItem(menu(key, []), { type: 'invoke', action: 'rename', key })) return { ok: false, code: 'stale' }
+    let result: Result
+    if (row.type === 'project') {
+      result = title === row.project.title ? ok : await ports.run({ type: 'renameProject', project: row.project.id, title })
+    } else if (row.type === 'node' && 'session' in row.node) {
+      // Confirming the current auto-title explicitly fixes it.
+      result = await ports.run({ type: 'rename', id: row.node.session.id, title })
+    } else return unavailable
+    if (result.ok) editing = null
+    publish(false)
+    return result
+  }
+
+  function ask(sessions: readonly TreeSession[], work: readonly string[], project?: ProjectId): Result {
+    const ids = sessions.map(session => session.id)
+    const titles = sessions.map(session => session.title ?? '')
+    const running = ids.filter(id => view.totals.get(id)?.running).length
+    confirmation = { ids, titles, running, work, ...(project ? { project } : {}) }
+    publish(false)
+    return ok
+  }
+
+  async function archive(sessions: readonly TreeSession[], stop: boolean, project?: ProjectId): Promise<Result> {
+    const ids = sessions.map(session => session.id)
+    const receipt = await ports.run({ type: 'archive', ids, stop, ...(project ? { project } : {}) })
+    if (!receipt.ok && receipt.code === 'busy' && !stop && !project) {
+      return ask(sessions, receipt.work ?? [])
+    }
+    const changed = new Set(receipt.changed)
+    const added = sessions.filter(session => changed.has(session.id))
+    if (added.length) {
+      undo = { ids: added.map(session => session.id), titles: added.map(session => session.title ?? '') }
+    }
+    publish(false)
+    return receipt
+  }
+
+  async function confirmArchive(): Promise<Result> {
+    if (!confirmation) return unavailable
+    const { ids, project } = confirmation
+    confirmation = null
+    publish(false)
+    const selected = project ? view.byProject.get(project) ?? [] : ids.flatMap(id => view.sessions.get(id) ?? [])
+    const expected = new Set(ids)
+    if (selected.length !== ids.length || selected.some(item =>
+      !expected.has(item.id) || item.archived || !item.can.includes('archive') || !view.forest.roots.includes(item.id))) {
+      return { ok: false, code: 'stale' }
+    }
+    if (project) {
+      if (!view.projectsById.get(project)?.can.includes('archive')) return unavailable
+      const busy = selected.filter(item => view.totals.get(item.id)?.running)
+      if (busy.length) return { ok: false, code: 'busy', action: 'archiveProject', project, failed: busy.map(item => item.id) }
+    }
+    return archive(selected, project === undefined, project)
+  }
+
+  async function restore(): Promise<Result> {
+    const previous = undo
+    if (!previous) return unavailable
+    const ids = previous.ids.filter(id => view.sessions.get(id)?.archived)
+    if (!ids.length) {
+      undo = null
+      publish(false)
+      return ok
+    }
+    const result = await ports.run({ type: 'restore', ids })
+    if (result.ok) undo = null
+    else {
+      const failed = new Set(result.failed ?? ids)
+      undo = {
+        ids: previous.ids.filter(id => failed.has(id)),
+        titles: previous.titles.filter((_, index) => failed.has(required(previous.ids[index]))),
+      }
+    }
+    publish(false)
+    return result
+  }
+
+  async function invoke(command: Invoke): Promise<Result> {
+    const { key, action } = command
+    const row = rowOf(key)
+    if (row && (action === 'open' || action === 'openNew')) return activate(row, action === 'openNew')
+    if (action === 'plugin') {
+      const groups = await resolveMenu(key)
+      for (const group of groups) {
+        if (group.type !== 'plugins') continue
+        const chosen = group.actions.find(item => item.id === command.pluginId)
+        if (chosen && !chosen.disabled) return ports.run({ type: 'plugin', session: group.session, pluginId: chosen.id })
+      }
+      return unavailable
+    }
+    const item = enabledItem(menu(key, []), command)
+    if (action === 'fork' && row?.type === 'node' && 'session' in row.node) {
+      const { session } = row.node
+      if (!session.can.includes('fork') || session.archived) return unavailable
+      const result = await ports.run({ type: 'draft', project: session.project, forkOf: session.id })
+      if (!result.ok && result.code === 'forkRequiresOpen') forkSource = session.id
+      return result
+    }
+    if (!item) return unavailable
+    if (command.action === 'copy' && item.value !== undefined) return ports.run({ type: 'copy', text: item.value })
+    if (action === 'new') {
+      if (command.kind && command.kind !== 'ordinary') {
+        emit({ type: 'notice', reason: 'newUnsupported' })
+        return ok
+      }
+      const project = row?.type === 'project' ? row.project.id : null
+      return ports.run({ type: 'draft', project })
+    }
+    if (action === 'addProject') {
+      emit({ type: 'pickDirectory' })
+      return ok
+    }
+    if (action === 'expandAll' || action === 'collapseAll') {
+      const folded = new Set(state.collapsed)
+      for (const id of state.projects) {
+        if (action === 'expandAll') folded.delete(projectKey(id))
+        else folded.add(projectKey(id))
+      }
+      folded.delete('projects' as TreeKey)
+      if (action === 'collapseAll') shown.clear()
+      return save({ ...state, collapsed: [...folded] })
+    }
+    if (!row) return unavailable
+    if (action === 'rename' && (row.type === 'node' || row.type === 'project')) {
+      editing = { key: row.key, text: row.type === 'node' ? row.title ?? '' : row.project.title }
+      confirmation = null
+      publish(false)
+      return ok
+    }
+    if (row.type === 'section' && action === 'unpinAll') {
+      return ports.run({ type: 'unpin', ids: view.pinRows.map(session => session.id) })
+    }
+    if (row.type === 'project') {
+      const project = row.project.id
+      const members = view.byProject.get(project) ?? []
+      switch (action) {
+        case 'removeProject':
+          return save({
+            ...state, projects: state.projects.filter(id => id !== project),
+            collapsed: state.collapsed.filter(id => id !== row.key),
+            manual: state.manual.filter(order => order.project !== project),
+            preferences: { ...state.preferences, filter: state.preferences.filter.filter(id => id !== project) },
+          })
+        case 'relocate':
+          emit({ type: 'pickDirectory', replace: project })
+          return ok
+        case 'reveal':
+          return ports.run({ type: 'reveal', path: row.project.path })
+        case 'readProject': {
+          const unread = members.filter(session => session.status.unread && session.can.includes('read'))
+          return ports.run({ type: 'mark', ids: unread.map(session => session.id), unread: false })
+        }
+        case 'archiveProject': {
+          const busy = members.filter(session => view.totals.get(session.id)?.running)
+          if (busy.length) return { ok: false, code: 'busy', project, failed: busy.map(session => session.id) }
+          if (members.some(session => !session.can.includes('archive'))) return { ok: false, code: 'denied' }
+          return ask(members, [], project)
+        }
+        default: return unavailable
+      }
+    }
+    if (row.type !== 'node' || !('session' in row.node)) return unavailable
+    const session = row.node.session
+    const { id } = session
+    switch (action) {
+      case 'pin': return ports.run({ type: 'pin', id })
+      case 'unpin': return ports.run({ type: 'unpin', ids: [id] })
+      case 'read': case 'unread': return ports.run({ type: 'mark', ids: [id], unread: action === 'unread' })
+      case 'stop': return ports.run({ type: 'stop', id })
+      case 'reveal': return session.cwd ? ports.run({ type: 'reveal', path: session.cwd }) : unavailable
+      case 'stopArchive': return ask([session], ports.runningWork?.(session, row.aggregate.runningAgents) ?? [])
+      case 'archive': return archive([session], false)
+      default: return unavailable
+    }
+  }
+
   async function execute(command: Command): Promise<Result> {
     if (disposed) return unavailable
     if (command.type === 'retry') return ports.run({ type: 'retry' })
@@ -230,25 +451,23 @@ export function createTreeModel(ports: Ports): TreeModel {
         const row = find(command.key)
         return row ? activate(row, command.shift || command.middle, command.at) : unavailable
       }
-      case 'invoke': {
-        const row = command.key === 'tab' || command.key === 'display' ? undefined : find(command.key)
-        if (command.action === 'addProject' && catalog.canPick) {
-          emit({ type: 'pickDirectory' })
-          return ok
-        }
-        if (command.action === 'new') {
-          if (command.kind && command.kind !== 'ordinary') {
-            emit({ type: 'notice', reason: 'newUnsupported' })
-            return ok
-          }
-          if (command.key !== 'tab' && !row) return unavailable
-          if (row?.type === 'project' && row.project.availability === 'missing') return unavailable
-          return ports.run({ type: 'draft', project: row?.type === 'project' ? row.project.id : null })
-        }
-        if (row && (command.action === 'open' || command.action === 'openNew')) {
-          return activate(row, command.action === 'openNew')
-        }
-        return unavailable
+      case 'invoke': return invoke(command)
+      case 'edit': return edit(command.value)
+      case 'confirm': return editing ? commitEdit() : confirmArchive()
+      case 'escape':
+      case 'cancel':
+        editing = null
+        confirmation = null
+        publish(false)
+        return ok
+      case 'undo': return restore()
+      case 'dismissUndo':
+        undo = null
+        publish(false)
+        return ok
+      case 'openForkSource': {
+        if (!forkSource || issue?.code !== 'forkRequiresOpen') return unavailable
+        return ports.run({ type: 'open', id: forkSource, mode: 'reuse' })
       }
       default:
         return unavailable
@@ -311,7 +530,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     },
     detail,
     indexOf: key => view.positions.get(key) ?? -1,
-    menu: () => [],
+    menu, resolveMenu,
     drag: () => undefined,
     dispatch: schedule,
     dispose() {

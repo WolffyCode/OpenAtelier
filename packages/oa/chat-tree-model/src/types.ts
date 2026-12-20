@@ -32,7 +32,7 @@ export type Status = {
 
 /** Operations the connected provider offers. */
 export type Capability = 'open' | 'new' | 'rename' | 'read' | 'unread' | 'fork' | 'stop'
-  | 'archive' | 'restore' | 'reveal' | 'locate' | 'members' | 'stopMembers' | 'stopTickets'
+  | 'archive' | 'restore' | 'reveal' | 'locate' | 'members' | 'stopMembers' | 'stopTickets' | 'pin' | 'unpin'
 
 /** Shared workspace facts. */
 export type TreeProject = {
@@ -291,7 +291,7 @@ export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly k
 }
   | { readonly type: 'reorder'; readonly key: TreeKey; readonly group: TreeKey; readonly before: TreeKey | null }
 | {
-  readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch'
+  readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'dismissUndo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch'
 }
 
 /** Reasons a command could not complete. */
@@ -305,6 +305,7 @@ export type Result = {
   readonly ok: false
   readonly code: Issue
   readonly action?: Action
+  readonly project?: ProjectId
   readonly reason?: string
   readonly failed?: readonly Id[]
 }
@@ -377,6 +378,7 @@ export interface TreeModel {
   rows(start: number, endExclusive: number): readonly TreeRow[]
   indexOf(key: TreeKey): number
   menu(key: MenuTarget): readonly MenuGroup[]
+  resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]>
   detail(key: TreeKey): Detail | undefined
   drag(key: TreeKey): Drag | undefined
   dispatch(command: Command): Promise<Result>
@@ -451,6 +453,8 @@ export type FirstSend = { readonly id: Id; readonly project: ProjectId | null; r
 export interface Ports {
   readonly catalog: Source<Catalog>
   pluginActions(session: Id): readonly PluginAction[]
+  runningWork?(session: TreeSession, runningAgents: number): readonly string[]
+  resolvePlugins?(session: Id): Promise<readonly PluginAction[]>
   shortcut(command: Invoke): ShortcutCommandId | undefined
   readonly state: Source<TreeState>
   save(next: TreeState): Promise<Result>
