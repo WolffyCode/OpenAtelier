@@ -44,6 +44,8 @@ export type CardLayerProps = Pick<
   readonly world: RefObject<HTMLDivElement | null>
   /** The layer under the cards, on the canvas: what is drawn there shows between the cards and goes under them. */
   readonly underCards: HTMLElement | null
+  /** The layer over the cards, cut under the bars with them: what is drawn there shows on the cards and takes no input. */
+  readonly overCards: HTMLElement | null
 }
 
 /** A maximized card stays above every card the records raise (CSS z-index limit). */
@@ -294,7 +296,7 @@ export function CardLayer({ context, menus, world, useDrawn, useFocused, useCame
  * @param props - the stage's hooks and the card context.
  * @returns the guides and the chip, while there are any.
  */
-export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuides, useCanvasLabel }: CardLayerProps) {
+export function CardOverlays({ context, underCards, overCards, useDrawn, useCamera, useGuides, useCanvasLabel }: CardLayerProps) {
   const { stage } = context
   const guides = useGuides(drawn => drawn)
   // The guides follow the camera in React only while there are any: a move that scrolls at an edge redraws them.
@@ -325,7 +327,7 @@ export function CardOverlays({ context, underCards, useDrawn, useCamera, useGuid
       {mergeSource !== undefined && mergePreview !== undefined
         && <MergeChip card={mergeSource} tabId={mergePreview.tabId} targetId={mergePreview.targetId} context={context} />}
     </div>
-    <LinkLines context={context} underCards={underCards} />
+    <LinkLines context={context} underCards={underCards} overCards={overCards} />
     <LinkPanelLayer context={context} />
     <LinkPickLayer context={context} />
     <OpenChoiceLayer context={context} useCanvasLabel={useCanvasLabel} />
