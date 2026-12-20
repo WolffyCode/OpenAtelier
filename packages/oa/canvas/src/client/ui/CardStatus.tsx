@@ -236,7 +236,7 @@ export function ReadOnlyStrip({ componentId, status, context }: {
   readonly context: CardContext
 }) {
   if (status.kind === 'offline') return <OfflineStrip componentId={componentId} connection={status.connection} context={context} />
-  return <ArchivedStrip restore={status.restore} context={context} />
+  return <ArchivedStrip status={status} context={context} />
 }
 
 /** The strip at an offline tab's foot: reconnecting by itself for two minutes, then a retry (S16 三、四). */
@@ -257,20 +257,25 @@ function OfflineStrip({ componentId, connection, context }: {
 }
 
 /** The strip at an archived tab's foot, with its way back (S7: 已归档，只能看 · 取消归档). */
-function ArchivedStrip({ restore, context }: { readonly restore: () => Promise<void>; readonly context: CardContext }) {
+function ArchivedStrip({ status, context }: { readonly status: Extract<ReadOnlyStatus, { kind: 'archived' }>; readonly context: CardContext }) {
   const { t } = context
   const [hasFailed, setFailed] = useState(false)
   const onRestore = (): void => {
+    if (!('restore' in status)) return
     setFailed(false)
-    restore().catch((error: unknown) => {
+    status.restore().catch((error: unknown) => {
       console.error('canvas: unarchiving failed', error)
       setFailed(true)
     })
   }
+  let label = hasFailed ? t('archived.restoreFailed') : t('archived.label')
+  if ('ownerTitle' in status) {
+    label = status.ownerTitle ? t('archived.owner', { name: status.ownerTitle }) : t('archived.ancestor')
+  }
   return <div className={css.statusStrip} data-oa-status-strip='archived' role='status'>
     <Icon name='oi/general/archive' size={14} />
-    <span className={css.statusStripText}>{hasFailed ? t('archived.restoreFailed') : t('archived.label')}</span>
-    <button type='button' className={css.statusStripAction} onClick={onRestore}>{t('archived.restore')}</button>
+    <span className={css.statusStripText}>{label}</span>
+    {'restore' in status && <button type='button' className={css.statusStripAction} onClick={onRestore}>{t('archived.restore')}</button>}
   </div>
 }
 
