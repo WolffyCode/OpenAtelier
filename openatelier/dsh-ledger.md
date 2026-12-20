@@ -709,6 +709,12 @@
 | 0315-D703 | `packages/client/ui-conversation/README.zh.md` | 说明画面能经输入栏拿到工作区选择器 |
 | 0315-D703 | `packages/client/ui-conversation/README.i18n.yaml` | 同步工作区选择器说明的翻译记录 |
 | 0315-D703 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 输入栏拿到的选择器跟 Hero chip 同一个，选中时带草稿切过去 |
+| 0314-D600 | `apps/desktop-host/package.json` | 桌面宿主依赖对话树页签插件 |
+| 0314-D600 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单包含对话树插件 |
+| 0314-D600 | `apps/desktop/tests/prepare-package-set.spec.ts` | 核实桌面包携带对话树插件 |
+| 0314-D600 | `tsconfig.base.json` | 登记对话树插件的宿主和客户端入口 |
+| 0314-D600 | `tsconfig.client.json` | 编译对话树客户端 |
+| 0314-D600 | `scripts/verify-package-readme-model-experience.ts` | 对话树只展示已有会话，不生成模型输入 |
 
 ## 定制
 
@@ -1395,6 +1401,11 @@
 | 0315-D703 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，输入栏和画面槽的 owner props 多了工作区选择器 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
+| 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
+| 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
+| 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |
+| 0314-D601 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记画布对话树的组件主体 |
+| 0314-D602 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成可挂载的对话树插件记录 |
 
 ## 迁走
 

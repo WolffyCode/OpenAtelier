@@ -6810,6 +6810,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
 | `@openatelier/canvas` | `storageDomain` | [`packages/oa/canvas/src/index.ts`](../packages/oa/canvas/src/index.ts) |
 | `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
+| `@openatelier/component-chat-tree` | — | [`packages/oa/component-chat-tree/src/index.ts`](../packages/oa/component-chat-tree/src/index.ts) |
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |
 | `@openatelier/notices` | — | [`packages/oa/notices/src/index.ts`](../packages/oa/notices/src/index.ts) |

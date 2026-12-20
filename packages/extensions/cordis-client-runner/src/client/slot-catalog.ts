@@ -121,6 +121,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '{ hooks: { componentInfo: SlotHookFactory<\'canvas.component.body\', UseCanvasComponentInfo> } }',
     declaredBy: 'the runtime itself (built in; always present)',
     occupants: [
+      '@openatelier/component-chat-tree ConversationTree',
       '@openatelier/component-chat ChatBody',
     ],
     replaceRisk: 'none',
