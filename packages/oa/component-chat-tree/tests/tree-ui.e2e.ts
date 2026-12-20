@@ -58,6 +58,8 @@ async function chooseProject(page: Page, card: Locator): Promise<void> {
   const dialog = page.getByRole('dialog')
   await dialog.getByText('code', { exact: true }).dblclick()
   await dialog.getByText(PROJECT_FOLDER, { exact: true }).click()
+  // The picker clears the selection if its child scan fails. Finish that scan before changing the folder.
+  await expect.poll(() => dialog.getByRole('button', { name: '打开' }).isEnabled()).toBe(true)
 }
 
 async function addProject(page: Page, card: Locator, capture = false): Promise<void> {
@@ -161,6 +163,7 @@ it('opens a conversation from its row: the card it is in takes the focus; ⇧ cl
   await row.click()
   await page.getByText('去哪一张？', { exact: true }).waitFor()
   expect(await chatCards.count()).toBe(2)
+  expect(await page.getByRole('tooltip').filter({ hasText: '对话 ID' }).count()).toBe(0)
   await shoot(page, '22-去哪一张', card)
 })
 
@@ -231,7 +234,7 @@ it('reports one failed project addition when the chosen folder disappears (图 0
   await page.getByRole('dialog').getByRole('button', { name: '打开' }).click()
   const notice = card.getByRole('alert')
   await expect.poll(() => notice.count()).toBe(1)
-  expect(await notice.textContent()).toContain('没能添加这个目录')
+  expect(await notice.textContent()).toContain('没能添加这个目录：找不到这个目录')
   expect(await notice.textContent()).not.toContain('Error:')
   await shoot(page, '07-添加失败', card)
   await notice.getByRole('button', { name: '知道了' }).click()

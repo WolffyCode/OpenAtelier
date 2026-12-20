@@ -297,7 +297,7 @@ export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly k
 }
 
 /** Reasons a command could not complete. */
-export type Issue = 'empty' | 'duplicate' | 'alreadyAdded' | 'busy' | 'offline' | 'denied'
+export type Issue = 'invalidPath' | 'empty' | 'duplicate' | 'alreadyAdded' | 'busy' | 'offline' | 'denied'
   | 'writeFailed' | 'actionFailed' | 'forkRequiresOpen' | 'unavailable' | 'stale'
 
 /** Outcome of a tree operation. */

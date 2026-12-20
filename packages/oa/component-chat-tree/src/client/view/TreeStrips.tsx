@@ -38,7 +38,8 @@ function ConnectionStrip({ snapshot, now, t, send }: {
 function issueWords(issue: NonNullable<TreeSnapshot['issue']>, t: Translate): string | undefined {
   if (issue.action !== 'addProject') return undefined
   if (issue.code === 'alreadyAdded') return t('notice.alreadyAdded')
-  return t('notice.addFailed', { reason: issue.reason ?? issue.code })
+  const reason = issue.code === 'invalidPath' ? t('row.missing') : issue.reason ?? issue.code
+  return t('notice.addFailed', { reason })
 }
 
 function Notice({ words, t, dismiss }: { readonly words: string; readonly t: Translate; readonly dismiss: () => void }) {
