@@ -305,6 +305,13 @@ export class ClientSessions implements ISessions {
     rootCtx.reflect.provide('sessions', this, undefined)
   }
 
+  /** Route released children through the ordinary Session transport.
+   * @param ids - Host-confirmed released Session identities.
+   */
+  applyDetachedSessions(ids: readonly SessionId[]): void {
+    this.manager.applyDetachedSessions(ids)
+  }
+
   retain(target: SessionTarget, options: SessionRetainOptions): SessionReference {
     const { source, signal, facets } = options
     const connected = options.connection !== false

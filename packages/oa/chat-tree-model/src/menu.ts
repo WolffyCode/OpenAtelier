@@ -89,6 +89,8 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
   } else if (row?.type === 'node' && 'session' in row.node) {
     const { session } = row.node
     const can = session.can
+    const child = row.node.edge?.role === 'agent' || row.node.edge?.role === 'logical'
+    const reveal = !!session.project && !!session.cwd && can.includes('reveal') && direct('reveal')
     if (session.archived || row.restoreOwner) {
       if (can.includes('open')) group(direct('open'))
       if (!row.restoreOwner && session.archived && can.includes('restore')) group(direct('restore'))
@@ -96,7 +98,22 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
         const items = [copy('id', session.id)]
         if (session.title) items.unshift(copy('title', session.title))
         group({ action: 'copy', disabled: false, items })
+        if (child) group(reveal)
       }
+      if (row.restoreOwner && !session.archived && can.includes('detach')) group(direct('detach'))
+      return groups
+    }
+    if (child) {
+      if (can.includes('open')) group(direct('open'), direct('openNew'))
+      const items = [copy('id', session.id)]
+      if (session.title) items.unshift(copy('title', session.title))
+      const parent = view.sessions.get(row.node.edge.parent)
+      if (parent?.title) items.push(copy('parent', parent.title))
+      group({ action: 'copy', disabled: false, items })
+      group(reveal)
+      group(can.includes('detach') && direct('detach'))
+      group(session.status.running && can.includes('stop') && direct('stop'),
+        can.includes('archive') && direct(row.aggregate.running ? 'stopArchive' : 'archive'))
       return groups
     }
     if (row.node.edge || view.forest.nodes.get(session.id)?.isCycleAnchor) return groups
@@ -110,7 +127,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     items.push(copy('id', session.id))
     if (session.project && session.cwd) items.push(copy('path', session.cwd))
     group({ action: 'copy', disabled: false, items })
-    group(!!session.project && !!session.cwd && can.includes('reveal') && direct('reveal'))
+    group(reveal)
     groups.push({ type: 'plugins', session: session.id, actions: plugins })
     const archive = row.aggregate.running ? 'stopArchive' : 'archive'
     group(can.includes('rename') && direct('rename'), session.status.running && can.includes('stop') && direct('stop'),

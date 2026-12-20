@@ -212,6 +212,15 @@ export class TestWorkspaces implements IWorkspaces {
     })
   }
 
+  /** @param request - Observed parent and release confirmation.
+   * @returns The Host stub's release result.
+   */
+  async detachSubagent(request: { sessionId: SessionId; parentId: SessionId; stopActivity: boolean }): Promise<boolean> {
+    this.calls.push({ method: 'detachSubagent', args: [request] })
+    const stub = this.stubs.get('detachSubagent')
+    return (await stub?.(request)) === true
+  }
+
   /**
    * Record a reorder and delegate its concurrency checks to the test's Host stub.
    * @param sessionId - Pin being moved.

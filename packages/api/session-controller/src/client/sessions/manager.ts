@@ -88,6 +88,7 @@ type SessionListMutation =
 /** Instance cluster + frame entry + the session list. */
 export class SessionManager {
   private readonly sessions = new Map<SessionId, Session>()
+  private readonly detached = new Set<SessionId>()
   /** In-flight Session disposals remain here after instances leave `sessions`, so manager disposal can await quiescence. */
   private readonly sessionDisposals = new Set<Promise<void>>()
   /**
@@ -132,6 +133,18 @@ export class SessionManager {
     this.listSnapshotCache = this.buildListSnapshot()
   }
 
+  /** Forget direct-parent routes without closing the shared Session or cancelling submitted prompts.
+   * @param ids - Committed releases for this Host.
+   */
+  applyDetachedSessions(ids: readonly SessionId[]): void {
+    for (const id of ids) {
+      if (this.detached.has(id)) continue
+      this.detached.add(id)
+      this.addresses.delete(id)
+      this.sessions.get(id)?.configureSubagent(undefined)
+    }
+  }
+
   /**
    * Resolve an acquisition target without materializing a Session.
    * @param target - known identity or durable direct-parent address.
@@ -139,6 +152,7 @@ export class SessionManager {
    */
   resolveTarget(target: SessionTarget): SessionId {
     const id = typeof target === 'string' ? target : target.childSessionId
+    if (this.detached.has(id)) return id
     const address = typeof target === 'string' ? this.subagentAddress(id) : target
     if (typeof target === 'string'
       && !this.sessions.has(id)
@@ -158,6 +172,7 @@ export class SessionManager {
    *   from a listed subagent header; undefined without that evidence.
    */
   subagentAddress(sessionId: SessionId): SubagentAddress | undefined {
+    if (this.detached.has(sessionId)) return undefined
     const retained = this.addresses.get(sessionId)
     if (retained !== undefined) return retained
     for (const parentSessionId of this.projectionStores.keys()) {
@@ -261,8 +276,8 @@ export class SessionManager {
           session.handleBlank(false)
           session.handleRunning(false)
         } else {
-          // Retained metadata may have notified before this Session existed.
-          session.handleBlank(true)
+          // A released identity already has a durable conversation even before the list arrives.
+          session.handleBlank(!this.detached.has(sessionId))
         }
       }
     }

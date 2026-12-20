@@ -1,4 +1,5 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
+import { workspaceArchiveOwner } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -71,6 +72,17 @@ export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 
  * @param config - live content resolution deadline.
  */
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
+  ctx.effect(() => {
+    let previous: ReturnType<typeof ctx.workspaces.list.getSnapshot>['detached']
+    const applyReleases = () => {
+      const records = ctx.workspaces.list.getSnapshot().detached
+      if (records === previous) return
+      previous = records
+      if (records?.length) ctx.sessions.applyDetachedSessions(records.map(record => record.sessionId))
+    }
+    applyReleases()
+    return ctx.workspaces.list.subscribe(applyReleases)
+  }, 'component-chat: independent session routes')
   const targets = new Targets()
   const providers = createSnapshotStore<readonly ChatContentProvider[]>([])
   const starting = new StartingDrafts(providers)
@@ -134,20 +146,27 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     }),
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
     status: ({ state: { target } }) => target.type === 'session' ? sessionStatuses.statusOf(target.session) : IDLE,
-    availability: ({ state: { target } }) => observe<Availability>(
-      [ctx.sessions.list, ctx.workspaces.list, targets.revision], () => {
+    availability: ({ state: { target } }) => {
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins can register non-session targets.
+      const owner = target.type === 'session'
+        ? workspaceArchiveOwner(ctx.workspaces.list, ctx.sessions.list, toDshSessionId(target.session))
+        : undefined
+      const sources = [ctx.sessions.list, ctx.workspaces.list, targets.revision, ...owner ? [owner] : []]
+      return observe<Availability>(sources, () => {
         if (!targets.has(target.type)) return { kind: 'needs-plugin', label: () => target.type }
         // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
         if (target.type !== 'session') return { kind: 'ok' }
         const id = toDshSessionId(target.session)
+        const ancestor = owner?.getSnapshot()
+        if (ancestor) return { kind: 'archived', ownerTitle: ancestor.ownerTitle }
         if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)) {
           return { kind: 'archived', restore: () => ctx.uiWorkspace.unarchiveSession(id) }
         }
         const list = ctx.sessions.list.getSnapshot()
         if (!list.byId[id] && !target.parent) return { kind: 'missing' }
         return { kind: 'ok' }
-      },
-    ),
+      })
+    },
   }
   ctx.effect(() => sessionStatuses.follow(), 'component-chat: session status')
   // Without the notices plugin the conversations work as before; they just tell nobody.

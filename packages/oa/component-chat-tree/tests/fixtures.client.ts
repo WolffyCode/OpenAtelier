@@ -1,7 +1,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 /** Provider-independent, deterministic directory for the tree gallery and model tests. */
 import {
-  initialTreeState, type Catalog, type Id, type ProjectId, type TreeSession, type Step, type TreeState,
+  initialTreeState, type Catalog, type Id, type ProjectId, type TreeSession, type TreeState,
 } from '@openatelier/chat-tree-model'
 
 const project = brandString<ProjectId>('repo')
@@ -13,7 +13,7 @@ const idle = { failed: false, running: false, unread: false }
  */
 export function treeFixture(): { catalog: Catalog; state: TreeState } {
   const sessions: TreeSession[] = [
-    'pinned', 'room', 'member', 'super', 'executor', 'child', 'grandchild', 'archived', 'unassigned', 'other',
+    'pinned', 'room', 'member', 'super', 'executor', 'child', 'grandchild', 'archived', 'unassigned', 'other', 'check',
   ].map((name, index) => ({
     id: id(name), title: name, kind: 'ordinary',
     project: name === 'unassigned' ? null : project,
@@ -25,6 +25,7 @@ export function treeFixture(): { catalog: Catalog; state: TreeState } {
       case 'room': sessions[index] = { ...session, kind: 'groupChat' }; break
       case 'super': sessions[index] = { ...session, kind: 'super' }; break
       case 'child': sessions[index] = { ...session, status: { ...idle, running: true } }; break
+      case 'check': sessions[index] = { ...session, title: 'Review', status: { ...idle, pending: 'approval' } }; break
       case 'member': sessions[index] = { ...session, status: { ...idle, unread: true } }; break
       case 'other': sessions[index] = { ...session, status: { ...idle, failed: true } }; break
       case 'archived': sessions[index] = { ...session, archivedAt: 1_700_000_001_000 }; break
@@ -41,8 +42,7 @@ export function treeFixture(): { catalog: Catalog; state: TreeState } {
       { parent: id('executor'), child: id('child'), order: 1, role: 'agent' },
       { parent: id('child'), child: id('grandchild'), order: 1, role: 'agent' },
       { parent: id('grandchild'), child: id('member'), order: 1, role: 'agent' },
-      { parent: id('grandchild'), step: brandString<Step>('check'), order: 2, role: 'logical', title: 'Review',
-        status: { ...idle, pending: 'approval' } },
+      { parent: id('grandchild'), child: id('check'), order: 2, role: 'logical' },
     ],
   }
   return { catalog, state: { ...initialTreeState(), projects: [project] } }

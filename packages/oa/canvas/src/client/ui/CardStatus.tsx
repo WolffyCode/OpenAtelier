@@ -39,6 +39,11 @@ const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readon
   archived: { word: 'status.archived', light: 'quiet' },
 }
 
+/** The owner is archived. Its children only inherit the restriction on sending. */
+function hasStatusLabel(status: TabStatus | undefined): status is Extract<TabStatus, { kind: ShownKind }> {
+  return !!status && isMarkedKind(status.kind) && !(status.kind === 'archived' && 'ownerTitle' in status)
+}
+
 /**
  * A tab's state in words, as its chip writes it: on a multi-tab card the words go in 「⌄ n」's list and the marks' tips
  * (S7 四).
@@ -47,7 +52,7 @@ const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readon
  * @returns the words; undefined while it has none to show.
  */
 export function statusWordOf(status: TabStatus | undefined, t: CardContext['t']): string | undefined {
-  if (status === undefined || !isMarkedKind(status.kind)) return undefined
+  if (!hasStatusLabel(status)) return undefined
   return t(LOOKS[status.kind].word)
 }
 
@@ -155,7 +160,7 @@ function StatusLead({ kind }: { readonly kind: ShownKind }) {
  * @returns the chip, or nothing while the tab has no state to show.
  */
 export function StatusChip({ status, t }: { readonly status: TabStatus | undefined; readonly t: CardContext['t'] }) {
-  if (status === undefined || !isMarkedKind(status.kind)) return null
+  if (!hasStatusLabel(status)) return null
   const look = LOOKS[status.kind]
   const word = t(look.word)
   return <span className={css.statusChip} data-oa-status-chip={status.kind} data-light={look.light} title={word}>
@@ -236,7 +241,7 @@ export function ReadOnlyStrip({ componentId, status, context }: {
   readonly context: CardContext
 }) {
   if (status.kind === 'offline') return <OfflineStrip componentId={componentId} connection={status.connection} context={context} />
-  return <ArchivedStrip restore={status.restore} context={context} />
+  return <ArchivedStrip status={status} context={context} />
 }
 
 /** The strip at an offline tab's foot: reconnecting by itself for two minutes, then a retry (S16 三、四). */
@@ -257,20 +262,25 @@ function OfflineStrip({ componentId, connection, context }: {
 }
 
 /** The strip at an archived tab's foot, with its way back (S7: 已归档，只能看 · 取消归档). */
-function ArchivedStrip({ restore, context }: { readonly restore: () => Promise<void>; readonly context: CardContext }) {
+function ArchivedStrip({ status, context }: { readonly status: Extract<ReadOnlyStatus, { kind: 'archived' }>; readonly context: CardContext }) {
   const { t } = context
   const [hasFailed, setFailed] = useState(false)
   const onRestore = (): void => {
+    if (!('restore' in status)) return
     setFailed(false)
-    restore().catch((error: unknown) => {
+    status.restore().catch((error: unknown) => {
       console.error('canvas: unarchiving failed', error)
       setFailed(true)
     })
   }
+  let label = hasFailed ? t('archived.restoreFailed') : t('archived.label')
+  if ('ownerTitle' in status) {
+    label = status.ownerTitle ? t('archived.owner', { name: status.ownerTitle }) : t('archived.ancestor')
+  }
   return <div className={css.statusStrip} data-oa-status-strip='archived' role='status'>
     <Icon name='oi/general/archive' size={14} />
-    <span className={css.statusStripText}>{hasFailed ? t('archived.restoreFailed') : t('archived.label')}</span>
-    <button type='button' className={css.statusStripAction} onClick={onRestore}>{t('archived.restore')}</button>
+    <span className={css.statusStripText}>{label}</span>
+    {'restore' in status && <button type='button' className={css.statusStripAction} onClick={onRestore}>{t('archived.restore')}</button>}
   </div>
 }
 

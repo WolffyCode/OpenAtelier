@@ -142,6 +142,7 @@ interface RetainedSession {
 }
 
 class FakeSessions implements ISessions {
+  readonly applyDetachedSessions = vi.fn<ISessions['applyDetachedSessions']>()
   readonly list: MutableSource<SessionListState>
   readonly create: ReturnType<typeof vi.fn<ISessions['create']>>
   readonly fork = vi.fn<ISessions['fork']>(async () => sid('forked'))
@@ -216,6 +217,7 @@ class FakeWorkspaces implements IWorkspaces {
   declare readonly delete: IWorkspaces['delete']
   declare readonly insertBefore: IWorkspaces['insertBefore']
   declare readonly insertSessionBefore: IWorkspaces['insertSessionBefore']
+  declare readonly detachSubagent: IWorkspaces['detachSubagent']
   declare readonly movePinnedSessionBefore: IWorkspaces['movePinnedSessionBefore']
   readonly pinCalls: SessionId[] = []
   readonly unpinCalls: SessionId[] = []

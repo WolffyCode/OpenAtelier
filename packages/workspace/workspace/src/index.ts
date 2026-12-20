@@ -11,7 +11,7 @@ import { mkdir, stat } from 'node:fs/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import pLimit, { type LimitFunction } from 'p-limit'
-import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_TREE_DEPTH_LIMIT, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { WorkspaceEntity } from './entity.ts'
@@ -85,8 +85,6 @@ export class WorkspaceArchivedSessionPinError extends Error {
   }
 }
 
-const MAX_ARCHIVE_DEPTH = 32
-
 /** A child cannot be restored separately from its archived owner. */
 export class WorkspaceRestoreBlockedError extends /* plain-error: Mapped to a typed Remote failure at the Workspace API. */ Error {
   /** @param reason - Archived owner or malformed durable lineage.
@@ -143,6 +141,22 @@ export class WorkspaceOrderInvalidError extends Error {
 }
 
 
+/** Release denied before the registry could commit the relationship. */
+export class WorkspaceDetachError extends /* plain-error: Mapped to a typed Remote error by workspace-controller. */ Error {
+  /** @param reason - Relationship, admission or runtime constraint. */
+  constructor(readonly reason: 'unavailable' | 'stale' | 'active' | 'archived') {
+    super('Cannot detach child Session (' + reason + ')')
+    this.name = 'WorkspaceDetachError'
+  }
+}
+
+/** Identity and confirmation checked again under the runtime child lock. */
+export interface WorkspaceDetachInput {
+  readonly sessionId: SessionId
+  readonly parentId: SessionId
+  readonly stopActivity: boolean
+}
+
 /** The session an archive request is about to write into the archive set. */
 export interface SessionActivityRequest {
   readonly sessionId: SessionId
@@ -165,6 +179,16 @@ declare module '@deepseek-ai/cordis' {
   }
 
   interface Events {
+    /**
+     * Serialize durable release with the subagent manager's delivery and settlement.
+     * @param request - Direct relationship and callback valid inside this operation only.
+     * @param next - Refuse when no runtime owns this child.
+     * @mode waterfall
+     */
+    'workspace/release-child'(
+      request: WorkspaceDetachInput & { commit(): Promise<void> },
+      next: () => Promise<void>,
+    ): Promise<void>
     /**
      * Limit project archive candidates to the currently listed, non-blank roots.
      * @param members Unarchived workspace members.
@@ -594,6 +618,82 @@ export class WorkspaceRegistry extends Service {
     })
   }
 
+  /** Committed child releases, shared by all workspace views. */
+  get detachedSessions(): NonNullable<WorkspaceDomainState['detached']> {
+    return this.requireState().detached ?? []
+  }
+
+  /** Look up a committed release without exposing the registry's storage to callers.
+   * @param id - Conversation identity.
+   * @returns Its release record, or undefined while no release has committed.
+   */
+  detachedRecord(id: SessionId): NonNullable<WorkspaceDomainState['detached']>[number] | undefined {
+    return this.detachedSessions.find(record => record.sessionId === id)
+  }
+
+  /** Check whether the original creator no longer governs this session.
+   * @param id - Conversation identity.
+   * @returns Whether the durable parent has relinquished this child.
+   */
+  isDetached(id: SessionId): boolean {
+    return this.detachedRecord(id) !== undefined
+  }
+
+  /** Commit a single release after the runtime has secured exclusive child access.
+   * @param input - Child, expected direct parent and stop confirmation.
+   * @returns Whether this call committed a new release.
+   */
+  detachSubagent(input: WorkspaceDetachInput): Promise<boolean> {
+    return this.enqueueOperation(async () => {
+      const { sessionId, parentId, stopActivity } = input
+      const previous = this.detachedRecord(sessionId)
+      if (previous) {
+        if (previous.parentId !== parentId) throw new WorkspaceDetachError('stale')
+        return false
+      }
+      const headerOf = (id: SessionId) => this.ctx.get('sessions')?.get(id)?.header ?? this.headers.get(id)
+      if (!(await this.sessionKnown(sessionId))) throw new WorkspaceDetachError('stale')
+      const validate = () => {
+        const header = headerOf(sessionId)
+        if (header?.origin !== 'subagent' || header.parentSession !== parentId) throw new WorkspaceDetachError('stale')
+        if (this.archivedSessionIds.includes(sessionId)) throw new WorkspaceDetachError('archived')
+      }
+      validate()
+      const active = async () => (await this.ctx.waterfall(
+        'workspace/session-activity', { sessionId }, () => Promise.resolve([]),
+      )).length > 0
+      if (!stopActivity && await active()) throw new WorkspaceDetachError('active')
+      let committed = false
+      const commit = async () => {
+        if (committed) return
+        validate()
+        if (await active()) throw new WorkspaceDetachError('active')
+        const state = this.requireState()
+        const workspaces = this.list()
+        let owner: SessionId | undefined = sessionId
+        let workspaceId: WorkspaceId | undefined
+        const seen = new Set<SessionId>()
+        while (owner !== undefined && seen.size < SESSION_TREE_DEPTH_LIMIT && !seen.has(owner)) {
+          seen.add(owner)
+          const current: SessionId = owner
+          const release = this.detachedRecord(current)
+          workspaceId = workspaces.find(item => item.sessionIds.includes(current))?.id ?? release?.workspaceId
+          if (workspaceId !== undefined || release) break
+          const header = headerOf(current)
+          owner = header?.origin === 'subagent' ? header.parentSession : undefined
+        }
+        const record = { sessionId, parentId, detachedAt: Date.now(), ...(workspaceId ? { workspaceId } : {}) }
+        await this.setState({ ...state, detached: [...state.detached ?? [], record] })
+        committed = true
+      }
+      await this.ctx.waterfall('workspace/release-child', { ...input, commit }, async () => {
+        throw new WorkspaceDetachError('unavailable')
+      })
+      if (!committed) throw new WorkspaceDetachError('unavailable')
+      return true
+    })
+  }
+
   private checkRestoreOwner(id: SessionId, archived: readonly SessionId[]): void {
     const header = (key: SessionId) => this.ctx.get('sessions')?.get(key)?.header ?? this.headers.get(key)
     let current = header(id)
@@ -601,11 +701,11 @@ export class WorkspaceRegistry extends Service {
     const seen = new Set([id])
     const blocked = new Set(archived)
     let owner: SessionId | undefined
-    while (current.origin === 'subagent') {
+    while (current.origin === 'subagent' && !this.isDetached(current.id)) {
       const parent = current.parentSession
       if (!parent) throw new WorkspaceRestoreBlockedError('missing')
       if (seen.has(parent)) throw new WorkspaceRestoreBlockedError('cycle')
-      if (seen.size >= MAX_ARCHIVE_DEPTH) throw new WorkspaceRestoreBlockedError('depth')
+      if (seen.size >= SESSION_TREE_DEPTH_LIMIT) throw new WorkspaceRestoreBlockedError('depth')
       seen.add(parent)
       current = header(parent)
       if (!current) break
@@ -995,18 +1095,16 @@ export class WorkspaceRegistry extends Service {
       })
       .map(([id]) => id)
 
-    if (!sameIds(state.workspaceIds, workspaceIds)) {
-      await this.setState({
-        ...state,
-        initialized: false,
-        workspaceIds,
-      })
-    }
-    await this.setState({
-      ...state,
-      initialized: true,
+    const initial = {
       workspaceIds,
-    })
+      ...(state.detached ? { detached: state.detached } : {}),
+      ...(state.defaultWorkspaceId ? { defaultWorkspaceId: state.defaultWorkspaceId } : {}),
+      archivedSessionIds: state.archivedSessionIds,
+      pinnedSessionIds: state.pinnedSessionIds,
+      ...(state.archivedAtById ? { archivedAtById: state.archivedAtById } : {}),
+    }
+    if (!sameIds(state.workspaceIds, workspaceIds)) await this.setState({ ...initial, initialized: false })
+    await this.setState({ ...initial, initialized: true })
   }
 
   private validateStoredState(state: WorkspaceDomainState): void {

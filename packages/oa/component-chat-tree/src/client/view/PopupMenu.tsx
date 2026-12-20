@@ -59,7 +59,7 @@ const EDGE_MARGIN_PX = 6
 /** A submenu overlaps the panel it opens from by this much (v1 SUBMENU_OVERLAP). */
 const SUBMENU_OVERLAP_PX = 4
 /** Minimum widths and horizontal separation in 对话树目录 05, 14, 17 and 17b. */
-const MENU_WIDTH_PX = { row: 230, display: 200, search: 250, sort: 180, group: 160 } as const
+const MENU_WIDTH_PX = { row: 230, display: 200, wide: 250, sort: 180, group: 160 } as const
 const DISPLAY_SUBMENU_GAP_PX = 6
 
 type KeyAction = 'previous' | 'next' | 'back' | 'pick' | 'enterSubmenu' | 'leaveSubmenu'
@@ -312,9 +312,9 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
  * @param props.onClose - it should close.
  * @returns the menu's panels.
  */
-export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, search }: {
+export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, wide }: {
   readonly display?: boolean
-  readonly search?: boolean
+  readonly wide?: boolean
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -327,7 +327,7 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, 
   useReturnFocus(layerRef)
   let minWidth: number = MENU_WIDTH_PX.row
   if (display) minWidth = MENU_WIDTH_PX.display
-  else if (search) minWidth = MENU_WIDTH_PX.search
+  else if (wide) minWidth = MENU_WIDTH_PX.wide
   const panels: Panel[] = [{ label, entries, anchor, minWidth }]
   for (const open of submenus) {
     const item = panels.at(-1)?.entries.find(entry => entry.kind === 'item' && entry.id === open.item.id)

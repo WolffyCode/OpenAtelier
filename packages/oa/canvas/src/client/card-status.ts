@@ -99,7 +99,7 @@ export function judgeTab(facts: TabFacts): TabStatus | undefined {
   const isOffline = facts.connection !== undefined && facts.connection !== 'connected'
   if (isOffline) return { kind: 'offline', connection: facts.connection === 'failed' ? 'failed' : 'reconnecting' }
   const availability = facts.availability
-  if (availability !== undefined && availability.kind === 'archived') return { kind: 'archived', restore: availability.restore }
+  if (availability?.kind === 'archived') return availability
   if (availability !== undefined && availability.kind !== 'ok') return cannotOpen(availability)
   return facts.activity
 }

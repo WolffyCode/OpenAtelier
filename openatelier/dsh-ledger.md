@@ -823,8 +823,64 @@
 | 0316-D820 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
 | 0316-D822 | `packages/workspace/workspace/src/index.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
 | 0316-D822 | `packages/workspace/workspace/tests/workspace.spec.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
+| 0316-D825 | `packages/api/workspace-controller/src/client/model.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/src/client/service.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/src/commands.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/src/types.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/workspace/workspace/src/index.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D823 | `packages/api/session-controller/src/archived-session-gate.ts` | 同 ID 脱离只通过工作区 isDetached 判断，保留未脱离会话的原有行为 |
+| 0316-D823 | `packages/api/workspace-controller/src/client/model.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/client/service.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/feed.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/index.ts` | 脱离回执只经工作区 detachedRecord 读取已提交记录 |
+| 0316-D823 | `packages/api/workspace-controller/src/types.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/subagent/subagent/src/archive-admission.ts` | 同 ID 脱离只通过工作区 isDetached 判断，保留未脱离会话的原有行为 |
+| 0316-D823 | `packages/test-support/client-runtime/src/workspaces.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/workspace/workspace/src/index.ts` | 工作区统一经 detachedRecord 读取脱离记录，恢复与脱离沿用会话归属深度上限 |
+| 0316-D823 | `packages/workspace/workspace/src/spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/workspace/workspace/tests/workspace.spec.ts` | 验证脱离记录的幂等、重启读取及拒绝后无记录 |
+| 0316-D823 | `packages/api/session-controller/tests/archived-session-gate.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D823 | `packages/subagent/subagent/tests/archive-admission.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D823 | `packages/core/session/src/types.ts` | 会话纯函数入口定义归属路径深度上限和最近归档祖先判定，不加载服务 |
+| 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记脱离接口、detachedRecord 返回值与工作区文档的类型链接 |
+| 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
+| 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
+| 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
 | 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 | 0316-D905 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
+| 0316-D826 | `packages/api/session-controller/src/agent.ts` | 同 ID 脱离只通过工作区 isDetached 判断，保留未脱离会话的原有行为 |
+| 0316-D826 | `packages/api/session-controller/src/client/contract/sessions.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/client/sessions/manager.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/client/sessions/service.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/commands.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/src/history/controller.ts` | 同 ID 脱离只通过工作区 isDetached 判断，保留未脱离会话的原有行为 |
+| 0316-D826 | `packages/api/session-controller/src/web/controller.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/tests/transport.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D826 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/subagent/subagent/src/manager.ts` | 同 ID 脱离只通过工作区 isDetached 判断，保留未脱离会话的原有行为 |
+| 0316-D826 | `packages/subagent/subagent/tests/continuation-presets.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D826 | `packages/test-support/client-runtime/src/sessions.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D826 | `packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D826 | `packages/api/session-controller/tests/session-fork.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D826 | `packages/api/session-controller/tests/session-presets.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D826 | `packages/subagent/subagent/tests/continuation.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D829 | `packages/client/ui-conversation/tests/conversation-registry.client.spec.ts` | 补齐对话注册测试替身的 applyDetachedSessions，原断言不变 |
+| 0316-D831 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
+| 0316-D831 | `packages/api/workspace-controller/src/client/index.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
+| 0316-D831 | `packages/api/workspace-controller/src/types.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
+| 0316-D831 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
+| 0316-D831 | `packages/api/workspace-controller/tsconfig.client.json` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 工作区订阅直接复用会话纯函数入口的最近归档祖先判定 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 工作区浏览器入口提供只读归档订阅，纯查询由会话模块提供 |
+| 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
+| 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
 
 ## 定制
 
@@ -1544,6 +1600,7 @@
 | 0316-D903 | `pnpm-lock.yaml` | 按工作区依赖复用会话引用语法 |
 | 0316-D904 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按嵌入面板登记生成插槽目录 |
 | 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
+| 0316-D960 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新画布归档状态扩展后的两处插槽来源行号 |
 | 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成全局置顶移动的宿主契约和工作区双语文档 |
@@ -1552,6 +1609,11 @@
 | 0316-D814 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 | 0316-D821 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成会话创建时间的 API 目录 |
 | 0316-D819 | `pnpm-lock.yaml` | 仅登记对话树引用的搜索服务 |
+| 0316-D824 | `docs/subsystems/workspace.md` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
+| 0316-D824 | `docs/subsystems/workspace.zh.md` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
+| 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
+| 0316-D830 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成 ISessions.applyDetachedSessions 客户端接口目录 |
+| 0316-D832 | `pnpm-lock.yaml` | 树模型从工作区服务改用会话纯函数的运行时依赖锁 |
 
 ## 迁走
 

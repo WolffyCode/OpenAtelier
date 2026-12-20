@@ -25,6 +25,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const list = ctx.sessions.list.getSnapshot()
   const workspaces = ctx.workspaces.list.getSnapshot()
   const table = ctx.uiSession.sessionStatus.getSnapshot()
+  const detached = new Map(workspaces.detached?.map(record => [record.sessionId, record]))
   const archived = new Set(workspaces.archivedSessionIds)
   const membership = new Map<Id, ProjectId>()
   const projects = workspaces.items.map((workspace) => {
@@ -42,9 +43,25 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const sessions: TreeSession[] = []
   const edges: Edge[] = []
   const listed = new Set(list.ids)
-  for (const summary of Object.values(list.byId)) {
-    if (summary.blank || summary.origin === 'side') continue
-    if (!listed.has(summary.id) && summary.origin !== 'subagent') continue
+  const summaries = Object.values(list.byId)
+  const children = new Map<string, string[]>()
+  const hidden = new Set<string>()
+  for (const summary of summaries) {
+    if (summary.blank || summary.origin === 'side' || (!listed.has(summary.id) && summary.origin !== 'subagent')) {
+      hidden.add(summary.id)
+    }
+    if (summary.origin === 'subagent' && summary.parentId && !detached.has(summary.id)) {
+      const ids = children.get(summary.parentId) ?? []
+      ids.push(summary.id)
+      children.set(summary.parentId, ids)
+    }
+  }
+  // A filtered parent still exists. Its descendants cannot be promoted as deleted-parent roots.
+  for (const parent of hidden) {
+    for (const id of children.get(parent) ?? []) hidden.add(id)
+  }
+  for (const summary of summaries) {
+    if (hidden.has(summary.id)) continue
     const id = toOaSessionId(summary.id)
     const archivedAt = workspaces.archivedAtById?.[summary.id]
     const flags = table.get(summary.id)
@@ -52,17 +69,23 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     const lastPromptAt = projections?.sessionListMetadata?.lastPromptAt
     const timing = projections?.subagentTiming
     const lastActiveAt = timing?.active?.through ?? timing?.lastTurnEndedAt
-    if (summary.origin === 'subagent') {
+    const release = detached.get(summary.id)
+    if (release?.workspaceId && !membership.has(id)) membership.set(id, brandString<ProjectId>(release.workspaceId))
+    if (!release && summary.origin === 'subagent') {
       if (!summary.parentId) continue
       edges.push({ role: 'agent', parent: toOaSessionId(summary.parentId), child: id, order: Number.MAX_SAFE_INTEGER })
     }
     for (const child of projections?.subagentCatalog ?? []) {
-      if (child.mode === 'external') continue
+      if (child.mode === 'external' || detached.has(child.id)) continue
       edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
     }
     const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
     const allowed = (action: string) => allows(ctx.remoteAccess.source('session', summary.id, action))
     const can: Capability[] = ['open']
+    if (!release && summary.origin === 'subagent' && summary.parentId && summary.cwd && !archived.has(summary.id)
+      && ctx.sessions.subagentAddress(summary.id)?.mode === 'continuable' && allowed('workspace/detachSubagent')) {
+      can.push('detach')
+    }
     if (allowed('session/rename')) can.push('rename')
     if (allowed('session/cancel')) can.push('stop')
     if (allowed('workspace/archiveSession')) can.push('archive')
@@ -70,10 +93,12 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     if (allowed('workspace/pinSession')) can.push('pin')
     if (allowed('workspace/unpinSession')) can.push('unpin')
     if (allowed('sessionStatus/mark') && ctx.uiSession.sessionStatus.readingReady.getSnapshot()) can.push('read', 'unread')
-    if (membership.has(id) && summary.cwd) can.push('reveal')
+    // The forest assigns a child its parent's project after this projection.
+    if (summary.cwd) can.push('reveal')
     sessions.push({
       id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
       archived: archived.has(summary.id), can,
+      ...(release ? { detached: { parent: toOaSessionId(release.parentId), at: release.detachedAt } } : {}),
       ...(archivedAt === undefined ? {} : { archivedAt }),
       ...(summary.createdAt === undefined ? {} : { createdAt: summary.createdAt }),
       cli: { id: 'deepseek', name: 'DeepSeek' },

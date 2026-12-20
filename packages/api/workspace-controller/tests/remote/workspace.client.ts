@@ -22,6 +22,7 @@ import type {
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceDetachRequest,
   WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
@@ -113,6 +114,7 @@ export const workspaceWorld: RemoteTable = {
     'workspace/unarchiveSession': (_request: WorkspaceUnarchiveSessionRequest): RemoteResult<WorkspaceArchiveValue> => ok({ archivedSessionIds: [] }),
     'workspace/movePinnedSessionBefore': (request: WorkspaceMovePinnedSessionRequest): RemoteResult<WorkspacePinValue> =>
       ok({ pinnedSessionIds: request.expectedVisibleIds }),
+    'workspace/detachSubagent': ({ sessionId, parentId }: WorkspaceDetachRequest) => ok({ changed: true, record: { sessionId, parentId, detachedAt: 1 } }),
     'workspace/archiveTimes': () => ok({ times: [] }),
     'workspace/pinSession': (request: WorkspacePinSessionRequest): RemoteResult<WorkspacePinValue> => ok({ pinnedSessionIds: [request.sessionId] }),
     'workspace/unpinSession': (_request: WorkspaceUnpinSessionRequest): RemoteResult<WorkspacePinValue> => ok({ pinnedSessionIds: [] }),

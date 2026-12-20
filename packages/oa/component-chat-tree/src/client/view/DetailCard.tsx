@@ -10,11 +10,11 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Detail, DetailField, Priority } from '@openatelier/chat-tree-model'
-import { clockLabel } from './time-label.ts'
+import { clockLabel, timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
-type Line = readonly [label: string, value: string]
+type Line = readonly [label: string, value: string, suffix?: string]
 
 /** The gap and vertical offset in 对话树目录 04. */
 const CARD_GAP_PX = 18
@@ -48,6 +48,31 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
   const { row } = detail
   if (row.type !== 'node' || !('session' in row.node)) return []
   const { session } = row.node
+  const role = row.node.edge?.role
+  const cli = [session.cli?.name, session.model].filter(Boolean).join(' · ') || t('detail.unknown')
+  if (role === 'agent' || role === 'logical') {
+    const parent = detail.parent?.title ?? t('row.untitled')
+    return [
+      [t('child.type'), t(role === 'logical' ? 'child.logical' : 'child.native')],
+      [t('child.parent'), row.missingParent ? t('row.missingParent') : t('child.name', { name: parent })],
+      [t('detail.cli'), cli],
+      [t('detail.status'), t(STATE_WORDS[row.priority])],
+      [t('child.last'), session.lastActiveAt === undefined ? t('detail.unknown') : timeLabel(session.lastActiveAt, now, t, 'detail')],
+      [t('detail.id'), session.id],
+    ]
+  }
+  if (detail.detachedFrom) {
+    const source = detail.detachedFrom
+    const name = source.title ? t('child.name', { name: source.title }) : t('row.missingParent')
+    return [
+      [t('child.from'), name + ' · ' + timeLabel(source.at, now, t, 'detail')],
+      [t('detail.cli'), cli],
+      [t('detail.location'), detail.project?.title ?? t('detail.unassigned')],
+      [t('detail.status'), t(STATE_WORDS[row.priority])],
+      [t('detail.lastPrompt'), session.lastPromptAt === undefined ? t('child.never') : clockLabel(session.lastPromptAt, now, t)],
+      [t('detail.id'), session.id, t('child.sameId')],
+    ]
+  }
   const location = detail.project === undefined
     ? t('detail.unassigned')
     : `${detail.project.title} · ${abbreviateHomePath(detail.project.path)}`
@@ -136,12 +161,13 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
   }
   if (!lines.length) return null
   return (
-    <MenuSurface ref={card} popover="manual" className={`${V1_TOKENS_CLASS} ${css.detail}`} style={style} role="tooltip">
+    <MenuSurface ref={card} popover="manual" className={`${V1_TOKENS_CLASS} ${css.detail}`} style={style} role="tooltip"
+      data-child={!!detail.detachedFrom || (detail.row.type === 'node' && !!detail.row.node.edge)}>
       <div className={css.detailTitle}>{title}</div>
-      {lines.map(([label, value]) => (
+      {lines.map(([label, value, suffix]) => (
         <div key={label} className={css.detailRow}>
           <span className={css.detailKey}>{label}</span>
-          <span className={css.detailValue}>{value}</span>
+          <span className={css.detailValue}><span>{value}</span>{suffix}</span>
         </div>
       ))}
     </MenuSurface>

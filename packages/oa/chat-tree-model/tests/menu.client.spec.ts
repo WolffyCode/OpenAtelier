@@ -137,3 +137,34 @@ it('uses the actual working directory inside the owning project for reveal', asy
   await model.dispatch({ type: 'invoke', action: 'reveal', key: key('node') })
   expect(effects).toEqual([{ type: 'reveal', project, path: '/repo/nested' }])
 })
+
+for (const role of ['agent', 'logical'] as const) {
+  it.each([
+    { running: false, archived: false }, { running: true, archived: false },
+    { running: false, archived: true }, { running: true, archived: true },
+  ])(`reveals the ${role} child's own cwd (running=$running, parent archived=$archived)`, async ({ running, archived }) => {
+    const parent = { ...first, archived }
+    const child: TreeSession = {
+      ...first, id: peer, project: null, cwd: '/repo/worktree', status: { ...idle, running },
+      can: [...first.can, 'reveal', 'detach'],
+    }
+    const { model, key, update, effects } = fixture([parent, child])
+    update({ edges: [{ role, parent: id, child: peer, order: 1 }] })
+    if (archived) await model.dispatch({ type: 'invoke', key: 'tab', action: 'showArchive' })
+    await model.dispatch({ type: 'expand', key: key('node'), value: true })
+    const row = model.rows(0, model.getSnapshot().rowCount).find(item => item.depth === 2)
+    if (!row) throw new Error('Expected the child under its parent')
+    const items = model.menu(row.key).flatMap(group => group.type === 'actions' ? group.items : [])
+    const actions = items.map(item => item.action)
+    const copy = actions.indexOf('copy')
+    expect(actions.slice(copy, copy + 3)).toEqual(['copy', 'reveal', 'detach'])
+    if (archived) expect(actions).not.toContain('restore')
+    const command = items.find(item => item.action === 'reveal')?.command
+    if (!command) throw new Error('Missing working directory command')
+    expect(await model.dispatch(command)).toEqual({ ok: true })
+    expect(effects).toEqual([{ type: 'reveal', project, path: '/repo/worktree' }])
+    update({ sessions: [parent, { ...child, can: ['open'] }] })
+    expect(await model.dispatch(command)).toMatchObject({ ok: false })
+    expect(effects).toHaveLength(1)
+  })
+}

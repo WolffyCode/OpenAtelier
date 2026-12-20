@@ -1,7 +1,7 @@
 import { ARCHIVE_TIME_BATCH_SIZE, type WorkspaceArchiveTimesValue } from '../src/types.ts'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  ClientWorkspaceModel, type WorkspaceRemote,
+  ClientWorkspaceModel, workspaceArchiveOwner, type WorkspaceRemote,
 } from '../src/client/index.ts'
 import type {
   WorkspaceArchiveSessionRequest,
@@ -155,6 +155,8 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
     return this.onUnarchiveSession(request)
   }
 
+  readonly detachSubagent = vi.fn<WorkspaceRemote['detachSubagent']>()
+
   movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
     this.record('movePinnedSessionBefore', request)
     return Promise.resolve({ ok: true, value: { pinnedSessionIds: request.expectedVisibleIds } })
@@ -213,6 +215,24 @@ describe('archive times', () => {
     remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('fresh'), archivedAt: 30 }] }))
     baseline(model, [], [sid('fresh')])
     await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 30 }))
+  })
+
+  it('preserves known dates and queries only additions until reconnect, including unknown older dates', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    const first = sid('first')
+    const old = sid('old')
+    const next = sid('next')
+    remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: first, archivedAt: 1 }] }))
+    baseline(model, [], [first, old])
+    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 }))
+    remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: next, archivedAt: 2 }] }))
+    model.replaceArchived([old, first, next])
+    expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 })
+    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ first: 1, next: 2 }))
+    model.replaceArchived([old, next])
+    expect(model.getSnapshot().archivedAtById).toEqual({ next: 2 })
+    expect(remote.archiveTimes.mock.calls.map(([input]) => input.sessionIds)).toEqual([[first, old], [next]])
   })
 
   it('keeps the original order with unknown dates after a read failure or an old snapshot', async () => {
@@ -652,5 +672,69 @@ describe('ClientWorkspaceModel', () => {
     expect(model.getSnapshot().items).toEqual([])
     model.removeView(wid('gone'))
     expect(model.getSnapshot().items).toEqual([])
+  })
+})
+
+describe('archive ownership without any tree or retained Session', () => {
+  const root = sid('root')
+  const parent = sid('parent')
+  const child = sid('child')
+  const rows = {
+    [root]: { title: 'Root', displayTitle: 'Root' },
+    [parent]: { origin: 'subagent', parentId: root, displayTitle: 'Parent' },
+    [child]: { origin: 'subagent', parentId: parent, displayTitle: 'Child' },
+  }
+
+  function list<T>(value: T) {
+    const listeners = new Set<() => void>()
+    return {
+      getSnapshot: () => value,
+      subscribe(listener: () => void) {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+      listeners,
+      set(next: T) {
+        value = next
+        for (const listener of listeners) listener()
+      },
+    }
+  }
+
+  it('follows the nearest archived ancestor, title and restore, and releases both subscriptions', () => {
+    const workspaces = list<{ archivedSessionIds: SessionId[] }>({ archivedSessionIds: [] })
+    const sessions = list({ byId: rows })
+    const owner = workspaceArchiveOwner(workspaces, sessions, child)
+    const changed = vi.fn()
+    const stop = owner.subscribe(changed)
+    expect(owner.getSnapshot()).toBeNull()
+    workspaces.set({ archivedSessionIds: [root] })
+    expect(owner.getSnapshot()).toEqual({ ownerSessionId: root, ownerTitle: 'Root' })
+    workspaces.set({ archivedSessionIds: [root, parent, child] })
+    const snapshot = owner.getSnapshot()
+    expect(snapshot).toEqual({ ownerSessionId: parent, ownerTitle: 'Parent' })
+    sessions.set({ byId: { ...rows } })
+    expect(owner.getSnapshot()).toBe(snapshot)
+    sessions.set({ byId: { ...rows, [parent]: { origin: 'subagent', parentId: root, displayTitle: 'Renamed' } } })
+    expect(owner.getSnapshot()?.ownerTitle).toBe('Renamed')
+    workspaces.set({ archivedSessionIds: [child] })
+    expect(owner.getSnapshot()).toBeNull()
+    expect(changed).toHaveBeenCalledTimes(4)
+    stop()
+    expect(workspaces.listeners.size).toBe(0)
+    expect(sessions.listeners.size).toBe(0)
+    workspaces.set({ archivedSessionIds: [parent] })
+    expect(changed).toHaveBeenCalledTimes(4)
+    expect(owner.getSnapshot()?.ownerSessionId).toBe(parent)
+  })
+
+  it('ignores a deleted parent even with a stale mark, a fork and a released link', () => {
+    const workspaces = list({ archivedSessionIds: [root, parent] })
+    const orphan = { [child]: { parentId: parent, origin: 'subagent', displayTitle: 'Child' } }
+    expect(workspaceArchiveOwner(workspaces, list({ byId: orphan }), child).getSnapshot()).toBeNull()
+    const fork = { ...rows, [child]: { parentId: parent, displayTitle: 'Fork' } }
+    expect(workspaceArchiveOwner(workspaces, list({ byId: fork }), child).getSnapshot()).toBeNull()
+    const released = list({ archivedSessionIds: [root], detached: [{ sessionId: parent, parentId: root, detachedAt: 1 }] })
+    expect(workspaceArchiveOwner(released, list({ byId: rows }), child).getSnapshot()).toBeNull()
   })
 })

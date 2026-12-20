@@ -484,6 +484,12 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  */
 @Remote('archiveAllSessions') archiveAllSessions( request: WorkspaceArchiveAllSessionsRequest, ): Promise<WorkspaceArchiveAllSessionsValue>
 
+/** Release one direct child in the registry and its owning runtime.
+ * @param request - Child identity, observed parent and confirmation.
+ * @returns The committed source and whether this request made the change.
+ */
+@Remote('detachSubagent') async detachSubagent(request: WorkspaceDetachRequest): Promise<WorkspaceDetachValue>
+
 /**
  * Move one pinned Session in the supplied subsequence.
  * @param request - Pinned id, next id and expected visible order.
@@ -721,6 +727,24 @@ archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promi
  */
 archiveAllSessions( workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[], ): Promise<readonly SessionId[] | undefined>
 
+/** Look up a committed release without exposing the registry's storage to callers.
+ * @param id - Conversation identity.
+ * @returns Its release record, or undefined while no release has committed.
+ */
+detachedRecord(id: SessionId): NonNullable<WorkspaceDomainState['detached']>[number] | undefined
+
+/** Check whether the original creator no longer governs this session.
+ * @param id - Conversation identity.
+ * @returns Whether the durable parent has relinquished this child.
+ */
+isDetached(id: SessionId): boolean
+
+/** Commit a single release after the runtime has secured exclusive child access.
+ * @param input - Child, expected direct parent and stop confirmation.
+ * @returns Whether this call committed a new release.
+ */
+detachSubagent(input: WorkspaceDetachInput): Promise<boolean>
+
 /**
  * Unarchive one session durably by dropping it from the registry-global
  * archive set; the accounting slot was never touched, so the session
@@ -796,6 +820,24 @@ Limit project archive candidates to the currently listed, non-blank roots.
 ```
 
 Types: [SessionId](core.zh.md)
+
+Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
+
+<a id="workspacerelease-child--waterfall"></a>
+
+#### `workspace/release-child` — waterfall
+
+Serialize durable release with the subagent manager's delivery and settlement.
+
+```ts cordis-catalog
+/**
+ * Serialize durable release with the subagent manager's delivery and settlement.
+ * @param request - Direct relationship and callback valid inside this operation only.
+ * @param next - Refuse when no runtime owns this child.
+ * @mode waterfall
+ */
+'workspace/release-child'( request: WorkspaceDetachInput & { commit(): Promise<void> }, next: () => Promise<void>, ): Promise<void>
+```
 
 Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
 

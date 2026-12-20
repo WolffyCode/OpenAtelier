@@ -6393,6 +6393,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting archive set and the Sessions this call archived.',
       },
       {
+        signature: '@Remote(\'detachSubagent\') async detachSubagent(request: WorkspaceDetachRequest): Promise<WorkspaceDetachValue>',
+        description: 'Release one direct child in the registry and its owning runtime.',
+        parameters: [{ name: 'request', description: 'Child identity, observed parent and confirmation.' }],
+        returns: 'The committed source and whether this request made the change.',
+      },
+      {
         signature: '@Remote(\'movePinnedSessionBefore\') movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue>',
         description: 'Move one pinned Session in the supplied subsequence.',
         parameters: [{ name: 'request', description: 'Pinned id, next id and expected visible order.' }],
@@ -6527,6 +6533,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Archive every unarchived Session the Workspace accounts, in one durable write that also drops those Sessions\' pins. Archived members, the Workspace itself, and every accounting slot stay as they are, so each Session can be unarchived individually back to its position. The `workspace/session-activity` waterfall is asked once per candidate; when any candidate is active the call rejects with WorkspaceActiveSessionsError and writes nothing. A later Workspace deletion leaves the archive set unchanged.',
         parameters: [{ name: 'workspaceId', description: 'The Workspace whose Sessions are archived.' }, { name: 'expectedSessionIds', description: 'Confirmed non-blank roots. Omission archives the complete unarchived account.' }],
         returns: 'the newly archived Session ids in Workspace order (empty when none remained), or `undefined` when no Workspace has that id.',
+      },
+      {
+        signature: 'detachedRecord(id: SessionId): NonNullable<WorkspaceDomainState[\'detached\']>[number] | undefined',
+        description: 'Look up a committed release without exposing the registry\'s storage to callers.',
+        parameters: [{ name: 'id', description: 'Conversation identity.' }],
+        returns: 'Its release record, or undefined while no release has committed.',
+      },
+      {
+        signature: 'isDetached(id: SessionId): boolean',
+        description: 'Check whether the original creator no longer governs this session.',
+        parameters: [{ name: 'id', description: 'Conversation identity.' }],
+        returns: 'Whether the durable parent has relinquished this child.',
+      },
+      {
+        signature: 'detachSubagent(input: WorkspaceDetachInput): Promise<boolean>',
+        description: 'Commit a single release after the runtime has secured exclusive child access.',
+        parameters: [{ name: 'input', description: 'Child, expected direct parent and stop confirmation.' }],
+        returns: 'Whether this call committed a new release.',
       },
       {
         signature: 'unarchiveSession(sessionId: SessionId): Promise<void>',
@@ -7476,6 +7500,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Limit project archive candidates to the currently listed, non-blank roots.',
     description: 'Limit project archive candidates to the currently listed, non-blank roots.',
     parameters: [{ name: 'members', description: 'Unarchived workspace members.' }, { name: 'next', description: 'Further restrictions, or undefined if no provider is installed.' }],
+  },
+  {
+    name: 'workspace/release-child',
+    mode: 'waterfall',
+    signature: '\'workspace/release-child\'( request: WorkspaceDetachInput & { commit(): Promise<void> }, next: () => Promise<void>, ): Promise<void>',
+    summary: 'Serialize durable release with the subagent manager\'s delivery and settlement.',
+    description: 'Serialize durable release with the subagent manager\'s delivery and settlement.',
+    parameters: [{ name: 'request', description: 'Direct relationship and callback valid inside this operation only.' }, { name: 'next', description: 'Refuse when no runtime owns this child.' }],
   },
   {
     name: 'workspace/session-activity',
@@ -14347,7 +14379,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceBaseline',
-    declaration: 'export interface WorkspaceBaseline {\n    readonly items: readonly WorkspaceView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
+    declaration: 'export interface WorkspaceBaseline {\n    readonly detached?: readonly WorkspaceDetachedSession[];\n    readonly items: readonly WorkspaceView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'WorkspaceByteRange',
@@ -14382,6 +14414,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceDeleteValue {\n    readonly deleted: true;\n}',
   },
   {
+    name: 'WorkspaceDetachedSession',
+    declaration: 'export interface WorkspaceDetachedSession {\n    readonly sessionId: SessionId;\n    readonly parentId: SessionId;\n    readonly detachedAt: number;\n    readonly workspaceId?: WorkspaceId | undefined;\n}',
+  },
+  {
+    name: 'WorkspaceDetachInput',
+    declaration: 'export interface WorkspaceDetachInput {\n    readonly sessionId: SessionId;\n    readonly parentId: SessionId;\n    readonly stopActivity: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDetachRequest',
+    declaration: 'export interface WorkspaceDetachRequest {\n    readonly sessionId: SessionId;\n    readonly parentId: SessionId;\n    readonly stopActivity: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDetachValue',
+    declaration: 'export interface WorkspaceDetachValue {\n    readonly changed: boolean;\n    readonly record: WorkspaceDetachedSession;\n}',
+  },
+  {
     name: 'WorkspaceDiffHunk',
     declaration: 'export interface WorkspaceDiffHunk {\n    oldStart: number;\n    oldLines: number;\n    newStart: number;\n    newLines: number;\n    lines: string[];\n}',
   },
@@ -14392,6 +14440,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceDirectoryListing',
     declaration: 'export interface WorkspaceDirectoryListing {\n    readonly path: string;\n    readonly entries: readonly WorkspaceDirectoryEntry[];\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDomainState',
+    declaration: 'export type WorkspaceDomainState = z.infer<typeof workspaceDomainState>;',
   },
   {
     name: 'WorkspaceFileBytes',

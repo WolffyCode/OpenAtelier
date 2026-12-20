@@ -169,6 +169,7 @@ const ONLY_ACME: TreeState = { ...initialTreeState(), projects: [ACME.id] }
 const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
 
 export const GALLERY_SCENES: readonly GalleryScene[] = [
+  ...childScenes(),
   ...directoryScenes(),
   {
     name: '07-项目', at: { x: 770, y: 60 }, size: { w: 330, h: 400 },
@@ -274,6 +275,79 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
     state: ONLY_ACME,
   },
 ]
+
+function childScenes(): GalleryScene[] {
+  const parent = MAIN_SESSIONS[1]!
+  const review = sessionId('review')
+  const root = parent
+  const child = (name: string, title: string, cli: keyof typeof CLI, minutes: number, status = IDLE): TreeSession => ({
+    ...session(name, { title, cli, project: ACME.id, ago: minutes * MINUTE_MS, status }),
+    model: cli === 'codex' ? 'gpt-6.3' : 'Sonnet 5.5',
+    can: [...ALL_ACTIONS, 'detach'],
+  })
+  const writer = child('writer', '找会话写入点', 'claude', 9)
+  const reviewer = child('review', '审查员：看 diff', 'codex', 3)
+  const runner = child('run', '补过期用例', 'claude', 1, STATUS.running)
+  const helper = child('helper', '测试员：跑端到端', 'claude', 0, STATUS.running)
+  const grand = child('grand', '复查并发锁', 'codex', 3)
+  const dsParent = child('ds-parent', '整理发版说明', 'deepseek', 60, STATUS.unread)
+  const ds = child('ds', '汇总这周的提交', 'deepseek', 60)
+  const earlier = child('earlier', '读旧实现', 'claude', 12)
+  const archiveExamples = ['旧版限流方案', '试 Redis 集群', '接口超时统一'].map((title, index) => ({
+    ...ARCHIVED[index]!, title, archivedAt: NOW - HOUR_MS - index * DAY_MS,
+  }))
+  const basic = [writer, reviewer, runner, helper]
+  const make = (name: string, x: number, w: number, h: number, kids = basic, y = 60): GalleryScene => {
+    const archive = name.startsWith('30e')
+    const expanded = name === '28-展开'
+    const rows = kids.map((kid) => {
+      if (!archive) return kid
+      return { ...kid, status: IDLE, archived: kid.id === writer.id }
+    })
+    const closed = name === '28-折叠'
+    const enabled = name !== '28-无脱离'
+    const withGrand = kids.includes(reviewer)
+    const sessions = [
+      { ...root, status: archive ? IDLE : root.status, archived: archive, archivedAt: NOW },
+      ...rows.map(kid => enabled ? kid : { ...kid, can: ALL_ACTIONS }),
+      ...withGrand ? [grand] : [], ...archiveExamples,
+      ...expanded ? [dsParent, ds, MAIN_SESSIONS[5]!] : [],
+      ...closed || name === '30c-成功' ? [MAIN_SESSIONS[2]!, MAIN_SESSIONS[5]!] : [],
+      ...name === '29-打开' ? [MAIN_SESSIONS[2]!] : [],
+    ]
+    const edges: Catalog['edges'][number][] = rows.map((item, order) => ({
+      role: item.id === review || item.id === helper.id ? 'logical' : 'agent',
+      parent: root.id, child: item.id, order,
+    }))
+    if (withGrand) edges.push({ role: 'agent', parent: review, child: grand.id, order: 0 })
+    if (expanded) edges.push({ role: 'agent', parent: dsParent.id, child: ds.id, order: 0 })
+    const expandedNodes = closed ? [] : [root.id]
+    if (expanded) expandedNodes.push(dsParent.id)
+    if (archive) expandedNodes.push(review)
+    const open = name.startsWith('29-') ? [helper.id] : []
+    return { name, at: { x, y }, size: { w, h },
+      state: { ...ONLY_ACME, expandedNodes },
+      catalog: catalogOf(sessions, { edges, open, archiveOrder: sessions.filter(item => item.archived).map(item => item.id) }),
+    }
+  }
+  return [
+    make('28-折叠', 40, 380, 300),
+    make('28-展开', 460, 420, 400),
+    make('28-更多', 40, 380, 380, [earlier, ...basic, ...['一', '二', '三'].map(n => child('more-' + n, '补充测试' + n, 'codex', 12))], 480),
+    make('28-无脱离', 460, 420, 400),
+    make('28b-图标', 40, 420, 340),
+    make('28b-窄卡', 40, 260, 250, basic, 540),
+    make('29-打开', 40, 380, 400),
+    make('30-菜单', 40, 400, 300, basic.slice(0, 3)),
+    make('30-运行菜单', 760, 380, 300, [writer, runner, helper]),
+    make('30b-确认', 40, 420, 380),
+    make('30b-停止', 500, 420, 380),
+    make('30b-重试', 960, 440, 380),
+    make('30c-成功', 40, 420, 420),
+    make('30d-归档', 40, 400, 340),
+    make('30e-父已归档菜单', 460, 440, 340),
+  ]
+}
 
 function directoryScenes(): GalleryScene[] {
   const history = ['旧版限流方案', '试 Redis 集群', '接口超时统一', '随手查个正则', '上次的记录'].map((title, index) => {

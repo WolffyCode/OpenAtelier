@@ -34,7 +34,7 @@ function source(sessions: TreeSession[]) {
   })
 }
 
-function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = []) {
+function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = [], run?: Ports['run']) {
   const effects: Effect[] = []
   const saved = observable<TreeState>({ ...initialTreeState(), projects })
   const ports: Ports = {
@@ -45,6 +45,7 @@ function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = []) {
     },
     run: async (effect) => {
       effects.push(effect)
+      if (run) return run(effect)
       if (effect.type === 'resolveProject') return { ok: true, project: brandString<ProjectId>(effect.path) }
       return { ok: true }
     },
@@ -297,6 +298,20 @@ describe('search, display and archive', () => {
     expect(effects).toEqual([{ type: 'restore', ids: [orphan.id] }])
   })
 
+  it('waits for a ready list before promoting a missing branch after offline startup', () => {
+    const child = session('child', repo)
+    const catalog = source([child, session('local', repo)])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'offline' }, edges: [
+      { role: 'agent', parent: brandString<Id>('gone'), child: child.id, order: 1 },
+    ] })
+    const { ids, rows } = tree(catalog, [repo])
+    expect(ids()).toEqual(['local'])
+    expect(rows().some(row => row.missingParent)).toBe(false)
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'ready' } })
+    expect(ids()).toEqual(['child', 'local'])
+    expect(rows().filter(row => row.missingParent)).toHaveLength(1)
+  })
+
   it('orders by known creation dates and preserves the order of unknown dates, filters locally and groups by state', async () => {
     const catalog = source([session('z', repo), session('a', repo, 2), { ...session('b', repo), createdAt: 3 }, session('c', null)])
     const { model, ids, rows } = tree(catalog, [repo])
@@ -353,5 +368,61 @@ describe('search, display and archive', () => {
     expect(first('loadArchive')).toMatchObject({ count: 2 })
     await model.dispatch({ type: 'moreArchive' })
     expect(ids()).toHaveLength(14)
+  })
+})
+
+describe('child conversations', () => {
+  it('retains the address when the parent is gone and archives only the child', async () => {
+    const catalog = source([session(loose, null)])
+    const parent = brandString<Id>('deleted')
+    catalog.set({ ...catalog.getSnapshot(), edges: [{ role: 'agent', order: 1, parent, child: loose }] })
+    const { model, first, effects } = tree(catalog)
+    const row = first('node')
+    expect(row).toMatchObject({ missingParent: true, depth: 1 })
+    await model.dispatch({ type: 'invoke', key: row.key, action: 'open' })
+    await model.dispatch({ type: 'invoke', key: row.key, action: 'archive' })
+    expect(effects).toEqual([
+      { type: 'open', id: loose, parent, mode: 'reuse' }, { type: 'archive', ids: [loose], stop: false },
+    ])
+  })
+
+  it('retries a failed detach, keeps the same child id and preserves descendants after release', async () => {
+    const parent = session('parent', repo)
+    const child: TreeSession = {
+      ...session('child', repo), status: { ...idle, running: true }, can: ['open', 'archive', 'detach'],
+    }
+    const leaf = session('leaf', repo)
+    const catalog = source([parent, child, leaf])
+    catalog.set({ ...catalog.getSnapshot(), edges: [
+      { role: 'logical', order: 1, parent: parent.id, child: child.id },
+      { role: 'agent', order: 1, parent: child.id, child: leaf.id },
+    ] })
+    let attempts = 0
+    const { model, first, rows, ids } = tree(catalog, [repo], async (effect) => {
+      expect(effect).toEqual({ type: 'detach', id: child.id, parent: parent.id, stop: true })
+      if (!attempts++) return { ok: false, code: 'writeFailed' }
+      catalog.set({ ...catalog.getSnapshot(), sessions: [parent, { ...child, detached: { parent: parent.id, at: 10 } }, leaf] })
+      return { ok: true, changed: [child.id] }
+    })
+    await model.dispatch({ type: 'expand', key: first('node').key, value: true })
+    const key = rows().find(row => row.depth === 2)!.key
+    const events: unknown[] = []
+    model.onEvent(event => events.push(event))
+    await model.dispatch({ type: 'invoke', key, action: 'detach' })
+    expect(model.getSnapshot().confirmation?.detach).toMatchObject({
+      parentTitle: 'parent', project: repo, projectTitle: 'repo', descendants: 1,
+    })
+    expect(model.getSnapshot().confirmation).toMatchObject({ running: 1, detach: { failed: false } })
+    expect(attempts).toBe(0)
+    await model.dispatch({ type: 'confirm' })
+    expect(model.getSnapshot().confirmation?.detach?.failed).toBe(true)
+    expect(ids()).toEqual(['parent', 'child'])
+    await model.dispatch({ type: 'confirm' })
+    expect(ids()).toEqual(['child', 'parent'])
+    expect(events).toContainEqual({ type: 'detached', id: child.id, title: 'child', project: repo, descendants: 1 })
+    expect(model.detail(key)?.detachedFrom).toEqual({ id: parent.id, title: 'parent', at: 10 })
+    expect(model.getSnapshot().undo).toBeNull()
+    await model.dispatch({ type: 'expand', key, value: true })
+    expect(ids()).toEqual(['child', 'leaf', 'parent'])
   })
 })

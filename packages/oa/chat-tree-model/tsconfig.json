@@ -3,6 +3,7 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
+    { "path": "../../core/session" },
     { "path": "../../util/brand" },
     { "path": "../../client/shortcuts/tsconfig.client.json" },
     { "path": "../agent-contracts" }

@@ -42,6 +42,7 @@ afterEach(async () => {
 async function setup(
   script: ConstructorParameters<typeof MockAdapter>[0] = [textResponse('done'), textResponse('continued'), textResponse('done again')],
   systemPrompt: { personaPrefix?: string; personaSuffix?: string } = {},
+  useSessionDirectory = false,
 ) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-continuation-presets-'))
   roots.push(root)
@@ -70,7 +71,7 @@ async function setup(
   ctx.llm.registerAdapter(['mock'], adapter)
   const handle = await ctx.agents.create({
     sessionId: brandString<SessionId>('parent'),
-    meta: { agentPreset: 'coding' },
+    meta: { agentPreset: 'coding', ...(useSessionDirectory ? { cwd: root } : {}) },
     agentOptions: { provider: 'mock', model: 'mock' },
     setup: async (agentCtx) => { await ctx.agentPresets.mount(agentCtx, 'coding') },
   })
@@ -174,6 +175,55 @@ describe('child preset start validation', () => {
 })
 
 describe('continuable child presets', () => {
+  it('requires confirmation to release active work and suppresses its settlement to the old parent', async () => {
+    const { ctx, parent, adapter } = await setup(['hang'], {}, true)
+    parkParent(ctx, parent)
+    const child = await ctx.subagents.startActivation(startSpec(parent))
+    await vi.waitFor(() => expect(adapter.requests).toHaveLength(1))
+    const records: { sessionId: SessionId; parentId: SessionId; detachedAt: number }[] = []
+    ctx.provide('workspaceRegistry', {
+      isDetached: (id: SessionId) => records.some(record => record.sessionId === id), archivedSessionIds: [],
+    } as never)
+    const release = (stopActivity: boolean) => ctx.waterfall('workspace/release-child', {
+      sessionId: child.childId, parentId: parent.id, stopActivity,
+      commit: async () => { records.push({ sessionId: child.childId, parentId: parent.id, detachedAt: 1 }) },
+    }, async () => { throw new Error('no runtime') })
+    await expect(release(false)).rejects.toThrow('must stop')
+    expect(records).toHaveLength(0)
+    const before = parent.inbox.nextTurn.length
+    await release(true)
+    await child.result
+    expect(ctx.agents.get(child.childId)).toBeUndefined()
+    expect(parent.inbox.nextTurn).toHaveLength(before)
+    expect(records).toHaveLength(1)
+    await expect(continueChild(ctx, child.childId)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+  })
+
+  it('releases a settled child under the delivery lock and prevents the parent from waking it again', async () => {
+    const { ctx, parent, adapter } = await setup(undefined, {}, true)
+    parkParent(ctx, parent)
+    const { childId } = await ctx.subagents.startActivation(startSpec(parent, 'reviewing'))
+    await settled(ctx, childId)
+    {
+      using observed = await ctx.sessionQuery.observeSession(childId)
+      expect(observed.header).toMatchObject({ origin: 'subagent', parentSession: parent.id })
+      expect(observed.header.cwd).toBeTruthy()
+      expect(observed.projections?.values.subagent?.mode).toBe('continuable')
+    }
+    const records: { sessionId: SessionId; parentId: SessionId; detachedAt: number }[] = []
+    ctx.provide('workspaceRegistry', {
+      isDetached: (id: SessionId) => records.some(record => record.sessionId === id), archivedSessionIds: [],
+    } as never)
+    const release = async (commit: () => Promise<void>) => ctx.waterfall('workspace/release-child', {
+      sessionId: childId, parentId: parent.id, stopActivity: false, commit,
+    }, async () => { throw new Error('no runtime') })
+    await expect(release(async () => { throw new Error('storage failed') })).rejects.toThrow('storage failed')
+    expect(records).toHaveLength(0)
+    await release(async () => { records.push({ sessionId: childId, parentId: parent.id, detachedAt: 10 }) })
+    await expect(continueChild(ctx, childId)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    expect(adapter.requests).toHaveLength(1)
+  })
+
   it('records an independent selection before its descriptor and sends only the selected preset tools', async () => {
     const { ctx, parent, adapter } = await setup()
     parkParent(ctx, parent)

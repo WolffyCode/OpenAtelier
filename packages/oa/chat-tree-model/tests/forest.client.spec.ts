@@ -2,7 +2,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { describe, expect, it } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { buildForest } from '../src/forest.ts'
-import type { Edge as Relation, Status as Activity, Step } from '../src/types.ts'
+import type { Edge as Relation, Status as Activity } from '../src/types.ts'
 import { aggregateForest } from '../src/aggregate.ts'
 
 const id = (name: string): OaSessionId => brandString<OaSessionId>(name)
@@ -68,15 +68,14 @@ describe('conversation ownership', () => {
 
 describe('descendant activity', () => {
   it('counts the four roles once, keeps simultaneous running work, and recomputes from current facts', () => {
-    const step: Relation = {
-      role: 'logical', parent: id('worker'), step: brandString<Step>('read'), order: 1, title: 'Read', status: running,
-    }
-    const forest = build(['room', 'member', 'worker', 'executor'], [
+    const logical: Relation = { role: 'logical', parent: id('worker'), child: id('read'), order: 1 }
+    const forest = build(['room', 'member', 'worker', 'read', 'executor'], [
       { role: 'member', parent: id('room'), child: id('member'), name: 'Maintainer', order: 1 },
-      agent('member', 'worker'), step, step,
+      agent('member', 'worker'), logical, logical,
       { role: 'ticket', ticketId: 'item', parent: id('worker'), child: id('executor'), title: 'Ship', done: false, order: 2 },
     ])
     const states = new Map<OaSessionId, Activity>([
+      [id('read'), running],
       [id('member'), { ...idle, unread: true }],
       [id('worker'), { ...running, failed: true }],
       [id('executor'), { ...idle, pending: 'plan-review' }],

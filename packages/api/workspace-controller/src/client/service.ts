@@ -4,7 +4,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { WorkspaceView } from '../types.ts'
+import type { WorkspaceDetachRequest, WorkspaceView } from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
 /** Structured create failure for callers that distinguish Host business errors. */
@@ -46,6 +46,11 @@ export interface WorkspaceSource {
 
 /** Workspace Controller's Client service face. */
 export interface IWorkspaces {
+  /** Ask the Host to release a direct child.
+   * @param request - Child and direct parent observed by the caller.
+   * @returns Whether this operation committed the release.
+   */
+  detachSubagent(request: WorkspaceDetachRequest): Promise<boolean>
   /** Host-authoritative Workspace rows, order, archive set, and follow lifecycle. */
   readonly list: WorkspaceSource
   /**
@@ -196,11 +201,17 @@ export class WorkspaceController extends Service implements IWorkspaces {
     if (!result.ok) throw commandError('session pin', result.error)
   }
 
+  async detachSubagent(request: WorkspaceDetachRequest): Promise<boolean> {
+    const result = await this.model.detachSubagent(request)
+    if (!result.ok) throw Object.assign(commandError('detach child', result.error), { rpcError: result.error })
+    return result.value.changed
+  }
+
   async movePinnedSessionBefore(
     sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[],
   ): Promise<void> {
     const result = await this.model.movePinnedSessionBefore({ sessionId, beforeSessionId, expectedVisibleIds })
-    if (!result.ok) throw commandError('move pinned session', result.error)
+    if (!result.ok) throw Object.assign(commandError('move pinned session', result.error), { rpcError: result.error })
   }
 
   async unpinSession(sessionId: SessionId): Promise<void> {

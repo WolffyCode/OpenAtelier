@@ -1,4 +1,5 @@
 /** TreeProject and session membership before viewport materialization. */
+import { nearestArchiveOwner } from '@deepseek-ai/dsh-session/types'
 import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { highlight } from './search.ts'
@@ -26,7 +27,8 @@ function quickFor(session: TreeSession, pinned: boolean, running: boolean): read
 }
 
 function byPrompt(left: TreeSession, right: TreeSession): number {
-  const difference = (right.lastPromptAt ?? 0) - (left.lastPromptAt ?? 0)
+  const difference = Math.max(right.lastPromptAt ?? 0, right.detached?.at ?? 0)
+    - Math.max(left.lastPromptAt ?? 0, left.detached?.at ?? 0)
   return difference || left.id.localeCompare(right.id)
 }
 
@@ -66,9 +68,25 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const groups = new Map<ProjectId | null, TreeSession[]>([[null, []]])
   for (const project of projects) groups.set(project.id, [])
   const sessions = new Map(catalog.sessions.map(session => [session.id, session]))
-  const forest = buildForest([...sessions.keys()], catalog.edges)
+  const relations = catalog.edges.filter(edge => !sessions.get(edge.child)?.detached)
+  if (catalog.connection.phase !== 'ready') {
+    const pending = new Map<Id, Id[]>()
+    for (const edge of relations) {
+      const children = pending.get(edge.parent) ?? []
+      children.push(edge.child)
+      pending.set(edge.parent, children)
+    }
+    const unavailable = new Set([...pending.keys()].filter(id => !sessions.has(id)))
+    for (const id of unavailable) {
+      sessions.delete(id)
+      for (const child of pending.get(id) ?? []) unavailable.add(child)
+    }
+  }
+  const forest = buildForest([...sessions.keys()], relations)
   const branchKeys = new Map<TreeKey, Id>()
   const owners = new Map<Id, TreeSession>()
+  const parentOf = (key: Id) => forest.nodes.get(key)?.owner?.parent
+  const isArchived = (key: Id) => sessions.get(key)?.archived === true
   const archiveRoots = new Map<ProjectId | null, TreeSession[]>()
   const byProject = new Map<ProjectId | null, TreeSession[]>()
   const archived = new Map<ProjectId | null, number>()
@@ -84,8 +102,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         session = { ...session, project: parent.project }
         sessions.set(id, session)
       }
-      const owner = parent.archived ? parent : owners.get(parent.id)
-      if (owner) owners.set(id, owner)
+      const owner = nearestArchiveOwner(id, parentOf, isArchived)
+      if (owner) owners.set(id, required(sessions.get(owner)))
     }
     const project = session.project
     if (!groups.has(project)) continue
@@ -116,10 +134,11 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     return path.reverse()
   }
   const sourceOrder = new Map(catalog.sessions.map((item, index) => [item.id, index]))
-  const missing = new Map<Id, Extract<Edge, { role: 'agent' }>>()
-  if (catalog.connection.phase !== 'loading') {
-    for (const edge of catalog.edges) {
-      if (edge.role === 'agent' && !sessions.has(edge.parent) && !forest.nodes.get(edge.child)?.owner) missing.set(edge.child, edge)
+  const missing = new Map<Id, Edge>()
+  if (catalog.connection.phase === 'ready') {
+    for (const edge of relations) {
+      if ((edge.role === 'agent' || edge.role === 'logical') && !sessions.has(edge.parent)
+        && !forest.nodes.get(edge.child)?.owner) missing.set(edge.child, edge)
     }
   }
   const statuses = new Map(catalog.sessions.map(session => [session.id, session.status]))
@@ -174,7 +193,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     const aggregate = required(totals.get(id))
     const children = !query && branch.children.some((child) => {
       if (child.type === 'session') return !!archive || !sessions.get(child.id)?.archived
-      return child.type !== 'step'
+      return true
     })
     const unfold = children && expanded.has(id)
     add({
@@ -182,6 +201,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
       info: { key: nodeKey, type: 'node', underProject },
       materialize: () => {
         let time = branch.owner ? session.lastActiveAt : session.lastPromptAt
+        if (session.detached) time = Math.max(time ?? 0, session.detached.at)
         let quick = quickFor(session, isPinned, aggregate.running)
         if (archive) {
           time = session.archivedAt
@@ -270,7 +290,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const result = {
     entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals, order,
     matches: Math.min(matches, catalog.searchLimit), overflow: matches > catalog.searchLimit, preferences,
-    branchKeys, searching: mode.query !== null, owners, archiveCount,
+    missing, branchKeys, searching: mode.query !== null, owners, archiveCount,
   }
   if (catalog.connection.phase === 'loading') return result
   if (archive) {

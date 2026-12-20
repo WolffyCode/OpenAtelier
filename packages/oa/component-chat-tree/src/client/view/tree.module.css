@@ -28,6 +28,8 @@
   /* The forest (3.13): each level steps 22 right until the fifth; a narrow tree steps 11 until the third. */
   --tree-step: 22px;
   --tree-chevron: 12px;
+  --tree-chevron-gap: 6px;
+  --tree-child-icon-margin: calc(var(--tree-gap) - var(--tree-chevron-gap));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -342,6 +344,11 @@ button.chevron {
   transform: none;
 }
 
+.icon[data-logical='true'] {
+  height: var(--tree-icon);
+  border: 1px solid var(--v-fg-xmuted);
+  border-radius: 4px;
+}
 .icon {
   display: grid;
   place-items: center;
@@ -498,6 +505,8 @@ button.chevron {
    row's padding in a section) and steps right per level; its chevron hangs in the room before the icon, so the titles
    line up with or without children. */
 .node {
+  --node-gap: var(--tree-gap);
+  gap: var(--node-gap);
   --node-icon-x: var(--tree-pad);
   padding-left: calc(var(--node-icon-x) + min(var(--level), var(--tree-step-cap)) * var(--tree-step));
 }
@@ -505,7 +514,16 @@ button.chevron {
   --node-icon-x: var(--tree-text);
 }
 .node > :is(.chevron, .chevronSlot) {
-  margin-left: calc(-1 * (var(--tree-chevron) + var(--tree-gap)));
+  /* The chevron stays on its guide even when the rest of the row uses a wider gap. */
+  margin-left: calc(-1 * (var(--tree-chevron) + var(--tree-chevron-gap)));
+  margin-right: calc(var(--tree-chevron-gap) - var(--node-gap));
+}
+/* Child rows pack the trailing items closer but keep the icon-to-title distance of the main list. */
+.node[data-child='true'] {
+  --node-gap: var(--tree-chevron-gap);
+}
+.node[data-child='true'] > .icon {
+  margin-right: var(--tree-child-icon-margin);
 }
 .chevronSlot {
   flex: none;
@@ -595,6 +613,9 @@ button.chevron {
   line-height: 1.5;
   pointer-events: none;
 }
+.detail[data-child='true'] {
+  width: 300px;
+}
 .detailTitle {
   margin-bottom: 6px;
   font-size: var(--v-text-base);
@@ -614,12 +635,15 @@ button.chevron {
   color: var(--v-fg-xmuted);
 }
 .detailValue {
+  display: flex;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   color: var(--v-fg-muted);
+}
+.detailValue > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A narrow tree (3.2, 3.13: ≤ 260, set by the lead 12-20; v1 0169 was ≤ 240, which a 2.0 card never reaches): the
@@ -665,13 +689,15 @@ button.chevron {
 }
 .row[data-checked='true'] { background: color-mix(in srgb, var(--v-accent) 22%, transparent); }
 .check { display: grid; place-items: center; flex: none; color: var(--v-accent-bright); }
-.footer .bannerAction:focus {
+:is(.footer, .notice) .bannerAction:focus {
   outline: 2px solid var(--v-ring);
   outline-offset: 1px;
   border-radius: 5px;
 }
 .work {
   display: block;
+  margin-top: 2px;
+  line-height: 1.45;
   color: var(--v-fg-muted);
   font-size: var(--v-text-xs);
 }

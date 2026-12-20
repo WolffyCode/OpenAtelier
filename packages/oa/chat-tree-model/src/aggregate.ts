@@ -6,7 +6,7 @@ import type { Aggregate, Id, Priority, Status } from './types.ts'
 const urgency: Record<Priority, number> = { done: 0, unread: 1, running: 2, failed: 3, attention: 4 }
 
 /** Select the highest priority while preserving independent running work.
- * @param status Current session or step flags.
+ * @param status Current session flags.
  * @returns The activity of a leaf.
  */
 export function activityOf(status?: Status): Aggregate {
@@ -45,10 +45,9 @@ export function aggregateForest(forest: Forest, statuses: ReadonlyMap<Id, Status
     let aggregate = activityOf(statuses.get(id))
     for (const child of required(forest.nodes.get(id)).children) {
       if (child.type === 'session') {
-        const isAgent = required(forest.nodes.get(child.id)).owner?.role === 'agent'
+        const role = required(forest.nodes.get(child.id)).owner?.role
+        const isAgent = role === 'agent' || role === 'logical'
         aggregate = includeChild(aggregate, required(result.get(child.id)), isAgent && statuses.get(child.id)?.running === true)
-      } else if (child.type === 'step') {
-        aggregate = includeChild(aggregate, activityOf(child.edge.status), child.edge.status.running)
       } else if (child.type === 'limit') {
         aggregate = { ...aggregate, truncated: true }
       }

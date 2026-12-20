@@ -33,7 +33,7 @@ const sessionRowIn = (workspace: string) => {
 }
 const listedWorkspaces = () => screen.getAllByRole('group').map(group => group.getAttribute('aria-label')).filter(name => name?.endsWith('区 工作室'))
 
-async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
+async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, released?: SessionId) {
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
   const { ctx } = runtime
@@ -64,6 +64,12 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
     const title = 'Chat ' + id
     await runtime.sessions.add({ id, summary: { title, displayTitle: title } })
   }
+  if (released) {
+    await runtime.workspaces.update((draft) => {
+      draft.detached = [{ sessionId: released, parentId: sid('a'), detachedAt: 1 }]
+    })
+    vi.spyOn(runtime.sessions, 'applyDetachedSessions')
+  }
   const plugin = await runtime.mount({ apply, inject }, syncedConfig({ contentResolveTimeoutMs: timeout }))
   const first = async () => {
     const result = await canvas.createCard({ first: { kind: CHAT_KIND, mode: 'state', state: state('a') }, userInitiated: true })
@@ -80,6 +86,23 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>) {
 }
 
 describe('conversation card', () => {
+  it('replays releases at mount and on replacement, ignores unrelated updates and unsubscribes on disposal', async () => {
+    const { runtime, plugin } = await bench(3000, undefined, sid('child'))
+    const receive = runtime.sessions.applyDetachedSessions
+    expect(receive).toHaveBeenCalledExactlyOnceWith([sid('child')])
+    await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('a')] })
+    expect(receive).toHaveBeenCalledTimes(1)
+    await runtime.workspaces.update((draft) => {
+      draft.detached = [...(draft.detached ?? []), { sessionId: sid('b'), parentId: sid('a'), detachedAt: 2 }]
+    })
+    expect(receive).toHaveBeenLastCalledWith([sid('child'), sid('b')])
+    await plugin.dispose()
+    await runtime.workspaces.update((draft) => {
+      draft.detached = [...(draft.detached ?? []), { sessionId: sid('third'), parentId: sid('a'), detachedAt: 3 }]
+    })
+    expect(receive).toHaveBeenCalledTimes(2)
+  })
+
   it.each([false, true])('preserves the same draft binding across publication after return (%s)', async (late) => {
     const { owner, canvas, runtime, count } = await bench()
     canvas.publishAfterReturn = late
@@ -275,7 +298,7 @@ describe('conversation card', () => {
     expect(availability.getSnapshot().kind).toBe('ok')
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('a')] })
     const result = availability.getSnapshot()
-    if (result.kind !== 'archived') throw new Error('Missing archive action')
+    if (result.kind !== 'archived' || !('restore' in result)) throw new Error('Missing archive action')
     await result.restore()
     expect(unarchive).toHaveBeenCalledExactlyOnceWith(sid('a'))
     expect(canvas.type.availability!({ ...ref, state: state('gone') }).getSnapshot().kind).toBe('missing')

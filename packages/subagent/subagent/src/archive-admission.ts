@@ -27,7 +27,14 @@ export function installSubagentArchiveAdmission(
   residentAncestors: (agent: Agent) => readonly SessionId[] | undefined,
   identityOf: (session: Session) => SubagentIdentityProjection | undefined,
 ): void {
-  const ancestorsOf = (agent: Agent): readonly SessionId[] => residentAncestors(agent) ?? headerAncestors(ctx, agent)
+  const ancestorsOf = (agent: Agent): readonly SessionId[] => {
+    const registry = ctx.get('workspaceRegistry')
+    if (registry?.isDetached(agent.id)) return []
+    const parents = residentAncestors(agent) ?? headerAncestors(ctx, agent)
+    if (!registry) return parents
+    const index = parents.findLastIndex(parent => registry.isDetached(parent))
+    return index < 0 ? parents : parents.slice(index)
+  }
   const runningDescendants = (sessionId: SessionId): Agent[] => ctx.agents.list()
     .filter(agent => agent.status === 'running' && ancestorsOf(agent).includes(sessionId))
   ctx.on('workspace/session-activity', async ({ sessionId }, next) => {

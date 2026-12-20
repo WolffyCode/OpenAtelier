@@ -93,11 +93,13 @@ export type ApiSessionAgentResult =
 
 /**
  * Test whether generic Session routing must leave an identity to subagent routing.
+ * @param ctx - Scope owning the committed release records.
  * @param session - Attached or live Session whose origin is tested.
  * @returns whether subagent routing owns the Session identity.
  */
-export function hasApiSessionSubagentOwner(session: Pick<Session, 'header'>): boolean {
+export function hasApiSessionSubagentOwner(ctx: Context, session: Pick<Session, 'header'>): boolean {
   return session.header.origin === 'subagent'
+    && !ctx.get('workspaceRegistry')?.isDetached(session.header.id)
 }
 
 /**
@@ -169,7 +171,7 @@ export class ApiSessionAgentController {
     const live = this.liveAgent(sessionId)
     if (live !== undefined) return live
     const attached = this.ctx.sessions.get(sessionId)
-    if (attached !== undefined && hasApiSessionSubagentOwner(attached)) {
+    if (attached !== undefined && hasApiSessionSubagentOwner(this.ctx, attached)) {
       return { error: apiSessionSubagentOwnershipError(sessionId) }
     }
 
@@ -194,7 +196,7 @@ export class ApiSessionAgentController {
       const raced = this.liveAgent(sessionId)
       if (raced !== undefined) return raced
       const racedSession = this.ctx.sessions.get(sessionId)
-      if (racedSession !== undefined && hasApiSessionSubagentOwner(racedSession)) {
+      if (racedSession !== undefined && hasApiSessionSubagentOwner(this.ctx, racedSession)) {
         return { error: apiSessionSubagentOwnershipError(sessionId) }
       }
       if (error instanceof Error && error.name === 'SessionAlreadyOwnedError') {
@@ -278,7 +280,7 @@ export class ApiSessionAgentController {
   private liveAgent(sessionId: SessionId): ApiSessionAgentResult | undefined {
     const agent = this.ctx.agents.get(sessionId)
     if (agent === undefined) return undefined
-    return hasApiSessionSubagentOwner(agent.session)
+    return hasApiSessionSubagentOwner(this.ctx, agent.session)
       ? { error: apiSessionSubagentOwnershipError(sessionId) }
       : { agent }
   }
@@ -304,19 +306,32 @@ export class ApiSessionAgentController {
     if (observation.header.id !== sessionId || observation.header.cwd === undefined) {
       throw new ApiSessionNotFound(`session "${sessionId}" not found`)
     }
-    if (hasApiSessionSubagentOwner({ header: observation.header })) {
+    if (hasApiSessionSubagentOwner(this.ctx, { header: observation.header })) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
-    const composition = await this.composeAgent(this.presetForObservation(observation))
+    const released = observation.header.origin === 'subagent'
+    const composition = await this.composeAgent(released ? undefined : this.presetForObservation(observation))
     const published = this.ctx.sessions.get(sessionId)
-    if (published !== undefined && hasApiSessionSubagentOwner(published)) {
+    if (published !== undefined && hasApiSessionSubagentOwner(this.ctx, published)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
     return (await this.ctx.agents.resume({
       resumeSessionId: sessionId,
       agentOptions: this.agentOptions(),
-      setup: composition.setup,
+      setup: released ? this.releasedSetup(composition) : composition.setup,
     })).agent
+  }
+
+  private releasedSetup(composition: ApiSessionComposition): AgentSetup {
+    return async (agentCtx, agent) => {
+      const permissions = agentCtx.get('permissionPresets')
+      if (permissions) permissions.set(agent.session, permissions.defaultPreset)
+      const commit = await composition.setup(agentCtx, agent)
+      if (composition.agentPreset && this.presetForSession(agent.session) !== composition.agentPreset) {
+        agent.session.append('agent-preset/selected', { agentPreset: composition.agentPreset })
+      }
+      return commit
+    }
   }
 
   private async inOrder<Value>(sessionId: SessionId, operation: () => Promise<Value>): Promise<Value> {
@@ -334,7 +349,7 @@ export class ApiSessionAgentController {
   private async claim(sessionId: SessionId, request: ApiSessionCreateRequest): Promise<Agent> {
     const attached = this.ctx.sessions.get(sessionId)
     const live = this.ctx.agents.get(sessionId)
-    if (attached !== undefined && hasApiSessionSubagentOwner(attached)) {
+    if (attached !== undefined && hasApiSessionSubagentOwner(this.ctx, attached)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
     if (live !== undefined) {
@@ -354,7 +369,7 @@ export class ApiSessionAgentController {
     let reusable: boolean
     {
       using observed = observation
-      if (hasApiSessionSubagentOwner({ header: observed.header })) {
+      if (hasApiSessionSubagentOwner(this.ctx, { header: observed.header })) {
         throw new ApiSessionSubagentOwnership(sessionId)
       }
       if (!await this.namesDirectory(observed.header.cwd, request.cwd)) {

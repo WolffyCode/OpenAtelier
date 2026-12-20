@@ -507,6 +507,28 @@ describe('Session history and Web follow', () => {
     await ctx.fiber.dispose()
   })
 
+  it('reads a released session at its ordinary address and keeps its old direct link valid', async () => {
+    const { ctx, history } = await setup()
+    const parentId = brandString<SessionId>('former-parent')
+    const sessionId = brandString<SessionId>('released-child')
+    const child = await createLiveSession(ctx, {
+      id: sessionId, meta: { cwd: '/workspace', origin: 'subagent', parentSession: parentId },
+    })
+    child.append('subagent/descriptor', snapshotSubagentDescriptor({ mode: 'continuable', provider: 'test', label: 'child' }))
+    const releases = new Set<SessionId>()
+    ctx.provide('workspaceRegistry', { isDetached: (id: SessionId) => releases.has(id) } as never)
+    const signal = new AbortController().signal
+    const ordinary = { address: { kind: 'session' as const, sessionId }, throughSeq: 0 }
+    await expect(history.events(ordinary, signal)).rejects.toMatchObject({ code: 'session/agent-busy' })
+    releases.add(sessionId)
+    const direct = await history.events(ordinary, signal)
+    const previous = await history.events({
+      address: { kind: 'subagent', childSessionId: sessionId, parentSessionId: parentId, mode: 'continuable' }, throughSeq: 0,
+    }, signal)
+    expect(direct.records).toEqual(previous.records)
+    expect(direct.records).toHaveLength(1)
+  })
+
   it('requires the durable parent and mode for a direct subagent address', async () => {
     const { ctx, history } = await setup()
     const parentSessionId = brandString<SessionId>('parent')

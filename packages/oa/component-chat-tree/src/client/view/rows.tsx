@@ -17,6 +17,8 @@ type RowOf<T extends TreeRow['type']> = TreeRow & { readonly type: T }
 
 /** The row icons' size: one column of 16 at UI size 14, the drawing 1px inside it (v1 tree.module.css `.icon svg`). */
 const ROW_ICON_PX = 15
+/** The CLI inside the outlined icon in 28b. */
+const LOGICAL_ICON_PX = 12
 /** The hover buttons' drawings (3.2). */
 const MINI_ICON_PX = 14
 /** The section and fold chevrons (3.2). */
@@ -26,6 +28,7 @@ const WARN_ICON_PX = 13
 /** What every row needs from the list around it. */
 export interface RowEnv {
   readonly selecting: boolean
+  readonly detaching: string | undefined
   readonly t: Translate
   readonly projects: TreeSnapshot['projects']
   readonly searching: boolean
@@ -305,6 +308,9 @@ function NodeRow({ row, env, isUnderProject }: {
   const isUntitled = row.title === null
   const title = row.title ?? env.t('row.untitled')
   const level = env.searching ? 0 : Math.max(row.depth - 1, 0)
+  const role = row.node.edge?.role
+  const child = !row.missingParent && (role === 'agent' || role === 'logical')
+  const logical = child && role === 'logical'
   const parent = env.searching || (env.archived && !level) ? row.path.at(-1) : undefined
   const project = env.showProject && !isUnderProject && !env.archived ? env.projects.find(item => item.id === session?.project) : undefined
   const style = { '--level': level } as CSSProperties
@@ -322,8 +328,9 @@ function NodeRow({ row, env, isUnderProject }: {
     <div
       className={`${css.row} ${css.node}`}
       style={style}
+      data-child={child}
       data-checked={row.checked}
-      data-opened={env.searching ? row.key === env.searchSelection : row.opened}
+      data-opened={env.searching ? row.key === env.searchSelection : row.opened || (session && session.id === env.detaching)}
       data-under-project={env.archived || isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
       onMouseLeave={() => { env.rest(null, null) }}
@@ -340,7 +347,9 @@ function NodeRow({ row, env, isUnderProject }: {
           }}
         ><TreeIcon role="chevron" size={CHEVRON_PX} /></button>
       )}
-      <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+      <span className={css.icon} data-logical={logical} data-drag-icon="">
+        <CliIcon cliId={session?.cli?.id} size={logical ? LOGICAL_ICON_PX : ROW_ICON_PX} />
+      </span>
       <span className={css.title} data-drag-title="" data-untitled={isUntitled}>
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
       </span>
@@ -380,7 +389,11 @@ function EmptyRow({ row, env }: {
 }
 
 /** 「显示更多（还有 N 个）」 and 「收起」 under a group, 「加载更多（还有 N 个）」 at the archived page's end. */
-function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
+function MoreRow({ row, env, isUnderProject }: {
+  readonly row: RowOf<'more' | 'less' | 'loadArchive'>
+  readonly env: RowEnv
+  readonly isUnderProject: boolean
+}) {
   const words = moreWords(row, env.t)
   const press = (): void => {
     if (row.type === 'loadArchive') {
@@ -388,6 +401,16 @@ function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArch
       return
     }
     env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: row.type === 'more' })
+  }
+  if (row.depth > 1) {
+    const level = row.depth - 1
+    return <div className={`${css.row} ${css.hint} ${css.node}`} data-kind="more" data-under-project={isUnderProject}
+      style={{ '--level': level } as CSSProperties} {...rowFlags(row, env)} onClick={press}>
+      <Guides level={level} />
+      <span className={css.chevronSlot} />
+      <span className={css.icon} />
+      <span>{words}</span>
+    </div>
   }
   return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={press}>{words}</div>
 }
@@ -416,7 +439,7 @@ export function TreeRowView({ row, env, isUnderProject }: {
     case 'node': return <NodeRow row={row} env={env} isUnderProject={isUnderProject} />
     case 'more':
     case 'less':
-    case 'loadArchive': return <MoreRow row={row} env={env} />
+    case 'loadArchive': return <MoreRow row={row} env={env} isUnderProject={isUnderProject} />
     case 'emptyProjects':
     case 'emptyConversations':
     case 'emptyArchive':

@@ -77,10 +77,16 @@ export interface AvailabilityRecovery {
   readonly run: () => void | Promise<void>
 }
 
+/** An inherited archive can only be restored from the owner conversation. */
+type Archived = { readonly kind: 'archived' } & (
+  | { readonly restore: () => Promise<void> }
+  | { readonly ownerTitle: string | null }
+)
+
 /** Whether a component's content can be shown, and what to show instead. */
 export type Availability =
   | { readonly kind: 'ok' }
-  | { readonly kind: 'archived'; readonly restore: () => Promise<void> }
+  | Archived
   | { readonly kind: 'missing'; readonly recover?: AvailabilityRecovery }
   | { readonly kind: 'not-supported-yet'; readonly label: () => string; readonly recover?: AvailabilityRecovery }
   /** The kind the state refers to has no registered implementation (its plugin was removed); not corrupt state. */
@@ -112,7 +118,7 @@ export type TabStatus =
   | TabActivity
   | { readonly kind: 'creating' | 'failed' }
   | { readonly kind: 'cannot-open'; readonly why: CannotOpen }
-  | { readonly kind: 'archived'; readonly restore: () => Promise<void> }
+  | Archived
   | { readonly kind: 'offline'; readonly connection: 'reconnecting' | 'failed' }
   /**
    * The window has not reached the tab's host since it opened, so it knows nothing of the tab yet: its body is not
