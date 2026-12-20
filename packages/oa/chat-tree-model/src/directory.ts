@@ -1,5 +1,5 @@
 /** TreeProject and session membership before viewport materialization. */
-import { nearestArchiveOwner } from '@deepseek-ai/dsh-api-workspace-controller/types'
+import { nearestArchiveOwner } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { highlight } from './search.ts'
@@ -201,6 +201,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
       info: { key: nodeKey, type: 'node', underProject },
       materialize: () => {
         let time = branch.owner ? session.lastActiveAt : session.lastPromptAt
+        if (session.detached) time = Math.max(time ?? 0, session.detached.at)
         let quick = quickFor(session, isPinned, aggregate.running)
         if (archive) {
           time = session.archivedAt

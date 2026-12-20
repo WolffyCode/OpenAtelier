@@ -870,6 +870,10 @@
 | 0316-D831 | `packages/api/workspace-controller/src/types.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
 | 0316-D831 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
 | 0316-D831 | `packages/api/workspace-controller/tsconfig.client.json` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
+| 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
+| 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
 
 ## 定制
 
