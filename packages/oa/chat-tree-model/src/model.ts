@@ -62,6 +62,7 @@ export function createTreeModel(ports: Ports): TreeModel {
 
   function snapshot(): TreeSnapshot {
     return {
+      toolbar: catalog.connection.phase === 'ready' ? ['new'] : [],
       state, connection: catalog.connection, projects: view.projects, rowCount: view.entries.length,
       ...(catalog.active === undefined ? {} : { active: catalog.active }),
       canPick: catalog.canPick, focus, issue, archivedCount: view.archivedCount,
@@ -90,7 +91,7 @@ export function createTreeModel(ports: Ports): TreeModel {
   function rowAt(index: number): TreeRow | undefined {
     const entry = view.entries[index]
     if (!entry) return undefined
-    const previous = cache.get(entry.key)
+    const previous = cache.get(entry.info.key)
     const row = entry.materialize()
     if (previous && sameRowValue(previous, row)) return previous
     cache.set(row.key, row)
@@ -179,7 +180,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     return ok
   }
 
-  function activate(row: TreeRow, forceNew: boolean, pointer?: { x: number; y: number }): Promise<Result> | Result {
+  function activate(row: TreeRow, forceNew: boolean): Promise<Result> | Result {
     if (row.type === 'more' || row.type === 'less') {
       if (!row.parentKey) return unavailable
       if (row.type === 'more') shown.add(row.parentKey)
@@ -195,7 +196,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       return ok
     }
     if (!session.can.includes('open')) return unavailable
-    return ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse', ...(pointer ? { pointer } : {}) })
+    return ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse' })
   }
 
   function rowOf(key: MenuTarget): TreeRow | undefined {
@@ -419,6 +420,7 @@ export function createTreeModel(ports: Ports): TreeModel {
   async function execute(command: Command): Promise<Result> {
     if (disposed) return unavailable
     if (command.type === 'retry') return ports.run({ type: 'retry' })
+    if (command.type === 'directoryError') return { ok: false, code: 'actionFailed', reason: command.reason }
     if (command.type === 'dismiss') return ok
     if (catalog.connection.phase !== 'ready') return { ok: false, code: 'offline' }
     switch (command.type) {
@@ -452,7 +454,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       }
       case 'activate': {
         const row = find(command.key)
-        return row ? activate(row, command.shift || command.middle, command.at) : unavailable
+        return row ? activate(row, command.shift || command.middle) : unavailable
       }
       case 'toggleRead': {
         const row = find(command.key)
@@ -488,7 +490,8 @@ export function createTreeModel(ports: Ports): TreeModel {
       try {
         outcome = await execute(command)
       } catch (error) {
-        outcome = { ok: false, code: 'actionFailed', reason: String(error) }
+        const reason = error instanceof Error ? error.message : error
+        outcome = { ok: false, code: 'actionFailed', ...(typeof reason === 'string' ? { reason } : {}) }
       }
       if (!outcome.ok || issue) {
         const action = command.type === 'invoke' ? command.action : undefined
@@ -496,7 +499,7 @@ export function createTreeModel(ports: Ports): TreeModel {
         if (!outcome.ok) {
           issue = action ? { ...outcome, action } : outcome
         }
-        if (command.type === 'directory' && issue) {
+        if ((command.type === 'directory' || command.type === 'directoryError') && issue) {
           issue = { ...issue, action: command.replace ? 'relocate' : 'addProject' }
         }
         publish(false)
@@ -530,6 +533,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       events.add(listener)
       return () => events.delete(listener)
     },
+    rowInfo: index => view.entries[index]?.info,
     rows(start, endExclusive) {
       const rows: TreeRow[] = []
       const end = Math.min(endExclusive, view.entries.length)

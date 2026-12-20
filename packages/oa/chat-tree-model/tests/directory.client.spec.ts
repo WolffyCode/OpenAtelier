@@ -61,19 +61,33 @@ function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = []) {
 }
 
 describe('directory tabs', () => {
+  it('does not publish empty rows before the first authoritative list', () => {
+    const catalog = source([])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'loading' } })
+    const { model, rows } = tree(catalog, [repo])
+    expect(model.getSnapshot().rowCount).toBe(0)
+    expect(rows()).toEqual([])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'ready' } })
+    expect(rows().filter(row => row.type === 'emptyConversations')).toHaveLength(2)
+  })
+
   it('shares pin order while keeping missing projects out of unassigned and replacing one local slot', async () => {
     const catalog = source([session('one', repo), session('two', other), session(loose, null)])
     const left = tree(catalog, [repo])
+    const node = left.first('node')
+    expect(left.model.rowInfo(left.model.indexOf(node.key))).toEqual({ type: 'node', key: node.key, underProject: true })
     const right = tree(catalog)
     expect(left.ids()).toEqual(['one', loose])
     expect(right.ids()).toEqual([loose])
     await right.model.dispatch({ type: 'directory', path: repo })
     catalog.set({ ...catalog.getSnapshot(), pinnedSessionIds: [loose, brandString<Id>('two'), brandString<Id>('one')] })
     expect(left.ids()).toEqual([loose, 'one'])
+    expect(left.model.rowInfo(left.model.indexOf(node.key))?.underProject).toBe(false)
     expect(right.ids()).toEqual([loose, 'one'])
     expect(left.saved.getSnapshot()).not.toHaveProperty('pins')
     await right.model.dispatch({ type: 'directory', path: other, replace: repo })
     expect(left.ids()).toEqual([loose, 'one'])
+    expect(left.model.rowInfo(left.model.indexOf(node.key))?.underProject).toBe(false)
     expect(right.ids()).toEqual([loose, 'two'])
     expect(right.saved.getSnapshot().projects).toEqual([other])
   })
@@ -96,6 +110,15 @@ describe('directory tabs', () => {
     expect(ids()).toHaveLength(7)
   })
 
+  it('replaces the previous directory failure and dismisses it once', async () => {
+    const { model } = tree(source([]))
+    await model.dispatch({ type: 'directoryError', reason: 'first' })
+    await model.dispatch({ type: 'directoryError', reason: 'second' })
+    expect(model.getSnapshot().issue).toMatchObject({ action: 'addProject', reason: 'second' })
+    await model.dispatch({ type: 'dismiss' })
+    expect(model.getSnapshot().issue).toBeNull()
+  })
+
   it('routes Enter, modifier clicks and drafts and retains the last list while offline', async () => {
     const catalog = source([session(loose, null)])
     const { model, effects, first, ids } = tree(catalog)
@@ -107,7 +130,7 @@ describe('directory tabs', () => {
     await model.dispatch({ type: 'activate', key, shift: false, middle: true, at: { x: 20, y: 21 } })
     await model.dispatch({ type: 'invoke', key: 'tab', action: 'new' })
     expect(effects).toEqual([
-      { type: 'open', id: loose, mode: 'new', pointer: { x: 20, y: 21 } }, { type: 'draft', project: null },
+      { type: 'open', id: loose, mode: 'new' }, { type: 'draft', project: null },
     ])
     catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'offline' }, sessions: [] })
     expect(ids()).toEqual([loose])

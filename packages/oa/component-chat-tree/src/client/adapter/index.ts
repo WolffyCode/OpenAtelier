@@ -34,8 +34,18 @@ function builtin(ctx: Context): DirectorySource {
           ctx.hostStatus.local.reconnect()
           return { ok: true }
         case 'resolveProject': {
-          const workspace = await ctx.workspaces.create({ path: effect.path })
-          return { ok: true, project: brandString<ProjectId>(workspace.workspaceId) }
+          try {
+            const workspace = await ctx.workspaces.create({ path: effect.path })
+            return { ok: true, project: brandString<ProjectId>(workspace.workspaceId) }
+          } catch (error) {
+            if (!(error instanceof Error) || !('rpcError' in error)) throw error
+            const failure = error.rpcError
+            if (!failure || typeof failure !== 'object' || !('message' in failure) || typeof failure.message !== 'string') throw error
+            if ('code' in failure && failure.code === 'workspace/invalid-path') {
+              return { ok: false, code: 'invalidPath' }
+            }
+            return { ok: false, code: 'actionFailed', reason: failure.message }
+          }
         }
         default:
           return perform(ctx, effect)
@@ -59,7 +69,8 @@ async function navigate(ctx: Context, id: ComponentId, effect: Extract<Effect, {
   const result = await ctx.canvas.open({
     scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session, ...(parent ? { parent } : {}) } },
   }, {
-    near: tab.cardId, userInitiated: true, inNewCard: effect.type === 'draft' || effect.mode === 'new',
+    near: tab.cardId, userInitiated: true, inNewCard: effect.type === 'draft',
+    alwaysNew: effect.type === 'open' && effect.mode === 'new',
   })
   if (result.status === 'rejected') return { ok: false, code: 'actionFailed', reason: result.reason }
   return { ok: true }

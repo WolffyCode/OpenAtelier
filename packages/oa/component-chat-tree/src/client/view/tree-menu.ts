@@ -32,7 +32,7 @@ export interface TreeMenu {
 }
 
 /** A conversation's words, by action (3.5 对话行; 3.13 真子 agent). */
-const CONVERSATION_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
+const CONVERSATION_LABELS = {
   open: 'menu.open',
   openNew: 'menu.openNew',
   pin: 'menu.pin',
@@ -49,10 +49,10 @@ const CONVERSATION_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
   stopArchive: 'menu.stopArchive',
   restore: 'menu.restore',
   locate: 'menu.locate',
-}
+} as const
 
 /** A project's words (3.5 项目行, 目录不见了的项目). */
-const PROJECT_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
+const PROJECT_LABELS = {
   new: 'menu.newHere',
   reveal: 'menu.reveal',
   copy: 'menu.copyPath',
@@ -62,10 +62,10 @@ const PROJECT_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
   rename: 'menu.renameProject',
   removeProject: 'menu.removeProject',
   relocate: 'menu.relocate',
-}
+} as const
 
 /** A section header's and the tab's words (3.5 分区, 3.9 页签特有). */
-const SECTION_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
+const SECTION_LABELS = {
   addProject: 'menu.addProject',
   expandAll: 'menu.expandAll',
   collapseAll: 'menu.collapseAll',
@@ -73,12 +73,27 @@ const SECTION_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
   showArchive: 'menu.showArchiveCount',
   unpinAll: 'menu.unpinAll',
   search: 'menu.search',
-}
+} as const
 
-const TAB_LABELS: Readonly<Partial<Record<Action, LocaleKey>>> = {
+const TAB_LABELS = {
   ...SECTION_LABELS,
   new: 'menu.newConversation',
   showArchive: 'menu.showArchive',
+} as const
+
+// Plugin items carry their own labels. Preferences use DISPLAY_LABELS. Commands with no menu entry have no label.
+const DEFAULT_LABELS: Readonly<Record<Action, LocaleKey | undefined>> = {
+  ...PROJECT_LABELS,
+  ...CONVERSATION_LABELS,
+  ...TAB_LABELS,
+  more: 'row.more',
+  plugin: undefined,
+  preferences: undefined,
+  expandOnly: undefined,
+  manageMembers: undefined,
+  toggleTickets: undefined,
+  stopMembers: undefined,
+  stopTickets: undefined,
 }
 
 const COPY_LABELS: Readonly<Record<CopyField, LocaleKey>> = {
@@ -145,17 +160,17 @@ function letterTableOf(family: Family): Readonly<Partial<Record<Action, string>>
 }
 
 /** The project a 「显示和筛选 › 项目」 item names, or 「对话」 for the conversations without one. */
-function projectName(project: ProjectId | null | undefined, look: MenuLook): string {
+function projectName(project: ProjectId | null | undefined, look: MenuLook): string | undefined {
   if (project === null || project === undefined) return look.t('section.unassigned')
-  return look.projects.find(each => each.id === project)?.title ?? ''
+  return look.projects.find(each => each.id === project)?.title
 }
 
-function labelOf(item: MenuItem, family: Family, look: MenuLook): string {
+function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undefined {
   if (family === 'display' && item.option === 'project') return projectName(item.project, look)
   if (family === 'display' && item.option !== undefined) return look.t(DISPLAY_LABELS[item.option])
   if (item.field !== undefined && item.items === undefined) return look.t(COPY_LABELS[item.field])
-  const key = labelTableOf(family)[item.action]
-  return key === undefined ? item.action : look.t(key, { count: item.value ?? '' })
+  const key = labelTableOf(family)[item.action] ?? DEFAULT_LABELS[item.action]
+  return key === undefined ? undefined : look.t(key, { count: item.value ?? '' })
 }
 
 function letterOf(item: MenuItem, family: Family): string | undefined {
@@ -179,21 +194,23 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
   const family = familyOf(subject)
   const commands = new Map<string, Command>()
   const commandIds = new Map<string, ShortcutCommandId>()
-  const entryOf = (item: MenuItem, id: string): PopupMenuItem => {
+  const entryOf = (item: MenuItem, id: string): PopupMenuItem[] => {
+    const label = labelOf(item, family, look)
+    if (label === undefined) return []
     if (item.command !== undefined) commands.set(id, item.command)
     if (item.commandId !== undefined) commandIds.set(id, item.commandId)
-    const submenu = item.items?.map((child, index) => entryOf(child, `${id}.${index}`))
-    return {
+    const submenu = item.items?.flatMap((child, index) => entryOf(child, `${id}.${index}`))
+    return [{
       kind: 'item',
       id,
-      label: labelOf(item, family, look),
+      label,
       hint: isCountInLabel(item) ? undefined : item.value,
       keys: item.commandId === undefined ? undefined : look.keysOf(item.commandId),
       letter: letterOf(item, family),
       isDisabled: item.disabled,
       isChecked: item.checked,
       submenu,
-    }
+    }]
   }
   const groupEntries = groups.map((group, groupIndex): readonly PopupMenuEntry[] => {
     if (group.type === 'plugins') {
@@ -203,7 +220,7 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
         return { kind: 'item', id, label: action.label, isDisabled: action.disabled }
       })
     }
-    return group.items.map((item, itemIndex) => entryOf(item, `${groupIndex}.${itemIndex}`))
+    return group.items.flatMap((item, itemIndex) => entryOf(item, `${groupIndex}.${itemIndex}`))
   })
   const entries = groupEntries
     .filter(group => group.length > 0)

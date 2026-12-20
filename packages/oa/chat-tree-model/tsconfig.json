@@ -5,7 +5,6 @@
   "references": [
     { "path": "../../util/brand" },
     { "path": "../../client/shortcuts/tsconfig.client.json" },
-    { "path": "../../client/ui-context-menu" },
     { "path": "../agent-contracts" }
   ]
 }

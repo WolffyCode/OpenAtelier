@@ -1,5 +1,5 @@
 ---
-description: "在 OpenAtelier 画布页签中浏览工作区与会话。"
+description: "在 OpenAtelier 画布页签中按项目浏览对话树。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个浏览器插件在画布页签里列出工作区和会话。
+每个画布页签单独保存项目列表和展开状态。没有项目归属的对话列在「对话」分区。
 
 ## 目录
 
@@ -22,12 +22,12 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在新卡片或新页签中选「agent对话树」。展开工作区，点会话即可在画布打开。
+在新卡片或新页签中选「agent对话树」。用「项目」旁的「＋」添加目录。点对话可以定位到它所在的卡片，按住 Shift 点可以另开一张。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`openatelier.chat-tree` 组件按展开态承载 `sidebar.workspaces`。工作区插件提供列表和菜单，对话组件负责导航和查找已经打开的页签。
+`openatelier.chat-tree` 为每个页签绑定一个 `@openatelier/chat-tree-model` 实例。模型负责分组、聚合状态和判断可执行的操作。`src/client/adapter/` 对接会话、工作区和画布服务。`src/client/view/` 绘制视口内的行，把用户操作交给模型。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -41,7 +41,9 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 页签使用列表原生滚动，没有侧栏外围导航。
+- 适配层目前只提供普通对话。接入群聊和超级智能体时补上暂不支持的类型提示。
+- 当前来源统一标为 DeepSeek，尚无目录失效信息。待服务提供真实数据后接入各 CLI 名称和目录状态。
+- 当前只列根对话。开放嵌套前需确定父对话不在列表时如何展示子分支。
 
 <a id="dev-note"></a>
 ### 开发备注

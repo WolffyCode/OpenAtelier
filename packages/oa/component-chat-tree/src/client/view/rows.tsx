@@ -5,13 +5,10 @@
  * @module
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-import { memo } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Command, Id, TreeKey, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
 import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
-import { clockLabel, timeLabel } from './time-label.ts'
+import { timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
@@ -102,6 +99,7 @@ function isQuickAction(action: string): action is QuickAction {
  * @returns the buttons.
  */
 function QuickActions({ row, env, isAlways = false }: { readonly row: TreeRow; readonly env: RowEnv; readonly isAlways?: boolean }) {
+  if (!row.quick.length) return null
   const buttons = row.quick.filter(isQuickAction).map((action) => {
     const look = row.type === 'section' && action === 'new' ? SECTION_NEW_LOOK : QUICK_LOOK[action]
     const isMore = action === 'more'
@@ -135,6 +133,7 @@ function QuickActions({ row, env, isAlways = false }: { readonly row: TreeRow; r
 function rowEvents(row: TreeRow, env: RowEnv) {
   // A pressed row takes the keyboard's place too, so ← → and ↩ go on from it (v1 tree-keys.ts).
   const activate = (event: MouseEvent<HTMLElement>, isMiddle: boolean): void => {
+    env.rest(null, null)
     env.send({ type: 'focus', key: row.key })
     env.send({ type: 'activate', key: row.key, shift: event.shiftKey, middle: isMiddle, at: { x: event.clientX, y: event.clientY } })
   }
@@ -156,11 +155,12 @@ function rowFlags(row: TreeRow, env: RowEnv) {
     'data-key': row.key,
     'data-focused': env.focus === row.key,
     'data-menu-open': env.menuOn === row.key,
+    'data-has-actions': row.quick.length > 0,
     'data-flash': env.flashing === row.key,
   }
 }
 
-const SectionRow = memo(function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
+function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
   const nameKey = SECTION_NAMES[row.section]
   const isOpen = row.expanded === true
   const isEmpty = row.count === 0
@@ -173,25 +173,29 @@ const SectionRow = memo(function SectionRow({ row, env }: { readonly row: RowOf<
       <QuickActions row={row} env={env} isAlways={isEmpty} />
     </div>
   )
-})
+}
 
-const ProjectRow = memo(function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
+function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
   const { project } = row
   const isOpen = row.expanded === true
   const isMissing = project.availability === 'missing'
-  const tipDetail = isMissing ? env.t('row.missing') : env.t('tip.created', { time: clockLabel(project.createdAt, env.now, env.t) })
   return (
-    <Tooltip label={abbreviateHomePath(project.path)} detail={tipDetail} portal>
-      <div className={css.row} data-missing={isMissing} {...rowFlags(row, env)} {...rowEvents(row, env)}>
-        <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
-        <span className={css.title}>{project.title}</span>
-        {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
-        <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
-        <QuickActions row={row} env={env} />
-      </div>
-    </Tooltip>
+    <div
+      className={css.row}
+      data-missing={isMissing}
+      onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
+      onMouseLeave={() => { env.rest(null, null) }}
+      {...rowFlags(row, env)}
+      {...rowEvents(row, env)}
+    >
+      <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+      <span className={css.title}>{project.title}</span>
+      {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
+      <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
+      <QuickActions row={row} env={env} />
+    </div>
   )
-})
+}
 
 /** The end of a folded parent: its descendants' most pressing state and how many there are (3.13). */
 function Descendants({ row, t }: { readonly row: RowOf<'node'>; readonly t: Translate }) {
@@ -204,7 +208,7 @@ function Descendants({ row, t }: { readonly row: RowOf<'node'>; readonly t: Tran
 }
 
 /** Rows stop stepping right at this level; past it the guides tell them apart (3.13). The narrow cap is CSS's. */
-const STEP_CAP_LEVEL = 5
+export const STEP_CAP_LEVEL = 5
 /** At most this many thin lines past the cap. */
 const DEEP_GUIDES_MAX = 3
 
@@ -223,7 +227,7 @@ function Guides({ level }: { readonly level: number }) {
   return <>{lines}{deep}</>
 }
 
-const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
+function NodeRow({ row, env, isUnderProject }: {
   readonly row: RowOf<'node'>
   readonly env: RowEnv
   readonly isUnderProject: boolean
@@ -255,7 +259,7 @@ const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
       <QuickActions row={row} env={env} />
     </div>
   )
-})
+}
 
 /** The words of the rows that only say something (3.1, 3.8, 3.13). */
 const EMPTY_WORDS: Readonly<Record<RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>['type'], Parameters<Translate>[0]>> = {
@@ -265,15 +269,15 @@ const EMPTY_WORDS: Readonly<Record<RowOf<'emptyProjects' | 'emptyConversations' 
   limit: 'row.limit',
 }
 
-const EmptyRow = memo(function EmptyRow({ row, env }: {
+function EmptyRow({ row, env }: {
   readonly row: RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>
   readonly env: RowEnv
 }) {
   return <div className={`${css.row} ${css.hint}`}>{env.t(EMPTY_WORDS[row.type])}</div>
-})
+}
 
 /** 「显示更多（还有 N 个）」 and 「收起」 under a group, 「加载更多（还有 N 个）」 at the archived page's end. */
-const MoreRow = memo(function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
+function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
   const words = moreWords(row, env.t)
   const press = (): void => {
     if (row.type === 'loadArchive') {
@@ -283,7 +287,7 @@ const MoreRow = memo(function MoreRow({ row, env }: { readonly row: RowOf<'more'
     env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: row.type === 'more' })
   }
   return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={press}>{words}</div>
-})
+}
 
 function moreWords(row: RowOf<'more' | 'less' | 'loadArchive'>, t: Translate): string {
   if (row.type === 'less') return t('row.showLess')

@@ -5,7 +5,7 @@
  * @module
  */
 import {
-  useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode,
 } from 'react'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {
@@ -17,9 +17,9 @@ import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import type { TreeRegistry } from '../adapter/index.ts'
 import { DetailCard } from './DetailCard.tsx'
 import { PopupMenu } from './PopupMenu.tsx'
-import type { RowEnv } from './rows.tsx'
+import { STEP_CAP_LEVEL, type RowEnv } from './rows.tsx'
 import { treeMenuOf, type MenuSubject, type TreeMenu } from './tree-menu.ts'
-import { TreeList } from './TreeList.tsx'
+import { ROW_PX, SECTION_GAP_PX, TreeList } from './TreeList.tsx'
 import { TreeStrips } from './TreeStrips.tsx'
 import { TreeTop } from './TreeTop.tsx'
 import css from './tree.module.css'
@@ -91,7 +91,7 @@ function useDelayed(isOn: boolean, delayMs: number): boolean {
 }
 
 function TreeSkeleton() {
-  return <>{SKELETON_WIDTHS.map(width => <div key={width} className={css.skeleton}><i style={{ width }} /></div>)}</>
+  return <>{SKELETON_WIDTHS.map(width => <div key={width} data-skeleton="" className={css.skeleton}><i style={{ width }} /></div>)}</>
 }
 
 function useTreeSnapshot(model: TreeModel): TreeSnapshot {
@@ -143,7 +143,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
 export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProps): ReactNode {
   const snapshot = useTreeSnapshot(model)
   const isOffline = snapshot.connection.phase === 'offline'
-  const isSkeleton = useDelayed(snapshot.connection.phase === 'loading' && snapshot.rowCount === 0, SKELETON_DELAY_MS)
+  const isSkeleton = useDelayed(snapshot.connection.phase === 'loading', SKELETON_DELAY_MS)
   const now = useNow(isOffline ? OFFLINE_TICK_MS : CLOCK_TICK_MS)
   const subscribeCatalog = useCallback((listener: () => void) => shortcutCatalog.subscribe(listener), [shortcutCatalog])
   const readCatalog = useCallback(() => shortcutCatalog.getSnapshot(), [shortcutCatalog])
@@ -155,7 +155,6 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
   const [menu, setMenu] = useState<OpenMenu>()
   const [resting, rest] = useRest()
   const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
-  const [pickError, setPickError] = useState<string>()
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
   useEffect(() => model.onEvent((event) => {
     if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
@@ -164,7 +163,8 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     rest(null, null)
     const menuTarget = key ?? (subject === 'display' ? 'display' : 'tab')
     const look = { t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects }
-    setMenu({ label, key, at, menu: treeMenuOf(model.menu(menuTarget), subject, look) })
+    const next = treeMenuOf(model.menu(menuTarget), subject, look)
+    setMenu(next.entries.length ? { label, key, at, menu: next } : undefined)
   }, [rest, t, catalog, snapshot.projects, model])
   const openRowMenu = useCallback((key: TreeKey, at: OpenMenu['at']): void => {
     const index = model.indexOf(key)
@@ -210,11 +210,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     renderTrailing: sessionId => renderSlot('sidebar.session.row.trailing', { sessionId: toDshSessionId(sessionId) }),
   }
   const restingDetail = resting === undefined ? undefined : model.detail(resting.key)
-  const dismissPickError = useCallback(() => { setPickError(undefined) }, [])
   const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   return (
-    <div className={`${V1_TOKENS_CLASS} ${css.tree}`}>
-      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} pickError={pickError} dismissPickError={dismissPickError} />
+    <div
+      className={`${V1_TOKENS_CLASS} ${css.tree}`}
+      style={{ '--tree-row': `${ROW_PX}px`, '--tree-section-gap': `${SECTION_GAP_PX}px`, '--tree-step-cap': STEP_CAP_LEVEL } as CSSProperties}
+    >
+      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} />
       <TreeTop
         snapshot={snapshot}
         t={t}
@@ -253,7 +255,8 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
         onCancel: () => { setPicking(undefined) },
         onError: (message) => {
           setPicking(undefined)
-          setPickError(message)
+          const replace = picking?.replace
+          send({ type: 'directoryError', reason: message, ...(replace === undefined ? {} : { replace }) })
         },
       })}
     </div>

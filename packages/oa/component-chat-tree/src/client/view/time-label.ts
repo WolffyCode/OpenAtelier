@@ -26,20 +26,6 @@ export function timeLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>)
   return t('time.days', { count: Math.floor(elapsed / DAY_MS) })
 }
 
-/**
- * The same moment as the detail card says it: 「3 分钟前」, but 「刚刚」 and 「昨天」 alone.
- * @param at - epoch ms of the moment.
- * @param now - epoch ms now.
- * @param t - the tab's dictionary.
- * @returns the words.
- */
-export function agoLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>): string {
-  const elapsed = now - at
-  const isBare = elapsed < MINUTE_MS || (elapsed >= DAY_MS && elapsed < YESTERDAY_LIMIT_MS)
-  const label = timeLabel(at, now, t)
-  return isBare ? label : t('time.ago', { time: label })
-}
-
 /** Two digits, as a clock writes hours and minutes. */
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0')
@@ -53,7 +39,7 @@ function dayStart(at: number): number {
 }
 
 /**
- * A moment on the clock, as the detail card and the project tip write it: 「今天 10:12」, 「昨天 18:40」, 「12月3日 09:05」.
+ * A moment on the clock, as the detail card and the project tip write it: 「今天 10:12」, 「昨天 18:40」, 「12-03 09:05」.
  * Written through the dictionary, not `toLocaleString`, which would follow the browser's language instead of the app's.
  * @param at - epoch ms of the moment.
  * @param now - epoch ms now.

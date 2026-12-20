@@ -38,7 +38,8 @@ function ConnectionStrip({ snapshot, now, t, send }: {
 function issueWords(issue: NonNullable<TreeSnapshot['issue']>, t: Translate): string | undefined {
   if (issue.action !== 'addProject') return undefined
   if (issue.code === 'alreadyAdded') return t('notice.alreadyAdded')
-  return t('notice.addFailed', { reason: issue.reason ?? issue.code })
+  const reason = issue.code === 'invalidPath' ? t('row.missing') : issue.reason ?? issue.code
+  return t('notice.addFailed', { reason })
 }
 
 function Notice({ words, t, dismiss }: { readonly words: string; readonly t: Translate; readonly dismiss: () => void }) {
@@ -55,17 +56,13 @@ function Notice({ words, t, dismiss }: { readonly words: string; readonly t: Tra
  * @param props.now - epoch ms now, for the countdown.
  * @param props.t - the tab's dictionary.
  * @param props.send - sends a command to the tree's model.
- * @param props.pickError - why the folder chooser itself failed, while it is to be said.
- * @param props.dismissPickError - forget it.
  * @returns the strips that apply now.
  */
-export function TreeStrips({ snapshot, now, t, send, pickError, dismissPickError }: {
+export function TreeStrips({ snapshot, now, t, send }: {
   readonly snapshot: TreeSnapshot
   readonly now: number
   readonly t: Translate
   readonly send: (command: Command) => void
-  readonly pickError: string | undefined
-  readonly dismissPickError: () => void
 }) {
   const issue = snapshot.issue === null ? undefined : issueWords(snapshot.issue, t)
   const dismissIssue = useCallback(() => { send({ type: 'dismiss' }) }, [send])
@@ -73,7 +70,6 @@ export function TreeStrips({ snapshot, now, t, send, pickError, dismissPickError
     <>
       <ConnectionStrip snapshot={snapshot} now={now} t={t} send={send} />
       {issue === undefined ? null : <Notice words={issue} t={t} dismiss={dismissIssue} />}
-      {pickError === undefined ? null : <Notice words={t('notice.addFailed', { reason: pickError })} t={t} dismiss={dismissPickError} />}
     </>
   )
 }

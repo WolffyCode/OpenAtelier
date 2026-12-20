@@ -9,6 +9,7 @@
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react'
+import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './popup-menu.module.css'
 
@@ -102,12 +103,12 @@ function letterOf(event: KeyboardEvent<HTMLElement>): string | undefined {
   return !hasModifier && isSingleCharacter ? event.key.toUpperCase() : undefined
 }
 
-/** A panel's keys: none of them goes on to the tree under it. */
 /** A right click on an open menu brings up no other menu. */
 function keepSystemMenuAway(event: MouseEvent): void {
   event.preventDefault()
 }
 
+/** A panel's keys: none of them goes on to the tree under it. */
 function panelKeyHandler(
   items: readonly PopupMenuItem[],
   hot: { readonly id: string | undefined; readonly set: (id: string | undefined) => void },
@@ -219,7 +220,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       aria-label={panel.label}
       tabIndex={-1}
       popover="manual"
-      className={css.menu}
+      className={`${V1_TOKENS_CLASS} ${css.menu}`}
       style={position ?? { visibility: 'hidden' }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}

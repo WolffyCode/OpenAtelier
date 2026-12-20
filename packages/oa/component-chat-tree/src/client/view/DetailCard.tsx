@@ -5,6 +5,7 @@
  * @module
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
@@ -15,8 +16,11 @@ import css from './tree.module.css'
 type Translate = TranslateNS<'oaChatTree'>
 type Line = readonly [label: string, value: string]
 
-/** Between the tree's card and the detail card (v1 设计 §3.8 draws them apart, not touching). */
-const CARD_GAP_PX = 8
+/** The gap and vertical offset in 对话树目录 04. */
+const CARD_GAP_PX = 18
+const ABOVE_ROW_PX = 40
+/** Project hint in 对话树目录 09, measured from the top left of the project row. */
+const PROJECT_OFFSET = { x: 120, y: 30 } as const
 /** Kept clear of the window's bottom edge. */
 const VIEWPORT_MARGIN_PX = 8
 
@@ -62,7 +66,7 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
 /**
  * The detail card beside a tree card.
  * @param props.detail - what the model says about the row.
- * @param props.row - the row element it is for, so the card meets its top.
+ * @param props.row - the row element it is for, for the anchor position.
  * @param props.title - the row's title as the row shows it.
  * @param props.now - epoch ms now.
  * @param props.t - the tab's dictionary.
@@ -78,6 +82,7 @@ export function DetailCard({ detail, row, title, now, t }: {
   const card = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<{ readonly left: number; readonly top: number }>()
   const lines = linesOf(detail, now, t)
+  const project = detail.row.type === 'project' ? detail.row.project : undefined
   useLayoutEffect(() => {
     const element = card.current
     if (element !== null && !element.matches(':popover-open')) element.showPopover()
@@ -85,12 +90,34 @@ export function DetailCard({ detail, row, title, now, t }: {
     const rowBox = row.getBoundingClientRect()
     const height = element?.offsetHeight ?? 0
     const lowest = window.innerHeight - VIEWPORT_MARGIN_PX - height
-    setPlace({ left: treeCard.getBoundingClientRect().right + CARD_GAP_PX, top: Math.min(rowBox.top, lowest) })
-  }, [row, lines.length])
-  if (lines.length === 0) return null
+    const bounds = treeCard.getBoundingClientRect()
+    const width = element?.offsetWidth ?? 0
+    const right = bounds.right + CARD_GAP_PX
+    const rightmost = window.innerWidth - VIEWPORT_MARGIN_PX - width
+    let candidate = right <= rightmost ? right : bounds.left - CARD_GAP_PX - width
+    let desiredTop = rowBox.top - ABOVE_ROW_PX
+    if (project) {
+      candidate = rowBox.left + PROJECT_OFFSET.x
+      desiredTop = rowBox.top + PROJECT_OFFSET.y
+    }
+    const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(candidate, rightmost))
+    const top = Math.max(VIEWPORT_MARGIN_PX, Math.min(desiredTop, lowest))
+    setPlace({ left, top })
+  }, [row, lines.length, project])
   const style = place === undefined ? { visibility: 'hidden' as const } : { left: place.left, top: place.top }
+  if (project) {
+    const detailText = project.availability === 'missing'
+      ? t('row.missing')
+      : t('tip.created', { time: clockLabel(project.createdAt, now, t) })
+    return (
+      <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
+        {abbreviateHomePath(project.path)}<br />{detailText}
+      </div>
+    )
+  }
+  if (!lines.length) return null
   return (
-    <MenuSurface ref={card} popover="manual" className={css.detail} style={style} role="tooltip">
+    <MenuSurface ref={card} popover="manual" className={`${V1_TOKENS_CLASS} ${css.detail}`} style={style} role="tooltip">
       <div className={css.detailTitle}>{title}</div>
       {lines.map(([label, value]) => (
         <div key={label} className={css.detailRow}>

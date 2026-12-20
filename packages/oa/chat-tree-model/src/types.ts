@@ -1,7 +1,6 @@
 /** Shared directory, per-tab state, actions and viewport rows. */
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { ContextMenuIcon } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 
 /** TreeSession identity within the source host. */
@@ -234,7 +233,6 @@ export type MenuItem = {
 export type PluginAction = {
   readonly id: string
   readonly label: string
-  readonly icon?: ContextMenuIcon
   readonly disabled: boolean
   readonly command: Invoke
 }
@@ -285,6 +283,10 @@ export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: Tree
   readonly type: 'query' | 'edit'
   readonly value: string
 } | {
+  readonly type: 'directoryError'
+  readonly reason: string
+  readonly replace?: ProjectId
+} | {
   readonly type: 'directory'
   readonly path: string
   readonly replace?: ProjectId
@@ -295,7 +297,7 @@ export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: Tree
 }
 
 /** Reasons a command could not complete. */
-export type Issue = 'empty' | 'duplicate' | 'alreadyAdded' | 'busy' | 'offline' | 'denied'
+export type Issue = 'invalidPath' | 'empty' | 'duplicate' | 'alreadyAdded' | 'busy' | 'offline' | 'denied'
   | 'writeFailed' | 'actionFailed' | 'forkRequiresOpen' | 'unavailable' | 'stale'
 
 /** Outcome of a tree operation. */
@@ -312,6 +314,7 @@ export type Result = {
 
 /** Observable per-component state, including ephemeral interactions. */
 export type TreeSnapshot = {
+  readonly toolbar: readonly ('new' | 'search' | 'display' | 'showArchive')[]
   readonly state: TreeState
   readonly active?: Id
   readonly connection: Connection
@@ -374,6 +377,8 @@ export interface TreeModel {
   getSnapshot(): TreeSnapshot
   subscribe(listener: () => void): Stop
   onEvent(listener: (event: TreeEvent) => void): Stop
+  /** Structural metadata in constant time, without constructing a display row. */
+  rowInfo(index: number): { readonly key: TreeKey; readonly type: TreeRow['type']; readonly underProject: boolean } | undefined
   /** Unchanged rows retain identity across snapshots. The archive replaces the main list. */
   rows(start: number, endExclusive: number): readonly TreeRow[]
   indexOf(key: TreeKey): number
@@ -396,10 +401,6 @@ export type Effect =
   readonly id: Id
   readonly parent?: Id
   readonly step?: Step
-  readonly pointer?: {
-    readonly x: number
-    readonly y: number
-  }
   readonly mode: 'reuse' | 'new'
 }
   | { readonly type: 'draft'; readonly project: ProjectId | null; readonly forkOf?: Id }

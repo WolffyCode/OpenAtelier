@@ -34,7 +34,7 @@ function pluginEntries(
     for (const item of menu.source.getSnapshot()) {
       if (item.id.startsWith('session.') || item.children || item.hint) continue
       actions.push({
-        id: item.id, label: item.label, disabled: item.disabled === true, ...(item.icon ? { icon: item.icon } : {}),
+        id: item.id, label: item.label, disabled: item.disabled === true,
         command: { type: 'invoke', key: brandString<TreeKey>('session:' + id), action: 'plugin', pluginId: item.id },
       })
     }

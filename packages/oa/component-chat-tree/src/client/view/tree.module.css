@@ -8,11 +8,9 @@
   --tree-pad: 10px;
   --tree-icon: 16px;
   --tree-gap: 10px;
-  --tree-row: 28px;
   --tree-radius: 8px;
   /* Where the words start: project names, the 「对话」 section's titles and the hint rows line up here. */
   --tree-text: calc(var(--tree-pad) + var(--tree-icon) + var(--tree-gap));
-  --tree-section-gap: 12px;
   --tree-mini: 22px;
   --tree-mini-icon: 14px;
   --tree-hover-ms: 120ms;
@@ -20,7 +18,6 @@
   --tree-spin-ms: 900ms;
   /* The forest (3.13): each level steps 22 right until the fifth; a narrow tree steps 11 until the third. */
   --tree-step: 22px;
-  --tree-step-cap: 5;
   --tree-chevron: 12px;
   position: relative;
   display: flex;
@@ -333,7 +330,7 @@
 .actions[data-always='true'] {
   display: flex;
 }
-.row[data-menu-open='true'] .swap {
+.row[data-menu-open='true'][data-has-actions='true'] .swap {
   display: none;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -341,7 +338,7 @@
   .section:hover .actions {
     display: flex;
   }
-  .row:hover .swap {
+  .row:hover[data-has-actions='true'] .swap {
     display: none;
   }
 }
@@ -502,6 +499,24 @@
   to {
     background-position: -200% 0;
   }
+}
+
+/* Project path and creation time use the same text treatment (对话树目录 09, .v-title). */
+.projectTip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  background: var(--dsw-alias-tooltip-bg);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.45);
+  color: var(--v-fg);
+  font: var(--v-text-sm) / 1.5 var(--v-font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 /* The detail card: right of the tree card, the menus' material, 260 wide (3.4). */
