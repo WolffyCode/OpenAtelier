@@ -711,6 +711,7 @@ button.chevron {
   height: calc(var(--tree-row) - 8px);
   padding: 0 2px 0 8px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--v-field);
   color: var(--v-fg-muted);
   font-size: var(--v-text-xs);
