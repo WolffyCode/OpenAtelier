@@ -46,7 +46,7 @@ it('rechecks menu permission and hides the draft fork until first-send support l
   const { model, key, effects, update } = fixture([{ ...first, can: [...first.can, 'fork'] }])
   const node = key('node')
   const items = model.menu(node).flatMap(group => group.type === 'actions' ? group.items : [])
-  expect(items.map(item => item.action)).toEqual(['open', 'openNew', 'pin', 'unread', 'select', 'copy', 'rename', 'archive'])
+  expect(items.map(item => item.action)).toEqual(['open', 'openNew', 'pin', 'unread', 'copy', 'rename', 'archive'])
   expect(items.find(item => item.action === 'copy')?.items?.map(item => item.value)).toEqual(['first', 'one', '/repo'])
   update({ sessions: [{ ...first, can: [] }] })
   expect(await model.dispatch({ type: 'invoke', action: 'pin', key: node })).toMatchObject({ ok: false })

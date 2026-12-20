@@ -127,3 +127,7 @@
   margin: 4px 6px;
   background: var(--v-menu-border);
 }
+
+.legacy:empty {
+  display: none;
+}

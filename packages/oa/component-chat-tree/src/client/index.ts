@@ -1,4 +1,5 @@
 /** Canvas registration of the conversation directory tab (对话树 v2): the kind, its tab body and its tab menu items. */
+import type { SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -21,10 +22,14 @@ declare module '@openatelier/canvas/client/contract' {
   }
 }
 
+type LegacyMenu = readonly [boolean, (open: boolean) => void]
+const legacyMenuState: SlotHookFactory<'sidebar.workspaces.session.menu.item', () => LegacyMenu> =
+  (_standard, state) => () => state
+
 /** Services required to offer the tree in the grid. */
 export const inject = [
   'canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus',
-  'hosts', 'hostStatus',
+  'hosts', 'hostStatus', 'contextMenus', 'remoteAccess',
 ]
 
 /**
@@ -41,7 +46,7 @@ function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typ
     const look = { t, keysOf: () => undefined, projects: model.getSnapshot().projects }
     const { entries, commands, commandIds } = treeMenuOf(model.menu('tab'), 'tab', look)
     return entries.flatMap((entry, index): readonly CanvasTabMenuItem[] => {
-      if (entry.kind === 'separator') return []
+      if (entry.kind !== 'item') return []
       const command = commands.get(entry.id)
       const commandId = commandIds.get(entry.id)
       const isAfterLine = entries[index - 1]?.kind === 'separator'
@@ -78,7 +83,11 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
     children: {
-      'sidebar.session.row.trailing': { kind: 'list', scope: 'root' },
+      'sidebar.session.row.trailing': { kind: 'list', scope: 'root', inline: true },
+      'sidebar.workspaces.session.menu.item': {
+        kind: 'list', scope: 'root',
+        inject: { hooks: { menuOpenState: legacyMenuState, shortcuts: ctx.shortcuts.catalog } },
+      },
       'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
     },
     inject: () => injected,

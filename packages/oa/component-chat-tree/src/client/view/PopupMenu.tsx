@@ -15,6 +15,7 @@ import css from './popup-menu.module.css'
 
 /** One entry of a menu: an item, or the line parting two groups. */
 export type PopupMenuEntry =
+  | { readonly kind: 'legacy'; readonly id: string; readonly content: ReactNode }
   | { readonly kind: 'separator'; readonly id: string }
   | PopupMenuItem
 
@@ -225,19 +226,22 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}
     >
-      {panel.entries.map(entry => entry.kind === 'separator'
-        ? <div key={entry.id} role="separator" className={css.separator} />
-        : (
-          <ItemButton
-            key={entry.id}
-            item={entry}
-            isHot={entry.id === hotId}
-            isChecks={isChecks}
-            isOpen={entry.id === openItemId}
-            onHover={hover}
-            onPick={actions.onPick}
-          />
-        ))}
+      {panel.entries.map((entry) => {
+        if (entry.kind === 'legacy') return <div className={css.legacy} key={entry.id}>{entry.content}</div>
+        return entry.kind === 'separator'
+          ? <div key={entry.id} role="separator" className={css.separator} />
+          : (
+            <ItemButton
+              key={entry.id}
+              item={entry}
+              isHot={entry.id === hotId}
+              isChecks={isChecks}
+              isOpen={entry.id === openItemId}
+              onHover={hover}
+              onPick={actions.onPick}
+            />
+          )
+      })}
     </MenuSurface>
   )
 }

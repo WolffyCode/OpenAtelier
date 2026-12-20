@@ -37,8 +37,8 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
   }
 
   if (key === 'tab') {
-    group(direct('new'), direct('search'), canPick && direct('addProject'))
-    group(direct('expandAll'), direct('collapseAll'), direct('showArchive'))
+    group(direct('new'), canPick && direct('addProject'))
+    group(direct('expandAll'), direct('collapseAll'))
   } else if (row?.type === 'section') {
     switch (row.section) {
       case 'projects':
@@ -46,7 +46,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
         group(direct('expandAll'), direct('collapseAll'))
         break
       case 'unassigned':
-        group(direct('new'), direct('showArchive', view.archived.get(null) ?? 0))
+        group(direct('new'))
         break
       case 'pins':
         group(view.pinRows.every(session => session.can.includes('unpin')) && direct('unpinAll'))
@@ -62,7 +62,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     }
     group(project.can.includes('new') && direct('new'))
     group(project.can.includes('reveal') && direct('reveal'), copy('path', project.path))
-    group(row.unread > 0 && direct('readProject'), direct('showArchive', row.archived),
+    group(row.unread > 0 && direct('readProject'),
       project.can.includes('archive') && direct('archiveProject', row.archivable))
     group(project.can.includes('rename') && direct('rename'), direct('removeProject'))
   } else if (row?.type === 'node' && 'session' in row.node) {
@@ -73,7 +73,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     const pin = row.pinned ? 'unpin' : 'pin'
     const mark = session.status.unread ? 'read' : 'unread'
     const canMark = can.includes(mark) && (mark === 'read' || (!row.aggregate.running && !session.status.pending))
-    group(can.includes(pin) && direct(pin), canMark && direct(mark), direct('select'))
+    group(can.includes(pin) && direct(pin), canMark && direct(mark))
     const items: MenuItem[] = []
     if (session.title !== null) items.push(copy('title', session.title))
     items.push(copy('id', session.id))

@@ -32,7 +32,7 @@ export interface ChatTreeInjected {
   readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
 }
 
-type Slots = PropsRenderSlots<'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
+type Slots = PropsRenderSlots<'sidebar.workspaces.session.menu.item' | 'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
 
 type Props = PropsRuntime<'canvas.component.body'> & Slots & PropsLocale<'oaChatTree'> & ChatTreeInjected
 
@@ -175,6 +175,28 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
   const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
     openMenuOn('display', null, t('top.display'), at)
   }, [openMenuOn, t])
+  const watchedKey = menu?.key
+  useEffect(() => {
+    if (!watchedKey) return undefined
+    const row = model.rows(model.indexOf(watchedKey), model.indexOf(watchedKey) + 1)[0]
+    if (!row) {
+      setMenu(undefined)
+      return undefined
+    }
+    return model.watchMenu(watchedKey, (groups) => {
+      const look = {
+        t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects,
+        legacy: (id: Parameters<typeof toDshSessionId>[0]) => renderSlot('sidebar.workspaces.session.menu.item', {
+          sessionId: toDshSessionId(id), displayTitle: rowName(row, t),
+        }, { hookContext: [true, (open) => { if (!open) setMenu(undefined) }] }),
+      }
+      const next = treeMenuOf(groups, row, look)
+      setMenu((current) => {
+        if (current?.key !== watchedKey) return current
+        return next.entries.length ? { ...current, menu: next } : undefined
+      })
+    })
+  }, [watchedKey, model, t, renderSlot, catalog, snapshot.projects])
   const choose = useCallback((id: string): void => {
     const command = menu?.menu.commands.get(id)
     setMenu(undefined)
