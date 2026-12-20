@@ -68,7 +68,8 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
         const options = presets.options.map((option) => {
           const mode = modes.find(entry => entry.id === option.value)
           if (!mode) return option
-          return { ...option, name: mode.label }
+          const description = mode.confirmation?.description ?? mode.detail
+          return { ...option, name: mode.label, ...description ? { description } : {} }
         })
         localized = { ...presets, options }
       }

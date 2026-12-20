@@ -179,6 +179,8 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await dialog.waitFor()
   expect(await dialog.evaluate(node => node.getBoundingClientRect().width)).toBe(440)
   expect(await chat.evaluate(() => document.activeElement?.textContent)).toBe('切换')
+  expect(await dialog.locator('p').textContent()).toContain('敏感操作')
+  expect(await dialog.locator('h2').textContent()).toBe('切到「完全权限」？')
   await capture(chat, '21')
   await chat.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
