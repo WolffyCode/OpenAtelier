@@ -131,7 +131,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const row = find(key)
     if (!row) return undefined
     const unknown: DetailField[] = []
-    const basic = { row, unknown, members: [], children: [] }
+    const basic = { row, unknown, members: [], children: [], ...(row.missingParent ? { missingParent: true } : {}) }
     if (row.type === 'project') return { ...basic, project: row.project }
     if (row.type !== 'node' || !('session' in row.node)) return undefined
     const session = row.node.session
