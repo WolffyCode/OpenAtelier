@@ -859,13 +859,16 @@ it('shows a line on the card that covers it, fainter, and only there: one line i
   await copy.waitFor()
   // Fainter than the line in the gaps: the copy as a whole takes a share of the same dashes' strength.
   const strengths = await page.evaluate((key) => {
-    const opacityOf = (selector: string) => Number(getComputedStyle(document.querySelector(selector) ?? document.body).opacity)
-    const under = opacityOf(`[data-oa-link-line="${key}"] path`)
-    const copied = opacityOf(`[data-oa-link-line-over-cards="${key}"] path`) * opacityOf('[data-oa-link-lines-over-cards] > g')
+    const opacityOf = (selector: string) => {
+      const element = document.querySelector(selector)
+      if (element === null) throw new Error(`Missing link element: ${selector}`)
+      return Number(getComputedStyle(element).opacity)
+    }
+    const under = opacityOf(`[data-oa-link-line="${key}"] > path:first-child`)
+    const copied = opacityOf(`[data-oa-link-line-over-cards="${key}"] > path:first-child`) * opacityOf('[data-oa-link-lines-over-cards] > g')
     return { under, copied }
   }, lineKey)
-  expect(strengths.copied).toBeGreaterThan(0)
-  expect(strengths.copied).toBeLessThan(strengths.under)
+  expect(strengths).toEqual({ under: 1, copied: 0.45 })
   // On the card in the middle the line shows; in the gap past it only the line under the cards does, so the two never
   // add up there; inside the card, clear of its edges, the faint copy is all there is of the line.
   const onCard = stripAlong(lineY, over.x + 40, over.x + over.width - 40)
