@@ -12,6 +12,7 @@ export class Surface implements ComposerModel {
   private readonly requests = new Set<(request: LocationRequest) => void>()
   private readonly unsubscribe: () => void
   private closed = false
+  private workspace: string | undefined
 
   constructor(private readonly session: ComposerSession, private readonly instance: string) {
     this.unsubscribe = session.subscribe(() => { this.update() })
@@ -30,7 +31,12 @@ export class Surface implements ComposerModel {
       this.cursor = { ...this.cursor, column: 'model' }
     }
     const picker = this.cursor ? pickerOf(this.cursor, browse) : null
-    this.snapshot = { ...base, picker }
+    let location = base.location
+    if (base.phase === 'draft' && this.workspace !== undefined) {
+      const project = location.groups.flatMap(group => group.projects).find(item => item.id === this.workspace) ?? null
+      location = { ...location, project }
+    }
+    this.snapshot = { ...base, picker, location }
     return this.snapshot
   }
 
@@ -112,6 +118,12 @@ export class Surface implements ComposerModel {
   private request(value: LocationRequest) {
     if (this.closed || !this.getSnapshot().location.canChange) return
     for (const listener of this.requests) listener(value)
+  }
+
+  setWorkspace(id: string | undefined) {
+    if (this.closed || id === this.workspace) return
+    this.workspace = id
+    this.update()
   }
 
   selectHost(id: string) {

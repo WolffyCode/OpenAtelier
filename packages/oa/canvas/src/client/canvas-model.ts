@@ -518,6 +518,16 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
+   * Drop a session into a fresh card even if another tab already displays it.
+   * @param first - the registered component and its state.
+   * @param pointer - the header centre in world coordinates.
+   * @returns the result of the validated creation.
+   */
+  createDroppedCard(first: Extract<GivenNewComponent, { mode: 'state' }>, pointer: NonNullable<CreateCardOptions['pointer']>): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => this.stateStep(first.kind, first.state, first.host, { placement: { pointer } }, true, true)))
+  }
+
+  /**
    * A blank card the user asked for in the middle of the view, over any card there (S10 第四节: ⇧⌘D with the pointer off
    * the canvas).
    * @returns the open's result.
@@ -1330,7 +1340,7 @@ export class CanvasModel implements CanvasService {
 
   private stateStep(
     kind: string, state: unknown, host: HostId | undefined,
-    target: Destination, userInitiated: boolean,
+    target: Destination, userInitiated: boolean, alwaysNew = false,
   ): StepOutcome<OpenResult> {
     const type = this.options.registry.effective(kind)
     if (type === undefined) return { result: { status: 'rejected', reason: 'unsupported' }, written: NOTHING_WRITTEN }
@@ -1338,7 +1348,9 @@ export class CanvasModel implements CanvasService {
     if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
     const cardTarget = this.resolveCardTarget(target)
     if (cardTarget === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
-    return this.placeState(type, parsed.state, this.hostFor(type, host), cardTarget, userInitiated)
+    const hostId = this.hostFor(type, host)
+    if (alwaysNew) return this.placeAnew(type, parsed.state, hostId, cardTarget, userInitiated)
+    return this.placeState(type, parsed.state, hostId, cardTarget, userInitiated)
   }
 
   /** Step ① of an `init` component: decide, and hold the place with a placeholder (in a grid tab's place when it turns one). */

@@ -15,6 +15,9 @@ import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
   CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
 } from '../contract.ts'
+import { CHAT_KIND, type ChatState } from '@openatelier/component-chat/contract'
+import { placeHeadAt } from '../layout/placement.ts'
+import { SessionDrops } from './session-drop.ts'
 import { FileDrops } from './file-drop.ts'
 import { HINT_SHOWN_MS } from './gesture-hints.ts'
 import { MinimapModel } from './minimap.ts'
@@ -177,8 +180,7 @@ export type GhostEnd = 'now' | 'fade' | 'after-back'
 export interface MergeLanding {
   readonly targetId: CardId
   /**
-   * Where the chip lands, in viewport pixels: the insertion line while tabs move in, or the tab they all merge into
-   * (卡片实现规格 11.2 并入); undefined when neither was drawn.
+   * The chip's final box in viewport pixels, at the insertion line, surviving tab or overflow button.
    */
   readonly landsAt: ScreenBox | undefined
 }
@@ -187,6 +189,8 @@ export interface MergeLanding {
 export interface MergedInto {
   readonly cardId: CardId
   readonly keptIds: readonly ComponentId[]
+  /** The overflow button was outlined when the user released the chip. */
+  readonly onMore?: boolean
 }
 
 /** An edge or corner being dragged. */
@@ -299,6 +303,15 @@ export class StageController {
     this.minimap = new MinimapModel({
       drawn: model.drawn, focused: model.focused, maximized: model.maximized, extent: model.extent, registry,
     })
+    this.sessionDrops = new SessionDrops((point) => {
+      const type = registry.effective(CHAT_KIND)
+      if (!type || this.isMaximized()) return
+      return placeHeadAt(type.defaultSize, camera.worldAt(point), model.bounds())
+    }, (session, point) => {
+      const state: ChatState = { target: { type: 'session', session } }
+      const first = { kind: CHAT_KIND, mode: 'state', state } as const
+      model.createDroppedCard(first, camera.worldAt(point)).catch(reportFailure)
+    })
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
       isOutOfReach: cardId => model.isShownTabOutOfReach(cardId),
@@ -314,6 +327,7 @@ export class StageController {
 
   /** Files dragged in from the system: the card that would take them now. */
   readonly fileDrops: FileDrops
+  readonly sessionDrops: SessionDrops
 
   /** The map of the canvas that comes up while it or a card is moved (C4). */
   readonly minimap: MinimapModel
@@ -1125,10 +1139,13 @@ export class StageController {
    * flies to it when every tab merges (卡片实现规格 11.2「并入」).
    * @param landing - the header, the plan the preview showed and where the chip lands.
    */
-  land(landing: MergeLanding & { readonly plan: IntoCardPlan }): void {
+  land(landing: MergeLanding & { readonly plan: IntoCardPlan; readonly onMore?: boolean }): void {
     const { targetId, landsAt, plan } = landing
     this.landing = { targetId, landsAt }
-    this.landingCard.set({ cardId: targetId, keptIds: plan.merged.map(merge => merge.kept) })
+    this.landingCard.set({
+      cardId: targetId, keptIds: plan.merged.map(merge => merge.kept),
+      ...landing.onMore && { onMore: true },
+    })
     clearTimeout(this.landingTimer)
     this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
     this.expectArrivals(plan.moved, DRAG_MS.tabInDelay)

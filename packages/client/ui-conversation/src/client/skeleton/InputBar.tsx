@@ -468,6 +468,10 @@ export const InputBar = memo(function InputBar({
     Portal,
     cardRef,
     fileInputRef,
+    ...(!input || !view ? {} : { references: {
+      items: input.occurrences,
+      remove: (item) => { if (editable) view.removeReference(item, input.draftRev) },
+    } }),
     draft: {
       editor,
       scrollRef,
