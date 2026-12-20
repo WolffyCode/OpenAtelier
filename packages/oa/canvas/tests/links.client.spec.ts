@@ -7,6 +7,7 @@ import type { LinkItem, OpenResult, SceneKind, SceneRequest } from '../src/contr
 import { CARD_GAP } from '../src/layout/world.ts'
 import type { CanvasId, CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
+import { unreachable } from './support/waiting-writes.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
 import { followLinkArrivalHint } from '../src/client/link-hints.ts'
 import { ValueSource } from '../src/client/observable.ts'
@@ -581,14 +582,30 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(sent).toHaveLength(writes)
   })
 
-  it('does not reopen the source panel if registration ends while the pick is being written', async () => {
-    const { model } = canvasHarness()
+  it('reopens the source panel synchronously while the pick waits offline for the Host', async () => {
+    const { harness, links, source, featureOf } = linkingHarness()
+    const from = await source()
+    const target = await source('target')
+    links.showPanel({ cardId: from.cardId })
+    links.startPicking({ componentId: from.componentId, scene: CODE })
+    harness.failures.push(unreachable())
+    const pending = links.finishPicking(target.cardId)
+    expect(links.panel.getSnapshot()).toEqual({ cardId: from.cardId })
+    expect(featureOf(from.componentId, CODE)?.targetCardId).toBe(target.cardId)
+    await settle()
+    expect(await Promise.race([pending, Promise.resolve('waiting')])).toBe('waiting')
+    expect(links.panel.getSnapshot()).toEqual({ cardId: from.cardId })
+  })
+
+  it('does not reopen the source panel if registration ends during the optimistic write', async () => {
+    const { model, records } = canvasHarness()
     const unregister = model.registerType(linkingNote)
     const from = opened(await model.open(conversation('source'), { userInitiated: true }))
     const target = opened(await model.open(conversation('target'), { userInitiated: true }))
     model.links.startPicking({ componentId: from.componentId, scene: CODE })
+    const stop = records.subscribe(unregister)
     const pending = model.links.finishPicking(target.cardId)
-    unregister()
+    stop()
     await pending
     expect(model.links.panel.getSnapshot()).toBeUndefined()
   })

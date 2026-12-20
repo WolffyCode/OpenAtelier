@@ -490,10 +490,11 @@ export class LinkModel {
     if (!pick) return
     this.cancelPicking()
     if (!this.isCurrentPick(pick)) return
-    await this.pickCard(pick, cardId)
+    const written = this.pickCard(pick, cardId)
     if (this.isCurrentPick(pick) && !this.picking.getSnapshot() && !this.panel.getSnapshot()) {
       this.panelSource.set({ cardId: pick.cardId })
     }
+    await written
   }
 
   private itemOf(ref: LinkFeatureRef): LinkItem {
