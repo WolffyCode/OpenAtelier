@@ -509,8 +509,7 @@ export class CanvasModel implements CanvasService {
   }
 
   createCard(options: CreateCardOptions): Promise<OpenResult> {
-    const given: GivenNewComponent | undefined = options.first
-    const first = given === undefined ? undefined : erase(given)
+    const first = eraseFirst(options.first)
     const placement: Placement = { pointer: options.pointer, at: options.at, nearCard: options.near }
     if (first === undefined) {
       return this.placeBlank(placement, options.userInitiated)
@@ -2236,6 +2235,15 @@ function erase(component: GivenNewComponent): ErasedNewComponent {
 
 function eraseNew(component: NewComponent): ErasedNewComponent {
   return erase(component)
+}
+
+/**
+ * The first component of a new card as the model reads it. Without merged kinds `NewComponent` is `never`, so the
+ * model's own program types `first` as always absent; the given type keeps both cases.
+ */
+function eraseFirst(first: CreateCardOptions['first']): ErasedNewComponent | undefined {
+  const given: GivenNewComponent | undefined = first
+  return given === undefined ? undefined : erase(given)
 }
 
 const jsonSchema = z.json()
