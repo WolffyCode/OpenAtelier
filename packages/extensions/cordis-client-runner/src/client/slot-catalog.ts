@@ -1402,6 +1402,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'ComposerWorkspacePicker',
       'DraftEditorProps',
       'InputNotice',
+      'Occurrence',
       'SessionId',
       'UseProjection',
     ],
