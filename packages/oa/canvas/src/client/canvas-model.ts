@@ -24,7 +24,7 @@ import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
   OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
-  CanvasSceneMap, SceneKind, CardStatus, TabStatus, UnfinishedTab,
+  SceneRequest, CardStatus, TabStatus, UnfinishedTab,
   UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
@@ -57,11 +57,9 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
 /** The canvas compiles without plugins, when the public discriminated union has no members. */
-interface OpenScene {
-  readonly scene: SceneKind
-  readonly target: CanvasSceneMap[SceneKind]
-  readonly host?: HostId
-}
+type OpenScene = [SceneRequest] extends [never]
+  ? { readonly scene: never; readonly target: never; readonly host?: HostId }
+  : SceneRequest
 
 /** The glyph of a tab whose kind no plugin registers now (S12 三: a card tab without an icon of its own). */
 const UNKNOWN_KIND_GLYPH: IconName = 'general/layout'
