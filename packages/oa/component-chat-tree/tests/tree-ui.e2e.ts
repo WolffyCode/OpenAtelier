@@ -493,7 +493,7 @@ it('switches groups, scope and presentation through the display menu of the curr
   await submenu('排序')
   await expect.poll(() => page.getByRole('menuitemcheckbox', { name: /手动/ }).getAttribute('aria-checked')).toBe('true')
   await page.getByRole('menuitemcheckbox', { name: /手动/ }).hover()
-  await shoot(page, '14-手动', card)
+  await shoot(page, '14-手动菜单', card)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await submenu('分组')
@@ -533,6 +533,7 @@ it('opens archived conversations by project and restores them to the tree (图 1
   await shoot(page, '01-归档入口', card)
   await pick(page, rowOf(card, PROJECT_FOLDER), /查看已归档/)
   await card.getByText('只看 acme-api').waitFor()
+  const initial = await boxOf(card)
   await shoot(page, '16-只看项目', card)
   await card.getByRole('button', { name: '看全部' }).click()
   await row.click({ button: 'right' })
@@ -549,16 +550,15 @@ it('opens archived conversations by project and restores them to the tree (图 1
   expect(await chats.locator('[data-oa-status-strip="archived"]').count()).toBe(0)
   await card.getByText('没有归档的对话').waitFor()
   await expect.poll(() => card.getByRole('button', { name: '撤销' }).count()).toBe(0)
+  // Opening the archived chat pans its card into view and may push the tree past the left edge.
+  const after = await boxOf(card)
+  const from = await headerPoint(card)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x + initial.x - after.x, from.y + initial.y - after.y, { steps: 8 })
+  await page.mouse.up()
   await page.mouse.move(0, 0)
-  await card.evaluate(async (element) => {
-    let last = element.getBoundingClientRect()
-    for (let stable = 0; stable < 3;) {
-      await new Promise(requestAnimationFrame)
-      const next = element.getBoundingClientRect()
-      stable = last.x === next.x && last.y === next.y ? stable + 1 : 0
-      last = next
-    }
-  })
+  await expect.poll(async () => (await boxOf(card)).x).toBeGreaterThan(0)
   await shoot(page, '16-空', card)
   await card.getByRole('button', { name: /已归档 0 个/ }).click()
   await row.waitFor()
