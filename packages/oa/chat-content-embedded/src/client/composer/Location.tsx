@@ -11,6 +11,10 @@ import { useWords } from './locales.ts'
 import css from './Location.module.css'
 import shared from './Composer.module.css'
 
+function computerName(computer: Location['host'], local: string) {
+  return computer && !computer.isLocal ? computer.name : local
+}
+
 type PlaceProps = { location: Location; model: ComposerModel }
 const starterIcons = new Map<string, IconName>([['folder', 'lucide/folder'], ['search', 'lucide/search'], ['zap', 'lucide/zap']])
 
@@ -22,7 +26,7 @@ const starterIcons = new Map<string, IconName>([['folder', 'lucide/folder'], ['s
 export function FixedPlace({ location }: { location: Location }) {
   const t = useWords()
   return <span className={css.fixed} title={t('fixed')}>
-    <Icon name="lucide/laptop" size={12} />{location.host?.name ?? t('local')}
+    <Icon name="lucide/laptop" size={12} />{computerName(location.host, t('local'))}
     <span className={css.slash}>/</span><span className={css.name}>{location.project?.name ?? t('none')}</span>
   </span>
 }
@@ -88,7 +92,7 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
         <div className={css.title}>{t('host')}</div>
         <div className={css.list} data-list="">
           <div className={css.row} aria-current="true">
-            <Icon name="lucide/laptop" size={15} />{host?.name ?? t('local')}
+            <Icon name="lucide/laptop" size={15} />{computerName(host, t('local'))}
             <span className={css.dot} data-online={host?.online} />
           </div>
         </div>
@@ -150,7 +154,7 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
   }
   return <div className={css.strip}>
     <div className={css.buttons} ref={root}>
-      {button('host', 'lucide/laptop', location.host?.name ?? t('local'))}
+      {button('host', 'lucide/laptop', computerName(location.host, t('local')))}
       {button('project', project ? 'lucide/folder' : 'lucide/messages-square', project?.name ?? t('none'))}
       {active && <Places location={{ ...location, project }} model={model} active={active} />}
     </div>

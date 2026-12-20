@@ -45,6 +45,7 @@ it('uses the draft and live editor heights, opens only the two file choices and 
   const { chat, sandbox } = await openChat()
   const input = chat.locator(editor)
   await expect.poll(() => input.getAttribute('data-placeholder')).toBe('说说要做什么')
+  await chat.getByRole('button', { name: '本机', exact: true }).waitFor()
   await capture(chat, '01')
   expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(60)
   expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(101)

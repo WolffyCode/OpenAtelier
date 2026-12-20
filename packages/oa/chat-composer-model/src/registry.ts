@@ -67,7 +67,8 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
       if (status?.running ?? snapshot.running) phase = 'running'
       if (status?.pendingInteraction) phase = 'awaiting'
       const computers = hosts.list.getSnapshot().map(host => ({
-        id: host.id, name: host.name, online: links.of(host.id)?.status.getSnapshot().state === 'connected',
+        id: host.id, name: host.name, isLocal: host.id === hosts.local,
+        online: links.of(host.id)?.status.getSnapshot().state === 'connected',
       }))
       const busy = draft.phase !== 'plain' && draft.phase !== 'claimed'
       return {

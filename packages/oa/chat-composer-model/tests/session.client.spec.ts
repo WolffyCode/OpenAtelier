@@ -33,7 +33,7 @@ function setup() {
     current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, error: null,
     clis: [local, offline, other], draft: 'test', attachments: false,
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
-    places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', online: true }], workspaces: [] },
+    places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] },
   }
   let publish = () => {}
   const configure = vi.fn(async (choice: Choice) => {

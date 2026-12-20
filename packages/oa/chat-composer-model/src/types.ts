@@ -84,7 +84,7 @@ export type Picker = {
 export type Phase = 'draft' | 'idle' | 'running' | 'awaiting'
 
 /** Reachability of a host known to the browser. */
-export type Computer = { readonly id: string; readonly name: string; readonly online: boolean }
+export type Computer = { readonly id: string; readonly name: string; readonly isLocal: boolean; readonly online: boolean }
 
 /** A directory in the workspace list. */
 export type Project = { readonly id: string; readonly name: string; readonly path: string }
