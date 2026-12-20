@@ -768,6 +768,18 @@
 | 0316-D857 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
 | 0316-D857 | `packages/client/ui-workspace/src/client/index.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
 | 0316-D857 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
+| 0316-D815 | `packages/api/workspace-controller/src/client/model.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/client/service.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/commands.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/index.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/types.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/test-support/client-runtime/src/workspaces.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/workspace/workspace/src/index.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/workspace/workspace/tests/workspace.spec.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `scripts/gen-cordis-catalog.ts` | 登记可见置顶项移动请求类型的工作区文档归属 |
 
 ## 定制
 

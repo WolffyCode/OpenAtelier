@@ -25,6 +25,7 @@ import type {
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
@@ -189,6 +190,16 @@ export class WorkspaceController extends TypertRemoteService {
     request: WorkspaceArchiveAllSessionsRequest,
   ): Promise<WorkspaceArchiveAllSessionsValue> {
     return this.commands.archiveAllSessions(request)
+  }
+
+  /**
+   * Move one pinned Session in the supplied subsequence.
+   * @param request - Pinned id, next id and expected visible order.
+   * @returns The complete resulting pin order.
+   */
+  @Remote('movePinnedSessionBefore')
+  movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue> {
+    return this.commands.movePinnedSessionBefore(request)
   }
 
   /**

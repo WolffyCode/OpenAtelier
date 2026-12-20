@@ -16,6 +16,7 @@ import type {
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceUnarchiveSessionRequest,
@@ -247,6 +248,18 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       const archived = new Set(result.value.newlyArchivedSessionIds)
       this.installPinned(this.pinnedSessionIds.filter(id => !archived.has(id)))
     }
+    return result
+  }
+
+  /**
+   * Apply a move receipt only if no later push or request superseded it.
+   * @param request - Move and observed pin order.
+   * @returns Generated Remote result.
+   */
+  async movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
+    const generation = ++this.pinRequestSeq
+    const result = await this.remote.movePinnedSessionBefore(request)
+    if (result.ok && generation === this.pinRequestSeq) this.installPinned(result.value.pinnedSessionIds)
     return result
   }
 

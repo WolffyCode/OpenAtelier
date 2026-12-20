@@ -1245,6 +1245,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   WorkspaceInsertBeforeRequest: 'workspace.md',
   WorkspaceInsertSessionBeforeRequest: 'workspace.md',
   WorkspaceOrderValue: 'workspace.md',
+  WorkspaceMovePinnedSessionRequest: 'workspace.md',
   WorkspacePinSessionRequest: 'workspace.md',
   WorkspacePinValue: 'workspace.md',
   WorkspaceRenameRequest: 'workspace.md',
