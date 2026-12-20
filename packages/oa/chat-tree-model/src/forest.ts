@@ -101,7 +101,7 @@ function rootsOf(graph: ReadonlyMap<Id, Vertex>): Id[] {
       if (current < anchor) anchor = current
       for (const parent of required(graph.get(current)).parents) {
         if (component.get(parent) === id) continue
-        if (!graph.has(parent) || component.has(parent)) {
+        if (component.has(parent)) {
           hasIncoming = true
           continue
         }
