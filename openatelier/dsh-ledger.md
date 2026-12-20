@@ -1424,6 +1424,7 @@
 | 0315-D651 | `docs/config-catalog.zh.md` | 中文配置目录登记输入框模型库 |
 | 0315-D656 | `pnpm-lock.yaml` | 输入框模型使用 dsh-error 包的结构化错误和错误消息 |
 | 0315-D707 | `pnpm-lock.yaml` | 卡内对话输入框使用品牌包的 v1 令牌和图标 |
+| 0315-D708 | `pnpm-lock.yaml` | 位置条使用工作区选择器工厂的类型 |
 | 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |
