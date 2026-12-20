@@ -1429,6 +1429,7 @@
 | 0315-D709 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 生成输入栏画面登记与会话绑定字段 |
 | 0315-D710 | `pnpm-lock.yaml` | 输入框画廊用已有的 React、Vite 和 Playwright 测试依赖 |
 | 0315-D711 | `pnpm-lock.yaml` | 位置条使用工作区路径缩写工具 |
+| 0315-D713 | `pnpm-lock.yaml` | 输入框模型使用权限预设服务的类型 |
 | 0315-D711 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 更新会话面板声明的源码位置 |
 | 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
