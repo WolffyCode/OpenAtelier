@@ -1383,6 +1383,7 @@
 | 0315-D700 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，收录输入栏的画面槽，更新它之后的插槽出处行号 |
 | 0315-D702 | `docs/config-catalog.md` | 由 `gen-config-catalog` 重新生成，shortcuts 不再有配置 |
 | 0315-D702 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 重新生成，shortcuts 不再有配置 |
+| 0315-D702 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 重新生成，shortcuts 不再有配置 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
 
