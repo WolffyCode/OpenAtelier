@@ -160,13 +160,13 @@ function projectName(project: ProjectId | null | undefined, look: MenuLook): str
 function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undefined {
   if (family === 'display' && item.option === 'project') return projectName(item.project, look)
   if (family === 'display' && item.option !== undefined) return look.t(DISPLAY_LABELS[item.option])
-  if (item.field !== undefined && item.items === undefined) return look.t(COPY_LABELS[item.field])
+  if (family === 'conversation' && item.field !== undefined && item.items === undefined) return look.t(COPY_LABELS[item.field])
   const key = labelTableOf(family)[item.action]
   return key === undefined ? undefined : look.t(key, { count: item.value ?? '' })
 }
 
 function letterOf(item: MenuItem, family: Family): string | undefined {
-  if (item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
+  if (family === 'conversation' && item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
   return letterTableOf(family)[item.action]
 }
 
@@ -196,7 +196,7 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       kind: 'item',
       id,
       label,
-      hint: isCountInLabel(item) ? undefined : item.value,
+      hint: isCountInLabel(item) || (family === 'project' && item.action === 'copy') ? undefined : item.value,
       keys: treeKeyLabel(item.action) ?? (item.commandId === undefined ? undefined : look.keysOf(item.commandId)),
       letter: letterOf(item, family),
       isDisabled: item.disabled,

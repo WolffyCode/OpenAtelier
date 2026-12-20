@@ -73,7 +73,8 @@
 }
 /* Long words are cut, the menu does not grow; the value gives way first, keeping a few characters. */
 .label {
-  min-width: 0;
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
