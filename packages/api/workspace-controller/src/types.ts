@@ -146,6 +146,11 @@ export interface WorkspaceArchiveValue {
   readonly archivedSessionIds: readonly SessionId[]
 }
 
+/** Single-session receipt, issued inside the serialized registry mutation. */
+export interface WorkspaceArchiveSessionValue extends WorkspaceArchiveValue {
+  readonly newlyArchived: boolean
+}
+
 /** Workspace whose unarchived Sessions are requested for archival. */
 export interface WorkspaceArchiveAllSessionsRequest {
   readonly workspaceId: WorkspaceId

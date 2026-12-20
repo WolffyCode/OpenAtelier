@@ -6,6 +6,7 @@ import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
 import type { RemoteFailure, RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   WorkspaceArchiveSessionRequest,
+  WorkspaceArchiveSessionValue,
   WorkspaceArchiveValue,
   WorkspaceArchiveAllSessionsRequest,
   WorkspaceArchiveAllSessionsValue,
@@ -193,7 +194,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
   async archiveSession(
     sessionId: WorkspaceArchiveSessionRequest['sessionId'],
     options: Pick<WorkspaceArchiveSessionRequest, 'stopActivity'> = {},
-  ): Promise<RemoteResult<WorkspaceArchiveValue>> {
+  ): Promise<RemoteResult<WorkspaceArchiveSessionValue>> {
     const requestSeq = ++this.archiveRequestSeq
     const result = await this.remote.archiveSession({
       sessionId,

@@ -1122,6 +1122,15 @@ describe('workspace mutation and status', () => {
 })
 
 describe('registry-global session archive', () => {
+  it('returns a receipt only to the caller that added the session to the archive', async () => {
+    const dir = await makeDir('archive-two-callers')
+    const { registry } = await harness({ sessions: [header('race', dir, 100)] })
+    const id = brandString<SessionId>('race')
+    const receipts = await Promise.all([registry.archiveSession(id), registry.archiveSession(id)])
+    expect(receipts).toEqual([true, false])
+    expect(registry.archivedSessionIds).toEqual([id])
+  })
+
   it('archives durably in order, idempotently skips repeats, and leaves accounting untouched', async () => {
     const dir = await makeDir('archive-home')
     const result = await harness({ sessions: [header('kept', dir, 100), header('gone', dir, 200)] })

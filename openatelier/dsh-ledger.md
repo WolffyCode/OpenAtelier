@@ -737,6 +737,21 @@
 | 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
 | 0316-D802 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成含对话树模型公开类型的客户端检查目录 |
 | 0316-D804 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 对话树使用独立的声明名后重新生成，保留会话和输入框的检查类型 |
+| 0316-D805 | `packages/api/workspace-controller/src/client/model.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/client/service.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/commands.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/index.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/types.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/test-support/client-runtime/src/workspaces.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/workspace/workspace/src/index.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/workspace/workspace/tests/workspace.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `scripts/gen-cordis-catalog.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 
 ## 定制
 

@@ -18,6 +18,7 @@ import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { workspaceView } from './feed.ts'
 import type {
   WorkspaceArchiveSessionRequest,
+  WorkspaceArchiveSessionValue,
   WorkspaceArchiveValue,
   WorkspaceArchiveAllSessionsRequest,
   WorkspaceArchiveAllSessionsValue,
@@ -165,9 +166,10 @@ export class WorkspaceCommands {
    * @param request - Session identity to archive and whether to stop its work.
    * @returns the complete resulting archive set.
    */
-  async archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue> {
+  async archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveSessionValue> {
+    let newlyArchived: boolean
     try {
-      await this.ctx.workspaceRegistry.archiveSession(
+      newlyArchived = await this.ctx.workspaceRegistry.archiveSession(
         request.sessionId,
         request.stopActivity === true ? { stopActivity: true } : {},
       )
@@ -185,7 +187,7 @@ export class WorkspaceCommands {
       }
       throw error
     }
-    return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
+    return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds], newlyArchived }
   }
 
   /**

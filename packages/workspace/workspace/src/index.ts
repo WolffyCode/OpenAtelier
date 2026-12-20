@@ -463,13 +463,13 @@ export class WorkspaceRegistry extends Service {
    * resolves without writing, asking, or stopping.
    * @param sessionId - The session to archive.
    * @param options - Whether running work is stopped instead of refusing.
-   * @returns resolution after durability, any stop requests, and follow-up admission.
+   * @returns True only for the writer that added the Session to the archive.
    */
-  archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<void> {
+  archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<boolean> {
     return this.enqueueOperation(async () => {
       // The chain slot serializes against every other registry write, so this
       // check-then-write pair cannot interleave with another archive.
-      if (this.requireState().archivedSessionIds.includes(sessionId)) return
+      if (this.requireState().archivedSessionIds.includes(sessionId)) return false
       if (!(await this.sessionKnown(sessionId))) {
         throw new WorkspaceUnknownSessionError(sessionId, 'archive')
       }
@@ -487,6 +487,7 @@ export class WorkspaceRegistry extends Service {
       })
       if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
       await this.admitArchiveFollowUp(sessionId)
+      return true
     })
   }
 
