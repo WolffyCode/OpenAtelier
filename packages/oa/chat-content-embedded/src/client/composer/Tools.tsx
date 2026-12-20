@@ -5,6 +5,8 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { labels } from './locales.ts'
 import css from './Composer.module.css'
+import { Segments } from './Picker.tsx'
+import type { ComposerModel, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
 import { usePopup } from './popup.ts'
 
 const TOOL_SIZE = 15
@@ -54,19 +56,24 @@ function Actions({ bar }: { bar: ComposerBarViewProps }) {
  * @param props - DSH controls and the model's width decision.
  * @returns the toolbar.
  */
-export function Tools({ bar, advanced }: { bar: ComposerBarViewProps; advanced: boolean }) {
+export function Tools({ bar, model, snapshot, layout }: {
+  bar: ComposerBarViewProps
+  model: ComposerModel | undefined
+  snapshot: Snapshot | undefined
+  layout: ReturnType<typeof composerLayout>
+}) {
   const active = bar.hasInput && bar.sessionId !== undefined
   return <div className={css.toolbar}>
     {bar.typingElsewhere && <span data-composer-typing-elsewhere="" role="status">{bar.t('input.typingElsewhere')}</span>}
     <div className={css.controls} hidden={bar.activity || bar.typingElsewhere}>
       <Attach bar={bar} />
-      {active && bar.renderChild('conversation.input.model', { locked: bar.modelSeatLocked })}
+      {model && snapshot && <Segments model={model} snapshot={snapshot} layout={layout} />}
       {active && bar.renderChild('conversation.input.permission', { locked: bar.locked })}
       {active && bar.renderChild('conversation.input.plan', { locked: bar.locked })}
       {active && bar.renderChild('conversation.input.left', {})}
       {active && bar.renderChild('conversation.input.right', {})}
       <span title={labels.unavailable} className={css.advanced}>
-        <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{advanced && labels.advanced}
+        <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{layout.showAdvancedName && labels.advanced}
       </span>
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}

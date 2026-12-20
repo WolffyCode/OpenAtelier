@@ -8,3 +8,24 @@ export const text = {
 }
 /** File and toolbar controls. */
 export const labels = { attach: '附件', images: '从电脑选图片…', files: '从电脑选文件…', advanced: '高级配置', unavailable: '高级配置还没做' }
+/** Picker headings. */
+export const headings = { cli: 'CLI', supplier: '模型提供方', model: '模型', strength: '强度' }
+/** Picker messages. */
+export const messages = {
+  draft: '发第一条之前随便换', nextTurn: '选了马上生效，下一轮就用新的',
+  switch: '跟着下一条消息换过去，会新开会话、带上整理过的上下文',
+  switchWithoutContext: '跟着下一条消息换过去，会新开会话、不带前面的上下文',
+}
+/** Picker locked. */
+export const locked = '这一家开聊以后不能换'
+/** Model and supplier states. */
+export const pickerText = {
+  search: '搜模型',
+  unavailable: '用不了',
+  defaultItem: '默认',
+  refresh: '重新检测',
+  loading: '加载中…',
+  empty: '没有能用的 CLI',
+  official: '官方',
+  missing: '找不到这个模型提供方',
+}

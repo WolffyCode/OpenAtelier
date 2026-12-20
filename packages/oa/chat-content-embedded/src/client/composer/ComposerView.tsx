@@ -89,7 +89,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
           {bar.accessory}
           {bar.renderChild('conversation.input.attachments', bar.attachments)}
           <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
-          <Tools bar={bar} advanced={layout.showAdvancedName} />
+          <Tools bar={bar} layout={layout} model={model} snapshot={snapshot} />
         </div>
       </div>
       <div className={css.below} data-composer-dock="">
