@@ -8,7 +8,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import CanvasStore from '../src/index.ts'
-import { OA_CANVAS_WRITE_STALE, OA_CANVAS_WRITE_TICKET_REFUSED } from '../src/error-codes.ts'
+import { OA_CANVAS_WRITE_REFUSED, OA_CANVAS_WRITE_STALE, OA_CANVAS_WRITE_TICKET_REFUSED } from '../src/error-codes.ts'
 import { MISSING_WRITE_PATIENCE_MS } from '../src/host/ordered-writes.ts'
 import { newComponentRecord } from '../src/records.ts'
 import { canvasDomain } from '../src/host/domain.ts'
@@ -240,6 +240,37 @@ describe('canvas store', () => {
     expect(stored.components).toEqual([only, neighbour])
   })
 
+  it('refuses the whole batch when another window moves a participant or changes its state', async () => {
+    const { store } = await startHost(mkdtempSync(join(tmpdir(), 'oa-canvas-store-')))
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const targetId = brandString<CardId>('target')
+    const otherId = brandString<CardId>('other')
+    const incoming = { id: componentId, cardId, state: { id: 'X', page: 2 } }
+    const kept = { id: brandString<ComponentId>('kept'), cardId: targetId, state: { id: 'X', page: 1 } }
+    await store.write([
+      { type: 'card', value: cardOf(canvasId, { selected: incoming.id }) },
+      { type: 'card', value: cardOf(canvasId, { id: targetId, selected: kept.id }) },
+      { type: 'card', value: cardOf(canvasId, { id: otherId }) },
+      { type: 'component', value: newComponentRecord({ ...incoming, order: 0, kind: 'test.note' }) },
+      { type: 'component', value: newComponentRecord({ ...kept, order: 0, kind: 'test.note' }) },
+    ], nextTicket())
+    const merge: CanvasChange[] = [
+      { type: 'card-patch', id: targetId, fields: { z: 97 } },
+      { type: 'merge-tab', incoming, kept, state: incoming.state },
+    ]
+    await store.write([{ type: 'component-state', id: kept.id, state: { id: 'Y', page: 1 } }], nextTicket())
+    const changed = await baselineOf(store)
+    await expect(store.write(merge, nextTicket())).rejects.toMatchObject({ code: OA_CANVAS_WRITE_REFUSED })
+    expect(await baselineOf(store)).toEqual(changed)
+    await store.write([
+      { type: 'component-state', id: kept.id, state: kept.state },
+      { type: 'move-tab', id: incoming.id, sourceId: cardId, cardId: otherId, before: null },
+    ], nextTicket())
+    const moved = await baselineOf(store)
+    await expect(store.write(merge, nextTicket())).rejects.toMatchObject({ code: OA_CANVAS_WRITE_REFUSED })
+    expect(await baselineOf(store)).toEqual(moved)
+  })
+
   it('merges a card into another in one write that a refused move undoes whole, and keeps it after a restart', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { ctx, store } = await startHost(root)
@@ -256,11 +287,11 @@ describe('canvas store', () => {
     ], nextTicket())
     const before = await baselineOf(store)
     const merge: CanvasChange[] = [
-      { type: 'move-tab', id: componentId, cardId: targetId, before: null },
+      { type: 'move-tab', sourceId: cardId, id: componentId, cardId: targetId, before: null },
       { type: 'card-patch', id: targetId, fields: { selected: componentId, z: 5 } },
     ]
     // A move another window's close made stale refuses the merge; nothing of it is stored.
-    await expect(store.write([...merge, { type: 'move-tab', id: brandString<ComponentId>('gone'), cardId: targetId, before: null }], nextTicket()))
+    await expect(store.write([...merge, { type: 'move-tab', sourceId: cardId, id: brandString<ComponentId>('gone'), cardId: targetId, before: null }], nextTicket()))
       .rejects.toThrow('is gone')
     expect(await baselineOf(store)).toEqual(before)
     await store.write(merge, nextTicket())

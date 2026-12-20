@@ -3,6 +3,7 @@
  * shared by Host storage and the browser; the record types are in `./types`, where the Remote boundary can name them.
  * @module
  */
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -72,6 +73,8 @@ export const cardRecordSchema: z.ZodType<CardRecord> = z.object({
   name: z.string().min(1).exactOptional(),
 }).strict()
 
+const mergeParticipant = z.object({ id: componentId, cardId, state: z.json() }).strict()
+
 const linkRuleSchema: z.ZodType<LinkRule> = z.discriminatedUnion('choice', [
   z.object({ choice: z.literal('new') }).strict(),
   z.object({ choice: z.literal('pin'), group: z.string().min(1) }).strict(),
@@ -131,7 +134,10 @@ export const canvasChangeSchema: z.ZodType<CanvasChange> = z.discriminatedUnion(
   z.object({ type: z.literal('close-tab'), id: componentId, keepsCard: z.boolean() }).strict(),
   z.object({ type: z.literal('close-card'), id: cardId }).strict(),
   z.object({ type: z.literal('release-card'), id: cardId }).strict(),
-  z.object({ type: z.literal('move-tab'), id: componentId, cardId, before: componentId.nullable() }).strict(),
+  z.object({ type: z.literal('move-tab'), id: componentId, sourceId: cardId, cardId, before: componentId.nullable() }).strict(),
+  z.object({
+    type: z.literal('merge-tab'), incoming: mergeParticipant, kept: mergeParticipant, state: z.json().exactOptional(),
+  }).strict(),
   z.object({
     type: z.literal('create-canvas'), id: canvasId, name: z.string(), color: z.string(),
     barLayout: barLayoutSchema.exactOptional(), barsHidden: z.literal(true).exactOptional(),
@@ -320,10 +326,41 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  */
 export function committedChanges(changes: readonly CanvasChange[], stored: StoredRecords, now: number): StoredChange[] {
   const records = new SettlingRecords(stored)
-  return changes.flatMap(change => settledChange(change, records, now).map(settled => records.put(settled)))
+  const committed: StoredChange[] = []
+  for (const change of changes) {
+    const steps = change.type === 'merge-tab' ? checkedMergeSteps(change, records) : [change]
+    for (const step of steps) {
+      for (const settled of settledChange(step, records, now)) committed.push(records.put(settled))
+    }
+  }
+  return committed
 }
 
-function settledChange(change: CanvasChange, records: SettlingRecords, now: number): StoredChange[] {
+type MergeTab = Extract<CanvasChange, { type: 'merge-tab' }>
+type WriteStep = Exclude<CanvasChange, MergeTab>
+
+/** A plugin's decision only holds for the two states it saw, including earlier merges into the same tab. */
+function checkedMergeSteps(change: MergeTab, records: SettlingRecords): WriteStep[] {
+  const { incoming, kept, state } = change
+  if (incoming.cardId === kept.cardId || incoming.id === kept.id) {
+    throw new HarnessError('canvas: a merge needs tabs in two different cards', OA_CANVAS_WRITE_REFUSED)
+  }
+  for (const expected of [incoming, kept]) {
+    const current = records.component(expected.id)
+    if (current?.cardId !== expected.cardId || !deepEqualJson(current.state, expected.state)) {
+      throw new HarnessError(`canvas: component ${expected.id} changed before merging`, OA_CANVAS_WRITE_REFUSED)
+    }
+  }
+  // Moving first hands the last tab's link groups to the destination before its source disappears.
+  const steps: WriteStep[] = [
+    { type: 'move-tab', id: incoming.id, sourceId: incoming.cardId, cardId: kept.cardId, before: null },
+    { type: 'close-tab', id: incoming.id, keepsCard: true },
+  ]
+  if (state !== undefined) steps.push({ type: 'component-state', id: kept.id, state })
+  return steps
+}
+
+function settledChange(change: WriteStep, records: SettlingRecords, now: number): StoredChange[] {
   switch (change.type) {
     case 'card':
       if (records.card(change.value.id) !== undefined) throw new HarnessError(`canvas: card ${change.value.id} already exists`, OA_CANVAS_WRITE_REFUSED)
@@ -351,7 +388,7 @@ function settledChange(change: CanvasChange, records: SettlingRecords, now: numb
     case 'release-card':
       return settledCardRelease(change.id, records)
     case 'move-tab':
-      return settledTabMove(change.id, change.cardId, change.before, records)
+      return settledTabMove(change, records)
     case 'create-canvas':
       return [{ type: 'canvas', value: settledCanvasCreate(change, records) }]
     case 'canvas-patch':
@@ -519,10 +556,12 @@ function linkGroupsHandedOver(source: CardRecord, target: CardRecord): StoredCha
   return [{ type: 'card', value: { ...target, linkGroups } }]
 }
 
-function settledTabMove(id: ComponentId, cardId: CardId, before: ComponentId | null, records: SettlingRecords): StoredChange[] {
+function settledTabMove(change: Extract<CanvasChange, { type: 'move-tab' }>, records: SettlingRecords): StoredChange[] {
+  const { id, sourceId, cardId, before } = change
   const component = records.component(id)
   if (component === undefined) throw new HarnessError(`canvas: component ${id} is gone`, OA_CANVAS_WRITE_REFUSED)
-  const source = openCard(component.cardId, records)
+  if (component.cardId !== sourceId) throw new HarnessError(`canvas: component ${id} changed cards`, OA_CANVAS_WRITE_REFUSED)
+  const source = openCard(sourceId, records)
   const target = openCard(cardId, records)
   const neighbours = records.componentsOf(target.id).filter(tab => tab.id !== id)
   const beforeIndex = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)

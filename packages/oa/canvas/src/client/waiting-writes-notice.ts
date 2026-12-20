@@ -43,8 +43,12 @@ export function cardsOfWrite(changes: readonly CanvasChange[], view: CanvasRecor
       case 'card-patch':
       case 'close-card':
       case 'release-card': cards.add(change.id); break
+      case 'merge-tab':
+        cards.add(change.incoming.cardId)
+        cards.add(change.kept.cardId)
+        break
       case 'move-tab':
-        tabCard(change.id)
+        cards.add(change.sourceId)
         cards.add(change.cardId)
         break
       case 'component-state':

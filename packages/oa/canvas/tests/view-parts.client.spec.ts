@@ -280,11 +280,16 @@ describe('stage controller', () => {
     await settle()
     const before = harness.records.getSnapshot()
     const shown = before.cards.get(a)?.selected
-    expect(shown).toBeDefined()
+    if (!shown) throw new Error('Missing selected tab')
     harness.failures.push(new Error('refused'))
     const failure = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const plan = harness.model.planIntoCard(a, [shown], b, shown)
+    stage.land({ targetId: b, plan, landsAt: undefined })
     stage.mergeCard(a, b)
     await settle()
+    expect(stage.takeLanding()).toBeUndefined()
+    expect(stage.landingCard.getSnapshot()).toBeUndefined()
+    expect(stage.arrivalOf(shown)).toBeUndefined()
     const after = harness.records.getSnapshot()
     // The focus coming back raises the dragged card; nothing else of it changed.
     const draggedBefore = before.cards.get(a)

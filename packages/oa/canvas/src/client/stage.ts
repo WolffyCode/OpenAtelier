@@ -1275,7 +1275,7 @@ export class StageController {
    * @param targetId - the card it merges into.
    */
   mergeCard(sourceId: CardId, targetId: CardId): void {
-    this.model.mergeCard(sourceId, targetId).catch(reportFailure)
+    this.trackMerge(this.model.mergeCard(sourceId, targetId))
   }
 
   /** Where a tab dragged out of its card is drawn as the card it becomes; undefined while none is. */
@@ -1289,7 +1289,22 @@ export class StageController {
    * @param targetId - the card it goes into.
    */
   mergeTab(tabId: ComponentId, targetId: CardId): void {
-    this.model.mergeTab(tabId, targetId).catch(reportFailure)
+    this.trackMerge(this.model.mergeTab(tabId, targetId))
+  }
+
+  private trackMerge(write: Promise<void>): void {
+    const timer = this.landingTimer
+    void write.catch((error: unknown) => {
+      // An older refusal must not cancel a later release, even into the same card.
+      if (timer !== undefined && timer === this.landingTimer) {
+        clearTimeout(timer)
+        this.landingTimer = undefined
+        this.landing = undefined
+        this.arrivals.clear()
+        this.landingCard.set(undefined)
+      }
+      reportFailure(error)
+    })
   }
 
   /**

@@ -135,7 +135,24 @@ describe('the waiting writes on the device', () => {
     expect([...storage.entries.keys()]).toEqual(['oa.canvas.outbox.alive'])
   })
 
-  it('drops a list that does not check as writes, whole, with a log line saying why', async () => {
+  it('drops only a malformed write on startup and logs the missing move source', async () => {
+    const storage = memoryOutboxStorage()
+    const old = { type: 'move-tab', id: 'a', cardId: 'target', before: null }
+    const current = { changes: [{ ...old, sourceId: 'source' }] }
+    storage.setItem('oa.canvas.outbox.gone', JSON.stringify({
+      version: 1, writes: [{ changes: write }, { changes: [old, ...write] }, current],
+    }))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await new WriteOutbox(storage, handPresence(), 'next').claimOrphans()).toEqual([{ changes: write }, current])
+      expect(logged).toHaveBeenCalledTimes(1)
+      expect(String(logged.mock.calls[0]?.[1])).toContain('sourceId')
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  it('logs a malformed write and a list that is not JSON', async () => {
     const storage = memoryOutboxStorage()
     const presence = handPresence()
     storage.setItem('oa.canvas.outbox.broken', JSON.stringify({ version: 1, writes: [[{ type: 'close-card' }]] }))
@@ -143,7 +160,7 @@ describe('the waiting writes on the device', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await new WriteOutbox(storage, presence, 'next').claimOrphans()).toEqual([])
     expect(logged.mock.calls.map(([line]) => String(line))).toEqual([
-      'canvas: dropped the waiting writes under oa.canvas.outbox.broken: they do not check as writes',
+      'canvas: dropped invalid waiting write 0 under oa.canvas.outbox.broken',
       'canvas: dropped the waiting writes under oa.canvas.outbox.garbled: they are not JSON',
     ])
     expect(storage.entries.size).toBe(0)
