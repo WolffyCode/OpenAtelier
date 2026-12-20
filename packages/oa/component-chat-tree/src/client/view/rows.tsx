@@ -308,7 +308,9 @@ function NodeRow({ row, env, isUnderProject }: {
   const isUntitled = row.title === null
   const title = row.title ?? env.t('row.untitled')
   const level = env.searching ? 0 : Math.max(row.depth - 1, 0)
-  const logical = row.node.edge?.role === 'logical' && !row.missingParent
+  const role = row.node.edge?.role
+  const child = !row.missingParent && (role === 'agent' || role === 'logical')
+  const logical = child && role === 'logical'
   const parent = env.searching || (env.archived && !level) ? row.path.at(-1) : undefined
   const project = env.showProject && !isUnderProject && !env.archived ? env.projects.find(item => item.id === session?.project) : undefined
   const style = { '--level': level } as CSSProperties
@@ -326,6 +328,7 @@ function NodeRow({ row, env, isUnderProject }: {
     <div
       className={`${css.row} ${css.node}`}
       style={style}
+      data-child={child}
       data-checked={row.checked}
       data-opened={env.searching ? row.key === env.searchSelection : row.opened || (session && session.id === env.detaching)}
       data-under-project={env.archived || isUnderProject}

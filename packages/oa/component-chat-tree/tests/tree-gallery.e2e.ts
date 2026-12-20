@@ -92,6 +92,7 @@ describe('main list (图 01)', () => {
     await rowNamed(page, 'web-app').click()
     await page.mouse.move(PAGE.width - 10, PAGE.height - 10)
     const conversation = await boxOf(rowNamed(page, '迁移会话表'))
+    expect(await rowNamed(page, '迁移会话表').evaluate(el => getComputedStyle(el).columnGap)).toBe('10px')
     expect(conversation.height).toBe(28)
     const tree = page.locator('[data-gallery-scene] > div').first()
     expect((await boxOf(tree)).height).toBe((await boxOf(page.locator('[data-gallery-scene]'))).height)
@@ -622,6 +623,13 @@ describe('child conversations (28–30e)', () => {
     await shoot(folded, '28-折叠')
     await folded.close()
     const page = await openScene('28-展开')
+    for (const name of [writer, reviewer]) {
+      const row = rowNamed(page, name)
+      expect(await row.evaluate(el => getComputedStyle(el).columnGap)).toBe('6px')
+      const icon = await boxOf(row.locator('[data-drag-icon]'))
+      const text = await boxOf(row.locator('[data-drag-title]'))
+      expect(text.x - icon.x - icon.width).toBe(10)
+    }
     expect(await rowNamed(page, '核对状态').locator('[data-logical=true]').count()).toBe(0)
     await shoot(page, '28-展开')
     for (const [title, kind, age] of [[writer, 'CLI 自己开的', '9 分钟前'], [reviewer, '这个对话另开的', '3 分钟前']] as const) {
@@ -694,6 +702,7 @@ describe('child conversations (28–30e)', () => {
       expect(await row.getAttribute('data-key')).toBe(before)
       expect(await row.evaluate(el => getComputedStyle(el).getPropertyValue('--level').trim())).toBe('0')
       expect(await row.locator('[data-logical=true]').count()).toBe(0)
+      expect(await row.evaluate(el => getComputedStyle(el).columnGap)).toBe('10px')
       if (!stop) {
         expect(await row.getAttribute('data-flash')).toBe('true')
         await row.evaluate((el) => {
