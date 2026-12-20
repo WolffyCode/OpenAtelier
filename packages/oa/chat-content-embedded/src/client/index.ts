@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { createComposerRegistry } from '@openatelier/chat-composer-model'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
@@ -6,7 +7,10 @@ import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import { toDshSessionId } from '../session-ids.ts'
 
 /** Services used by the embedded DSH renderer. */
-export const inject = ['chatComponent', 'sessions', 'conversation', 'slots', 'hosts']
+export const inject = [
+  'chatComponent', 'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
+  'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
+]
 
 /**
  * Register the local Session renderer and its Session-scoped panel.
@@ -14,6 +18,8 @@ export const inject = ['chatComponent', 'sessions', 'conversation', 'slots', 'ho
  */
 export function apply(ctx: Context): void {
   const sessions = new EmbeddedSessions(ctx)
+  const composers = createComposerRegistry(ctx)
+  ctx.effect(() => () => { composers.dispose() }, 'embedded: composer models')
   const claim = (target: ConversationTarget, host: HostId | undefined): 'mine' | 'not-mine' => {
     const local = host === undefined || host === ctx.hosts.local
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
@@ -43,6 +49,7 @@ export function apply(ctx: Context): void {
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
   }
   const input = {
+    composers,
     acquire: sessions.acquire.bind(sessions),
     picker: sessions.picker.bind(sessions),
     focus: sessions.focus.bind(sessions),

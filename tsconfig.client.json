@@ -141,6 +141,7 @@
     { "path": "./packages/oa/canvas/tsconfig.client.json" },
     { "path": "./packages/oa/settings" },
     { "path": "./packages/oa/component-chat" },
+    { "path": "./packages/oa/chat-composer-model" },
     { "path": "./packages/oa/component-chat-tree" },
     { "path": "./packages/oa/chat-content-embedded/tsconfig.client.json" },
     { "path": "./packages/oa/dsh-open-bridge" },

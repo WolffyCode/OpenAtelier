@@ -1,0 +1,51 @@
+{
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../../util/error" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
+    { "path": "../../client/ui-session-status/tsconfig.client.json" },
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../hosts/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/session-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/workspace-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-model-selection"
+    },
+    {
+      "path": "../../client/ui-session"
+    },
+    {
+      "path": "../../client/ui-conversation/tsconfig.client.json"
+    },
+    {
+      "path": "../../interaction/permission-presets"
+    },
+    {
+      "path": "../../session/session-stats"
+    },
+    {
+      "path": "../../llm/token-meter"
+    },
+    {
+      "path": "../../api/settings-controller"
+    },
+    {
+      "path": "../../core/session"
+    }
+  ]
+}
