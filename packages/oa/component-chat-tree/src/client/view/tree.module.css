@@ -257,7 +257,7 @@
   background: var(--v-hover);
 }
 @media (hover: hover) and (pointer: fine) {
-  .row:hover {
+  :where(.list[data-drag='false']) .row:hover {
     background: var(--v-hover);
   }
 }
@@ -380,11 +380,11 @@
   display: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .row:hover .actions,
-  .section:hover .actions {
+  :where(.list[data-drag='false']) .row:hover .actions,
+  :where(.list[data-drag='false']) .section:hover .actions {
     display: flex;
   }
-  .row:hover[data-has-actions='true'] .swap {
+  :where(.list[data-drag='false']) .row:hover[data-has-actions='true'] .swap {
     display: none;
   }
 }

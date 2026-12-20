@@ -76,7 +76,7 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   const top = items[start]?.end
   const bottom = items[last]?.end
   return (
-    <div className={css.list} style={{ height: virtualizer.getTotalSize() }}>
+    <div className={css.list} data-drag={drag.dragging} style={{ height: virtualizer.getTotalSize() }}>
       {drag.folder && top !== undefined && bottom !== undefined &&
         <div data-directory-target="" className={css.directoryTarget} style={{ top: top - ROW_PX, height: bottom - top + ROW_PX }} />}
       {items.map((item) => {

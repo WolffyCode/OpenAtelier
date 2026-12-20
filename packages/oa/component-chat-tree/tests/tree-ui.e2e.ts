@@ -479,7 +479,6 @@ it('uses a copy when dragging a tree row onto blank canvas and a different compo
   await page.mouse.down()
   await page.mouse.move(box.x + 20, box.y + 15, { steps: 16 })
   await page.mouse.move(box.x + 21, box.y + 16)
-  await shoot(page, '13-命中', card)
   await page.locator('[data-session-drop-active]').waitFor({ timeout: 4000 })
   expect(await preview.count()).toBe(0)
   await shoot(page, '13-拖过', card)
@@ -494,7 +493,7 @@ it('uses a copy when dragging a tree row onto blank canvas and a different compo
 })
 
 it('reorders visible siblings and persists the manual order across a reload (图 14)', async () => {
-  const { page } = await treeWindow()
+  const { page } = await treeWindow({ width: 1920, height: 960 })
   const card = await newTreeCard(page)
   await addProject(page, card)
   const first = await namedChat(page, card, '迁移会话表')
@@ -553,6 +552,7 @@ it('selects a range, suppresses row actions, archives and undoes a batch (图 11
 it('only accepts a single directory from the desktop bridge over projects (图 07)', async () => {
   const { page, sandbox } = await treeWindow()
   const card = await newTreeCard(page)
+  await page.mouse.move(0, 0)
   const section = rowOf(card, '项目')
   const transfer = await page.evaluateHandle((path) => {
     const data = new DataTransfer()
@@ -576,7 +576,7 @@ it('only accepts a single directory from the desktop bridge over projects (图 0
 })
 
 it('shows the running count, cancels safely and archives the selected subset (图 11)', async () => {
-  const { page, sandbox } = await treeWindow()
+  const { page, sandbox } = await treeWindow({ width: 1920, height: 960 })
   const card = await newTreeCard(page)
   await addProject(page, card)
   const done = await namedChat(page, card, '迁移会话表')

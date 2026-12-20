@@ -153,5 +153,5 @@ export function useTreeDrag(model: DragModel, scroller: HTMLElement, dismiss: ()
       },
     }
   }
-  return { bind, folder }
+  return { bind, folder, dragging: folder || active !== undefined }
 }
