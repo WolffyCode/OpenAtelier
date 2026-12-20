@@ -39,6 +39,11 @@ const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readon
   archived: { word: 'status.archived', light: 'quiet' },
 }
 
+/** The owner is archived. Its children only inherit the restriction on sending. */
+function hasStatusLabel(status: TabStatus | undefined): status is Extract<TabStatus, { kind: ShownKind }> {
+  return !!status && isMarkedKind(status.kind) && !(status.kind === 'archived' && 'ownerTitle' in status)
+}
+
 /**
  * A tab's state in words, as its chip writes it: on a multi-tab card the words go in 「⌄ n」's list and the marks' tips
  * (S7 四).
@@ -47,7 +52,7 @@ const LOOKS: Readonly<Record<ShownKind, { readonly word: CanvasLocaleKey; readon
  * @returns the words; undefined while it has none to show.
  */
 export function statusWordOf(status: TabStatus | undefined, t: CardContext['t']): string | undefined {
-  if (status === undefined || !isMarkedKind(status.kind)) return undefined
+  if (!hasStatusLabel(status)) return undefined
   return t(LOOKS[status.kind].word)
 }
 
@@ -155,7 +160,7 @@ function StatusLead({ kind }: { readonly kind: ShownKind }) {
  * @returns the chip, or nothing while the tab has no state to show.
  */
 export function StatusChip({ status, t }: { readonly status: TabStatus | undefined; readonly t: CardContext['t'] }) {
-  if (status === undefined || !isMarkedKind(status.kind)) return null
+  if (!hasStatusLabel(status)) return null
   const look = LOOKS[status.kind]
   const word = t(look.word)
   return <span className={css.statusChip} data-oa-status-chip={status.kind} data-light={look.light} title={word}>

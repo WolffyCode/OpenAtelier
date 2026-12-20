@@ -933,6 +933,8 @@ it('opens a built-in child, archives it independently and respects an archived a
   await row.click()
   const inherited = chatCardsOf(page).filter({ hasText: '这个子 agent 发不了消息' })
   await inherited.waitFor()
+  expect(await inherited.locator('[data-oa-status-chip="archived"]').count()).toBe(0)
+  expect(await inherited.locator('[data-oa-status-strip="archived"]').count()).toBe(1)
   expect(await inherited.getByRole('button', { name: '取消归档' }).count()).toBe(0)
   expect(await inherited.locator(editor).filter({ visible: true }).count()).toBe(0)
   await whenStationary(inherited)
