@@ -983,11 +983,44 @@ it('queues on a busy conversation', async () => {
   await say(page, 'scenario-hold')
   await page.locator('p').filter({ hasText: 'waiting on the card' }).waitFor()
   await page.locator(editor).click()
-  await say(page, 'follow up')
+  // Plain Enter steers a running conversation (decision 191); Ctrl+Enter queues.
+  await page.keyboard.insertText('follow up')
+  await page.keyboard.press('Control+Enter')
   await page.locator('[data-queue-dock] li:not([data-submission-echo])').filter({ hasText: 'follow up' }).waitFor()
 })
 
-it('interrupts only the focused run on double Escape', async () => {
+/** How long a test watches a held run after an Escape a layer took, to see that the Escape did not stop it. */
+const KEEPS_RUNNING_MS = 600
+
+/**
+ * Start one held run of the scripted model in a new conversation and return what tells whether it was stopped.
+ * @param page - the window.
+ * @param home - the sandbox home, where the scripted model writes the runs it saw stopped.
+ * @returns the card and the stopped runs written so far.
+ */
+async function holdRun(page: Page, home: string) {
+  const record = join(home, 'stopped-runs')
+  await newChat(page)
+  await say(page, 'scenario-hold 0')
+  await page.locator('p').filter({ hasText: 'waiting on the card' }).waitFor()
+  const card = page.locator(cards).first()
+  return { card, stoppedRuns: () => existsSync(record) ? readFileSync(record, 'utf8') : '' }
+}
+
+/**
+ * Press Escape on an open layer and check that it closed the layer and left the run going.
+ * @param page - the window.
+ * @param layer - the layer the press should close.
+ * @param stoppedRuns - the stopped runs written so far.
+ */
+async function escapeClosesOnly(page: Page, layer: Locator, stoppedRuns: () => string) {
+  await page.keyboard.press('Escape')
+  await layer.waitFor({ state: 'detached' })
+  await page.waitForTimeout(KEEPS_RUNNING_MS)
+  expect(stoppedRuns()).toBe('')
+}
+
+it('interrupts only the focused run on one Escape', async () => {
   const { page, sandbox } = await openCanvas('script')
   const record = join(sandbox.home, 'stopped-runs')
   await newChat(page)
@@ -1001,10 +1034,74 @@ it('interrupts only the focused run on double Escape', async () => {
   await first.locator(focus).waitFor()
   await first.and(page.locator('[data-focused]')).waitFor()
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
   await expect.poll(() => existsSync(record) ? readFileSync(record, 'utf8') : '').toBe('0')
   await first.getByText('Stopped', { exact: true }).first().waitFor()
   await second.getByRole('button', { name: 'Stop generating', exact: true }).first().waitFor()
+})
+
+it('lets the / and @ menus, the access and model menus and search take Escape first, then stops on the next one', async () => {
+  const { page, sandbox } = await openCanvas('script')
+  const { card, stoppedRuns } = await holdRun(page, sandbox.home)
+  const input = card.locator(editor)
+  const menu = page.getByRole('listbox')
+  for (const trigger of ['/', '@']) {
+    await input.click()
+    await page.keyboard.insertText(trigger)
+    await menu.waitFor()
+    await escapeClosesOnly(page, menu, stoppedRuns)
+    await page.keyboard.press('Backspace')
+    await expect.poll(() => input.textContent()).toBe('')
+  }
+  for (const trigger of ['[aria-label^="Access mode"]', '[aria-label^="Select model"]']) {
+    await card.locator(trigger).click()
+    const open = page.getByRole('menu')
+    await open.waitFor()
+    await escapeClosesOnly(page, open, stoppedRuns)
+  }
+  await input.click()
+  await page.keyboard.press('Meta+Shift+KeyF')
+  const search = page.locator('[data-oa-search]')
+  await search.waitFor()
+  await escapeClosesOnly(page, search, stoppedRuns)
+  await input.click()
+  await page.keyboard.press('Escape')
+  await expect.poll(stoppedRuns).toBe('0')
+})
+
+it('leaves the run going on an Escape that ends an input method composition', async () => {
+  const { page, sandbox } = await openCanvas('script')
+  const { card, stoppedRuns } = await holdRun(page, sandbox.home)
+  await card.locator(editor).click()
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 })
+  // An input method's Escape arrives composing, ends the composition, then lets go of the key.
+  await page.keyboard.down('Escape')
+  await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+  await page.keyboard.up('Escape')
+  await page.waitForTimeout(KEEPS_RUNNING_MS)
+  expect(stoppedRuns()).toBe('')
+  await page.keyboard.press('Escape')
+  await expect.poll(stoppedRuns).toBe('0')
+})
+
+it('leaves a run that waits on an approval going on Escape', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  await page.locator('[aria-label^="Access mode"]').click()
+  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  const card = page.locator(cards).first()
+  await card.locator(editor).click()
+  await say(page, 'scenario-approval')
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await allow.waitFor()
+  // The approval takes the composer's place, so the conversation is focused by clicking the sent message.
+  await card.getByText('scenario-approval', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(KEEPS_RUNNING_MS)
+  expect(await card.getByText('Stopped', { exact: true }).count()).toBe(0)
+  expect(await allow.isVisible()).toBe(true)
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.locator('p').filter({ hasText: 'script completed' }).waitFor()
 })
 
 it('opens 「卡片公共」 on the header\'s blank and the tab menu on a title, both at the pointer, the conversation\'s actions first in 「页签特有」 (K4)', async () => {
