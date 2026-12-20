@@ -1356,6 +1356,7 @@
 | 0314-D602 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成可挂载的对话树插件记录 |
 | 0316-D801 | `pnpm-lock.yaml` | 记录对话树模型的工作区依赖 |
 | 0316-D850 | `pnpm-lock.yaml` | 记录对话树页签画面和适配层的工作区依赖 |
+| 0316-D851 | `pnpm-lock.yaml` | 记录对话树页签画廊用的测试依赖 |
 
 ## 迁走
 
