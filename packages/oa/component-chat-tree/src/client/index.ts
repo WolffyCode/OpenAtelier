@@ -5,7 +5,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SidebarSectionInjected } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
-import { z } from 'zod'
+import { initialTreeState, type TreeState } from '@openatelier/chat-tree-model'
+import { treeStateSchema } from './adapter/index.ts'
 import { ConversationTree } from './ConversationTree.tsx'
 
 const kind = 'openatelier.chat-tree'
@@ -33,7 +34,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 declare module '@openatelier/canvas/client/contract' {
   interface CanvasComponentStateMap {
-    [kind]: null
+    [kind]: TreeState
   }
 }
 
@@ -50,7 +51,7 @@ export function apply(ctx: Context): void {
   const type: CanvasComponentType = {
     kind, implementation, label: () => t('kind'), glyph: 'g-list', color: 'sky',
     defaultSize: { w: 480, h: 360 }, minSize: { w: 260, h: 180 },
-    host: 'client', multiple: true, state: z.null(), start: () => null,
+    host: 'client', multiple: true, state: treeStateSchema, start: initialTreeState,
     title: () => ({ getSnapshot: () => t('tab'), subscribe: listener => ctx.locale.subscribe(listener) }),
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat-tree: kind')
