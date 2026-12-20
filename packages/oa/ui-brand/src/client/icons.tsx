@@ -4,10 +4,12 @@
  * (OpenIDEA's own under `oi/`, see packages/oa/NOTICE); the rest are ours, drawn on the same rules. The kind glyphs
  * `g-*` are on a 24 grid for the grid tiles and tabs; `sync-cards` and `zoom-locked` on a 12 grid; the rest on 16.
  * Icons draw in `currentColor`, except the expui status, node and file type icons, the disconnected backend and the
- * conversation bubble, which keep their own colors as S8 and S9 show them.
+ * conversation bubble, which keep their own colors as S8 and S9 show them. The parts that keep v1's look draw v1's
+ * icons, `lucide/*` and the CLI marks `cli/*`, from the same table (v1-icons.tsx).
  * @module
  */
 import type { ReactNode, SVGProps } from 'react'
+import { V1_DRAWINGS } from './v1-icons.tsx'
 
 interface IconDrawing {
   /** The grid the icon is drawn on, its size unless asked otherwise. */
@@ -15,6 +17,8 @@ interface IconDrawing {
   /** Attributes every part of the icon shares. */
   readonly root: SVGProps<SVGSVGElement>
   readonly body: ReactNode
+  /** The stroke width, in grid units, for the size it is drawn at; without it the line scales with the icon. */
+  readonly lineWidth?: (pixels: number) => number
 }
 
 /* jscpd:ignore-start */
@@ -106,6 +110,7 @@ const DRAWINGS = {
   'lock': { grid: 16, root: { fill: 'none' }, body: <><rect x='3.5' y='7' width='9' height='6.5' rx='1.5' stroke='currentColor' /><path d='M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7' stroke='currentColor' /></> },
   'nodes/plugin': { grid: 16, root: { fill: 'none' }, body: <><path fillRule='evenodd' clipRule='evenodd' d='M11 4H7C5.34315 4 4 5.34315 4 7V9C4 10.6569 5.34315 12 7 12H11V11V10V6V5V4ZM12 5V4C12 3.44772 11.5523 3 11 3H7C5.13616 3 3.57006 4.27477 3.12602 6H1C0.447715 6 0 6.44772 0 7V9C0 9.55228 0.447715 10 1 10H3.12602C3.57006 11.7252 5.13616 13 7 13H11C11.5523 13 12 12.5523 12 12V11H15.5C15.7761 11 16 10.7761 16 10.5C16 10.2239 15.7761 10 15.5 10H12V6H15.5C15.7761 6 16 5.77614 16 5.5C16 5.22386 15.7761 5 15.5 5H12ZM3 7V9H1V7L3 7Z' fill='#CED0D6' /><path d='M11 12H7C5.34315 12 4 10.6569 4 9V7C4 5.34315 5.34315 4 7 4H11V12Z' fill='#43454A' /><path d='M3 9H1V7H3V9Z' fill='#43454A' /></> },
   'general/hide': { grid: 16, root: { fill: 'none' }, body: <><path d='M2 8.5C1.72386 8.5 1.5 8.27614 1.5 8C1.5 7.72386 1.72386 7.5 2 7.5L2 8.5ZM14 7.5C14.2761 7.5 14.5 7.72386 14.5 8C14.5 8.27614 14.2761 8.5 14 8.5L14 7.5ZM2 7.5L14 7.5L14 8.5L2 8.5L2 7.5Z' fill='currentColor' /></> },
+  ...V1_DRAWINGS,
 } satisfies Record<string, IconDrawing>
 /* jscpd:ignore-end */
 
@@ -149,6 +154,7 @@ export function Icon({ name, size, className, label }: IconProps) {
   const meaning = label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label }
   return <svg
     {...drawing.root}
+    {...(drawing.lineWidth === undefined ? {} : { strokeWidth: drawing.lineWidth(pixels) })}
     {...meaning}
     className={className}
     width={pixels}
