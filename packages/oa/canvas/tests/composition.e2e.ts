@@ -935,8 +935,8 @@ it('answers the question on the requesting card', async () => {
 it('approves one workspace action on the card', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
-  await page.locator('[aria-label^="Access mode"]').click()
-  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  await page.locator('[data-mode]').click()
+  await page.getByRole('menuitem', { name: '只读' }).click()
   await page.locator(editor).click()
   await say(page, 'scenario-approval')
   // The same request also rolls out of the bell with its own button (S11 2.1); this one is answered on the card.
@@ -1033,8 +1033,8 @@ it('keeps what is typed right after ⇧⌘N, while the Host is still making the 
 it('shows one approval in both cards of a Session, and an approval in either answers it in both (K12)', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
-  await page.locator('[aria-label^="Access mode"]').click()
-  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  await page.locator('[data-mode]').click()
+  await page.getByRole('menuitem', { name: '只读' }).click()
   const { first, second } = await openSessionAgain(page)
   await first.locator(editor).click()
   await say(page, 'scenario-approval')
@@ -1121,7 +1121,7 @@ it('lets the / and @ menus, the access and model menus and search take Escape fi
     await page.keyboard.press('Backspace')
     await expect.poll(() => input.textContent()).toBe('')
   }
-  for (const trigger of ['[aria-label^="Access mode"]', '[aria-label^="Select model"]']) {
+  for (const trigger of ['[data-mode]', '[data-column=model]']) {
     await card.locator(trigger).click()
     const open = page.getByRole('menu')
     await open.waitFor()
@@ -1156,8 +1156,8 @@ it('leaves the run going on an Escape that ends an input method composition', as
 it('leaves a run that waits on an approval going on Escape', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
-  await page.locator('[aria-label^="Access mode"]').click()
-  await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  await page.locator('[data-mode]').click()
+  await page.getByRole('menuitem', { name: '只读' }).click()
   const card = page.locator(cards).first()
   await card.locator(editor).click()
   await say(page, 'scenario-approval')

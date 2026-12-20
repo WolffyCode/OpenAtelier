@@ -29,3 +29,13 @@ export const pickerText = {
   official: '官方',
   missing: '找不到这个模型提供方',
 }
+
+/** Permission presets and confirmation. */
+export const modeText = {
+  name: '模式 ', title: (name: string) => '切到「' + name + '」？', cancel: '取消', change: '切换',
+}
+
+/** Display names for built-in preset keys when the host sends only a key. */
+export const presetNames = new Map<string, string>([
+  ['read-only', '只读'], ['workspace-write', '工作区内修改'], ['danger-full-access', '完全放行'],
+])
