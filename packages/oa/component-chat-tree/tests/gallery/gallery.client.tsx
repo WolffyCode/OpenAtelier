@@ -62,15 +62,40 @@ function changingCatalog(first: Catalog) {
   }
 }
 
-function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState, partialArchive: boolean): Ports {
+function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState, scene: string): Ports {
+  let failDetach = scene === '30b-重试'
   return {
     catalog,
     state: constant(state),
     pluginActions: () => [],
     shortcut: () => undefined,
     save: () => Promise.resolve({ ok: true }),
+    runningWork: () => ['这一轮回复', '子 agent 1 个'],
     run: async (effect) => {
-      if (!partialArchive || effect.type !== 'archive') return { ok: true }
+      if (effect.type === 'detach') {
+        const current = catalog.getSnapshot()
+        const sessions = current.sessions.map(item => item.id !== effect.id ? item
+          : { ...item, status: { ...item.status, running: false } })
+        if (failDetach) {
+          failDetach = false
+          catalog.change({ ...current, sessions })
+          return { ok: false, code: 'actionFailed', reason: '后台没回应' }
+        }
+        catalog.change({ ...current,
+          sessions: sessions.map(item => item.id === effect.id
+            ? { ...item, detached: { parent: effect.parent, at: Date.now() }, lastPromptAt: Date.now() } : item),
+          edges: current.edges.filter(edge => !('child' in edge) || edge.child !== effect.id),
+        })
+        return { ok: true, changed: [effect.id] }
+      }
+      if (scene === '30d-归档' && effect.type === 'archive') {
+        const current = catalog.getSnapshot()
+        catalog.change({ ...current,
+          sessions: current.sessions.map(item => effect.ids.includes(item.id) ? { ...item, archived: true, archivedAt: Date.now() } : item),
+        })
+        return { ok: true, changed: effect.ids }
+      }
+      if (scene !== '11-选择' || effect.type !== 'archive') return { ok: true }
       const [first, ...failed] = effect.ids
       if (!first) throw new Error('Expected an archive selection')
       const current = catalog.getSnapshot()
@@ -120,7 +145,7 @@ async function start(): Promise<void> {
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
   const catalog = changingCatalog(scene.catalog)
-  const model = await directoryExample(createTreeModel(portsOf(catalog, scene.state, scene.name === '11-选择')), scene)
+  const model = await directoryExample(createTreeModel(portsOf(catalog, scene.state, scene.name)), scene)
   createRoot(root).render(<SceneCard scene={scene} model={model} />)
   requestAnimationFrame(() => {
     if (scene.then !== undefined) catalog.change(scene.then)

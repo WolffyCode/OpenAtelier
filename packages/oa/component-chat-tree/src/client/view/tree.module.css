@@ -342,6 +342,11 @@ button.chevron {
   transform: none;
 }
 
+.icon[data-logical='true'] {
+  height: var(--tree-icon);
+  border: 1px solid var(--v-fg-xmuted);
+  border-radius: 4px;
+}
 .icon {
   display: grid;
   place-items: center;
@@ -672,6 +677,8 @@ button.chevron {
 }
 .work {
   display: block;
+  margin-top: 2px;
+  line-height: 1.45;
   color: var(--v-fg-muted);
   font-size: var(--v-text-xs);
 }

@@ -17,6 +17,8 @@ type RowOf<T extends TreeRow['type']> = TreeRow & { readonly type: T }
 
 /** The row icons' size: one column of 16 at UI size 14, the drawing 1px inside it (v1 tree.module.css `.icon svg`). */
 const ROW_ICON_PX = 15
+/** The CLI inside the outlined icon in 28b. */
+const LOGICAL_ICON_PX = 12
 /** The hover buttons' drawings (3.2). */
 const MINI_ICON_PX = 14
 /** The section and fold chevrons (3.2). */
@@ -305,6 +307,7 @@ function NodeRow({ row, env, isUnderProject }: {
   const isUntitled = row.title === null
   const title = row.title ?? env.t('row.untitled')
   const level = env.searching ? 0 : Math.max(row.depth - 1, 0)
+  const logical = row.node.edge?.role === 'logical' && !row.missingParent
   const parent = env.searching || (env.archived && !level) ? row.path.at(-1) : undefined
   const project = env.showProject && !isUnderProject && !env.archived ? env.projects.find(item => item.id === session?.project) : undefined
   const style = { '--level': level } as CSSProperties
@@ -340,7 +343,9 @@ function NodeRow({ row, env, isUnderProject }: {
           }}
         ><TreeIcon role="chevron" size={CHEVRON_PX} /></button>
       )}
-      <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+      <span className={css.icon} data-logical={logical} data-drag-icon="">
+        <CliIcon cliId={session?.cli?.id} size={logical ? LOGICAL_ICON_PX : ROW_ICON_PX} />
+      </span>
       <span className={css.title} data-drag-title="" data-untitled={isUntitled}>
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
       </span>
