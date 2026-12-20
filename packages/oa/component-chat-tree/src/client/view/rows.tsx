@@ -155,6 +155,7 @@ function rowFlags(row: TreeRow, env: RowEnv) {
     'data-key': row.key,
     'data-focused': env.focus === row.key,
     'data-menu-open': env.menuOn === row.key,
+    'data-has-actions': row.quick.length > 0,
     'data-flash': env.flashing === row.key,
   }
 }

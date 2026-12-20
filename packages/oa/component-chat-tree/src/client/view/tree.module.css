@@ -330,7 +330,7 @@
 .actions[data-always='true'] {
   display: flex;
 }
-.row[data-menu-open='true']:has(.actions) .swap {
+.row[data-menu-open='true'][data-has-actions='true'] .swap {
   display: none;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -338,7 +338,7 @@
   .section:hover .actions {
     display: flex;
   }
-  .row:hover:has(.actions) .swap {
+  .row:hover[data-has-actions='true'] .swap {
     display: none;
   }
 }
