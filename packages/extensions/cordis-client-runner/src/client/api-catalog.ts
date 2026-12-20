@@ -476,6 +476,10 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'Action',
+    declaration: 'export type Action = \'more\' | \'plugin\' | \'preferences\' | \'open\' | \'openNew\' | \'locate\' | \'pin\' | \'unpin\' | \'unpinAll\' | \'read\' | \'unread\' | \'readProject\' | \'select\' | \'fork\' | \'copy\' | \'reveal\' | \'rename\' | \'stop\' | \'archive\' | \'stopArchive\' | \'restore\' | \'archiveProject\' | \'addProject\' | \'relocate\' | \'removeProject\' | \'expandAll\' | \'collapseAll\' | \'expandOnly\' | \'new\' | \'search\' | \'showArchive\' | \'manageMembers\' | \'toggleTickets\' | \'stopMembers\' | \'stopTickets\';',
+  },
+  {
     name: 'ActionsDecl',
     declaration: 'export type ActionsDecl<T> = Record<string, (draft: T, ...params: any[]) => void>;',
   },
@@ -504,6 +508,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BuiltInLocaleId = typeof LOCALE_IDS[number];',
   },
   {
+    name: 'Capability',
+    declaration: 'export type Capability = \'open\' | \'new\' | \'rename\' | \'read\' | \'unread\' | \'fork\' | \'stop\' | \'archive\' | \'restore\' | \'reveal\' | \'locate\' | \'members\' | \'stopMembers\' | \'stopTickets\';',
+  },
+  {
     name: 'ChainKeysOf',
     declaration: 'export type ChainKeysOf<S extends keyof SlotMap & string> = S extends unknown ? (SlotMap[S][\'kind\'] extends \'chain\' ? S : never) : never;',
   },
@@ -530,6 +538,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ComposedProps',
     declaration: 'export type ComposedProps<K extends keyof SlotMap & string, EntryKey extends EntryKeyOf<K>, S extends keyof SlotMap & string, H, I extends object, M = never, N = undefined> = PropsRuntime<K, EntryKey> & PropsRenderSlots<S> & PropsRenderFactories & PropsStore<H> & InjectFace<I> & MatchedShare<SlotMap[K], M> & HocShare<SlotMap[K]> & PropsLocale<N>;',
+  },
+  {
+    name: 'Connection',
+    declaration: 'export type Connection = {\n    readonly phase: \'loading\' | \'ready\';\n} | {\n    readonly phase: \'offline\';\n    readonly retryAt?: number;\n};',
   },
   {
     name: 'ConnectionGeneration',
@@ -676,6 +688,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type IconWeight = \'regular\' | \'medium\';',
   },
   {
+    name: 'Id',
+    declaration: 'export type Id = OaSessionId;',
+  },
+  {
     name: 'InjectFace',
     declaration: 'export type InjectFace<I extends object> = I extends {\n    hooks: infer HS extends HooksSources;\n} ? I extends {\n    keyedHooks: infer KS extends KeyedHooksSources;\n} ? Omit<I, \'hooks\' | \'keyedHooks\'> & PropsHooks<HS> & PropsKeyedHooks<KS> : Omit<I, \'hooks\'> & PropsHooks<HS> : I extends {\n    keyedHooks: infer KS extends KeyedHooksSources;\n} ? Omit<I, \'keyedHooks\'> & PropsKeyedHooks<KS> : I;',
   },
@@ -690,6 +706,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ISessions',
     declaration: 'export interface ISessions {\n    readonly list: ObservableSnapshot<SessionListState>;\n    retain(target: SessionTarget, options: SessionRetainOptions): SessionReference;\n    using<T>(target: SessionTarget, options: SessionRetainOptions, operation: (reference: SessionReference) => T | Promise<T>): Promise<T>;\n    retainInfo(id: SessionId): ObservableSnapshot<SessionRetainInfo>;\n    readonly searchResultLimit: number;\n    create(opts?: {\n        workspaceId?: WorkspaceId;\n        cwd?: string;\n        sessionId?: SessionId;\n        agentPreset?: string;\n    }): Promise<SessionId>;\n    subagentAddress(id: SessionId): SubagentAddress | undefined;\n    refreshProjections(sessionId: SessionId): Promise<void>;\n    refresh(): Promise<void>;\n    search(query: string, signal: AbortSignal): Promise<RemoteResult<{\n        items: SessionSearchResultItem[];\n        hasMore: boolean;\n    }>>;\n    fork(opts: {\n        sessionId: SessionId;\n        atSeq?: number;\n        increaseTitle?: boolean;\n        onCreated?: (childId: SessionId) => void;\n        allowMigration?: boolean;\n        origin?: \'side\';\n    }): Promise<SessionId>;\n    scope(id: SessionId): AgentContext | undefined;\n    scopeOf(ctx: Context): SessionId | undefined;\n    sessionOf(ctx: Context): SessionFace | undefined;\n    binding(id: SessionId): SessionBinding | undefined;\n}',
+  },
+  {
+    name: 'Issue',
+    declaration: 'export type Issue = \'empty\' | \'duplicate\' | \'alreadyAdded\' | \'busy\' | \'offline\' | \'denied\' | \'writeFailed\' | \'actionFailed\' | \'forkRequiresOpen\' | \'unavailable\' | \'stale\';',
+  },
+  {
+    name: 'Key',
+    declaration: 'export type Key = Branded<\'tree.row\'>;',
   },
   {
     name: 'KeyedHooksSources',
@@ -804,16 +828,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PendingSubmissionRetirement = {\n    readonly reason: \'observed\';\n    readonly attachments: readonly (ImageAttachmentRef | FileAttachmentRef)[];\n} | {\n    readonly reason: \'failed\';\n};',
   },
   {
-    name: 'ProjectionsBaseline',
-    declaration: 'export interface ProjectionsBaseline {\n    asOfSeq: SessionSeqCursor;\n    values: Readonly<Record<string, unknown>>;\n}',
+    name: 'Preferences',
+    declaration: 'export type Preferences = {\n    readonly group: \'location\' | \'status\';\n    readonly sort: \'prompt\' | \'created\' | \'manual\';\n    readonly showTime: boolean;\n    readonly showProject: boolean;\n    readonly filter: readonly (ProjectId | null)[];\n};',
+  },
+  {
+    name: 'Project',
+    declaration: 'export type Project = {\n    readonly id: ProjectId;\n    readonly path: string;\n    readonly title: string;\n    readonly createdAt: number;\n    readonly availability: \'ok\' | \'missing\' | \'unknown\';\n    readonly can: readonly Capability[];\n};',
+  },
+  {
+    name: 'ProjectId',
+    declaration: 'export type ProjectId = Branded<\'tree.project\'>;',
   },
   {
     name: 'ProjectionsFace',
     declaration: 'export interface ProjectionsFace {\n    faceOf(key: string): ObservableSnapshot<unknown>;\n}',
-  },
-  {
-    name: 'ProjectionValueStore',
-    declaration: 'export class ProjectionValueStore {\n    faceOf(key: string): ObservableSnapshot<unknown>;\n    get(key: string): unknown;\n    seqOf(key: string): SessionSeqCursor | undefined;\n    values(): Readonly<Partial<SessionProjectionMap>>;\n    subscribeAny(listener: () => void): () => void;\n    apply(key: string, value: unknown, seq: SessionSeqCursor): void;\n    applyCached(values: Readonly<Record<string, unknown>>): void;\n    seed(baseline: ProjectionsBaseline): void;\n    keepUntilAnswered(): void;\n    dropUnanswered(): void;\n    clear(): void;\n}',
   },
   {
     name: 'PromptContentPart',
@@ -892,16 +920,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RenderFactorySlot = <F extends keyof SlotFactoryMap & string>(name: F, props: FactoryInputPropsOf<F>, options?: {\n    slots?: Partial<{\n        [N in FactoryLocalNameOf<F>]: FactoryLocalComponent<F, N>;\n    }>;\n    fallback?: ReactNode;\n}) => ReactNode;',
   },
   {
+    name: 'Result',
+    declaration: 'export type Result = {\n    readonly ok: true;\n} | {\n    readonly ok: false;\n    readonly code: Issue;\n    readonly action?: Action;\n    readonly reason?: string;\n    readonly failed?: readonly Id[];\n};',
+  },
+  {
     name: 'ScopeOf',
     declaration: 'export type ScopeOf<K extends keyof SlotMap & string> = SlotMap[K][\'scope\'];',
   },
   {
     name: 'ScopeStandardProps',
     declaration: 'export type ScopeStandardProps<S extends SlotScope> = (S extends \'session\' ? SessionStandardProps : S extends \'session-maybe\' ? SessionMaybeStandardProps : object) & GlobalStandardProps;',
-  },
-  {
-    name: 'Session',
-    declaration: 'export class Session implements SessionFace {\n    readonly projections: ProjectionValueStore;\n    readonly eventSource;\n    constructor(readonly sessionId: SessionId, private readonly remote: SessionRemotes, private readonly options: SessionOptions = {});\n    bindScope(actx: Context): void;\n    unbindScope(): void;\n    beginSubmission(input: BeginSubmissionInput): SubmissionHandle;\n    async prompt(content: PromptContentPart[], mode: \'queue\' | \'steer\', signal?: AbortSignal, requestId?: SessionRequestId): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    async readAttachment(attachment: ImageAttachmentRef): Promise<RemoteResult<{\n        attachment: ImageAttachmentRef;\n        data: Uint8Array<ArrayBuffer>;\n    }>>;\n    async updateQueue(itemId: MessageId, action: QueueAction): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    async cancel(): Promise<RemoteResult<{\n        accepted: true;\n    }>>;\n    async rename(title: string): Promise<RemoteResult<{\n        title: string;\n        seq: SessionSeq;\n    }>>;\n    async command(line: string): Promise<RemoteResult<{\n        matched: boolean;\n    }>>;\n    open(): Promise<void>;\n    async loadOlder(options?: {\n        deferConsumption?: boolean;\n    }): Promise<void>;\n    consumeOlder(): boolean;\n    loadThrough(seq: SessionSeq): Promise<void>;\n    async resync(): Promise<void>;\n    subscribe(listener: () => void): () => void;\n    getSnapshot(): SessionSnapshot;\n    handleRunning(running: boolean): void;\n    configureSubagent(address: SubagentAddress | undefined): void;\n    handleBlank(blank: boolean): void;\n    handleRemoved(removed: boolean): void;\n    handleAgentError(message: string): void;\n    bufferOlder(): void;\n    async disconnect(): Promise<void>;\n    async dispose(): Promise<void>;\n}',
   },
   {
     name: 'SessionAreaProps',
@@ -914,10 +942,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionBinding',
     declaration: 'export interface SessionBinding {\n    readonly sessionId: SessionId;\n    readonly session: SessionFace;\n    readonly eventSource: SessionEventSource;\n    readonly ctx: AgentContext;\n}',
-  },
-  {
-    name: 'SessionCommandsRemote',
-    declaration: 'export interface SessionCommandsRemote {\n    execute(agentId: SessionId, line: string, attachments: readonly CommandSubmitAttachment[], signal?: AbortSignal): Promise<RemoteResult<object | undefined>>;\n}',
   },
   {
     name: 'SessionEventChange',
@@ -956,10 +980,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionMaybeStandardProps {\n}',
   },
   {
-    name: 'SessionOptions',
-    declaration: 'export interface SessionOptions {\n    address?: SubagentAddress;\n    onEngaged?(session: Session): void;\n    projections?: ProjectionValueStore;\n}',
-  },
-  {
     name: 'SessionProjectionSnapshot',
     declaration: 'export interface SessionProjectionSnapshot {\n    readonly values: Readonly<Partial<SessionProjectionViewValues>>;\n    readonly state: \'idle\' | \'loading\' | \'ready\' | \'migration-required\' | \'error\';\n    readonly error: RemoteFailure | null;\n}',
   },
@@ -978,14 +998,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionReferenceSourceMap',
     declaration: 'export interface SessionReferenceSourceMap {\n    controllerOperation: unknown;\n    gateway: unknown;\n}',
-  },
-  {
-    name: 'SessionRemote',
-    declaration: 'export type SessionRemote = ClientRemote[\'session\'];',
-  },
-  {
-    name: 'SessionRemotes',
-    declaration: 'export interface SessionRemotes {\n    readonly $stream: ClientRemote[\'$stream\'];\n    readonly commands: SessionCommandsRemote;\n    readonly session: SessionRemote;\n    readonly subagents: SessionSubagentsRemote;\n}',
   },
   {
     name: 'SessionRequestId',
@@ -1018,10 +1030,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionStandardProps',
     declaration: 'export interface SessionStandardProps {\n}',
-  },
-  {
-    name: 'SessionSubagentsRemote',
-    declaration: 'export interface SessionSubagentsRemote {\n    prompt(request: SubagentPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SubagentPromptReceipt>>;\n    interruptByUser(childSessionId: SessionId): Promise<RemoteResult<SubagentInterruptReceipt>>;\n}',
   },
   {
     name: 'SessionTarget',
@@ -1074,6 +1082,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SlotSpec',
     declaration: 'export type SlotSpec<E extends SlotEntryDef> = {\n    kind: E[\'kind\'];\n    scope: E[\'scope\'];\n    inline?: true;\n} & (\'inject\' extends keyof E ? E extends {\n    inject: infer Injected extends object;\n} ? {\n    inject: Injected;\n} : {\n    inject?: object;\n} : {\n    inject?: never;\n});',
+  },
+  {
+    name: 'Snapshot',
+    declaration: 'export type Snapshot = {\n    readonly state: TreeState;\n    readonly active?: Id;\n    readonly connection: Connection;\n    readonly rowCount: number;\n    readonly filtered: boolean;\n    readonly focus: Key | null;\n    readonly projects: readonly Project[];\n    readonly canPick: boolean;\n    readonly search: {\n        readonly query: string;\n    } | null;\n    readonly selection: {\n        readonly count: number;\n    } | null;\n    readonly archivedCount: number;\n    readonly archive: null | {\n        readonly project?: ProjectId | null;\n        readonly count: number;\n    };\n    readonly matches: number;\n    readonly overflow: boolean;\n    readonly editing: null | {\n        readonly key: Key;\n        readonly text: string;\n        readonly error?: Issue;\n    };\n    readonly confirmation: null | {\n        readonly ids: readonly Id[];\n        readonly titles: readonly string[];\n        readonly project?: ProjectId;\n        readonly running: number;\n        readonly work: readonly string[];\n    };\n    readonly undo: {\n        readonly ids: readonly Id[];\n        readonly titles: readonly string[];\n    } | null;\n    readonly busy: readonly Key[];\n    readonly issue: Extract<Result, {\n        readonly ok: false;\n    }> | null;\n};',
   },
   {
     name: 'SnapshotSelectorHook',
@@ -1146,6 +1158,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TranslateNS',
     declaration: 'export type TranslateNS<N extends keyof LocaleNamespaceMap & string> = Translate<LocaleKeysOf<N>>;',
+  },
+  {
+    name: 'TreeState',
+    declaration: 'export type TreeState = {\n    readonly projects: readonly ProjectId[];\n    readonly collapsed: readonly Key[];\n    readonly expandedNodes: readonly Id[];\n    readonly manual: readonly {\n        readonly project: ProjectId | null;\n        readonly ids: readonly Id[];\n    }[];\n    readonly preferences: Preferences;\n};',
   },
   {
     name: 'UseFactorySlot',

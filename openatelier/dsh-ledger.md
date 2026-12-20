@@ -661,6 +661,7 @@
 | 0316-D800 | `tsconfig.base.json` | 登记对话树逻辑层的源码入口 |
 | 0316-D800 | `tsconfig.client.json` | 编译对话树模型 |
 | 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
+| 0316-D802 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成含对话树模型公开类型的客户端检查目录 |
 
 ## 定制
 
