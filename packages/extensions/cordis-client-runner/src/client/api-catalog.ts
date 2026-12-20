@@ -550,7 +550,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Computer',
-    declaration: 'export type Computer = {\n    readonly id: string;\n    readonly name: string;\n    readonly online: boolean;\n};',
+    declaration: 'export type Computer = {\n    readonly id: string;\n    readonly name: string;\n    readonly isLocal: boolean;\n    readonly online: boolean;\n};',
   },
   {
     name: 'ConnectionGeneration',
@@ -674,7 +674,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Hint',
-    declaration: 'export type Hint = {\n    readonly placeholder: \'draft\' | \'live\' | \'pending\';\n    readonly parts: readonly {\n        readonly key: Key | null;\n        readonly text: string;\n    }[];\n};',
+    declaration: 'export type Hint = {\n    readonly placeholder: \'draft\' | \'live\' | \'pending\';\n    readonly parts: readonly {\n        readonly key: Key | null;\n        readonly action: HintAction;\n    }[];\n};',
+  },
+  {
+    name: 'HintAction',
+    declaration: 'export type HintAction = \'send\' | \'newline\' | \'steer\' | \'queue\' | \'stop\' | \'approve\' | \'reject\' | \'explain\' | \'cliLoading\' | \'cliMissing\';',
   },
   {
     name: 'HocShare',
@@ -918,7 +922,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'QuickStart',
-    declaration: 'export type QuickStart = {\n    readonly id: string;\n    readonly icon: string;\n    readonly label: string;\n    readonly prompt: string;\n};',
+    declaration: 'export type QuickStart = {\n    readonly id: \'structure\' | \'changes\' | \'fix\';\n    readonly icon: string;\n    readonly label: string;\n    readonly prompt: string;\n};',
   },
   {
     name: 'RegisterFactory',

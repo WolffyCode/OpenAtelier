@@ -75,6 +75,12 @@ function overlay(home: string, scripted: boolean) {
             ]}:{}),
             accepts:{'${CHAT_SCENES.code}':target=>({note:target.address}),
               ...(withNotes?{'${NOTE_SCENE}':target=>({note:target.note})}:{})}})},
+          codeCard:async (notes,near)=>{
+            const code=address=>({scene:'${CHAT_SCENES.code}',target:{address}})
+            const {cardId}=await ctx.canvas.open(code(notes[0]),{near,inNewCard:true,userInitiated:true})
+            for(const note of notes.slice(1)) await ctx.canvas.open(code(note),{card:cardId,alwaysNew:true,userInitiated:true})
+            return cardId
+          },
           draftCard:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#draft',kind:'fixture.draft',label:()=>'Draft',
             glyph:'g-note',color:'apricot',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
@@ -167,6 +173,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   searchTab(id: string, titles: readonly string[]): void
   findInFocused(): void
   codeViewer(withNotes?: boolean): void
+  /** Open another code card, with one tab per address even when the first is already open elsewhere. */
+  codeCard(notes: readonly string[], near?: string): Promise<string>
   /** Open blank cards at world points, one after another, as the canvas would place them. */
   createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
   /** The keys the shortcut registry gives a command now, as its tips and menus show them. */

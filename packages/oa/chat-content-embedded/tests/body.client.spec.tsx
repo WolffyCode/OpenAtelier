@@ -111,7 +111,7 @@ it('keeps the session open for a body of the same session mounted in the same co
   expect(count('old')).toBe(0)
 })
 
-it('passes the actual instance and visibility to the factory and keeps the hero directory picker', async () => {
+it('passes the actual instance and visibility to the factory and assigns workspace selection to the composer', async () => {
   const { info } = await setup()
   const renderFactorySlot = vi.fn(() => null)
   const select = vi.fn()
@@ -125,7 +125,7 @@ it('passes the actual instance and visibility to the factory and keeps the hero 
   // Vitest types its matchers as any; held as unknown it stays a matcher without an assertion.
   const anyFunction: unknown = expect.any(Function)
   expect(renderFactorySlot).toHaveBeenCalledWith('conversation.content', {
-    variant: 'embedded', hero: true, phase: 'hero', onWorkspaceSelected: select,
+    variant: 'embedded', composerOwnsWorkspace: true, hero: true, phase: 'hero', onWorkspaceSelected: select,
     surface: { instance: 'tab', onScreen: info.component.visible, viewed: info.component.viewed },
   }, { slots: { views: anyFunction } })
 })

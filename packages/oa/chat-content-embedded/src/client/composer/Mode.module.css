@@ -1,0 +1,42 @@
+.mode, .option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--tool-size);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--v-fg-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mode[aria-expanded=true] { background: var(--v-hover); color: var(--v-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .mode:hover, .option:hover { background: var(--v-hover); color: var(--v-fg); }
+}
+.mode[data-danger=true] { background: var(--v-danger-soft); color: var(--v-danger-soft-fg); }
+.options { right: 0; left: auto; min-width: 190px; padding: 6px; }
+.option { width: 100%; height: calc(var(--v-row) + 4px); padding: 0 10px; font-size: var(--v-text-base); border-radius: 9px; }
+.option[aria-current=true] { background: var(--v-wash-3); color: var(--v-fg); }
+.option[data-danger=true] { color: var(--v-danger); }
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+  gap: 10px;
+  width: min(440px, calc(100% - 40px));
+  padding: 16px 18px 14px;
+  border: 1px solid var(--v-menu-border);
+  border-radius: 11px;
+  background: var(--v-popover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 35%), 0 22px 54px rgb(0 0 0 / 55%);
+  color: var(--v-fg);
+}
+.dialog::backdrop { background: var(--oa-scrim); }
+.dialog h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.dialog p { margin: 0; color: var(--v-fg-muted); font-size: var(--v-text-base); line-height: 1.7; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.actions button { padding: 3px 10px; border: 1px solid var(--v-card-border); border-radius: 8px; background: var(--v-island); color: var(--v-fg); font: inherit; font-size: var(--v-text-base); line-height: 1.5; cursor: pointer; }
+.actions .accept { border-color: var(--v-danger); background: var(--v-danger); color: var(--v-on-accent); }

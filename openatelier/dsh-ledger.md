@@ -721,6 +721,13 @@
 | 0315-D706 | `packages/client/ui-workspace/README.zh.md` | 说明 addOnly |
 | 0315-D706 | `packages/client/ui-workspace/README.i18n.yaml` | 同步 addOnly 说明的翻译记录 |
 | 0315-D706 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | addOnly 时打开就直接选目录、不出菜单，建好的工作区经 onPick 报回 |
+| 0315-D712 | `packages/client/ui-permission-presets/src/client/index.ts` | 通过 permissionOptions 共享当前会话预设的本地化名字和确认说明 |
+| 0315-D714 | `packages/client/ui-permission-presets/src/client/index.ts` | 向预设名称消费者提供语言变更订阅 |
+| 0315-D715 | `scripts/gen-cordis-catalog.ts` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.md` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.zh.md` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.i18n.yaml` | 登记会话权限选项的文档归属 |
+| 0315-D716 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成客户端权限选项服务索引 |
 | 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
@@ -737,6 +744,15 @@
 | 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
 | 0316-D802 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成含对话树模型公开类型的客户端检查目录 |
 | 0316-D804 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 对话树使用独立的声明名后重新生成，保留会话和输入框的检查类型 |
+| 0316-D900 | `packages/client/ui-reference/src/client/session-drop.ts` | 按嵌入输入框实例接收会话引用并归还焦点 |
+| 0316-D900 | `packages/client/ui-reference/tests/session-drop.client.spec.tsx` | 按嵌入输入框实例接收会话引用并归还焦点 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/editor/chip-node.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/facade.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
 | 0316-D805 | `packages/api/workspace-controller/src/client/model.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 | 0316-D805 | `packages/api/workspace-controller/src/client/service.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 | 0316-D805 | `packages/api/workspace-controller/src/commands.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
@@ -833,6 +849,8 @@
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
 | 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
+| 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
+| 0316-D905 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 
 ## 定制
 
@@ -1524,6 +1542,13 @@
 | 0315-D651 | `docs/config-catalog.md` | 配置目录登记输入框模型库 |
 | 0315-D651 | `docs/config-catalog.zh.md` | 中文配置目录登记输入框模型库 |
 | 0315-D656 | `pnpm-lock.yaml` | 输入框模型使用 dsh-error 包的结构化错误和错误消息 |
+| 0315-D707 | `pnpm-lock.yaml` | 卡内对话输入框使用品牌包的 v1 令牌和图标 |
+| 0315-D708 | `pnpm-lock.yaml` | 位置条使用工作区选择器工厂的类型 |
+| 0315-D709 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 生成输入栏画面登记与会话绑定字段 |
+| 0315-D710 | `pnpm-lock.yaml` | 输入框画廊用已有的 React、Vite 和 Playwright 测试依赖 |
+| 0315-D711 | `pnpm-lock.yaml` | 位置条使用工作区路径缩写工具 |
+| 0315-D713 | `pnpm-lock.yaml` | 输入框模型使用权限预设服务的类型 |
+| 0315-D711 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 更新会话面板声明的源码位置 |
 | 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |
@@ -1541,6 +1566,9 @@
 | 0316-D810 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成带确认集合的工作区宿主服务目录 |
 | 0316-D855 | `pnpm-lock.yaml` | 更新对话树模型与页签的依赖，移除本批未用的菜单和远程访问引用 |
 | 0316-D856 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 重新生成对话树页签包说明 |
+| 0316-D902 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成输入框画面插槽目录 |
+| 0316-D903 | `pnpm-lock.yaml` | 按工作区依赖复用会话引用语法 |
+| 0316-D904 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按嵌入面板登记生成插槽目录 |
 | 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
 | 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |

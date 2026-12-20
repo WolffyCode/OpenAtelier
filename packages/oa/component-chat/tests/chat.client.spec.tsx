@@ -452,6 +452,7 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
   await runtime.mount({ inject: [...conversationInject], apply: conversation }, syncedConfig({
     busyEnter: 'queue', maxConcurrentFileUploads: 2,
   }))
+  ctx.provide('permissionOptions', { read: () => [], subscribe: () => () => {} })
   ctx.provide('modelDirectories', {} as never)
   ctx.provide('remote.models', {} as never)
   ctx.provide('remote.permissionPresets', {} as never)

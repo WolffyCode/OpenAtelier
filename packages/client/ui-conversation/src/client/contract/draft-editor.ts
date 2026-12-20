@@ -78,6 +78,8 @@ export interface ComposerView {
    * @returns the unbind disposer.
    */
   bindFilePicker(picker: { available(): boolean; open(): void }): () => void
+  /** Remove a reference from this editor only if the shared draft still has the rendered revision. */
+  removeReference(reference: Occurrence, revision: number): boolean
   /** Leave the Session's draft; the editor goes with the composer. */
   detach(): void
 }

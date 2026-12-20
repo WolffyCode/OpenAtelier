@@ -44,6 +44,8 @@ The row derives its options from the host's dynamic `defaultPreset` enum, uses t
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+The browser service `ctx.permissionOptions.read(catalog, current)` returns the same localized labels and confirmation details as the current-session picker. Call `subscribe` to refresh them when the language changes and call its disposer when the consumer unmounts.
+
 <details>
 <summary>Implementation internals — click to expand</summary>
 

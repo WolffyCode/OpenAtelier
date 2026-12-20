@@ -86,7 +86,21 @@ export function createTreeModel(ports: Ports): TreeModel {
   function publish(structural = true): void {
     if (disposed) return
     if (structural) {
+      const previous = view
       view = directory(catalog, state, shown, mode)
+      if (undo && catalog.connection.phase === 'ready') {
+        // Only drop observed restorations. A write receipt can arrive ahead of the archive snapshot.
+        const restored = new Set(undo.ids.filter(id =>
+          previous.sessions.get(id)?.archived && !view.sessions.get(id)?.archived))
+        if (restored.size === undo.ids.length) undo = null
+        else if (restored.size) {
+          const { ids, titles } = undo
+          undo = {
+            ids: ids.filter(id => !restored.has(id)),
+            titles: titles.filter((_, index) => !restored.has(required(ids[index]))),
+          }
+        }
+      }
       if (selectedIds) {
         const permitted = new Set(view.forest.roots)
         for (const id of selectedIds) {

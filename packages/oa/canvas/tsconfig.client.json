@@ -20,6 +20,7 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-primitives" },
     { "path": "../agent-contracts" },
+    { "path": "../component-chat/tsconfig.contract.json" },
     { "path": "../../client/ui-context-menu" },
     { "path": "../hosts/tsconfig.client.json" },
     { "path": "../../client/shortcuts/tsconfig.client.json" },

@@ -43,7 +43,7 @@ async function buildGallery(): Promise<string> {
     if (output.type !== 'asset' || !output.fileName.endsWith('.css')) return []
     return [typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)]
   }).join('\n')
-  return `<!doctype html><html><head><style>${css}</style></head>`
+  return `<!doctype html><html><head><style>*,*::before,*::after{box-sizing:border-box}${css}</style></head>`
     + `<body style="margin:0;background:var(--dsw-alias-bg-base);-webkit-font-smoothing:antialiased"><div id="root"></div><script>${script}</script></body></html>`
 }
 
@@ -156,7 +156,11 @@ describe('empty and loading (图 02, 19)', () => {
       expect(await create.isVisible()).toBe(true)
       expect(await create.isEnabled()).toBe(name === '02-新树')
       if (name === '19-连不上') {
-        expect(await create.locator('..').evaluate(node => getComputedStyle(node).opacity)).toBe('0.45')
+        expect(await create.locator('..').evaluate(node => getComputedStyle(node).opacity)).toBe('1')
+        expect(await create.evaluate(node => getComputedStyle(node).cursor)).toBe('default')
+        const body = page.locator('[data-dim="true"]')
+        expect(await body.evaluate(node => getComputedStyle(node).opacity)).toBe('0.45')
+        expect(await body.evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none')
         expect(await page.getByRole('button', { name: '立即重试' }).isEnabled()).toBe(true)
       }
       if (name === '19-启动中') {
@@ -261,3 +265,120 @@ for (const name of ['18-宽卡', '18-窄卡']) {
     await page.close()
   })
 }
+
+describe('batch three', () => {
+  it('keeps project drags in the tree and highlights only the project group (图 07)', async () => {
+    const page = await openScene('07-项目')
+    const source = rowNamed(page, 'acme-api')
+    const target = rowNamed(page, 'web-app')
+    await source.click()
+    await target.click()
+    await rowNamed(page, 'billing').click()
+    await page.mouse.move(0, 0)
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    expect(await dataTransfer.evaluate(data => [...data.types])).toEqual([])
+    const box = await boxOf(target)
+    const at = { dataTransfer, clientY: box.y + box.height - 1 }
+    await target.dispatchEvent('dragover', at)
+    await page.locator('[data-drop-edge=after]').waitFor({ timeout: 3000 })
+    await shoot(page, '07-项目')
+    await target.dispatchEvent('drop', at)
+    await expect.poll(async () => (await boxOf(source)).y > (await boxOf(target)).y).toBe(true)
+    await page.close()
+    const folder = await openScene('07-投递')
+    await rowNamed(folder, 'acme-api').click()
+    await rowNamed(folder, 'web-app').click()
+    await folder.mouse.move(0, 0)
+    const transfer = await folder.evaluateHandle(() => {
+      const data = new DataTransfer()
+      const item = data.items.add(new File([], 'billing'))
+      Object.defineProperty(item, 'webkitGetAsEntry', { value: () => ({ isDirectory: true }) })
+      Object.defineProperty(window, '__DSH_HOST_PATHS__', { value: { pathFor: () => '/code/billing' } })
+      return data
+    })
+    await rowNamed(folder, '项目').dispatchEvent('dragover', { dataTransfer: transfer })
+    const highlight = folder.locator('[data-directory-target]')
+    await highlight.waitFor({ timeout: 3000 })
+    expect((await boxOf(highlight)).height).toBe(84)
+    await shoot(folder, '07-投递')
+    await folder.close()
+  })
+
+  it.each(['11-选择', '11-停止'])('keeps time and hides actions in %s', async (scene) => {
+    const page = await openScene(scene)
+    const rows = page.locator('[data-under-project=true]')
+    await rows.first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /选择/ }).first().click({ timeout: 3000 })
+    await rows.nth(1).click()
+    if (scene === '11-停止') {
+      await page.locator('[data-tone=selection]').getByRole('button', { name: '归档' }).click()
+      await page.getByRole('button', { name: '停止并归档' }).waitFor({ timeout: 3000 })
+    }
+    const checked = page.locator('[data-checked=true]')
+    await expect.poll(() => checked.count()).toBe(2)
+    await checked.last().hover()
+    await expect.poll(() => checked.last().evaluate(node => getComputedStyle(node).backgroundColor)).toMatch(/0[.]22/)
+    if (scene === '11-选择') await checked.last().click({ button: 'right' })
+    const footer = page.locator('[data-tone=selection], [role=group]').filter({ hasText: /已选|选中的/ }).last()
+    const bounds = await boxOf(page.locator('[data-gallery-scene]'))
+    const bottom = await boxOf(footer)
+    expect(bounds.y + bounds.height - bottom.y - bottom.height).toBe(8)
+    expect(await page.getByRole('menu').count()).toBe(0)
+    expect(await checked.last().locator('[data-time]').isVisible()).toBe(true)
+    expect(await checked.last().getByRole('button').count()).toBe(0)
+    await shoot(page, scene)
+    if (scene === '11-选择') {
+      const retained = await checked.last().getAttribute('data-key')
+      await footer.getByRole('button', { name: '归档' }).click()
+      await page.getByRole('alert').waitFor({ timeout: 3000 })
+      await expect.poll(() => checked.count()).toBe(1)
+      expect(await checked.getAttribute('data-key')).toBe(retained)
+      expect(await rowNamed(page, '迁移会话表').count()).toBe(0)
+      await shoot(page, '11-部分失败')
+    }
+    await page.close()
+  })
+
+  it('captures the DOM source of the native Session drag image before the first frame (图 13)', async () => {
+    const page = await openScene('14-拖动')
+    await page.clock.install({ time: GALLERY_NOW })
+    await page.clock.pauseAt(GALLERY_NOW + 1000)
+    const source = rowNamed(page, '补会话过期的测试')
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    const ghost = page.locator('[data-dragging] > div').last()
+    expect((await boxOf(ghost)).height).toBe(28)
+    expect(await ghost.evaluate(node => getComputedStyle(node).borderRadius)).toBe('8px')
+    await shoot(page, '13-拖影来源')
+    await page.clock.runFor(32)
+    expect(await page.locator('[data-dragging] > div').count()).toBe(1)
+    await source.dispatchEvent('dragend', { dataTransfer })
+    await page.close()
+  })
+
+  it('drags a Session with an ID only, shows the correct edge and cancels (图 14)', async () => {
+    const page = await openScene('14-拖动')
+    const source = rowNamed(page, '迁移会话表')
+    const dest = rowNamed(page, '把 Redis')
+    const box = await boxOf(dest)
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    expect(await dataTransfer.evaluate(data => [...data.types])).toEqual(['application/x-dsh-session'])
+    expect(await dataTransfer.evaluate(data => data.getData('application/x-dsh-session'))).toBe('session:migrate')
+    await dest.dispatchEvent('dragover', { dataTransfer, clientY: box.y + box.height - 1 })
+    const line = page.locator('[data-drop-edge=after]')
+    await line.waitFor({ timeout: 3000 })
+    expect(await line.evaluate(node => getComputedStyle(node, '::after').height)).toBe('2px')
+    await shoot(page, '14-拖动')
+    await source.dispatchEvent('dragend', { dataTransfer })
+    await expect.poll(() => line.count()).toBe(0)
+    expect(await page.evaluate<string>('window.oaTreeGallery.sort()')).toBe('prompt')
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    await dest.dispatchEvent('drop', { dataTransfer, clientY: box.y + box.height - 1 })
+    await expect.poll(() => page.evaluate<string>('window.oaTreeGallery.sort()')).toBe('manual')
+    expect((await boxOf(source)).y).toBeGreaterThan((await boxOf(dest)).y)
+    await dataTransfer.dispose()
+    await page.close()
+  })
+})

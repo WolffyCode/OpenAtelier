@@ -31,7 +31,7 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
     openDisplayMenu({ x: box.left, y: box.bottom })
   }
   return (
-    <div className={css.top} data-dim={snapshot.connection.phase === 'offline'}>
+    <div className={css.top}>
       {toolbar.includes('new') && <button type="button" disabled={!snapshot.canCreate} className={css.topButton} onClick={() => { send({ type: 'invoke', key: 'tab', action: 'new' }) }}>
         <TreeIcon role="newConversation" size={TOP_ICON_PX} />
         <span>{t('top.new')}</span>
