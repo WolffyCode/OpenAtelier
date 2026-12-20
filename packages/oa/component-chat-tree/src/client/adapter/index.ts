@@ -7,6 +7,7 @@ import type { CanvasComponentInfo, ComponentId } from '@openatelier/canvas/clien
 import { createTreeModel, type Effect, type Ports, type ProjectId, type Receipt, type TreeModel } from '@openatelier/chat-tree-model'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
+import type {} from '@openatelier/search/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { menuPorts, perform } from './commands.ts'
 import { catalogSource } from './catalog.ts'
@@ -88,11 +89,14 @@ export function createTreeRegistry(ctx: Context, source?: DirectorySource): Tree
   const shared = source ?? builtin(ctx)
   const models = new Map<ComponentId, TreeModel>()
   const bindings = new Map<ComponentId, Set<Info>>()
+  const finds = new Map<ComponentId, () => void>()
   const components = ctx.canvas.components
   const stop = components.subscribe(() => {
     const current = new Set(components.getSnapshot().map(item => item.id))
     for (const [id, model] of models) {
       if (current.has(id)) continue
+      finds.get(id)?.()
+      finds.delete(id)
       model.dispose()
       bindings.delete(id)
       models.delete(id)
@@ -136,16 +140,28 @@ export function createTreeRegistry(ctx: Context, source?: DirectorySource): Tree
     bind(info) {
       const id = info.component.id
       const writers = bindings.get(id) ?? new Set<Info>()
+      if (!writers.size) {
+        const model = this.treeFor(id)
+        finds.set(id, ctx.search.registerFind(id, () => {
+          void model.dispatch({ type: 'invoke', key: 'tab', action: 'search' })
+        }))
+      }
       writers.add(info)
       bindings.set(id, writers)
       return () => {
         writers.delete(info)
-        if (!writers.size && bindings.get(id) === writers) bindings.delete(id)
+        if (!writers.size && bindings.get(id) === writers) {
+          finds.get(id)?.()
+          finds.delete(id)
+          bindings.delete(id)
+        }
       }
     },
     dispose() {
       stop()
       for (const model of models.values()) model.dispose()
+      for (const release of finds.values()) release()
+      finds.clear()
       models.clear()
       bindings.clear()
     },

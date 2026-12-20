@@ -35,6 +35,12 @@ export function resolveTreeKey(input: TreeKeyInput, snapshot: TreeSnapshot): Com
   if (input.key === 'Escape' && (snapshot.search || snapshot.selection || snapshot.archive || snapshot.confirmation)) {
     return { type: 'escape' }
   }
+  if (input.scope === 'search') {
+    if (input.primary || input.alt || input.control || input.shift) return undefined
+    if (input.key === 'ArrowUp' || input.key === 'ArrowDown') return { type: 'move', direction: arrows[input.key] }
+    if (input.key === 'Enter' && snapshot.focus) return { type: 'invoke', key: snapshot.focus, action: 'open' }
+    return undefined
+  }
   const fixed = treeKeys.find(entry => entry.code === (input.code || input.key)
     && entry.shift === input.shift && entry.primary === input.primary && !input.alt && !input.control)
   if (snapshot.selection && (fixed?.action === 'archive' || input.commandId === 'session.archive')) {

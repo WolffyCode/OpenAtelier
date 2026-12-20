@@ -56,7 +56,7 @@ function pluginEntries(
 
 function commandId(command: Invoke): ShortcutCommandId | undefined {
   const ids: Partial<Record<Invoke['action'], string>> = {
-    new: 'session.new', rename: 'session.rename', read: 'session.toggleRead', unread: 'session.toggleRead',
+    search: 'search.findInTab', new: 'session.new', rename: 'session.rename', read: 'session.toggleRead', unread: 'session.toggleRead',
     archive: 'session.archive', stopArchive: 'session.archive', fork: 'session.fork',
   }
   const id = ids[command.action]
