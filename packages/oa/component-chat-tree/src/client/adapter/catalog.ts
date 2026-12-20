@@ -93,7 +93,8 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     if (allowed('workspace/pinSession')) can.push('pin')
     if (allowed('workspace/unpinSession')) can.push('unpin')
     if (allowed('sessionStatus/mark') && ctx.uiSession.sessionStatus.readingReady.getSnapshot()) can.push('read', 'unread')
-    if (membership.has(id) && summary.cwd) can.push('reveal')
+    // The forest assigns a child its parent's project after this projection.
+    if (summary.cwd) can.push('reveal')
     sessions.push({
       id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
       archived: archived.has(summary.id), can,
