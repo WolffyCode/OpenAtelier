@@ -580,3 +580,163 @@ describe('batch three', () => {
     await page.close()
   })
 })
+
+describe('child conversations (28–30e)', () => {
+  const reviewer = '审查员：看 diff'
+  const running = '补过期用例'
+  const writer = '找会话写入点'
+  const detachMenu = async (page: Page, title: string) => {
+    await rowNamed(page, title).click({ button: 'right', position: { x: title === reviewer ? 220 : 200, y: 24 } })
+    const detach = page.getByRole('menuitem', { name: /变成独立对话/ })
+    await detach.waitFor({ timeout: 2500 })
+    expect(await page.getByRole('menuitem', { name: /置顶|已读|未读|选择|重命名|在父对话里定位/ }).count()).toBe(0)
+    return detach
+  }
+
+  it.each(['28b-图标', '28b-窄卡', '29-打开'])('keeps the outline only on logical children in %s', async (name) => {
+    const page = await openScene(name)
+    const icon = rowNamed(page, reviewer).locator('[data-drag-icon]')
+    const metrics = () => icon.evaluate((element) => {
+      const css = getComputedStyle(element)
+      const svg = element.querySelector('svg')!.getBoundingClientRect()
+      const box = element.getBoundingClientRect()
+      return [box.width, box.height, css.borderRadius, css.borderWidth, css.borderColor,
+        svg.width, svg.height, svg.x - box.x, svg.y - box.y]
+    })
+    const expected = [16, 16, '4px', '1px', 'rgb(111, 115, 122)', 12, 12, 2, 2]
+    expect(await metrics()).toEqual(expected)
+    expect(await rowNamed(page, writer).locator('[data-logical=true]').count()).toBe(0)
+    if (name === '29-打开') expect(await rowNamed(page, '测试员：跑端到端').getAttribute('data-opened')).toBe('true')
+    await shoot(page, name)
+    await icon.hover()
+    expect(await metrics()).toEqual(expected)
+    await icon.click({ button: 'right' })
+    await page.getByRole('menu').waitFor()
+    expect(await metrics()).toEqual(expected)
+    await page.close()
+  })
+
+  it('shows child counts, activity and both kinds of details', async () => {
+    const folded = await openScene('28-折叠')
+    expect(await rowNamed(folded, '补会话过期的测试').getByText('5', { exact: true }).count()).toBe(1)
+    await shoot(folded, '28-折叠')
+    await folded.close()
+    const page = await openScene('28-展开')
+    expect(await rowNamed(page, '核对状态').locator('[data-logical=true]').count()).toBe(0)
+    await shoot(page, '28-展开')
+    for (const [title, kind, age] of [[writer, 'CLI 自己开的', '9 分钟前'], [reviewer, '这个对话另开的', '3 分钟前']] as const) {
+      await rowNamed(page, title).hover()
+      const detail = page.getByRole('tooltip').filter({ hasText: kind })
+      await detail.waitFor({ timeout: 2500 })
+      expect((await boxOf(detail)).width).toBe(300)
+      expect(await detail.textContent()).toContain(age)
+      await shoot(page, '28-' + kind)
+    }
+    await page.close()
+  })
+
+  it('lines up the child expansion action with the child titles', async () => {
+    const page = await openScene('28-更多')
+    const more = page.getByText('显示更多（还有 3 个）')
+    expect((await boxOf(more)).x).toBe((await boxOf(page.getByText(writer, { exact: true }))).x)
+    await shoot(page, '28-更多')
+    await more.click()
+    await rowNamed(page, '补充测试三').waitFor()
+    await page.getByText('收起', { exact: true }).click()
+    await expect.poll(() => rowNamed(page, '补充测试三').count()).toBe(0)
+    await page.close()
+  })
+
+  it('omits unsupported actions', async () => {
+    const page = await openScene('28-无脱离')
+    await rowNamed(page, writer).click({ button: 'right' })
+    await page.getByRole('menu').waitFor()
+    expect(await page.getByRole('menuitem', { name: /变成独立|重命名|选择|置顶|已读/ }).count()).toBe(0)
+    await page.close()
+  })
+
+  it.each(['30-菜单', '30-运行菜单'])('uses provider commands in %s', async (name) => {
+    const page = await openScene(name)
+    const active = name === '30-运行菜单'
+    const item = await detachMenu(page, active ? running : reviewer)
+    if (!active) await item.hover()
+    expect(await page.getByRole('menuitem', { name: /停止并归档/ }).count()).toBe(active ? 1 : 0)
+    await shoot(page, name)
+    await page.close()
+  })
+
+  it.each(['30b-确认', '30b-停止', '30b-重试', '30c-成功'])('confirms, cancels and detaches from the keyboard in %s', async (name) => {
+    const page = await openScene(name)
+    const stop = name === '30b-停止' || name === '30b-重试'
+    const title = stop ? running : reviewer
+    const row = rowNamed(page, title)
+    const before = await row.getAttribute('data-key')
+    await (await detachMenu(page, title)).click()
+    const confirm = page.getByRole('button', { name: stop ? '停止并变成独立对话' : '变成独立对话', exact: true })
+    await expect.poll(() => confirm.evaluate(button => document.activeElement === button)).toBe(true)
+    const prompt = page.getByRole('group').filter({ has: confirm })
+    expect(await prompt.textContent()).toContain(stop ? '会停掉：这一轮回复' : '它下面的 1 个子 agent 跟着走')
+    if (name === '30b-确认' || name === '30b-停止') {
+      await shoot(page, name)
+      await page.keyboard.press('Escape')
+      await expect.poll(() => confirm.count()).toBe(0)
+      expect(await row.evaluate(el => getComputedStyle(el).getPropertyValue('--level').trim())).toBe('1')
+    } else {
+      await page.keyboard.press('Enter')
+      if (name === '30b-重试') {
+        await page.getByText(/没能把.*后台没回应/).waitFor({ timeout: 2500 })
+        expect(await confirm.count()).toBe(0)
+        await shoot(page, name)
+        await page.getByRole('button', { name: '重试', exact: true }).press('Space')
+      }
+      await page.getByText(/已变成独立对话/).waitFor({ timeout: 2500 })
+      expect(await page.getByRole('button', { name: '撤销' }).count()).toBe(0)
+      expect(await row.getAttribute('data-key')).toBe(before)
+      expect(await row.evaluate(el => getComputedStyle(el).getPropertyValue('--level').trim())).toBe('0')
+      expect(await row.locator('[data-logical=true]').count()).toBe(0)
+      if (!stop) {
+        expect(await row.getAttribute('data-flash')).toBe('true')
+        await row.evaluate((el) => {
+          for (const animation of el.getAnimations()) {
+            animation.pause()
+            animation.currentTime = 0
+          }
+        })
+        await page.screenshot({ path: join(SHOTS, 'gallery-30c-闪动.png') })
+        await row.hover()
+        await page.getByText('脱离自').waitFor({ timeout: 2500 })
+        await shoot(page, name)
+        await page.getByText(/已变成独立对话/).waitFor({ state: 'hidden', timeout: 7000 })
+      }
+    }
+    await page.close()
+  })
+
+  it('archives just the child and keeps the parent and siblings', async () => {
+    const page = await openScene('30d-归档')
+    const row = rowNamed(page, writer)
+    await row.hover()
+    const archive = row.getByRole('button', { name: '归档' })
+    await archive.hover()
+    await shoot(page, '30d-归档')
+    await archive.click()
+    await page.getByRole('button', { name: '撤销' }).waitFor()
+    expect(await row.count()).toBe(0)
+    expect(await rowNamed(page, reviewer).count()).toBe(1)
+    await shoot(page, '30d-撤销')
+    await page.close()
+  })
+
+  it('can detach a child under an archived parent without restoring it', async () => {
+    const page = await openScene('30e-父已归档菜单')
+    await page.getByRole('button', { name: '已归档', exact: true }).click()
+    const item = await detachMenu(page, reviewer)
+    expect(await page.getByRole('menuitem', { name: /恢复/ }).count()).toBe(0)
+    await item.hover()
+    await shoot(page, '30e-父已归档菜单')
+    await item.click()
+    await page.getByRole('button', { name: '变成独立对话', exact: true }).press('Space')
+    await page.getByText(/已变成独立对话/).waitFor({ timeout: 2500 })
+    await page.close()
+  })
+})

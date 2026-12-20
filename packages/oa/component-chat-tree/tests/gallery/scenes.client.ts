@@ -317,6 +317,7 @@ function childScenes(): GalleryScene[] {
   return [
     make('28-折叠', 40, 380, 300),
     make('28-展开', 460, 420, 400, [...basic, ds]),
+    make('28-更多', 40, 380, 380, [...basic, ds, ...['一', '二', '三'].map(n => child('more-' + n, '补充测试' + n, 'codex', 12))], 480),
     make('28-无脱离', 460, 420, 400),
     make('28b-图标', 40, 420, 340),
     make('28b-窄卡', 40, 260, 250, basic, 540),

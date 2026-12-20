@@ -59,7 +59,7 @@ const SKELETON_WIDTHS = ['62%', '78%', '54%', '70%', '46%', '66%'] as const
 type OpenMenu = {
   readonly label: string
   readonly at: { readonly x: number; readonly y: number }
-} & ({ readonly key: TreeKey; readonly menu: TreeMenu } | { readonly key: null })
+} & ({ readonly key: TreeKey; readonly menu: TreeMenu; readonly child: boolean } | { readonly key: null })
 
 /** The row the pointer rests on, once the rest has lasted. */
 interface Resting {
@@ -201,7 +201,9 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     if (row === undefined) return
     rest(null, null)
     const next = treeMenuOf(model.menu(key), row, { t, keysOf: id => keysLabel(catalog, id), projects: snapshot.projects })
-    setMenu(next.entries.length ? { label: t('menu.of', { name: rowName(row, t) }), key, at, menu: next } : undefined)
+    const role = row.type === 'node' ? row.node.edge?.role : undefined
+    const child = role === 'agent' || role === 'logical'
+    setMenu(next.entries.length ? { label: t('menu.of', { name: rowName(row, t) }), key, at, menu: next, child } : undefined)
   }, [model, rest, t, catalog, snapshot.projects])
   const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
     rest(null, null)
@@ -261,6 +263,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   }, [menu, catalog, snapshot, send, scroller, openRowMenu])
   const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => pressKey(event, 'search'), [pressKey])
   const env: Omit<RowEnv, 'flashing'> = {
+    detaching: snapshot.confirmation?.detach ? snapshot.confirmation.ids[0] : undefined,
     selecting,
     t,
     now,
@@ -314,7 +317,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
           : <TreeArea model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
         {snapshot.search && snapshot.search.query !== '' && <SearchSummary snapshot={snapshot} t={t} />}
       </div>
-      <TreeFooter snapshot={snapshot} t={t} send={send} />
+      <TreeFooter model={model} snapshot={snapshot} t={t} send={send} />
       {restingDetail === undefined || resting === undefined
         ? null
         : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)}
@@ -322,7 +325,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
       {menu === undefined || !shown?.entries.length
         ? null
         : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu}
-          display={menu.key === null} search={searching} />}
+          display={menu.key === null} wide={searching || (!archived && menu.key !== null && menu.child)} />}
       {renderSlot('sidebar.workspaces.directoryFlow', {
         open: picking !== undefined,
         busy: false,

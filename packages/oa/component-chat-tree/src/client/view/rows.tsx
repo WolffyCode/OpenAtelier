@@ -28,6 +28,7 @@ const WARN_ICON_PX = 13
 /** What every row needs from the list around it. */
 export interface RowEnv {
   readonly selecting: boolean
+  readonly detaching: string | undefined
   readonly t: Translate
   readonly projects: TreeSnapshot['projects']
   readonly searching: boolean
@@ -326,7 +327,7 @@ function NodeRow({ row, env, isUnderProject }: {
       className={`${css.row} ${css.node}`}
       style={style}
       data-checked={row.checked}
-      data-opened={env.searching ? row.key === env.searchSelection : row.opened}
+      data-opened={env.searching ? row.key === env.searchSelection : row.opened || (session && session.id === env.detaching)}
       data-under-project={env.archived || isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
       onMouseLeave={() => { env.rest(null, null) }}
@@ -385,7 +386,11 @@ function EmptyRow({ row, env }: {
 }
 
 /** 「显示更多（还有 N 个）」 and 「收起」 under a group, 「加载更多（还有 N 个）」 at the archived page's end. */
-function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
+function MoreRow({ row, env, isUnderProject }: {
+  readonly row: RowOf<'more' | 'less' | 'loadArchive'>
+  readonly env: RowEnv
+  readonly isUnderProject: boolean
+}) {
   const words = moreWords(row, env.t)
   const press = (): void => {
     if (row.type === 'loadArchive') {
@@ -393,6 +398,16 @@ function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArch
       return
     }
     env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: row.type === 'more' })
+  }
+  if (row.depth > 1) {
+    const level = row.depth - 1
+    return <div className={`${css.row} ${css.hint} ${css.node}`} data-kind="more" data-under-project={isUnderProject}
+      style={{ '--level': level } as CSSProperties} {...rowFlags(row, env)} onClick={press}>
+      <Guides level={level} />
+      <span className={css.chevronSlot} />
+      <span className={css.icon} />
+      <span>{words}</span>
+    </div>
   }
   return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={press}>{words}</div>
 }
@@ -421,7 +436,7 @@ export function TreeRowView({ row, env, isUnderProject }: {
     case 'node': return <NodeRow row={row} env={env} isUnderProject={isUnderProject} />
     case 'more':
     case 'less':
-    case 'loadArchive': return <MoreRow row={row} env={env} />
+    case 'loadArchive': return <MoreRow row={row} env={env} isUnderProject={isUnderProject} />
     case 'emptyProjects':
     case 'emptyConversations':
     case 'emptyArchive':

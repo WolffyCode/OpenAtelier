@@ -298,7 +298,7 @@ describe('conversation card', () => {
     expect(availability.getSnapshot().kind).toBe('ok')
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('a')] })
     const result = availability.getSnapshot()
-    if (result.kind !== 'archived') throw new Error('Missing archive action')
+    if (result.kind !== 'archived' || !('restore' in result)) throw new Error('Missing archive action')
     await result.restore()
     expect(unarchive).toHaveBeenCalledExactlyOnceWith(sid('a'))
     expect(canvas.type.availability!({ ...ref, state: state('gone') }).getSnapshot().kind).toBe('missing')

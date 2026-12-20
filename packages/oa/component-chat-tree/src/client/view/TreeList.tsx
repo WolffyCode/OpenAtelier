@@ -58,6 +58,10 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
     if (!invalid) virtualizer.measure()
   }, [invalid, virtualizer])
   useEffect(() => model.onEvent((event) => {
+    if (event.type === 'detached') {
+      setFlashing(model.getSnapshot().focus)
+      return
+    }
     if (event.type !== 'reveal' && event.type !== 'added') return
     virtualizer.scrollToIndex(event.index, { align: 'auto' })
     if (event.type === 'added') setFlashing(event.key)
