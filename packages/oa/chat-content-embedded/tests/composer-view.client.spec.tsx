@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+/** The card composer takes the composer view only inside an embedded card; every other occurrence keeps DSH's view. */
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ComposerModel, ComposerRegistry, Snapshot } from '@openatelier/chat-composer-model'
+import { ComposerView } from '../src/client/composer/ComposerView.tsx'
+import { ComposerHostContext, type ComposerHost } from '../src/client/composer/host.ts'
+
+vi.mock('@deepseek-ai/dsh-client-ui-conversation/client', () => ({
+  InputBarView: () => <div data-testid="dsh-view" />,
+}))
+
+afterEach(cleanup)
+
+/** A registry whose models report a fixed readiness and record their disposal. */
+function registry() {
+  const disposed = vi.fn()
+  const snapshot = { readiness: 'ready' } as Snapshot
+  const opened = vi.fn((_binding: SessionBinding, _instance: string): ComposerModel => ({
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    dispose: disposed,
+  }) as unknown as ComposerModel)
+  return { composers: { open: opened, dispose: vi.fn() } as ComposerRegistry, opened, disposed }
+}
+
+const binding = {} as SessionBinding
+const bar = (occurrence: ComposerBarViewProps['occurrence']) => ({ occurrence }) as ComposerBarViewProps
+
+it('keeps DSH\'s view without a card around it', () => {
+  render(<ComposerView {...bar('embedded')} />)
+  expect(screen.getByTestId('dsh-view')).toBeTruthy()
+  expect(document.querySelector('[data-oa-composer]')).toBeNull()
+})
+
+it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card', () => {
+  const { composers, opened } = registry()
+  const host: ComposerHost = { composers, binding, instance: 'tab-1' }
+  render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('main')} /></ComposerHostContext.Provider>)
+  expect(document.querySelector('[data-oa-composer]')).toBeNull()
+  expect(opened).not.toHaveBeenCalled()
+})
+
+it('opens the card\'s own model under its instance and releases it with the view', () => {
+  const { composers, opened, disposed } = registry()
+  const host: ComposerHost = { composers, binding, instance: 'tab-1' }
+  const view = render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
+  const root = document.querySelector('[data-oa-composer]')
+  expect(root?.getAttribute('data-oa-composer-instance')).toBe('tab-1')
+  expect(root?.getAttribute('data-oa-composer-ready')).toBe('ready')
+  expect(opened).toHaveBeenCalledWith(binding, 'tab-1')
+  view.unmount()
+  expect(disposed).toHaveBeenCalledOnce()
+})

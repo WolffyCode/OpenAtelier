@@ -1,0 +1,4 @@
+/* The card composer's root. It adds no box of its own yet: the bar's markup inside keeps the layout DSH gives it. */
+.composer {
+  display: contents;
+}

@@ -962,6 +962,22 @@ async function openSessionAgain(page: Page) {
 const isPaired = (card: Locator) => card.evaluate((element: HTMLElement) => element.hasAttribute('data-oa-paired'))
 const typingElsewhereLine = (card: Locator) => card.locator('[data-composer-typing-elsewhere]')
 
+it('gives each card of one Session its own composer, under its own surface instance', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  const { first, second } = await openSessionAgain(page)
+  const instances: string[] = []
+  for (const card of [first, second]) {
+    const composer = card.locator('[data-oa-composer]')
+    await expect.poll(() => composer.count()).toBe(1)
+    // Its own model is open: the snapshot reached the view.
+    await expect.poll(() => composer.getAttribute('data-oa-composer-ready')).not.toBeNull()
+    instances.push(String(await composer.getAttribute('data-oa-composer-instance')))
+  }
+  expect(instances.every(instance => instance !== '' && instance !== 'null')).toBe(true)
+  expect(new Set(instances).size).toBe(2)
+})
+
 it('keeps one Session in two cards in step: what is typed, where it is typed, and a message sent from either (K12)', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)

@@ -4,7 +4,11 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
+import { ComposerView } from './composer/ComposerView.tsx'
 import { toDshSessionId } from '../session-ids.ts'
+
+/** Ahead of DSH's default composer view (priority 0), so a card draws its own; elsewhere it draws DSH's. */
+const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
@@ -59,7 +63,10 @@ export function apply(ctx: Context): void {
     children: { 'oa.chat.embedded.panel': { kind: 'single', scope: 'session' } },
   }, EmbeddedBody)), 'embedded: content')
   ctx.effect(() => ctx.slots.inject('oa.chat.embedded.panel', () => ctx.slots.register({
-    name: 'oa.chat.embedded.panel',
+    name: 'oa.chat.embedded.panel', inject: () => ({ composers }),
   }, ConversationPanel)), 'embedded: panel')
+  ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({
+    name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY,
+  }, ComposerView)), 'embedded: composer view')
   ctx.effect(() => ctx.chatComponent.registerContentProvider(provider), 'embedded: local sessions')
 }
