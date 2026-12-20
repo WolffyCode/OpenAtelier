@@ -832,6 +832,7 @@
 | 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记解除归属接口与工作区文档的类型链接 |
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
+| 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
 
 ## 定制
 

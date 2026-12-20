@@ -396,7 +396,8 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     return this.snapshotCache
   }
 
-  /** @param request - Target child and observed direct parent.
+  /** Submit a confirmed child release and install the committed record.
+   * @param request - Target child and observed direct parent.
    * @returns Release outcome and the durable timestamp.
    */
   async detachSubagent(request: WorkspaceDetachRequest): Promise<RemoteResult<WorkspaceDetachValue>> {
