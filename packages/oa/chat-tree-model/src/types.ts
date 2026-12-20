@@ -285,6 +285,10 @@ export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly k
   readonly type: 'query' | 'edit'
   readonly value: string
 } | {
+  readonly type: 'directoryError'
+  readonly reason: string
+  readonly replace?: ProjectId
+} | {
   readonly type: 'directory'
   readonly path: string
   readonly replace?: ProjectId
@@ -396,10 +400,6 @@ export type Effect =
   readonly id: Id
   readonly parent?: Id
   readonly step?: Step
-  readonly pointer?: {
-    readonly x: number
-    readonly y: number
-  }
   readonly mode: 'reuse' | 'new'
 }
   | { readonly type: 'draft'; readonly project: ProjectId | null; readonly forkOf?: Id }

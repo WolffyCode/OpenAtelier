@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { WorkspaceCreateError, type WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { CanvasComponentInfo, ComponentId } from '@openatelier/canvas/client/contract'
 import { createTreeModel, type Effect, type Ports, type ProjectId, type Receipt, type TreeModel } from '@openatelier/chat-tree-model'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
@@ -33,8 +33,13 @@ function builtin(ctx: Context): DirectorySource {
           ctx.hostStatus.local.reconnect()
           return { ok: true }
         case 'resolveProject': {
-          const workspace = await ctx.workspaces.create({ path: effect.path })
-          return { ok: true, project: brandString<ProjectId>(workspace.workspaceId) }
+          try {
+            const workspace = await ctx.workspaces.create({ path: effect.path })
+            return { ok: true, project: brandString<ProjectId>(workspace.workspaceId) }
+          } catch (error) {
+            if (!(error instanceof WorkspaceCreateError)) throw error
+            return { ok: false, code: 'actionFailed', reason: error.rpcError.message }
+          }
         }
         default:
           return { ok: false, code: 'unavailable' }
@@ -58,7 +63,8 @@ async function navigate(ctx: Context, id: ComponentId, effect: Extract<Effect, {
   const result = await ctx.canvas.open({
     scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session, ...(parent ? { parent } : {}) } },
   }, {
-    near: tab.cardId, userInitiated: true, inNewCard: effect.type === 'draft' || effect.mode === 'new',
+    near: tab.cardId, userInitiated: true, inNewCard: effect.type === 'draft',
+    alwaysNew: effect.type === 'open' && effect.mode === 'new',
   })
   if (result.status === 'rejected') return { ok: false, code: 'actionFailed', reason: result.reason }
   return { ok: true }

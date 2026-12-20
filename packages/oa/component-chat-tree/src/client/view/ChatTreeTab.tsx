@@ -155,7 +155,6 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
   const [menu, setMenu] = useState<OpenMenu>()
   const [resting, rest] = useRest()
   const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
-  const [pickError, setPickError] = useState<string>()
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
   useEffect(() => model.onEvent((event) => {
     if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
@@ -211,14 +210,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     renderTrailing: sessionId => renderSlot('sidebar.session.row.trailing', { sessionId: toDshSessionId(sessionId) }),
   }
   const restingDetail = resting === undefined ? undefined : model.detail(resting.key)
-  const dismissPickError = useCallback(() => { setPickError(undefined) }, [])
   const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   return (
     <div
       className={`${V1_TOKENS_CLASS} ${css.tree}`}
       style={{ '--tree-row': `${ROW_PX}px`, '--tree-section-gap': `${SECTION_GAP_PX}px`, '--tree-step-cap': STEP_CAP_LEVEL } as CSSProperties}
     >
-      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} pickError={pickError} dismissPickError={dismissPickError} />
+      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} />
       <TreeTop
         snapshot={snapshot}
         t={t}
@@ -257,7 +255,8 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
         onCancel: () => { setPicking(undefined) },
         onError: (message) => {
           setPicking(undefined)
-          setPickError(message)
+          const replace = picking?.replace
+          send({ type: 'directoryError', reason: message, ...(replace === undefined ? {} : { replace }) })
         },
       })}
     </div>
