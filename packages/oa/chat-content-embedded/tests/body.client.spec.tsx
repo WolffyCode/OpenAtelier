@@ -7,7 +7,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
+import type { ChatComponentService, ChatContentInfo } from '@openatelier/component-chat/client/service'
 import { CHAT_KIND } from '@openatelier/component-chat/contract'
 import type { ComponentId, CardId } from '@openatelier/canvas/client/contract'
 import { toOaSessionId } from '../src/session-ids.ts'
@@ -21,14 +21,12 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   onTestFinished(() => runtime.dispose())
   for (const id of ['old', 'new', 'late']) await runtime.sessions.add({ id })
-  const connect = vi.fn(async () => sid('new'))
+  const select = vi.fn<ChatComponentService['switchWorkspace']>().mockResolvedValue(undefined)
   const focus = vi.fn()
-  runtime.ctx.provide('uiWorkspace', { connectWorkspace: connect } as never)
-  runtime.ctx.provide('chatComponent', { takenSessions: () => [target('old').session, target('reserved').session] } as never)
+  runtime.ctx.provide('chatComponent', { switchWorkspace: select } as never)
   runtime.ctx.provide('conversation', { input: { for: () => ({ focus }) } } as never)
   const lifetime = new AbortController()
   const sessions = new EmbeddedSessions(runtime.ctx)
-  onTestFinished(() => { sessions.dispose() })
   const focusRequest = createSnapshotStore({ seq: 1, taken: 0 })
   const replace = vi.fn<ChatContentInfo['replaceTarget']>()
   const info: ChatContentInfo = {
@@ -41,57 +39,23 @@ async function setup() {
     },
   }
   const count = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().referenceCount
-  return { sessions, info, connect, replace, count, lifetime, focus, focusRequest, runtime }
+  return { sessions, info, select, count, lifetime, focus, focusRequest, runtime }
 }
 
-it('retains before moving and reuses exactly that reference after switching', async () => {
-  const { sessions, info, replace, count, connect } = await setup()
-  const original = sessions.acquire(info)
-  const move = vi.fn(() => {
-    expect(count('old')).toBe(1)
-    expect(count('new')).toBe(1)
-    expect(replace).not.toHaveBeenCalled()
-  })
-  await sessions.picker(info, new AbortController().signal)(workspace, move)
-  expect(connect).toHaveBeenCalledExactlyOnceWith(workspace, { exclude: ['old', 'reserved'] })
-  expect(move).toHaveBeenCalledExactlyOnceWith('new')
-  expect(replace).toHaveBeenCalledExactlyOnceWith(target('new'))
-  const next = sessions.acquire({ ...info, target: target('new') })
-  expect(count('new')).toBe(1)
-  original.release()
-  next.release()
-  expect(count('new')).toBe(0)
-})
-
-it.each(['connect', 'move'])('rolls back after %s fails', async (stage) => {
-  const { sessions, info, connect, count, replace } = await setup()
-  const old = sessions.acquire(info)
-  const failure = new Error('failed ' + stage)
-  if (stage === 'connect') connect.mockRejectedValueOnce(failure)
-  const move = vi.fn(() => { throw failure })
-  await expect(sessions.picker(info, new AbortController().signal)(workspace, move)).rejects.toBe(failure)
-  expect(move).toHaveBeenCalledTimes(stage === 'move' ? 1 : 0)
-  expect(count('old')).toBe(1)
-  expect(count('new')).toBe(0)
-  expect(replace).not.toHaveBeenCalled()
-  old.release()
-})
-
-it('ignores a superseded directory and releases a pending transfer on close', async () => {
-  const { sessions, info, connect, replace, lifetime, count } = await setup()
-  const first = Promise.withResolvers<SessionId>()
-  connect.mockImplementationOnce(() => first.promise)
-  const select = sessions.picker(info, new AbortController().signal)
-  const move = vi.fn()
-  const late = select(brandString<WorkspaceId>('上一个'), move)
-  await select(workspace, move)
-  first.resolve(sid('late'))
-  await late
-  expect(move).toHaveBeenCalledExactlyOnceWith('new')
-  expect(replace).toHaveBeenCalledExactlyOnceWith(target('new'))
+it('cancels the previous selection and the current one when the tab closes', async () => {
+  const { sessions, info, select, lifetime } = await setup()
+  const pick = sessions.picker(info)
+  const moveDraft = vi.fn()
+  await pick(workspace, moveDraft)
+  const first = select.mock.calls[0]![0]
+  expect(first).toMatchObject({ info, workspace, moveDraft })
+  expect(first.signal.aborted).toBe(false)
+  await pick(workspace, moveDraft)
+  expect(first.signal.aborted).toBe(true)
+  const second = select.mock.calls[1]![0]
+  expect(second.signal.aborted).toBe(false)
   lifetime.abort()
-  expect(count('late')).toBe(0)
-  expect(count('new')).toBe(0)
+  expect(second.signal.aborted).toBe(true)
 })
 
 it('restores parent routing before the catalog has its mode', async () => {

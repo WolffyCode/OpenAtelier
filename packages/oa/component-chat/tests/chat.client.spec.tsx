@@ -14,6 +14,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import type { ChatContentInfo } from '../src/client/service.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { CHAT_KIND, CHAT_SCENES } from '../src/contract.ts'
 import { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/src/client/chat-targets.ts'
@@ -104,12 +105,11 @@ describe('conversation card', () => {
   })
 
   it('excludes a reserved blank before its component appears and releases unpublished references on unload', async () => {
-    const { owner, canvas, count, plugin, service } = await bench()
+    const { owner, canvas, count, plugin } = await bench()
     canvas.publishAfterReturn = true
     const create = vi.fn(async (excluded: readonly SessionId[]) => excluded.includes(sid('a')) ? sid('b') : sid('a'))
     const start = () => owner.create({ cause: 'new', workspaceId, create })
     await expect(start()).resolves.toBe('a')
-    expect(service.takenSessions()).toEqual(['a'])
     await expect(start()).resolves.toBe('b')
     expect(create).toHaveBeenLastCalledWith([sid('a')])
     expect(count('a')).toBe(1)
@@ -133,6 +133,91 @@ describe('conversation card', () => {
     if (outcome === 'throw') await expect(opening).rejects.toBe(error)
     else await expect(opening).resolves.toBeUndefined()
     expect(count('a')).toBe(0)
+  })
+
+  async function pendingSwitch() {
+    const test = await bench()
+    const { first, canvas, connect } = test
+    const { cardId, componentId } = await first()
+    const controller = new AbortController()
+    const write = Promise.withResolvers<Awaited<ReturnType<ChatContentInfo['replaceTarget']>>>()
+    const replaceTarget = vi.fn(() => write.promise)
+    const selected = createSnapshotStore(true)
+    const info: ChatContentInfo = {
+      ...state('a'), host: undefined, replaceTarget, focus: { claimFocus: vi.fn(), focusTaken: vi.fn() },
+      component: {
+        id: componentId, cardId, kind: CHAT_KIND, hostId: undefined, state: state('a'), selected,
+        visible: selected, viewed: selected, focused: selected, signal: controller.signal, focusRequest: canvas.focus,
+      },
+    }
+    connect.mockResolvedValueOnce(sid('b'))
+    const drafts = new Map([[sid('a'), 'follow the tab']])
+    const moveDraft = vi.fn((id: SessionId, from: SessionId = sid('a')) => {
+      drafts.set(id, drafts.get(from) ?? '')
+      drafts.delete(from)
+    })
+    const pick = (workspace: WorkspaceId, signal: AbortSignal) => test.service.switchWorkspace({ info, workspace, signal, moveDraft })
+    const switchTab = pick(workspaceId, controller.signal)
+    await waitFor(() => { expect(replaceTarget).toHaveBeenCalledWith(state('b').target) })
+    const publish = (id: string) => {
+      canvas.components.set(canvas.components.getSnapshot().map(item => ({ ...item, state: state(id) })))
+    }
+    return { ...test, write, replaceTarget, moveDraft, switchTab, controller, pick, publish, drafts }
+  }
+
+  it('hands off a committed draft even when the pick was aborted during its write', async () => {
+    const { switchTab, controller, write, publish, drafts, count } = await pendingSwitch()
+    publish('b')
+    controller.abort()
+    write.resolve({ status: 'written' })
+    await switchTab
+    expect([...drafts]).toEqual([['b', 'follow the tab']])
+    expect([count('a'), count('b')]).toEqual([0, 1])
+  })
+
+  it('waits for the previous write on the same tab and transfers its draft from the committed Session', async () => {
+    const { pick, switchTab, controller, write, publish, drafts, count, connect, replaceTarget, service, owner } = await pendingSwitch()
+    publish('b')
+    controller.abort()
+    connect.mockResolvedValueOnce(sid('child'))
+    replaceTarget.mockImplementationOnce(async () => {
+      publish('child')
+      return { status: 'written' }
+    })
+    const later = pick(brandString<WorkspaceId>('second'), new AbortController().signal)
+    expect(connect).toHaveBeenCalledTimes(1)
+    write.resolve({ status: 'written' })
+    await Promise.all([switchTab, later])
+    expect([...service.sessionsOnCanvas.getSnapshot()]).toEqual(['child'])
+    expect([...drafts]).toEqual([['child', 'follow the tab']])
+    expect([count('a'), count('b'), count('child')]).toEqual([0, 0, 1])
+    const create = vi.fn(async () => sid('b'))
+    await owner.create({ workspaceId, cause: 'new', create })
+    expect(create).toHaveBeenCalledWith(['child'])
+    expect(service.sessionsOnCanvas.getSnapshot().size).toBe(2)
+  })
+
+  it.each(['refuse', 'throw'])('releases a workspace reservation before the next creation on %s', async (outcome) => {
+    const { switchTab, write, count, moveDraft, owner } = await pendingSwitch()
+    expect([count('a'), count('b')]).toEqual([1, 1])
+    expect(moveDraft).not.toHaveBeenCalled()
+    const create = vi.fn(async (excluded: readonly SessionId[]) => {
+      expect(count('b')).toBe(0)
+      expect(excluded).toEqual(['a'])
+      return sid('b')
+    })
+    const next = owner.create({ workspaceId, cause: 'new', create })
+    expect(create).not.toHaveBeenCalled()
+    if (outcome === 'throw') {
+      const failure = new Error('invalid state')
+      write.reject(failure)
+      await expect(switchTab).rejects.toBe(failure)
+    } else {
+      write.resolve({ status: 'rejected', reason: 'refused' })
+      await switchTab
+    }
+    expect(moveDraft).not.toHaveBeenCalled()
+    await expect(next).resolves.toBe('b')
   })
 
   it('serializes creation, prepares only retained drafts and excludes closed cards', async () => {
@@ -274,9 +359,10 @@ describe('conversation card', () => {
 
 })
 
+const replaced = vi.fn()
 function Probe({ useChatContentInfo }: PropsRuntime<'oa.chat.content'>) {
   const info = useChatContentInfo()
-  return <button onClick={() => { info.replaceTarget(state('b').target) }}>{JSON.stringify(info.target)}</button>
+  return <button onClick={() => { void info.replaceTarget(state('b').target).then(replaced, replaced) }}>{JSON.stringify(info.target)}</button>
 }
 
 describe('content ownership', () => {
@@ -291,7 +377,8 @@ describe('content ownership', () => {
     expect(count('a')).toBe(1)
     canvas.mountBody(componentId)
     fireEvent.click(await screen.findByRole('button'))
-    await waitFor(() => { expect(count('b')).toBe(1) })
+    await waitFor(() => { expect(replaced).toHaveBeenCalledWith({ status: 'written' }) })
+    expect(count('b')).toBe(1)
     expect(count('a')).toBe(0)
     await canvas.close(componentId)
     expect(count('b')).toBe(0)

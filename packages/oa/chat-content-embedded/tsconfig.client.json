@@ -43,9 +43,6 @@
       "path": "../../client/store"
     },
     {
-      "path": "../../client/ui-workspace/tsconfig.client.json"
-    },
-    {
       "path": "../../client/ui-primitives"
     },
     {

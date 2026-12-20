@@ -22,8 +22,8 @@ import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
-  ComponentKindLook, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent, OpenOptions,
-  OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
+  ComponentKindLook, ComponentWriteResult, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent,
+  OpenOptions, OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
   SceneRequest, CardStatus, TabStatus, UnfinishedTab,
   UnfinishedWork,
 } from '../contract.ts'
@@ -38,7 +38,7 @@ import type { CanvasBounds, CanvasExtent } from '../extent.ts'
 import type { Extent, WorldRect } from '../layout/world.ts'
 import { fitScaleOf, shownRectOf, storedFieldsOf, type FitScale } from '../layout/fit-scale.ts'
 import { sightOf } from '../layout/sight.ts'
-import { OA_CANVAS_INVALID_STATE } from '../error-codes.ts'
+import { OA_CANVAS_INVALID_STATE, OA_CANVAS_OUTBOX_FULL, OA_CANVAS_STORE_FAILED, OA_CANVAS_WRITE_REFUSED } from '../error-codes.ts'
 import { cardName, type CardNameCopy } from './card-name.ts'
 import { describePlace } from './place-description.ts'
 import { wordsOfPlace, wordsOfSide, wordsOfWhereChooser } from './place-words.ts'
@@ -1158,15 +1158,25 @@ export class CanvasModel implements CanvasService {
    * Replace a component's state after its kind's schema accepts it.
    * @param componentId - the component.
    * @param state - the new state.
-   * @returns the write.
+   * @returns whether the change was accepted, or why it was reverted.
    * @throws {HarnessError} `OA_CANVAS_INVALID_STATE` when the state does not fit the kind.
    */
-  setState(componentId: ComponentId, state: unknown): Promise<void> {
+  async setState(componentId: ComponentId, state: unknown): Promise<ComponentWriteResult> {
     const component = this.options.records.getSnapshot().components.get(componentId)
-    if (component === undefined) return NOTHING_WRITTEN
+    if (component === undefined) return { status: 'rejected', reason: 'missing' }
     const parsed = this.options.registry.effective(component.kind)?.parse(state)
     if (parsed?.ok !== true) throw new HarnessError(`canvas: state does not fit kind "${component.kind}"`, OA_CANVAS_INVALID_STATE)
-    return this.write([{ type: 'component-state', id: componentId, state: jsonOf(parsed.state) }])
+    try {
+      await this.write([{ type: 'component-state', id: componentId, state: jsonOf(parsed.state) }])
+      return { status: 'written' }
+    } catch (error) {
+      if (!(error instanceof HarnessError)) throw error
+      if (error.code === OA_CANVAS_OUTBOX_FULL) return { status: 'rejected', reason: 'outbox-full' }
+      if (error.code === OA_CANVAS_STORE_FAILED || error.code === OA_CANVAS_WRITE_REFUSED) {
+        return { status: 'rejected', reason: 'refused' }
+      }
+      throw error
+    }
   }
 
   /**

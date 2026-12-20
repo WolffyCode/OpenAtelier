@@ -356,12 +356,15 @@ describe('placing the stage', () => {
 })
 
 describe('body actions', () => {
+  const saved = vi.fn()
   function ActionBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
     const info = useComponentInfo<typeof TEST_NOTE_KIND>()
     const { actions, component } = info
     return <div data-testid='action-body'>
       {component.state.note}
-      <button type='button' onClick={() => { actions.setState({ note: 'next' }) }}>save</button>
+      <button type='button' onClick={() => {
+        void actions.setState({ note: 'next' }).then(saved, saved)
+      }}>save</button>
       <button type='button' onClick={() => { actions.claimFocus() }}>claim</button>
       <button type='button' onClick={() => { actions.focusTaken(component.focusRequest.getSnapshot().seq) }}>took</button>
       <button type='button' onClick={() => { void actions.close() }}>close me</button>
@@ -388,12 +391,11 @@ describe('body actions', () => {
     fireEvent.click(stage.view.getByRole('button', { name: 'claim' }))
     expect(canvas.focused.getSnapshot()?.componentId).toBe(opened.componentId)
     fireEvent.click(stage.view.getByRole('button', { name: 'took' }))
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(saved).toHaveBeenLastCalledWith({ status: 'written' })
     store.write = async () => ({ ok: false, error: new Error('refused') }) as never
     fireEvent.click(stage.view.getByRole('button', { name: 'save' }))
     await settled(() => runtime.flush())
-    expect(error).toHaveBeenCalledWith('canvas: a component update failed', expect.any(Error))
-    error.mockRestore()
+    expect(saved).toHaveBeenLastCalledWith({ status: 'rejected', reason: 'refused' })
     store.write = MemoryCanvasStore.prototype.write.bind(store)
     fireEvent.click(stage.view.getByRole('button', { name: 'close me' }))
     await settled(() => runtime.flush())

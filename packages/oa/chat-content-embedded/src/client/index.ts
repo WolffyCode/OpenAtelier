@@ -6,7 +6,7 @@ import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import { toDshSessionId } from '../session-ids.ts'
 
 /** Services used by the embedded DSH renderer. */
-export const inject = ['chatComponent', 'sessions', 'uiWorkspace', 'conversation', 'slots', 'hosts']
+export const inject = ['chatComponent', 'sessions', 'conversation', 'slots', 'hosts']
 
 /**
  * Register the local Session renderer and its Session-scoped panel.
@@ -42,7 +42,6 @@ export function apply(ctx: Context): void {
     canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
   }
-  ctx.effect(() => () => { sessions.dispose() }, 'embedded: pending references')
   const input = {
     acquire: sessions.acquire.bind(sessions),
     picker: sessions.picker.bind(sessions),

@@ -650,6 +650,8 @@
 | 0313-D402 | `tsconfig.base.json` | 对话卡的跨端数据契约与浏览器服务各用自己的入口 |
 | 0313-D402 | `tsconfig.host.json` | 整窗测试引用对话卡的场景常量，只编译共享数据契约 |
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
+| 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
+| 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
 
 ## 定制
 
@@ -1324,6 +1326,8 @@
 | 0313-D381 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，对话组件契约新增 takenSessions，更新插槽出处行号 |
 | 0313-D361 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约增加 accentColor，三个插槽的来源行号随之更新 |
 | 0313-D404 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新联动项和已占会话查询注释之后的插槽出处行号 |
+| 0313-D520 | `pnpm-lock.yaml` | 内嵌对话把工作区切换交给对话组件，移除对 ui-workspace 的直接依赖 |
+| 0313-D520 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新画布状态写入结果与对话工作区切换接口后的插槽出处 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
 

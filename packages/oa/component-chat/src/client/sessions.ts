@@ -1,3 +1,5 @@
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { WorkspaceSwitch } from './service.ts'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -50,13 +52,29 @@ function conversationScene(target: ConversationTargetOf<'session'>): SceneReques
   return { scene: CHAT_SCENES.conversation, target: { target } }
 }
 
+async function serialized<K, T>(queues: Map<K, Promise<void>>, key: K | undefined, run: () => Promise<T>): Promise<T> {
+  if (key === undefined) return run()
+  const previous = queues.get(key)
+  const turn = Promise.withResolvers<void>()
+  queues.set(key, turn.promise)
+  try {
+    if (previous) await previous
+    return await run()
+  } finally {
+    turn.resolve()
+    if (queues.get(key) === turn.promise) queues.delete(key)
+  }
+}
+
 /** Open components own local drafts independently of the mounted conversation. */
 export class CanvasSessions implements WorkspaceNavigationOwner {
   private readonly held = new Map<ComponentId, SessionReference>()
   private readonly pending = new Map<SessionId, Hold>()
-  private readonly queues = new Map<WorkspaceId, Promise<void>>()
+  private readonly workspaceQueues = new Map<WorkspaceId, Promise<void>>()
+  private readonly tabQueues = new Map<ComponentId, Promise<void>>()
   private readonly lifetime = new AbortController()
   private readonly inSight: ConnectionsInSight
+  readonly switching = createSnapshotStore<ReadonlyMap<ComponentId, ConversationTargetOf<'session'>>>(new Map())
   readonly sessionsOnCanvas
   readonly locations
   /** The Sessions in open cards on the canvas shown, blank new ones too, each with one of its tabs (S12 三, 对话). */
@@ -131,9 +149,11 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
 
   watch(): () => void {
     const reconcile = () => {
-      const open = new Set<ComponentId>()
+      const open = new Set(this.switching.getSnapshot().keys())
       for (const { item, target } of this.entries()) {
         if (item.status !== 'open') continue
+        // Records publish optimistically. Keep the old binding until the Host accepts the new target.
+        if (this.switching.getSnapshot().has(item.id)) continue
         const id = toDshSessionId(target.session)
         if (!target.parent && !this.pending.has(id) && !this.ctx.sessions.list.getSnapshot().byId[id]) continue
         open.add(item.id)
@@ -161,11 +181,13 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       reconcile()
     })
     const stop = this.ctx.canvas.components.subscribe(reconcile)
+    const stopSwitching = this.switching.subscribe(reconcile)
     reconcile()
     const stopInSight = this.inSight.watch()
     return () => {
       stop()
       stopCatalog()
+      stopSwitching()
       stopInSight()
       this.lifetime.abort()
       for (const hold of this.pending.values()) hold.cancel()
@@ -204,11 +226,12 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   }
 
   /** @returns local Sessions unavailable for reuse until their tabs and reservations are gone. */
-  takenSessions(): readonly OaSessionId[] {
-    const taken = new Set([...this.pending.keys()].map(toOaSessionId))
+  private takenSessions(): readonly SessionId[] {
+    const taken = new Set(this.pending.keys())
+    for (const source of this.switching.getSnapshot().values()) taken.add(toDshSessionId(source.session))
     for (const { hostId, state } of this.ctx.canvas.storedComponentsOf(CHAT_KIND)) {
       const target = this.localSession(hostId, state)
-      if (target) taken.add(target.session)
+      if (target) taken.add(toDshSessionId(target.session))
     }
     return [...taken]
   }
@@ -220,7 +243,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   ): Promise<ChatState | undefined> {
     const active = AbortSignal.any([signal, this.lifetime.signal])
     if (active.aborted) return undefined
-    const id = await request.create(this.takenSessions().map(toDshSessionId))
+    const id = await request.create(this.takenSessions())
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
     if (active.aborted) return undefined
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
@@ -248,20 +271,6 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return cancel
   }
 
-  private async serialized<T>(workspace: WorkspaceId | undefined, run: () => Promise<T>): Promise<T> {
-    if (workspace === undefined) return run()
-    const previous = this.queues.get(workspace)
-    const turn = Promise.withResolvers<void>()
-    this.queues.set(workspace, turn.promise)
-    try {
-      if (previous) await previous
-      return await run()
-    } finally {
-      turn.resolve()
-      if (this.queues.get(workspace) === turn.promise) this.queues.delete(workspace)
-    }
-  }
-
   /**
    * Make a Session for a tab being made, and hand it what was typed into the tab's input meanwhile (K12).
    * @param request - how the Session is made.
@@ -279,7 +288,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
 
   create(request: WorkspaceCreateRequest): Promise<SessionId | undefined> {
     const near = this.ctx.canvas.focused.getSnapshot()?.cardId
-    return this.serialized(request.workspaceId, async () => {
+    return serialized(this.workspaceQueues, request.workspaceId, async () => {
       if (this.lifetime.signal.aborted) return undefined
       let created: SessionId | undefined
       let accepted = false
@@ -301,6 +310,37 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     })
   }
 
+  /** Queue the tab first: a later pick may need the draft the current write is still handing off. */
+  switchWorkspace(request: WorkspaceSwitch): Promise<void> {
+    return serialized(this.tabQueues, request.info.component.id, () =>
+      serialized(this.workspaceQueues, request.workspace, () => this.replaceSession(request)))
+  }
+
+  private async replaceSession({ info, signal, workspace, moveDraft }: WorkspaceSwitch): Promise<void> {
+    const key = info.component.id
+    const state = await this.initialize(this.blank(workspace), signal, 'init')
+    if (!state) return
+    const id = toDshSessionId(state.target.session)
+    const reservation = this.pending.get(id)
+    const source = this.held.get(key)
+    if (!source || signal.aborted || this.lifetime.signal.aborted) {
+      reservation?.cancel()
+      return
+    }
+    const current = info.target.session === toOaSessionId(source.sessionId) ? info.target : conversationTargetOf(source.sessionId)
+    this.switching.set(new Map(this.switching.getSnapshot()).set(key, current))
+    try {
+      const result = await info.replaceTarget(state.target)
+      // Once written, the draft belongs to this Session even if another pick superseded the request.
+      if (result.status === 'written') moveDraft(id, source.sessionId)
+    } finally {
+      const remaining = new Map(this.switching.getSnapshot())
+      remaining.delete(key)
+      this.switching.set(remaining)
+      reservation?.cancel()
+    }
+  }
+
   private blank(workspaceId: WorkspaceId): WorkspaceCreateRequest {
     return { cause: 'new', workspaceId, create: exclude => this.ctx.uiWorkspace.connectWorkspace(workspaceId, { exclude }) }
   }
@@ -314,7 +354,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   async start(context: ComponentCreateContext): Promise<ChatState | undefined> {
     const nearby = [...this.entries()].find(({ item }) => item.id === context.near)
     const id = this.workspaceNear(nearby === undefined ? undefined : toDshSessionId(nearby.target.session))
-    return this.serialized(id, () => this.startSession(this.blank(id), context.signal, 'picker'))
+    return serialized(this.workspaceQueues, id, () => this.startSession(this.blank(id), context.signal, 'picker'))
   }
 
   /**

@@ -1,10 +1,10 @@
 /** Browser registrations, content slots and chat service. @module @openatelier/component-chat/client/service */
-import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ReferenceInsert, WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { CanvasComponentInfo } from '@openatelier/canvas/client/contract'
+import type { CanvasComponentInfo, ComponentWriteResult } from '@openatelier/canvas/client/contract'
 import type {
   AddressTarget, CHAT_SCENES, ChatKind, ChatState, ConversationTarget, ConversationTargetKind, ConversationTargetOf,
 } from '../contract.ts'
@@ -62,6 +62,14 @@ export interface ChatContentProvider {
   attach?(target: ConversationTarget, host: HostId | undefined, references: readonly ReferenceInsert[]): boolean
 }
 
+/** A blank tab switching workspaces, with the draft owned by its current Session. */
+export interface WorkspaceSwitch {
+  readonly info: ChatContentInfo
+  readonly signal: AbortSignal
+  readonly workspace: Parameters<WorkspaceSelectedHandler>[0]
+  readonly moveDraft: Parameters<WorkspaceSelectedHandler>[1]
+}
+
 /** `ctx.chatComponent`. */
 export interface ChatComponentService {
   /**
@@ -77,10 +85,11 @@ export interface ChatComponentService {
    */
   registerContentProvider(provider: ChatContentProvider): () => void
   /**
-   * Identify Sessions to exclude when creating or switching a conversation.
-   * @returns local Sessions reserved by pending tabs or stored on any canvas, including closed cards.
+   * Reserve a blank through the same queue as a new conversation.
+   * @param request - the selection and the tab that made it.
+   * @returns Resolves after handoff on every accepted write. A refusal or cancellation before writing leaves the draft in place.
    */
-  takenSessions(): readonly OaSessionId[]
+  switchWorkspace(request: WorkspaceSwitch): Promise<void>
   /** Sessions on the current canvas, closed cards included. */
   readonly sessionsOnCanvas: HostObservable<ReadonlySet<OaSessionId>>
 }
@@ -91,8 +100,11 @@ export interface ChatContentInfo {
   readonly host: HostId | undefined
   readonly component: CanvasComponentInfo<ChatKind>['component']
   readonly focus: Pick<CanvasComponentInfo<ChatKind>['actions'], 'claimFocus' | 'focusTaken'>
-  /** The body switched Sessions (a Workspace picked on the first screen): the component updates its state. */
-  replaceTarget(next: ConversationTarget): void
+  /**
+   * @param next - the conversation to show.
+   * @returns Await `written` before moving a draft. On `rejected` the original target keeps it.
+   */
+  replaceTarget(next: ConversationTarget): Promise<ComponentWriteResult>
 }
 /** The `useChatContentInfo` hook a content body receives. */
 export type UseChatContentInfo = () => ChatContentInfo

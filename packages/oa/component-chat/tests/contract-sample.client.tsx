@@ -56,7 +56,7 @@ export function ChatBody({ useComponentInfo, renderSlot }: PropsRuntime<'canvas.
       host: info.component.hostId,
       component: info.component,
       focus: info.actions,
-      replaceTarget: (next) => { info.actions.setState({ target: next }) },
+      replaceTarget: next => info.actions.setState({ target: next }),
     }
     return { getSnapshot: () => value, subscribe: () => () => {} }
   }, [info])

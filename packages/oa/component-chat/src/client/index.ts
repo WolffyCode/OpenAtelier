@@ -81,7 +81,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const sessionStatuses = new SessionStatusModel(ctx.uiSession.sessionStatus, () => Date.now())
   const service: ChatComponentService = {
     sessionsOnCanvas: sessions.sessionsOnCanvas,
-    takenSessions: () => sessions.takenSessions(),
+    switchWorkspace: sessions.switchWorkspace.bind(sessions),
     registerTargetType: definition => targets.register(definition),
     registerContentProvider(provider) {
       if (providers.getSnapshot().some(item => item.id === provider.id)) {
@@ -181,7 +181,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
-    inject: () => ({ providers, timeout }),
+    inject: () => ({ providers, timeout, switching: sessions.switching }),
   }, ChatBody)), 'component-chat: content')
   // A read-only tab's input gives way to the card's strip (S16 三): its composer is taken over until it can be used, and
   // a selection in it offers nothing to put there (过目单 157).

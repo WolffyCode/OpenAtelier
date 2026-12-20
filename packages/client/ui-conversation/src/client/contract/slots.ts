@@ -490,10 +490,10 @@ export interface ConvViewOwnerProps {
 export type ConvViewProps = PropsRuntime<'conversation.view'>
 
 /**
- * Moves the draft of the Session a Hero shows to the Session that replaces it. The occurrence owner calls it at most
- * once per pick, synchronously with the step that shows the new Session, while it still retains both Sessions.
+ * Move the displayed Session's draft once per committed pick, while both Sessions are retained. A queued pick
+ * supplies the current source when an earlier pick has already moved the draft since this Hero rendered.
  */
-export type WorkspaceSessionAdopter = (sessionId: SessionId) => void
+export type WorkspaceSessionAdopter = (sessionId: SessionId, sourceId?: SessionId) => void
 
 /**
  * Handles a Workspace the Hero's picker chose: resolves that Workspace's blank Session, shows it in place of the

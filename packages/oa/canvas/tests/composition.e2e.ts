@@ -1760,6 +1760,91 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
 })
 
+it('carries a draft through two workspace picks on one tab while the first write awaits confirmation', async () => {
+  const { page, sandbox } = await openCanvas()
+  const folder = 'Intermediate workspace'
+  const directory = join(sandbox.home, folder)
+  mkdirSync(directory)
+  await newChat(page)
+  const [original] = await blankSessions(page, 1)
+  await page.keyboard.insertText('follow both picks')
+  const reply = Promise.withResolvers<undefined>()
+  let waiting = false
+  await page.route('**/api/canvasStore/write', async (route) => {
+    if (waiting || !route.request().postData()?.includes('"component-state"')) return route.fallback()
+    const response = await route.fetch()
+    waiting = true
+    await reply.promise
+    await route.fulfill({ response })
+  })
+  try {
+    await chooseFolder(page, directory)
+    await expect.poll(() => waiting).toBe(true)
+    await page.locator(cards).getByText(folder, { exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Default workspace', exact: true }).click()
+    await page.locator(cards).getByText('Default workspace', { exact: true }).waitFor()
+  } finally {
+    reply.resolve(undefined)
+  }
+  await expect.poll(() => page.evaluate(() => window.__OA_PROBE__.sessions().map(([, id]) => id))).toEqual([original])
+  await expect.poll(() => page.locator(editor).innerText()).toBe('follow both picks')
+})
+
+it.each(['written', 'rejected'])('isolates concurrent workspace switches when the first write is %s', async (outcome) => {
+  const { page, sandbox } = await openCanvas()
+  const folder = 'Shared workspace'
+  const directory = join(sandbox.home, folder)
+  mkdirSync(directory)
+  await newChat(page)
+  const original = await blankSessions(page, 1)
+  await chooseFolder(page, directory)
+  const [available] = await blankSessions(page, 1, original)
+  await page.locator(cards).getByText(folder, { exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Default workspace', exact: true }).click()
+  await blankSessions(page, 1, [available!])
+  const { first, second } = await addSecondCard(page)
+  const before = await blankSessions(page, 2)
+  const replies = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  let requests = 0
+  await page.route('**/api/session/create', async (route) => {
+    const reply = replies[requests++]
+    const response = await route.fetch()
+    await reply?.promise
+    await route.fulfill({ response })
+  })
+  let refused = false
+  if (outcome === 'rejected') {
+    // The Host refuses a state update for a tab that has gone. Keep the actual write ticket and response.
+    await page.route('**/api/canvasStore/write', async (route) => {
+      const body = route.request().postData() ?? ''
+      if (refused || !body.includes('"component-state"')) return route.fallback()
+      refused = true
+      await route.continue({ postData: body.replace(/"id":"[^"]+"/u, '"id":"00000000-0000-4000-8000-000000000000"') })
+    })
+  }
+  const pick = async (card: Locator, text: string) => {
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await card.getByText('Default workspace', { exact: true }).click()
+    await page.getByRole('menuitem', { name: folder, exact: true }).click()
+  }
+  try {
+    await pick(first, 'first draft')
+    await expect.poll(() => requests).toBe(1)
+    await pick(second, 'second draft')
+    replies[0]!.resolve(undefined)
+    await expect.poll(() => requests).toBe(2)
+  } finally {
+    for (const reply of replies) reply.resolve(undefined)
+  }
+  const after = await blankSessions(page, outcome === 'written' ? 2 : 1, before)
+  expect(new Set(after).size).toBe(2)
+  expect(after).toContain(available)
+  expect(refused).toBe(outcome === 'rejected')
+  await expect.poll(() => first.locator(editor).innerText()).toBe('first draft')
+  await expect.poll(() => second.locator(editor).innerText()).toBe('second draft')
+})
+
 it('opens two blank sessions in succession and does not reuse a closed blank', async () => {
   const { page } = await openCanvas()
   const sessions = () => page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')

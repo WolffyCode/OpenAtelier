@@ -932,10 +932,11 @@ describe('focus, tabs and edits', () => {
     await harness.model.moveCard(opened.cardId, { x: 50, y: 60, w: 400, h: 300 })
     expect(cardOf(harness, opened.cardId)).toMatchObject({ x: 50, y: 60, w: 400, h: 300 })
     await harness.model.moveCard(brandString<CardId>('missing'), { x: 0, y: 0, w: 1, h: 1 })
-    await harness.model.setState(opened.componentId, { note: 'b' })
+    await expect(harness.model.setState(opened.componentId, { note: 'b' })).resolves.toEqual({ status: 'written' })
     expect(harness.model.components.getSnapshot()[0]?.state).toEqual({ note: 'b' })
-    expect(() => harness.model.setState(opened.componentId, { note: 2 })).toThrow('does not fit')
-    await harness.model.setState(brandString<ComponentId>('missing'), {})
+    await expect(harness.model.setState(opened.componentId, { note: 2 })).rejects.toThrow('does not fit')
+    await expect(harness.model.setState(brandString<ComponentId>('missing'), {}))
+      .resolves.toEqual({ status: 'rejected', reason: 'missing' })
   })
 })
 
@@ -1112,7 +1113,7 @@ describe('same content entering one card', () => {
   it('checks again on release when another tab arrived after the preview', async () => {
     const { model, present, incoming, externalWrite } = pair({ mergeSame: current => current })
     const id = incoming.component.id
-    await model.setState(present.component.id, { note: 'different' })
+    await expect(model.setState(present.component.id, { note: 'different' })).resolves.toEqual({ status: 'written' })
     expect(model.planIntoCard(incoming.card.id, [id], present.card.id, id).moved).toEqual([id])
     const arrived = { ...sameNoteCard('arrival', 'shared').component, cardId: present.card.id, order: 1 }
     externalWrite([{ type: 'component', value: arrived }])

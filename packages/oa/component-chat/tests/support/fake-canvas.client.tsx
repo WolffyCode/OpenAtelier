@@ -294,10 +294,11 @@ export class FakeCanvas implements CanvasService {
         claimFocus: () => { this.focused.set({ componentId: id, cardId: item.cardId }) },
         close: () => this.close(id),
         focusTaken: (seq) => { this.focus.set({ seq, taken: seq }) },
-        setState: (state) => {
+        setState: async (state) => {
           const next = this.type.state.parse(state)
           this.components.set(this.components.getSnapshot().map(entry => entry.id === id ? { ...entry, state: next } : entry))
           source.set({ ...info, component: { ...info.component, state: next } })
+          return { status: 'written' }
         },
       },
     }

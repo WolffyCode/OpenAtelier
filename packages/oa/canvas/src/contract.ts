@@ -591,6 +591,11 @@ export interface LinkPointing {
 /** A request for the body to take keyboard focus: `seq` only grows; `taken` is the largest `seq` the body took. */
 export interface FocusRequest { readonly seq: number; readonly taken: number }
 
+/** Outcome of writing a component state. The Host can refuse a write, including one for a tab already gone. */
+export type ComponentWriteResult =
+  | { readonly status: 'written' }
+  | { readonly status: 'rejected'; readonly reason: 'missing' | 'refused' | 'outbox-full' }
+
 /** What a component body receives. `K` defaults to `string` for the canvas; component plugins name their kind. */
 export interface CanvasComponentInfo<K extends string = string> {
   readonly component: {
@@ -612,7 +617,13 @@ export interface CanvasComponentInfo<K extends string = string> {
     readonly signal: AbortSignal
   }
   readonly actions: {
-    setState(next: ComponentStateOf<K>): void
+    /**
+     * Publish locally, then write to the Host. Await the result before handing off state or resources.
+     * @param next - the replacement state for this kind.
+     * @returns `written` after acceptance, or `rejected` with the reason when the change did not land.
+     * @throws for invalid state or unexpected failures.
+     */
+    setState(next: ComponentStateOf<K>): Promise<ComponentWriteResult>
     close(): Promise<boolean>
     /** The body focused itself programmatically: make it the focused component. Raises no focus request. */
     claimFocus(): void

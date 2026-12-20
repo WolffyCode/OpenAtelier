@@ -1,13 +1,12 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { useLayoutEffect, useState } from 'react'
-import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
-import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
+import { toDshSessionTarget } from '../session-ids.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
@@ -50,63 +49,25 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   }, { slots: { views: ChatView } })
 }
 
-/** The replacement reference outlives the old panel while the new target is being resolved. */
 export class EmbeddedSessions {
-  private readonly transfers = new Map<AbortSignal, SessionReference>()
-
   constructor(private readonly ctx: Context) {}
 
-  private retain(target: SessionTarget) {
-    return this.ctx.sessions.retain(target, { source: 'oaCanvasContent', facets: { conversation: true } })
-  }
-
   acquire(info: ChatContentInfo): SessionReference {
-    const { target, component } = info
+    const { target } = info
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
     if (target.type !== 'session') throw new HarnessError('Expected a Session target', OA_EMBEDDED_UNSUPPORTED_TARGET)
-    const id = toDshSessionId(target.session)
-    const pending = this.transfers.get(component.signal)
-    if (pending) {
-      this.transfers.delete(component.signal)
-      if (pending.sessionId === id) return pending
-      pending.release()
-    }
-    return this.retain(toDshSessionTarget(target, this.ctx.sessions))
+    return this.ctx.sessions.retain(toDshSessionTarget(target, this.ctx.sessions), {
+      source: 'oaCanvasContent', facets: { conversation: true },
+    })
   }
 
-  picker(info: ChatContentInfo, lifetime: AbortSignal): WorkspaceSelectedHandler {
+  picker(info: ChatContentInfo): WorkspaceSelectedHandler {
     let latest: AbortController | undefined
     return async (workspace, moveDraft) => {
       latest?.abort()
       latest = new AbortController()
-      const signal = AbortSignal.any([latest.signal, lifetime, info.component.signal])
-      if (signal.aborted) return
-      const exclude = this.ctx.chatComponent.takenSessions().map(toDshSessionId)
-      let candidate: SessionReference | undefined
-      try {
-        const id = await this.ctx.uiWorkspace.connectWorkspace(workspace, { exclude })
-        // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
-        if (signal.aborted) return
-        candidate = this.retain(id)
-        moveDraft(id)
-        const key = info.component.signal
-        this.transfers.get(key)?.release()
-        this.transfers.set(key, candidate)
-        const held = candidate
-        key.addEventListener('abort', () => {
-          if (this.transfers.get(key) !== held) return
-          this.transfers.delete(key)
-          held.release()
-        }, { once: true })
-        info.replaceTarget({ type: 'session', session: toOaSessionId(id) })
-      } catch (error) {
-        if (candidate) {
-          if (this.transfers.get(info.component.signal) === candidate) this.transfers.delete(info.component.signal)
-          candidate.release()
-        }
-        // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
-        if (!signal.aborted) throw error
-      }
+      const signal = AbortSignal.any([latest.signal, info.component.signal])
+      await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, moveDraft })
     }
   }
 
@@ -117,11 +78,6 @@ export class EmbeddedSessions {
   focus(reference: SessionReference, instance: string): void {
     this.ctx.conversation.input.for(reference.binding.ctx).focus(instance)
   }
-
-  dispose(): void {
-    for (const reference of this.transfers.values()) reference.release()
-    this.transfers.clear()
-  }
 }
 
 interface Mount {
@@ -131,7 +87,7 @@ interface Mount {
 
 interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
-  picker: (info: ChatContentInfo, lifetime: AbortSignal) => WorkspaceSelectedHandler
+  picker: (info: ChatContentInfo) => WorkspaceSelectedHandler
   focus: (reference: SessionReference, instance: string) => void
 }
 
@@ -143,9 +99,8 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
   // key, so a tab moved to another card has its input in the same task its old card went away in.
   useLayoutEffect(() => {
-    const lifetime = new AbortController()
     const reference = acquire(info)
-    const select = picker(info, lifetime.signal)
+    const select = picker(info)
     setMount({
       reference,
       select: async (workspace, moveDraft) => {
@@ -159,7 +114,6 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       },
     })
     return () => {
-      lifetime.abort()
       // Let go only after this commit: a tab moved to another card (its card merged, the tab dragged out) unmounts its
       // body here and mounts one in the new card in the same commit. Releasing at once dropped the last reference, so
       // DSH tore the session down and opened it again, and for that time no input took a key (owner 2026-12-17: a
