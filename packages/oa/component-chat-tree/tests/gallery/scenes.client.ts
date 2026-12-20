@@ -3,6 +3,7 @@
  * examples), placed where the draft's 1440 × 900 page puts its card, so a shot lays over the draft's at the same scale.
  * Times count back from the page's clock, which tree-gallery.e2e.ts fixes before the page loads.
  */
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Catalog, Id, Project, ProjectId, Session, Status, TreeState } from '@openatelier/chat-tree-model'
 import { initialTreeState } from '@openatelier/chat-tree-model'
 
@@ -42,8 +43,8 @@ const CLI = {
 const ALL_ACTIONS = ['open', 'new', 'rename', 'read', 'unread', 'fork', 'stop', 'archive', 'restore', 'reveal'] as const
 
 // Test data names its own ids; the model's brands are only for ids it gives out.
-const projectId = (name: string) => `project:${name}` as ProjectId
-const sessionId = (name: string) => `session:${name}` as Id
+const projectId = (name: string) => brandString<ProjectId>(`project:${name}`)
+const sessionId = (name: string) => brandString<Id>(`session:${name}`)
 
 function project(name: string, path: string): Project {
   return { id: projectId(name), path, title: name, createdAt: NOW - 30 * DAY_MS, availability: 'ok', can: ALL_ACTIONS }
