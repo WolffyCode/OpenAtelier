@@ -18,6 +18,18 @@ export function resolveTreeKey(input: TreeKeyInput, snapshot: TreeSnapshot): Com
   if (input.key === 'Escape' && (snapshot.search || snapshot.selection || snapshot.archive || snapshot.confirmation)) {
     return { type: 'escape' }
   }
+  if (input.primary && snapshot.focus && !input.shift) {
+    const key = snapshot.focus
+    const code = input.key.toLowerCase()
+    if (input.alt) {
+      if (code === 'g') return { type: 'invoke', key, action: 'rename' }
+      if (code === 'u') return { type: 'toggleRead', key }
+      if (code === 'a') return { type: 'invoke', key, action: 'archive' }
+    } else {
+      if (code === '.') return { type: 'invoke', key, action: 'stop' }
+      if (code === 'backspace') return { type: 'invoke', key, action: 'archive' }
+    }
+  }
   if (input.primary || input.alt) return undefined
   if (input.scope === 'tree' || input.scope === 'row') {
     if (!input.shift && Object.hasOwn(arrows, input.key)) {

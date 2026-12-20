@@ -260,7 +260,7 @@ export type Drag = {
 }
 
 /** Intents accepted from a tree view. */
-export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
+export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: TreeKey } | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
 | {
   readonly type: 'activate'
   readonly key: TreeKey

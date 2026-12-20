@@ -327,6 +327,9 @@ export function createTreeModel(ports: Ports): TreeModel {
       }
       return unavailable
     }
+    if (action === 'archive' && row?.type === 'node' && row.aggregate.running) {
+      return invoke({ type: 'invoke', action: 'stopArchive', key })
+    }
     const item = enabledItem(menu(key, []), command)
     if (action === 'fork' && row?.type === 'node' && 'session' in row.node) {
       const { session } = row.node
@@ -450,6 +453,11 @@ export function createTreeModel(ports: Ports): TreeModel {
       case 'activate': {
         const row = find(command.key)
         return row ? activate(row, command.shift || command.middle, command.at) : unavailable
+      }
+      case 'toggleRead': {
+        const row = find(command.key)
+        if (row?.type !== 'node' || !('session' in row.node)) return unavailable
+        return invoke({ type: 'invoke', key: command.key, action: row.node.session.status.unread ? 'read' : 'unread' })
       }
       case 'invoke': return invoke(command)
       case 'edit': return edit(command.value)
