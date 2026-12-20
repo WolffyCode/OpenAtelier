@@ -13,7 +13,6 @@
   },
   "dependencies": { "@deepseek-ai/dsh-session": "workspace:*" },
   "devDependencies": {
-    "@deepseek-ai/dsh-api-workspace-controller": "workspace:*",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
     "@openatelier/agent-contracts": "workspace:~"

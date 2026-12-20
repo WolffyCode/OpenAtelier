@@ -3,7 +3,6 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
-    { "path": "../../api/workspace-controller/tsconfig.client.json" },
     { "path": "../../core/session" },
     { "path": "../../util/brand" },
     { "path": "../../client/shortcuts/tsconfig.client.json" },
