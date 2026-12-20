@@ -283,6 +283,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const expected = new Set(ids)
     if (selected.length !== ids.length || selected.some(item =>
       !expected.has(item.id) || item.archived || !item.can.includes('archive') || !view.forest.roots.includes(item.id))) {
+      if (project) return { ok: false, code: 'stale', action: 'archiveProject', project }
       return { ok: false, code: 'stale' }
     }
     if (project) {

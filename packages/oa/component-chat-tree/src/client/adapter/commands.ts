@@ -128,14 +128,13 @@ async function archive(ctx: Context, effect: Extract<Effect, { type: 'archive' }
         }
       }
     }
-    return { ok: false, code: 'actionFailed', changed, reason: String(error) }
+    return { ok: false, code: 'actionFailed', changed }
   }
 }
 
 async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' | 'mark' | 'restore' }>): Promise<Receipt> {
   const changed: Id[] = []
   const failed: Id[] = []
-  let reason: string | undefined
   for (const id of effect.ids) {
     const session = toDshSessionId(id)
     try {
@@ -143,12 +142,11 @@ async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' 
       else if (effect.type === 'unpin') await ctx.workspaces.unpinSession(session)
       else await ctx.uiSession.sessionStatus.mark(session, effect.unread)
       changed.push(id)
-    } catch (error) {
+    } catch {
       failed.push(id)
-      reason = String(error)
     }
   }
-  return reason === undefined ? { ok: true, changed } : { ok: false, code: 'actionFailed', changed, failed, reason }
+  return failed.length ? { ok: false, code: 'actionFailed', changed, failed } : { ok: true, changed }
 }
 
 /** Execute a previously checked action, resolving plugin targets again before running them.
