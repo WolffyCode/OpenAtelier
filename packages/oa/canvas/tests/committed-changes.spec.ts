@@ -190,7 +190,7 @@ describe('moving a tab (merging cards, spec 4-09)', () => {
   const other: CardRecord = { ...card, id: otherId, x: 500, selected: brandString<ComponentId>('p') }
   const [p, q] = [tab('p', 0, otherId), tab('q', 1, otherId)]
   const move = (component: ComponentRecord, cardId: CardId, before: ComponentRecord | null = null): CanvasChange => (
-    { type: 'move-tab', id: component.id, cardId, before: before?.id ?? null }
+    { type: 'move-tab', sourceId: component.cardId, id: component.id, cardId, before: before?.id ?? null }
   )
   const moved = (component: ComponentRecord, cardId: CardId, order: number) => (
     { type: 'component', value: { ...component, cardId, order } }
@@ -359,14 +359,14 @@ describe('linkage: a tab\'s rules and the cards of its groups (S9)', () => {
     const groupCard = { ...linkedTo(other), linkGroups: ['g1', 'shared'] }
     const host = { ...linkedTo(target), linkGroups: ['shared'] }
     const last = tab('last', 0, other)
-    const changes = settle([{ type: 'move-tab', id: last.id, cardId: target, before: null }], stored([groupCard, host], [last]))
+    const changes = settle([{ type: 'move-tab', sourceId: last.cardId, id: last.id, cardId: target, before: null }], stored([groupCard, host], [last]))
     expect(changes).toContainEqual({ type: 'card', value: { ...host, linkGroups: ['shared', 'g1'] } })
     expect(changes.at(-1)).toEqual({ type: 'delete', table: 'cards', id: other })
   })
 
   it('keeps where a tab was opened from when the tab moves to another card', () => {
     const opened = { ...tab('opened', 3), openedFrom: x.id }
-    const move: CanvasChange = { type: 'move-tab', id: opened.id, cardId: target, before: null }
+    const move: CanvasChange = { type: 'move-tab', sourceId: opened.cardId, id: opened.id, cardId: target, before: null }
     const [moved] = settle([move], stored([card, linkedTo(target)], [x, opened]))
     const movedTab = moved?.type === 'component' ? moved.value : undefined
     expect(movedTab?.cardId).toBe(target)

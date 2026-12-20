@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ComponentCreateContext, OpenResult, SceneRequest } from '../src/contract.ts'
+import { OA_CANVAS_WRITE_REFUSED } from '../src/error-codes.ts'
 import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
 import { GRID_CARD_SIZE, GRID_KIND } from '../src/client/grid-kind.ts'
 import { committedChanges, newComponentRecord } from '../src/records.ts'
@@ -14,7 +15,7 @@ import { CANVAS_ID, canvasHarness, LOCAL_HOST, settle } from './support/canvas-h
 import { DECLINED_SESSION, TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 import { resolvePageCommand } from '../src/client/page-commands.ts'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import { channelOf, NOWHERE_WAITING } from './support/waiting-writes.client.ts'
+import { channelOf, NOWHERE_WAITING, recordingReport, unreachable } from './support/waiting-writes.client.ts'
 
 function sessionTarget(session: string): ConversationTarget {
   return { type: 'session', session: brandString<OaSessionId>(session) }
@@ -36,6 +37,7 @@ function sentLabel(change: CanvasChange): string {
     case 'close-tab':
     case 'close-card':
     case 'release-card':
+    case 'merge-tab':
     case 'move-tab':
     case 'create-canvas':
     case 'canvas-patch':
@@ -962,6 +964,65 @@ describe('same content entering one card', () => {
     expect(model.focused.getSnapshot()).toEqual(present.target)
   })
 
+  it.each(['incoming', 'kept'])('rejects the entire move when the %s state changes before settlement', async (side) => {
+    const { model, present, incoming, records, echoes, externalWrite } = pair({ mergeSame: current => current })
+    model.focus(incoming.target, false)
+    await settle()
+    const before = records.getSnapshot()
+    const changed = side === 'incoming' ? incoming : present
+    echoes.hold()
+    externalWrite([{ type: 'component-state', id: changed.component.id, state: { note: 'other' } }])
+    await expect(model.mergeCard(incoming.card.id, present.card.id)).rejects.toMatchObject({ code: OA_CANVAS_WRITE_REFUSED })
+    expect(records.getSnapshot().components).toEqual(before.components)
+    expect(records.getSnapshot().cards).toEqual(before.cards)
+    expect(model.focused.getSnapshot()).toEqual(incoming.target)
+    echoes.release()
+    expect(model.component(changed.component.id)?.state).toEqual({ note: 'other' })
+    expect(model.component(incoming.component.id)?.cardId).toBe(incoming.card.id)
+  })
+
+  it('keeps a concurrent rename and card move when both states still match', async () => {
+    const { model, present, incoming, echoes, externalWrite, records } = pair({ mergeSame: current => current })
+    echoes.hold()
+    externalWrite([
+      { type: 'component-alias', id: present.component.id, alias: 'renamed' },
+      { type: 'card-patch', id: present.card.id, fields: { x: 237, w: 450 } },
+    ])
+    await model.mergeTab(incoming.component.id, present.card.id)
+    echoes.release()
+    expect(model.component(incoming.component.id)).toBeUndefined()
+    expect(model.component(present.component.id)?.alias).toBe('renamed')
+    expect(records.getSnapshot().cards.get(present.card.id)).toMatchObject({ x: 237, w: 450 })
+  })
+
+  it('rejects a queued merge after only the parent session changes', async () => {
+    const present = sameNoteCard('target', 'shared')
+    const incoming = sameNoteCard('source', 'shared')
+    const state = { note: 'shared', target: { type: 'session', session: 'one', parent: 'old' } }
+    const changed = { ...state, target: { ...state.target, parent: 'new' } }
+    const report = recordingReport()
+    const { model, failures, externalWrite } = canvasHarness({
+      snapshot: {
+        canvases: [], cards: [present.card, incoming.card],
+        components: [{ ...present.component, state }, { ...incoming.component, state }],
+      },
+      waiting: { ...NOWHERE_WAITING, limit: 10, report },
+    })
+    model.registerType(testNoteType({
+      state: z.object({ note: z.string(), target: z.object({ type: z.string(), session: z.string(), parent: z.string() }) }),
+      identity: () => 'one', mergeSame: current => current,
+    }))
+    failures.push(unreachable())
+    const pending = model.mergeTab(incoming.component.id, present.card.id)
+    await settle()
+    expect(model.component(incoming.component.id)).toBeUndefined()
+    externalWrite([{ type: 'component-state', id: present.component.id, state: changed }])
+    await expect(pending).rejects.toMatchObject({ code: OA_CANVAS_WRITE_REFUSED })
+    expect(model.component(incoming.component.id)?.state).toEqual(state)
+    expect(model.component(present.component.id)?.state).toEqual(changed)
+    expect(report.told.map(([event]) => event)).toEqual(['refused', 'sent'])
+  })
+
   it('keeps the original, selecting it and handing over the last tab’s link groups', async () => {
     const { model, present, incoming, records } = pair({ mergeSame: current => current })
     const kept = present.component.id
@@ -1013,6 +1074,23 @@ describe('same content entering one card', () => {
     const result = await model.open(openRequest('again'), { card: present.card.id, alwaysNew: true, userInitiated: true })
     expect(result).toEqual({ status: 'revealed', ...present.target })
     expect(model.component(present.component.id)?.state).toEqual({ note: 'shared/shared/again' })
+  })
+
+  it('checks each merge against the state left by the preceding merge into a newly moved tab', async () => {
+    const present = sameNoteCard('target', 'other')
+    const first = sameNoteCard('source', 'a')
+    const second = { ...sameNoteCard('second', 'b').component, cardId: first.card.id, order: 1 }
+    const third = { ...sameNoteCard('third', 'c').component, cardId: first.card.id, order: 2 }
+    const { model } = canvasHarness({ snapshot: {
+      canvases: [], cards: [present.card, first.card], components: [present.component, first.component, second, third],
+    } })
+    model.registerType(testNoteType({
+      identity: state => state.note === 'other' ? 'other' : 'shared',
+      mergeSame: (current, next) => ({ note: current.note + next.note }),
+    }))
+    await model.mergeCard(first.card.id, present.card.id)
+    expect(model.component(first.component.id)).toMatchObject({ cardId: present.card.id, state: { note: 'abc' } })
+    expect(model.cards.getSnapshot()[0]?.componentIds).toEqual([present.component.id, first.component.id])
   })
 
   it('appends both neighbours in order and selects the survivor of the middle tab', async () => {

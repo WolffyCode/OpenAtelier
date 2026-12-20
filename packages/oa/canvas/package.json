@@ -75,6 +75,7 @@
     "@deepseek-ai/dsh-deque": "workspace:*",
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
+    "@deepseek-ai/dsh-util-values": "workspace:*",
     "zod": "4.6.6"
   },
   "devDependencies": {
@@ -86,7 +87,6 @@
     "react": "^19.3.1",
     "@openatelier/agent-contracts": "workspace:~",
     "@openatelier/component-chat": "workspace:~",
-    "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
     "@deepseek-ai/dsh-storage": "workspace:*",
     "@deepseek-ai/dsh-storage-json": "workspace:*",

@@ -2,7 +2,7 @@
  * The writes a window could not get to the Host, kept on the device (S16 三: a grid card works while the Host is away).
  * A window holds its own list under its writer id and a lock of the same name while it lives; a list whose lock is
  * free belongs to a window that is gone (reloaded or closed), and the next window that reaches the Host sends it. What
- * is read back goes through the write schema first: a list that does not check is dropped whole, with a log line.
+ * is read back goes through the write schema first: a malformed write is dropped as a unit and logged, leaving other writes in order.
  * @module
  */
 import { z } from 'zod'
@@ -21,12 +21,14 @@ const writeTicketSchema = z.object({
   answeredThrough: z.number().int().nonnegative(),
 }).strict()
 
+const waitingWriteSchema = z.object({
+  ticket: writeTicketSchema.exactOptional(),
+  changes: z.array(canvasChangeSchema).min(1),
+}).strict()
+
 const storedOutboxSchema = z.object({
   version: z.literal(STORED_VERSION),
-  writes: z.array(z.object({
-    ticket: writeTicketSchema.exactOptional(),
-    changes: z.array(canvasChangeSchema).min(1),
-  }).strict()).max(OUTBOX_LIMIT),
+  writes: z.array(z.unknown()).max(OUTBOX_LIMIT),
 }).strict()
 
 /** The device storage the lists live in: `localStorage` in the window, a fake in tests. */
@@ -127,6 +129,12 @@ export class WriteOutbox {
       console.error(`canvas: dropped the waiting writes under ${key}: they do not check as writes`, result.error)
       return []
     }
-    return result.data.writes
+    const writes: WaitingWriteRecord[] = []
+    for (const [index, entry] of result.data.writes.entries()) {
+      const write = waitingWriteSchema.safeParse(entry)
+      if (write.success) writes.push(write.data)
+      else console.error(`canvas: dropped invalid waiting write ${index} under ${key}`, write.error)
+    }
+    return writes
   }
 }

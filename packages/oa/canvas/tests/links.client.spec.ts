@@ -5,8 +5,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { LinkItem, OpenResult, SceneKind, SceneRequest } from '../src/contract.ts'
 import { CARD_GAP } from '../src/layout/world.ts'
-import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
+import type { CanvasId, CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
+import { unreachable } from './support/waiting-writes.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
 import { followLinkArrivalHint } from '../src/client/link-hints.ts'
 import { ValueSource } from '../src/client/observable.ts'
@@ -553,6 +554,60 @@ describe('what the button, the lines and the close confirmation read', () => {
     await settle()
     expect(closing.asked).toEqual([])
     expect(harness.records.getSnapshot().cards.get(alone.cardId)?.status).toBe('closed')
+  })
+
+  it.each(['unregister', 'close tab', 'close card', 'switch canvas'])('ends a pick immediately on %s and never revives it', async (cause) => {
+    const { model, shownCanvas, externalWrite, sent } = canvasHarness()
+    const unregister = model.registerType(linkingNote)
+    const from = opened(await model.open(conversation('source'), { userInitiated: true }))
+    const target = opened(await model.open(conversation('target'), { userInitiated: true }))
+    const { links } = model
+    const mark = links.cardMark(target.cardId)
+    links.startPicking({ componentId: from.componentId, scene: CODE })
+    links.pointPick(target.cardId)
+    expect(mark.getSnapshot()?.kind).toBe('pick-target')
+    const previous = shownCanvas.getSnapshot()
+    const writes = sent.length
+    if (cause === 'unregister') unregister()
+    if (cause === 'close tab') externalWrite([{ type: 'close-tab', id: from.componentId, keepsCard: true }])
+    if (cause === 'close card') externalWrite([{ type: 'close-card', id: from.cardId }])
+    if (cause === 'switch canvas') shownCanvas.set(brandString<CanvasId>('elsewhere'))
+    expect(links.picking.getSnapshot()).toBeUndefined()
+    expect(links.pickPointed.getSnapshot()).toBeUndefined()
+    expect(mark.getSnapshot()).toBeUndefined()
+    shownCanvas.set(previous)
+    if (cause === 'unregister') model.registerType(linkingNote)
+    await links.finishPicking(target.cardId)
+    expect(links.panel.getSnapshot()).toBeUndefined()
+    expect(sent).toHaveLength(writes)
+  })
+
+  it('reopens the source panel synchronously while the pick waits offline for the Host', async () => {
+    const { harness, links, source, featureOf } = linkingHarness()
+    const from = await source()
+    const target = await source('target')
+    links.showPanel({ cardId: from.cardId })
+    links.startPicking({ componentId: from.componentId, scene: CODE })
+    harness.failures.push(unreachable())
+    const pending = links.finishPicking(target.cardId)
+    expect(links.panel.getSnapshot()).toEqual({ cardId: from.cardId })
+    expect(featureOf(from.componentId, CODE)?.targetCardId).toBe(target.cardId)
+    await settle()
+    expect(await Promise.race([pending, Promise.resolve('waiting')])).toBe('waiting')
+    expect(links.panel.getSnapshot()).toEqual({ cardId: from.cardId })
+  })
+
+  it('does not reopen the source panel if registration ends during the optimistic write', async () => {
+    const { model, records } = canvasHarness()
+    const unregister = model.registerType(linkingNote)
+    const from = opened(await model.open(conversation('source'), { userInitiated: true }))
+    const target = opened(await model.open(conversation('target'), { userInitiated: true }))
+    model.links.startPicking({ componentId: from.componentId, scene: CODE })
+    const stop = records.subscribe(unregister)
+    const pending = model.links.finishPicking(target.cardId)
+    stop()
+    await pending
+    expect(model.links.panel.getSnapshot()).toBeUndefined()
   })
 
   it('keeps which panel is open and which scene is picking a card in the model, and goes back to the panel after a pick', async () => {
