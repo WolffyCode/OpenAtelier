@@ -36,6 +36,7 @@ export interface LinkFeatureRef {
 }
 
 interface LinkPick extends LinkFeatureRef {
+  readonly cardId: CardId
   readonly item: LinkItem
 }
 
@@ -195,6 +196,7 @@ export class LinkModel {
   readonly edges: HostObservable<readonly LinkEdge[]>
   private readonly pickPointedSource = new ValueSource<CardId | undefined>(undefined)
   private readonly panelSource = new ValueSource<OpenLinkPanel | undefined>(undefined)
+  private stopWatchingPick: (() => void) | undefined
   private readonly pickingSource = new ValueSource<LinkPick | undefined>(undefined)
   /** The panel open in this window. */
   readonly panel: HostObservable<OpenLinkPanel | undefined> = this.panelSource
@@ -380,9 +382,26 @@ export class LinkModel {
    * @param ref - the scene of a tab.
    */
   startPicking(ref: LinkFeatureRef): void {
+    this.cancelPicking()
     this.panelSource.set(undefined)
-    this.pickPointedSource.set(undefined)
-    this.pickingSource.set({ componentId: ref.componentId, scene: ref.scene, item: this.itemOf(ref) })
+    const { records, canvas, registry } = this.options
+    const tab = this.linkingTab(records.getSnapshot(), ref.componentId)
+    const item = tab?.openings.find(candidate => candidate.scene === ref.scene)
+    if (!tab || !item) return
+    const pick = { componentId: ref.componentId, scene: ref.scene, cardId: tab.card.id, item }
+    const checkSource = (): void => {
+      if (!this.isCurrentPick(pick)) this.cancelPicking()
+    }
+    const releases = [records, canvas, registry.revision].map(source => source.subscribe(checkSource))
+    this.stopWatchingPick = () => {
+      for (const release of releases) release()
+    }
+    this.pickingSource.set(pick)
+  }
+
+  private isCurrentPick(pick: LinkPick): boolean {
+    const tab = this.linkingTab(this.options.records.getSnapshot(), pick.componentId)
+    return tab?.card.id === pick.cardId && tab.openings.includes(pick.item)
   }
 
   /**
@@ -455,6 +474,8 @@ export class LinkModel {
 
   /** Stop waiting for a click (Esc). */
   cancelPicking(): void {
+    this.stopWatchingPick?.()
+    this.stopWatchingPick = undefined
     this.pickingSource.set(undefined)
     this.pickPointedSource.set(undefined)
   }
@@ -464,13 +485,15 @@ export class LinkModel {
    * @param cardId - the clicked card.
    * @returns settles when the write is made; nothing happens while not picking.
    */
-  finishPicking(cardId: CardId): Promise<void> {
-    const ref = this.picking.getSnapshot()
-    if (ref === undefined) return Promise.resolve()
+  async finishPicking(cardId: CardId): Promise<void> {
+    const pick = this.picking.getSnapshot()
+    if (!pick) return
     this.cancelPicking()
-    const sourceCard = this.options.records.getSnapshot().components.get(ref.componentId)?.cardId
-    if (sourceCard !== undefined) this.panelSource.set({ cardId: sourceCard })
-    return this.pickCard(ref, cardId)
+    if (!this.isCurrentPick(pick)) return
+    await this.pickCard(pick, cardId)
+    if (this.isCurrentPick(pick) && !this.picking.getSnapshot() && !this.panel.getSnapshot()) {
+      this.panelSource.set({ cardId: pick.cardId })
+    }
   }
 
   private itemOf(ref: LinkFeatureRef): LinkItem {

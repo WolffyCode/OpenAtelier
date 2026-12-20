@@ -5,7 +5,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { LinkItem, OpenResult, SceneKind, SceneRequest } from '../src/contract.ts'
 import { CARD_GAP } from '../src/layout/world.ts'
-import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
+import type { CanvasId, CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
 import { testNoteType } from './support/test-note.client.ts'
 import { followLinkArrivalHint } from '../src/client/link-hints.ts'
@@ -553,6 +553,44 @@ describe('what the button, the lines and the close confirmation read', () => {
     await settle()
     expect(closing.asked).toEqual([])
     expect(harness.records.getSnapshot().cards.get(alone.cardId)?.status).toBe('closed')
+  })
+
+  it.each(['unregister', 'close tab', 'close card', 'switch canvas'])('ends a pick immediately on %s and never revives it', async (cause) => {
+    const { model, shownCanvas, externalWrite, sent } = canvasHarness()
+    const unregister = model.registerType(linkingNote)
+    const from = opened(await model.open(conversation('source'), { userInitiated: true }))
+    const target = opened(await model.open(conversation('target'), { userInitiated: true }))
+    const { links } = model
+    const mark = links.cardMark(target.cardId)
+    links.startPicking({ componentId: from.componentId, scene: CODE })
+    links.pointPick(target.cardId)
+    expect(mark.getSnapshot()?.kind).toBe('pick-target')
+    const previous = shownCanvas.getSnapshot()
+    const writes = sent.length
+    if (cause === 'unregister') unregister()
+    if (cause === 'close tab') externalWrite([{ type: 'close-tab', id: from.componentId, keepsCard: true }])
+    if (cause === 'close card') externalWrite([{ type: 'close-card', id: from.cardId }])
+    if (cause === 'switch canvas') shownCanvas.set(brandString<CanvasId>('elsewhere'))
+    expect(links.picking.getSnapshot()).toBeUndefined()
+    expect(links.pickPointed.getSnapshot()).toBeUndefined()
+    expect(mark.getSnapshot()).toBeUndefined()
+    shownCanvas.set(previous)
+    if (cause === 'unregister') model.registerType(linkingNote)
+    await links.finishPicking(target.cardId)
+    expect(links.panel.getSnapshot()).toBeUndefined()
+    expect(sent).toHaveLength(writes)
+  })
+
+  it('does not reopen the source panel if registration ends while the pick is being written', async () => {
+    const { model } = canvasHarness()
+    const unregister = model.registerType(linkingNote)
+    const from = opened(await model.open(conversation('source'), { userInitiated: true }))
+    const target = opened(await model.open(conversation('target'), { userInitiated: true }))
+    model.links.startPicking({ componentId: from.componentId, scene: CODE })
+    const pending = model.links.finishPicking(target.cardId)
+    unregister()
+    await pending
+    expect(model.links.panel.getSnapshot()).toBeUndefined()
   })
 
   it('keeps which panel is open and which scene is picking a card in the model, and goes back to the panel after a pick', async () => {

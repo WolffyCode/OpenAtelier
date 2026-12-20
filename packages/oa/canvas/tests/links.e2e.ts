@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { NOTE_SCENE, cards, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
+import { NOTE_SCENE, addSecondCard, cards, openAnotherWindow, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
 
 const panel = '[data-oa-link-panel]'
 const CODE = CHAT_SCENES.code
@@ -139,6 +139,26 @@ it('draws a plugin-defined Note row and the line in its registered colour', asyn
   await source.locator('[data-oa-card-head]').hover()
   const outgoing = page.locator(`[data-oa-link-line$=">${chat.cardId}"]`)
   await expect.poll(() => lineColour(outgoing)).toContain(noteColour)
+})
+
+it('lets the very next click open another panel when a second window closes the source', async () => {
+  const { page } = await openCanvas()
+  const { card, cardId } = await conversationWithViewer(page)
+  const { second: target } = await addSecondCard(page)
+  const other = await openAnotherWindow(page, { width: 1680, height: 1000 })
+  await openCardPanel(page, card)
+  await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
+  await page.locator(`[data-oa-link-choices="${CODE}"] [data-oa-link-choice="existing"]`).click()
+  const hint = page.getByText(/Pick a card for/u)
+  await hint.waitFor()
+  await target.hover()
+  await page.locator('[data-oa-link-mark="pick-target"]').waitFor()
+  const remote = other.locator(`[data-oa-card="${cardId}"]`)
+  await remote.getByRole('button', { name: 'Close card', exact: true }).click()
+  await card.waitFor({ state: 'detached' })
+  await hint.waitFor({ state: 'detached' })
+  expect(await page.locator('[data-oa-link-mark="pick-target"]').count()).toBe(0)
+  await openCardPanel(page, target)
 })
 
 it('stops picking on Esc and changes nothing', async () => {
