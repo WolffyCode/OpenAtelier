@@ -85,6 +85,7 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
   const lines = linesOf(detail, now, t)
   const project = detail.row.type === 'project' ? detail.row.project : undefined
   const path = searching && detail.row.type === 'node' && detail.row.path.length ? detail.row.path : undefined
+  const owner = detail.restoreOwner
   useLayoutEffect(() => {
     const element = card.current
     if (element !== null && !element.matches(':popover-open')) element.showPopover()
@@ -98,15 +99,26 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
     const rightmost = window.innerWidth - VIEWPORT_MARGIN_PX - width
     let candidate = right <= rightmost ? right : bounds.left - CARD_GAP_PX - width
     let desiredTop = rowBox.top - ABOVE_ROW_PX
-    if (project || path) {
+    if (owner) {
+      candidate = rowBox.left + 150
+      desiredTop = rowBox.top + 30
+    } else if (project || path) {
       candidate = rowBox.left + (path ? 120 : PROJECT_OFFSET.x)
       desiredTop = rowBox.top + (path ? 30 : PROJECT_OFFSET.y)
     }
     const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(candidate, rightmost))
     const top = Math.max(VIEWPORT_MARGIN_PX, Math.min(desiredTop, lowest))
     setPlace({ left, top })
-  }, [row, lines.length, project, path])
+  }, [row, lines.length, project, path, owner])
   const style = place === undefined ? { visibility: 'hidden' as const } : { left: place.left, top: place.top }
+  if (owner && detail.row.type === 'node') {
+    const direct = detail.row.node.edge?.parent === owner.id
+    const separate = 'session' in detail.row.node && detail.row.node.session.archived
+    return <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
+      {t(separate ? 'archive.separate' : 'archive.inherited')}<br />
+      <span>{t(direct ? 'archive.owner' : 'archive.ancestor', { name: owner.title ?? t('row.untitled') })}</span>
+    </div>
+  }
   if (path) {
     return <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
       {[...path, title].join(' › ')}<br />{t('search.depth', { depth: path.length + 1 })}

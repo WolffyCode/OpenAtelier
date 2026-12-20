@@ -285,6 +285,13 @@ function Guides({ level }: { readonly level: number }) {
   return <>{lines}{deep}</>
 }
 
+function archiveLabel(row: RowOf<'node'>, env: RowEnv): string {
+  const session = 'session' in row.node ? row.node.session : undefined
+  if (row.restoreOwner) return env.t(session?.archived ? 'archive.separate' : 'archive.inherited')
+  if (session?.archivedAt === undefined) return env.t('detail.unknown')
+  return env.t('archive.time', { time: timeLabel(session.archivedAt, env.now, env.t) })
+}
+
 function NodeRow({ row, env, isUnderProject }: {
   readonly row: RowOf<'node'>
   readonly env: RowEnv
@@ -295,19 +302,8 @@ function NodeRow({ row, env, isUnderProject }: {
   const isUntitled = row.title === null
   const title = row.title ?? env.t('row.untitled')
   const level = env.searching ? 0 : Math.max(row.depth - 1, 0)
-  const parent = env.searching ? row.path.at(-1) : undefined
-  const project = env.showProject && !isUnderProject ? env.projects.find(item => item.id === session?.project) : undefined
-  if (env.archived) {
-    const date = session?.archivedAt
-    return <div className={css.row} {...rowFlags(row, env)} {...rowEvents(row, env)}>
-      <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
-      <span className={css.title}>{title}</span>
-      <span className={`${css.meta} ${css.swap}`}>
-        {date === undefined ? env.t('detail.unknown') : env.t('archive.time', { time: timeLabel(date, env.now, env.t) })}
-      </span>
-      <QuickActions row={row} env={env} />
-    </div>
-  }
+  const parent = env.searching || (env.archived && !level) ? row.path.at(-1) : undefined
+  const project = env.showProject && !isUnderProject && !env.archived ? env.projects.find(item => item.id === session?.project) : undefined
   const style = { '--level': level } as CSSProperties
   if (env.editing?.key === row.key) {
     return (
@@ -324,7 +320,7 @@ function NodeRow({ row, env, isUnderProject }: {
       className={`${css.row} ${css.node}`}
       style={style}
       data-opened={env.searching ? row.key === env.searchSelection : row.opened}
-      data-under-project={isUnderProject}
+      data-under-project={env.archived || isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
       onMouseLeave={() => { env.rest(null, null) }}
       {...rowFlags(row, env)}
@@ -337,9 +333,15 @@ function NodeRow({ row, env, isUnderProject }: {
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
       </span>
       {project && <span className={css.meta}>{project.title}</span>}
-      {session === undefined ? null : env.renderTrailing(session.id)}
-      {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
-      {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
+      {env.archived ? (
+        <span className={`${css.meta} ${css.swap}`}>
+          {archiveLabel(row, env)}
+        </span>
+      ) : <>
+        {session === undefined ? null : env.renderTrailing(session.id)}
+        {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
+        {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
+      </>}
       <QuickActions row={row} env={env} />
     </div>
   )

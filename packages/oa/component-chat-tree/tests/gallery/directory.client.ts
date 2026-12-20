@@ -34,7 +34,41 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
   const base = model.getSnapshot()
   let snapshot: TreeSnapshot = { ...base, toolbar: ['new', 'showArchive', 'display', 'search'] }
   let menu: MenuGroup[] = []
-  if (page === 'archive' || page === 'projectArchive' || page === 'emptyArchive') {
+  if (page === 'family' || page === 'ownArchive' || page === 'branchArchive') {
+    const separate = page === 'ownArchive'
+    const branch = page === 'branchArchive'
+    const parent = '补会话过期的测试'
+    const root = { ...sessions[0]!, title: separate ? '找会话写入点' : parent }
+    const owner = { id: root.id, title: root.title }
+    const count = separate ? 4 : 5
+    snapshot = { ...snapshot, archive: { count } }
+    rows.push({ ...common('acme'), type: 'section', section: 'archive', project: acme.id, count })
+    node(0, { title: root.title, node: { session: root }, path: separate ? [parent] : [], expanded: true, quick: ['restore', 'more'] })
+    const child = (title: string, options: { deeper?: boolean; own?: boolean; open?: boolean; codex?: boolean } = {}) => {
+      const depth = options.deeper ? 3 : 2
+      const session = { ...sessions[options.codex ? 1 : 0]!, id: brandString<typeof root.id>(title), title, archived: options.own ?? false }
+      const edge = { role: 'agent' as const, child: session.id, parent: options.deeper ? sessions[1]!.id : root.id, order: rows.length }
+      node(0, { key: brandString<TreeKey>(title), title, node: { session, edge }, depth, quick: ['more'], restoreOwner: owner,
+        ...options.open === undefined ? {} : { expanded: options.open } })
+    }
+    if (separate) child('列出写入的调用点')
+    else {
+      child('找会话写入点', { own: branch })
+      child('审查员：看 diff', { codex: true, open: branch })
+      if (branch) child('复查并发锁', { deeper: true, codex: true })
+      child('补过期用例')
+      child('测试员：跑端到端', { open: !branch })
+      if (!branch) child('整理失败用例', { deeper: true })
+    }
+    node(0, { key: brandString<TreeKey>('old'), quick: ['restore', 'more'],
+      node: { session: { ...sessions[0]!, archivedAt: Date.now() - 3_600_000 } } })
+    if (separate) for (const i of [1, 2]) node(i, { quick: ['restore', 'more'] })
+    menu = [
+      { type: 'actions', items: [{ action: 'open', disabled: false }] },
+      { type: 'actions', items: [{ action: 'copy', disabled: false, items: [{ action: 'copy', field: 'id', disabled: false }] }] },
+      { type: 'actions', items: [{ action: 'detach', disabled: false }] },
+    ]
+  } else if (page === 'archive' || page === 'projectArchive' || page === 'emptyArchive') {
     const scoped = page === 'projectArchive'
     const count = scoped ? 3 : sessions.length
     snapshot = { ...snapshot, archive: { count, ...scoped ? { project: acme.id } : {} } }
@@ -91,7 +125,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
     getSnapshot: () => snapshot,
     detail: (key) => {
       const row = rows.find(item => item.key === key)
-      if (row) return { row, unknown: [], children: [], members: [] }
+      if (row) return { row, unknown: [], children: [], members: [], ...row.type === 'node' && row.restoreOwner && { restoreOwner: row.restoreOwner } }
       return undefined
     },
     menu: () => menu,

@@ -15,7 +15,7 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 export interface GalleryScene {
-  readonly page?: 'archive' | 'projectArchive' | 'emptyArchive' | 'results' | 'noResults' | 'context' | 'display' | 'status' | 'manual'
+  readonly page?: 'archive' | 'projectArchive' | 'emptyArchive' | 'family' | 'ownArchive' | 'branchArchive' | 'results' | 'noResults' | 'context' | 'display' | 'status' | 'manual'
   readonly name: string
   /** The card's place and size on the draft's page (01 measures x 60, y 60, 380 × 780). */
   readonly at: { readonly x: number; readonly y: number }
@@ -246,6 +246,9 @@ function directoryScenes(): GalleryScene[] {
   })
   const at = (x: number, w: number, h: number) => ({ at: { x, y: 60 }, size: { w, h } })
   return [
+    { name: '16-归档祖先', page: 'family', ...at(440, 440, 340), catalog: archived, state: ONLY_ACME },
+    { name: '30d-单独归档', page: 'ownArchive', ...at(920, 480, 340), catalog: archived, state: ONLY_ACME },
+    { name: '30e-父已归档', page: 'branchArchive', ...at(460, 440, 340), catalog: archived, state: ONLY_ACME },
     { name: '16-已归档', page: 'archive', ...at(40, 360, 560), catalog: archived, state: ONLY_ACME },
     { name: '16-只看项目', page: 'projectArchive', ...at(760, 340, 300), catalog: archived, state: ONLY_ACME },
     { name: '16-空', page: 'emptyArchive', ...at(1120, 300, 300), catalog: catalogOf([]), state: ONLY_ACME },
@@ -255,7 +258,7 @@ function directoryScenes(): GalleryScene[] {
     { name: '17b-显示', page: 'display', ...at(40, 360, 520), catalog: groups, state: TWO_PROJECTS },
     { name: '17b-状态', page: 'status', ...at(760, 360, 560), catalog: groups,
       state: { ...TWO_PROJECTS, preferences: { ...TWO_PROJECTS.preferences, group: 'status', filter: [ACME.id] } } },
-    { name: '14-手动', page: 'manual', ...at(40, 360, 520), catalog: groups,
+    { name: '14-手动', page: 'manual', ...at(460, 360, 480), catalog: groups,
       state: { ...TWO_PROJECTS, preferences: { ...TWO_PROJECTS.preferences, sort: 'manual' } } },
   ]
 }

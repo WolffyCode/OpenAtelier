@@ -35,6 +35,7 @@ export interface TreeMenu {
 
 /** A conversation's words, by action (3.5 对话行; 3.13 真子 agent). */
 const CONVERSATION_LABELS = {
+  detach: 'menu.detach',
   open: 'menu.open',
   openNew: 'menu.openNew',
   pin: 'menu.pin',
@@ -97,6 +98,7 @@ const COPY_LABELS: Readonly<Record<CopyField, LocaleKey>> = {
 
 /** v1's letters (tree-menus.ts): one per item, pressed while the menu is open. */
 const CONVERSATION_LETTERS: Readonly<Partial<Record<Action, string>>> = {
+  detach: 'I',
   open: 'O', openNew: 'N', pin: 'P', unpin: 'P', read: 'U', unread: 'U', select: 'V', fork: 'D', copy: 'C',
   reveal: 'F', rename: 'R', stop: 'S', archive: 'A', stopArchive: 'A', restore: 'U',
 }
