@@ -427,7 +427,7 @@ export type Effect =
   readonly ids: readonly Id[]
   readonly unread: boolean
 }
-  | { readonly type: 'copy'; readonly text: string } | { readonly type: 'reveal'; readonly path: string }
+  | { readonly type: 'copy'; readonly text: string } | { readonly type: 'reveal'; readonly project: ProjectId; readonly path: string }
   | { readonly type: 'archive'; readonly ids: readonly Id[]; readonly project?: ProjectId; readonly stop: boolean }
 | {
   readonly type: 'pin'
@@ -473,6 +473,9 @@ export interface Ports {
 
 /** Normalized keystroke scoped to the focused control. */
 export type TreeKeyInput = {
+  readonly code?: string
+  readonly control?: boolean
+  readonly commandId?: ShortcutCommandId | undefined
   readonly key: string
   readonly shift: boolean
   readonly primary: boolean

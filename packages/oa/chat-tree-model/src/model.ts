@@ -283,6 +283,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const expected = new Set(ids)
     if (selected.length !== ids.length || selected.some(item =>
       !expected.has(item.id) || item.archived || !item.can.includes('archive') || !view.forest.roots.includes(item.id))) {
+      if (project) return { ok: false, code: 'stale', action: 'archiveProject', project }
       return { ok: false, code: 'stale' }
     }
     if (project) {
@@ -388,7 +389,7 @@ export function createTreeModel(ports: Ports): TreeModel {
           emit({ type: 'pickDirectory', replace: project })
           return ok
         case 'reveal':
-          return ports.run({ type: 'reveal', path: row.project.path })
+          return ports.run({ type: 'reveal', project, path: row.project.path })
         case 'readProject': {
           const unread = members.filter(session => session.status.unread && session.can.includes('read'))
           return ports.run({ type: 'mark', ids: unread.map(session => session.id), unread: false })
@@ -410,7 +411,9 @@ export function createTreeModel(ports: Ports): TreeModel {
       case 'unpin': return ports.run({ type: 'unpin', ids: [id] })
       case 'read': case 'unread': return ports.run({ type: 'mark', ids: [id], unread: action === 'unread' })
       case 'stop': return ports.run({ type: 'stop', id })
-      case 'reveal': return session.cwd ? ports.run({ type: 'reveal', path: session.cwd }) : unavailable
+      case 'reveal': return session.cwd && session.project
+        ? ports.run({ type: 'reveal', project: session.project, path: session.cwd })
+        : unavailable
       case 'stopArchive': return ask([session], ports.runningWork?.(session, row.aggregate.runningAgents) ?? [])
       case 'archive': return archive([session], false)
       default: return unavailable

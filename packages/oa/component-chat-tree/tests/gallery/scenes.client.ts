@@ -158,6 +158,18 @@ const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
 
 export const GALLERY_SCENES: readonly GalleryScene[] = [
   {
+    name: '06-失效目录', ...DRAFT_CARD, state: ONLY_ACME,
+    catalog: catalogOf([], { projects: [{ ...ACME, availability: 'missing' }] }),
+  },
+  {
+    name: '18-宽卡', ...DRAFT_CARD, state: ONLY_ACME,
+    catalog: catalogOf(HOVER_SESSIONS, { pinnedSessionIds: [sessionId('fix')] }),
+  },
+  {
+    name: '18-窄卡', at: DRAFT_CARD.at, size: { w: 260, h: 460 }, state: ONLY_ACME,
+    catalog: catalogOf(HOVER_SESSIONS, { pinnedSessionIds: [sessionId('fix')] }),
+  },
+  {
     name: '01-主列表', ...DRAFT_CARD,
     catalog: catalogOf([...MAIN_SESSIONS, ...ARCHIVED], {
       pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),

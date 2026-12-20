@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'operation.archiveChanged': '这个目录里的对话变了，再点一次归档',
   'operation.empty': '名字不能是空的',
   'operation.duplicate': '这棵树里已经有叫「{name}」的项目',
   'operation.cancel': '取消',
@@ -137,6 +138,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 export const en = {
+  'operation.archiveChanged': 'The conversations in this folder changed. Try archiving again.',
   'operation.empty': 'Name cannot be empty',
   'operation.duplicate': 'This tree already has a project named “{name}”',
   'operation.cancel': 'Cancel',
@@ -256,6 +258,7 @@ export const en = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ja = {
+  'operation.archiveChanged': 'フォルダ内の会話が変わりました。もう一度アーカイブしてください。',
   'operation.empty': '名前を入力してください',
   'operation.duplicate': '「{name}」というプロジェクトは既にあります',
   'operation.cancel': 'キャンセル',
@@ -375,6 +378,7 @@ export const ja = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const es = {
+  'operation.archiveChanged': 'Las conversaciones han cambiado. Intenta archivar de nuevo.',
   'operation.empty': 'El nombre no puede estar vacío',
   'operation.duplicate': 'Ya existe el proyecto «{name}» en este árbol',
   'operation.cancel': 'Cancelar',
@@ -494,6 +498,7 @@ export const es = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const fr = {
+  'operation.archiveChanged': 'Les conversations ont changé. Relancez l’archivage.',
   'operation.empty': 'Le nom est obligatoire',
   'operation.duplicate': 'Le projet « {name} » existe déjà dans cet arbre',
   'operation.cancel': 'Annuler',
@@ -613,6 +618,7 @@ export const fr = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const de = {
+  'operation.archiveChanged': 'Die Gespräche haben sich geändert. Bitte erneut archivieren.',
   'operation.empty': 'Name darf nicht leer sein',
   'operation.duplicate': 'Projekt „{name}“ ist bereits vorhanden',
   'operation.cancel': 'Abbrechen',
@@ -732,6 +738,7 @@ export const de = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ru = {
+  'operation.archiveChanged': 'Список диалогов изменился. Повторите архивирование.',
   'operation.empty': 'Введите имя',
   'operation.duplicate': 'Проект «{name}» уже есть в этом дереве',
   'operation.cancel': 'Отмена',
@@ -851,6 +858,7 @@ export const ru = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const pt = {
+  'operation.archiveChanged': 'As conversas mudaram. Tente arquivar novamente.',
   'operation.empty': 'O nome não pode ficar vazio',
   'operation.duplicate': 'Já existe um projeto chamado “{name}” nesta árvore',
   'operation.cancel': 'Cancelar',

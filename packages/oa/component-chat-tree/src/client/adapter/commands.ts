@@ -128,14 +128,13 @@ async function archive(ctx: Context, effect: Extract<Effect, { type: 'archive' }
         }
       }
     }
-    return { ok: false, code: 'actionFailed', changed, reason: String(error) }
+    return { ok: false, code: 'actionFailed', changed }
   }
 }
 
 async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' | 'mark' | 'restore' }>): Promise<Receipt> {
   const changed: Id[] = []
   const failed: Id[] = []
-  let reason: string | undefined
   for (const id of effect.ids) {
     const session = toDshSessionId(id)
     try {
@@ -143,12 +142,11 @@ async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' 
       else if (effect.type === 'unpin') await ctx.workspaces.unpinSession(session)
       else await ctx.uiSession.sessionStatus.mark(session, effect.unread)
       changed.push(id)
-    } catch (error) {
+    } catch {
       failed.push(id)
-      reason = String(error)
     }
   }
-  return reason === undefined ? { ok: true, changed } : { ok: false, code: 'actionFailed', changed, failed, reason }
+  return failed.length ? { ok: false, code: 'actionFailed', changed, failed } : { ok: true, changed }
 }
 
 /** Execute a previously checked action, resolving plugin targets again before running them.
@@ -196,9 +194,10 @@ export async function perform(ctx: Context, effect: Effect): Promise<Receipt> {
       }
     }
     case 'reveal': {
-      const workspace = ctx.workspaces.list.getSnapshot().items.find(item => item.path === effect.path)
+      const workspaceId = brandString<WorkspaceId>(effect.project)
+      const workspace = ctx.workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
       if (!workspace) return unavailable
-      const value = { workspaceId: workspace.workspaceId, displayTitle: workspace.title, path: workspace.path }
+      const value = { workspaceId, displayTitle: workspace.title, path: effect.path }
       const menu = ctx.contextMenus.resolve({ kind: 'workspace', value })
       try {
         await menu.ready

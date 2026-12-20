@@ -289,7 +289,7 @@ function NodeRow({ row, env, isUnderProject }: {
       {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
       <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
       <span className={css.title} data-untitled={isUntitled}>{title}</span>
-      {session === undefined ? null : env.renderTrailing(session.id)}
+      {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
       {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
       {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
       <QuickActions row={row} env={env} />

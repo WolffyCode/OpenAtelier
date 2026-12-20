@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { treeKeyLabel } from '@openatelier/chat-tree-model'
 import type { Id, Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
@@ -159,13 +160,13 @@ function projectName(project: ProjectId | null | undefined, look: MenuLook): str
 function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undefined {
   if (family === 'display' && item.option === 'project') return projectName(item.project, look)
   if (family === 'display' && item.option !== undefined) return look.t(DISPLAY_LABELS[item.option])
-  if (item.field !== undefined && item.items === undefined) return look.t(COPY_LABELS[item.field])
+  if (family === 'conversation' && item.field !== undefined && item.items === undefined) return look.t(COPY_LABELS[item.field])
   const key = labelTableOf(family)[item.action]
   return key === undefined ? undefined : look.t(key, { count: item.value ?? '' })
 }
 
 function letterOf(item: MenuItem, family: Family): string | undefined {
-  if (item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
+  if (family === 'conversation' && item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
   return letterTableOf(family)[item.action]
 }
 
@@ -195,20 +196,25 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       kind: 'item',
       id,
       label,
-      hint: isCountInLabel(item) ? undefined : item.value,
-      keys: item.commandId === undefined ? undefined : look.keysOf(item.commandId),
+      hint: isCountInLabel(item) || (family === 'project' && item.action === 'copy') ? undefined : item.value,
+      keys: treeKeyLabel(item.action) ?? (item.commandId === undefined ? undefined : look.keysOf(item.commandId)),
       letter: letterOf(item, family),
       isDisabled: item.disabled,
       isChecked: item.checked,
       submenu,
     }]
   }
+  const used = new Set(groups.flatMap(group =>
+    group.type === 'actions' ? group.items.map(item => letterOf(item, family)) : []))
   const groupEntries = groups.map((group, groupIndex): readonly PopupMenuEntry[] => {
     if (group.type === 'plugins') {
       const plugins = group.actions.map((action): PopupMenuEntry => {
         const id = `plugin.${action.id}`
         commands.set(id, action.command)
-        return { kind: 'item', id, label: action.label, isDisabled: action.disabled }
+        const initial = /[a-z]/iu.exec(action.label)?.[0]?.toUpperCase()
+        const letter = initial && !used.has(initial) ? initial : undefined
+        if (letter) used.add(letter)
+        return { kind: 'item', id, label: action.label, plugin: true, letter, isDisabled: action.disabled }
       })
       const content = look.legacy?.(group.session)
       if (content) plugins.push({ kind: 'legacy', id: 'legacy', content })
