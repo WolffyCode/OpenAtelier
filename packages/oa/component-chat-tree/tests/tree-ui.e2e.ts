@@ -162,7 +162,11 @@ it('keeps the time and shows the detail card without unavailable actions (图 04
   expect(await row.locator('button').count()).toBe(0)
   const detail = page.locator('[role="tooltip"]', { hasText: '对话 ID' })
   await detail.waitFor()
-  expect((await boxOf(detail)).width).toBe(260)
+  const detailBox = await boxOf(detail)
+  const treeBox = await boxOf(card)
+  expect(detailBox.width).toBe(260)
+  expect(Math.round(detailBox.x - treeBox.x - treeBox.width)).toBe(18)
+  expect(Math.round((await boxOf(row)).y - detailBox.y)).toBe(40)
   await shoot(page, '04-悬停', card)
 })
 
