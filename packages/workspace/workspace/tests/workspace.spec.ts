@@ -1471,7 +1471,7 @@ describe('restoring a subagent', () => {
     }
   })
 
-  it('ends at a detached parent and ignores the provenance of an ordinary fork', async () => {
+  it('ends at a detached parent and ignores parentSession on an ordinary fork', async () => {
     const fork = { ...header('fork'), parentSession: root }
     const { registry, list } = await harness({ sessions: [header(root), header(parent), child(leaf, parent), fork] })
     for (const id of [root, leaf, fork.id]) await registry.archiveSession(id)

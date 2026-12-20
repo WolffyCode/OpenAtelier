@@ -7,6 +7,7 @@ import type {
 } from './types.ts'
 import { directory, projectKey } from './directory.ts'
 
+const ARCHIVE_PAGE = 12
 const ok = { ok: true } as const
 const unavailable = { ok: false, code: 'unavailable' } as const
 
@@ -47,7 +48,8 @@ export function createTreeModel(ports: Ports): TreeModel {
   const observers = new Set<() => void>()
   const events = new Set<(event: TreeEvent) => void>()
   const cache = new Map<TreeKey, TreeRow>()
-  let view = directory(catalog, state, shown)
+  const mode: Parameters<typeof directory>[3] = { query: null }
+  let view = directory(catalog, state, shown, mode)
   let focus: TreeKey | null = null
   let issue: TreeSnapshot['issue'] = null
   let confirmation: TreeSnapshot['confirmation'] = null
@@ -64,20 +66,24 @@ export function createTreeModel(ports: Ports): TreeModel {
 
   function snapshot(): TreeSnapshot {
     return {
-      toolbar: ['new'], canCreate: catalog.connection.phase === 'ready',
+      toolbar: view.archivedCount ? ['new', 'showArchive', 'display', 'search'] : ['new', 'display', 'search'],
+      canCreate: catalog.connection.phase === 'ready',
       state, connection: catalog.connection, projects: view.projects, rowCount: view.entries.length,
       ...(catalog.active === undefined ? {} : { active: catalog.active }),
       canPick: catalog.canPick, focus, issue, archivedCount: view.archivedCount,
-      filtered: state.preferences.filter.length > 0, search: null,
-      selection: selectedIds ? { count: selectedIds.size } : null, archive: null,
-      matches: 0, overflow: false, editing, confirmation, undo, busy: [],
+      filtered: state.preferences.filter.length > 0, search: mode.query === null ? null : { query: mode.query },
+      selection: selectedIds ? { count: selectedIds.size } : null,
+      archive: mode.archive ? {
+        count: view.archiveCount, ...(mode.archive.project === undefined ? {} : { project: mode.archive.project }),
+      } : null,
+      matches: view.matches, overflow: view.overflow, editing, confirmation, undo, busy: [],
     }
   }
 
   function publish(structural = true): void {
     if (disposed) return
     if (structural) {
-      view = directory(catalog, state, shown)
+      view = directory(catalog, state, shown, mode)
       if (selectedIds) {
         const permitted = new Set(view.forest.roots)
         for (const id of selectedIds) {
@@ -126,12 +132,16 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (row.type === 'project') return { ...basic, project: row.project }
     if (row.type !== 'node' || !('session' in row.node)) return undefined
     const session = row.node.session
+    if (session.archived && session.archivedAt === undefined) unknown.push('archivedAt')
+    if (session.createdAt === undefined) unknown.push('createdAt')
     if (!session.model) unknown.push('model')
     if (session.lastPromptAt === undefined) unknown.push('lastPromptAt')
     const project = session.project === null ? undefined : view.projectsById.get(session.project)
     const fork = session.forkOf && view.sessions.get(session.forkOf)
     if (session.forkOf && !fork) unknown.push('forkOf')
-    return { ...basic, ...(project ? { project } : {}), ...(fork?.title ? { forkTitle: fork.title } : {}) }
+    const parent = row.node.edge && view.sessions.get(row.node.edge.parent)
+    return { ...basic, ...(parent ? { parent } : {}), ...(row.restoreOwner ? { restoreOwner: row.restoreOwner } : {}),
+      ...(project ? { project } : {}), ...(fork?.title ? { forkTitle: fork.title } : {}) }
   }
 
   async function save(next: TreeState): Promise<Result> {
@@ -158,6 +168,15 @@ export function createTreeModel(ports: Ports): TreeModel {
 
   function expand(row: TreeRow, value: boolean): Promise<Result> {
     if (row.expanded === undefined || row.expanded === value) return Promise.resolve(ok)
+    if (row.type === 'node' && 'session' in row.node) {
+      const expanded = new Set(state.expandedNodes)
+      if (value) expanded.add(row.node.session.id)
+      else {
+        expanded.delete(row.node.session.id)
+        shown.delete(row.key)
+      }
+      return save({ ...state, expandedNodes: [...expanded] })
+    }
     const collapsed = new Set(state.collapsed)
     if (value) {
       collapsed.delete(row.key)
@@ -187,6 +206,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (!focus && offset < 0) index = view.entries.length
     for (index += offset; index >= 0 && index < view.entries.length; index += offset) {
       const row = required(rowAt(index))
+      if (mode.query !== null && row.type !== 'node') continue
       if (row.type !== 'node' && row.type !== 'section' && row.type !== 'project') continue
       focus = row.key
       publish(false)
@@ -197,7 +217,7 @@ export function createTreeModel(ports: Ports): TreeModel {
   }
 
   function drag(key: TreeKey): Drag | undefined {
-    if (selectedIds || editing || confirmation || catalog.connection.phase !== 'ready') return undefined
+    if (mode.archive || mode.query !== null || selectedIds || editing || confirmation || catalog.connection.phase !== 'ready') return undefined
     const row = find(key)
     if (row?.type === 'project') return { key, reorderGroup: 'projects' as TreeKey }
     if (row?.type !== 'node' || !('session' in row.node)) return undefined
@@ -282,6 +302,7 @@ export function createTreeModel(ports: Ports): TreeModel {
   }
 
   function activate(row: TreeRow, forceNew: boolean): Promise<Result> | Result {
+    if (row.type === 'loadArchive') return moreArchive()
     if (row.type === 'more' || row.type === 'less') {
       if (!row.parentKey) return unavailable
       if (row.type === 'more') shown.add(row.parentKey)
@@ -297,7 +318,8 @@ export function createTreeModel(ports: Ports): TreeModel {
       return ok
     }
     if (!session.can.includes('open')) return unavailable
-    return ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse' })
+    const parent = row.node.edge?.role === 'agent' ? row.node.edge.parent : undefined
+    return ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse', ...(parent ? { parent } : {}) })
   }
 
   function rowOf(key: MenuTarget): TreeRow | undefined {
@@ -407,6 +429,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const previous = undo
     if (!previous) return unavailable
     const ids = previous.ids.filter(id => view.sessions.get(id)?.archived)
+    if (ids.some(id => view.owners.has(id))) return { ok: false, code: 'denied', action: 'restore' }
     if (!ids.length) {
       undo = null
       publish(false)
@@ -425,6 +448,27 @@ export function createTreeModel(ports: Ports): TreeModel {
     return result
   }
 
+  function moreArchive(): Result {
+    if (!mode.archive) return unavailable
+    mode.archive.limit += ARCHIVE_PAGE
+    publish()
+    return ok
+  }
+
+  function search(query: string | null): Result {
+    mode.query = query
+    delete mode.archive
+    focus = null
+    publish()
+    return ok
+  }
+
+  function preferences(value: Partial<TreeState['preferences']>): Promise<Result> | Result {
+    if (mode.archive || selectedIds) return unavailable
+    if (value.filter?.some(id => id !== null && !state.projects.includes(id))) return unavailable
+    return save({ ...state, preferences: { ...state.preferences, ...value } })
+  }
+
   async function invoke(command: Invoke): Promise<Result> {
     const { key, action } = command
     const row = rowOf(key)
@@ -432,6 +476,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       if (selectedIds && row.type === 'node') return toggle(row, action === 'openNew')
       return activate(row, action === 'openNew')
     }
+    if (action === 'preferences' && key === 'display') return preferences(command.value)
     if (action === 'plugin') {
       const groups = await resolveMenu(key)
       for (const group of groups) {
@@ -453,6 +498,19 @@ export function createTreeModel(ports: Ports): TreeModel {
       return result
     }
     if (!item) return unavailable
+    if (action === 'search') {
+      search(mode.query ?? '')
+      emit({ type: 'focusSearch' })
+      return ok
+    }
+    if (action === 'showArchive') {
+      mode.query = null
+      mode.archive = { limit: ARCHIVE_PAGE }
+      if (row) mode.archive.project = row.type === 'project' ? row.project.id : null
+      focus = null
+      publish()
+      return ok
+    }
     if (action === 'select' && row) return toggle(row, false)
     if (command.action === 'copy' && item.value !== undefined) return ports.run({ type: 'copy', text: item.value })
     if (action === 'new') {
@@ -520,6 +578,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const session = row.node.session
     const { id } = session
     switch (action) {
+      case 'restore': return ports.run({ type: 'restore', ids: [id] })
       case 'pin': return ports.run({ type: 'pin', id })
       case 'unpin': return ports.run({ type: 'unpin', ids: [id] })
       case 'read': case 'unread': return ports.run({ type: 'mark', ids: [id], unread: action === 'unread' })
@@ -547,6 +606,16 @@ export function createTreeModel(ports: Ports): TreeModel {
         return ok
       case 'move':
         return move(command.direction)
+      case 'preferences': return preferences(command.value)
+      case 'query': return search(command.value.replaceAll('\0', '').slice(0, 500))
+      case 'blurSearch': return mode.query === '' ? search(null) : ok
+      case 'exitSearch': return mode.query === null ? ok : search(null)
+      case 'moreArchive': return moreArchive()
+      case 'clearArchiveFilter':
+        if (!mode.archive) return unavailable
+        mode.archive = { limit: ARCHIVE_PAGE }
+        publish()
+        return ok
       case 'reorder': return reorder(command)
       case 'archiveSelection': return archiveSelection()
       case 'exitSelection':
@@ -591,6 +660,10 @@ export function createTreeModel(ports: Ports): TreeModel {
       case 'confirm': return editing ? commitEdit() : confirmArchive()
       case 'escape':
       case 'cancel':
+        if (!confirmation && !editing && !selectedIds && command.type === 'escape') {
+          if (mode.query !== null) return search(mode.query ? '' : null)
+          if (mode.archive) return search(null)
+        }
         if (!confirmation && !editing) {
           selectedIds = null
           anchor = undefined

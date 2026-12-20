@@ -19704,6 +19704,9 @@ importers:
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
+      '@openatelier/search':
+        specifier: workspace:~
+        version: link:../search
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand

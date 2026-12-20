@@ -49,6 +49,8 @@ export interface SessionSummary {
    * browser shows only the selected blank entry.
    */
   blank: boolean
+  /** Creation time from the stored session header, absent on older list results. */
+  readonly createdAt?: number
   updatedAt: number
   /**
    * The row's summary projection values retained by the object layer, never the
@@ -669,6 +671,7 @@ export class ClientSessions implements ISessions {
         retainedBy: this.retentionSnapshot(entry.sessionId).retainedBy,
         blank: entry.blank,
         updatedAt: entry.updatedAt,
+        ...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
         formatStatus: entry.formatStatus,
         ...(entry.projectionValues === undefined
           ? {}

@@ -46,6 +46,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     if (summary.blank || summary.origin === 'side') continue
     if (!listed.has(summary.id) && summary.origin !== 'subagent') continue
     const id = toOaSessionId(summary.id)
+    const archivedAt = workspaces.archivedAtById?.[summary.id]
     const flags = table.get(summary.id)
     const projections = list.projectionsBySession[summary.id]?.values
     const lastPromptAt = projections?.sessionListMetadata?.lastPromptAt
@@ -73,6 +74,8 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     sessions.push({
       id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
       archived: archived.has(summary.id), can,
+      ...(archivedAt === undefined ? {} : { archivedAt }),
+      ...(summary.createdAt === undefined ? {} : { createdAt: summary.createdAt }),
       cli: { id: 'deepseek', name: 'DeepSeek' },
       status: {
         running: flags?.running ?? summary.running, unread: flags?.completionUnread ?? false,

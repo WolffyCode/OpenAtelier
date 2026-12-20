@@ -192,3 +192,89 @@ describe('drag and selection', () => {
     expect(model.getSnapshot().selection).toBeNull()
   })
 })
+
+describe('search, display and archive', () => {
+  it('searches collapsed descendants by name, id and project, without persisting a query', async () => {
+    const root = session('root', repo)
+    const child = { ...session('child-id', null), title: '🐱开始' }
+    const catalog = source([root, child, { ...session('hidden', repo), archived: true }])
+    catalog.set({ ...catalog.getSnapshot(), edges: [{ role: 'agent', order: 1, parent: root.id, child: child.id }] })
+    const { model, first, saved, ids } = tree(catalog, [repo])
+    await model.dispatch({ type: 'expand', key: first('project').key, value: false })
+    const before = saved.getSnapshot()
+    await model.dispatch({ type: 'invoke', action: 'search', key: 'tab' })
+    await model.dispatch({ type: 'query', value: '开始' })
+    expect(first('node')).toMatchObject({ hits: [[2, 4]], path: ['root'] })
+    await model.dispatch({ type: 'blurSearch' })
+    expect(model.getSnapshot().search?.query).toBe('开始')
+    await model.dispatch({ type: 'query', value: 'ILD-I' })
+    expect(first('node').hits).toEqual([])
+    await model.dispatch({ type: 'query', value: 'repo' })
+    expect(first('project').hits).toEqual([[0, 4]])
+    expect(ids()).toEqual(['child-id', 'root'])
+    await model.dispatch({ type: 'escape' })
+    expect(model.getSnapshot().search?.query).toBe('')
+    await model.dispatch({ type: 'escape' })
+    expect(model.getSnapshot().search).toBeNull()
+    expect(saved.getSnapshot()).toBe(before)
+    expect(ids()).toEqual([])
+  })
+
+  it('orders by known creation dates and preserves the order of unknown dates, filters locally and groups by state', async () => {
+    const catalog = source([session('z', repo), session('a', repo, 2), { ...session('b', repo), createdAt: 3 }, session('c', null)])
+    const { model, ids, rows } = tree(catalog, [repo])
+    await model.dispatch({ type: 'preferences', value: { sort: 'created', filter: [repo] } })
+    expect(ids()).toEqual(['b', 'z', 'a'])
+    expect(model.getSnapshot().filtered).toBe(true)
+    await model.dispatch({ type: 'preferences', value: { group: 'status', showTime: false } })
+    expect(rows()[0]).toMatchObject({ section: 'done' })
+    expect(rows()[1]).not.toHaveProperty('time')
+    expect(model.menu('display').flatMap(group => group.type === 'actions' ? group.items.map(i => i.option) : []))
+      .toEqual(['group', 'show', 'filter'])
+  })
+
+  it('blocks restoration at the nearest marked ancestor, retaining independent child markers', async () => {
+    const root = { ...session('root', repo), archived: true, can: ['open', 'restore'] as const }
+    const child = { ...root, id: brandString<Id>('child'), title: 'child' }
+    const leaf = session('leaf', repo)
+    const catalog = source([leaf, child, root])
+    catalog.set({ ...catalog.getSnapshot(), edges: [
+      { role: 'agent', order: 1, parent: root.id, child: child.id },
+      { role: 'agent', order: 1, parent: child.id, child: leaf.id },
+    ] })
+    const { model, ids, first, rows, effects } = tree(catalog, [repo])
+    await model.dispatch({ type: 'invoke', key: 'tab', action: 'showArchive' })
+    expect(model.getSnapshot().archive?.count).toBe(2)
+    const parent = first('node')
+    await model.dispatch({ type: 'expand', key: parent.key, value: true })
+    const second = rows().find(row => row.depth === 2)!
+    expect(second.restoreOwner?.id).toBe(root.id)
+    expect(second.quick).not.toContain('restore')
+    expect(await model.dispatch({ type: 'invoke', key: second.key, action: 'restore' })).toMatchObject({ ok: false })
+    await model.dispatch({ type: 'expand', key: second.key, value: true })
+    const third = rows().find(row => row.depth === 3)!
+    expect(model.detail(third.key)?.restoreOwner?.id).toBe(child.id)
+    expect(model.drag(third.key)).toBeUndefined()
+    await model.dispatch({ type: 'invoke', key: parent.key, action: 'restore' })
+    expect(effects).toEqual([{ type: 'restore', ids: [root.id] }])
+    catalog.set({ ...catalog.getSnapshot(), sessions: [{ ...root, archived: false }, child, leaf] })
+    expect(ids()).toEqual(['child', 'leaf'])
+    expect(first('node').quick).toContain('restore')
+    await model.dispatch({ type: 'escape' })
+    expect(ids()).toEqual(['root'])
+  })
+
+  it('paginates twelve marked roots and falls back to archive order for undated rows', async () => {
+    const items = Array.from({ length: 14 }, (_, i) => ({ ...session(String(i), null), archived: true }))
+    const catalog = source(items)
+    catalog.set({ ...catalog.getSnapshot(), archiveOrder: items.map(item => item.id) })
+    const { model, ids, first } = tree(catalog)
+    await model.dispatch({ type: 'invoke', action: 'showArchive', key: 'tab' })
+    expect(ids()).toHaveLength(12)
+    expect(ids()[0]).toBe('13')
+    expect(model.detail(first('node').key)?.unknown).toContain('archivedAt')
+    expect(first('loadArchive')).toMatchObject({ count: 2 })
+    await model.dispatch({ type: 'moreArchive' })
+    expect(ids()).toHaveLength(14)
+  })
+})

@@ -72,6 +72,9 @@
       "path": "../chat-tree-model"
     },
     {
+      "path": "../search"
+    },
+    {
       "path": "../ui-brand"
     }
   ]

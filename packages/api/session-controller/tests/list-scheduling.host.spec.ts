@@ -320,6 +320,11 @@ describe('Session-list work slices', () => {
     expect(items[0]).not.toHaveProperty('cwd')
   })
 
+  it('returns header creation times for both attached and cold sessions', async () => {
+    const h = await harness([{ id: 'cold', phase: 'cold' }, { id: 'live', phase: 'live' }])
+    expect((await h.list.list()).map(item => [item.sessionId, item.createdAt])).toEqual([['live', 100], ['cold', 100]])
+  })
+
   it('keeps live-before-cold stable ties despite interleaved query order', async () => {
     const h = await harness([
       { id: 'cold-a', phase: 'cold' }, { id: 'live-a', phase: 'live' },
