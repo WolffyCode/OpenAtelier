@@ -31,7 +31,7 @@ function directory(event: DragEvent): string | undefined {
 function setGhost(event: DragEvent) {
   const row = event.currentTarget
   const ghost = row.ownerDocument.createElement('div')
-  ghost.className = css.dragGhost
+  ghost.className = css.dragGhost ?? ''
   const icon = row.querySelector('[data-drag-icon] svg')
   if (icon) ghost.append(icon.cloneNode(true))
   ghost.append(row.querySelector('[data-drag-title]')?.textContent ?? '')

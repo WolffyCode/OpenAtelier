@@ -29,9 +29,9 @@ async function shoot(page: Page, name: string, card?: Locator): Promise<void> {
 }
 
 /** A Chinese 2× window on a fresh canvas with the scripted model, and the sandbox it runs in. */
-async function treeWindow() {
+async function treeWindow(viewport: { width: number; height: number } = WINDOW) {
   const { page, sandbox } = await openCanvas('script')
-  const zh = await openAnotherWindow(page, WINDOW, { locale: 'zh-CN', deviceScaleFactor: DPR })
+  const zh = await openAnotherWindow(page, viewport, { locale: 'zh-CN', deviceScaleFactor: DPR })
   mkdirSync(join(sandbox.home, 'code', PROJECT_FOLDER), { recursive: true })
   return { page: zh, sandbox }
 }
@@ -454,7 +454,7 @@ async function namedChat(page: Page, card: Locator, title: string) {
 }
 
 it('uses a copy when dragging a tree row onto blank canvas and a different composer (图 12、13)', async () => {
-  const { page } = await treeWindow()
+  const { page } = await treeWindow({ width: 2400, height: 960 })
   const card = await newTreeCard(page)
   await addProject(page, card)
   const source = await namedChat(page, card, '补会话过期的测试')
@@ -479,6 +479,7 @@ it('uses a copy when dragging a tree row onto blank canvas and a different compo
   await page.mouse.down()
   await page.mouse.move(box.x + 20, box.y + 15, { steps: 16 })
   await page.mouse.move(box.x + 21, box.y + 16)
+  await shoot(page, '13-命中', card)
   await page.locator('[data-session-drop-active]').waitFor({ timeout: 4000 })
   expect(await preview.count()).toBe(0)
   await shoot(page, '13-拖过', card)
@@ -518,7 +519,7 @@ it('reorders visible siblings and persists the manual order across a reload (图
 })
 
 it('selects a range, suppresses row actions, archives and undoes a batch (图 11)', async () => {
-  const { page } = await treeWindow()
+  const { page } = await treeWindow({ width: 2400, height: 960 })
   const card = await newTreeCard(page)
   await addProject(page, card)
   const first = await namedChat(page, card, '迁移会话表')
@@ -555,8 +556,8 @@ it('only accepts a single directory from the desktop bridge over projects (图 0
   const section = rowOf(card, '项目')
   const transfer = await page.evaluateHandle((path) => {
     const data = new DataTransfer()
-    const item = data.items.add(new File([], 'acme-api'))
-    Object.defineProperty(item, 'webkitGetAsEntry', { value: () => ({ isDirectory: true }) })
+    data.items.add(new File([], 'acme-api'))
+    Object.defineProperty(DataTransferItem.prototype, 'webkitGetAsEntry', { value: () => ({ isDirectory: true }) })
     Object.defineProperty(window, '__DSH_HOST_PATHS__', { value: { pathFor: () => path }, configurable: true })
     return data
   }, join(sandbox.home, 'code', PROJECT_FOLDER))
@@ -567,7 +568,7 @@ it('only accepts a single directory from the desktop bridge over projects (图 0
   await area.waitFor({ timeout: 3000 })
   await shoot(page, '07-目录', card)
   await section.dispatchEvent('drop', { dataTransfer: transfer })
-  await rowOf(card, PROJECT_FOLDER).waitFor({ timeout: 5000 })
+  await expect.poll(() => card.innerText(), { timeout: 5000 }).toContain(PROJECT_FOLDER)
   await transfer.evaluate((data) => { data.items.add(new File([], 'billing')) })
   await section.dispatchEvent('dragover', { dataTransfer: transfer })
   expect(await area.count()).toBe(0)
