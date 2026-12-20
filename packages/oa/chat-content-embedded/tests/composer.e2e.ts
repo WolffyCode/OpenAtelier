@@ -1,5 +1,5 @@
 /** Card composer, in the actual canvas with the isolated scripted host. */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 import { expect, it, onTestFinished } from 'vitest'
@@ -199,4 +199,21 @@ it('renders the host language on the default English canvas', async () => {
   await page.getByRole('button', { name: 'Attachments', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Choose images from computer…' }).waitFor()
   await capture(page, '01-en')
+})
+
+it('cancels the dangerous confirmation with Escape without interrupting a running reply', async () => {
+  const { chat, sandbox } = await openChat()
+  await say(chat, 'scenario-hold 0')
+  const reply = chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')
+  await reply.waitFor()
+  await chat.locator('[data-mode]').click()
+  await chat.locator('[role=menuitem][data-danger=true]').first().click()
+  await chat.getByRole('dialog').waitFor()
+  await chat.keyboard.press('Escape')
+  await chat.getByRole('dialog').waitFor({ state: 'hidden' })
+  await chat.locator(editor).click()
+  await chat.keyboard.insertText('暂不发送')
+  await expect.poll(() => chat.locator(editor).textContent()).toContain('暂不发送')
+  expect(await reply.isVisible()).toBe(true)
+  expect(existsSync(join(sandbox.home, 'stopped-runs'))).toBe(false)
 })

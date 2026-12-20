@@ -26,7 +26,14 @@ function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }
     accept.current?.focus()
     return () => { dialog?.close() }
   }, [])
-  return <dialog className={css.dialog} ref={ref} aria-labelledby={title} onCancel={() => { finish(false) }}
+  return <dialog className={css.dialog} ref={ref} role="dialog" aria-modal="true" aria-labelledby={title}
+    onCancel={() => { finish(false) }}
+    onKeyDown={(event) => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      finish(false)
+    }}
     onClick={(event) => {
       if (event.target !== event.currentTarget) return
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
