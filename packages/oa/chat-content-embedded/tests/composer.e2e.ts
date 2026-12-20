@@ -183,3 +183,14 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await expect.poll(() => mode.getAttribute('title')).toBe(next)
   await capture(chat, '14-danger')
 })
+
+it('renders the host language on the default English canvas', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  await page.getByRole('button', { name: 'No project' }).waitFor()
+  await page.getByText('↩ Send · ⇧↩ New line').waitFor()
+  expect(await page.locator(editor).getAttribute('data-placeholder')).toBe('What would you like to do?')
+  await page.getByRole('button', { name: 'Attachments', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Choose images from computer…' }).waitFor()
+  await capture(page, '01-en')
+})

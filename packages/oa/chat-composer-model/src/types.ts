@@ -115,15 +115,18 @@ export type LocationRequest = {
   readonly kind: 'other'
 }
 
+/** An action or readiness hint rendered by the view. */
+export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'stop' | 'approve' | 'reject' | 'explain' | 'cliLoading' | 'cliMissing'
+
 /** A null key denotes an unbound hint. */
 export type Hint = {
   readonly placeholder: 'draft' | 'live' | 'pending'
-  readonly parts: readonly { readonly key: Key | null; readonly text: string }[]
+  readonly parts: readonly { readonly key: Key | null; readonly action: HintAction }[]
 }
 
 /** Text to insert into an empty project draft without sending. */
 export type QuickStart = {
-  readonly id: string
+  readonly id: 'structure' | 'changes' | 'fix'
   readonly icon: string
   readonly label: string
   readonly prompt: string

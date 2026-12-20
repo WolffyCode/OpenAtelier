@@ -2,6 +2,7 @@
 /** The local Sessions' content provider puts references into a held Session's draft (「添加到对话…」, S9 七). */
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatContentProvider } from '@openatelier/component-chat/client/service'
@@ -9,6 +10,7 @@ import { toOaSessionId } from '../src/session-ids.ts'
 import { apply, inject } from '../src/client/index.ts'
 
 function provideComposerServices(runtime: SlotTestRuntime) {
+  runtime.ctx.provide('locale', new LocaleRuntime(runtime.ctx))
   runtime.ctx.provide('hostStatus', {} as never)
   runtime.ctx.provide('modelDirectories', {} as never)
   runtime.ctx.provide('remote.models', {} as never)

@@ -4,15 +4,19 @@ import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ComposerModel, Mode, Snapshot } from '@openatelier/chat-composer-model'
 import { usePopup } from './popup.ts'
-import { modeText, locked, presetNames } from './locales.ts'
+import { useWords } from './locales.ts'
 import css from './Mode.module.css'
 import shared from './Composer.module.css'
 
-function nameOf(mode: Mode) {
-  return presetNames.get(mode.label) ?? mode.label
+function nameOf(mode: Mode, t: ReturnType<typeof useWords>) {
+  if (mode.label === 'read-only') return t('readOnly')
+  if (mode.label === 'workspace-write') return t('workspaceWrite')
+  if (mode.label === 'danger-full-access') return t('fullAccess')
+  return mode.label
 }
 
 function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }) {
+  const t = useWords()
   const ref = useRef<HTMLDialogElement>(null)
   const accept = useRef<HTMLButtonElement>(null)
   const title = useId()
@@ -28,11 +32,11 @@ function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) finish(false)
     }}>
-    <h2 id={title}>{modeText.title(nameOf(mode))}</h2>
+    <h2 id={title}>{t('title', { name: nameOf(mode, t) })}</h2>
     {mode.detail && <p>{mode.detail}</p>}
     <div className={css.actions}>
-      <button type="button" onClick={() => { finish(false) }}>{modeText.cancel}</button>
-      <button type="button" className={css.accept} ref={accept} onClick={() => { finish(true) }}>{modeText.change}</button>
+      <button type="button" onClick={() => { finish(false) }}>{t('cancel')}</button>
+      <button type="button" className={css.accept} ref={accept} onClick={() => { finish(true) }}>{t('change')}</button>
     </div>
   </dialog>
 }
@@ -43,6 +47,7 @@ function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }
  * @returns the available mode control.
  */
 export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; model: ComposerModel; showName: boolean }) {
+  const t = useWords()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<Mode>()
   const root = useRef<HTMLDivElement>(null)
@@ -62,15 +67,15 @@ export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; 
   }, [model, pending, snapshot.modes])
   if (!current) return null
   return <div className={shared.anchor} ref={root}>
-    <button type="button" className={css.mode} data-mode="" data-danger={current.dangerous} aria-label={modeText.name + nameOf(current)}
-      disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open} title={snapshot.canConfigure ? nameOf(current) : locked}
+    <button type="button" className={css.mode} data-mode="" data-danger={current.dangerous} aria-label={t('mode') + ' ' + nameOf(current, t)}
+      disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open} title={snapshot.canConfigure ? nameOf(current, t) : t('locked')}
       onClick={() => { setOpen(!open) }}>
       <Icon name={current.dangerous ? 'lucide/shield-alert' : 'lucide/shield'} size={14} />
-      {showName && nameOf(current)}
+      {showName && nameOf(current, t)}
     </button>
     {open && <MenuSurface role="menu" className={[shared.popover, css.options].join(' ')}>
       {snapshot.modes.map(item => <button type="button" className={css.option} role="menuitem" key={item.id} title={item.detail}
-        data-danger={item.dangerous} aria-current={item.isSelected} onClick={() => { choose(item) }}>{nameOf(item)}</button>)}
+        data-danger={item.dangerous} aria-current={item.isSelected} onClick={() => { choose(item) }}>{nameOf(item, t)}</button>)}
     </MenuSurface>}
     {pending && <Confirm mode={pending} finish={finish} />}
   </div>

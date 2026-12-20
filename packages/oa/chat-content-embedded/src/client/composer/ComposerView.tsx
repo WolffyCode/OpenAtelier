@@ -7,7 +7,7 @@ import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
 import { Tools } from './Tools.tsx'
 import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
-import { placeholders } from './locales.ts'
+import { useWords } from './locales.ts'
 import css from './Composer.module.css'
 
 /**
@@ -53,6 +53,7 @@ function useSnapshot(model: ComposerModel | undefined): Snapshot | undefined {
 }
 
 function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar: ComposerBarViewProps }): ReactNode {
+  const t = useWords()
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
   const [width, setWidth] = useState(0)
@@ -67,7 +68,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   }, [bar.cardRef])
   const layout = composerLayout(width, snapshot?.chosen ?? null)
   const hint = snapshot?.hint
-  const placeholder = hint && !bar.locked ? placeholders[hint.placeholder] : bar.draft.placeholderText
+  const placeholder = hint && !bar.locked ? t(hint.placeholder) : bar.draft.placeholderText
   return (
     <div
       className={[V1_TOKENS_CLASS, css.composer].join(' ')}
@@ -95,7 +96,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       <div className={css.below} data-composer-dock="">
         {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && bar.renderChild('conversation.composer.dock', {})}
         {snapshot && snapshot.phase !== 'draft' && <FixedPlace location={snapshot.location} />}
-        {hint && <span className={css.hint}>{hint.parts.map(formatHint).join(' · ')}</span>}
+        {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
       </div>
       {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>
@@ -103,7 +104,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
 }
 
 
-function formatHint({ key, text }: Hint['parts'][number]) {
+function formatHint(key: Hint['parts'][number]['key'], text: string) {
   if (!key) return text
   const symbol = key.key === 'Enter' ? '↩' : 'Esc'
   return (key.ctrl ? '⌃' : '') + (key.shift ? '⇧' : '') + symbol + ' ' + text

@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ComposerRegistry } from '@openatelier/chat-composer-model'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
 import { toDshSessionTarget } from '../session-ids.ts'
+import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
@@ -27,6 +28,7 @@ export interface EmbeddedPanel {
 
 /** What the panel's registration hands it: the plugin's composer models. */
 export interface EmbeddedPanelInjected {
+  translate: React.ContextType<typeof ComposerLanguage>
   composers: ComposerRegistry
 }
 
@@ -56,12 +58,14 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
     composers, binding, instance: id, renderFactorySlot,
   }), [composers, binding, id, renderFactorySlot])
   return (
-    <ComposerHostContext.Provider value={composerHost}>
-      {renderFactorySlot('conversation.content', {
-        variant: 'embedded', composerOwnsWorkspace: true, phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
-        surface: { instance: id, onScreen: visible, viewed },
-      }, { slots: { views: ChatView } })}
-    </ComposerHostContext.Provider>
+    <ComposerLanguage.Provider value={props.translate}>
+      <ComposerHostContext.Provider value={composerHost}>
+        {renderFactorySlot('conversation.content', {
+          variant: 'embedded', composerOwnsWorkspace: true, phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
+          surface: { instance: id, onScreen: visible, viewed },
+        }, { slots: { views: ChatView } })}
+      </ComposerHostContext.Provider>
+    </ComposerLanguage.Provider>
   )
 }
 

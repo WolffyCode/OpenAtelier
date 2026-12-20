@@ -844,8 +844,8 @@ it('closes the other tabs without asking while a conversation there is still run
 })
 
 async function chooseFolder(page: Page, directory: string) {
-  await page.locator('[data-oa-composer] button[title="目录"]').click()
-  await page.getByRole('menuitem', { name: '从本机选别的目录…' }).click()
+  await page.locator('[data-oa-composer] button[title="Directory"]').click()
+  await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
   await page.getByRole('button', { name: 'Edit path' }).click()
   await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
   await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
@@ -936,7 +936,7 @@ it('approves one workspace action on the card', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.locator('[data-mode]').click()
-  await page.getByRole('menuitem', { name: '只读' }).click()
+  await page.getByRole('menuitem', { name: 'Read Only' }).click()
   await page.locator(editor).click()
   await say(page, 'scenario-approval')
   // The same request also rolls out of the bell with its own button (S11 2.1); this one is answered on the card.
@@ -1034,7 +1034,7 @@ it('shows one approval in both cards of a Session, and an approval in either ans
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.locator('[data-mode]').click()
-  await page.getByRole('menuitem', { name: '只读' }).click()
+  await page.getByRole('menuitem', { name: 'Read Only' }).click()
   const { first, second } = await openSessionAgain(page)
   await first.locator(editor).click()
   await say(page, 'scenario-approval')
@@ -1157,7 +1157,7 @@ it('leaves a run that waits on an approval going on Escape', async () => {
   const { page } = await openCanvas('script')
   await newChat(page)
   await page.locator('[data-mode]').click()
-  await page.getByRole('menuitem', { name: '只读' }).click()
+  await page.getByRole('menuitem', { name: 'Read Only' }).click()
   const card = page.locator(cards).first()
   await card.locator(editor).click()
   await say(page, 'scenario-approval')
@@ -1918,7 +1918,7 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   await closeOriginalIfNeeded(page, status)
 
   await switchTo('Canvas 2')
-  await page.locator(cards).getByText('不放项目', { exact: true }).click()
+  await page.locator(cards).getByText('No project', { exact: true }).click()
   await page.getByText(folder, { exact: true }).click()
   await page.locator(cards).getByText(folder, { exact: true }).waitFor()
   const created = await blankSessions(page, 1, away)
@@ -1947,8 +1947,8 @@ it('carries a draft through two workspace picks on one tab while the first write
     await chooseFolder(page, directory)
     await expect.poll(() => waiting).toBe(true)
     await page.locator(cards).getByText(folder, { exact: true }).click()
-    await page.getByRole('menuitem', { name: '不放项目', exact: true }).click()
-    await page.locator(cards).getByText('不放项目', { exact: true }).waitFor()
+    await page.getByRole('menuitem', { name: 'No project', exact: true }).click()
+    await page.locator(cards).getByText('No project', { exact: true }).waitFor()
   } finally {
     reply.resolve(undefined)
   }
@@ -1966,7 +1966,7 @@ it.each(['written', 'rejected'])('isolates concurrent workspace switches when th
   await chooseFolder(page, directory)
   const [available] = await blankSessions(page, 1, original)
   await page.locator(cards).getByText(folder, { exact: true }).click()
-  await page.getByRole('menuitem', { name: '不放项目', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'No project', exact: true }).click()
   await blankSessions(page, 1, [available!])
   const { first, second } = await addSecondCard(page)
   const before = await blankSessions(page, 2)
@@ -1991,7 +1991,7 @@ it.each(['written', 'rejected'])('isolates concurrent workspace switches when th
   const pick = async (card: Locator, text: string) => {
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
-    await card.getByText('不放项目', { exact: true }).click()
+    await card.getByText('No project', { exact: true }).click()
     await page.getByRole('menuitem', { name: folder, exact: true }).click()
   }
   try {

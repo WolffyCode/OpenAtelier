@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { labels } from './locales.ts'
+import { useWords } from './locales.ts'
 import css from './Composer.module.css'
 import { ModePicker } from './ModePicker.tsx'
 import { Segments } from './Picker.tsx'
@@ -14,6 +14,7 @@ const TOOL_SIZE = 15
 const STOP_SIZE = 12
 
 function Attach({ bar }: { bar: ComposerBarViewProps }) {
+  const t = useWords()
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const images = useRef<HTMLInputElement>(null)
@@ -24,15 +25,15 @@ function Attach({ bar }: { bar: ComposerBarViewProps }) {
   }
   const picker = bar.filePicker
   return <div ref={anchor} className={css.anchor}>
-    <button type="button" className={css.add} disabled={bar.locked || !picker.enabled} aria-label={labels.attach}
-      title={labels.attach} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}>
+    <button type="button" className={css.add} disabled={bar.locked || !picker.enabled} aria-label={t('attach')}
+      title={t('attach')} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}>
       <Icon name="lucide/plus" size={TOOL_SIZE} />
     </button>
     <input hidden multiple type="file" ref={bar.fileInputRef} accept={picker.accept} disabled={!picker.enabled} onChange={picker.onChange} />
     <input hidden multiple type="file" ref={images} accept={picker.accept ?? 'image/*'} disabled={!picker.enabled} onChange={picker.onChange} />
     {open && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
-      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(images.current) }}>{labels.images}</button>
-      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}>{labels.files}</button>
+      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(images.current) }}>{t('images')}</button>
+      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}>{t('files')}</button>
     </MenuSurface>}
   </div>
 }
@@ -63,6 +64,7 @@ export function Tools({ bar, model, snapshot, layout }: {
   snapshot: Snapshot | undefined
   layout: ReturnType<typeof composerLayout>
 }) {
+  const t = useWords()
   const active = bar.hasInput && bar.sessionId !== undefined
   return <div className={css.toolbar}>
     {bar.typingElsewhere && <span data-composer-typing-elsewhere="" role="status">{bar.t('input.typingElsewhere')}</span>}
@@ -73,8 +75,8 @@ export function Tools({ bar, model, snapshot, layout }: {
       {active && bar.renderChild('conversation.input.plan', { locked: bar.locked })}
       {active && bar.renderChild('conversation.input.left', {})}
       {active && bar.renderChild('conversation.input.right', {})}
-      <span title={labels.unavailable} className={css.advanced}>
-        <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{layout.showAdvancedName && labels.advanced}
+      <span title={t('unavailable')} className={css.advanced}>
+        <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{layout.showAdvancedName && t('advanced')}
       </span>
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}

@@ -36,17 +36,17 @@ const escape = { key: 'Escape' }
 /** Hint text for the editor gestures owned by DSH. */
 export const COMPOSER_KEYS = {
   draft: [
-    { key: enter, text: '发送' },
-    { key: { ...enter, shift: true }, text: '换行' },
+    { key: enter, action: 'send' },
+    { key: { ...enter, shift: true }, action: 'newline' },
   ],
   running: [
-    { key: enter, text: '插话' },
-    { key: { ...enter, ctrl: true }, text: '排队' },
-    { key: escape, text: '停止' },
+    { key: enter, action: 'steer' },
+    { key: { ...enter, ctrl: true }, action: 'queue' },
+    { key: escape, action: 'stop' },
   ],
   pending: [
-    { key: enter, text: '同意' },
-    { key: escape, text: '拒绝' },
+    { key: enter, action: 'approve' },
+    { key: escape, action: 'reject' },
   ],
 } as const
 
@@ -58,11 +58,11 @@ export const COMPOSER_KEYS = {
  */
 export function hintOf(phase: Phase, readiness: Snapshot['readiness']): Hint {
   if (phase === 'awaiting') {
-    return { placeholder: 'pending', parts: [...COMPOSER_KEYS.pending, { key: null, text: '打字发出 = 拒绝并说明' }] }
+    return { placeholder: 'pending', parts: [...COMPOSER_KEYS.pending, { key: null, action: 'explain' }] }
   }
   if (phase === 'idle') return { placeholder: 'live', parts: [] }
   if (phase === 'running') return { placeholder: 'live', parts: COMPOSER_KEYS.running }
   if (readiness === 'ready') return { placeholder: 'draft', parts: COMPOSER_KEYS.draft }
-  const text = readiness === 'loading' ? 'CLI 加载中，好了就能发' : '先装好并登录一个 CLI，才能发'
-  return { placeholder: 'draft', parts: [{ key: null, text }] }
+  const action = readiness === 'loading' ? 'cliLoading' : 'cliMissing'
+  return { placeholder: 'draft', parts: [{ key: null, action }] }
 }

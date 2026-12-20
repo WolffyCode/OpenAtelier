@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { Column, ComposerModel, Picker, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
-import { headings, messages, locked, pickerText } from './locales.ts'
+import { useWords } from './locales.ts'
 import css from './Picker.module.css'
 import shared from './Composer.module.css'
 
@@ -32,6 +32,7 @@ function Menu({ model, picker, single, snapshot }: {
   single: boolean
   snapshot: Snapshot
 }) {
+  const t = useWords()
   const panel = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const menu = panel.current
@@ -58,8 +59,8 @@ function Menu({ model, picker, single, snapshot }: {
     </button>}
     <div className={css.grid}>
       {(single ? [picker.column] : columns).map(column => <div key={column} data-active={picker.column === column}>
-        <div className={css.title}>{headings[column]}</div>
-        {column === 'model' && picker.hasSearch && <input className={css.search} value={picker.query} placeholder={pickerText.search}
+        <div className={css.title}>{t(column)}</div>
+        {column === 'model' && picker.hasSearch && <input className={css.search} value={picker.query} placeholder={t('searchModel')}
           onChange={(event) => { model.search(event.target.value) }} />}
         <div className={css.list} data-list={column}>
           {picker.rows[column].map((row, index) => <button key={row.id} type="button" role="menuitemradio" tabIndex={-1}
@@ -68,22 +69,22 @@ function Menu({ model, picker, single, snapshot }: {
             onMouseDown={(event) => { event.preventDefault() }} onClick={() => { model.pick(column, row.id, single) }}>
             {column === 'cli' && <Mark icon={row.icon} />}
             <span className={css.lines}>
-              <span>{row.label}</span>
-              {column === 'supplier' && row.detail && <span className={css.detail}>{row.detail}</span>}
+              <span>{row.official ? t('official') : row.label}</span>
+              {column === 'supplier' && row.detail && <span className={css.detail}>{row.official && !row.problem ? t('ownLogin') : row.detail}</span>}
             </span>
             {row.isInUse && <Icon name="lucide/check" size={14} className={css.check} />}
-            {row.isDisabled && <span className={css.tag}>{pickerText.unavailable}</span>}
-            {!row.isDisabled && row.isDefault && <span className={css.tag}>{pickerText.defaultItem}</span>}
+            {row.isDisabled && <span className={css.tag}>{t('disabled')}</span>}
+            {!row.isDisabled && row.isDefault && <span className={css.tag}>{t('defaultItem')}</span>}
             {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
           </button>)}
         </div>
       </div>)}
       <Links selection={picker} />
     </div>
-    <div className={css.footer}><Icon name="lucide/zap" size={14} />{messages[picker.applies]}
+    <div className={css.footer}><Icon name="lucide/zap" size={14} />{t(picker.applies === 'draft' ? 'before' : picker.applies)}
       {snapshot.canRefresh && picker.rows.cli.some(row => row.isDisabled) &&
         <button type="button" disabled={snapshot.isRefreshing} onClick={() => { void model.refresh() }}>
-          <Icon name="lucide/rotate-ccw" size={13} />{pickerText.refresh}
+          <Icon name="lucide/rotate-ccw" size={13} />{t('refresh')}
         </button>}
     </div>
   </MenuSurface>
@@ -95,6 +96,7 @@ function Menu({ model, picker, single, snapshot }: {
  * @returns model segments and their open menu.
  */
 export function Segments({ snapshot, model, layout }: Inputs) {
+  const t = useWords()
   const { picker, chosen, canConfigure, isRefreshing, canRefresh } = snapshot
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, picker !== null, () => { model.close() })
@@ -111,19 +113,19 @@ export function Segments({ snapshot, model, layout }: Inputs) {
   }
   function segment(column: Column, title: string, content: ReactNode) {
     return <button type="button" className={css.segment} data-column={column} aria-expanded={picker?.column === column}
-      aria-label={headings[column] + ' ' + title} title={canConfigure ? title : locked}
+      aria-label={t(column) + ' ' + title} title={canConfigure ? title : t('locked')}
       disabled={!canConfigure} onClick={() => { model.toggle(column) }}>{content}</button>
   }
   if (!chosen || snapshot.readiness !== 'ready') return <div className={css.status}
     title={snapshot.clis.map(row => row.problem).filter(Boolean).join('\n')}>
-    {snapshot.readiness === 'loading' ? pickerText.loading : pickerText.empty}
-    {canRefresh && <button type="button" disabled={isRefreshing} onClick={() => { void model.refresh() }}>{pickerText.refresh}</button>}
+    {snapshot.readiness === 'loading' ? t('loading') : t('empty')}
+    {canRefresh && <button type="button" disabled={isRefreshing} onClick={() => { void model.refresh() }}>{t('refresh')}</button>}
   </div>
   const { cli, supplier, strengths, level } = chosen
   let supplierLabel = supplier.label
-  if (supplier.kind === 'official') supplierLabel = pickerText.official
-  if (supplier.kind === 'missing') supplierLabel = pickerText.missing
-  const name = chosen.isModelLoading ? pickerText.loading : chosen.model?.label ?? headings.model
+  if (supplier.kind === 'official') supplierLabel = t('official')
+  if (supplier.kind === 'missing') supplierLabel = t('missing')
+  const name = chosen.isModelLoading ? t('loading') : chosen.model?.label ?? t('model')
   const strength = strengths[level]?.label ?? ''
   return <div ref={root} className={css.segments} data-open={!!picker} data-staged={!!snapshot.staged} onKeyDown={navigate}>
     {segment('cli', cli.problem ?? cli.label, <><Mark icon={cli.icon} />{layout.showCliName && <span>{cli.label}</span>}</>)}

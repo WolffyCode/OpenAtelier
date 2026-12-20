@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ComposerHost } from './host.ts'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
-import { text } from './locales.ts'
+import { useWords } from './locales.ts'
 import css from './Location.module.css'
 import shared from './Composer.module.css'
 
@@ -20,9 +20,10 @@ const starterIcons = new Map<string, IconName>([['folder', 'lucide/folder'], ['s
  * @returns the place beside the key hints.
  */
 export function FixedPlace({ location }: { location: Location }) {
-  return <span className={css.fixed} title={text.fixed}>
-    <Icon name="lucide/laptop" size={12} />{location.host?.name ?? text.local}
-    <span className={css.slash}>/</span><span className={css.name}>{location.project?.name ?? text.none}</span>
+  const t = useWords()
+  return <span className={css.fixed} title={t('fixed')}>
+    <Icon name="lucide/laptop" size={12} />{location.host?.name ?? t('local')}
+    <span className={css.slash}>/</span><span className={css.name}>{location.project?.name ?? t('none')}</span>
   </span>
 }
 
@@ -32,10 +33,11 @@ export function FixedPlace({ location }: { location: Location }) {
  * @returns project starters, when available.
  */
 export function QuickStarts({ snapshot, model }: { snapshot: Snapshot; model: ComposerModel }) {
+  const t = useWords()
   if (snapshot.phase !== 'draft') return null
   return <div className={css.starters} data-hidden={!snapshot.quickStarts.length}>
     {snapshot.quickStarts.map(item => <button key={item.id} type="button" onClick={() => { model.applyQuickStart(item.id) }}>
-      <Icon name={starterIcons.get(item.icon) ?? 'lucide/sparkles'} size={14} />{item.label}
+      <Icon name={starterIcons.get(item.icon) ?? 'lucide/sparkles'} size={14} />{t(item.id)}
     </button>)}
   </div>
 }
@@ -43,6 +45,7 @@ export function QuickStarts({ snapshot, model }: { snapshot: Snapshot; model: Co
 type Column = 'host' | 'project'
 
 function Places({ location, model, active }: PlaceProps & { active: Column }) {
+  const t = useWords()
   const [query, setQuery] = useState('')
   const needle = query.trim().toLocaleLowerCase()
   const host = location.host
@@ -82,17 +85,17 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
   return <MenuSurface ref={panel} className={[shared.popover, css.picker].join(' ')} role="menu">
     <div className={css.columns}>
       <div data-active={active === 'host'}>
-        <div className={css.title}>{text.host}</div>
+        <div className={css.title}>{t('host')}</div>
         <div className={css.list} data-list="">
           <div className={css.row} aria-current="true">
-            <Icon name="lucide/laptop" size={15} />{host?.name ?? text.local}
+            <Icon name="lucide/laptop" size={15} />{host?.name ?? t('local')}
             <span className={css.dot} data-online={host?.online} />
           </div>
         </div>
       </div>
       <div data-active={active === 'project'}>
-        <div className={css.title}>{text.project}</div>
-        <input className={css.search} placeholder={text.search} value={query} onChange={(event) => { setQuery(event.target.value) }} />
+        <div className={css.title}>{t('project')}</div>
+        <input className={css.search} placeholder={t('search')} value={query} onChange={(event) => { setQuery(event.target.value) }} />
         <div className={css.list} data-list="">
           {location.groups.map((group) => {
             const projects = group.projects.filter(item => item.name.toLocaleLowerCase().includes(needle))
@@ -102,15 +105,15 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
               {projects.map(item => <div key={item.id}>{project(item.id, item.name)}</div>)}
             </div>
           })}
-          {text.none.includes(needle) && <div className={css.heading}>{text.chat}</div>}
-          {text.none.includes(needle) && project(null, text.none)}
+          {t('none').includes(needle) && <div className={css.heading}>{t('chat')}</div>}
+          {t('none').includes(needle) && project(null, t('none'))}
         </div>
       </div>
       <Links selection={query} />
     </div>
     <div className={css.footer}>
       <button type="button" role="menuitem" onClick={() => { model.chooseOtherDirectory() }}>
-        <Icon name="lucide/plus" size={15} />{text.other}
+        <Icon name="lucide/plus" size={15} />{t('other')}
       </button>
     </div>
   </MenuSurface>
@@ -125,6 +128,7 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
   host: ComposerHost
   workspace: ComposerBarViewProps['workspace']
 }) {
+  const t = useWords()
   const [active, setActive] = useState<Column>()
   const selected = workspace?.selectedId
   const project = selected === undefined
@@ -139,15 +143,15 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     if (request.kind === 'other') setAdding(true)
   }), [model, workspace])
   function button(column: Column, icon: IconName, title: string) {
-    return <button type="button" title={text[column]} aria-expanded={active === column}
+    return <button type="button" title={t(column)} aria-expanded={active === column}
       disabled={!workspace || !location.canChange} onClick={() => { setActive(active === column ? undefined : column) }}>
       <Icon name={icon} size={15} /><span className={css.name}>{title}</span><Icon name="lucide/chevron-down" size={11} />
     </button>
   }
   return <div className={css.strip}>
     <div className={css.buttons} ref={root}>
-      {button('host', 'lucide/laptop', location.host?.name ?? text.local)}
-      {button('project', project ? 'lucide/folder' : 'lucide/messages-square', project?.name ?? text.none)}
+      {button('host', 'lucide/laptop', location.host?.name ?? t('local'))}
+      {button('project', project ? 'lucide/folder' : 'lucide/messages-square', project?.name ?? t('none'))}
       {active && <Places location={{ ...location, project }} model={model} active={active} />}
     </div>
     <span className={css.path} title={project?.path}>{project?.path}</span>
