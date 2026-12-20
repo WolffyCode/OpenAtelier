@@ -59,7 +59,7 @@ function session(name: string, fields: {
   const lastPromptAt = NOW - fields.ago
   return {
     id: sessionId(name), kind: 'ordinary', project: fields.project, title: fields.title, status: fields.status ?? IDLE,
-    can: ALL_ACTIONS, cli: CLI[fields.cli], model: 'Opus 5.5 · Medium', cwd: fields.project === null ? undefined : '~/code',
+    can: ALL_ACTIONS, cli: CLI[fields.cli], model: 'Opus 5.5 · Medium', ...fields.project === null ? {} : { cwd: '~/code' },
     createdAt: lastPromptAt - HOUR_MS, lastPromptAt, lastActiveAt: lastPromptAt, archived: false,
   }
 }

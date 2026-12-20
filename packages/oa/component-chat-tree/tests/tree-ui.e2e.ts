@@ -1,0 +1,150 @@
+/**
+ * The conversation directory in the whole window (headless, the scripted model): a tree tab made from the grid, a
+ * project added through the folder chooser, conversations started from the tree, rows opened and folded with the
+ * pointer and the keys, as a user does it (对话规格 3.1～3.4, 3.10, 3.11, 6.2). The window is Chinese at 1440 × 900 and
+ * 2×, so its shots lie beside the draft's; they go to OA_TREE_SHOTS.
+ */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Locator, Page } from 'playwright'
+import { expect, it } from 'vitest'
+import { cards, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+
+const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
+const WINDOW = { width: 1440, height: 900 } as const
+const DPR = 2
+/** A spot on the empty canvas, clear of the cards the tests make. */
+const BLANK_SPOT = { x: 300, y: 600 } as const
+/** The folder added as a project; the chooser shows the sandbox's home first. */
+const PROJECT_FOLDER = 'acme-api'
+/** The scripted model names every conversation after its reply. */
+const SCRIPTED_TITLE = 'script completed'
+
+async function shoot(page: Page, name: string): Promise<void> {
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, `real-${name}.png`) })
+}
+
+/** A Chinese 2× window on a fresh canvas with the scripted model, and the sandbox it runs in. */
+async function treeWindow() {
+  const { page, sandbox } = await openCanvas('script')
+  const zh = await openAnotherWindow(page, WINDOW, { locale: 'zh-CN', deviceScaleFactor: DPR })
+  mkdirSync(join(sandbox.home, 'code', PROJECT_FOLDER), { recursive: true })
+  return { page: zh, sandbox }
+}
+
+/** Make a tree tab the way a user does: 新增卡片 on the empty canvas, then the kind in the grid. */
+async function newTreeCard(page: Page): Promise<Locator> {
+  await page.mouse.click(BLANK_SPOT.x, BLANK_SPOT.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: '新增卡片' }).click()
+  await page.getByRole('button', { name: 'agent对话树' }).click()
+  const card = page.locator(cards, { hasText: '对话树目录' }).first()
+  await card.getByText('暂无项目').waitFor()
+  return card
+}
+
+const rowOf = (scope: Locator | Page, words: string): Locator => scope.locator('[data-key]', { hasText: words }).first()
+
+/** Add a folder of the home as a project: 「项目」's ＋, then the chooser, the way 图 07 and 07b show it. */
+async function addProject(page: Page, card: Locator): Promise<void> {
+  const section = rowOf(card, '项目')
+  await section.hover()
+  await section.getByRole('button', { name: '添加项目' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('code', { exact: true }).dblclick()
+  await dialog.getByText(PROJECT_FOLDER, { exact: true }).click()
+  await dialog.getByRole('button', { name: '打开' }).click()
+  await rowOf(card, PROJECT_FOLDER).waitFor()
+}
+
+/** Start a conversation in the project from its ✎ and send its first message; the draft is not in the tree before. */
+async function startInProject(page: Page, card: Locator, text: string): Promise<Locator> {
+  const project = rowOf(card, PROJECT_FOLDER)
+  await project.hover()
+  await project.getByRole('button', { name: '在这个目录新建对话' }).click()
+  await say(page, text)
+  const row = rowOf(card, SCRIPTED_TITLE)
+  await row.waitFor()
+  return row
+}
+
+/** The conversation cards: every card but the tree's. */
+const chatCardsOf = (page: Page): Locator => page.locator(cards).filter({ hasNotText: '对话树目录' })
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (box === null) throw new Error('not drawn')
+  return box
+}
+
+it('makes a tree from the grid, adds a project through the chooser and shows it open and empty (图 02, 07, 07b)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await expect.poll(() => rowOf(card, '对话').locator('button[aria-label="新对话（不放项目）"]').isVisible()).toBe(true)
+  await shoot(page, '02-新树')
+  await addProject(page, card)
+  await expect.poll(() => card.getByText('暂无对话').count()).toBe(2)
+  const project = await boxOf(rowOf(card, PROJECT_FOLDER))
+  expect(project.height).toBe(28)
+  await shoot(page, '07-添加项目')
+})
+
+it('lists a conversation under its project once its first message is sent, with its time and state (图 01, 03)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await addProject(page, card)
+  const row = await startInProject(page, card, '补会话过期的测试')
+  const project = await boxOf(rowOf(card, PROJECT_FOLDER))
+  const icon = await boxOf(row.locator('span').nth(1))
+  // A conversation under a project starts its icon in the project name's column (3.2).
+  expect(Math.round(icon.x - project.x)).toBe(36)
+  await expect.poll(() => row.locator('[data-time]').textContent()).toBe('刚刚')
+  await shoot(page, '01-一个项目')
+})
+
+it('folds a project by a click and by ← →, keeping its most pressing state at its end (图 01, 24)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await addProject(page, card)
+  await startInProject(page, card, '迁移会话表')
+  const project = rowOf(card, PROJECT_FOLDER)
+  const conversations = card.locator('[data-key]', { hasText: SCRIPTED_TITLE })
+  await project.click()
+  await expect.poll(() => conversations.count()).toBe(0)
+  await project.click()
+  await expect.poll(() => conversations.count()).toBe(1)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => conversations.count()).toBe(0)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => conversations.count()).toBe(1)
+  await expect.poll(() => project.getAttribute('data-focused')).toBe('true')
+  await shoot(page, '24-键盘焦点')
+})
+
+it('opens a conversation from its row: the card it is in takes the focus; ⇧ click opens another (图 22)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await addProject(page, card)
+  const row = await startInProject(page, card, '查限流顺序')
+  const chatCards = chatCardsOf(page)
+  await expect.poll(() => chatCards.count()).toBe(1)
+  await row.click()
+  await expect.poll(() => chatCards.count()).toBe(1)
+  await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
+  await row.click({ modifiers: ['Shift'] })
+  await expect.poll(() => chatCards.count()).toBe(2)
+  await shoot(page, '22-点一行')
+})
+
+it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card after resting (图 04)', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await addProject(page, card)
+  const row = await startInProject(page, card, '整理发版说明')
+  await row.hover()
+  await expect.poll(() => row.locator('button').count()).toBe(2)
+  const detail = page.locator('[role="tooltip"]', { hasText: '对话 ID' })
+  await detail.waitFor()
+  expect((await boxOf(detail)).width).toBe(260)
+  await shoot(page, '04-悬停')
+})

@@ -133,7 +133,9 @@ function QuickActions({ row, env, isAlways = false }: { readonly row: Row; reado
 
 /** The pointer and keyboard plumbing every focusable row shares. */
 function rowEvents(row: Row, env: RowEnv) {
+  // A pressed row takes the keyboard's place too, so ← → and ↩ go on from it (v1 tree-keys.ts).
   const activate = (event: MouseEvent<HTMLElement>, isMiddle: boolean): void => {
+    env.send({ type: 'focus', key: row.key })
     env.send({ type: 'activate', key: row.key, shift: event.shiftKey, middle: isMiddle, at: { x: event.clientX, y: event.clientY } })
   }
   return {
