@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 /** One Session shown in several composers (OpenAtelier K12): one draft, an editor, caret and undo history per composer. */
 import { Context } from '@deepseek-ai/cordis'
-import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, REDO_COMMAND, UNDO_COMMAND } from 'lexical'
+import {
+  $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isElementNode,
+  KEY_BACKSPACE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
+} from 'lexical'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ComposerView } from '../src/client/contract/draft-editor.ts'
 import type { SubmitOutcome } from '../src/client/contract/input.ts'
@@ -173,4 +176,25 @@ it('removes just the addressed chip in the receiving editor and sends the same r
   expect(sink).not.toHaveBeenCalled()
   shell.submit()
   await vi.waitFor(() => { expect(sink.mock.calls.map(call => call[0])).toEqual(['Compare ' + mentions.join(' ')]) })
+})
+
+it.each([true, false])('backspace crosses only a hidden Session reference (hidden=%s)', async (hidden) => {
+  const shell = makeShell()
+  const view = shell.attachView('card')
+  const root = mount(view)
+  typeIn(view, root, 'A')
+  const ref = '@[same](dsh-session:ImEi)'
+  shell.addReferences([{ source: 'reference', appearance: 'session', ref, label: 'same', clipboardText: ref }])
+  const element = root.querySelector<HTMLElement>('[data-composer-session-reference]')
+  if (!element) throw new Error('Missing reference chip')
+  if (hidden) element.style.display = 'none'
+  view.editor.update(() => {
+    const paragraph = $getRoot().getFirstChildOrThrow()
+    if (!$isElementNode(paragraph)) throw new Error('Expected paragraph')
+    paragraph.select(2, 2)
+  }, { discrete: true })
+  const event = new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true })
+  view.editor.dispatchCommand(KEY_BACKSPACE_COMMAND, event)
+  await Promise.resolve()
+  expect(shell.snapshot.occurrences.map(item => item.ref)).toEqual(hidden ? [ref] : [])
 })

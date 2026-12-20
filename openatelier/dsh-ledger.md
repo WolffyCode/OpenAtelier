@@ -814,6 +814,8 @@
 | 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D818 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按字段名描述普通分叉测试，断言不变 |
+| 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
+| 0316-D905 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 
 ## 定制
 

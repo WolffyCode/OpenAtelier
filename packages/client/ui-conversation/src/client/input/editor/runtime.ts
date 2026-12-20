@@ -117,8 +117,8 @@ export class DraftEditorRuntime {
       registerPlainText(this.editor),
       this.editor.registerNodeTransform(QuoteNode, (node) => { node.setLabels(this.deps.quoteLabels()) }),
       this.editor.registerCommand(REMOVE_QUOTE_COMMAND, key => this.removeQuote(key), COMMAND_PRIORITY_CRITICAL),
-      this.editor.registerCommand(KEY_BACKSPACE_COMMAND, event => this.deleteAdjacentQuote(event, true), COMMAND_PRIORITY_BEFORE_CRITICAL),
-      this.editor.registerCommand(KEY_DELETE_COMMAND, event => this.deleteAdjacentQuote(event, false), COMMAND_PRIORITY_BEFORE_CRITICAL),
+      this.editor.registerCommand(KEY_BACKSPACE_COMMAND, event => this.handleAdjacentChip(event, true), COMMAND_PRIORITY_BEFORE_CRITICAL),
+      this.editor.registerCommand(KEY_DELETE_COMMAND, event => this.handleAdjacentChip(event, false), COMMAND_PRIORITY_BEFORE_CRITICAL),
       this.editor.registerCommand(BLUR_COMMAND, () => {
         // Finish this batch before an explicit focus can restore its updated selection.
         this.editor.update(preserveExternalSelection, { discrete: true })
@@ -486,8 +486,8 @@ export class DraftEditorRuntime {
     return true
   }
 
-  /** Delete the QuoteNode immediately beside one collapsed caret. */
-  private deleteAdjacentQuote(event: KeyboardEvent, backward: boolean): boolean {
+  /** Delete a visible quote or cross a Session reference drawn outside the editor. */
+  private handleAdjacentChip(event: KeyboardEvent, backward: boolean): boolean {
     const selection = $getSelection()
     if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false
     let adjacent = $getAdjacentNode(selection.anchor, backward)
@@ -498,6 +498,14 @@ export class DraftEditorRuntime {
         && anchor.getTextContent().startsWith(' ')) {
         adjacent = anchor.getPreviousSibling()
       }
+    }
+    if ($isReferenceChipNode(adjacent) && adjacent.getAppearance() === 'session') {
+      const element = this.editor.getElementByKey(adjacent.getKey())
+      if (!element || element.ownerDocument.defaultView?.getComputedStyle(element).display !== 'none') return false
+      const offset = adjacent.getIndexWithinParent() + (backward ? 0 : 1)
+      adjacent.getParentOrThrow().select(offset, offset)
+      event.preventDefault()
+      return true
     }
     if (!$isQuoteNode(adjacent)) return false
     event.preventDefault()
