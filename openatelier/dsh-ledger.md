@@ -1425,6 +1425,7 @@
 | 0315-D656 | `pnpm-lock.yaml` | 输入框模型使用 dsh-error 包的结构化错误和错误消息 |
 | 0315-D707 | `pnpm-lock.yaml` | 卡内对话输入框使用品牌包的 v1 令牌和图标 |
 | 0315-D708 | `pnpm-lock.yaml` | 位置条使用工作区选择器工厂的类型 |
+| 0315-D709 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 生成输入栏画面登记与会话绑定字段 |
 | 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |

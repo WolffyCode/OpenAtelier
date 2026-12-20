@@ -1435,6 +1435,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'conversation.composer.bar\' (client-ui-conversation), so it exists while that entry is mounted',
     occupants: [
       'client-ui-conversation InputBarView',
+      '@openatelier/chat-content-embedded ComposerView',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.composer.bar.view\', () => ctx.slots.register(\n      { name: \'conversation.composer.bar.view\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -4505,10 +4506,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     doc: 'Session-scoped host of the embedded conversation. One renderer receives the active target and Workspace picker.',
     registerOptions: [],
     ownerProps: [
-      '/** Current conversation and its Workspace switch callback. */\nexport interface EmbeddedPanel {\n  info: ChatContentInfo\n  select: WorkspaceSelectedHandler\n}',
+      '/** Current conversation, the Session it shows and its Workspace switch callback. */\nexport interface EmbeddedPanel {\n  info: ChatContentInfo\n  binding: SessionBinding\n  select: WorkspaceSelectedHandler\n}',
     ],
     ownerPropsReferences: [
       'ChatContentInfo',
+      'SessionBinding',
       'WorkspaceSelectedHandler',
     ],
     standardProps: [
@@ -4546,7 +4548,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.embedded.panel\', () => ctx.slots.register(\n      { name: \'oa.chat.embedded.panel\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/chat-content-embedded/src/client/body.tsx:28',
+    source: 'packages/oa/chat-content-embedded/src/client/body.tsx:36',
   },
   {
     key: 'oa.shell.bar.button',
