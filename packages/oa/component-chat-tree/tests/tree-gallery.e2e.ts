@@ -340,3 +340,34 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     await page.close()
   })
 })
+
+describe('project and section menus (图 06)', () => {
+  for (const [title, action] of [
+    ['项目', '添加项目…'], ['对话', '新建对话（不放项目）'], ['置顶', '全部取消置顶'], ['acme-api', '重新指定目录位置…'],
+  ] as const) {
+    it(`opens the ${title} menu with eligible commands`, async () => {
+      const missing = title === 'acme-api'
+      const page = await openScene(missing ? '06-失效目录' : '01-主列表')
+      await page.getByText(title, { exact: true }).first().click({ button: 'right' })
+      const menu = page.getByRole('menu')
+      await menu.getByText(action, { exact: true }).waitFor({ timeout: 3000 })
+      if (missing) {
+        expect(await menu.getByRole('menuitem').count()).toBe(3)
+        expect(await menu.getByText('拷贝路径', { exact: true }).count()).toBe(1)
+      }
+      await shoot(page, '06-' + title)
+      await page.close()
+    })
+  }
+})
+
+for (const name of ['18-宽卡', '18-窄卡']) {
+  it(`renders an inline plugin badge only with room in ${name}`, async () => {
+    const page = await openScene(name)
+    const badge = page.locator('[data-plugin-badge]')
+    await expect.poll(() => badge.count()).toBe(1)
+    expect(await badge.isVisible()).toBe(name === '18-宽卡')
+    await shoot(page, name)
+    await page.close()
+  })
+}

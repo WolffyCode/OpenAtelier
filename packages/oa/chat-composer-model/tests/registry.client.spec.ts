@@ -39,6 +39,7 @@ function setup() {
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
+    permissionOptions: { subscribe: on, read: () => [] },
     modelDirectories: { directoryFor },
     conversation: {
       input: { for: () => ({ state: store({ draft: 'message', phase: 'plain', attachmentIds: [] }) }) },

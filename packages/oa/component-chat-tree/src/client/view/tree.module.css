@@ -307,6 +307,9 @@ button.chevron {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.trailing {
+  display: contents;
+}
 .title[data-untitled='true'] {
   color: var(--v-fg-muted);
 }
@@ -574,6 +577,7 @@ button.chevron {
 /* A narrow tree (3.2, 3.13: ≤ 260, set by the lead 12-20; v1 0169 was ≤ 240, which a 2.0 card never reaches): the
    time gives way to the title, only 「⋯」 stays on hover, and the forest steps less. */
 @container chat-tree (max-width: 260px) {
+  .trailing,
   .meta[data-time] {
     display: none;
   }

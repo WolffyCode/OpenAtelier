@@ -1,5 +1,22 @@
 /** Keyboard behavior outside the view's text and menu controls. */
-import type { Command, TreeKey, TreeSnapshot, TreeKeyInput } from './types.ts'
+import type { Action, Command, TreeKey, TreeSnapshot, TreeKeyInput } from './types.ts'
+
+const treeKeys = [
+  { code: 'Enter', shift: false, primary: false, action: 'open', label: '↩' },
+  { code: 'Enter', shift: true, primary: false, action: 'openNew', label: '⇧↩' },
+  { code: 'Period', shift: false, primary: true, action: 'stop', label: '⌘.' },
+  { code: 'Backspace', shift: false, primary: true, action: 'archive', label: '⌘⌫' },
+  { code: 'F10', shift: true, primary: false, action: 'menu', label: '⇧F10' },
+] as const
+
+/** Get the menu legend for a tree-owned key.
+ * @param action - Command offered at this row.
+ * @returns The fixed key, or undefined for bindings owned by the shortcut service.
+ */
+export function treeKeyLabel(action: Action): string | undefined {
+  const want = action === 'stopArchive' ? 'archive' : action
+  return treeKeys.find(entry => entry.action === want)?.label
+}
 
 const arrows = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const
 
@@ -18,29 +35,27 @@ export function resolveTreeKey(input: TreeKeyInput, snapshot: TreeSnapshot): Com
   if (input.key === 'Escape' && (snapshot.search || snapshot.selection || snapshot.archive || snapshot.confirmation)) {
     return { type: 'escape' }
   }
-  if (input.primary && snapshot.focus && !input.shift) {
-    const key = snapshot.focus
-    const code = input.key.toLowerCase()
-    if (input.alt) {
-      if (code === 'g') return { type: 'invoke', key, action: 'rename' }
-      if (code === 'u') return { type: 'toggleRead', key }
-      if (code === 'a') return { type: 'invoke', key, action: 'archive' }
-    } else {
-      if (code === '.') return { type: 'invoke', key, action: 'stop' }
-      if (code === 'backspace') return { type: 'invoke', key, action: 'archive' }
+  const key = snapshot.focus
+  if (input.commandId === 'session.new') return { type: 'invoke', key: 'tab', action: 'new' }
+  if (key) {
+    if (input.commandId === 'session.rename') return { type: 'invoke', key, action: 'rename' }
+    if (input.commandId === 'session.toggleRead') return { type: 'toggleRead', key }
+    if (input.commandId === 'session.archive') return { type: 'invoke', key, action: 'archive' }
+    if (!input.alt && !input.control) {
+      const fixed = treeKeys.find(entry => entry.code === (input.code || input.key)
+        && entry.shift === input.shift && entry.primary === input.primary)
+      if (fixed?.action === 'menu') return { type: 'menu', key }
+      if (fixed) return { type: 'invoke', key, action: fixed.action }
     }
   }
-  if (input.primary || input.alt) return undefined
+  if (input.primary || input.alt || input.control) return undefined
   if (input.scope === 'tree' || input.scope === 'row') {
     if (!input.shift && Object.hasOwn(arrows, input.key)) {
       return { type: 'move', direction: arrows[input.key as keyof typeof arrows] }
     }
-    const key = snapshot.focus
     if (!key) return undefined
-    if (input.key === 'Enter' || (input.key === ' ' && !input.shift)) {
-      return { type: 'invoke', key, action: input.shift ? 'openNew' : 'open' }
-    }
-    if ((input.shift && input.key === 'F10') || input.key === 'ContextMenu') return { type: 'menu', key }
+    if (input.key === ' ' && !input.shift) return { type: 'invoke', key, action: 'open' }
+    if (input.key === 'ContextMenu') return { type: 'menu', key }
   }
   return undefined
 }

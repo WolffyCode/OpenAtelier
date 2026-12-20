@@ -76,7 +76,19 @@ function sceneNamed(name: string | undefined): GalleryScene {
 }
 
 function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly model: TreeModel }): ReactNode {
-  const props: TreeViewProps = { model, renderSlot: () => null, t: translate, shortcutCatalog: constant([]) }
+  const props: TreeViewProps = {
+    model, t: translate, shortcutCatalog: constant([]),
+    renderSlot: (name, owner) => {
+      if (name !== 'sidebar.session.row.trailing' || !scene.name.startsWith('18-')) return null
+      if (!('sessionId' in owner) || String(owner.sessionId) !== 'session:rate') return null
+      return (
+        <span data-plugin-badge="" style={{
+          flex: 'none', height: 16, padding: '0 6px', borderRadius: 8, background: 'var(--v-wash-2)',
+          color: 'var(--v-fg-muted)', font: '500 10.5px/16px var(--v-font-code)',
+        }}>LIN-57</span>
+      )
+    },
+  }
   const style = {
     position: 'absolute', left: scene.at.x, top: scene.at.y + CARD_HEAD_HEIGHT,
     width: scene.size.w, height: scene.size.h - CARD_HEAD_HEIGHT,

@@ -84,7 +84,7 @@ export type Picker = {
 export type Phase = 'draft' | 'idle' | 'running' | 'awaiting'
 
 /** Reachability of a host known to the browser. */
-export type Computer = { readonly id: string; readonly name: string; readonly online: boolean }
+export type Computer = { readonly id: string; readonly name: string; readonly isLocal: boolean; readonly online: boolean }
 
 /** A directory in the workspace list. */
 export type Project = { readonly id: string; readonly name: string; readonly path: string }
@@ -115,15 +115,18 @@ export type LocationRequest = {
   readonly kind: 'other'
 }
 
+/** An action or readiness hint rendered by the view. */
+export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'stop' | 'approve' | 'reject' | 'explain' | 'cliLoading' | 'cliMissing'
+
 /** A null key denotes an unbound hint. */
 export type Hint = {
   readonly placeholder: 'draft' | 'live' | 'pending'
-  readonly parts: readonly { readonly key: Key | null; readonly text: string }[]
+  readonly parts: readonly { readonly key: Key | null; readonly action: HintAction }[]
 }
 
 /** Text to insert into an empty project draft without sending. */
 export type QuickStart = {
-  readonly id: string
+  readonly id: 'structure' | 'changes' | 'fix'
   readonly icon: string
   readonly label: string
   readonly prompt: string
@@ -197,6 +200,8 @@ export interface ComposerModel {
   pick(column: Column, id: string, isSingle: boolean): void
   pickerKey(key: Key, inSearch: boolean): boolean
   selectMode(id: string, confirmed?: boolean): void
+  /** Follow this card's pending or committed workspace selection. */
+  setWorkspace(id: string | undefined): void
   selectHost(id: string): void
   selectProject(id: string | null): void
   chooseOtherDirectory(): void

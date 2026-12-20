@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { initialTreeState, type TreeState } from '@openatelier/chat-tree-model'
+import { initialTreeState, type Action, type TreeState } from '@openatelier/chat-tree-model'
 import type { CanvasComponentType, CanvasTabMenuItem, ComponentRef } from '@openatelier/canvas/client/contract'
 import { createTreeRegistry, treeStateSchema, type TreeRegistry } from './adapter/index.ts'
 import { ChatTreeTab, type ChatTreeInjected } from './view/ChatTreeTab.tsx'
@@ -27,6 +27,11 @@ export const inject = [
   'hosts', 'hostStatus', 'contextMenus', 'remoteAccess',
 ]
 
+const TAB_ICONS: Partial<Record<Action, NonNullable<CanvasTabMenuItem['icon']>>> = {
+  new: 'general/edit', search: 'general/search', addProject: 'general/add',
+  expandAll: 'general/expandAll', collapseAll: 'general/collapseAll', showArchive: 'oi/general/archive',
+}
+
 /**
  * The tab's own items at the top of 「页签特有」 (对话规格 3.9): the tree's menu for the tab, in its words.
  * @param ctx - browser plugin scope, for the dictionary and the keys.
@@ -44,10 +49,12 @@ function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typ
       if (entry.kind !== 'item') return []
       const command = commands.get(entry.id)
       const commandId = commandIds.get(entry.id)
+      const icon = command?.type === 'invoke' ? TAB_ICONS[command.action] : undefined
       const isAfterLine = entries[index - 1]?.kind === 'separator'
       return [{
         id: entry.id,
         label: entry.label,
+        ...(icon ? { icon } : {}),
         ...commandId === undefined ? {} : { commandId },
         separatorBefore: isAfterLine,
         enabled: () => entry.isDisabled === true ? '' : true,

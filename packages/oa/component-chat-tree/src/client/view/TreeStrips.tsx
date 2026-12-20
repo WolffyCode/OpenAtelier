@@ -38,11 +38,12 @@ function ConnectionStrip({ snapshot, now, t, send }: {
 function issueWords(snapshot: TreeSnapshot, t: Translate): string | undefined {
   const { issue } = snapshot
   if (!issue || snapshot.editing?.error) return undefined
+  if (issue.code === 'stale' && issue.action === 'archiveProject') return t('operation.archiveChanged')
   if (issue.code === 'busy' && issue.project) {
     const name = snapshot.projects.find(project => project.id === issue.project)?.title
     if (name && issue.failed?.length) return t('operation.busy', { name, count: issue.failed.length })
   }
-  if (issue.action !== 'addProject' && issue.action !== 'relocate') return issue.reason ?? t('operation.failed')
+  if (issue.action !== 'addProject' && issue.action !== 'relocate') return t('operation.failed')
   if (issue.code === 'alreadyAdded') return t('notice.alreadyAdded')
   const reason = issue.code === 'invalidPath' ? t('row.missing') : issue.reason ?? issue.code
   return t('notice.addFailed', { reason })

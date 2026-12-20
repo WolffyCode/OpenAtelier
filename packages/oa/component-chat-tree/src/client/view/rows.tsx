@@ -346,7 +346,7 @@ function NodeRow({ row, env, isUnderProject }: {
           {archiveLabel(row, env)}
         </span>
       ) : <>
-        {session === undefined ? null : env.renderTrailing(session.id)}
+        {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
         {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
         {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
       </>}

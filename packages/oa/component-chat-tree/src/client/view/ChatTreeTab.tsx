@@ -125,6 +125,14 @@ function useRest(): readonly [Resting | undefined, (key: TreeKey | null, row: HT
   return [resting, rest]
 }
 
+function bindingFor(event: KeyboardEvent, catalog: readonly ShortcutCatalogEntry[]): ShortcutCommandId | undefined {
+  return catalog.find(({ binding }) => binding && !binding.secondCode && binding.code === event.code
+    && binding.modifiers.includes('control') === event.ctrlKey
+    && binding.modifiers.includes('alt') === event.altKey
+    && binding.modifiers.includes('meta') === event.metaKey
+    && binding.modifiers.includes('shift') === event.shiftKey)?.id
+}
+
 function keysLabel(catalog: readonly ShortcutCatalogEntry[], commandId: ShortcutCommandId): string | undefined {
   const entry = catalog.find(each => each.id === commandId)
   return entry === undefined || entry.keys.length === 0 ? undefined : entry.keys.join('')
@@ -229,6 +237,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     let scope: 'tree' | 'row' | 'edit' | 'search' = event.target === scroller ? 'tree' : 'row'
     if (event.target instanceof HTMLInputElement) scope = event.target === searchInput.current ? 'search' : 'edit'
     const input = {
+      code: event.code, commandId: bindingFor(event, catalog), control: event.ctrlKey,
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
       composing: event.nativeEvent.isComposing, scope,
     } as const
