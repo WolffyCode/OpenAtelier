@@ -1,10 +1,13 @@
 /** What one card's composer view needs from the card that shows it. */
 import { createContext } from 'react'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerRegistry } from '@openatelier/chat-composer-model'
 
 /** The card's share: the plugin's composer models, the Session it shows, and its tab's surface instance. */
 export interface ComposerHost {
+  readonly renderFactorySlot: RenderFactorySlot
   readonly composers: ComposerRegistry
   readonly binding: SessionBinding
   /** The tab's component id, the composer's surface instance; one Session in two cards has one per card. */

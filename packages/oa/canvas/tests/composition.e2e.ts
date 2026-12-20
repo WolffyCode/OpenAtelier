@@ -844,8 +844,8 @@ it('closes the other tabs without asking while a conversation there is still run
 })
 
 async function chooseFolder(page: Page, directory: string) {
-  await page.getByRole('button', { name: 'Choose workspace', exact: true }).click()
-  await page.getByText(/Open folder|Add workspace|Open workspace|Choose folder/i).first().click()
+  await page.locator('[data-oa-composer] button[title="目录"]').click()
+  await page.getByRole('menuitem', { name: '从本机选别的目录…' }).click()
   await page.getByRole('button', { name: 'Edit path' }).click()
   await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
   await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
@@ -1918,7 +1918,7 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   await closeOriginalIfNeeded(page, status)
 
   await switchTo('Canvas 2')
-  await page.locator(cards).getByText('Default workspace', { exact: true }).click()
+  await page.locator(cards).getByText('不放项目', { exact: true }).click()
   await page.getByText(folder, { exact: true }).click()
   await page.locator(cards).getByText(folder, { exact: true }).waitFor()
   const created = await blankSessions(page, 1, away)
@@ -1947,8 +1947,8 @@ it('carries a draft through two workspace picks on one tab while the first write
     await chooseFolder(page, directory)
     await expect.poll(() => waiting).toBe(true)
     await page.locator(cards).getByText(folder, { exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Default workspace', exact: true }).click()
-    await page.locator(cards).getByText('Default workspace', { exact: true }).waitFor()
+    await page.getByRole('menuitem', { name: '不放项目', exact: true }).click()
+    await page.locator(cards).getByText('不放项目', { exact: true }).waitFor()
   } finally {
     reply.resolve(undefined)
   }
@@ -1966,7 +1966,7 @@ it.each(['written', 'rejected'])('isolates concurrent workspace switches when th
   await chooseFolder(page, directory)
   const [available] = await blankSessions(page, 1, original)
   await page.locator(cards).getByText(folder, { exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Default workspace', exact: true }).click()
+  await page.getByRole('menuitem', { name: '不放项目', exact: true }).click()
   await blankSessions(page, 1, [available!])
   const { first, second } = await addSecondCard(page)
   const before = await blankSessions(page, 2)
@@ -1991,7 +1991,7 @@ it.each(['written', 'rejected'])('isolates concurrent workspace switches when th
   const pick = async (card: Locator, text: string) => {
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
-    await card.getByText('Default workspace', { exact: true }).click()
+    await card.getByText('不放项目', { exact: true }).click()
     await page.getByRole('menuitem', { name: folder, exact: true }).click()
   }
   try {

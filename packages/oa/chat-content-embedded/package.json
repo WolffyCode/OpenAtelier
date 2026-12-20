@@ -51,6 +51,7 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@openatelier/ui-brand": "workspace:~",
     "@openatelier/chat-composer-model": "workspace:~",
     "@deepseek-ai/dsh-client-ui-model-selection": "workspace:*",

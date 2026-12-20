@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useState, useSyncExternalStore } fr
 import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
 import { Tools } from './Tools.tsx'
 import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
@@ -76,21 +77,26 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
     >
       {bar.notice?.level === 'info' && <div role="status">{bar.notice.text}</div>}
       {bar.toast && <div role="alert" onClick={bar.dismissToast}>{bar.toast.text}</div>}
-      <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card=""
-        data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}
-        onClick={bar.workspaceTrigger ? bar.onRequestWorkspace : undefined} onMouseDown={bar.onCardMouseDown}>
-        {bar.sessionId !== undefined && <div className={css.overlay} data-composer-overlay="">
-          {bar.renderChild('conversation.input.overlay', {})}
-        </div>}
-        {bar.accessory}
-        {bar.renderChild('conversation.input.attachments', bar.attachments)}
-        <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
-        <Tools bar={bar} advanced={layout.showAdvancedName} />
+      <div className={css.tray}>
+        {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
+        <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card=""
+          data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}
+          onClick={bar.workspaceTrigger ? bar.onRequestWorkspace : undefined} onMouseDown={bar.onCardMouseDown}>
+          {bar.sessionId !== undefined && <div className={css.overlay} data-composer-overlay="">
+            {bar.renderChild('conversation.input.overlay', {})}
+          </div>}
+          {bar.accessory}
+          {bar.renderChild('conversation.input.attachments', bar.attachments)}
+          <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
+          <Tools bar={bar} advanced={layout.showAdvancedName} />
+        </div>
       </div>
       <div className={css.below} data-composer-dock="">
         {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && bar.renderChild('conversation.composer.dock', {})}
+        {snapshot && snapshot.phase !== 'draft' && <FixedPlace location={snapshot.location} />}
         {hint && <span className={css.hint}>{hint.parts.map(formatHint).join(' · ')}</span>}
       </div>
+      {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>
   )
 }

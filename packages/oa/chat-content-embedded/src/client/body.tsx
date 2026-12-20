@@ -52,11 +52,13 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const phase = hero ? 'hero' : 'active'
   const { id, visible, viewed } = info.component
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
-  const composerHost = useMemo<ComposerHost>(() => ({ composers, binding, instance: id }), [composers, binding, id])
+  const composerHost = useMemo<ComposerHost>(() => ({
+    composers, binding, instance: id, renderFactorySlot,
+  }), [composers, binding, id, renderFactorySlot])
   return (
     <ComposerHostContext.Provider value={composerHost}>
       {renderFactorySlot('conversation.content', {
-        variant: 'embedded', phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
+        variant: 'embedded', composerOwnsWorkspace: true, phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
         surface: { instance: id, onScreen: visible, viewed },
       }, { slots: { views: ChatView } })}
     </ComposerHostContext.Provider>

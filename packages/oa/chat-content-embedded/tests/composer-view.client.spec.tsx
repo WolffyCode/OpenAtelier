@@ -21,8 +21,9 @@ afterEach(() => {
 /** A registry whose models report a fixed readiness and record their disposal. */
 function registry() {
   const disposed = vi.fn()
-  const snapshot = { readiness: 'ready' } as Snapshot
+  const snapshot = { readiness: 'ready', phase: 'draft', location: { host: null, project: null }, quickStarts: [] } as unknown as Snapshot
   const opened = vi.fn((_binding: SessionBinding, _instance: string): ComposerModel => ({
+    onLocationRequest: () => () => {},
     getSnapshot: () => snapshot,
     subscribe: () => () => {},
     dispose: disposed,
@@ -44,7 +45,7 @@ it('keeps DSH\'s view without a card around it', () => {
 
 it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card', () => {
   const { composers, opened } = registry()
-  const host: ComposerHost = { composers, binding, instance: 'tab-1' }
+  const host: ComposerHost = { composers, binding, renderFactorySlot: vi.fn(), instance: 'tab-1' }
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('main')} /></ComposerHostContext.Provider>)
   expect(document.querySelector('[data-oa-composer]')).toBeNull()
   expect(opened).not.toHaveBeenCalled()
@@ -52,7 +53,7 @@ it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card
 
 it('opens the card\'s own model under its instance and releases it with the view', () => {
   const { composers, opened, disposed } = registry()
-  const host: ComposerHost = { composers, binding, instance: 'tab-1' }
+  const host: ComposerHost = { composers, binding, renderFactorySlot: vi.fn(), instance: 'tab-1' }
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const view = render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
   const root = document.querySelector('[data-oa-composer]')
