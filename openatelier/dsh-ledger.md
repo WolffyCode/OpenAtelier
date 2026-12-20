@@ -842,11 +842,12 @@
 | 0316-D823 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
 | 0316-D823 | `packages/subagent/subagent/src/archive-admission.ts` | 同 ID 脱离只通过工作区 isDetached 判断，保留未脱离会话的原有行为 |
 | 0316-D823 | `packages/test-support/client-runtime/src/workspaces.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
-| 0316-D823 | `packages/workspace/workspace/src/index.ts` | 工作区以 detachedRecord 按会话读取唯一持久脱离记录，isDetached 和脱离命令共用 |
+| 0316-D823 | `packages/workspace/workspace/src/index.ts` | 工作区统一经 detachedRecord 读取脱离记录，恢复与脱离沿用会话归属深度上限 |
 | 0316-D823 | `packages/workspace/workspace/src/spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
 | 0316-D823 | `packages/workspace/workspace/tests/workspace.spec.ts` | 验证脱离记录的幂等、重启读取及拒绝后无记录 |
 | 0316-D823 | `packages/api/session-controller/tests/archived-session-gate.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
 | 0316-D823 | `packages/subagent/subagent/tests/archive-admission.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
+| 0316-D823 | `packages/core/session/src/types.ts` | 定义会话归属路径统一深度上限，计入根会话 |
 | 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记解除归属接口与工作区文档的类型链接 |
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
@@ -876,7 +877,7 @@
 | 0316-D831 | `packages/api/workspace-controller/src/types.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
 | 0316-D831 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
 | 0316-D831 | `packages/api/workspace-controller/tsconfig.client.json` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
-| 0316-D833 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 工作区只读祖先订阅与宿主共用会话路径深度上限 |
 | 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |

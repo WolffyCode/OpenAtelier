@@ -11,7 +11,7 @@ import { mkdir, stat } from 'node:fs/promises'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import pLimit, { type LimitFunction } from 'p-limit'
-import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_TREE_DEPTH_LIMIT, type SessionHeader, type SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { WorkspaceEntity } from './entity.ts'
@@ -84,8 +84,6 @@ export class WorkspaceArchivedSessionPinError extends Error {
     this.name = 'WorkspaceArchivedSessionPinError'
   }
 }
-
-const MAX_ARCHIVE_DEPTH = 32
 
 /** A child cannot be restored separately from its archived owner. */
 export class WorkspaceRestoreBlockedError extends /* plain-error: Mapped to a typed Remote failure at the Workspace API. */ Error {
@@ -675,7 +673,7 @@ export class WorkspaceRegistry extends Service {
         let owner: SessionId | undefined = sessionId
         let workspaceId: WorkspaceId | undefined
         const seen = new Set<SessionId>()
-        while (owner !== undefined && seen.size < MAX_ARCHIVE_DEPTH && !seen.has(owner)) {
+        while (owner !== undefined && seen.size < SESSION_TREE_DEPTH_LIMIT && !seen.has(owner)) {
           seen.add(owner)
           const current: SessionId = owner
           const release = this.detachedRecord(current)
@@ -707,7 +705,7 @@ export class WorkspaceRegistry extends Service {
       const parent = current.parentSession
       if (!parent) throw new WorkspaceRestoreBlockedError('missing')
       if (seen.has(parent)) throw new WorkspaceRestoreBlockedError('cycle')
-      if (seen.size >= MAX_ARCHIVE_DEPTH) throw new WorkspaceRestoreBlockedError('depth')
+      if (seen.size >= SESSION_TREE_DEPTH_LIMIT) throw new WorkspaceRestoreBlockedError('depth')
       seen.add(parent)
       current = header(parent)
       if (!current) break

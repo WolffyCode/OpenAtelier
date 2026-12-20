@@ -19,6 +19,9 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
 export * from './surface.ts'
 
+/** Maximum number of Sessions on an ownership path, counting its root. */
+export const SESSION_TREE_DEPTH_LIMIT = 32
+
 /** Identifies one session in the store (and its persistence artifacts). */
 export type SessionId = Branded<'SessionId'>
 
