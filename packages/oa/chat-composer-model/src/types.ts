@@ -98,7 +98,13 @@ export type Location = {
   readonly canChange: boolean
 }
 
-/** Intent handled by the surface owning the workspace picker. */
+/**
+ * Intent handled by the surface that draws the composer, which holds the conversation's Workspace picker (the
+ * composer bar's `workspace`, ui-conversation's ComposerWorkspacePicker): `project` calls its `pick(id)`, which shows
+ * that Workspace's blank Session and takes the draft along; `other` opens the `workspace.picker` Factory with
+ * `addOnly` and picks the Workspace it creates the same way; `host` changes nothing yet, as only this computer is
+ * listed. Where the composer is actually placed is read back from DSH.
+ */
 export type LocationRequest = {
   readonly kind: 'host'
   readonly id: string
