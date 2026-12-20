@@ -4,6 +4,7 @@
  * them; the English follows v1's English.
  * @module
  */
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
@@ -120,6 +121,13 @@ export const zh = {
 
 /** One key of the namespace. */
 export type ChatTreeLocaleKey = keyof typeof zh
+
+// Declared beside the dictionary, so every file that reads these words sees the namespace, the gallery too.
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface LocaleNamespaceMap {
+    oaChatTree: ChatTreeLocaleKey
+  }
+}
 
 export const en = {
   kind: 'Agent conversation tree',

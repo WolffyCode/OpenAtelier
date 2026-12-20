@@ -15,12 +15,6 @@ const kind = 'openatelier.chat-tree'
 const implementation = '@openatelier/component-chat-tree#tree'
 const locale = 'oaChatTree'
 
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap {
-    oaChatTree: keyof typeof dictionaries.zh
-  }
-}
-
 declare module '@openatelier/canvas/client/contract' {
   interface CanvasComponentStateMap {
     [kind]: TreeState

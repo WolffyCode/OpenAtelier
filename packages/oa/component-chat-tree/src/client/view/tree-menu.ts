@@ -102,7 +102,7 @@ const PROJECT_LETTERS: Readonly<Partial<Record<Action, string>>> = {
 const SECTION_LETTERS: Readonly<Partial<Record<Action, string>>> = {
   addProject: 'A', expandAll: 'E', collapseAll: 'C', new: 'N', showArchive: 'V', unpinAll: 'U',
 }
-const COPY_LETTERS: Readonly<Partial<Record<CopyField, string>>> = { title: 'T', id: 'I', path: 'P' }
+const CLIPBOARD_FIELD_LETTERS: Readonly<Partial<Record<CopyField, string>>> = { title: 'T', id: 'I', path: 'P' }
 
 /** 「显示和筛选」's words, by option (3.7). */
 const DISPLAY_LABELS: Readonly<Record<NonNullable<MenuItem['option']>, LocaleKey>> = {
@@ -159,7 +159,7 @@ function labelOf(item: MenuItem, family: Family, look: MenuLook): string {
 }
 
 function letterOf(item: MenuItem, family: Family): string | undefined {
-  if (item.field !== undefined && item.items === undefined) return COPY_LETTERS[item.field]
+  if (item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
   return letterTableOf(family)[item.action]
 }
 

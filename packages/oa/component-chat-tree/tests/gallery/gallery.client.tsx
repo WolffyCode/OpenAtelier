@@ -1,5 +1,5 @@
 /**
- * The tree's gallery page (tree-gallery.e2e.ts builds it in memory): the real tab body over a model made with
+ * The tree's gallery page (tree-gallery.e2e.ts builds it in memory): the real tab's tree over a model made with
  * createTreeModel from test data, under the shell's dark tokens and the 「发版准备」 canvas's purple, so the states the
  * window cannot hold still (a detail card at rest, the first load, the backend gone) can be shot and laid beside the
  * draft. The scene comes from `window.__TREE_SCENE__`, set before the page loads; the page publishes
@@ -13,7 +13,7 @@ import { createTreeModel, type Catalog, type Ports, type TreeModel, type TreeSta
 import { CARD_HEAD_HEIGHT } from '../../../canvas/src/layout/world.ts'
 import { writeAccent } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
-import { ChatTreeTab } from '../../src/client/view/ChatTreeTab.tsx'
+import { TreeView, type TreeViewProps } from '../../src/client/view/ChatTreeTab.tsx'
 import { zh } from '../../src/client/view/locales.ts'
 import { GALLERY_SCENES, type GalleryScene } from './scenes.client.ts'
 
@@ -74,24 +74,13 @@ function sceneNamed(name: string | undefined): GalleryScene {
 }
 
 function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly model: TreeModel }): ReactNode {
-  const registry = { treeFor: () => model, bind: () => () => {}, dispose: () => {} }
-  const info = {
-    component: { id: `gallery-${scene.name}`, cardId: 'gallery-card', kind: 'openatelier.chat-tree', hostId: undefined, state: scene.state },
-    actions: {},
-  }
-  const props = {
-    useComponentInfo: () => info,
-    renderSlot: () => null,
-    t: translate,
-    registry,
-    shortcutCatalog: constant([]),
-  } as unknown as Parameters<typeof ChatTreeTab>[0]
+  const props: TreeViewProps = { model, renderSlot: () => null, t: translate, shortcutCatalog: constant([]) }
   const style = {
     position: 'absolute', left: scene.at.x, top: scene.at.y + CARD_HEAD_HEIGHT,
     width: scene.size.w, height: scene.size.h - CARD_HEAD_HEIGHT,
     background: 'var(--dsw-alias-bg-layer-1)',
   } as const
-  return <div data-oa-card="" data-gallery-scene={scene.name} style={style}>{createElement(ChatTreeTab, props)}</div>
+  return <div data-oa-card="" data-gallery-scene={scene.name} style={style}>{createElement(TreeView, props)}</div>
 }
 
 function start(): void {

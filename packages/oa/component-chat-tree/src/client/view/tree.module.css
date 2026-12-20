@@ -553,7 +553,7 @@
   .meta[data-time] {
     display: none;
   }
-  .actions > :not([data-more]) {
+  .actions > .mini:not([data-more]) {
     display: none;
   }
   .node {

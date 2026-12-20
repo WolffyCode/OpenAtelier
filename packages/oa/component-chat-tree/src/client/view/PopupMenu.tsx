@@ -162,6 +162,7 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
   readonly onPick: (item: PopupMenuItem, element: HTMLElement) => void
 }) {
   const hasSubmenu = item.submenu !== undefined
+  const checkMark = item.isChecked === true ? CHECK_MARK : null
   return (
     <button
       type="button"
@@ -177,7 +178,7 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
       onPointerEnter={(event) => { onHover(item, event.currentTarget) }}
       onClick={(event) => { onPick(item, event.currentTarget) }}
     >
-      {isChecks ? <span className={css.check} aria-hidden>{item.isChecked === true ? CHECK_MARK : null}</span> : null}
+      {isChecks ? <span className={css.check} aria-hidden>{checkMark}</span> : null}
       <span className={css.label}>{item.label}</span>
       {item.hint === undefined ? null : <span className={css.hint}>{item.hint}</span>}
       {item.keys === undefined ? null : <span className={css.keys}>{item.keys}</span>}

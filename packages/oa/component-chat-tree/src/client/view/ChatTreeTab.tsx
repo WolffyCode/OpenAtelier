@@ -32,10 +32,15 @@ export interface ChatTreeInjected {
   readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
 }
 
-type Props = PropsRuntime<'canvas.component.body'>
-  & PropsRenderSlots<'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
-  & PropsLocale<'oaChatTree'>
-  & ChatTreeInjected
+type Slots = PropsRenderSlots<'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
+
+type Props = PropsRuntime<'canvas.component.body'> & Slots & PropsLocale<'oaChatTree'> & ChatTreeInjected
+
+/** What the drawn tree needs: its model, the two slots, the dictionary and the key table. */
+export type TreeViewProps = Slots & PropsLocale<'oaChatTree'> & {
+  readonly model: TreeModel
+  readonly shortcutCatalog: ChatTreeInjected['shortcutCatalog']
+}
 
 /** The pointer rests this long on a row before its detail card shows (3.4). */
 const DETAIL_REST_MS = 600
@@ -118,6 +123,7 @@ function keysLabel(catalog: readonly ShortcutCatalogEntry[], commandId: Shortcut
 }
 
 /**
+ * The tab's body: the tree of this tab, found by its component, drawn by TreeView.
  * @param props - the canvas's body props, the row-trailing and directory-flow slots, the dictionary and the registry.
  * @returns the tab's content.
  */
@@ -126,6 +132,15 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   const model = registry.treeFor(info.component.id)
   // The registry writes this tab's state through the canvas's write entry, which only the mounted body holds.
   useEffect(() => registry.bind(info), [registry, info])
+  return <TreeView model={model} renderSlot={renderSlot} t={t} shortcutCatalog={shortcutCatalog} />
+}
+
+/**
+ * The drawn tree, from its model alone, so the gallery draws it without a canvas.
+ * @param props - the model, the two slots, the dictionary and the key table.
+ * @returns the tree.
+ */
+export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProps): ReactNode {
   const snapshot = useTreeSnapshot(model)
   const isOffline = snapshot.connection.phase === 'offline'
   const isSkeleton = useDelayed(snapshot.connection.phase === 'loading' && snapshot.rowCount === 0, SKELETON_DELAY_MS)
