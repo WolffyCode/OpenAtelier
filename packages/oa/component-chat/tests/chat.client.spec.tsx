@@ -93,12 +93,12 @@ describe('conversation card', () => {
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('a')] })
     expect(receive).toHaveBeenCalledTimes(1)
     await runtime.workspaces.update((draft) => {
-      draft.detached?.push({ sessionId: sid('b'), parentId: sid('a'), detachedAt: 2 })
+      draft.detached = [...(draft.detached ?? []), { sessionId: sid('b'), parentId: sid('a'), detachedAt: 2 }]
     })
     expect(receive).toHaveBeenLastCalledWith([sid('b')])
     await plugin.dispose()
     await runtime.workspaces.update((draft) => {
-      draft.detached?.push({ sessionId: sid('third'), parentId: sid('a'), detachedAt: 3 })
+      draft.detached = [...(draft.detached ?? []), { sessionId: sid('third'), parentId: sid('a'), detachedAt: 3 }]
     })
     expect(receive).toHaveBeenCalledTimes(2)
   })
