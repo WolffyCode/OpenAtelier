@@ -753,6 +753,37 @@
 | 0316-D901 | `packages/client/ui-conversation/src/client/input/facade.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
 | 0316-D901 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
 | 0316-D901 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D805 | `packages/api/workspace-controller/src/client/model.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/client/service.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/commands.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/index.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/src/types.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/transport.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/test-support/client-runtime/src/workspaces.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/workspace/workspace/src/index.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `packages/workspace/workspace/tests/workspace.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D805 | `scripts/gen-cordis-catalog.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D807 | `docs/subsystems/workspace.md` | 同步生成单会话归档回执和客户端服务返回值 |
+| 0316-D807 | `docs/subsystems/workspace.zh.md` | 同步生成单会话归档回执和客户端服务返回值 |
+| 0316-D807 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 同步生成单会话归档回执和客户端服务返回值 |
+| 0316-D806 | `packages/api/session-controller/src/index.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/client/model.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/client/service.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/commands.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/types.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/workspace/workspace/src/index.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D809 | `docs/subsystems/workspace.md` | 重新生成整项目归档成员核对的工作区文档 |
+| 0316-D809 | `docs/subsystems/workspace.zh.md` | 重新生成整项目归档成员核对的工作区文档 |
+| 0316-D811 | `packages/test-support/client-runtime/tests/runtime.client.spec.tsx` | 测试替身未归档会话时返回未新增回执 |
+| 0316-D857 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
+| 0316-D857 | `packages/client/ui-workspace/src/client/index.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
+| 0316-D857 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
 
 ## 定制
 
@@ -1464,11 +1495,14 @@
 | 0316-D852 | `pnpm-lock.yaml` | 记录对话树页签去掉侧边栏依赖 |
 | 0316-D853 | `pnpm-lock.yaml` | 记录对话树页签第②批的远程访问依赖 |
 | 0316-D854 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，画布组件主体槽的对话树占用者改成新页签画面 |
+| 0316-D808 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成单条归档结果的宿主服务目录 |
+| 0316-D810 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成带确认集合的工作区宿主服务目录 |
 | 0316-D855 | `pnpm-lock.yaml` | 更新对话树模型与页签的依赖，移除本批未用的菜单和远程访问引用 |
 | 0316-D856 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 重新生成对话树页签包说明 |
 | 0316-D902 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成输入框画面插槽目录 |
 | 0316-D903 | `pnpm-lock.yaml` | 按工作区依赖复用会话引用语法 |
 | 0316-D904 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按嵌入面板登记生成插槽目录 |
+| 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
 
 ## 迁走
 

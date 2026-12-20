@@ -901,7 +901,7 @@ describe('workspaces action face', () => {
     const insertBefore = vi.fn(() => Promise.resolve())
     ws.stub('insertBefore', insertBefore)
     ws.stub('insertSessionBefore', () => Promise.resolve({ workspaceId: 'w1', title: '', path: '', sessionIds: [] } as never))
-    ws.stub('archiveSession', () => Promise.resolve())
+    ws.stub('archiveSession', () => Promise.resolve(false))
     ws.stub('unarchiveSession', () => Promise.resolve())
     expect((await ws.create({ path: '/y' })).title).toBe('X')
     expect((await ws.rename('w1' as WorkspaceId, 'z')).title).toBe('S')
@@ -910,7 +910,7 @@ describe('workspaces action face', () => {
     expect(insertBefore).toHaveBeenCalledWith('w2', undefined)
     expect((await ws.insertSessionBefore('w1' as WorkspaceId, 's1' as SessionId)).sessionIds).toEqual([])
     // The stub replaces the default set mutation: the set stays as-is.
-    await ws.archiveSession('s2' as SessionId)
+    await expect(ws.archiveSession('s2' as SessionId)).resolves.toBe(false)
     expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])
     await ws.unarchiveSession('s1' as SessionId)
     expect(ws.list.getSnapshot().archivedSessionIds).toEqual(['s1'])

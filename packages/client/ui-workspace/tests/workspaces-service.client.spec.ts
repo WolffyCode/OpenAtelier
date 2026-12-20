@@ -195,10 +195,12 @@ class FakeWorkspaces implements IWorkspaces {
   readonly archiveCalls: SessionId[] = []
   readonly unarchiveCalls: SessionId[] = []
   onArchive: IWorkspaces['archiveSession'] = async (sessionId) => {
+    if (this.list.getSnapshot().archivedSessionIds.includes(sessionId)) return false
     this.list.update(state => ({
       ...state,
       archivedSessionIds: [...state.archivedSessionIds, sessionId],
     }))
+    return true
   }
 
   onUnarchive: IWorkspaces['unarchiveSession'] = async (sessionId) => {
@@ -227,7 +229,7 @@ class FakeWorkspaces implements IWorkspaces {
     this.list = new MutableSource(initial)
   }
 
-  archiveSession(sessionId: SessionId): Promise<void> {
+  archiveSession(sessionId: SessionId): Promise<boolean> {
     this.archiveCalls.push(sessionId)
     return this.onArchive(sessionId)
   }
@@ -1759,7 +1761,7 @@ describe('UiWorkspaceService', () => {
 
   it('clears a selected Session after archiving it without an intervening snapshot', async () => {
     const b = bench()
-    b.workspaces.onArchive = async () => {}
+    b.workspaces.onArchive = async () => false
     b.uiWorkspace.openSession(sid('current'))
 
     await b.uiWorkspace.archiveSession(sid('current'))

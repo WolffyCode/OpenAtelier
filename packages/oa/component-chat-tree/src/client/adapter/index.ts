@@ -8,6 +8,7 @@ import { createTreeModel, type Effect, type Ports, type ProjectId, type Receipt,
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { menuPorts, perform } from './commands.ts'
 import { catalogSource } from './catalog.ts'
 import { treeStateSchema } from './schema.ts'
 
@@ -50,7 +51,7 @@ function builtin(ctx: Context): DirectorySource {
           }
         }
         default:
-          return { ok: false, code: 'unavailable' }
+          return perform(ctx, effect)
       }
     },
   }
@@ -127,8 +128,7 @@ export function createTreeRegistry(ctx: Context, source?: DirectorySource): Tree
           if (!source && (effect.type === 'open' || effect.type === 'draft')) return navigate(ctx, id, effect)
           return shared.run(effect)
         },
-        pluginActions: () => [],
-        shortcut: () => undefined,
+        ...menuPorts(ctx),
       })
       models.set(id, model)
       return model

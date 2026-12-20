@@ -40,7 +40,7 @@
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {
   FactoryComponentPropsOf, HostObservable, InjectFace, PropsHooks, PropsLocale, PropsRenderFactories, PropsRenderSlots,
-  PropsRuntime, PropsStore, SlotHookFactory,
+  PropsRuntime, PropsStore, SlotHookFactory, SlotMap as RegisteredSlots, SlotSpec,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pull the owner SlotMap merges into programs that resolve the
 // runtime shares below.
@@ -231,6 +231,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 
   interface SlotFactoryMap {
+    /** Legacy Session menu entries, rendered for a captured target and its own dismissal callback. */
+    'workspace.session.menu': {
+      scope: 'root'
+      props: Pick<PropsRuntime<'contextMenu.content'>, 'target' | 'dismiss'>
+      children: { 'sidebar.workspaces.session.menu.item': SlotSpec<RegisteredSlots['sidebar.workspaces.session.menu.item']> }
+    }
     /**
      * The blank-session hero's Workspace picker for another plugin's surface:
      * a menu of the existing Workspaces plus "Add workspace…", which runs the

@@ -2,13 +2,14 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/canvas/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import type { Catalog, Edge, Id, ProjectId, TreeSession, Source, Status } from '@openatelier/chat-tree-model'
+import type { Capability, Catalog, Edge, Id, ProjectId, TreeSession, Source, Status } from '@openatelier/chat-tree-model'
 import { z } from 'zod'
 
 const target = z.object({ target: z.object({ type: z.literal('session'), session: z.string().min(1) }) })
@@ -18,7 +19,9 @@ function interaction(kind?: string): Pick<Status, 'pending'> {
   return {}
 }
 
-function project(ctx: Context): Catalog {
+type Permission = ReturnType<Context['remoteAccess']['source']>
+
+function project(ctx: Context, allows: (source: Permission) => boolean): Catalog {
   const list = ctx.sessions.list.getSnapshot()
   const workspaces = ctx.workspaces.list.getSnapshot()
   const table = ctx.uiSession.sessionStatus.getSnapshot()
@@ -27,9 +30,13 @@ function project(ctx: Context): Catalog {
   const projects = workspaces.items.map((workspace) => {
     const id = brandString<ProjectId>(workspace.workspaceId)
     for (const member of workspace.sessionIds) membership.set(toOaSessionId(member), id)
+    const can: Capability[] = ['new', 'reveal']
+    const allowed = (action: string) => allows(ctx.remoteAccess.source('workspace', workspace.workspaceId, action))
+    if (allowed('workspace/rename')) can.push('rename')
+    if (allowed('workspace/archiveAllSessions')) can.push('archive')
     return {
       id, path: workspace.path, title: workspace.title, createdAt: Date.parse(workspace.createdAt),
-      availability: 'unknown' as const, can: ['new'] as const,
+      availability: 'unknown' as const, can,
     }
   })
   const sessions: TreeSession[] = []
@@ -53,9 +60,19 @@ function project(ctx: Context): Catalog {
       edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
     }
     const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
+    const allowed = (action: string) => allows(ctx.remoteAccess.source('session', summary.id, action))
+    const can: Capability[] = ['open']
+    if (allowed('session/rename')) can.push('rename')
+    if (allowed('session/cancel')) can.push('stop')
+    if (allowed('workspace/archiveSession')) can.push('archive')
+    if (allowed('workspace/unarchiveSession')) can.push('restore')
+    if (allowed('workspace/pinSession')) can.push('pin')
+    if (allowed('workspace/unpinSession')) can.push('unpin')
+    if (allowed('sessionStatus/mark') && ctx.uiSession.sessionStatus.readingReady.getSnapshot()) can.push('read', 'unread')
+    if (membership.has(id) && summary.cwd) can.push('reveal')
     sessions.push({
       id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
-      archived: archived.has(summary.id), can: ['open'],
+      archived: archived.has(summary.id), can,
       cli: { id: 'deepseek', name: 'DeepSeek' },
       status: {
         running: flags?.running ?? summary.running, unread: flags?.completionUnread ?? false,
@@ -106,23 +123,51 @@ export function catalogSource(ctx: Context): Source<Catalog> {
     current = undefined
     for (const listener of listeners) listener()
   }
+  const permissions = new Map<Permission, () => void>()
+  function read(): Catalog {
+    if (current) return current
+    const used = new Set<Permission>()
+    const next = project(ctx, (source) => {
+      used.add(source)
+      return source.getSnapshot()
+    })
+    if (listeners.size) {
+      for (const [source, stop] of permissions) {
+        if (used.has(source)) continue
+        stop()
+        permissions.delete(source)
+      }
+      for (const source of used) {
+        if (!permissions.has(source)) permissions.set(source, source.subscribe(refresh))
+      }
+    }
+    current = next
+    return next
+  }
   const sources = [
-    ctx.sessions.list, ctx.workspaces.list, ctx.uiSession.sessionStatus, ctx.canvas.components,
+    ctx.sessions.list, ctx.workspaces.list, ctx.uiSession.sessionStatus, ctx.uiSession.sessionStatus.readingReady,
+    ctx.canvas.components,
     ctx.canvas.focused, ctx.hostStatus.local.status,
   ]
   let stops: (() => void)[] = []
   return {
-    getSnapshot: () => current ??= project(ctx),
+    getSnapshot: read,
     subscribe(listener) {
       if (listeners.size === 0) {
         stops = sources.map(source => source.subscribe(refresh))
         stops.push(ctx.slots.subscribe('sidebar.workspaces.directoryFlow', refresh))
       }
       listeners.add(listener)
+      if (listeners.size === 1) {
+        current = undefined
+        read()
+      }
       return () => {
         listeners.delete(listener)
         if (listeners.size) return
         for (const stop of stops) stop()
+        for (const stop of permissions.values()) stop()
+        permissions.clear()
         stops = []
         current = undefined
       }

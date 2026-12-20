@@ -4,7 +4,7 @@
  * 「知道了」 when adding a folder did not work.
  * @module
  */
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, TreeSnapshot } from '@openatelier/chat-tree-model'
 import css from './tree.module.css'
@@ -35,8 +35,15 @@ function ConnectionStrip({ snapshot, now, t, send }: {
 }
 
 /** The words of the model's last refusal, for the strip that reports it. */
-function issueWords(issue: NonNullable<TreeSnapshot['issue']>, t: Translate): string | undefined {
-  if (issue.action !== 'addProject') return undefined
+function issueWords(snapshot: TreeSnapshot, t: Translate): string | undefined {
+  const { issue } = snapshot
+  if (!issue || snapshot.editing?.error) return undefined
+  if (issue.code === 'stale' && issue.action === 'archiveProject') return t('operation.archiveChanged')
+  if (issue.code === 'busy' && issue.project) {
+    const name = snapshot.projects.find(project => project.id === issue.project)?.title
+    if (name && issue.failed?.length) return t('operation.busy', { name, count: issue.failed.length })
+  }
+  if (issue.action !== 'addProject' && issue.action !== 'relocate') return t('operation.failed')
   if (issue.code === 'alreadyAdded') return t('notice.alreadyAdded')
   const reason = issue.code === 'invalidPath' ? t('row.missing') : issue.reason ?? issue.code
   return t('notice.addFailed', { reason })
@@ -64,12 +71,71 @@ export function TreeStrips({ snapshot, now, t, send }: {
   readonly t: Translate
   readonly send: (command: Command) => void
 }) {
-  const issue = snapshot.issue === null ? undefined : issueWords(snapshot.issue, t)
+  const issue = issueWords(snapshot, t)
   const dismissIssue = useCallback(() => { send({ type: 'dismiss' }) }, [send])
   return (
     <>
       <ConnectionStrip snapshot={snapshot} now={now} t={t} send={send} />
       {issue === undefined ? null : <Notice words={issue} t={t} dismiss={dismissIssue} />}
     </>
+  )
+}
+
+/** Lifetime of v1's undo offer (tree-banner.tsx). */
+const UNDO_MS = 6000
+
+/** Confirmation and undo at the foot of the card. The model owns the exact set of affected conversations.
+ * @param props - tree state, dictionary and command sink.
+ * @returns The active prompt, if any.
+ */
+export function TreeFooter({ snapshot, t, send }: {
+  readonly snapshot: TreeSnapshot
+  readonly t: Translate
+  readonly send: (command: Command) => void
+}) {
+  const { confirmation, undo } = snapshot
+  const primary = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (confirmation) primary.current?.focus()
+  }, [confirmation])
+  useEffect(() => {
+    if (!undo || confirmation) return undefined
+    const timer = setTimeout(() => { send({ type: 'dismissUndo' }) }, UNDO_MS)
+    return () => { clearTimeout(timer) }
+  }, [confirmation, send, undo])
+  if (confirmation) {
+    const project = snapshot.projects.find(each => each.id === confirmation.project)
+    const title = confirmation.titles[0] || t('row.untitled')
+    const prompt = project
+      ? t('operation.projectAsk', { name: project.title, count: confirmation.ids.length })
+      : t('operation.stopAsk', { name: title })
+    return (
+      <div className={css.footer} role="group" aria-label={prompt} onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        event.preventDefault()
+        send({ type: 'cancel' })
+      }}>
+        <span className={css.bannerText}>
+          {prompt}
+          {confirmation.work.map((work, index) => <span className={css.work} key={index}>{work}</span>)}
+        </span>
+        <button ref={primary} type="button" className={css.bannerAction} data-tone={project ? undefined : 'danger'}
+          onClick={() => { send({ type: 'confirm' }) }}>
+          {project ? t('row.archive') : t('operation.stop')}
+        </button>
+        <button type="button" className={css.bannerAction} onClick={() => { send({ type: 'cancel' }) }}>{t('operation.cancel')}</button>
+      </div>
+    )
+  }
+  if (!undo) return null
+  const words = undo.ids.length === 1
+    ? t('operation.single', { name: undo.titles[0] || t('row.untitled') })
+    : t('operation.many', { count: undo.ids.length })
+  return (
+    <div className={css.footer} role="status">
+      <span className={css.bannerText}>{words}</span>
+      <button type="button" className={css.bannerAction} onClick={() => { send({ type: 'undo' }) }}>{t('operation.undo')}</button>
+    </div>
   )
 }

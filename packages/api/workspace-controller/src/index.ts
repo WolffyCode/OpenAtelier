@@ -11,6 +11,7 @@ import { WorkspaceFeed, workspaceView } from './feed.ts'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
 import type {
   WorkspaceArchiveSessionRequest,
+  WorkspaceArchiveSessionValue,
   WorkspaceArchiveValue,
   WorkspaceArchiveAllSessionsRequest,
   WorkspaceArchiveAllSessionsValue,
@@ -162,7 +163,7 @@ export class WorkspaceController extends TypertRemoteService {
    * @returns the complete resulting archive set.
    */
   @Remote('archiveSession')
-  archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue> {
+  archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveSessionValue> {
     return this.commands.archiveSession(request)
   }
 

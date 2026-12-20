@@ -31,7 +31,7 @@ export type Status = {
 
 /** Operations the connected provider offers. */
 export type Capability = 'open' | 'new' | 'rename' | 'read' | 'unread' | 'fork' | 'stop'
-  | 'archive' | 'restore' | 'reveal' | 'locate' | 'members' | 'stopMembers' | 'stopTickets'
+  | 'archive' | 'restore' | 'reveal' | 'locate' | 'members' | 'stopMembers' | 'stopTickets' | 'pin' | 'unpin'
 
 /** Shared workspace facts. */
 export type TreeProject = {
@@ -258,7 +258,7 @@ export type Drag = {
 }
 
 /** Intents accepted from a tree view. */
-export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
+export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: TreeKey } | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
 | {
   readonly type: 'activate'
   readonly key: TreeKey
@@ -293,7 +293,7 @@ export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly k
 }
   | { readonly type: 'reorder'; readonly key: TreeKey; readonly group: TreeKey; readonly before: TreeKey | null }
 | {
-  readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch'
+  readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'dismissUndo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch'
 }
 
 /** Reasons a command could not complete. */
@@ -307,6 +307,7 @@ export type Result = {
   readonly ok: false
   readonly code: Issue
   readonly action?: Action
+  readonly project?: ProjectId
   readonly reason?: string
   readonly failed?: readonly Id[]
 }
@@ -384,6 +385,8 @@ export interface TreeModel {
   rows(start: number, endExclusive: number): readonly TreeRow[]
   indexOf(key: TreeKey): number
   menu(key: MenuTarget): readonly MenuGroup[]
+  watchMenu(key: MenuTarget, listener: (groups: readonly MenuGroup[]) => void): Stop
+  resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]>
   detail(key: TreeKey): Detail | undefined
   drag(key: TreeKey): Drag | undefined
   dispatch(command: Command): Promise<Result>
@@ -420,7 +423,7 @@ export type Effect =
   readonly ids: readonly Id[]
   readonly unread: boolean
 }
-  | { readonly type: 'copy'; readonly text: string } | { readonly type: 'reveal'; readonly path: string }
+  | { readonly type: 'copy'; readonly text: string } | { readonly type: 'reveal'; readonly project: ProjectId; readonly path: string }
   | { readonly type: 'archive'; readonly ids: readonly Id[]; readonly project?: ProjectId; readonly stop: boolean }
 | {
   readonly type: 'pin'
@@ -454,6 +457,9 @@ export type FirstSend = { readonly id: Id; readonly project: ProjectId | null; r
 export interface Ports {
   readonly catalog: Source<Catalog>
   pluginActions(session: Id): readonly PluginAction[]
+  runningWork?(session: TreeSession, runningAgents: number): readonly string[]
+  watchPlugins?(session: Id, listener: (actions: readonly PluginAction[]) => void): Stop
+  resolvePlugins?(session: Id): Promise<readonly PluginAction[]>
   shortcut(command: Invoke): ShortcutCommandId | undefined
   readonly state: Source<TreeState>
   save(next: TreeState): Promise<Result>
@@ -463,6 +469,9 @@ export interface Ports {
 
 /** Normalized keystroke scoped to the focused control. */
 export type TreeKeyInput = {
+  readonly code?: string
+  readonly control?: boolean
+  readonly commandId?: ShortcutCommandId | undefined
   readonly key: string
   readonly shift: boolean
   readonly primary: boolean

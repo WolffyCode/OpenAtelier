@@ -153,6 +153,13 @@ export class SessionController extends TypertRemoteService {
     // answer the Workspace registry's archive-admission events.
     ctx.plugin(ArchivedSessionGate)
 
+    ctx.on('workspace/archive-roots', async (members, next) => {
+      const restriction = await next()
+      const inScope = new Set(restriction ?? members)
+      const summaries = await this.listState.list()
+      return summaries.filter(item => inScope.has(item.sessionId) && !item.blank
+        && item.origin !== 'side' && item.origin !== 'subagent').map(item => item.sessionId)
+    })
     ctx.on('session/created', (session) => {
       ctx.emit('api-session/added', this.listState.summaryFor(session))
     })

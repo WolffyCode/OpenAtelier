@@ -4,9 +4,9 @@
  * Layout and words follow v1's tree-row.tsx and the v2 draft's t- parts.
  * @module
  */
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { Command, Id, TreeKey, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
+import type { Command, Id, TreeKey, TreeSnapshot, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
 import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
 import { timeLabel } from './time-label.ts'
 import css from './tree.module.css'
@@ -29,6 +29,7 @@ export interface RowEnv {
   /** The keyboard's row, while the list has the keyboard. */
   readonly focus: TreeKey | null
   /** The row a menu is open on. */
+  readonly editing: TreeSnapshot['editing']
   readonly menuOn: TreeKey | null
   /** A row just added, lit once (3.10). */
   readonly flashing: TreeKey | null
@@ -175,9 +176,34 @@ function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env
   )
 }
 
+function NameField({ env, editing }: { readonly env: RowEnv; readonly editing: NonNullable<TreeSnapshot['editing']> }) {
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => { input.current?.select() }, [])
+  return (
+    <input
+      ref={input}
+      aria-label={env.t('menu.rename')}
+      aria-invalid={!!editing.error}
+      className={css.rename}
+      value={editing.text}
+      onChange={(event) => { env.send({ type: 'edit', value: event.currentTarget.value }) }}
+      onClick={(event) => { event.stopPropagation() }}
+      onBlur={() => { env.send({ type: 'confirm' }) }}
+    />
+  )
+}
+
 function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
   const { project } = row
   const isOpen = row.expanded === true
+  if (env.editing?.key === row.key) {
+    return (
+      <div className={css.row} data-opened="true" {...rowFlags(row, env)}>
+        <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+        <NameField env={env} editing={env.editing} />
+      </div>
+    )
+  }
   const isMissing = project.availability === 'missing'
   return (
     <div
@@ -238,6 +264,16 @@ function NodeRow({ row, env, isUnderProject }: {
   const title = row.title ?? env.t('row.untitled')
   const level = Math.max(row.depth - 1, 0)
   const style = { '--level': level } as CSSProperties
+  if (env.editing?.key === row.key) {
+    return (
+      <div className={`${css.row} ${css.node}`} style={style} data-under-project={isUnderProject} data-opened="true" {...rowFlags(row, env)}>
+        <Guides level={level} />
+        <span className={css.chevronSlot} />
+        <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+        <NameField env={env} editing={env.editing} />
+      </div>
+    )
+  }
   return (
     <div
       className={`${css.row} ${css.node}`}
@@ -253,7 +289,7 @@ function NodeRow({ row, env, isUnderProject }: {
       {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
       <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
       <span className={css.title} data-untitled={isUntitled}>{title}</span>
-      {session === undefined ? null : env.renderTrailing(session.id)}
+      {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
       {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
       {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
       <QuickActions row={row} env={env} />
