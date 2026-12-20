@@ -1,3 +1,5 @@
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { WorkspaceSwitch } from './service.ts'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -57,6 +59,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   private readonly queues = new Map<WorkspaceId, Promise<void>>()
   private readonly lifetime = new AbortController()
   private readonly inSight: ConnectionsInSight
+  readonly switching = createSnapshotStore<ReadonlyMap<ComponentId, ConversationTargetOf<'session'>>>(new Map())
   readonly sessionsOnCanvas
   readonly locations
   /** The Sessions in open cards on the canvas shown, blank new ones too, each with one of its tabs (S12 三, 对话). */
@@ -134,6 +137,11 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       const open = new Set<ComponentId>()
       for (const { item, target } of this.entries()) {
         if (item.status !== 'open') continue
+        // Records publish optimistically. Keep the old binding until the Host accepts the new target.
+        if (this.switching.getSnapshot().has(item.id)) {
+          open.add(item.id)
+          continue
+        }
         const id = toDshSessionId(target.session)
         if (!target.parent && !this.pending.has(id) && !this.ctx.sessions.list.getSnapshot().byId[id]) continue
         open.add(item.id)
@@ -161,11 +169,13 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       reconcile()
     })
     const stop = this.ctx.canvas.components.subscribe(reconcile)
+    const stopSwitching = this.switching.subscribe(reconcile)
     reconcile()
     const stopInSight = this.inSight.watch()
     return () => {
       stop()
       stopCatalog()
+      stopSwitching()
       stopInSight()
       this.lifetime.abort()
       for (const hold of this.pending.values()) hold.cancel()
@@ -204,11 +214,12 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   }
 
   /** @returns local Sessions unavailable for reuse until their tabs and reservations are gone. */
-  takenSessions(): readonly OaSessionId[] {
-    const taken = new Set([...this.pending.keys()].map(toOaSessionId))
+  private takenSessions(): readonly SessionId[] {
+    const taken = new Set(this.pending.keys())
+    for (const source of this.switching.getSnapshot().values()) taken.add(toDshSessionId(source.session))
     for (const { hostId, state } of this.ctx.canvas.storedComponentsOf(CHAT_KIND)) {
       const target = this.localSession(hostId, state)
-      if (target) taken.add(target.session)
+      if (target) taken.add(toDshSessionId(target.session))
     }
     return [...taken]
   }
@@ -220,7 +231,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   ): Promise<ChatState | undefined> {
     const active = AbortSignal.any([signal, this.lifetime.signal])
     if (active.aborted) return undefined
-    const id = await request.create(this.takenSessions().map(toDshSessionId))
+    const id = await request.create(this.takenSessions())
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
     if (active.aborted) return undefined
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
@@ -297,6 +308,33 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
         return accepted ? created : undefined
       } finally {
         if (!accepted && created !== undefined) this.pending.get(created)?.cancel()
+      }
+    })
+  }
+
+  /** The next selection must see either the committed tab or a released blank, never an in-between draft. */
+  switchWorkspace({ info, signal, workspace, moveDraft }: WorkspaceSwitch): Promise<void> {
+    const key = info.component.id
+    const isCancelled = () => signal.aborted || this.lifetime.signal.aborted
+    return this.serialized(workspace, async () => {
+      const state = await this.initialize(this.blank(workspace), signal, 'init')
+      if (!state) return
+      const id = toDshSessionId(state.target.session)
+      const reservation = this.pending.get(id)
+      try {
+        if (isCancelled() || this.switching.getSnapshot().has(key)) return
+        this.switching.set(new Map(this.switching.getSnapshot()).set(key, info.target))
+        try {
+          const result = await info.replaceTarget(state.target)
+          if (result.status === 'rejected' || isCancelled()) return
+          moveDraft(id)
+        } finally {
+          const remaining = new Map(this.switching.getSnapshot())
+          remaining.delete(key)
+          this.switching.set(remaining)
+        }
+      } finally {
+        reservation?.cancel()
       }
     })
   }

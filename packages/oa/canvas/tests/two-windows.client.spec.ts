@@ -312,7 +312,7 @@ describe('two windows on one real Host', () => {
     const { store, a, b, cardId, tab } = await twoWindowsWithCard(['x', 'y'])
     const [x, y] = [tab(0), tab(1)]
     await b.model.close(x)
-    await expect(a.model.setState(x, { note: 'late' })).rejects.toThrow('is gone')
+    await expect(a.model.setState(x, { note: 'late' })).resolves.toEqual({ status: 'rejected', reason: 'refused' })
     await expect(a.model.selectTab(cardId, x)).rejects.toThrow('has no tab')
     const stored = await storedOf(store)
     expect(stored.components.map(component => component.id)).toEqual([y])

@@ -21,10 +21,6 @@ export interface BodyOccurrence {
   dispose(): void
 }
 
-function reportFailure(error: unknown): void {
-  console.error('canvas: a component update failed', error)
-}
-
 /**
  * Start one mount of a body.
  * @param record - the component as it was when the body mounted.
@@ -37,7 +33,7 @@ export function bodyOccurrence(record: ComponentRecord, model: CanvasModel, sign
   const id: ComponentId = record.id
   let latest = record
   const actions: CanvasComponentInfo['actions'] = {
-    setState: (next) => { model.setState(id, next).catch(reportFailure) },
+    setState: next => model.setState(id, next),
     close: () => model.close(id),
     claimFocus: () => { model.focus({ cardId: latest.cardId, componentId: id }, false) },
     focusTaken: (seq) => { model.focusTaken(id, seq) },

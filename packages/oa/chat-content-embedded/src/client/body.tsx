@@ -1,13 +1,12 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { useLayoutEffect, useState } from 'react'
-import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
-import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
+import { toDshSessionTarget } from '../session-ids.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
@@ -50,28 +49,16 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   }, { slots: { views: ChatView } })
 }
 
-/** The replacement reference outlives the old panel while the new target is being resolved. */
 export class EmbeddedSessions {
-  private readonly transfers = new Map<AbortSignal, SessionReference>()
-
   constructor(private readonly ctx: Context) {}
 
-  private retain(target: SessionTarget) {
-    return this.ctx.sessions.retain(target, { source: 'oaCanvasContent', facets: { conversation: true } })
-  }
-
   acquire(info: ChatContentInfo): SessionReference {
-    const { target, component } = info
+    const { target } = info
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
     if (target.type !== 'session') throw new HarnessError('Expected a Session target', OA_EMBEDDED_UNSUPPORTED_TARGET)
-    const id = toDshSessionId(target.session)
-    const pending = this.transfers.get(component.signal)
-    if (pending) {
-      this.transfers.delete(component.signal)
-      if (pending.sessionId === id) return pending
-      pending.release()
-    }
-    return this.retain(toDshSessionTarget(target, this.ctx.sessions))
+    return this.ctx.sessions.retain(toDshSessionTarget(target, this.ctx.sessions), {
+      source: 'oaCanvasContent', facets: { conversation: true },
+    })
   }
 
   picker(info: ChatContentInfo, lifetime: AbortSignal): WorkspaceSelectedHandler {
@@ -80,33 +67,7 @@ export class EmbeddedSessions {
       latest?.abort()
       latest = new AbortController()
       const signal = AbortSignal.any([latest.signal, lifetime, info.component.signal])
-      if (signal.aborted) return
-      const exclude = this.ctx.chatComponent.takenSessions().map(toDshSessionId)
-      let candidate: SessionReference | undefined
-      try {
-        const id = await this.ctx.uiWorkspace.connectWorkspace(workspace, { exclude })
-        // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
-        if (signal.aborted) return
-        candidate = this.retain(id)
-        moveDraft(id)
-        const key = info.component.signal
-        this.transfers.get(key)?.release()
-        this.transfers.set(key, candidate)
-        const held = candidate
-        key.addEventListener('abort', () => {
-          if (this.transfers.get(key) !== held) return
-          this.transfers.delete(key)
-          held.release()
-        }, { once: true })
-        info.replaceTarget({ type: 'session', session: toOaSessionId(id) })
-      } catch (error) {
-        if (candidate) {
-          if (this.transfers.get(info.component.signal) === candidate) this.transfers.delete(info.component.signal)
-          candidate.release()
-        }
-        // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
-        if (!signal.aborted) throw error
-      }
+      await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, moveDraft })
     }
   }
 
@@ -116,11 +77,6 @@ export class EmbeddedSessions {
    */
   focus(reference: SessionReference, instance: string): void {
     this.ctx.conversation.input.for(reference.binding.ctx).focus(instance)
-  }
-
-  dispose(): void {
-    for (const reference of this.transfers.values()) reference.release()
-    this.transfers.clear()
   }
 }
 

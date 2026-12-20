@@ -13,6 +13,7 @@ import { TEST_NOTE_KIND, testNoteType } from './support/test-note.client.ts'
 
 const NOTE = testNoteType().implementation
 
+const editResult = vi.fn()
 const bodySignals: AbortSignal[] = []
 
 function NoteBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
@@ -23,7 +24,7 @@ function NoteBody({ useComponentInfo }: PropsRuntime<'canvas.component.body'>) {
   return <div data-testid='note-body' data-focus-seq={request.seq}>
     note:{info.component.state.note}
     <input data-testid='note-input' />
-    <button type='button' onClick={() => { info.actions.setState({ note: 'edited' }) }}>edit</button>
+    <button type='button' onClick={() => { void info.actions.setState({ note: 'edited' }).then(editResult, editResult) }}>edit</button>
   </div>
 }
 
@@ -682,6 +683,8 @@ describe('the card\'s state (K9, S16)', () => {
     input.dispatchEvent(enter)
     expect(enter.defaultPrevented).toBe(true)
     fireEvent.click(stage.view.getByRole('button', { name: 'edit' }))
+    await act(async () => {})
+    expect(editResult).not.toHaveBeenCalled()
     expect(stage.view.getByTestId('note-body').textContent).toContain('note:a')
     act(() => { hostLink.set({ state: 'failed', since: 1, atStart: false }) })
     fireEvent.click(stage.view.getByRole('button', { name: 'Retry' }))

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasSessions } from './sessions.ts'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget, ChatKind } from '../contract.ts'
 import { CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type UseChatContentInfo } from './service.ts'
@@ -20,6 +21,7 @@ type Verdict =
   | { kind: 'retry' | 'conflict' | 'unsupported' }
 
 interface ContentProps extends Copy {
+  switching: CanvasSessions['switching']
   providers: HostObservable<readonly ChatContentProvider[]>
   timeout: () => number
 }
@@ -53,13 +55,15 @@ function rememberClaim(registered: readonly ChatContentProvider[], key: string, 
 }
 
 /** One effect owns one round. A late response cannot publish after timeout, retry or unmount. */
-export function ChatBody({ useComponentInfo, renderSlot, providers, timeout, t }: BodyProps) {
+export function ChatBody({ useComponentInfo, renderSlot, providers, switching, timeout, t }: BodyProps) {
   const { component, actions } = useComponentInfo<ChatKind>()
-  const target = component.state.target
+  // Keep typing in the source draft while the optimistic target can still be rolled back.
+  const pendingSource = useSyncExternalStore(listener => switching.subscribe(listener), () => switching.getSnapshot().get(component.id))
+  const target = pendingSource ?? component.state.target
   const host = component.hostId
   const source = useValueSource<ChatContentInfo>({
     target, host, component, focus: actions,
-    replaceTarget: (next) => { actions.setState({ target: next }) },
+    replaceTarget: next => actions.setState({ target: next }),
   })
   // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const registered = useSyncExternalStore(providers.subscribe, providers.getSnapshot)

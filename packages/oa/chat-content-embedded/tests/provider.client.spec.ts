@@ -19,7 +19,6 @@ it('takes references into the draft of a Session this window holds, and says whe
   onTestFinished(() => { owner.release() })
   const input = { canInsertReferences: vi.fn(() => true), addReferences: vi.fn(() => true) }
   runtime.ctx.provide('conversation', { input: { for: () => input } } as never)
-  runtime.ctx.provide('uiWorkspace', {} as never)
   runtime.ctx.provide('hosts', { local: undefined } as never)
   let provider: ChatContentProvider | undefined
   runtime.ctx.provide('chatComponent', {
@@ -47,7 +46,6 @@ it('makes what was typed into a card being made the whole draft of its Session, 
   onTestFinished(() => { owner.release() })
   const requestDraftInitialization = vi.fn(() => 'applied' as const)
   runtime.ctx.provide('conversation', { input: { requestDraftInitialization } } as never)
-  runtime.ctx.provide('uiWorkspace', {} as never)
   runtime.ctx.provide('hosts', { local: undefined } as never)
   let provider: ChatContentProvider | undefined
   runtime.ctx.provide('chatComponent', {
