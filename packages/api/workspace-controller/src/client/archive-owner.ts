@@ -1,27 +1,6 @@
 /** Archive inheritance for a single Session, independent of open views. */
-import { SESSION_TREE_DEPTH_LIMIT, type SessionId } from '@deepseek-ai/dsh-session/types'
+import { nearestArchiveOwner, type SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceSnapshot } from './model.ts'
-
-/**
- * Find the nearest explicit archive above a Session, excluding the Session itself.
- * @param id - Session being presented.
- * @param parentOf - Existing direct owner, absent at a root or a released link.
- * @param archived - Whether the ancestor has its own archive mark.
- * @returns The nearest marked ancestor within the Session ownership bound.
- */
-export function nearestArchiveOwner<Key extends string>(
-  id: Key,
-  parentOf: (key: Key) => Key | undefined,
-  archived: (key: Key) => boolean,
-): Key | undefined {
-  let parent = parentOf(id)
-  for (let depth = 1; parent !== undefined && depth < SESSION_TREE_DEPTH_LIMIT; depth++) {
-    if (parent === id) break
-    if (archived(parent)) return parent
-    parent = parentOf(parent)
-  }
-  return undefined
-}
 
 interface Source<T> {
   getSnapshot(): T

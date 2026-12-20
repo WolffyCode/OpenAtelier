@@ -847,7 +847,7 @@
 | 0316-D823 | `packages/workspace/workspace/tests/workspace.spec.ts` | 验证脱离记录的幂等、重启读取及拒绝后无记录 |
 | 0316-D823 | `packages/api/session-controller/tests/archived-session-gate.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
 | 0316-D823 | `packages/subagent/subagent/tests/archive-admission.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
-| 0316-D823 | `packages/core/session/src/types.ts` | 定义会话归属路径统一深度上限，计入根会话 |
+| 0316-D823 | `packages/core/session/src/types.ts` | 会话纯函数入口定义归属路径深度上限和最近归档祖先判定，不加载服务 |
 | 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记解除归属接口与工作区文档的类型链接 |
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
@@ -877,8 +877,8 @@
 | 0316-D831 | `packages/api/workspace-controller/src/types.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
 | 0316-D831 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
 | 0316-D831 | `packages/api/workspace-controller/tsconfig.client.json` | 工作区只读订阅最近归档祖先，聊天卡和树共用判定，解除订阅释放两个清单 |
-| 0316-D833 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 工作区只读祖先订阅与宿主共用会话路径深度上限 |
-| 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/archive-owner.ts` | 工作区订阅直接复用会话纯函数入口的最近归档祖先判定 |
+| 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 工作区浏览器入口提供只读归档订阅，纯查询由会话模块提供 |
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
 
