@@ -96,7 +96,7 @@ describe('main list (图 01)', () => {
     const tree = page.locator('[data-gallery-scene] > div').first()
     expect((await boxOf(tree)).height).toBe((await boxOf(page.locator('[data-gallery-scene]'))).height)
     const spinner = page.getByRole('img', { name: '运行中' }).first().locator('span')
-    expect(await spinner.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual([10, 10])
+    expect(await spinner.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height])).toEqual(['10px', '10px'])
     const project = await boxOf(rowNamed(page, 'acme-api'))
     const projectTitle = await boxOf(rowNamed(page, 'acme-api').locator('span', { hasText: 'acme-api' }))
     // The words' column: left pad 10, icon 16, gap 10 (3.2); a conversation under a project starts its icon there.
@@ -286,6 +286,7 @@ describe('directory interactions with the tree model', () => {
     await input.fill('会话')
     await expect.poll(() => rowNamed(page, '🚀会话和会话').locator('mark').allTextContents()).toEqual(['会话'])
     expect(await rowNamed(page, '🚀会话和会话').locator('mark').evaluate(el => el.previousSibling?.textContent)).toBe('🚀')
+    await shoot(page, '17-首次命中')
     await input.fill('会话和')
     await expect.poll(() => page.locator('mark').allTextContents()).toEqual(['会话和'])
     await input.fill('会和')
