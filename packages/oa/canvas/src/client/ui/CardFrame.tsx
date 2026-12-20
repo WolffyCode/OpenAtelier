@@ -31,9 +31,9 @@ import {
 } from './drag-motion.ts'
 import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
-import { insertionBefore, type TabSpan } from './tab-strip.ts'
+import { insertionBefore, SELECTED_TAB_LEAST_WIDTH, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
-import { showMergeTab, useTabStrip, type TabStripFit } from './use-tab-strip.ts'
+import { showMergeTab, useMergeReveal, useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
 import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
@@ -397,7 +397,7 @@ function followCovers(canvas: HTMLElement, barVisibility: HostObservable<BarVisi
 }
 
 /**
- * Where the chip lands in a card's header a release merges into (卡片实现规格 11.2 并入), in viewport pixels: the
+ * Finish any pending preview scroll before measuring the chip's destination in viewport pixels (卡片实现规格 11.2):
  * insertion line while tabs move in; the tab they merge into when every one does, or 「⌄ n」 while that tab is out of
  * sight.
  * @param canvas - the canvas stage element.
@@ -405,13 +405,13 @@ function followCovers(canvas: HTMLElement, barVisibility: HostObservable<BarVisi
  * @param shown - the survivor of the dragged selection when all the tabs merge.
  * @returns the chip's final box and whether the overflow button was marked.
  */
-function landingPlaceOf(canvas: HTMLElement, cardId: CardId, shown: ComponentId) {
+function settleLanding(canvas: HTMLElement, cardId: CardId, shown: ComponentId) {
   const card = cardElementIn(canvas, cardId)
   if (!card) return { landsAt: undefined, onMore: false }
   const insert = card.querySelector('[data-oa-merge-insert]')
   const more = card.querySelector('[data-oa-tabs-more][data-oa-tab-merging]')
   const place = insert ?? card.querySelector('[data-oa-title-tab]') ?? showMergeTab(card, shown) ?? more
-  return { landsAt: place ? landingBox(place, insert !== null) : undefined, onMore: more !== null }
+  return { landsAt: place ? landingBox(place, insert !== null) : undefined, onMore: more !== null && place === more }
 }
 
 const NO_TAB_IDS: readonly ComponentId[] = []
@@ -601,7 +601,11 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const menuOpenOn = (tab: DrawnTab): '' | undefined => menuOpener === tabMenuOpenerOf(tabIdOf(tab)) ? '' : undefined
   // A folded strip keeps the tab shown and 「⌄ n」 (卡片实现规格 21); the field naming the card covers it (S7).
   const isStripCollapsed = hasTabStrip && record.tabStripCollapsed === true
-  const stripTabs = isStripCollapsed ? tabs.filter(tab => tabIdOf(tab) === selected).slice(0, 1) : tabs
+  const mergeTab = hasTabsMovingIn ? undefined : mergeInto?.shown
+  const { held, moving } = useMergeReveal(strip, tabsMore, mergeTab, isLanding)
+  const headerSelection = held ?? selected
+  const headerTab = held === undefined ? shown : tabs.find(tab => tabIdOf(tab) === held)
+  const stripTabs = isStripCollapsed ? tabs.filter(tab => tabIdOf(tab) === headerSelection).slice(0, 1) : tabs
   const isRenamingCard = useObserved(stage.renamingCard, renaming => renaming === cardId) && hasTabStrip
   const togglePin = useCallback(() => { stage.togglePin(cardId) }, [stage, cardId])
   const addTab = useCallback(() => { stage.addTab(cardId) }, [stage, cardId])
@@ -628,7 +632,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const picked = useObserved(stage.tabToReveal, reveal => reveal?.cardId === cardId ? reveal : undefined)
   const fit = useTabStrip({ strip, grow, tabsMore }, {
     tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked,
-    preview: hasTabsMovingIn ? undefined : mergeInto?.shown, landing: isLanding,
+    preview: mergeTab, moving,
   })
   const mergingIntoMore = mergeInto?.merged.some(({ kept }) => fit.isCrowdedOut || (isStripCollapsed && kept !== selected))
   // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
@@ -741,7 +745,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         if (isMoving) stage.minimap.reportArranging(false)
         // The chip, going with the preview, flies to where the tabs go (卡片实现规格 11.2 并入).
         if (isMerged && merge) {
-          stage.land({ targetId: mergeTarget, plan: merge.plan, ...landingPlaceOf(canvas, mergeTarget, merge.plan.shown) })
+          stage.land({ targetId: mergeTarget, plan: merge.plan, ...settleLanding(canvas, mergeTarget, merge.plan.shown) })
         }
         stage.endMove()
         let ghostGoes: GhostEnd = 'now'
@@ -874,7 +878,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
         if (hasMoved && !isCancelled && mergeTarget !== undefined && merge) {
-          stage.land({ targetId: mergeTarget, plan: merge.plan, ...landingPlaceOf(canvas, mergeTarget, merge.plan.shown) })
+          stage.land({ targetId: mergeTarget, plan: merge.plan, ...settleLanding(canvas, mergeTarget, merge.plan.shown) })
         }
         // Should the write leave the tab where it was, its place opens again.
         const left = leaving
@@ -1048,6 +1052,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       {hasTabStrip && !isRenamingCard && <div
         ref={strip}
         className={css.tabs}
+        style={{ '--selected-tab-least': `${String(SELECTED_TAB_LEAST_WIDTH)}px` } as CSSProperties}
         role='tablist'
         data-fade={fadeAttributeOf(fit.fades)}
         data-crowded-out={fit.isCrowdedOut ? '' : undefined}
@@ -1058,7 +1063,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           ref={openIfArriving(tabIdOf(tab))}
           className={css.tab}
           role='tab'
-          aria-selected={tabIdOf(tab) === selected}
+          aria-selected={tabIdOf(tab) === headerSelection}
           data-tab={tabIdOf(tab)}
           data-menu-open={menuOpenOn(tab)}
           data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
@@ -1119,7 +1124,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
             stage.openCardTabsMenu(cardId, { x: button.left, y: button.bottom + TABS_MENU_POINT_DROP })
           }}
         >
-          {fit.isCrowdedOut && shown !== undefined && <TabGlyph tab={shown} context={context} />}
+          {fit.isCrowdedOut && headerTab !== undefined && <TabGlyph tab={headerTab} context={context} />}
           <Icon name='general/chevronDown' size={12} />
           {unseen}
           <HiddenTabsMark componentIds={unseenTabIds} context={context} />

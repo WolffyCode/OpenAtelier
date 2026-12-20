@@ -9,7 +9,7 @@ async function boxOf(part: Locator) {
   return box
 }
 
-async function prepare(page: Page, width: number, notes: string[], incoming: string[], collapsed: boolean) {
+async function prepare(page: Page, width: number, notes: string[], incoming: string[], collapsed: boolean, active?: number) {
   const id = await page.evaluate(async (names) => {
     window.__OA_PROBE__.codeViewer()
     return window.__OA_PROBE__.codeCard(names)
@@ -19,7 +19,8 @@ async function prepare(page: Page, width: number, notes: string[], incoming: str
   await expect.poll(() => tabs.count()).toBe(notes.length)
   const selected = notes.indexOf(incoming.at(-1) ?? '')
   const kept = selected < 0 ? null : await tabs.nth(selected).getAttribute('data-tab')
-  const initial = selected === 0 ? tabs.last() : tabs.first()
+  const defaultIndex = selected === 0 ? notes.length - 1 : 0
+  const initial = tabs.nth(active ?? defaultIndex)
   await initial.dispatchEvent('click')
   await expect.poll(() => initial.getAttribute('aria-selected')).toBe('true')
   const edge = await boxOf(card.locator('[data-edge="e"]'))
@@ -76,7 +77,11 @@ async function release(page: Page, destination: Locator, insertion = false) {
     const { x, y, width, height } = copy.getBoundingClientRect()
     const at = element.getBoundingClientRect()
     const style = getComputedStyle(element)
+    const head = element.closest('[data-oa-card-head]')
+    const strip = head?.querySelector('[role="tablist"]')
     return {
+      shown: head?.querySelector('[aria-selected="true"]')?.getAttribute('data-tab'),
+      fade: strip?.getAttribute('data-fade'), count: head?.querySelector('[data-oa-tabs-more]')?.textContent,
       x, y, width, height, opacity: Number(getComputedStyle(copy).opacity), left: at.x, targetWidth: at.width,
       fill: style.backgroundColor, ring: getComputedStyle(element, '::after').boxShadow,
     }
@@ -130,7 +135,9 @@ it.each([
   const atRelease = await scroll()
   const before = await boxOf(destination)
   const previewCount = await more.allTextContents()
+  const initial = await strip.locator('[aria-selected="true"]').getAttribute('data-tab')
   const landed = await release(page, destination)
+  expect.soft(landed.shown).toBe(initial)
   if (folded) {
     expect(landed.fill).toBe('rgba(61, 214, 195, 0.14)')
     expect(landed.ring).toContain('1.5px')
@@ -142,6 +149,9 @@ it.each([
   expect(await tab.getAttribute('aria-selected')).toBe('true')
   expect(await more.allTextContents()).toEqual(previewCount)
   if (width === 300) {
+    expect.soft(landed.fade).toBeNull()
+    await expect.poll(() => strip.getAttribute('data-fade')).toBeNull()
+    expect(await tab.locator('[data-oa-tab-close]').evaluate(el => getComputedStyle(el).opacity)).toBe('1')
     expect(before.width).toBe(30)
     expect((await boxOf(tab)).width).toBeGreaterThan(before.width)
     expect((await boxOf(tab)).x).toBeLessThan(before.x)
@@ -167,18 +177,69 @@ it('keeps the unseen count when a merge replaces the selection scrolled out of s
 
 it('uses the insertion line at full size when a tab moves in and a folded tab merges', async () => {
   const { page } = await openCanvas()
-  const { start, card, more } = await prepare(page, 420, ['a', 'b', 'c'], ['c', 'new'], true)
+  const { start, card, more } = await prepare(page, 420, ['a', 'b', 'c'], ['c', 'new', 'a'], true, 0)
   await start()
   expect(await more.evaluate(el => getComputedStyle(el, '::after').boxShadow)).toContain('1.5px')
   await release(page, card.locator('[data-oa-merge-insert]'), true)
+  expect(await more.getAttribute('data-oa-tab-merged')).toBeNull()
+  expect(await card.getByRole('tab').getAttribute('data-oa-tab-merged')).toBe('')
+})
+
+it('lights the visible survivor when another survivor is folded away', async () => {
+  const { page } = await openCanvas()
+  const { start, tab, more } = await prepare(page, 420, ['a', 'b', 'c'], ['c', 'a'], true, 0)
+  await start()
+  expect(await more.getAttribute('data-oa-tab-merging')).toBe('')
+  await release(page, tab)
+  expect(await more.getAttribute('data-oa-tab-merged')).toBeNull()
+  expect(await tab.getAttribute('data-oa-tab-merged')).toBe('')
+})
+
+it('keeps the selected icon and close button inside their own tab on an overflowing narrow card', async () => {
+  const { page } = await openCanvas()
+  const { strip, more } = await prepare(page, 300, ['a', 'b', 'c', 'd', 'e', 'f'], ['b'], false)
+  await more.waitFor()
+  const selected = strip.locator('[aria-selected="true"]')
+  const box = await boxOf(selected)
+  expect.soft(box.width).toBeGreaterThanOrEqual(90)
+  const icon = await boxOf(selected.locator('svg').first())
+  const close = await boxOf(selected.locator('[data-oa-tab-close]'))
+  expect(icon.x).toBeGreaterThanOrEqual(box.x)
+  expect(icon.x + icon.width).toBeLessThanOrEqual(close.x)
+  expect(close.x + close.width).toBeLessThanOrEqual(box.x + box.width)
+})
+
+it('keeps the count while a visible icon in an overflowing narrow strip becomes selected', async () => {
+  const { page } = await openCanvas()
+  const { start, card, tab, more, strip } = await prepare(page, 300, ['a', 'b', 'c', 'd', 'e', 'f'], ['f'], false, 4)
+  await start()
+  await expect.poll(() => strip.evaluate(el => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBe(0)
+  const before = await more.textContent()
+  const initial = await strip.locator('[aria-selected="true"]').getAttribute('data-tab')
+  const fade = await strip.getAttribute('data-fade')
+  expect(fade).toBe('left')
+  expect((await boxOf(tab)).x).toBeGreaterThanOrEqual((await boxOf(strip)).x + 20)
+  expect((await boxOf(tab)).width).toBe(30)
+  const landed = await release(page, tab)
+  expect.soft(landed.shown).toBe(initial)
+  expect.soft(landed.fade).toBe(fade)
+  await expect.poll(() => card.getAttribute('data-merge-landing')).toBeNull()
+  await expect.poll(() => tab.evaluate(el => el.getAnimations().length)).toBe(0)
+  expect([landed.count, await more.textContent()]).toEqual([before, before])
+  const bounds = await boxOf(strip)
+  const selected = await boxOf(tab)
+  expect(selected.width).toBeGreaterThanOrEqual(90)
+  expect(selected.x).toBeGreaterThanOrEqual(bounds.x + 20 - 0.5)
+  expect(selected.x + selected.width).toBeLessThanOrEqual(bounds.x + bounds.width + 0.5)
 })
 
 it('selects the last survivor of a whole card and lands on it even if another survivor comes first', async () => {
   const { page } = await openCanvas()
   const { start, tab } = await prepare(page, 600, ['a', 'b', 'c'], ['a', 'c'], false)
   await start()
-  await release(page, tab)
-  expect(await tab.getAttribute('aria-selected')).toBe('true')
+  const landed = await release(page, tab)
+  expect(landed.shown).not.toBe(await tab.getAttribute('data-tab'))
+  await expect.poll(() => tab.getAttribute('aria-selected')).toBe('true')
 })
 
 it.each(['press', 'reduced motion'])('releases the narrow strip immediately on a new %s', async (mode) => {

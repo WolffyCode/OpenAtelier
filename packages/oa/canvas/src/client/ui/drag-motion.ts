@@ -10,6 +10,9 @@ export const DRAG_EASE = 'cubic-bezier(.2, 0, 0, 1)'
 
 /** How long each part takes, in milliseconds (卡片实现规格 11.1). */
 export const DRAG_MS = {
+  /** Reveal the merge destination, or return to the original scroll position on cancellation. */
+  reveal: 160,
+  restoreStrip: 180,
   /** A card shrinks to its chip, or grows back. */
   shrink: 180,
   /** The chip flies into the header it merges into. */
@@ -303,9 +306,11 @@ function shownTo(width: string): Keyframe {
  * @param strip - the strip, laid out anew.
  * @param before - where its tabs were.
  * @param timing - how long, after what delay; the tabs hold where they were through the delay.
+ * @returns the simultaneous slides, so a strip can measure once transforms stop extending its scrollable area.
  */
-export function slideTabs(strip: Element, before: TabPlaces, timing: { readonly duration: number; readonly delay: number }): void {
-  if (isMotionReduced(strip.ownerDocument.defaultView)) return
+export function slideTabs(strip: Element, before: TabPlaces, timing: { readonly duration: number; readonly delay: number }): Animation[] {
+  const slides: Animation[] = []
+  if (isMotionReduced(strip.ownerDocument.defaultView)) return slides
   const now = tabPlacesIn(strip)
   // The strip is drawn zoomed with its card: a screen pixel is less than one of the tab's own.
   const zoom = strip.getBoundingClientRect().width / Math.max(1, (strip as HTMLElement).offsetWidth)
@@ -324,8 +329,9 @@ export function slideTabs(strip: Element, before: TabPlaces, timing: { readonly 
       Object.assign(from, shownTo(`calc(100% - ${String(grown / zoom)}px)`))
       Object.assign(to, shownTo('100%'))
     }
-    tab.animate([from, to], { duration: timing.duration, delay: timing.delay, easing: DRAG_EASE, fill: 'backwards' })
+    slides.push(tab.animate([from, to], { duration: timing.duration, delay: timing.delay, easing: DRAG_EASE, fill: 'backwards' }))
   }
+  return slides
 }
 
 /**
