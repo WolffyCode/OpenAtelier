@@ -6,21 +6,21 @@
  */
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { Action, Command, CopyField, MenuGroup, MenuItem, Project, ProjectId, Row } from '@openatelier/chat-tree-model'
+import type { Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
 type Translate = TranslateNS<'oaChatTree'>
 type LocaleKey = Parameters<Translate>[0]
 
 /** What a menu is about: a row, the tab, or 「显示和筛选」. */
-export type MenuSubject = Row | 'tab' | 'display'
+export type MenuSubject = TreeRow | 'tab' | 'display'
 
 /** What the words need besides the items. */
 export interface MenuLook {
   readonly t: Translate
   /** The effective keys of a command, written for display; undefined while it is not bound. */
   readonly keysOf: (commandId: ShortcutCommandId) => string | undefined
-  readonly projects: readonly Project[]
+  readonly projects: readonly TreeProject[]
 }
 
 /** The menu's entries, and the command each pickable entry sends. */

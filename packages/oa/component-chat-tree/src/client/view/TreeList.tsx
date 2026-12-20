@@ -5,8 +5,8 @@
  */
 import { useEffect, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { Key, Row, TreeModel } from '@openatelier/chat-tree-model'
-import { TreeRow, type RowEnv } from './rows.tsx'
+import type { TreeKey, TreeRow, TreeModel } from '@openatelier/chat-tree-model'
+import { TreeRowView, type RowEnv } from './rows.tsx'
 import css from './tree.module.css'
 
 /** A row (decision 194 item 7). */
@@ -20,11 +20,11 @@ const FLASH_MS = 1000
 /** The model's tree is at most this deep (decision 198); a walk up stops there even on broken data. */
 const ANCESTOR_WALK_MAX = 32
 
-function rowAt(model: TreeModel, index: number): Row | undefined {
+function rowAt(model: TreeModel, index: number): TreeRow | undefined {
   return model.rows(index, index + 1)[0]
 }
 
-function hasGapAbove(row: Row | undefined, index: number): boolean {
+function hasGapAbove(row: TreeRow | undefined, index: number): boolean {
   return row?.type === 'section' && index > 0
 }
 
@@ -34,7 +34,7 @@ function hasGapAbove(row: Row | undefined, index: number): boolean {
  * @param row - the row.
  * @returns true when the nearest project or section above it is a project.
  */
-function isUnderProject(model: TreeModel, row: Row): boolean {
+function isUnderProject(model: TreeModel, row: TreeRow): boolean {
   let parent = row.parentKey
   for (let step = 0; parent !== undefined && step < ANCESTOR_WALK_MAX; step++) {
     const above = rowAt(model, model.indexOf(parent))
@@ -56,11 +56,11 @@ function isUnderProject(model: TreeModel, row: Row): boolean {
 export function TreeList({ model, rowCount, focus, scroller, env }: {
   readonly model: TreeModel
   readonly rowCount: number
-  readonly focus: Key | null
+  readonly focus: TreeKey | null
   readonly scroller: HTMLDivElement
   readonly env: Omit<RowEnv, 'flashing'>
 }) {
-  const [flashing, setFlashing] = useState<Key | null>(null)
+  const [flashing, setFlashing] = useState<TreeKey | null>(null)
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scroller,
@@ -99,7 +99,7 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
             data-gap={hasGapAbove(row, item.index)}
             style={{ transform: `translateY(${item.start}px)` }}
           >
-            <TreeRow row={row} env={rowEnv} isUnderProject={row.type === 'node' && isUnderProject(model, row)} />
+            <TreeRowView row={row} env={rowEnv} isUnderProject={row.type === 'node' && isUnderProject(model, row)} />
           </div>
         )
       })}

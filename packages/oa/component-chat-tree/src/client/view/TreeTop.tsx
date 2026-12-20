@@ -5,7 +5,7 @@
  */
 import type { MouseEvent } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { Command, Snapshot } from '@openatelier/chat-tree-model'
+import type { Command, TreeSnapshot } from '@openatelier/chat-tree-model'
 import { TreeIcon } from './icons.tsx'
 import css from './tree.module.css'
 
@@ -20,7 +20,7 @@ const TOP_ICON_PX = 16
  * @returns the row.
  */
 export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
-  readonly snapshot: Snapshot
+  readonly snapshot: TreeSnapshot
   readonly t: TranslateNS<'oaChatTree'>
   readonly send: (command: Command) => void
   readonly openDisplayMenu: (at: { readonly x: number; readonly y: number }) => void

@@ -12,7 +12,7 @@ import type {
   HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, TranslateNS,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { resolveTreeKey, type Command, type Key, type ProjectId, type Row, type Snapshot, type TreeModel } from '@openatelier/chat-tree-model'
+import { resolveTreeKey, type Command, type TreeKey, type ProjectId, type TreeRow, type TreeSnapshot, type TreeModel } from '@openatelier/chat-tree-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import type { TreeRegistry } from '../adapter/index.ts'
 import { DetailCard } from './DetailCard.tsx'
@@ -53,12 +53,12 @@ interface OpenMenu {
   readonly label: string
   readonly menu: TreeMenu
   readonly at: { readonly x: number; readonly y: number }
-  readonly key: Key | null
+  readonly key: TreeKey | null
 }
 
 /** The row the pointer rests on, once the rest has lasted. */
 interface Resting {
-  readonly key: Key
+  readonly key: TreeKey
   readonly row: HTMLElement
 }
 
@@ -89,7 +89,7 @@ function TreeSkeleton() {
   return <>{SKELETON_WIDTHS.map(width => <div key={width} className={css.skeleton}><i style={{ width }} /></div>)}</>
 }
 
-function useTreeSnapshot(model: TreeModel): Snapshot {
+function useTreeSnapshot(model: TreeModel): TreeSnapshot {
   const subscribe = useCallback((listener: () => void) => model.subscribe(listener), [model])
   const getSnapshot = useCallback(() => model.getSnapshot(), [model])
   return useSyncExternalStore(subscribe, getSnapshot)
@@ -99,10 +99,10 @@ function useTreeSnapshot(model: TreeModel): Snapshot {
  * The row the pointer rests on, for its detail card: set after 0.6 seconds, cleared at once when it leaves.
  * @returns the resting row and the function the rows report the pointer to.
  */
-function useRest(): readonly [Resting | undefined, (key: Key | null, row: HTMLElement | null) => void] {
+function useRest(): readonly [Resting | undefined, (key: TreeKey | null, row: HTMLElement | null) => void] {
   const [resting, setResting] = useState<Resting>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const rest = useCallback((key: Key | null, row: HTMLElement | null) => {
+  const rest = useCallback((key: TreeKey | null, row: HTMLElement | null) => {
     clearTimeout(timer.current)
     setResting(undefined)
     if (key === null || row === null) return
@@ -144,13 +144,13 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   useEffect(() => model.onEvent((event) => {
     if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
   }), [model])
-  const openMenuOn = useCallback((subject: MenuSubject, key: Key | null, label: string, at: OpenMenu['at']): void => {
+  const openMenuOn = useCallback((subject: MenuSubject, key: TreeKey | null, label: string, at: OpenMenu['at']): void => {
     rest(null, null)
     const menuTarget = key ?? (subject === 'display' ? 'display' : 'tab')
     const look = { t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects }
     setMenu({ label, key, at, menu: treeMenuOf(model.menu(menuTarget), subject, look) })
   }, [rest, t, catalog, snapshot.projects, model])
-  const openRowMenu = useCallback((key: Key, at: OpenMenu['at']): void => {
+  const openRowMenu = useCallback((key: TreeKey, at: OpenMenu['at']): void => {
     const index = model.indexOf(key)
     const row = model.rows(index, index + 1)[0]
     if (row === undefined) return
@@ -249,7 +249,7 @@ function TreeArea(props: Omit<Parameters<typeof TreeList>[0], 'scroller'> & { re
 }
 
 /** A row's name as menus and the detail card say it. */
-function rowName(row: Row, t: Translate): string {
+function rowName(row: TreeRow, t: Translate): string {
   if (row.type === 'project') return row.project.title
   if (row.type === 'node') return row.title ?? t('row.untitled')
   return ''

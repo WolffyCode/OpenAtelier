@@ -9,13 +9,13 @@ import { memo } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
-import type { Command, Id, Key, Priority, Row, Section } from '@openatelier/chat-tree-model'
+import type { Command, Id, TreeKey, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
 import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
 import { clockLabel, timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
-type RowOf<T extends Row['type']> = Row & { readonly type: T }
+type RowOf<T extends TreeRow['type']> = TreeRow & { readonly type: T }
 
 /** The row icons' size: one column of 16 at UI size 14, the drawing 1px inside it (v1 tree.module.css `.icon svg`). */
 const ROW_ICON_PX = 15
@@ -30,15 +30,15 @@ export interface RowEnv {
   readonly t: Translate
   readonly now: number
   /** The keyboard's row, while the list has the keyboard. */
-  readonly focus: Key | null
+  readonly focus: TreeKey | null
   /** The row a menu is open on. */
-  readonly menuOn: Key | null
+  readonly menuOn: TreeKey | null
   /** A row just added, lit once (3.10). */
-  readonly flashing: Key | null
+  readonly flashing: TreeKey | null
   readonly send: (command: Command) => void
-  readonly openMenu: (key: Key, at: { readonly x: number; readonly y: number }) => void
+  readonly openMenu: (key: TreeKey, at: { readonly x: number; readonly y: number }) => void
   /** The pointer rests on a row whose detail card may show; null when it left. */
-  readonly rest: (key: Key | null, row: HTMLElement | null) => void
+  readonly rest: (key: TreeKey | null, row: HTMLElement | null) => void
   /** A plugin's mark at a conversation row's end (decision 195 ⑤), drawn by the plugin through the DSH row slot. */
   readonly renderTrailing: (sessionId: Id) => ReactNode
 }
@@ -101,7 +101,7 @@ function isQuickAction(action: string): action is QuickAction {
  * @param props.isAlways - shown without the pointer (an empty section's ＋).
  * @returns the buttons.
  */
-function QuickActions({ row, env, isAlways = false }: { readonly row: Row; readonly env: RowEnv; readonly isAlways?: boolean }) {
+function QuickActions({ row, env, isAlways = false }: { readonly row: TreeRow; readonly env: RowEnv; readonly isAlways?: boolean }) {
   const buttons = row.quick.filter(isQuickAction).map((action) => {
     const look = row.type === 'section' && action === 'new' ? SECTION_NEW_LOOK : QUICK_LOOK[action]
     const isMore = action === 'more'
@@ -132,7 +132,7 @@ function QuickActions({ row, env, isAlways = false }: { readonly row: Row; reado
 }
 
 /** The pointer and keyboard plumbing every focusable row shares. */
-function rowEvents(row: Row, env: RowEnv) {
+function rowEvents(row: TreeRow, env: RowEnv) {
   // A pressed row takes the keyboard's place too, so ← → and ↩ go on from it (v1 tree-keys.ts).
   const activate = (event: MouseEvent<HTMLElement>, isMiddle: boolean): void => {
     env.send({ type: 'focus', key: row.key })
@@ -151,7 +151,7 @@ function rowEvents(row: Row, env: RowEnv) {
   }
 }
 
-function rowFlags(row: Row, env: RowEnv) {
+function rowFlags(row: TreeRow, env: RowEnv) {
   return {
     'data-key': row.key,
     'data-focused': env.focus === row.key,
@@ -298,7 +298,11 @@ function moreWords(row: RowOf<'more' | 'less' | 'loadArchive'>, t: Translate): s
  * @param props.isUnderProject - the row's root sits under a project, so its icon starts in the project name's column.
  * @returns the row, or null for a kind a later batch draws.
  */
-export function TreeRow({ row, env, isUnderProject }: { readonly row: Row; readonly env: RowEnv; readonly isUnderProject: boolean }) {
+export function TreeRowView({ row, env, isUnderProject }: {
+  readonly row: TreeRow
+  readonly env: RowEnv
+  readonly isUnderProject: boolean
+}) {
   switch (row.type) {
     case 'section': return <SectionRow row={row} env={env} />
     case 'project': return <ProjectRow row={row} env={env} />

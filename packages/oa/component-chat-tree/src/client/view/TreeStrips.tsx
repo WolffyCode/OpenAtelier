@@ -6,7 +6,7 @@
  */
 import { useCallback } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { Command, Snapshot } from '@openatelier/chat-tree-model'
+import type { Command, TreeSnapshot } from '@openatelier/chat-tree-model'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
@@ -14,7 +14,7 @@ type Translate = TranslateNS<'oaChatTree'>
 const MS_PER_SECOND = 1000
 
 function ConnectionStrip({ snapshot, now, t, send }: {
-  readonly snapshot: Snapshot
+  readonly snapshot: TreeSnapshot
   readonly now: number
   readonly t: Translate
   readonly send: (command: Command) => void
@@ -35,7 +35,7 @@ function ConnectionStrip({ snapshot, now, t, send }: {
 }
 
 /** The words of the model's last refusal, for the strip that reports it. */
-function issueWords(issue: NonNullable<Snapshot['issue']>, t: Translate): string | undefined {
+function issueWords(issue: NonNullable<TreeSnapshot['issue']>, t: Translate): string | undefined {
   if (issue.action !== 'addProject') return undefined
   if (issue.code === 'alreadyAdded') return t('notice.alreadyAdded')
   return t('notice.addFailed', { reason: issue.reason ?? issue.code })
@@ -60,7 +60,7 @@ function Notice({ words, t, dismiss }: { readonly words: string; readonly t: Tra
  * @returns the strips that apply now.
  */
 export function TreeStrips({ snapshot, now, t, send, pickError, dismissPickError }: {
-  readonly snapshot: Snapshot
+  readonly snapshot: TreeSnapshot
   readonly now: number
   readonly t: Translate
   readonly send: (command: Command) => void

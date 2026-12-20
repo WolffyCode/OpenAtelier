@@ -4,7 +4,7 @@
  * Times count back from the page's clock, which tree-gallery.e2e.ts fixes before the page loads.
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { Catalog, Id, Project, ProjectId, Session, Status, TreeState } from '@openatelier/chat-tree-model'
+import type { Catalog, Id, TreeProject, ProjectId, TreeSession, Status, TreeState } from '@openatelier/chat-tree-model'
 import { initialTreeState } from '@openatelier/chat-tree-model'
 
 /** The page's fixed clock, read once as the scenes are made. */
@@ -46,7 +46,7 @@ const ALL_ACTIONS = ['open', 'new', 'rename', 'read', 'unread', 'fork', 'stop', 
 const projectId = (name: string) => brandString<ProjectId>(`project:${name}`)
 const sessionId = (name: string) => brandString<Id>(`session:${name}`)
 
-function project(name: string, path: string): Project {
+function project(name: string, path: string): TreeProject {
   return { id: projectId(name), path, title: name, createdAt: NOW - 30 * DAY_MS, availability: 'ok', can: ALL_ACTIONS }
 }
 
@@ -56,7 +56,7 @@ function session(name: string, fields: {
   readonly cli: keyof typeof CLI
   readonly ago: number
   readonly status?: Status
-}): Session {
+}): TreeSession {
   const lastPromptAt = NOW - fields.ago
   return {
     id: sessionId(name), kind: 'ordinary', project: fields.project, title: fields.title, status: fields.status ?? IDLE,
@@ -69,7 +69,7 @@ const ACME = project('acme-api', '~/code/acme-api')
 const WEB = project('web-app', '~/code/web-app')
 
 /** The draft's main list (图 01): one pinned, acme-api open with nine (five shown), web-app folded, two loose. */
-const MAIN_SESSIONS: readonly Session[] = [
+const MAIN_SESSIONS: readonly TreeSession[] = [
   session('fix', { title: '修登录被踢出', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.unread }),
   session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
   session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
@@ -86,7 +86,7 @@ const MAIN_SESSIONS: readonly Session[] = [
 ]
 
 /** A new tree (图 02): no project yet; the conversations without one are shared by every tree, one still untitled. */
-const NEW_TREE_SESSIONS: readonly Session[] = [
+const NEW_TREE_SESSIONS: readonly TreeSession[] = [
   session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0 }),
   session('ask', { title: '随便问问', project: null, cli: 'claude', ago: 2 * HOUR_MS }),
   session('untitled', { title: null, project: null, cli: 'claude', ago: 5 * MINUTE_MS }),
@@ -96,7 +96,7 @@ const NEW_TREE_SESSIONS: readonly Session[] = [
  * The five states (图 03): acme-api open with one of each, web-app holding one that waits for the user, and one
  * finished unseen without a project, so the two folded headers each show their most pressing state.
  */
-const STATE_SESSIONS: readonly Session[] = [
+const STATE_SESSIONS: readonly TreeSession[] = [
   session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
   session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
   session('redis', { title: '把 Redis 客户端换成连接池', project: ACME.id, cli: 'codex', ago: 39 * MINUTE_MS, status: STATUS.failed }),
@@ -106,13 +106,13 @@ const STATE_SESSIONS: readonly Session[] = [
   session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0, status: STATUS.unread }),
 ]
 
-const ARCHIVED: readonly Session[] = ['old1', 'old2', 'old3'].map(name => ({
+const ARCHIVED: readonly TreeSession[] = ['old1', 'old2', 'old3'].map(name => ({
   ...session(name, { title: name, project: ACME.id, cli: 'claude', ago: 10 * DAY_MS }),
   archived: true,
   archivedAt: NOW - 2 * DAY_MS,
 }))
 
-function catalogOf(sessions: readonly Session[], fields: Partial<Catalog> = {}): Catalog {
+function catalogOf(sessions: readonly TreeSession[], fields: Partial<Catalog> = {}): Catalog {
   return {
     sessions, edges: [], projects: [ACME, WEB], open: [], connection: { phase: 'ready' },
     pinnedSessionIds: [], archiveOrder: [], searchLimit: 200, canPick: true, ...fields,
