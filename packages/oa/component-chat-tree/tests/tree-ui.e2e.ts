@@ -395,3 +395,38 @@ it('shares pins and reading state between tree tabs and shows the tab menu (图 
   await expect.poll(() => mark.count()).toBe(0)
   await expect.poll(() => row.getAttribute('data-under-project')).toBe('true')
 })
+
+it('routes Option commands by physical key to the focused tree row, before the global conversation handler', async () => {
+  const { page } = await treeWindow()
+  const card = await newTreeCard(page)
+  await addProject(page, card)
+  const row = await startInProject(page, card, '检验按键目标')
+  await pick(page, row, /重命名/)
+  const field = card.getByRole('textbox')
+  await field.fill('树上目标')
+  await field.press('Enter')
+  const target = rowOf(card, '树上目标')
+  await target.waitFor()
+  await startInProject(page, card, '另一个对话')
+  const other = rowOf(card, SCRIPTED_TITLE)
+  await rowOf(card, PROJECT_FOLDER).click()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => target.getAttribute('data-focused')).toBe('true')
+  const dispatch = (code: string, key: string) => page.evaluate(({ code, key }) => {
+    const event = new KeyboardEvent('keydown', { code, key, metaKey: true, altKey: true, bubbles: true, cancelable: true })
+    let bubbled = false
+    const observe = () => { bubbled = true }
+    window.addEventListener('keydown', observe)
+    document.activeElement?.dispatchEvent(event)
+    window.removeEventListener('keydown', observe)
+    return { bubbled, consumed: event.defaultPrevented }
+  }, { code, key })
+  expect(await dispatch('KeyG', '©')).toEqual({ bubbled: false, consumed: true })
+  await expect.poll(() => field.inputValue()).toBe('树上目标')
+  await field.fill('只改焦点行')
+  await field.press('Enter')
+  await rowOf(card, '只改焦点行').waitFor()
+  expect(await other.count()).toBe(1)
+})

@@ -469,6 +469,9 @@ export interface Ports {
 
 /** Normalized keystroke scoped to the focused control. */
 export type TreeKeyInput = {
+  readonly code?: string
+  readonly control?: boolean
+  readonly commandId?: ShortcutCommandId | undefined
   readonly key: string
   readonly shift: boolean
   readonly primary: boolean

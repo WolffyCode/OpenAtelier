@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { treeKeyLabel } from '@openatelier/chat-tree-model'
 import type { Id, Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
@@ -196,7 +197,7 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       id,
       label,
       hint: isCountInLabel(item) ? undefined : item.value,
-      keys: item.commandId === undefined ? undefined : look.keysOf(item.commandId),
+      keys: treeKeyLabel(item.action) ?? (item.commandId === undefined ? undefined : look.keysOf(item.commandId)),
       letter: letterOf(item, family),
       isDisabled: item.disabled,
       isChecked: item.checked,
