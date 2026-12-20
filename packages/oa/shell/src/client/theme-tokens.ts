@@ -181,6 +181,14 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
+  // The composer's queue, hint and quick-start surfaces (令牌.css --bg-elev): one step up from a card toward a popup;
+  // 65 : 35 lands on the draft's #212326 exactly.
+  '--oa-bg-elev': {
+    light: 'color-mix(in srgb, var(--dsw-alias-bg-layer-2) 65%, var(--dsw-alias-bg-layer-1))',
+    dark: 'color-mix(in srgb, var(--dsw-alias-bg-layer-2) 65%, var(--dsw-alias-bg-layer-1))',
+  },
+  // The composer field's edge (令牌.css --border-field): the popup edge's value today, named apart so the two can split.
+  '--oa-border-field': { light: 'var(--oa-border-popup)', dark: 'var(--oa-border-popup)' },
   '--oa-pinned-ring': { light: '#3574f0', dark: '#9b7cff' },
   '--oa-card-shadow-focus': {
     light: '0 1px 2px rgba(0, 0, 0, 0.1), 0 18px 44px -14px rgba(0, 0, 0, 0.24)',

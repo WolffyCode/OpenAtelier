@@ -42,6 +42,21 @@ it('paints the canvas, cards, popups, text and the canvas accent with the G1 tok
   expect(dark('--oa-project-color-7')).toBe('#955ae0')
 })
 
+/** Two #rrggbb colours mixed in srgb the way color-mix does; `firstShare` is the first colour's share, channels round to a byte. */
+function mixHex(first: string, second: string, firstShare: number): string {
+  const channels = (hex: string): number[] => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16))
+  const secondChannels = channels(second)
+  const mixed = channels(first).map((value, index) => Math.round(value * firstShare + (secondChannels[index] ?? 0) * (1 - firstShare)))
+  return `#${mixed.map(value => value.toString(16).padStart(2, '0')).join('')}`
+}
+
+it('gives the composer its raised surface and field edge from the shell palette (令牌.css --bg-elev, --border-field)', () => {
+  expect(dark('--oa-bg-elev')).toBe('color-mix(in srgb, var(--dsw-alias-bg-layer-2) 65%, var(--dsw-alias-bg-layer-1))')
+  expect(mixHex(dark('--dsw-alias-bg-layer-2') ?? '', dark('--dsw-alias-bg-layer-1') ?? '', 0.65)).toBe('#212326')
+  expect(dark('--oa-border-field')).toBe('var(--oa-border-popup)')
+  expect(dark('--oa-border-popup')).toBe('#33353b')
+})
+
 it('draws tooltips as the shared .tip: tooltip fill and ring, its shadow, text, faint keys and a muted second line', () => {
   expect(dark('--dsw-alias-tooltip-bg')).toBe('#33353b')
   expect(dark('--dsw-alias-tooltip-border')).toBe('#33353b')
