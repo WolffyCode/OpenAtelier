@@ -51,12 +51,14 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
     ? t('detail.unassigned')
     : `${detail.project.title} · ${abbreviateHomePath(detail.project.path)}`
   const lastPrompt = session.lastPromptAt === undefined ? undefined : clockLabel(session.lastPromptAt, now, t)
+  const archivedAt = session.archivedAt === undefined ? undefined : clockLabel(session.archivedAt, now, t)
   const lines = [
     lineOf(t('detail.cli'), session.cli?.name, 'cli', detail, t),
     lineOf(t('detail.model'), session.model, 'model', detail, t),
     [t('detail.location'), location] as const,
     [t('detail.status'), t(STATE_WORDS[row.priority])] as const,
     lineOf(t('detail.lastPrompt'), lastPrompt, 'lastPromptAt', detail, t),
+    session.archived ? lineOf(t('detail.archivedAt'), archivedAt, 'archivedAt', detail, t) : undefined,
     [t('detail.id'), session.id] as const,
     lineOf(t('detail.forkOf'), detail.forkTitle, 'forkOf', detail, t),
   ]

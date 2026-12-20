@@ -49,7 +49,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
       const session = { ...sessions[options.codex ? 1 : 0]!, id: brandString<typeof root.id>(title), title, archived: options.own ?? false }
       const edge = { role: 'agent' as const, child: session.id, parent: options.deeper ? sessions[1]!.id : root.id, order: rows.length }
       node(0, { key: brandString<TreeKey>(title), title, node: { session, edge }, depth, quick: ['more'], restoreOwner: owner,
-        ...options.open === undefined ? {} : { expanded: options.open } })
+        ...options.open === undefined ? {} : { expanded: options.open, aggregate: { ...common(title).aggregate, descendants: 1 } } })
     }
     if (separate) child('列出写入的调用点')
     else {
@@ -57,7 +57,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
       child('审查员：看 diff', { codex: true, open: branch })
       if (branch) child('复查并发锁', { deeper: true, codex: true })
       child('补过期用例')
-      child('测试员：跑端到端', { open: !branch })
+      child('测试员：跑端到端', branch ? {} : { open: true })
       if (!branch) child('整理失败用例', { deeper: true })
     }
     node(0, { key: brandString<TreeKey>('old'), quick: ['restore', 'more'],

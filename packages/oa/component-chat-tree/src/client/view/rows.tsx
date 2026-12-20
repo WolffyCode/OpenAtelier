@@ -289,7 +289,7 @@ function archiveLabel(row: RowOf<'node'>, env: RowEnv): string {
   const session = 'session' in row.node ? row.node.session : undefined
   if (row.restoreOwner) return env.t(session?.archived ? 'archive.separate' : 'archive.inherited')
   if (session?.archivedAt === undefined) return env.t('detail.unknown')
-  return env.t('archive.time', { time: timeLabel(session.archivedAt, env.now, env.t) })
+  return timeLabel(session.archivedAt, env.now, env.t, 'archive')
 }
 
 function NodeRow({ row, env, isUnderProject }: {
@@ -341,13 +341,14 @@ function NodeRow({ row, env, isUnderProject }: {
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
       </span>
       {project && <span className={css.meta}>{project.title}</span>}
+      {isFolded && <Descendants row={row} t={env.t} />}
       {env.archived ? (
         <span className={row.restoreOwner ? css.meta : `${css.meta} ${css.swap}`}>
           {archiveLabel(row, env)}
         </span>
       ) : <>
         {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
-        {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
+        {!isFolded && <StateMark priority={row.priority} t={env.t} />}
         {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
       </>}
       <QuickActions row={row} env={env} />

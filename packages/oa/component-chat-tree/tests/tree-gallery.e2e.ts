@@ -242,6 +242,8 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     const root = rowNamed(page, '补会话过期的测试')
     const child = rowNamed(page, '测试员：跑端到端')
     const leaf = rowNamed(page, '整理失败用例')
+    expect(await rowNamed(page, '审查员：看 diff').getByText('1', { exact: true }).count()).toBe(1)
+    expect(await rowNamed(page, '旧版限流方案').textContent()).toContain('1 小时前归档')
     const before = await boxOf(leaf.getByText('整理失败用例'))
     const parent = await boxOf(child.getByText('测试员：跑端到端'))
     expect(before.x - parent.x).toBeCloseTo(22, 0)
@@ -303,6 +305,8 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     if (name === '16-空') expect(await page.getByText('没有归档的对话').count()).toBe(1)
     else {
       await page.getByText('昨天归档', { exact: true }).waitFor()
+      expect(await rowNamed(page, '旧版限流方案').textContent()).toContain('刚刚归档')
+      expect(await rowNamed(page, '接口超时统一').textContent()).toContain('3 天前归档')
       if (name === '16-只看项目') expect(await page.getByText('只看 acme-api').count()).toBe(1)
       else {
         await rowNamed(page, '接口超时统一').click({ button: 'right', position: { x: 200, y: 24 } })
