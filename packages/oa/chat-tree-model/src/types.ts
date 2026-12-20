@@ -12,8 +12,8 @@ export type ProjectId = Branded<'tree.project'>
 /** Stable identity of a structural row. */
 export type TreeKey = Branded<'tree.row'>
 
-/** Anchor in the parent conversation. */
-export type Step = Branded<'tree.step'>
+/** Immutable source of an independent conversation. */
+export type TreeDetachment = { readonly parent: Id; readonly at: number }
 
 /** Conversation kinds in the shared catalog. */
 export type Kind = 'ordinary' | 'groupChat' | 'super'
@@ -60,6 +60,7 @@ export type TreeSession = {
   readonly createdAt?: number
   readonly lastPromptAt?: number
   readonly lastActiveAt?: number
+  readonly detached?: TreeDetachment
   readonly forkOf?: Id
   readonly archived: boolean
   readonly archivedAt?: number
@@ -67,8 +68,7 @@ export type TreeSession = {
 
 /** Ordered relationship owned by the source. */
 export type Edge = { readonly parent: Id; readonly order: number } & (
-  | { readonly role: 'agent'; readonly child: Id; readonly step?: Step }
-  | { readonly role: 'logical'; readonly step: Step; readonly title: string; readonly status: Status }
+  | { readonly role: 'agent' | 'logical'; readonly child: Id }
   | { readonly role: 'member'; readonly child: Id; readonly name: string }
   | { readonly role: 'ticket'; readonly child: Id; readonly ticketId: string; readonly title: string; readonly done: boolean })
 
@@ -127,6 +127,7 @@ export type Section = 'pins' | 'projects' | 'unassigned' | 'archive' | Priority 
 
 /** Structural depth excludes headings and projects. */
 export type Common = {
+  readonly missingParent?: boolean
   /** Nearest explicitly archived ancestor, including when a higher one also blocks restoration. */
   readonly restoreOwner?: { readonly id: Id; readonly title: string | null }
   readonly key: TreeKey
@@ -139,17 +140,8 @@ export type Common = {
   readonly quick: readonly Action[]
 }
 
-/** A session occurrence or a step with no independent session. */
-export type Node = {
-  readonly session: TreeSession
-  readonly edge?: Exclude<Edge, {
-    readonly role: 'logical'
-  }>
-} | {
-  readonly edge: Extract<Edge, {
-    readonly role: 'logical'
-  }>
-}
+/** A conversation occurrence and its incoming relation. */
+export type Node = { readonly session: TreeSession; readonly edge?: Edge }
 
 /** A stable list entry for the requested viewport. */
 export type TreeRow = Common & (
@@ -348,6 +340,7 @@ export type TreeSnapshot = {
     readonly error?: Issue
   }
   readonly confirmation: null | {
+    readonly detach?: { readonly parent: Id; readonly failed: boolean }
     readonly ids: readonly Id[]
     readonly titles: readonly string[]
     readonly project?: ProjectId
@@ -355,6 +348,7 @@ export type TreeSnapshot = {
     readonly work: readonly string[]
   }
   readonly undo: {
+    readonly hidden?: number
     readonly ids: readonly Id[]
     readonly titles: readonly string[]
   } | null
@@ -365,7 +359,7 @@ export type TreeSnapshot = {
 }
 
 /** One-time requests issued after publishing the snapshot. */
-export type TreeEvent = {
+export type TreeEvent = { readonly type: 'detached'; readonly id: Id; readonly title: string | null; readonly project: ProjectId | null } | {
   readonly type: 'reveal' | 'added'
   readonly key: TreeKey
   readonly index: number
@@ -404,11 +398,11 @@ export type Source<T> = { getSnapshot(): T; subscribe(listener: () => void): Sto
 
 /** Host work initiated by an accepted command. */
 export type Effect =
+  | { readonly type: 'detach'; readonly id: Id; readonly parent: Id; readonly stop: boolean }
 | {
   readonly type: 'open'
   readonly id: Id
   readonly parent?: Id
-  readonly step?: Step
   readonly mode: 'reuse' | 'new'
 }
   | { readonly type: 'draft'; readonly project: ProjectId | null; readonly forkOf?: Id }

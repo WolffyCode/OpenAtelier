@@ -3,16 +3,14 @@ import { required } from './required.ts'
 import type { Edge, Id } from './types.ts'
 
 const MAX_DEPTH = 32
-type Link = Exclude<Edge, { role: 'logical' }>
 type Child =
   | { type: 'session'; id: Id }
-  | { type: 'step'; edge: Extract<Edge, { role: 'logical' }> }
   | { type: 'reference'; target: Id }
   | { type: 'limit' }
 
 interface Branch {
   id: Id
-  owner?: Link
+  owner?: Edge
   depth: number
   isCycleAnchor: boolean
   children: Child[]
@@ -31,7 +29,6 @@ interface Vertex {
 }
 
 function identity(edge: Edge): string {
-  if (edge.role === 'logical') return 'step:' + edge.step
   if (edge.role === 'ticket') return 'ticket:' + edge.ticketId
   return 'session:' + edge.child
 }
@@ -48,13 +45,11 @@ function indexRelations(ids: readonly Id[], edges: readonly Edge[]): Map<Id, Ver
   const graph = new Map<Id, Vertex>()
   for (const id of ids) graph.set(id, { links: [], parents: [] })
   for (const edge of edges) {
-    if (edge.role !== 'logical') {
-      const child = graph.get(edge.child)
-      if (!child) continue
-      // Keep the missing parent as an incoming edge until its catalog arrives.
-      child.parents.push(edge.parent)
-    }
-    graph.get(edge.parent)?.links.push(edge)
+    const child = graph.get(edge.child)
+    const parent = graph.get(edge.parent)
+    if (!child || !parent) continue
+    child.parents.push(edge.parent)
+    parent.links.push(edge)
   }
   for (const vertex of graph.values()) {
     if (vertex.links.length < 2) continue
@@ -88,7 +83,7 @@ function rootsOf(graph: ReadonlyMap<Id, Vertex>): Id[] {
         stack.pop()
         continue
       }
-      if (edge.role === 'logical' || seen.has(edge.child)) continue
+      if (seen.has(edge.child)) continue
       seen.add(edge.child)
       stack.push({ id: edge.child, next: 0 })
     }
@@ -149,15 +144,13 @@ export function buildForest(ids: readonly Id[], edges: readonly Edge[]): Forest 
         stack.pop()
         continue
       }
-      if (edge.role !== 'logical' && active.has(edge.child)) continue
+      if (active.has(edge.child)) continue
       if (branch.depth === MAX_DEPTH) {
         branch.children.push({ type: 'limit' })
         frame.next = links.length
         continue
       }
-      if (edge.role === 'logical') {
-        branch.children.push({ type: 'step', edge })
-      } else if (nodes.has(edge.child)) {
+      if (nodes.has(edge.child)) {
         branch.children.push({ type: 'reference', target: edge.child })
       } else {
         branch.children.push({ type: 'session', id: edge.child })

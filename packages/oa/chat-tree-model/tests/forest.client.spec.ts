@@ -2,7 +2,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { describe, expect, it } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { buildForest } from '../src/forest.ts'
-import type { Edge as Relation, Status as Activity, Step } from '../src/types.ts'
+import type { Edge as Relation, Status as Activity } from '../src/types.ts'
 import { aggregateForest } from '../src/aggregate.ts'
 
 const id = (name: string): OaSessionId => brandString<OaSessionId>(name)
@@ -27,13 +27,13 @@ describe('conversation ownership', () => {
     expect(forest.nodes.get(id('a'))?.isCycleAnchor).toBe(true)
   })
 
-  it('does not promote a cycle outlet that sorts before its source, or a missing parent’s branch', () => {
+  it('keeps cycle outlets nested and promotes the branch of a deleted parent', () => {
     const forest = build(['a', 'd', 'e', 'm', 'n'], [
       agent('d', 'e'), agent('e', 'd'), agent('d', 'a'), agent('missing', 'm'), agent('m', 'n'),
     ])
-    expect(forest.roots).toEqual([id('d')])
+    expect(forest.roots).toEqual([id('d'), id('m')])
     expect(forest.nodes.get(id('a'))?.owner?.parent).toBe('d')
-    expect(forest.nodes.has(id('n'))).toBe(false)
+    expect(forest.nodes.get(id('n'))?.owner?.parent).toBe('m')
   })
 
   it('keeps the first owner in appearance order across shuffles; ignores duplicate sources and back edges', () => {
@@ -68,15 +68,14 @@ describe('conversation ownership', () => {
 
 describe('descendant activity', () => {
   it('counts the four roles once, keeps simultaneous running work, and recomputes from current facts', () => {
-    const step: Relation = {
-      role: 'logical', parent: id('worker'), step: brandString<Step>('read'), order: 1, title: 'Read', status: running,
-    }
-    const forest = build(['room', 'member', 'worker', 'executor'], [
+    const logical: Relation = { role: 'logical', parent: id('worker'), child: id('read'), order: 1 }
+    const forest = build(['room', 'member', 'worker', 'read', 'executor'], [
       { role: 'member', parent: id('room'), child: id('member'), name: 'Maintainer', order: 1 },
-      agent('member', 'worker'), step, step,
+      agent('member', 'worker'), logical, logical,
       { role: 'ticket', ticketId: 'item', parent: id('worker'), child: id('executor'), title: 'Ship', done: false, order: 2 },
     ])
     const states = new Map<OaSessionId, Activity>([
+      [id('read'), running],
       [id('member'), { ...idle, unread: true }],
       [id('worker'), { ...running, failed: true }],
       [id('executor'), { ...idle, pending: 'plan-review' }],

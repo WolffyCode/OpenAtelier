@@ -97,6 +97,19 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
         if (session.title) items.unshift(copy('title', session.title))
         group({ action: 'copy', disabled: false, items })
       }
+      if (row.restoreOwner && !session.archived && can.includes('detach')) group(direct('detach'))
+      return groups
+    }
+    if (row.node.edge?.role === 'agent' || row.node.edge?.role === 'logical') {
+      if (can.includes('open')) group(direct('open'), direct('openNew'))
+      const items = [copy('id', session.id)]
+      if (session.title) items.unshift(copy('title', session.title))
+      const parent = view.sessions.get(row.node.edge.parent)
+      if (parent?.title) items.push(copy('parent', parent.title))
+      group({ action: 'copy', disabled: false, items })
+      group(can.includes('detach') && direct('detach'))
+      group(session.status.running && can.includes('stop') && direct('stop'),
+        can.includes('archive') && direct(row.aggregate.running ? 'stopArchive' : 'archive'))
       return groups
     }
     if (row.node.edge || view.forest.nodes.get(session.id)?.isCycleAnchor) return groups

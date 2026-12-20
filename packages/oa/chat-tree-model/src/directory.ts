@@ -26,7 +26,8 @@ function quickFor(session: TreeSession, pinned: boolean, running: boolean): read
 }
 
 function byPrompt(left: TreeSession, right: TreeSession): number {
-  const difference = (right.lastPromptAt ?? 0) - (left.lastPromptAt ?? 0)
+  const difference = Math.max(right.lastPromptAt ?? 0, right.detached?.at ?? 0)
+    - Math.max(left.lastPromptAt ?? 0, left.detached?.at ?? 0)
   return difference || left.id.localeCompare(right.id)
 }
 
@@ -65,7 +66,10 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const groups = new Map<ProjectId | null, TreeSession[]>([[null, []]])
   for (const project of projects) groups.set(project.id, [])
   const sessions = new Map(catalog.sessions.map(session => [session.id, session]))
-  const forest = buildForest([...sessions.keys()], catalog.edges)
+  const relations = catalog.edges.filter(edge => !sessions.get(edge.child)?.detached)
+  const forest = buildForest([...sessions.keys()], relations)
+  const missing = new Map(relations.filter(edge => !sessions.has(edge.parent)
+    && (edge.role === 'agent' || edge.role === 'logical')).map(edge => [edge.child, edge]))
   const branchKeys = new Map<TreeKey, Id>()
   const owners = new Map<Id, TreeSession>()
   const archiveRoots = new Map<ProjectId | null, TreeSession[]>()
@@ -162,11 +166,12 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     const branch = required(forest.nodes.get(id))
     const nodeKey = ('session:' + id) as TreeKey
     const owner = owners.get(id)
+    const edge = branch.owner ?? missing.get(id)
     const isPinned = pins.has(id)
     const aggregate = required(totals.get(id))
     const children = !query && branch.children.some((child) => {
       if (child.type === 'session') return !!archive || !sessions.get(child.id)?.archived
-      return child.type !== 'step'
+      return true
     })
     const unfold = children && expanded.has(id)
     add({
@@ -180,7 +185,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
           quick = !owner && session.archived && session.can.includes('restore') ? ['restore', 'more'] : ['more']
         }
         return {
-          ...base(nodeKey, key), type: 'node', node: { session, ...(branch.owner ? { edge: branch.owner } : {}) },
+          ...base(nodeKey, key), type: 'node', node: { session, ...(edge ? { edge } : {}) },
+          ...(!branch.owner && edge ? { missingParent: true } : {}),
           ...(owner ? { restoreOwner: { id: owner.id, title: owner.title } } : {}),
           title: session.title, path: pathOf(id), depth, checked: false, hits: titleHits.get(id) ?? [],
           opened: opened.has(id), pinned: isPinned, aggregate, quick,
@@ -261,7 +267,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const result = {
     entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals, order,
     matches: Math.min(matches, catalog.searchLimit), overflow: matches > catalog.searchLimit, preferences,
-    branchKeys, searching: mode.query !== null, owners, archiveCount,
+    missing, branchKeys, searching: mode.query !== null, owners, archiveCount,
   }
   if (catalog.connection.phase === 'loading') return result
   if (archive) {

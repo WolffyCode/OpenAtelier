@@ -284,7 +284,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (range && start !== undefined) {
       for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
         const id = view.entries[i]?.sessionId
-        if (id && view.sessions.get(id)?.can.includes('archive')) selectedIds.add(id)
+        if (id && !view.forest.nodes.get(id)?.owner && !view.missing.has(id) && view.sessions.get(id)?.can.includes('archive')) selectedIds.add(id)
       }
     } else {
       if (selectedIds.has(session.id)) selectedIds.delete(session.id)
@@ -440,7 +440,17 @@ export function createTreeModel(ports: Ports): TreeModel {
     }
     const added = sessions.filter(session => changed.has(session.id))
     if (added.length) {
-      undo = { ids: added.map(session => session.id), titles: added.map(session => session.title ?? '') }
+      let hidden = 0
+      const stack = added.map(item => item.id)
+      while (stack.length) {
+        const id = required(stack.pop())
+        for (const child of view.forest.nodes.get(id)?.children ?? []) {
+          if (child.type !== 'session' || view.sessions.get(child.id)?.archived) continue
+          stack.push(child.id)
+          hidden++
+        }
+      }
+      undo = { ids: added.map(session => session.id), titles: added.map(session => session.title ?? ''), ...(hidden ? { hidden } : {}) }
     }
     if (!receipt.ok && receipt.code === 'busy' && !stop && !project) {
       return ask(sessions.filter(session => !changed.has(session.id)), receipt.work ?? [])
@@ -449,15 +459,50 @@ export function createTreeModel(ports: Ports): TreeModel {
     return receipt
   }
 
+  function offerDetach(session: TreeSession, parent: Id, failed = false): Result {
+    const aggregate = view.totals.get(session.id)
+    const running = aggregate?.running ? 1 : 0
+    confirmation = {
+      ids: [session.id], titles: [session.title ?? ''], running, detach: { parent, failed },
+      work: running ? ports.runningWork?.(session, aggregate?.runningAgents ?? 0) ?? [] : [],
+    }
+    publish(false)
+    return ok
+  }
+
+  async function confirmDetach(request: NonNullable<TreeSnapshot['confirmation']>): Promise<Result> {
+    const id = required(request.ids[0])
+    const { parent } = required(request.detach)
+    const session = view.sessions.get(id)
+    const edge = view.forest.nodes.get(id)?.owner ?? view.missing.get(id)
+    if (!session || session.archived || !session.can.includes('detach') || parent !== edge?.parent) {
+      return { ok: false, code: 'stale', action: 'detach' }
+    }
+    if (!request.running && view.totals.get(id)?.running) return offerDetach(session, parent)
+    const result = await ports.run({ type: 'detach', id, parent, stop: request.running > 0 })
+    if (!result.ok) {
+      offerDetach(session, parent, true)
+      return { ...result, action: 'detach' }
+    }
+    if (result.changed?.includes(id)) {
+      delete mode.archive
+      await revealSession(id, ('session:' + id) as TreeKey)
+      emit({ type: 'detached', id, title: session.title, project: session.project })
+    }
+    return result
+  }
+
   async function confirmArchive(): Promise<Result> {
     if (!confirmation) return unavailable
-    const { ids, project } = confirmation
+    const request = confirmation
+    const { ids, project } = request
     confirmation = null
     publish(false)
+    if (request.detach) return confirmDetach(request)
     const selected = project ? view.byProject.get(project) ?? [] : ids.flatMap(id => view.sessions.get(id) ?? [])
     const expected = new Set(ids)
     if (selected.length !== ids.length || selected.some(item =>
-      !expected.has(item.id) || item.archived || !item.can.includes('archive') || !view.forest.roots.includes(item.id))) {
+      !expected.has(item.id) || item.archived || !item.can.includes('archive') || view.owners.has(item.id) || (project && !view.forest.roots.includes(item.id)))) {
       if (project) return { ok: false, code: 'stale', action: 'archiveProject', project }
       return { ok: false, code: 'stale' }
     }
@@ -622,6 +667,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const session = row.node.session
     const { id } = session
     switch (action) {
+      case 'detach': return row.node.edge ? offerDetach(session, row.node.edge.parent) : unavailable
       case 'restore': return ports.run({ type: 'restore', ids: [id] })
       case 'pin': return ports.run({ type: 'pin', id })
       case 'unpin': return ports.run({ type: 'unpin', ids: [id] })

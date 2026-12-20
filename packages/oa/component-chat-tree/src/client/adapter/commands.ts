@@ -156,6 +156,7 @@ async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' 
  */
 export async function perform(ctx: Context, effect: Effect): Promise<Receipt> {
   switch (effect.type) {
+    case 'detach': return { ok: false, code: 'unavailable' }
     case 'copy':
       return await writeClipboard(effect.text) ? { ok: true } : { ok: false, code: 'actionFailed' }
     case 'orderPins':
