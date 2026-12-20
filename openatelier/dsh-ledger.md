@@ -1346,6 +1346,8 @@
 | 0314-D601 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记画布对话树的组件主体 |
 | 0314-D602 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成可挂载的对话树插件记录 |
 | 0316-D801 | `pnpm-lock.yaml` | 记录对话树模型的工作区依赖 |
+| 0316-D803 | `docs/config-catalog.md` | 生成含对话树模型的配置目录 |
+| 0316-D803 | `docs/config-catalog.zh.md` | 生成含对话树模型的中文配置目录 |
 
 ## 迁走
 
