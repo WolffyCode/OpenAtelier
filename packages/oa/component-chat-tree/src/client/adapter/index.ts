@@ -47,9 +47,13 @@ async function navigate(ctx: Context, id: ComponentId, effect: Extract<Effect, {
   const tab = ctx.canvas.components.getSnapshot().find(item => item.id === id)
   if (!tab) return { ok: false, code: 'stale' }
   if (effect.type === 'draft' && effect.forkOf) return { ok: false, code: 'unavailable' }
-  const session = effect.type === 'open'
-    ? effect.id
-    : toOaSessionId(await ctx.sessions.create(effect.project === null ? {} : { workspaceId: brandString<WorkspaceId>(effect.project) }))
+  let session
+  if (effect.type === 'open') {
+    session = effect.id
+  } else {
+    const location = effect.project === null ? {} : { workspaceId: brandString<WorkspaceId>(effect.project) }
+    session = toOaSessionId(await ctx.sessions.create(location))
+  }
   const parent = effect.type === 'open' ? effect.parent : undefined
   const result = await ctx.canvas.open({
     scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session, ...(parent ? { parent } : {}) } },

@@ -265,7 +265,10 @@ export function createTreeModel(ports: Ports): TreeModel {
       }
       if (!outcome.ok || issue) {
         const action = command.type === 'invoke' ? command.action : undefined
-        issue = outcome.ok ? null : { ...outcome, ...(action ? { action } : {}) }
+        issue = null
+        if (!outcome.ok) {
+          issue = action ? { ...outcome, action } : outcome
+        }
         if (command.type === 'directory' && issue) {
           issue = { ...issue, action: command.replace ? 'relocate' : 'addProject' }
         }

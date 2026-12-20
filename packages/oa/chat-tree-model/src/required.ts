@@ -5,6 +5,8 @@
  * @returns The indexed value.
  */
 export function required<T>(entry: T | undefined): T {
-  if (entry === undefined) throw new Error('Missing indexed conversation tree entry')
+  if (entry === undefined) {
+    throw /* plain-error: Missing index entries indicate a traversal defect. */ new Error('Missing conversation tree entry')
+  }
   return entry
 }
