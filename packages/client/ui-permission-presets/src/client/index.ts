@@ -62,6 +62,15 @@ export const inject = [
   'configForms', 'settingsSchema',
 ]
 
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Current-session permission options with localized labels and risk prompts. */
+    permissionOptions: {
+      read(catalog: PermissionCatalog, current: string): readonly SelectOption[]
+    }
+  }
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Current-session permission picker and confirmation copy. */
@@ -128,6 +137,7 @@ export function apply(ctx: ClientContext): void {
     'ui-permission: current-session dictionaries',
   )
   const t = ctx.locale.bind(PERMISSION_ACCESS_NS)
+  ctx.provide('permissionOptions', { read: (catalog, current) => optionsOf(catalog, current, t) })
   const sessionFor = (session: ClientSessionContext): SessionFace | undefined =>
     sessions.binding(session.sessionId)?.session
   const submit = async (sessionId: SessionId, preset: string): Promise<boolean> => {
