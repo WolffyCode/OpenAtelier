@@ -826,6 +826,7 @@
 | 0313-D93 | `scripts/gen-cordis-catalog.ts` | 栏占掉的各边像素 `ctx.barInsets`（画布镜头框住东西时让开栏）是浏览器服务，登记由外壳包 README 承担文档 |
 | 0313-D43 | `tsconfig.base.json` | 品牌包的图标表按导出子路径 `@openatelier/ui-brand/client/icons` 加编译路径 |
 | 0313-D46 | `tsconfig.base.json` | 品牌包的色板按导出子路径 `@openatelier/ui-brand/client/palette` 加编译路径 |
+| 0315-D705 | `tsconfig.base.json` | 品牌包的 v1 令牌对照按导出子路径 `@openatelier/ui-brand/client/v1-tokens` 加编译路径 |
 | 0313-D47 | `tsconfig.base.json` | 搜索插件 `@openatelier/search` 和它的 `/client`、`/client/contract` 子路径，画布的 `/client/command-keys` 子路径加编译路径 |
 | 0313-D47 | `tsconfig.client.json` | 搜索插件的 Client 项目进根 Client 项目 |
 | 0313-D47 | `scripts/gen-cordis-catalog.ts` | 搜索面板服务 `ctx.search` 是浏览器服务，登记由搜索包 README 承担文档 |
