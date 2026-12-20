@@ -181,7 +181,9 @@ describe('continuable child presets', () => {
     const child = await ctx.subagents.startActivation(startSpec(parent))
     await vi.waitFor(() => expect(adapter.requests).toHaveLength(1))
     const records: { sessionId: SessionId; parentId: SessionId; detachedAt: number }[] = []
-    ctx.provide('workspaceRegistry', { detachedSessions: records, archivedSessionIds: [] } as never)
+    ctx.provide('workspaceRegistry', {
+      isDetached: (id: SessionId) => records.some(record => record.sessionId === id), archivedSessionIds: [],
+    } as never)
     const release = (stopActivity: boolean) => ctx.waterfall('workspace/release-child', {
       sessionId: child.childId, parentId: parent.id, stopActivity,
       commit: async () => { records.push({ sessionId: child.childId, parentId: parent.id, detachedAt: 1 }) },
@@ -209,7 +211,9 @@ describe('continuable child presets', () => {
       expect(observed.projections?.values.subagent?.mode).toBe('continuable')
     }
     const records: { sessionId: SessionId; parentId: SessionId; detachedAt: number }[] = []
-    ctx.provide('workspaceRegistry', { detachedSessions: records, archivedSessionIds: [] } as never)
+    ctx.provide('workspaceRegistry', {
+      isDetached: (id: SessionId) => records.some(record => record.sessionId === id), archivedSessionIds: [],
+    } as never)
     const release = async (commit: () => Promise<void>) => ctx.waterfall('workspace/release-child', {
       sessionId: childId, parentId: parent.id, stopActivity: false, commit,
     }, async () => { throw new Error('no runtime') })

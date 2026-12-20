@@ -515,12 +515,12 @@ describe('Session history and Web follow', () => {
       id: sessionId, meta: { cwd: '/workspace', origin: 'subagent', parentSession: parentId },
     })
     child.append('subagent/descriptor', snapshotSubagentDescriptor({ mode: 'continuable', provider: 'test', label: 'child' }))
-    const detachedSessions: { sessionId: SessionId; parentId: SessionId; detachedAt: number }[] = []
-    ctx.provide('workspaceRegistry', { detachedSessions } as never)
+    const releases = new Set<SessionId>()
+    ctx.provide('workspaceRegistry', { isDetached: (id: SessionId) => releases.has(id) } as never)
     const signal = new AbortController().signal
     const ordinary = { address: { kind: 'session' as const, sessionId }, throughSeq: 0 }
     await expect(history.events(ordinary, signal)).rejects.toMatchObject({ code: 'session/agent-busy' })
-    detachedSessions.push({ sessionId, parentId, detachedAt: 1 })
+    releases.add(sessionId)
     const direct = await history.events(ordinary, signal)
     const previous = await history.events({
       address: { kind: 'subagent', childSessionId: sessionId, parentSessionId: parentId, mode: 'continuable' }, throughSeq: 0,

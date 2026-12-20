@@ -625,12 +625,20 @@ export class WorkspaceRegistry extends Service {
     return this.requireState().detached ?? []
   }
 
+  /** Look up a committed release without exposing the registry's storage to callers.
+   * @param id - Conversation identity.
+   * @returns Its release record, or undefined while no release has committed.
+   */
+  detachedRecord(id: SessionId): NonNullable<WorkspaceDomainState['detached']>[number] | undefined {
+    return this.detachedSessions.find(record => record.sessionId === id)
+  }
+
   /** Check whether the original creator no longer governs this session.
    * @param id - Conversation identity.
    * @returns Whether the durable parent has relinquished this child.
    */
   isDetached(id: SessionId): boolean {
-    return this.detachedSessions.some(record => record.sessionId === id)
+    return this.detachedRecord(id) !== undefined
   }
 
   /** Commit a single release after the runtime has secured exclusive child access.
@@ -640,7 +648,7 @@ export class WorkspaceRegistry extends Service {
   detachSubagent(input: WorkspaceDetachInput): Promise<boolean> {
     return this.enqueueOperation(async () => {
       const { sessionId, parentId, stopActivity } = input
-      const previous = this.detachedSessions.find(item => item.sessionId === sessionId)
+      const previous = this.detachedRecord(sessionId)
       if (previous) {
         if (previous.parentId !== parentId) throw new WorkspaceDetachError('stale')
         return false
@@ -670,9 +678,9 @@ export class WorkspaceRegistry extends Service {
         while (owner !== undefined && seen.size < MAX_ARCHIVE_DEPTH && !seen.has(owner)) {
           seen.add(owner)
           const current: SessionId = owner
-          workspaceId = workspaces.find(item => item.sessionIds.includes(current))?.id
-            ?? state.detached?.find(record => record.sessionId === current)?.workspaceId
-          if (workspaceId !== undefined || this.isDetached(current)) break
+          const release = this.detachedRecord(current)
+          workspaceId = workspaces.find(item => item.sessionIds.includes(current))?.id ?? release?.workspaceId
+          if (workspaceId !== undefined || release) break
           const header = headerOf(current)
           owner = header?.origin === 'subagent' ? header.parentSession : undefined
         }

@@ -207,7 +207,7 @@ export class WorkspaceController extends TypertRemoteService {
     const registry = this.ctx.workspaceRegistry
     try {
       const changed = await registry.detachSubagent(request)
-      const record = registry.detachedSessions.find(item => item.sessionId === request.sessionId)
+      const record = registry.detachedRecord(request.sessionId)
       if (!record) throw new WorkspaceDetachError('stale')
       return { changed, record }
     } catch (error) {

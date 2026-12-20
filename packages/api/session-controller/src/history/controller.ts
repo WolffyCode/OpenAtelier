@@ -206,7 +206,7 @@ export class HistoryController {
 export function validateObservationAddress(address: SessionAddress, observation: SessionObservation, ctx: Context): void {
   if (observation.header.cwd === undefined) rejectNotFound(address)
   if (address.kind === 'session' && observation.header.origin === 'subagent'
-    && ctx.get('workspaceRegistry')?.detachedSessions?.some(record => record.sessionId === observation.header.id)) return
+    && ctx.get('workspaceRegistry')?.isDetached(observation.header.id)) return
   validateAddress(address, observation.header, observation.inheritedEventCount, observation.projections)
 }
 
