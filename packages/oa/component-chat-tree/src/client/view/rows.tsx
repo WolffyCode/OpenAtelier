@@ -235,8 +235,8 @@ const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
       style={style}
       data-opened={row.opened}
       data-under-project={isUnderProject}
-      onMouseEnter={event => env.rest(row.key, event.currentTarget)}
-      onMouseLeave={() => env.rest(null, null)}
+      onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
+      onMouseLeave={() => { env.rest(null, null) }}
       {...rowFlags(row, env)}
       {...rowEvents(row, env)}
     >

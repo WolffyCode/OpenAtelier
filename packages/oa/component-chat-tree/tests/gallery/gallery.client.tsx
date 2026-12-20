@@ -30,7 +30,10 @@ function constant<T>(value: T) {
 /** The dictionary as the locale service writes it: `{name}` replaced by its value. */
 function translate(key: string, params?: Record<string, unknown>): string {
   const template = (zh as Record<string, string>)[key] ?? key
-  return template.replace(/\{(\w+)\}/g, (_whole, name: string) => String(params?.[name] ?? ''))
+  return template.replace(/\{(\w+)\}/g, (_whole, name: string) => {
+    const value = params?.[name]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  })
 }
 
 function portsOf(catalog: Catalog, state: TreeState): Ports {

@@ -7,7 +7,7 @@
  * @module
  */
 import {
-  useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject,
 } from 'react'
 import css from './popup-menu.module.css'
 
@@ -79,9 +79,9 @@ function isSelectable(entry: PopupMenuEntry): entry is PopupMenuItem {
 function placeOf(panel: Panel, menu: HTMLElement): { readonly left: number; readonly top: number } {
   const maxLeft = window.innerWidth - menu.offsetWidth - EDGE_MARGIN_PX
   const maxTop = window.innerHeight - menu.offsetHeight - EDGE_MARGIN_PX
-  const isFlipped = panel.beside !== undefined && panel.anchor.x > maxLeft
-  const left = isFlipped
-    ? (panel.beside?.left ?? 0) - menu.offsetWidth + SUBMENU_OVERLAP_PX
+  const { beside } = panel
+  const left = beside !== undefined && panel.anchor.x > maxLeft
+    ? beside.left - menu.offsetWidth + SUBMENU_OVERLAP_PX
     : Math.min(panel.anchor.x, maxLeft)
   return {
     left: Math.max(EDGE_MARGIN_PX, left),
@@ -168,8 +168,8 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
       data-item-id={item.id}
       data-hot={isHot}
       tabIndex={-1}
-      onPointerEnter={event => onHover(item, event.currentTarget)}
-      onClick={event => onPick(item, event.currentTarget)}
+      onPointerEnter={(event) => { onHover(item, event.currentTarget) }}
+      onClick={(event) => { onPick(item, event.currentTarget) }}
     >
       {isChecks ? <span className={css.check} aria-hidden>{item.isChecked === true ? CHECK_MARK : null}</span> : null}
       <span className={css.label}>{item.label}</span>
@@ -201,6 +201,10 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
     if (isTopmost) ref.current?.focus({ preventScroll: true })
   }, [isTopmost])
   const isChecks = hasChecks(panel.entries)
+  const hover = useCallback((item: PopupMenuItem, element: HTMLElement): void => {
+    setHotId(current => item.isDisabled === true ? current : item.id)
+    actions.onHover(item, element)
+  }, [actions])
   return (
     <div
       ref={ref}
@@ -211,24 +215,21 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       className={css.menu}
       style={position ?? { visibility: 'hidden' }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
-      onContextMenu={event => event.preventDefault()}
+      onContextMenu={(event) => { event.preventDefault() }}
     >
       {panel.entries.map(entry => entry.kind === 'separator'
         ? <div key={entry.id} role="separator" className={css.separator} />
         : (
-            <ItemButton
-              key={entry.id}
-              item={entry}
-              isHot={entry.id === hotId}
-              isChecks={isChecks}
-              isOpen={entry.id === openItemId}
-              onHover={(item, element) => {
-                setHotId(item.isDisabled === true ? hotId : item.id)
-                actions.onHover(item, element)
-              }}
-              onPick={actions.onPick}
-            />
-          ))}
+          <ItemButton
+            key={entry.id}
+            item={entry}
+            isHot={entry.id === hotId}
+            isChecks={isChecks}
+            isOpen={entry.id === openItemId}
+            onHover={hover}
+            onPick={actions.onPick}
+          />
+        ))}
     </div>
   )
 }
@@ -241,7 +242,7 @@ function useCloseOnOutsidePointer(ref: RefObject<HTMLElement | null>, onClose: (
       if (ref.current?.contains(target) !== true) onClose()
     }
     document.addEventListener('pointerdown', handlePointerDown, true)
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true)
+    return () => { document.removeEventListener('pointerdown', handlePointerDown, true) }
   }, [ref, onClose])
 }
 
@@ -307,7 +308,7 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
         const isOpeningSubmenu = openAt(item, element)
         if (!isOpeningSubmenu && item.isDisabled !== true) onChoose(item.id)
       },
-      onBack: depth === 0 ? onClose : () => setSubmenus(open => open.slice(0, depth - 1)),
+      onBack: depth === 0 ? onClose : () => { setSubmenus(open => open.slice(0, depth - 1)) },
     }
   }
   return (

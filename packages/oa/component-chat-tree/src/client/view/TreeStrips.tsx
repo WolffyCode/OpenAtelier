@@ -4,6 +4,7 @@
  * 「知道了」 when adding a folder did not work.
  * @module
  */
+import { useCallback } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, Snapshot } from '@openatelier/chat-tree-model'
 import css from './tree.module.css'
@@ -28,7 +29,7 @@ function ConnectionStrip({ snapshot, now, t, send }: {
   return (
     <div className={css.banner} data-tone="offline">
       <span className={css.bannerText}>{words}</span>
-      <button type="button" className={css.bannerAction} data-tone="danger" onClick={() => send({ type: 'retry' })}>{t('banner.retry')}</button>
+      <button type="button" className={css.bannerAction} data-tone="danger" onClick={() => { send({ type: 'retry' }) }}>{t('banner.retry')}</button>
     </div>
   )
 }
@@ -67,10 +68,11 @@ export function TreeStrips({ snapshot, now, t, send, pickError, dismissPickError
   readonly dismissPickError: () => void
 }) {
   const issue = snapshot.issue === null ? undefined : issueWords(snapshot.issue, t)
+  const dismissIssue = useCallback(() => { send({ type: 'dismiss' }) }, [send])
   return (
     <>
       <ConnectionStrip snapshot={snapshot} now={now} t={t} send={send} />
-      {issue === undefined ? null : <Notice words={issue} t={t} dismiss={() => send({ type: 'dismiss' })} />}
+      {issue === undefined ? null : <Notice words={issue} t={t} dismiss={dismissIssue} />}
       {pickError === undefined ? null : <Notice words={t('notice.addFailed', { reason: pickError })} t={t} dismiss={dismissPickError} />}
     </>
   )

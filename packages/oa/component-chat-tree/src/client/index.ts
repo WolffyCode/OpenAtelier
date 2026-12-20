@@ -71,7 +71,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(locale, dictionaries), 'component-chat-tree: locale')
   const t = ctx.locale.bind(locale)
   const registry = createTreeRegistry(ctx)
-  ctx.effect(() => () => registry.dispose(), 'component-chat-tree: trees')
+  ctx.effect(() => () => { registry.dispose() }, 'component-chat-tree: trees')
   const type: CanvasComponentType<typeof kind> = {
     kind, implementation, label: () => t('kind'), glyph: 'g-list', color: 'sky',
     defaultSize: { w: 480, h: 360 }, minSize: { w: 260, h: 180 },

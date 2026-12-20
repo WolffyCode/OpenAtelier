@@ -65,8 +65,8 @@ interface Resting {
 function useNow(tickMs: number): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), tickMs)
-    return () => clearInterval(timer)
+    const timer = setInterval(() => { setNow(Date.now()) }, tickMs)
+    return () => { clearInterval(timer) }
   }, [tickMs])
   return now
 }
@@ -79,8 +79,8 @@ function useDelayed(isOn: boolean, delayMs: number): boolean {
       setShown(false)
       return undefined
     }
-    const timer = setTimeout(() => setShown(true), delayMs)
-    return () => clearTimeout(timer)
+    const timer = setTimeout(() => { setShown(true) }, delayMs)
+    return () => { clearTimeout(timer) }
   }, [isOn, delayMs])
   return isShown
 }
@@ -106,9 +106,9 @@ function useRest(): readonly [Resting | undefined, (key: Key | null, row: HTMLEl
     clearTimeout(timer.current)
     setResting(undefined)
     if (key === null || row === null) return
-    timer.current = setTimeout(() => setResting({ key, row }), DETAIL_REST_MS)
+    timer.current = setTimeout(() => { setResting({ key, row }) }, DETAIL_REST_MS)
   }, [])
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => () => { clearTimeout(timer.current) }, [])
   return [resting, rest]
 }
 
@@ -130,7 +130,9 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   const isOffline = snapshot.connection.phase === 'offline'
   const isSkeleton = useDelayed(snapshot.connection.phase === 'loading' && snapshot.rowCount === 0, SKELETON_DELAY_MS)
   const now = useNow(isOffline ? OFFLINE_TICK_MS : CLOCK_TICK_MS)
-  const catalog = useSyncExternalStore(shortcutCatalog.subscribe, shortcutCatalog.getSnapshot)
+  const subscribeCatalog = useCallback((listener: () => void) => shortcutCatalog.subscribe(listener), [shortcutCatalog])
+  const readCatalog = useCallback(() => shortcutCatalog.getSnapshot(), [shortcutCatalog])
+  const catalog = useSyncExternalStore(subscribeCatalog, readCatalog)
   // Held in state, not only a ref: the list measures it in its first layout effect, which runs before a ref is set.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [hasKeyboard, setHasKeyboard] = useState(false)
@@ -142,22 +144,26 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   useEffect(() => model.onEvent((event) => {
     if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
   }), [model])
-  const openMenuOn = (subject: MenuSubject, key: Key | null, label: string, at: OpenMenu['at']): void => {
+  const openMenuOn = useCallback((subject: MenuSubject, key: Key | null, label: string, at: OpenMenu['at']): void => {
     rest(null, null)
     const menuTarget = key ?? (subject === 'display' ? 'display' : 'tab')
     const look = { t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects }
     setMenu({ label, key, at, menu: treeMenuOf(model.menu(menuTarget), subject, look) })
-  }
-  const openRowMenu = (key: Key, at: OpenMenu['at']): void => {
-    const row = model.rows(model.indexOf(key), model.indexOf(key) + 1)[0]
+  }, [rest, t, catalog, snapshot.projects, model])
+  const openRowMenu = useCallback((key: Key, at: OpenMenu['at']): void => {
+    const index = model.indexOf(key)
+    const row = model.rows(index, index + 1)[0]
     if (row === undefined) return
     openMenuOn(row, key, t('menu.of', { name: rowName(row, t) }), at)
-  }
-  const choose = (id: string): void => {
+  }, [model, openMenuOn, t])
+  const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
+    openMenuOn('display', null, t('top.display'), at)
+  }, [openMenuOn, t])
+  const choose = useCallback((id: string): void => {
     const command = menu?.menu.commands.get(id)
     setMenu(undefined)
     if (command !== undefined) send(command)
-  }
+  }, [menu, send])
   const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     const scope = event.target === scroller ? 'tree' : 'row'
     const input = {
@@ -187,35 +193,37 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
     renderTrailing: sessionId => renderSlot('sidebar.session.row.trailing', { sessionId: toDshSessionId(sessionId) }),
   }
   const restingDetail = resting === undefined ? undefined : model.detail(resting.key)
+  const dismissPickError = useCallback(() => { setPickError(undefined) }, [])
+  const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   return (
     <div className={`${V1_TOKENS_CLASS} ${css.tree}`}>
-      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} pickError={pickError} dismissPickError={() => setPickError(undefined)} />
+      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} pickError={pickError} dismissPickError={dismissPickError} />
       <TreeTop
         snapshot={snapshot}
         t={t}
         send={send}
-        openDisplayMenu={at => openMenuOn('display', null, t('top.display'), at)}
+        openDisplayMenu={openDisplayMenu}
       />
       <div
         ref={setScroller}
         className={css.body}
         tabIndex={0}
         data-dim={isOffline}
-        onFocus={() => setHasKeyboard(true)}
+        onFocus={() => { setHasKeyboard(true) }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHasKeyboard(false) }}
         onKeyDown={pressKey}
-        onScroll={() => rest(null, null)}
+        onScroll={() => { rest(null, null) }}
       >
         {isSkeleton
           ? <TreeSkeleton />
-          : scroller === null ? null : <TreeList model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
+          : <TreeArea model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
       </div>
       {restingDetail === undefined || resting === undefined
         ? null
         : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)} now={now} t={t} />}
       {menu === undefined
         ? null
-        : <PopupMenu label={menu.label} entries={menu.menu.entries} anchor={menu.at} onChoose={choose} onClose={() => setMenu(undefined)} />}
+        : <PopupMenu label={menu.label} entries={menu.menu.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
       {renderSlot('sidebar.workspaces.directoryFlow', {
         open: picking !== undefined,
         busy: false,
@@ -224,7 +232,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
           setPicking(undefined)
           send(replace === undefined ? { type: 'directory', path } : { type: 'directory', path, replace })
         },
-        onCancel: () => setPicking(undefined),
+        onCancel: () => { setPicking(undefined) },
         onError: (message) => {
           setPicking(undefined)
           setPickError(message)
@@ -232,6 +240,12 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
       })}
     </div>
   )
+}
+
+/** The list, once the element it scrolls in is there. */
+function TreeArea(props: Omit<Parameters<typeof TreeList>[0], 'scroller'> & { readonly scroller: HTMLDivElement | null }) {
+  const { scroller, ...rest } = props
+  return scroller === null ? null : <TreeList {...rest} scroller={scroller} />
 }
 
 /** A row's name as menus and the detail card say it. */

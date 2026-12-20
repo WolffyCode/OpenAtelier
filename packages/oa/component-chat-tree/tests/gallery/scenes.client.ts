@@ -1,13 +1,13 @@
 /**
  * The gallery's scenes: the draft's sample tree (对话树目录.html common.js TREE_S — acme-api and web-app, the names are
  * examples), placed where the draft's 1440 × 900 page puts its card, so a shot lays over the draft's at the same scale.
- * Times count back from GALLERY_NOW, which the test fixes the page's clock to.
+ * Times count back from the page's clock, which tree-gallery.e2e.ts fixes before the page loads.
  */
 import type { Catalog, Id, Project, ProjectId, Session, Status, TreeState } from '@openatelier/chat-tree-model'
 import { initialTreeState } from '@openatelier/chat-tree-model'
 
-/** 2026-12-20 12:00 local: the moment the page's clock is fixed at. */
-export const GALLERY_NOW = new Date(2026, 11, 20, 12, 0).getTime()
+/** The page's fixed clock, read once as the scenes are made. */
+const NOW = Date.now()
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -44,7 +44,7 @@ const projectId = (name: string) => `project:${name}` as ProjectId
 const sessionId = (name: string) => `session:${name}` as Id
 
 function project(name: string, path: string): Project {
-  return { id: projectId(name), path, title: name, createdAt: GALLERY_NOW - 30 * DAY_MS, availability: 'ok', can: ALL_ACTIONS }
+  return { id: projectId(name), path, title: name, createdAt: NOW - 30 * DAY_MS, availability: 'ok', can: ALL_ACTIONS }
 }
 
 function session(name: string, fields: {
@@ -54,7 +54,7 @@ function session(name: string, fields: {
   readonly ago: number
   readonly status?: Status
 }): Session {
-  const lastPromptAt = GALLERY_NOW - fields.ago
+  const lastPromptAt = NOW - fields.ago
   return {
     id: sessionId(name), kind: 'ordinary', project: fields.project, title: fields.title, status: fields.status ?? IDLE,
     can: ALL_ACTIONS, cli: CLI[fields.cli], model: 'Opus 5.5 · Medium', cwd: fields.project === null ? undefined : '~/code',
@@ -85,7 +85,7 @@ const MAIN_SESSIONS: readonly Session[] = [
 const ARCHIVED: readonly Session[] = ['old1', 'old2', 'old3'].map(name => ({
   ...session(name, { title: name, project: ACME.id, cli: 'claude', ago: 10 * DAY_MS }),
   archived: true,
-  archivedAt: GALLERY_NOW - 2 * DAY_MS,
+  archivedAt: NOW - 2 * DAY_MS,
 }))
 
 function catalogOf(sessions: readonly Session[], fields: Partial<Catalog> = {}): Catalog {
@@ -120,7 +120,7 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
   },
   {
     name: '19-连不上', ...DRAFT_CARD,
-    catalog: catalogOf(MAIN_SESSIONS, { connection: { phase: 'offline', retryAt: GALLERY_NOW + 8000 } }),
+    catalog: catalogOf(MAIN_SESSIONS, { connection: { phase: 'offline', retryAt: NOW + 8000 } }),
     state: TWO_PROJECTS,
   },
   {

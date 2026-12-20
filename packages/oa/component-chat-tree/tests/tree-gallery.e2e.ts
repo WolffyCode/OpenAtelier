@@ -10,12 +10,13 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { GALLERY_NOW } from './gallery/scenes.client.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '../../../..')
 const ENTRY = join(import.meta.dirname, 'gallery/gallery.client.tsx')
 /** Where the shots go; the parallel-check script reads them from there. */
 const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
+/** 2026-12-20 12:00 local: the page's clock stands here, and the scenes count their times back from it. */
+const GALLERY_NOW = new Date(2026, 11, 20, 12, 0).getTime()
 const PAGE = { width: 1440, height: 900 } as const
 const DPR = 2
 /** The detail card shows after the pointer rests this long (3.4); the test waits a little past it. */

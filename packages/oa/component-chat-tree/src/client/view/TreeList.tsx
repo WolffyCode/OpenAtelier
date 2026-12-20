@@ -75,8 +75,8 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   }), [model, virtualizer])
   useEffect(() => {
     if (flashing === null) return undefined
-    const timer = setTimeout(() => setFlashing(null), FLASH_MS)
-    return () => clearTimeout(timer)
+    const timer = setTimeout(() => { setFlashing(null) }, FLASH_MS)
+    return () => { clearTimeout(timer) }
   }, [flashing])
   useEffect(() => {
     if (focus === null) return

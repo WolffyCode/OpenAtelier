@@ -32,23 +32,23 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
   }
   return (
     <div className={css.top}>
-      <button type="button" className={css.topButton} onClick={() => send({ type: 'invoke', key: 'tab', action: 'new' })}>
+      <button type="button" className={css.topButton} onClick={() => { send({ type: 'invoke', key: 'tab', action: 'new' }) }}>
         <TreeIcon role="newConversation" size={TOP_ICON_PX} />
         <span>{t('top.new')}</span>
       </button>
       {hasArchived
         ? (
-            <button
-              type="button"
-              className={`${css.barButton} ${css.archivedButton}`}
-              title={t('top.archived')}
-              aria-label={t('top.archived')}
-              onClick={() => send({ type: 'invoke', key: 'tab', action: 'showArchive' })}
-            >
-              <TreeIcon role="archived" size={TOP_ICON_PX} />
-              <span>{snapshot.archivedCount}</span>
-            </button>
-          )
+          <button
+            type="button"
+            className={`${css.barButton} ${css.archivedButton}`}
+            title={t('top.archived')}
+            aria-label={t('top.archived')}
+            onClick={() => { send({ type: 'invoke', key: 'tab', action: 'showArchive' }) }}
+          >
+            <TreeIcon role="archived" size={TOP_ICON_PX} />
+            <span>{snapshot.archivedCount}</span>
+          </button>
+        )
         : null}
       <button type="button" className={css.barButton} title={t('top.display')} aria-label={t('top.display')} onClick={openDisplay}>
         <TreeIcon role="display" size={TOP_ICON_PX} />
@@ -59,7 +59,7 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
         className={css.barButton}
         title={t('top.search')}
         aria-label={t('top.search')}
-        onClick={() => send({ type: 'invoke', key: 'tab', action: 'search' })}
+        onClick={() => { send({ type: 'invoke', key: 'tab', action: 'search' }) }}
       >
         <TreeIcon role="search" size={TOP_ICON_PX} />
       </button>
