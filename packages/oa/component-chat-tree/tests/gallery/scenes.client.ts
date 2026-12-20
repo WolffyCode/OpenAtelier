@@ -40,7 +40,7 @@ const CLI = {
   deepseek: { id: 'deepseek', name: 'DeepSeek' },
 } as const
 
-const ALL_ACTIONS = ['open', 'new', 'rename', 'read', 'unread', 'fork', 'stop', 'archive', 'restore', 'reveal'] as const
+const ALL_ACTIONS = ['open', 'new', 'pin', 'unpin', 'rename', 'read', 'unread', 'fork', 'stop', 'archive', 'restore', 'reveal'] as const
 
 // Test data names its own ids; the model's brands are only for ids it gives out.
 const projectId = (name: string) => brandString<ProjectId>(`project:${name}`)
