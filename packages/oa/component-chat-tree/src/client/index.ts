@@ -74,7 +74,14 @@ export function apply(ctx: Context): void {
     tabMenu: tabMenuOf(ctx, registry),
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat-tree: kind')
-  const injected: ChatTreeInjected = { registry, shortcutCatalog: ctx.shortcuts.catalog }
+  const legacySlot = 'sidebar.workspaces.session.menu.item'
+  const injected: ChatTreeInjected = {
+    registry, shortcutCatalog: ctx.shortcuts.catalog,
+    legacyItems: {
+      getSnapshot: () => ctx.slots.entries(legacySlot).length > 0,
+      subscribe: listener => ctx.slots.subscribe(legacySlot, listener),
+    },
+  }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
     children: {

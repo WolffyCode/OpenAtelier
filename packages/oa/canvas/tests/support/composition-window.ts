@@ -24,12 +24,20 @@ function overlay(home: string, scripted: boolean) {
     dsh: { client: { platform: 'web', inject: ['@openatelier/shell', '@deepseek-ai/dsh-client-ui-context-menu'] } },
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
-  writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
+  writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:require=>({
     inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         let releaseTreeItem
         window.__OA_PROBE__={
+          legacyTreeItem:()=>slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register(
+            {name:'sidebar.workspaces.session.menu.item',id:'fixture.legacy',order:700},
+            ({sessionId,displayTitle,useMenuOpenState})=>{
+              const [open,setOpen]=useMenuOpenState()
+              return open?require('react').createElement('button',{type:'button',role:'menuitem',
+                onClick:()=>{document.body.dataset.legacySession=sessionId;setOpen(false)}},'Legacy '+displayTitle):null
+            })),
+
           treeItem:enabled=>{
             releaseTreeItem?.()
             releaseTreeItem=enabled?ctx.contextMenus.register({
@@ -141,6 +149,7 @@ export type ProbeCanvasCommand = 'switchTo' | 'restore'
 interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unknown> {
   /** Register or withdraw a Session menu contribution while the menu is open. */
   treeItem(enabled: boolean): void
+  legacyTreeItem(): void
   required: string[]
   ready(): boolean
   sessions(): [string, string | undefined][]
