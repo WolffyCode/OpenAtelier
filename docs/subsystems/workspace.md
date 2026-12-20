@@ -727,6 +727,12 @@ archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promi
  */
 archiveAllSessions( workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[], ): Promise<readonly SessionId[] | undefined>
 
+/** Look up a committed release without exposing the registry's storage to callers.
+ * @param id - Conversation identity.
+ * @returns Its release record, or undefined while no release has committed.
+ */
+detachedRecord(id: SessionId): NonNullable<WorkspaceDomainState['detached']>[number] | undefined
+
 /** Check whether the original creator no longer governs this session.
  * @param id - Conversation identity.
  * @returns Whether the durable parent has relinquished this child.

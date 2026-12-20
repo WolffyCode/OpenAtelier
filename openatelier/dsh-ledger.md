@@ -1608,9 +1608,9 @@
 | 0316-D814 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 | 0316-D821 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成会话创建时间的 API 目录 |
 | 0316-D819 | `pnpm-lock.yaml` | 仅登记对话树引用的搜索服务 |
-| 0316-D824 | `docs/subsystems/workspace.md` | 生成解除归属工作区目录和 API 索引 |
-| 0316-D824 | `docs/subsystems/workspace.zh.md` | 生成解除归属工作区目录和 API 索引 |
-| 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成解除归属工作区目录和 API 索引 |
+| 0316-D824 | `docs/subsystems/workspace.md` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
+| 0316-D824 | `docs/subsystems/workspace.zh.md` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
+| 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
 | 0316-D830 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成 ISessions.applyDetachedSessions 客户端接口目录 |
 | 0316-D832 | `pnpm-lock.yaml` | 树模型从工作区服务改用会话纯函数的运行时依赖锁 |
 
