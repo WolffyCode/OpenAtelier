@@ -50,7 +50,7 @@ export interface WorkspacePickFlowProps {
   /** Report the picking interaction and adoption occupancy. */
   onBusyChange?: (busy: boolean) => void
   /** Only offer the add action, hide existing workspaces. */
-  addOnly?: boolean
+  addOnly?: boolean | undefined
   /** Menu opening direction relative to the anchor. */
   side?: 'bottom' | 'top' | 'right'
   /** Currently active workspace (trailing check in the picker list). */
@@ -268,10 +268,11 @@ export function WorkspacePickFlow({
 type PickerSurfaceProps = Pick<
   WorkspacePickFlowProps,
   't' | 'open' | 'anchorRef' | 'useWorkspaces' | 'createWorkspace' | 'useDirectoryFlow' | 'selectedId' | 'onPick' | 'onClose'
+  | 'addOnly'
 >
 
 function surfaceFlow(
-  { t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose }: PickerSurfaceProps,
+  { t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose, addOnly }: PickerSurfaceProps,
   renderDirectoryFlow: WorkspacePickFlowProps['renderDirectoryFlow'],
 ): ReactElement {
   return (
@@ -286,6 +287,7 @@ function surfaceFlow(
       selectedId={selectedId}
       onPick={onPick}
       onClose={onClose}
+      addOnly={addOnly}
     />
   )
 }

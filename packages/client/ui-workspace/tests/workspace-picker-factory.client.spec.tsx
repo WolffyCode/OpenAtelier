@@ -36,7 +36,7 @@ const ALPHA = 'w-alpha' as WorkspaceId
 const ADD = '添加工作区…'
 
 /** Test-owned consumer surface: another plugin's dialog that owns the anchor, open state, and pick meaning. */
-function ImportDialog({ renderFactorySlot }: PropsRenderFactories) {
+function ImportDialog({ renderFactorySlot, addOnly }: PropsRenderFactories & { readonly addOnly?: boolean }) {
   const anchorRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<WorkspaceId | undefined>(undefined)
@@ -53,6 +53,7 @@ function ImportDialog({ renderFactorySlot }: PropsRenderFactories) {
           setPicked(workspaceId)
         },
         onClose: () => { setOpen(false) },
+        ...addOnly === true && { addOnly },
       })}
     </Modal>
   )
@@ -75,9 +76,10 @@ const probeFlowPlugin = {
 
 /**
  * The assembled consumer dialog over one existing Workspace.
+ * @param addOnly - whether the dialog asks the Factory for the add action only.
  * @returns the runtime, with ui-workspace and its context-menu dependency mounted.
  */
-async function bench(): Promise<SlotTestRuntime> {
+async function bench(addOnly = false): Promise<SlotTestRuntime> {
   const runtime = await SlotTestRuntime.create()
   runtime.ctx.provide('shortcuts', { register: () => () => {}, catalog: createSnapshotStore([]) })
   runtime.ctx.provide('layout', { selectPanel: vi.fn(), beginNavigation: () => new AbortController().signal })
@@ -99,7 +101,8 @@ async function bench(): Promise<SlotTestRuntime> {
   })
   await runtime.mount({ inject: [...injectMenus], apply: applyMenus }, syncedConfig({ resolutionTimeoutMs: 1000 }))
   await runtime.mount({ inject: [...inject], apply }, navigationConfig())
-  await runtime.root.declare({} as never, ImportDialog as never)
+  const dialog = addOnly ? (props: PropsRenderFactories) => <ImportDialog {...props} addOnly /> : ImportDialog
+  await runtime.root.declare({} as never, dialog as never)
   runtime.renderRoot()
   return runtime
 }
@@ -149,6 +152,27 @@ describe('workspace.picker Factory', () => {
       })
       expect(screen.getByRole('status').textContent).toBe('w-project')
       expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
+    } finally {
+      await runtime.dispose()
+    }
+  })
+
+  it('raises the directory flow at once in add-only mode and reports the created Workspace', async () => {
+    const runtime = await bench(true)
+    try {
+      await runtime.mount(probeFlowPlugin)
+      runtime.workspaces.stub('create', async () => ({
+        workspaceId: 'w-project' as WorkspaceId, title: 'project', path: '/tmp/project',
+        sessionIds: [], createdAt: '0', updatedAt: '0',
+      }))
+      openMenu()
+      // No menu of the existing Workspaces: the open request is the add action.
+      expect(screen.queryByRole('menu')).toBeNull()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'probe pick' })) })
+      expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([
+        { method: 'create', args: [{ path: '/tmp/project' }] },
+      ])
+      expect(screen.getByRole('status').textContent).toBe('w-project')
     } finally {
       await runtime.dispose()
     }
