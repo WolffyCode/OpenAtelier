@@ -701,6 +701,14 @@
 | 0315-D702 | `packages/client/ui-shortcuts/tests/commands.client.spec.ts` | 停止命令的键位是 Esc |
 | 0315-D702 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 测试用的快捷键替身去掉 reset |
 | 0315-D702 | `scripts/no-nested-ternary.baseline.json` | 删掉的 stop-sequence 用例从基线退役 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 输入栏收到这个 occurrence 的工作区选择器 ComposerWorkspacePicker，并交给画面 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | Hero chip 和输入栏共用一个工作区选择器，选中时照旧带上草稿 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 把工作区选择器传给画面 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/index.ts` | 导出 ComposerWorkspacePicker |
+| 0315-D703 | `packages/client/ui-conversation/README.md` | 说明画面能经输入栏拿到工作区选择器 |
+| 0315-D703 | `packages/client/ui-conversation/README.zh.md` | 说明画面能经输入栏拿到工作区选择器 |
+| 0315-D703 | `packages/client/ui-conversation/README.i18n.yaml` | 同步工作区选择器说明的翻译记录 |
+| 0315-D703 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 输入栏拿到的选择器跟 Hero chip 同一个，选中时带草稿切过去 |
 
 ## 定制
 
@@ -1384,6 +1392,7 @@
 | 0315-D702 | `docs/config-catalog.md` | 由 `gen-config-catalog` 重新生成，shortcuts 不再有配置 |
 | 0315-D702 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 重新生成，shortcuts 不再有配置 |
 | 0315-D702 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 重新生成，shortcuts 不再有配置 |
+| 0315-D703 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，输入栏和画面槽的 owner props 多了工作区选择器 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
 

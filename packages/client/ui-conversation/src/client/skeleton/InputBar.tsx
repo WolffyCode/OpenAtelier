@@ -52,7 +52,7 @@ export const InputBar = memo(function InputBar({
   useAccess, useMobile, useDocumentPortal,
   useProjection, sessionId, variant, occurrence, instance = MAIN_COMPOSER_INSTANCE, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
-  placeholder, accessory,
+  placeholder, accessory, workspace,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
@@ -488,6 +488,7 @@ export const InputBar = memo(function InputBar({
     dismissToast,
     notice,
     accessory,
+    workspace,
     typingElsewhere,
     workspaceTrigger,
     onRequestWorkspace,

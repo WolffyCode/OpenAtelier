@@ -212,6 +212,7 @@ function mount(
   /** Owner share handed to the two composer tool-row seats, per render. */
   const seatOwners: { key: string; owner: unknown }[] = []
   let pickerOwner: unknown
+  let barOwner: ComposerBarOwnerProps | undefined
   const frameOwners: HeroFrameOwnerProps[] = []
   let actionsOwner: ConversationViewActionsOwnerProps | undefined
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
@@ -306,6 +307,7 @@ function mount(
       // The real entry, mounted the way the outlet composes it: standard kit
       // (shared with the root's props below) + this entry's inject + owner.
       const bar = owner as ComposerBarOwnerProps
+      barOwner = bar
       return (
         <InputBar
           sessionId={SID}
@@ -438,6 +440,7 @@ function mount(
     session, conversation, slotCalls, headerFactory, lineageOwners, seatOwners,
     open,
     pickerOwner: () => pickerOwner,
+    barOwner: () => barOwner,
     frameOwner: () => frameOwners.at(-1),
     setPinned,
     actionsOwner: () => {
@@ -666,6 +669,27 @@ describe('ConversationRoot resident composer', () => {
     expect(owner.open).toBe(true)
     act(() => { owner.onPick(wid('second')) })
     expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
+    expect(b.view.getByText('Selected Folder')).toBeTruthy()
+  })
+
+  it('hands the composer the same Workspace picker the Hero chip drives', () => {
+    const b = mount(
+      sessionSnapshotOf({ blank: true }),
+      [
+        { ...workspace('one'), sessionIds: [SID] },
+        { ...workspace('second'), title: 'Selected Folder' },
+      ],
+    )
+    const picker = () => b.barOwner()?.workspace
+    expect(picker()).toMatchObject({ isOpen: false, selectedId: wid('one') })
+    act(() => { picker()?.open() })
+    expect((b.pickerOwner() as { open: boolean }).open).toBe(true)
+    expect(picker()?.isOpen).toBe(true)
+    act(() => { picker()?.close() })
+    expect((b.pickerOwner() as { open: boolean }).open).toBe(false)
+    act(() => { picker()?.pick(wid('second')) })
+    expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
+    expect(picker()?.selectedId).toBe(wid('second'))
     expect(b.view.getByText('Selected Folder')).toBeTruthy()
   })
 

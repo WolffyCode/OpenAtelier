@@ -620,6 +620,20 @@ export interface ComposerBarOwnerProps {
   placeholder?: string
   /** Optional content rendered above the composer surface. */
   accessory?: ReactNode
+  /** The occurrence's Workspace picker, for a composer view that offers the Workspace itself. */
+  workspace?: ComposerWorkspacePicker
+}
+
+/** One occurrence's Workspace picker; the Hero row's chip and the composer drive the same one. */
+export interface ComposerWorkspacePicker {
+  /** Whether the picker is expanded. */
+  readonly isOpen: boolean
+  /** The Workspace shown as chosen: a pick still landing, else the current Session's. */
+  readonly selectedId: WorkspaceId | undefined
+  readonly open: () => void
+  readonly close: () => void
+  /** Pick a Workspace exactly as the Hero picker does: its blank Session shows here and takes the draft along. */
+  readonly pick: (workspaceId: WorkspaceId) => void
 }
 
 /** The bar's primary button as it should read now; the bar decides which action a press performs. */
@@ -659,6 +673,8 @@ export interface ComposerBarViewProps {
   /** The machine's informational notice; error notices arrive as the toast. */
   readonly notice: InputNotice | null
   readonly accessory: ReactNode | undefined
+  /** The occurrence's Workspace picker; absent where the owner offers none. */
+  readonly workspace: ComposerWorkspacePicker | undefined
   /** Another composer of this Session holds the keyboard and its typing shows here. */
   readonly typingElsewhere: boolean
   /** The no-Session surface acts as the Workspace picker trigger. */
