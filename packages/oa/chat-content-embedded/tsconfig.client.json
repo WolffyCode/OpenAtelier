@@ -12,6 +12,7 @@
     "src/session-ids.ts"
   ],
   "references": [
+    { "path": "../chat-composer-model" },
     {
       "path": "./tsconfig.ids.json"
     },

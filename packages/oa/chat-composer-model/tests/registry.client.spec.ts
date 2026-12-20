@@ -1,0 +1,119 @@
+import { expect, it, vi } from 'vitest'
+import { createComposerRegistry } from '../src/index.ts'
+
+function store<T>(initial: T) {
+  const listeners = new Set<() => void>()
+  let value = initial
+  return {
+    getSnapshot: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    set(next: T) {
+      value = next
+      for (const listener of listeners) listener()
+    },
+    listeners,
+  }
+}
+
+function setup() {
+  const groups = [{ id: 'p', name: 'Primary', models: [{ id: 'm', name: 'Model' }, { id: 'n', name: 'Next' }] }]
+  const initial = { groups, failures: [], current: { provider: 'p', model: 'm' }, status: 'ready', error: null }
+  const directory = store(initial)
+  const select = vi.fn(async (current: typeof initial.current) => {
+    directory.set({ ...initial, current })
+    return { ok: true }
+  })
+  const directoryFor = vi.fn(() => ({ store: directory, select }))
+  const catalog = Promise.withResolvers<{ ok: true; value: typeof initial }>()
+  const block = store<{ reason: string } | undefined>(undefined)
+  const set = vi.fn((id: string, next: { reason: string } | undefined) => {
+    expect(id).toBe('s')
+    block.set(next)
+  })
+  const on = () => () => {}
+  const session = Object.assign(store({ blank: false, running: false }), {
+    projections: { faceOf: () => store(undefined) },
+  })
+  const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
+  const ctx = {
+    modelDirectories: { directoryFor },
+    conversation: {
+      input: { for: () => ({ state: store({ draft: 'message', phase: 'plain', attachmentIds: [] }) }) },
+      blocks: { storeFor: () => block, set },
+    },
+    uiSession: { sessionStatus: store(new Map()) }, workspaces: { list: store({ items: [] }) },
+    hosts: { local: 'h', list: store([{ id: 'h', name: 'Test host' }]) },
+    hostStatus: { of: () => ({ status: store({ state: 'connected' }) }) },
+    remote: {
+      $on: on, models: { catalog: () => catalog.promise },
+      permissionPresets: { catalog: async () => ({ ok: true, value: { options: [] } }) },
+    },
+    on,
+  }
+  const registry = createComposerRegistry(ctx as never)
+  const left = registry.open(binding as never, 'left')
+  const right = registry.open(binding as never, 'right')
+  return { registry, left, right, select, directory, directoryFor, catalog, block, set, initial }
+}
+
+it('shares the current selection and ignores obsolete detection replies', async () => {
+  const { registry, left, right, select, directory, directoryFor, catalog, block, initial } = setup()
+  expect(directoryFor).toHaveBeenCalledTimes(1)
+  const refresh = left.refresh()
+  left.toggle('model')
+  left.pick('model', 'n', false)
+  expect(block.getSnapshot()?.reason).toBeTruthy()
+  expect(select).toHaveBeenCalledWith({ provider: 'p', model: 'n' })
+  catalog.resolve({ ok: true, value: { ...initial, groups: [] } })
+  await refresh
+  expect(right.getSnapshot().chosen?.model?.label).toBe('Next')
+  expect(right.getSnapshot().picker).toBeNull()
+  await vi.waitFor(() => { expect(block.getSnapshot()).toBeUndefined() })
+  left.dispose()
+  expect(directory.listeners.size).toBe(1)
+  right.dispose()
+  registry.dispose()
+  expect(directory.listeners.size).toBe(0)
+})
+
+it('releases the DSH block on a failed switch and reports the failure', async () => {
+  const { left, right, select, registry, block } = setup()
+  select.mockRejectedValueOnce(new Error('selection rejected'))
+  left.toggle('model')
+  left.pick('model', 'n', false)
+  expect(right.getSnapshot().canEdit).toBe(false)
+  expect(block.getSnapshot()).toBeDefined()
+  await vi.waitFor(() => { expect(right.getSnapshot().error?.message).toBe('selection rejected') })
+  expect(block.getSnapshot()).toBeUndefined()
+  expect(right.getSnapshot().canEdit).toBe(true)
+  registry.dispose()
+})
+
+it('clears the session block on disposal and cannot clear a successor after settlement', async () => {
+  const { left, select, registry, block, set } = setup()
+  const request = Promise.withResolvers<{ ok: boolean }>()
+  select.mockReturnValueOnce(request.promise)
+  left.toggle('model')
+  left.pick('model', 'n', false)
+  expect(block.getSnapshot()).toBeDefined()
+  registry.dispose()
+  expect(block.getSnapshot()).toBeUndefined()
+  block.set({ reason: 'other' })
+  request.resolve({ ok: true })
+  await request.promise
+  expect(block.getSnapshot()?.reason).toBe('other')
+  expect(set).toHaveBeenCalledTimes(2)
+})
+
+it('does not remove a block that another feature put in place during selection', async () => {
+  const { left, registry, block } = setup()
+  left.toggle('model')
+  left.pick('model', 'n', false)
+  block.set({ reason: 'other' })
+  await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
+  expect(block.getSnapshot()?.reason).toBe('other')
+  registry.dispose()
+})

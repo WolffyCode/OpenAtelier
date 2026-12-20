@@ -652,6 +652,11 @@
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
+| 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
+| 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
+| 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
+| 0315-D650 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成输入框模型公开类型的检查目录 |
+| 0315-D657 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 输入框的主按钮沿用 DSH 操作，重新生成精简后的模型接口目录 |
 | 0314-D600 | `apps/desktop-host/package.json` | 桌面宿主依赖对话树页签插件 |
 | 0314-D600 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单包含对话树插件 |
 | 0314-D600 | `apps/desktop/tests/prepare-package-set.spec.ts` | 核实桌面包携带对话树插件 |
@@ -1340,6 +1345,10 @@
 | 0313-D520 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新画布状态写入结果与对话工作区切换接口后的插槽出处 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
+| 0315-D651 | `pnpm-lock.yaml` | 输入框模型和嵌入对话所用的工作区依赖 |
+| 0315-D651 | `docs/config-catalog.md` | 配置目录登记输入框模型库 |
+| 0315-D651 | `docs/config-catalog.zh.md` | 中文配置目录登记输入框模型库 |
+| 0315-D656 | `pnpm-lock.yaml` | 输入框模型使用 dsh-error 包的结构化错误和错误消息 |
 | 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |

@@ -1,0 +1,42 @@
+import { hintOf } from '../src/behavior.ts'
+import { describe, expect, it } from 'vitest'
+import { composerLayout, type Chosen } from '../src/index.ts'
+
+const item = { id: 'item', label: 'Item' }
+const selected: Chosen = {
+  cli: { ...item, isDisabled: false }, model: item, strengths: [item], level: 0, mode: null,
+  supplier: { ...item, kind: 'custom' }, isModelLoading: false,
+}
+
+describe('composer width', () => {
+  it.each([
+    [600, 'showAdvancedName'], [545, 'showCliName'], [460, 'showModeName'], [405, 'showSupplier'],
+  ] as const)('collapses %i inclusively', (limit, key) => {
+    expect(composerLayout(limit + 0.1, selected)[key]).toBe(true)
+    expect(composerLayout(limit, selected)[key]).toBe(false)
+    expect(composerLayout(limit - 1, selected)[key]).toBe(false)
+  })
+  it('switches to one column strictly below 610 and only shortens model names', () => {
+    expect(composerLayout(610, selected).isSingle).toBe(false)
+    expect(composerLayout(609, selected).isSingle).toBe(true)
+    expect(composerLayout(260, selected).strength).toBe('hidden')
+    expect(composerLayout(261, selected).strength).toBe('bars')
+    expect(composerLayout(351, selected).strength).toBe('full')
+    expect(composerLayout(350, selected).strength).toBe('bars')
+    expect(composerLayout(700, { ...selected, strengths: [] }).strength).toBe('hidden')
+    for (const kind of ['warning', 'missing'] as const) {
+      const chosen = { ...selected, supplier: { ...item, kind } }
+      expect(composerLayout(290, chosen)).toMatchObject({ showSupplier: true, ellipsis: 'model' })
+    }
+  })
+})
+
+it('describes the DSH bindings without handling editor events', () => {
+  expect(hintOf('running', 'ready').parts.map(part => [part.key, part.text])).toEqual([
+    [{ key: 'Enter' }, '插话'], [{ key: 'Enter', ctrl: true }, '排队'], [{ key: 'Escape' }, '停止'],
+  ])
+  expect(hintOf('awaiting', 'ready').parts.map(part => part.text)).toEqual(['同意', '拒绝', '打字发出 = 拒绝并说明'])
+  expect(hintOf('idle', 'ready').parts).toEqual([])
+  expect(hintOf('draft', 'none').parts[0]?.key).toBeNull()
+  expect(hintOf('draft', 'loading').parts[0]?.text).toContain('加载中')
+})

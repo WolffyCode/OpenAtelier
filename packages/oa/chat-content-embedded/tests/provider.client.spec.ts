@@ -8,6 +8,13 @@ import type { ChatContentProvider } from '@openatelier/component-chat/client/ser
 import { toOaSessionId } from '../src/session-ids.ts'
 import { apply, inject } from '../src/client/index.ts'
 
+function provideComposerServices(runtime: SlotTestRuntime) {
+  runtime.ctx.provide('hostStatus', {} as never)
+  runtime.ctx.provide('modelDirectories', {} as never)
+  runtime.ctx.provide('remote.models', {} as never)
+  runtime.ctx.provide('remote.permissionPresets', {} as never)
+}
+
 const target = (id: string) => ({ type: 'session' as const, session: toOaSessionId(brandString<SessionId>(id)) })
 const file = { source: 'reference', ref: '@"/w/a.ts"', label: 'a.ts', appearance: 'file', clipboardText: '@"/w/a.ts"' } as const
 
@@ -27,6 +34,7 @@ it('takes references into the draft of a Session this window holds, and says whe
       return () => {}
     },
   } as never)
+  provideComposerServices(runtime)
   await runtime.mount({ apply, inject })
   expect(provider?.canAttach?.(target('held'), undefined)).toBe(true)
   expect(provider?.attach?.(target('held'), undefined, [file])).toBe(true)
@@ -54,6 +62,7 @@ it('makes what was typed into a card being made the whole draft of its Session, 
       return () => {}
     },
   } as never)
+  provideComposerServices(runtime)
   await runtime.mount({ apply, inject })
   provider?.adoptDraft?.(target('reused'), undefined, '')
   expect(requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
