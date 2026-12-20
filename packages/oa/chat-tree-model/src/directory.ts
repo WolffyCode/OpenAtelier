@@ -1,4 +1,5 @@
 /** TreeProject and session membership before viewport materialization. */
+import { nearestArchiveOwner } from '@deepseek-ai/dsh-api-workspace-controller/types'
 import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { highlight } from './search.ts'
@@ -84,6 +85,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const forest = buildForest([...sessions.keys()], relations)
   const branchKeys = new Map<TreeKey, Id>()
   const owners = new Map<Id, TreeSession>()
+  const parentOf = (key: Id) => forest.nodes.get(key)?.owner?.parent
+  const isArchived = (key: Id) => sessions.get(key)?.archived === true
   const archiveRoots = new Map<ProjectId | null, TreeSession[]>()
   const byProject = new Map<ProjectId | null, TreeSession[]>()
   const archived = new Map<ProjectId | null, number>()
@@ -99,8 +102,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         session = { ...session, project: parent.project }
         sessions.set(id, session)
       }
-      const owner = parent.archived ? parent : owners.get(parent.id)
-      if (owner) owners.set(id, owner)
+      const owner = nearestArchiveOwner(id, parentOf, isArchived)
+      if (owner) owners.set(id, required(sessions.get(owner)))
     }
     const project = session.project
     if (!groups.has(project)) continue

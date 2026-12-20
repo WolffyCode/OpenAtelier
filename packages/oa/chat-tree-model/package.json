@@ -12,6 +12,7 @@
     "./package.json": "./package.json"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-api-workspace-controller": "workspace:*",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
     "@openatelier/agent-contracts": "workspace:~"

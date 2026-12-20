@@ -179,6 +179,7 @@ export type DetailField = 'cli' | 'model' | 'createdAt' | 'lastPromptAt' | 'last
 
 /** Absent fields listed in unknown are pending. */
 export type Detail = {
+  readonly detachedFrom?: { readonly id: Id; readonly title: string | null; readonly at: number }
   /** Direct parent absent from the ready catalog. */
   readonly missingParent?: boolean
   /** Nearest explicitly archived ancestor, including when a higher one also blocks restoration. */
@@ -343,7 +344,14 @@ export type TreeSnapshot = {
     readonly error?: Issue
   }
   readonly confirmation: null | {
-    readonly detach?: { readonly parent: Id; readonly failed: boolean }
+    readonly detach?: {
+      readonly parent: Id
+      readonly parentTitle: string | null
+      readonly project: ProjectId | null
+      readonly projectTitle: string | null
+      readonly descendants: number
+      readonly failed: boolean
+    }
     readonly ids: readonly Id[]
     readonly titles: readonly string[]
     readonly project?: ProjectId
@@ -362,7 +370,7 @@ export type TreeSnapshot = {
 }
 
 /** One-time requests issued after publishing the snapshot. */
-export type TreeEvent = { readonly type: 'detached'; readonly id: Id; readonly title: string | null; readonly project: ProjectId | null } | {
+export type TreeEvent = { readonly type: 'detached'; readonly descendants: number; readonly id: Id; readonly title: string | null; readonly project: ProjectId | null } | {
   readonly type: 'reveal' | 'added'
   readonly key: TreeKey
   readonly index: number
