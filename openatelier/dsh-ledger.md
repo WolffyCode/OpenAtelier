@@ -807,6 +807,13 @@
 | 0316-D820 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
 | 0316-D822 | `packages/workspace/workspace/src/index.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
 | 0316-D822 | `packages/workspace/workspace/tests/workspace.spec.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
+| 0316-D825 | `packages/api/workspace-controller/src/client/model.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/src/client/service.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/src/commands.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/src/types.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D825 | `packages/workspace/workspace/src/index.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
 
 ## 定制
 

@@ -215,6 +215,24 @@ describe('archive times', () => {
     await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 30 }))
   })
 
+  it('preserves known dates and queries only additions until reconnect, including unknown older dates', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    const first = sid('first')
+    const old = sid('old')
+    const next = sid('next')
+    remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: first, archivedAt: 1 }] }))
+    baseline(model, [], [first, old])
+    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 }))
+    remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: next, archivedAt: 2 }] }))
+    model.replaceArchived([old, first, next])
+    expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 })
+    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ first: 1, next: 2 }))
+    model.replaceArchived([old, next])
+    expect(model.getSnapshot().archivedAtById).toEqual({ next: 2 })
+    expect(remote.archiveTimes.mock.calls.map(([input]) => input.sessionIds)).toEqual([[first, old], [next]])
+  })
+
   it('keeps the original order with unknown dates after a read failure or an old snapshot', async () => {
     const remote = new FakeWorkspaceRemote()
     const model = modelFor(remote)

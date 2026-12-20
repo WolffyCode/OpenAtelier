@@ -71,6 +71,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
   private archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds'] = []
   private archivedAtById: WorkspaceSnapshot['archivedAtById']
   private archiveDatesGeneration = 0
+  private readonly dated = new Set<string>()
   private pinnedSessionIds: WorkspacePinValue['pinnedSessionIds'] = []
   private state: WorkspaceSnapshot['state'] = 'loading'
   private phase: WorkspaceListPhase = 'pending'
@@ -406,10 +407,19 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     if (!reconnect && ids.length === this.archivedSessionIds.length
       && ids.every((id, index) => id === this.archivedSessionIds[index])) return
     this.archivedSessionIds = [...ids]
-    this.archivedAtById = undefined
+    if (reconnect) this.dated.clear()
+    const retained: Record<string, number> = Object.create(null)
+    const previous = this.archivedAtById
+    const current = new Set<string>(ids)
+    for (const id of this.dated) {
+      if (!current.has(id)) this.dated.delete(id)
+      else if (previous?.[id] !== undefined) retained[id] = previous[id]
+    }
+    this.archivedAtById = Object.keys(retained).length ? retained : undefined
     const generation = ++this.archiveDatesGeneration
     this.invalidate()
-    if (ids.length) void this.readArchiveDates(this.archivedSessionIds, generation)
+    const pending = ids.filter(id => !this.dated.has(id))
+    if (pending.length) void this.readArchiveDates(pending, generation)
   }
 
   private async readArchiveDates(ids: WorkspaceArchiveValue['archivedSessionIds'], generation: number): Promise<void> {
@@ -429,8 +439,9 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       if (generation === this.archiveDatesGeneration) console.warn('Workspace archive dates unavailable', error)
       return
     }
+    for (const id of ids) this.dated.add(id)
     if (!Object.keys(dates).length) return
-    this.archivedAtById = dates
+    this.archivedAtById = { ...this.archivedAtById, ...dates }
     this.invalidate()
   }
 

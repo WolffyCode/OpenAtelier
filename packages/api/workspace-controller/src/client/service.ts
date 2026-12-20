@@ -200,7 +200,7 @@ export class WorkspaceController extends Service implements IWorkspaces {
     sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[],
   ): Promise<void> {
     const result = await this.model.movePinnedSessionBefore({ sessionId, beforeSessionId, expectedVisibleIds })
-    if (!result.ok) throw commandError('move pinned session', result.error)
+    if (!result.ok) throw Object.assign(commandError('move pinned session', result.error), { rpcError: result.error })
   }
 
   async unpinSession(sessionId: SessionId): Promise<void> {

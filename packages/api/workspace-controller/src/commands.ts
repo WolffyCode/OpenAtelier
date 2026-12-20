@@ -169,7 +169,7 @@ export class WorkspaceCommands {
   async movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue> {
     const registry = this.ctx.workspaceRegistry
     const moved = await registry.movePinnedSessionBefore(request.sessionId, request.beforeSessionId, request.expectedVisibleIds)
-    if (!moved) throw new RemoteError('gateway/bad-request', 'Pinned Session order changed', {})
+    if (!moved) throw new RemoteError('workspace/pin-order-changed', 'Pinned Session order changed', {})
     return { pinnedSessionIds: [...registry.pinnedSessionIds] }
   }
 

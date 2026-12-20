@@ -343,6 +343,14 @@ describe('WorkspaceController commands', () => {
     await expect(controller.archiveAllSessions({ workspaceId: created.workspace.workspaceId })).rejects.toBe(failure)
   })
 
+  it('reports a stale pin move separately from malformed requests', async () => {
+    const { controller } = await harness()
+    const sessionId = brandString<SessionId>('unpinned')
+    await expect(controller.movePinnedSessionBefore({
+      sessionId, beforeSessionId: null, expectedVisibleIds: [sessionId],
+    })).rejects.toMatchObject({ code: 'workspace/pin-order-changed' })
+  })
+
   it('pins only known unarchived Sessions and unpins idempotently', async () => {
     const { controller, ctx, root } = await harness()
     const created = await controller.create({ path: stageDir(root, 'pins') })

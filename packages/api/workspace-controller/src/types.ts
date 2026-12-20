@@ -44,6 +44,8 @@ export interface WorkspaceView {
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** A concurrent move, unpin or archive invalidated the requested order. */
+    'workspace/pin-order-changed': Record<string, never>
     /** The Session has an archived ancestor or an invalid subagent chain. */
     'workspace/restore-blocked': {
       readonly reason: 'ancestor' | 'cycle' | 'depth' | 'missing'

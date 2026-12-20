@@ -995,18 +995,14 @@ export class WorkspaceRegistry extends Service {
       })
       .map(([id]) => id)
 
-    if (!sameIds(state.workspaceIds, workspaceIds)) {
-      await this.setState({
-        ...state,
-        initialized: false,
-        workspaceIds,
-      })
-    }
-    await this.setState({
-      ...state,
-      initialized: true,
+    const initial = {
       workspaceIds,
-    })
+      archivedSessionIds: state.archivedSessionIds,
+      pinnedSessionIds: state.pinnedSessionIds,
+      ...(state.archivedAtById ? { archivedAtById: state.archivedAtById } : {}),
+    }
+    if (!sameIds(state.workspaceIds, workspaceIds)) await this.setState({ ...initial, initialized: false })
+    await this.setState({ ...initial, initialized: true })
   }
 
   private validateStoredState(state: WorkspaceDomainState): void {
