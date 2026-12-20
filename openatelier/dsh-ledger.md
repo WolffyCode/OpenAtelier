@@ -797,6 +797,7 @@
 | 0316-D816 | `packages/api/workspace-controller/src/types.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D818 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按字段名描述普通分叉测试，断言不变 |
 
 ## 定制
 
