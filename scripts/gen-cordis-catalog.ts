@@ -1252,6 +1252,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   WorkspaceDetachRequest: 'workspace.md',
   WorkspaceDetachValue: 'workspace.md',
   WorkspaceDetachedSession: 'workspace.md',
+  WorkspaceDomainState: 'workspace.md',
   WorkspaceMovePinnedSessionRequest: 'workspace.md',
   WorkspacePinSessionRequest: 'workspace.md',
   WorkspacePinValue: 'workspace.md',

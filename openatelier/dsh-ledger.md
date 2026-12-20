@@ -848,7 +848,7 @@
 | 0316-D823 | `packages/api/session-controller/tests/archived-session-gate.host.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
 | 0316-D823 | `packages/subagent/subagent/tests/archive-admission.spec.ts` | 脱离状态改由注册表查询，测试替身只提供查询方法，原断言保留 |
 | 0316-D823 | `packages/core/session/src/types.ts` | 会话纯函数入口定义归属路径深度上限和最近归档祖先判定，不加载服务 |
-| 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记解除归属接口与工作区文档的类型链接 |
+| 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记脱离接口、detachedRecord 返回值与工作区文档的类型链接 |
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
 | 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
