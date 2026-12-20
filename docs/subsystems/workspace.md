@@ -466,7 +466,7 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @param request - Session identity to archive.
  * @returns the complete resulting archive set.
  */
-@Remote('archiveSession') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>
+@Remote('archiveSession') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveSessionValue>
 
 /**
  * Restore one archived Session to Workspace grouping surfaces.
@@ -687,9 +687,9 @@ insertBefore(id: WorkspaceId, beforeId?: WorkspaceId): Promise<readonly Workspac
  * resolves without writing, asking, or stopping.
  * @param sessionId - The session to archive.
  * @param options - Whether running work is stopped instead of refusing.
- * @returns resolution after durability, any stop requests, and follow-up admission.
+ * @returns True only for the writer that added the Session to the archive.
  */
-archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<void>
+archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<boolean>
 
 /**
  * Archive every unarchived Session the Workspace accounts, in one durable

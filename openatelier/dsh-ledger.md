@@ -752,6 +752,9 @@
 | 0316-D805 | `packages/workspace/workspace/src/index.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 | 0316-D805 | `packages/workspace/workspace/tests/workspace.spec.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 | 0316-D805 | `scripts/gen-cordis-catalog.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
+| 0316-D807 | `docs/subsystems/workspace.md` | 同步生成单会话归档回执和客户端服务返回值 |
+| 0316-D807 | `docs/subsystems/workspace.zh.md` | 同步生成单会话归档回执和客户端服务返回值 |
+| 0316-D807 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 同步生成单会话归档回执和客户端服务返回值 |
 
 ## 定制
 
