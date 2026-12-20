@@ -812,6 +812,8 @@
 | 0316-D820 | `packages/api/session-controller/src/types.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
 | 0316-D820 | `packages/api/session-controller/tests/list-scheduling.host.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
 | 0316-D820 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D822 | `packages/workspace/workspace/src/index.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
+| 0316-D822 | `packages/workspace/workspace/tests/workspace.spec.ts` | 恢复受限时提示最近归档祖先，已删除的父记录不拦恢复 |
 
 ## 定制
 
