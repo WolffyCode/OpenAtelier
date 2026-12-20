@@ -1357,6 +1357,7 @@
 | 0316-D801 | `pnpm-lock.yaml` | 记录对话树模型的工作区依赖 |
 | 0316-D803 | `docs/config-catalog.md` | 生成含对话树模型的配置目录 |
 | 0316-D803 | `docs/config-catalog.zh.md` | 生成含对话树模型的中文配置目录 |
+| 0316-D850 | `pnpm-lock.yaml` | 记录对话树页签画面和适配层的工作区依赖 |
 
 ## 迁走
 
