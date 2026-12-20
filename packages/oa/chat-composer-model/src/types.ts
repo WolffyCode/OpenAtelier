@@ -141,12 +141,6 @@ export type ContextUsage = {
   }
 }
 
-/** Primary gesture and any reason it cannot run. */
-export type SendState = {
-  readonly action: 'send' | 'steer' | 'stop' | 'rejectWithText'
-  readonly disabledReason: 'loading' | 'none' | 'empty' | 'busy' | 'blocked' | null
-}
-
 /** Stable between observable changes. Shared choices and view-local browsing. */
 export type Snapshot = {
   readonly phase: Phase
@@ -154,8 +148,6 @@ export type Snapshot = {
   readonly quickStarts: readonly QuickStart[]
   readonly hint: Hint
   readonly context: ContextUsage | null
-  /** Button action and reason, including Stop when there is no message to send. */
-  readonly send: SendState
   readonly canEdit: boolean
   readonly queueKey: Key
   readonly readiness: 'loading' | 'ready' | 'none'
@@ -171,8 +163,6 @@ export type Snapshot = {
   readonly canRefresh: boolean
   readonly isRefreshing: boolean
   readonly isSaving: boolean
-  /** Whether a draft can be submitted. False for a Stop button. */
-  readonly canSend: boolean
   readonly error: ComposerError | null
 }
 
@@ -208,7 +198,6 @@ export interface ComposerModel {
   applyQuickStart(id: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
-  submit(mode: 'steer' | 'queue', source: 'enter' | 'click'): Promise<void>
   dispose(): void
 }
 

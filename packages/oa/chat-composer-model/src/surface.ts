@@ -104,11 +104,6 @@ export class Surface implements ComposerModel {
     return this.session.refresh()
   }
 
-  submit(mode: 'steer' | 'queue', source: 'enter' | 'click') {
-    if (this.closed || !this.getSnapshot().canSend) return Promise.resolve()
-    return this.session.submit(mode, source)
-  }
-
   onLocationRequest(listener: (request: LocationRequest) => void) {
     this.requests.add(listener)
     return () => { this.requests.delete(listener) }

@@ -33,20 +33,20 @@ export function composerLayout(width: number, chosen: Chosen | null): {
 const enter = { key: 'Enter' }
 const escape = { key: 'Escape' }
 
-/** Default shortcuts and their hint text share the same binding. */
+/** Hint text for the editor gestures owned by DSH. */
 export const COMPOSER_KEYS = {
   draft: [
-    { key: enter, action: 'send', text: '发送' },
-    { key: { ...enter, shift: true }, action: null, text: '换行' },
+    { key: enter, text: '发送' },
+    { key: { ...enter, shift: true }, text: '换行' },
   ],
   running: [
-    { key: enter, action: 'steer', text: '插话' },
-    { key: { ...enter, ctrl: true }, action: 'queue', text: '排队' },
-    { key: escape, action: 'stop', text: '停止' },
+    { key: enter, text: '插话' },
+    { key: { ...enter, ctrl: true }, text: '排队' },
+    { key: escape, text: '停止' },
   ],
   pending: [
-    { key: enter, action: 'approve', text: '同意' },
-    { key: escape, action: 'reject', text: '拒绝' },
+    { key: enter, text: '同意' },
+    { key: escape, text: '拒绝' },
   ],
 } as const
 

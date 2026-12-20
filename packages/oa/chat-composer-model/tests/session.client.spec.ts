@@ -40,18 +40,16 @@ function setup() {
     facts.current = choice
     publish()
   })
-  const switchAndSend = vi.fn<NonNullable<Source['switchAndSend']>>().mockResolvedValue(undefined)
-  const submit = vi.fn()
   const setDraft = vi.fn()
   const source: Source = {
     read: () => facts,
     subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    refresh: vi.fn(async () => {}), setDraft, submit, configure, switchAndSend,
+    refresh: vi.fn(async () => {}), setDraft, configure,
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
   const view = new Surface(session, 'first')
-  return { view, session, facts, configure, switchAndSend, submit, setDraft, recall, update: () => { publish() } }
+  return { view, session, facts, configure, setDraft, recall, update: () => { publish() } }
 }
 
 it('browses without changing the toolbar and uses the provider default before the first pick', async () => {
@@ -96,8 +94,8 @@ it('filters eight names, protects search cursor and IME and keeps keyboard brows
   expect(view.getSnapshot().picker).toBeNull()
 })
 
-it('skips disabled runtimes and commits a staged switch once together with the message', async () => {
-  const { view, switchAndSend, submit } = setup()
+it('skips disabled runtimes and lets the user cancel a staged switch', () => {
+  const { view, configure } = setup()
   view.toggle('cli')
   view.pick('cli', 'offline', true)
   expect(view.getSnapshot().picker?.column).toBe('cli')
@@ -112,15 +110,8 @@ it('skips disabled runtimes and commits a staged switch once together with the m
   view.toggle('cli')
   view.pick('cli', 'other', true)
   view.pick('model', 'b', false)
-  switchAndSend.mockRejectedValueOnce(new Error('offline'))
-  await view.submit('steer', 'enter')
   expect(view.getSnapshot().staged?.modelId).toBe('b')
-  expect(view.getSnapshot().error?.message).toBe('offline')
-  await Promise.all([view.submit('steer', 'enter'), view.submit('steer', 'click')])
-  expect(switchAndSend).toHaveBeenCalledTimes(2)
-  expect(switchAndSend).toHaveBeenLastCalledWith({ cliId: 'other', supplierId: 'other', modelId: 'b', strengthId: 'low' }, 'test')
-  expect(submit).not.toHaveBeenCalled()
-  expect(view.getSnapshot().staged).toBeNull()
+  expect(configure).not.toHaveBeenCalled()
 })
 
 it('locks a started session without configure and requires acknowledgement for dangerous modes', () => {
@@ -168,7 +159,7 @@ it('derives occupancy and cumulative totals without charging reasoning twice or 
 })
 
 it('groups host projects, requests workspace changes and inserts editable starters only into empty drafts', () => {
-  const { view, facts, update, setDraft, submit } = setup()
+  const { view, facts, update, setDraft } = setup()
   facts.phase = 'draft'
   facts.draft = ''
   facts.places.workspaces = ['one', 'two', 'default-workspace'].map(name => ({
@@ -188,7 +179,6 @@ it('groups host projects, requests workspace changes and inserts editable starte
   expect(view.getSnapshot().quickStarts).toHaveLength(3)
   view.applyQuickStart('changes')
   expect(setDraft).toHaveBeenCalledWith('最近 7 天改了什么，有没有风险', 'first')
-  expect(submit).not.toHaveBeenCalled()
   facts.draft = 'text'
   update()
   expect(view.getSnapshot().quickStarts).toHaveLength(0)

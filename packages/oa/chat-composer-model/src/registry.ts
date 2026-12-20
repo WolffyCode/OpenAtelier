@@ -29,7 +29,14 @@ function presetErrorOf(message: string | null) {
 function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig): Source {
   const { sessionId, session } = binding
   const input = ctx.conversation.input.for(binding.ctx)
-  const block = ctx.conversation.blocks.storeFor(sessionId)
+  const blocks = ctx.conversation.blocks
+  const block = blocks.storeFor(sessionId)
+  const selecting = { reason: '正在切换模型…' }
+  let disposed = false
+  function releaseSelection() {
+    // Another feature may have replaced our reason while the Host was saving.
+    if (block.getSnapshot() === selecting) blocks.set(sessionId, undefined)
+  }
   const statuses = ctx.uiSession.sessionStatus
   const workspaces = ctx.workspaces.list
   const directory = ctx.modelDirectories.directoryFor(sessionId)
@@ -117,6 +124,8 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
       void reloadModes()
       return () => {
         generation++
+        disposed = true
+        releaseSelection()
         latestPresets++
         for (const stop of [...linkStops, ...disposers]) stop()
       }
@@ -130,26 +139,30 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
     },
     async configure(choice) {
       if (!choice.modelId || choice.cliId !== runtime?.id) throw new HarnessError('模型不可用', 'OA_COMPOSER_MODEL_UNAVAILABLE')
-      const current = directory.store.getSnapshot().current
-      const mode = permissions.getSnapshot() as PermissionSelection | undefined
-      if (current?.provider !== choice.supplierId || current.model !== choice.modelId || current.reasoningEffort !== choice.strengthId) {
-        const result = await directory.select({
-          provider: choice.supplierId, model: choice.modelId,
-          ...choice.strengthId ? { reasoningEffort: choice.strengthId } : {},
-        })
-        if (!result.ok) throw result.error
-      }
-      if (choice.modeId && mode?.currentValue !== choice.modeId) {
-        const result = await session.command('/permission ' + choice.modeId)
-        if (!result.ok) throw result.error
-        if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
+      if (!block.getSnapshot()) blocks.set(sessionId, selecting)
+      try {
+        const current = directory.store.getSnapshot().current
+        const mode = permissions.getSnapshot() as PermissionSelection | undefined
+        if (current?.provider !== choice.supplierId || current.model !== choice.modelId || current.reasoningEffort !== choice.strengthId) {
+          const result = await directory.select({
+            provider: choice.supplierId, model: choice.modelId,
+            ...choice.strengthId ? { reasoningEffort: choice.strengthId } : {},
+          })
+          if (!result.ok) throw result.error
+        }
+        if (!disposed && choice.modeId && mode?.currentValue !== choice.modeId) {
+          const result = await session.command('/permission ' + choice.modeId)
+          if (!result.ok) throw result.error
+          if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
+        }
+      } finally {
+        releaseSelection()
       }
     },
     setDraft(text, instance) {
       input.setDraft(text)
       input.focus(instance)
     },
-    submit(mode, source) { input.submit(mode, source) },
   }
 }
 

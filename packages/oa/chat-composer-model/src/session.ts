@@ -1,10 +1,10 @@
 /** State shared by all mounted occurrences of one retained conversation. */
-import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
-import type { Choice, Conversation, ComposerError, Phase, SendState, Snapshot } from './types.ts'
+import type { Choice, Conversation, ComposerError, Phase, Snapshot } from './types.ts'
 
 /** Current provider data and editor facts. */
 export interface Facts {
@@ -23,30 +23,17 @@ export interface Facts {
 }
 
 /** Operations over a retained session. */
-export interface Source extends Conversation {
+export interface Source extends Pick<Conversation, 'configure'> {
   read(): Facts
   subscribe(listener: () => void): () => void
   refresh(): Promise<void>
   setDraft(text: string, instance: string): void
-  submit(mode: 'steer' | 'queue', source: 'enter' | 'click'): void
 }
 
 function available(clis: readonly Cli[], choice: Choice | null) {
   const { cli, supplier, model } = resolvePath(clis, choice)
   if (!cli || !usable(cli) || !supplier || supplier.status === 'unavailable' || !model) return false
   return !choice?.strengthId || model.strengths?.some(item => item.id === choice.strengthId) === true
-}
-
-function sendState(facts: Facts, readiness: Snapshot['readiness'], saving: boolean): SendState {
-  const empty = !facts.draft.trim() && !facts.attachments
-  const running = facts.phase === 'running'
-  if (running && empty) return { action: 'stop', disabledReason: null }
-  let action: SendState['action'] = running ? 'steer' : 'send'
-  if (facts.phase === 'awaiting') action = 'rejectWithText'
-  if (facts.busy || saving) return { action, disabledReason: 'busy' }
-  if (readiness !== 'ready') return { action, disabledReason: readiness }
-  if (facts.blocked) return { action, disabledReason: 'blocked' }
-  return { action, disabledReason: empty ? 'empty' : null }
 }
 
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
@@ -92,27 +79,26 @@ export class ComposerSession {
     let readiness: Snapshot['readiness'] = 'none'
     if (facts.loading) readiness = 'loading'
     else if (available(clis, selected)) readiness = 'ready'
-    const send = sendState(facts, readiness, isSaving)
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && location.project && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker'> = {
       phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, readiness),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
-      send, canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
+      canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
-      isRefreshing: this.refreshing, isSaving, canSend: canEdit && send.action !== 'stop' && !send.disabledReason,
+      isRefreshing: this.refreshing, isSaving,
       error: this.error ?? facts.error,
     }
     return { base, browse, unassigned, facts }
   }
 
-  private async save(choice: Choice, operation: () => Promise<void>, kind: ComposerError['kind'] = 'model') {
+  private async save(choice: Choice, configure: (choice: Choice) => Promise<void>, kind: ComposerError['kind'] = 'model') {
     this.saving = true
     this.error = null
     this.publish()
     try {
-      await operation()
+      await configure(choice)
       if (this.disposed) return
       this.recall.remember(this.source.read().places.hostId, choice)
       this.staged = null
@@ -138,7 +124,7 @@ export class ComposerSession {
     }
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
-    if (configure) void this.save(choice, () => configure(choice), kind)
+    if (configure) void this.save(choice, configure, kind)
   }
 
   cancelSwitch() {
@@ -146,24 +132,6 @@ export class ComposerSession {
     this.staged = null
     this.error = null
     this.publish()
-  }
-
-  async submit(mode: 'steer' | 'queue', source: 'enter' | 'click') {
-    const { base, facts } = this.read()
-    if (this.disposed || !base.canSend || facts.phase === 'awaiting') return
-    const choice = this.staged
-    if (!choice) {
-      this.source.submit(mode, source)
-      return
-    }
-    const { hostId, sessionId } = facts.places
-    await this.save(choice, async () => {
-      if (!this.source.switchAndSend || facts.attachments) {
-        throw new HarnessError('当前无法切换会话并发送', 'OA_COMPOSER_SWITCH_UNAVAILABLE')
-      }
-      const input = { ...choice, ...base.canCarry ? { carryFrom: { hostId, sessionId } } : {} }
-      await this.source.switchAndSend(input, facts.draft)
-    })
   }
 
   async refresh() {
