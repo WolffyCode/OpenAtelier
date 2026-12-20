@@ -208,6 +208,19 @@ describe('search, display and archive', () => {
     }
   })
 
+  it('matches consecutive characters only, ignoring case in titles and project names', async () => {
+    const item = { ...session('example', repo), title: '测量的试验 DOC' }
+    const { model, ids } = tree(source([item]), [repo])
+    for (const value of ['测试', 'rpo']) {
+      await model.dispatch({ type: 'query', value })
+      expect(ids()).toEqual([])
+    }
+    for (const value of ['试验', 'doc', 'REPO']) {
+      await model.dispatch({ type: 'query', value })
+      expect(ids()).toEqual([item.id])
+    }
+  })
+
   it('searches collapsed descendants by name, id and project, without persisting a query', async () => {
     const root = session('root', repo)
     const child = { ...session('child-id', null), title: '🐱开始' }
