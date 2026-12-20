@@ -3,7 +3,7 @@
  * archived, with how many), 「显示和筛选」 (a dot while a filter is on) and the magnifier.
  * @module
  */
-import type { MouseEvent, RefObject } from 'react'
+import type { KeyboardEventHandler, MouseEvent, RefObject } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, TreeSnapshot } from '@openatelier/chat-tree-model'
 import { TreeIcon } from './icons.tsx'
@@ -21,11 +21,12 @@ const DISPLAY_MENU_OFFSET = { x: -24, y: 2 } as const
  * @param props.openDisplayMenu - opens 「显示和筛选」 under its button.
  * @returns the row.
  */
-export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, displayOpen }: {
+export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, onSearchKey, displayOpen }: {
   readonly snapshot: TreeSnapshot
   readonly t: TranslateNS<'oaChatTree'>
   readonly send: (command: Command) => void
   readonly searchInput: RefObject<HTMLInputElement | null>
+  readonly onSearchKey: KeyboardEventHandler<HTMLInputElement>
   readonly displayOpen: boolean
   readonly openDisplayMenu: (at: { readonly x: number; readonly y: number }) => void
 }) {
@@ -34,6 +35,7 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, displ
     return <div className={css.search}>
       <TreeIcon role="search" size={TOP_ICON_PX} />
       <input ref={searchInput} role="searchbox" aria-label={t('top.search')} placeholder={t('search.placeholder')}
+        onKeyDown={onSearchKey}
         value={search.query} onChange={event => send({ type: 'query', value: event.currentTarget.value })}
         onBlur={() => send({ type: 'blurSearch' })} />
       <button type="button" className={css.barButton} aria-label={t('search.exit')}

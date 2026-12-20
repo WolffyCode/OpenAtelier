@@ -175,6 +175,10 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   const [menu, setMenu] = useState<OpenMenu>()
   const searchInput = useRef<HTMLInputElement>(null)
   const searching = snapshot.search !== null
+  const archived = snapshot.archive !== null
+  useEffect(() => {
+    if (archived) scroller?.focus({ preventScroll: true })
+  }, [archived, scroller])
   useEffect(() => {
     if (searching) searchInput.current?.focus()
   }, [searching])
@@ -228,11 +232,9 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     setMenu(undefined)
     if (command !== undefined) send(command)
   }, [shown, send])
-  const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+  const pressKey = useCallback((event: KeyboardEvent<HTMLElement>, scope: 'tree' | 'row' | 'edit' | 'search'): void => {
     if (menu) return
     setKeyboardLed(true)
-    let scope: 'tree' | 'row' | 'edit' | 'search' = event.target === scroller ? 'tree' : 'row'
-    if (event.target instanceof HTMLInputElement) scope = event.target === searchInput.current ? 'search' : 'edit'
     const input = {
       code: event.code, commandId: bindingFor(event, catalog), control: event.ctrlKey,
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
@@ -249,7 +251,8 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     const element = scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(resolved.key)}"]`)
     const box = element?.getBoundingClientRect()
     if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
-  }
+  }, [menu, catalog, snapshot, send, scroller, openRowMenu])
+  const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => pressKey(event, 'search'), [pressKey])
   const env: Omit<RowEnv, 'flashing'> = {
     t,
     now,
@@ -258,7 +261,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     searching,
     projects: snapshot.projects,
     showProject: snapshot.state.preferences.showProject,
-    archived: snapshot.archive !== null,
+    archived,
     menuOn: menu?.key ?? null,
     editing: snapshot.editing,
     send,
@@ -271,12 +274,12 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   return (
     <div
       className={`${V1_TOKENS_CLASS} ${css.tree}`}
-      onKeyDown={pressKey}
       style={{ '--tree-row': `${ROW_PX}px`, '--tree-section-gap': `${SECTION_GAP_PX}px`, '--tree-step-cap': STEP_CAP_LEVEL } as CSSProperties}
     >
       <TreeStrips snapshot={snapshot} now={now} t={t} send={send} />
       <TreeTop
         searchInput={searchInput}
+        onSearchKey={pressSearchKey}
         displayOpen={menu?.key === null}
         snapshot={snapshot}
         t={t}
@@ -288,6 +291,11 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
         className={css.body}
         tabIndex={0}
         data-dim={isOffline}
+        onKeyDown={(event) => {
+          if (event.target instanceof HTMLInputElement) pressKey(event, 'edit')
+          else if (event.target === event.currentTarget) pressKey(event, 'tree')
+          else if (!(event.target instanceof HTMLButtonElement)) pressKey(event, 'row')
+        }}
         onFocus={(event) => { setKeyboardLed(event.target.matches(':focus-visible')) }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardLed(false) }}
         onPointerDown={() => { setKeyboardLed(false) }}
