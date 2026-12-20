@@ -4,14 +4,14 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { ContextMenuIcon } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 
-/** Session identity within the source host. */
+/** TreeSession identity within the source host. */
 export type Id = OaSessionId
 
 /** Canonical project identity. */
 export type ProjectId = Branded<'tree.project'>
 
 /** Stable identity of a structural row. */
-export type Key = Branded<'tree.row'>
+export type TreeKey = Branded<'tree.row'>
 
 /** Anchor in the parent conversation. */
 export type Step = Branded<'tree.step'>
@@ -35,7 +35,7 @@ export type Capability = 'open' | 'new' | 'rename' | 'read' | 'unread' | 'fork' 
   | 'archive' | 'restore' | 'reveal' | 'locate' | 'members' | 'stopMembers' | 'stopTickets'
 
 /** Shared workspace facts. */
-export type Project = {
+export type TreeProject = {
   readonly id: ProjectId
   readonly path: string
   readonly title: string
@@ -44,8 +44,8 @@ export type Project = {
   readonly can: readonly Capability[]
 }
 
-/** Session facts independent of any one tree. */
-export type Session = {
+/** TreeSession facts independent of any one tree. */
+export type TreeSession = {
   readonly id: Id
   readonly kind: Kind
   readonly project: ProjectId | null
@@ -78,9 +78,9 @@ export type Connection = { readonly phase: 'loading' | 'ready' } | { readonly ph
 
 /** Shared, authoritative directory including global pin order. */
 export type Catalog = {
-  readonly sessions: readonly Session[]
+  readonly sessions: readonly TreeSession[]
   readonly edges: readonly Edge[]
-  readonly projects: readonly Project[]
+  readonly projects: readonly TreeProject[]
   readonly open: readonly Id[]
   readonly active?: Id
   readonly connection: Connection
@@ -102,7 +102,7 @@ export type Preferences = {
 /** Only these values belong to the canvas component record. */
 export type TreeState = {
   readonly projects: readonly ProjectId[]
-  readonly collapsed: readonly Key[]
+  readonly collapsed: readonly TreeKey[]
   readonly expandedNodes: readonly Id[]
   readonly manual: readonly {
     readonly project: ProjectId | null
@@ -128,9 +128,9 @@ export type Section = 'pins' | 'projects' | 'unassigned' | 'archive' | Priority 
 
 /** Structural depth excludes headings and projects. */
 export type Common = {
-  readonly key: Key
+  readonly key: TreeKey
   readonly depth: number
-  readonly parentKey?: Key
+  readonly parentKey?: TreeKey
   readonly expanded?: boolean
   readonly containsActive: boolean
   readonly aggregate: Aggregate
@@ -140,7 +140,7 @@ export type Common = {
 
 /** A session occurrence or a step with no independent session. */
 export type Node = {
-  readonly session: Session
+  readonly session: TreeSession
   readonly edge?: Exclude<Edge, {
     readonly role: 'logical'
   }>
@@ -151,11 +151,11 @@ export type Node = {
 }
 
 /** A stable list entry for the requested viewport. */
-export type Row = Common & (
+export type TreeRow = Common & (
   | { readonly type: 'section'; readonly section: Section; readonly count: number; readonly project?: ProjectId | null }
 | {
   readonly type: 'project'
-  readonly project: Project
+  readonly project: TreeProject
   readonly unread: number
   readonly archivable: number
   readonly archived: number
@@ -175,7 +175,7 @@ export type Row = Common & (
     readonly total: number
   }
 }
-  | { readonly type: 'reference'; readonly target: Key; readonly title: string; readonly owner: string }
+  | { readonly type: 'reference'; readonly target: TreeKey; readonly title: string; readonly owner: string }
   | { readonly type: 'more' | 'less' | 'loadArchive'; readonly count: number }
   | { readonly type: 'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit' })
 
@@ -185,13 +185,13 @@ export type DetailField = 'cli' | 'model' | 'createdAt' | 'lastPromptAt' | 'last
 
 /** Absent fields listed in unknown are pending. */
 export type Detail = {
-  readonly row: Row
+  readonly row: TreeRow
   readonly unknown: readonly DetailField[]
-  readonly project?: Project
-  readonly parent?: Session
+  readonly project?: TreeProject
+  readonly parent?: TreeSession
   readonly forkTitle?: string
   readonly children: readonly Edge[]
-  readonly members: readonly Session[]
+  readonly members: readonly TreeSession[]
 }
 
 /** Localized actions in presentation order. */
@@ -206,7 +206,7 @@ export type Action = 'more' | 'plugin' | 'preferences' | 'open' | 'openNew' | 'l
 export type CopyField = 'title' | 'id' | 'parent' | 'path' | 'member' | 'ticket'
 
 /** Menu ownership independent of keyboard focus. */
-export type MenuTarget = Key | 'tab' | 'display'
+export type MenuTarget = TreeKey | 'tab' | 'display'
 
 /** An action tied to a specific menu target. */
 export type Invoke = { readonly type: 'invoke'; readonly key: MenuTarget } & (
@@ -251,8 +251,8 @@ export type MenuGroup = {
 
 /** Permitted reorder and transfer operations. */
 export type Drag = {
-  readonly key: Key
-  readonly reorderGroup?: Key
+  readonly key: TreeKey
+  readonly reorderGroup?: TreeKey
   readonly transfer?: {
     readonly mime: 'application/x-dsh-session'
     readonly value: Id
@@ -260,10 +260,10 @@ export type Drag = {
 }
 
 /** Intents accepted from a tree view. */
-export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly key: Key; readonly value: boolean }
+export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly key: TreeKey; readonly value: boolean }
 | {
   readonly type: 'activate'
-  readonly key: Key
+  readonly key: TreeKey
   readonly shift: boolean
   readonly middle: boolean
   readonly at: {
@@ -272,7 +272,7 @@ export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly k
   }
 } | {
   readonly type: 'focus'
-  readonly key: Key | null
+  readonly key: TreeKey | null
 }
 | {
   readonly type: 'move'
@@ -289,7 +289,7 @@ export type Command = Invoke | { readonly type: 'expand' | 'showAll'; readonly k
   readonly path: string
   readonly replace?: ProjectId
 }
-  | { readonly type: 'reorder'; readonly key: Key; readonly group: Key; readonly before: Key | null }
+  | { readonly type: 'reorder'; readonly key: TreeKey; readonly group: TreeKey; readonly before: TreeKey | null }
 | {
   readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch'
 }
@@ -310,14 +310,14 @@ export type Result = {
 }
 
 /** Observable per-component state, including ephemeral interactions. */
-export type Snapshot = {
+export type TreeSnapshot = {
   readonly state: TreeState
   readonly active?: Id
   readonly connection: Connection
   readonly rowCount: number
   readonly filtered: boolean
-  readonly focus: Key | null
-  readonly projects: readonly Project[]
+  readonly focus: TreeKey | null
+  readonly projects: readonly TreeProject[]
   readonly canPick: boolean
   readonly search: {
     readonly query: string
@@ -333,7 +333,7 @@ export type Snapshot = {
   readonly matches: number
   readonly overflow: boolean
   readonly editing: null | {
-    readonly key: Key
+    readonly key: TreeKey
     readonly text: string
     readonly error?: Issue
   }
@@ -348,7 +348,7 @@ export type Snapshot = {
     readonly ids: readonly Id[]
     readonly titles: readonly string[]
   } | null
-  readonly busy: readonly Key[]
+  readonly busy: readonly TreeKey[]
   readonly issue: Extract<Result, {
     readonly ok: false
   }> | null
@@ -357,7 +357,7 @@ export type Snapshot = {
 /** One-time requests issued after publishing the snapshot. */
 export type TreeEvent = {
   readonly type: 'reveal' | 'added'
-  readonly key: Key
+  readonly key: TreeKey
   readonly index: number
 } | {
   readonly type: 'notice'
@@ -370,15 +370,15 @@ export type Stop = () => void
 
 /** One model shared across mounts of a component. */
 export interface TreeModel {
-  getSnapshot(): Snapshot
+  getSnapshot(): TreeSnapshot
   subscribe(listener: () => void): Stop
   onEvent(listener: (event: TreeEvent) => void): Stop
   /** Unchanged rows retain identity across snapshots. The archive replaces the main list. */
-  rows(start: number, endExclusive: number): readonly Row[]
-  indexOf(key: Key): number
+  rows(start: number, endExclusive: number): readonly TreeRow[]
+  indexOf(key: TreeKey): number
   menu(key: MenuTarget): readonly MenuGroup[]
-  detail(key: Key): Detail | undefined
-  drag(key: Key): Drag | undefined
+  detail(key: TreeKey): Detail | undefined
+  drag(key: TreeKey): Drag | undefined
   dispatch(command: Command): Promise<Result>
   dispose(): void
 }
@@ -459,7 +459,7 @@ export interface Ports {
 }
 
 /** Normalized keystroke scoped to the focused control. */
-export type TreeKey = {
+export type TreeKeyInput = {
   readonly key: string
   readonly shift: boolean
   readonly primary: boolean

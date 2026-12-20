@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTreeModel, initialTreeState, resolveTreeKey } from '../src/index.ts'
-import type { Catalog, Effect, Id, Ports, ProjectId, Row, Session, TreeState } from '../src/types.ts'
+import type { Catalog, Effect, Id, Ports, ProjectId, TreeRow, TreeSession, TreeState } from '../src/types.ts'
 
 function observable<T>(value: T) {
   const listeners = new Set<() => void>()
@@ -22,11 +22,11 @@ const repo = 'repo' as ProjectId
 const other = 'other' as ProjectId
 const loose = 'loose' as Id
 const idle = { running: false, failed: false, unread: false }
-const session = (id: string, project: ProjectId | null, rank = 1): Session => ({
+const session = (id: string, project: ProjectId | null, rank = 1): TreeSession => ({
   id: id as Id, kind: 'ordinary', title: id, project, lastPromptAt: rank, archived: false, status: idle, can: ['open', 'archive'],
 })
 
-function source(sessions: Session[]) {
+function source(sessions: TreeSession[]) {
   return observable<Catalog>({
     sessions, projects: [repo, other].map(id => ({ id, path: '/' + id, title: id, availability: 'ok', createdAt: 1, can: ['new'] })),
     edges: [], open: [], pinnedSessionIds: [], archiveOrder: [], searchLimit: 100, canPick: true, connection: { phase: 'ready' },
@@ -51,7 +51,7 @@ function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = []) {
   const model = createTreeModel(ports)
   const rows = () => model.rows(0, model.getSnapshot().rowCount)
   const ids = () => rows().flatMap(row => row.type === 'node' && 'session' in row.node ? [row.node.session.id] : [])
-  const first = (type: Row['type']) => {
+  const first = (type: TreeRow['type']) => {
     const row = rows().find(item => item.type === type)
     if (!row) throw new Error('Missing ' + type)
     return row

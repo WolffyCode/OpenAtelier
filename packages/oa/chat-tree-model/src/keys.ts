@@ -1,5 +1,5 @@
 /** Keyboard behavior outside the view's text and menu controls. */
-import type { Command, Key, Snapshot, TreeKey } from './types.ts'
+import type { Command, TreeKey, TreeSnapshot, TreeKeyInput } from './types.ts'
 
 const arrows = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const
 
@@ -8,7 +8,7 @@ const arrows = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight
  * @param snapshot Current tree state.
  * @returns A command, a menu request, or undefined to delegate.
  */
-export function resolveTreeKey(input: TreeKey, snapshot: Snapshot): Command | { type: 'menu'; key: Key } | undefined {
+export function resolveTreeKey(input: TreeKeyInput, snapshot: TreeSnapshot): Command | { type: 'menu'; key: TreeKey } | undefined {
   if (input.composing) return undefined
   if (input.scope === 'edit') {
     if (input.key === 'Enter') return { type: 'confirm' }
