@@ -424,7 +424,7 @@
   pointer-events: none;
 }
 
-/* Full opacity keeps even the darkest dashes at 3:1 contrast or better in the canvas's tinted corner. */
+/* ---- lines (S9 三, S6): not drawn unless asked for; full-strength dashes in the kind's colour; selected 2px, glowing, flowing ---- */
 .lines,
 .linesOverCards {
   position: absolute;
@@ -436,8 +436,9 @@
 }
 
 /*
- * A faint copy keeps the line visible across a card without obscuring its contents.
+ * A faint copy keeps the whole line visible across a card (S9, 主人 12-20: 整条线从头到尾都看得见).
  * LinkLines clips the copy to the cards so the two strokes never overlap in the gaps.
+ * Fading the group keeps the dot and arrow as faint as the dashes.
  */
 .linesOverCards {
   --link-line-over-card-share: 0.45;
@@ -452,13 +453,13 @@
   rx: calc(var(--oa-radius-island) * var(--card-zoom));
 }
 
+/* Full opacity keeps even the darkest dashes at or above 3:1 contrast in the canvas's tinted corner (决定 202). */
 .linePath {
   fill: none;
   stroke: var(--link-color);
   stroke-dasharray: 6 5;
   stroke-linecap: round;
   stroke-width: 1.5;
-  opacity: 1;
 }
 
 [data-selected] > .linePath {
