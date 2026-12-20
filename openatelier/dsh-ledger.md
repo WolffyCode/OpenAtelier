@@ -1520,6 +1520,7 @@
 | 0316-D814 | `docs/subsystems/workspace.md` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 | 0316-D814 | `docs/subsystems/workspace.zh.md` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 | 0316-D814 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
+| 0316-D821 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成会话创建时间的 API 目录 |
 
 ## 迁走
 
