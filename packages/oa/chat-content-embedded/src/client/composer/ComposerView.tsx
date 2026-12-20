@@ -115,7 +115,7 @@ function SessionReferences({ bar, host }: { bar: ComposerBarViewProps; host: Com
   if (!items?.length || !references) return null
   return <div className={css.references}>
     {items.map(item => <div key={item.occurrenceId} className={css.reference} data-oa-session-reference="">
-      <button type="button" title={item.label} onClick={() => { host.openReference(item.ref, item.label) }}>
+      <button type="button" title={item.label} onClick={() => { host.openReference(item.ref) }}>
         <Icon name="lucide/message-square" size={12} />
         <span className={css.referenceName}>{item.label}</span>
         <span className={css.referenceKind}>{t('reference')}</span>

@@ -6,6 +6,8 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatContentProvider } from '@openatelier/component-chat/client/service'
+import { formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference/grammar'
+import { referencedSessionId } from '../src/client/session-reference.ts'
 import { toOaSessionId } from '../src/session-ids.ts'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -73,4 +75,13 @@ it('makes what was typed into a card being made the whole draft of its Session, 
     runtime.sessions.binding(brandString<SessionId>('reused')),
     { prompt: '', whenDraftExists: 'replace', releaseAttachments: true },
   )
+})
+
+it('reads the opaque ID despite an old, escaped title and refuses malformed references', () => {
+  const sessionId = brandString<SessionId>('目标/é🌲')
+  const mention = formatSessionReferenceMention({ sessionId, label: 'old ](dsh-session:ImEi) title' })
+  expect(referencedSessionId(mention)).toBe(sessionId)
+  expect(referencedSessionId('@[old](dsh-session:%%%)')).toBeUndefined()
+  expect(referencedSessionId('dsh-session:MQ')).toBeUndefined()
+  expect(referencedSessionId('@[file](file:///x)')).toBeUndefined()
 })

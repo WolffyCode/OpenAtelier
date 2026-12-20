@@ -6,9 +6,9 @@ import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedH
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ComposerRegistry } from '@openatelier/chat-composer-model'
-import { formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference/grammar'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
+import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
@@ -30,7 +30,7 @@ export interface EmbeddedPanel {
 
 /** What the panel's registration hands it: the plugin's composer models. */
 export interface EmbeddedPanelInjected {
-  openReference: (info: ChatContentInfo, ref: string, label: string) => void
+  openReference: (info: ChatContentInfo, ref: string) => void
   translate: React.ContextType<typeof ComposerLanguage>
   home?: string | undefined
   composers: ComposerRegistry
@@ -58,7 +58,7 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const { id, visible, viewed } = info.component
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
-    openReference: (ref, label) => { props.openReference(info, ref, label) },
+    openReference: (ref) => { props.openReference(info, ref) },
     composers, binding, instance: id, renderFactorySlot, home: props.home,
   }), [composers, binding, id, renderFactorySlot, props.home, props.openReference, info])
   return (
@@ -77,9 +77,10 @@ export class EmbeddedSessions {
   constructor(private readonly ctx: Context) {}
 
   /** Resolve the canonical mention against the current catalog, even when a conversation has since been renamed. */
-  openReference(info: ChatContentInfo, ref: string, label: string): void {
-    const listed = Object.values(this.ctx.sessions.list.getSnapshot().byId)
-    const match = listed.find(row => formatSessionReferenceMention({ sessionId: row.id, label }) === ref)
+  openReference(info: ChatContentInfo, ref: string): void {
+    const id = referencedSessionId(ref)
+    if (!id) return
+    const match = this.ctx.sessions.list.getSnapshot().byId[id]
     if (!match) return
     const session = toOaSessionId(match.id)
     const parent = match.origin === 'subagent' && match.parentId ? toOaSessionId(match.parentId) : undefined
