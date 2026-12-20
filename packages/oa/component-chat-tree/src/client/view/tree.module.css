@@ -105,8 +105,11 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
   transition: background var(--tree-hover-ms) var(--v-ease);
+}
+.topButton:enabled {
+  cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
   .topButton:enabled:hover {
@@ -180,7 +183,6 @@
   transition: opacity 0.25s;
 }
 /* Can't reach the backend: the last list stays, dimmed and out of reach (3.11). */
-.top[data-dim='true'],
 .body[data-dim='true'] {
   opacity: 0.45;
   pointer-events: none;

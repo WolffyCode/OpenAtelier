@@ -154,7 +154,11 @@ describe('empty and loading (图 02, 19)', () => {
       expect(await create.isVisible()).toBe(true)
       expect(await create.isEnabled()).toBe(name === '02-新树')
       if (name === '19-连不上') {
-        expect(await create.locator('..').evaluate(node => getComputedStyle(node).opacity)).toBe('0.45')
+        expect(await create.locator('..').evaluate(node => getComputedStyle(node).opacity)).toBe('1')
+        expect(await create.evaluate(node => getComputedStyle(node).cursor)).toBe('default')
+        const body = page.locator('[data-dim="true"]')
+        expect(await body.evaluate(node => getComputedStyle(node).opacity)).toBe('0.45')
+        expect(await body.evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none')
         expect(await page.getByRole('button', { name: '立即重试' }).isEnabled()).toBe(true)
       }
       if (name === '19-启动中') {
