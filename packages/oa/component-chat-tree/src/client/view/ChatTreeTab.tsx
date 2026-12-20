@@ -20,7 +20,7 @@ import { PopupMenu } from './PopupMenu.tsx'
 import { STEP_CAP_LEVEL, type RowEnv } from './rows.tsx'
 import { treeMenuOf, type MenuSubject, type TreeMenu } from './tree-menu.ts'
 import { ROW_PX, SECTION_GAP_PX, TreeList } from './TreeList.tsx'
-import { TreeStrips } from './TreeStrips.tsx'
+import { TreeFooter, TreeStrips } from './TreeStrips.tsx'
 import { TreeTop } from './TreeTop.tsx'
 import css from './tree.module.css'
 
@@ -32,7 +32,7 @@ export interface ChatTreeInjected {
   readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
 }
 
-type Slots = PropsRenderSlots<'sidebar.workspaces.session.menu.item' | 'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
+type Slots = PropsRenderSlots<'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
 
 type Props = PropsRuntime<'canvas.component.body'> & Slots & PropsLocale<'oaChatTree'> & ChatTreeInjected
 
@@ -186,9 +186,6 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     return model.watchMenu(watchedKey, (groups) => {
       const look = {
         t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects,
-        legacy: (id: Parameters<typeof toDshSessionId>[0]) => renderSlot('sidebar.workspaces.session.menu.item', {
-          sessionId: toDshSessionId(id), displayTitle: rowName(row, t),
-        }, { hookContext: [true, (open) => { if (!open) setMenu(undefined) }] }),
       }
       const next = treeMenuOf(groups, row, look)
       setMenu((current) => {
@@ -196,7 +193,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
         return next.entries.length ? { ...current, menu: next } : undefined
       })
     })
-  }, [watchedKey, model, t, renderSlot, catalog, snapshot.projects])
+  }, [watchedKey, model, t, catalog, snapshot.projects])
   const choose = useCallback((id: string): void => {
     const command = menu?.menu.commands.get(id)
     setMenu(undefined)
@@ -207,7 +204,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     const scope = event.target === scroller ? 'tree' : 'row'
     const input = {
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
-      composing: event.nativeEvent.isComposing, scope,
+      composing: event.nativeEvent.isComposing, scope: event.target instanceof HTMLInputElement ? 'edit' : scope,
     } as const
     const resolved = resolveTreeKey(input, snapshot)
     if (resolved === undefined) return
@@ -226,12 +223,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     now,
     focus: isKeyboardLed ? snapshot.focus : null,
     menuOn: menu?.key ?? null,
+    editing: snapshot.editing,
     send,
     openMenu: openRowMenu,
     rest,
     renderTrailing: sessionId => renderSlot('sidebar.session.row.trailing', { sessionId: toDshSessionId(sessionId) }),
   }
-  const restingDetail = resting === undefined ? undefined : model.detail(resting.key)
+  const restingDetail = snapshot.editing || snapshot.confirmation || resting === undefined ? undefined : model.detail(resting.key)
   const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   return (
     <div
@@ -260,6 +258,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
           ? <TreeSkeleton />
           : <TreeArea model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
       </div>
+      <TreeFooter snapshot={snapshot} t={t} send={send} />
       {restingDetail === undefined || resting === undefined
         ? null
         : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)} now={now} t={t} />}

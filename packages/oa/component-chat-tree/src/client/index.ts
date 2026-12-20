@@ -1,5 +1,4 @@
 /** Canvas registration of the conversation directory tab (对话树 v2): the kind, its tab body and its tab menu items. */
-import type { SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -21,10 +20,6 @@ declare module '@openatelier/canvas/client/contract' {
     [kind]: TreeState
   }
 }
-
-type LegacyMenu = readonly [boolean, (open: boolean) => void]
-const legacyMenuState: SlotHookFactory<'sidebar.workspaces.session.menu.item', () => LegacyMenu> =
-  (_standard, state) => () => state
 
 /** Services required to offer the tree in the grid. */
 export const inject = [
@@ -84,10 +79,6 @@ export function apply(ctx: Context): void {
     name: 'canvas.component.body', key: implementation, locale,
     children: {
       'sidebar.session.row.trailing': { kind: 'list', scope: 'root', inline: true },
-      'sidebar.workspaces.session.menu.item': {
-        kind: 'list', scope: 'root',
-        inject: { hooks: { menuOpenState: legacyMenuState, shortcuts: ctx.shortcuts.catalog } },
-      },
       'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
     },
     inject: () => injected,
