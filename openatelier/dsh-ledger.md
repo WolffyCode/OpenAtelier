@@ -762,6 +762,8 @@
 | 0316-D806 | `packages/api/workspace-controller/src/types.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
 | 0316-D806 | `packages/workspace/workspace/src/index.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
 | 0316-D806 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D809 | `docs/subsystems/workspace.md` | 重新生成整项目归档成员核对的工作区文档 |
+| 0316-D809 | `docs/subsystems/workspace.zh.md` | 重新生成整项目归档成员核对的工作区文档 |
 
 ## 定制
 

@@ -701,10 +701,11 @@ archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promi
  * {@link WorkspaceActiveSessionsError} and writes nothing. A later Workspace
  * deletion leaves the archive set unchanged.
  * @param workspaceId - The Workspace whose Sessions are archived.
+ * @param expectedSessionIds - Confirmed non-blank roots. Omission archives the complete unarchived account.
  * @returns the newly archived Session ids in Workspace order (empty when none
  *   remained), or `undefined` when no Workspace has that id.
  */
-archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[] | undefined>
+archiveAllSessions( workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[], ): Promise<readonly SessionId[] | undefined>
 
 /**
  * Unarchive one session durably by dropping it from the registry-global
@@ -754,6 +755,26 @@ Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/w
 <a id="workspace-events"></a>
 
 ### `workspace/*` events
+
+<a id="workspacearchive-roots--waterfall"></a>
+
+#### `workspace/archive-roots` — waterfall
+
+Limit project archive candidates to the currently listed, non-blank roots.
+
+```ts cordis-catalog
+/**
+ * Limit project archive candidates to the currently listed, non-blank roots.
+ * @param members Unarchived workspace members.
+ * @param next Further restrictions, or undefined if no provider is installed.
+ * @mode waterfall
+ */
+'workspace/archive-roots'( members: readonly SessionId[], next: () => Promise<readonly SessionId[] | undefined>, ): Promise<readonly SessionId[] | undefined>
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/workspace/workspace/src/index.ts`](../../packages/workspace/workspace/src/index.ts)
 
 <a id="workspacesession-activity--waterfall"></a>
 
