@@ -298,18 +298,30 @@ export async function sessionsButton(page: Page): Promise<Locator> {
   return button
 }
 
+/** How another window looks: its language (the browser's) and its device pixel ratio, for shots laid beside a draft. */
+export interface WindowLook {
+  readonly locale?: string
+  readonly deviceScaleFactor?: number
+}
+
 /**
  * Another window on the canvas a test opened, the way a second browser tab shows it: the same Host, its own size.
  * @param page - the test's first window.
  * @param viewport - the new window's size.
+ * @param look - its language and pixel ratio; English at 1× without it.
  * @returns the new window, booted.
  */
-export async function openAnotherWindow(page: Page, viewport: { readonly width: number; readonly height: number }): Promise<Page> {
+export async function openAnotherWindow(
+  page: Page, viewport: { readonly width: number; readonly height: number }, look: WindowLook = {},
+): Promise<Page> {
   const browser = page.context().browser()
   if (browser === null) throw new Error('the first window has no browser')
   // Signed in as the first window is, the way a second tab of one browser is; a page made by browser.newPage takes no
   // second page, so the new window gets a context of its own with the same sign-in.
-  const context = await browser.newContext({ storageState: await page.context().storageState(), viewport, locale: 'en-US', colorScheme: 'dark' })
+  const context = await browser.newContext({
+    storageState: await page.context().storageState(), viewport, locale: look.locale ?? 'en-US', colorScheme: 'dark',
+    ...look.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: look.deviceScaleFactor },
+  })
   onTestFinished(() => context.close())
   const other = await context.newPage()
   await watchWindow(other)
