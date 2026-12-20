@@ -44,6 +44,11 @@ export interface WorkspaceView {
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** The Session has an archived ancestor or an invalid subagent chain. */
+    'workspace/restore-blocked': {
+      readonly reason: 'ancestor' | 'cycle' | 'depth' | 'missing'
+      readonly owner?: SessionId
+    }
     /** The current non-blank roots differ from the set the caller confirmed. */
     'workspace/archive-changed': { readonly workspaceId: WorkspaceId }
     /** The requested directory cannot back a Workspace. */

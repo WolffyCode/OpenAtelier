@@ -792,6 +792,11 @@
 | 0316-D813 | `packages/workspace/workspace/src/spec.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
 | 0316-D813 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
 | 0316-D813 | `scripts/gen-cordis-catalog.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D816 | `packages/api/workspace-controller/src/client/service.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/api/workspace-controller/src/commands.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/api/workspace-controller/src/types.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 
 ## 定制
 

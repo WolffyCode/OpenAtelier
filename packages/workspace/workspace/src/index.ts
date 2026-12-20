@@ -85,6 +85,19 @@ export class WorkspaceArchivedSessionPinError extends Error {
   }
 }
 
+const MAX_ARCHIVE_DEPTH = 32
+
+/** A child cannot be restored separately from its archived owner. */
+export class WorkspaceRestoreBlockedError extends /* plain-error: Mapped to a typed Remote failure at the Workspace API. */ Error {
+  /** @param reason - Archived owner or malformed durable lineage.
+   * @param owner - Outermost archived ancestor, if available.
+   */
+  constructor(readonly reason: 'ancestor' | 'cycle' | 'depth' | 'missing', readonly owner?: SessionId) {
+    super('Cannot restore Session due to subagent ancestry (' + reason + ')')
+    this.name = 'WorkspaceRestoreBlockedError'
+  }
+}
+
 /** The project no longer contains the roots confirmed for archival. */
 export class WorkspaceSelectionChangedError extends /* plain-error: Registry exceptions map to typed Remote errors at the API. */ Error {
   /** @param id Workspace whose confirmed membership changed. */
@@ -581,6 +594,26 @@ export class WorkspaceRegistry extends Service {
     })
   }
 
+  private checkRestoreOwner(id: SessionId, archived: readonly SessionId[]): void {
+    const header = (key: SessionId) => this.ctx.get('sessions')?.get(key)?.header ?? this.headers.get(key)
+    let current = header(id)
+    if (current?.origin !== 'subagent') return
+    const seen = new Set([id])
+    const blocked = new Set(archived)
+    let owner: SessionId | undefined
+    while (current.origin === 'subagent') {
+      const parent = current.parentSession
+      if (!parent) throw new WorkspaceRestoreBlockedError('missing')
+      if (seen.has(parent)) throw new WorkspaceRestoreBlockedError('cycle')
+      if (seen.size >= MAX_ARCHIVE_DEPTH) throw new WorkspaceRestoreBlockedError('depth')
+      seen.add(parent)
+      if (blocked.has(parent)) owner = parent
+      current = header(parent)
+      if (!current) throw new WorkspaceRestoreBlockedError('missing', owner)
+    }
+    if (owner) throw new WorkspaceRestoreBlockedError('ancestor', owner)
+  }
+
   /**
    * Unarchive one session durably by dropping it from the registry-global
    * archive set; the accounting slot was never touched, so the session
@@ -597,6 +630,7 @@ export class WorkspaceRegistry extends Service {
       // check-then-write pair cannot interleave with a concurrent archive.
       const state = this.requireState()
       if (!state.archivedSessionIds.includes(sessionId)) return
+      this.checkRestoreOwner(sessionId, state.archivedSessionIds)
       await this.ctx.parallel('workspace/session-unarchiving', { sessionId })
       const archivedAtById = Object.fromEntries(Object.entries(state.archivedAtById ?? {}).filter(([id]) => id !== sessionId))
       await this.setState({

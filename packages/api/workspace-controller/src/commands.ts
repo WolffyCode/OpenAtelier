@@ -9,6 +9,7 @@ import {
   WorkspaceActiveSessionError,
   WorkspaceActiveSessionsError,
   WorkspaceSelectionChangedError,
+  WorkspaceRestoreBlockedError,
   WorkspaceArchivedSessionPinError,
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
@@ -247,7 +248,16 @@ export class WorkspaceCommands {
    * @returns the complete resulting archive set.
    */
   async unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue> {
-    await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
+    try {
+      await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
+    } catch (error) {
+      if (!(error instanceof WorkspaceRestoreBlockedError)) throw error
+      const owner = error.owner
+      const visible = owner && this.ctx.remoteAccess.allows({ kind: 'session', id: owner })
+      throw new RemoteError('workspace/restore-blocked', error.message, {
+        reason: error.reason, ...(visible ? { owner } : {}),
+      }, { cause: error })
+    }
     return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
   }
 
