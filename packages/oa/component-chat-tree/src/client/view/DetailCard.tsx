@@ -14,7 +14,7 @@ import { clockLabel, timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
-type Line = readonly [label: string, value: string]
+type Line = readonly [label: string, value: string, suffix?: string]
 
 /** The gap and vertical offset in 对话树目录 04. */
 const CARD_GAP_PX = 18
@@ -70,7 +70,7 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
       [t('detail.location'), detail.project?.title ?? t('detail.unassigned')],
       [t('detail.status'), t(STATE_WORDS[row.priority])],
       [t('detail.lastPrompt'), session.lastPromptAt === undefined ? t('child.never') : clockLabel(session.lastPromptAt, now, t)],
-      [t('detail.id'), session.id],
+      [t('detail.id'), session.id, t('child.sameId')],
     ]
   }
   const location = detail.project === undefined
@@ -164,10 +164,10 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
     <MenuSurface ref={card} popover="manual" className={`${V1_TOKENS_CLASS} ${css.detail}`} style={style} role="tooltip"
       data-child={!!detail.detachedFrom || (detail.row.type === 'node' && !!detail.row.node.edge)}>
       <div className={css.detailTitle}>{title}</div>
-      {lines.map(([label, value]) => (
+      {lines.map(([label, value, suffix]) => (
         <div key={label} className={css.detailRow}>
           <span className={css.detailKey}>{label}</span>
-          <span className={css.detailValue}>{value}</span>
+          <span className={css.detailValue}><span>{value}</span>{suffix}</span>
         </div>
       ))}
     </MenuSurface>

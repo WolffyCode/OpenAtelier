@@ -715,6 +715,8 @@ describe('child conversations (28–30e)', () => {
         await page.screenshot({ path: join(SHOTS, 'gallery-30c-闪动.png') })
         await row.hover()
         await page.getByText('脱离自').waitFor({ timeout: 2500 })
+        const id = page.getByRole('tooltip').getByText(/（没变）/)
+        expect(await id.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
         await shoot(page, name)
         await page.getByText(/已变成独立对话/).waitFor({ state: 'hidden', timeout: 7000 })
       }
