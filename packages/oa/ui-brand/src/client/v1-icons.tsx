@@ -1,0 +1,96 @@
+/**
+ * v1's interface icons, for the parts of 2.0 that keep v1's look (the composer, the conversation tree). Lucide icons
+ * (`lucide/<lucide name>`, lucide-react 1.86.0, ISC; see packages/oa/NOTICE) on lucide's 24 grid, drawn as v1 drew
+ * them before 0272: the line stays 1.25 screen pixels wide at any size, 1.5 from 20 pixels up. The CLI marks
+ * (`cli/<cli id>`) are v1's own drawings (views/cli-icon.tsx): Claude's star keeps its brand color, Codex draws in
+ * currentColor; any other CLI, the built-in DeepSeek included, takes `lucide/bot`.
+ * @module
+ */
+import type { SVGProps } from 'react'
+
+/** v1's line: 1.25 screen pixels, 1.5 from 20 pixels up (OpenAtelier@c9324a1e packages/ui/src/icons.tsx). */
+const V1_LINE_PX = 1.25
+const V1_LARGE_LINE_PX = 1.5
+const V1_LARGE_ICON_PX = 20
+const LUCIDE_GRID = 24
+
+/**
+ * The stroke width, in grid units, that draws v1's line at a size.
+ * @param pixels - the size the icon is drawn at.
+ * @returns the stroke width on the 24 grid.
+ */
+function v1LineWidth(pixels: number): number {
+  const screenPixels = pixels >= V1_LARGE_ICON_PX ? V1_LARGE_LINE_PX : V1_LINE_PX
+  return screenPixels * LUCIDE_GRID / pixels
+}
+
+/** How every lucide icon is stroked. */
+const LUCIDE_ROOT: SVGProps<SVGSVGElement> = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round' }
+
+/** Claude's brand color, the same in every theme (v1 cli-icon.tsx). */
+const CLAUDE_MARK_COLOR = '#d97757'
+
+/* jscpd:ignore-start */
+/** v1's icons by name; spread into the one icon table in icons.tsx. */
+export const V1_DRAWINGS = {
+  'lucide/archive': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='20' height='5' x='2' y='3' rx='1' /><path d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8' /><path d='M10 12h4' /></> },
+  'lucide/archive-restore': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 13v8' /><path d='M20 8v11a2 2 0 01-2 2h-2' /><path d='M4 8v11a2 2 0 002 2h2' /><path d='m9 16 3-3 3 3' /><rect x='2' y='3' width='20' height='5' rx='1' /></> },
+  'lucide/arrow-left': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m12 19-7-7 7-7' /><path d='M19 12H5' /></> },
+  'lucide/arrow-up': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m5 12 7-7 7 7' /><path d='M12 19V5' /></> },
+  'lucide/bot': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 8V4H8' /><rect width='16' height='12' x='4' y='8' rx='2' /><path d='M2 14h2' /><path d='M20 14h2' /><path d='M15 13v2' /><path d='M9 13v2' /></> },
+  'lucide/check': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 6 9 17l-5-5' /></> },
+  'lucide/chevron-down': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m6 9 6 6 6-6' /></> },
+  'lucide/chevron-left': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m15 18-6-6 6-6' /></> },
+  'lucide/chevron-right': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m9 18 6-6-6-6' /></> },
+  'lucide/circle-check': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='12' r='10' /><path d='m16 9-5.5 5.5L8 12' /></> },
+  'lucide/code': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m16 18 6-6-6-6' /><path d='m8 6-6 6 6 6' /></> },
+  'lucide/copy': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='14' height='14' x='8' y='8' rx='2' ry='2' /><path d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' /></> },
+  'lucide/ellipsis': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='12' r='1' /><circle cx='19' cy='12' r='1' /><circle cx='5' cy='12' r='1' /></> },
+  'lucide/file-down': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' /><path d='M14 2v5a1 1 0 0 0 1 1h5' /><path d='M12 18v-6' /><path d='m9 15 3 3 3-3' /></> },
+  'lucide/file-text': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' /><path d='M14 2v5a1 1 0 0 0 1 1h5' /><path d='M10 9H8' /><path d='M16 13H8' /><path d='M16 17H8' /></> },
+  'lucide/folder': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' /></> },
+  'lucide/folder-open': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2' /></> },
+  'lucide/folder-plus': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 10v6' /><path d='M9 13h6' /><path d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' /></> },
+  'lucide/git-branch': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M15 6a9 9 0 0 0-9 9V3' /><circle cx='18' cy='6' r='3' /><circle cx='6' cy='18' r='3' /></> },
+  'lucide/git-fork': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='18' r='3' /><circle cx='6' cy='6' r='3' /><circle cx='18' cy='6' r='3' /><path d='M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9' /><path d='M12 12v3' /></> },
+  'lucide/grip-vertical': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='9' cy='12' r='1' /><circle cx='9' cy='5' r='1' /><circle cx='9' cy='19' r='1' /><circle cx='15' cy='12' r='1' /><circle cx='15' cy='5' r='1' /><circle cx='15' cy='19' r='1' /></> },
+  'lucide/info': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='12' r='10' /><path d='M12 16v-4' /><path d='M12 8h.01' /></> },
+  'lucide/laptop': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z' /><path d='M20.054 15.987H3.946' /></> },
+  'lucide/list-tree': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M8 5h13' /><path d='M13 12h8' /><path d='M13 19h8' /><path d='M3 10a2 2 0 0 0 2 2h3' /><path d='M3 5v12a2 2 0 0 0 2 2h3' /></> },
+  'lucide/message-square': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z' /></> },
+  'lucide/messages-square': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' /><path d='M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1' /></> },
+  'lucide/pencil': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' /><path d='m15 5 4 4' /></> },
+  'lucide/pin': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 17v5' /><path d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z' /></> },
+  'lucide/pin-off': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 17v5' /><path d='M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89' /><path d='m2 2 20 20' /><path d='M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11' /></> },
+  'lucide/plus': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M5 12h14' /><path d='M12 5v14' /></> },
+  'lucide/rotate-ccw': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' /><path d='M3 3v5h5' /></> },
+  'lucide/search': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m21 21-4.34-4.34' /><circle cx='11' cy='11' r='8' /></> },
+  'lucide/settings-2': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M14 17H5' /><path d='M19 7h-9' /><circle cx='17' cy='17' r='3' /><circle cx='7' cy='7' r='3' /></> },
+  'lucide/shield': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z' /></> },
+  'lucide/shield-alert': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z' /><path d='M12 8v4' /><path d='M12 16h.01' /></> },
+  'lucide/sliders-horizontal': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M10 5H3' /><path d='M12 19H3' /><path d='M14 3v4' /><path d='M16 17v4' /><path d='M21 12h-9' /><path d='M21 19h-5' /><path d='M21 5h-7' /><path d='M8 10v4' /><path d='M8 12H3' /></> },
+  'lucide/sparkles': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z' /><path d='M20 2v4' /><path d='M22 4h-4' /><circle cx='4' cy='20' r='2' /></> },
+  'lucide/square': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='18' height='18' x='3' y='3' rx='2' /></> },
+  'lucide/square-check': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='18' height='18' x='3' y='3' rx='2' /><path d='m16 9-5.5 5.5L8 12' /></> },
+  'lucide/square-terminal': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m7 11 2-2-2-2' /><path d='M11 13h4' /><rect width='18' height='18' x='3' y='3' rx='2' ry='2' /></> },
+  'lucide/tag': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z' /><circle cx='7.5' cy='7.5' r='.5' fill='currentColor' /></> },
+  'lucide/terminal': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 19h8' /><path d='m4 17 6-6-6-6' /></> },
+  'lucide/triangle-alert': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3' /><path d='M12 9v4' /><path d='M12 17h.01' /></> },
+  'lucide/user': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' /><circle cx='12' cy='7' r='4' /></> },
+  'lucide/users': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' /><path d='M16 3.128a4 4 0 0 1 0 7.744' /><path d='M22 21v-2a4 4 0 0 0-3-3.87' /><circle cx='9' cy='7' r='4' /></> },
+  'lucide/workflow': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='8' height='8' x='3' y='3' rx='2' /><path d='M7 11v4a2 2 0 0 0 2 2h4' /><rect width='8' height='8' x='13' y='13' rx='2' /></> },
+  'lucide/x': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M18 6 6 18' /><path d='m6 6 12 12' /></> },
+  'lucide/zap': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z' /></> },
+
+  'cli/claude': {
+    grid: 24,
+    root: { fill: 'none', stroke: CLAUDE_MARK_COLOR, strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    body: <><path d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' /></>,
+  },
+  'cli/codex': {
+    grid: 24,
+    root: { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    body: <><path d='M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4z' /><path d='m9 9.5 2.6 2.5L9 14.5M13 15h2.6' /></>,
+  },
+} as const
+/* jscpd:ignore-end */

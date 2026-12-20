@@ -7,15 +7,15 @@ import { Icon, ICON_NAMES } from '../src/client/icons.tsx'
 /** The expui icons S8 shows in their own colors. */
 const COLORED = new Set([
   'status/warning', 'status/error', 'status/info', 'status/success', 'nodes/folder',
-  'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment', 'oi/database/disconnect', 'nodes/plugin',
+  'fileTypes/typeScript', 'fileTypes/markdown', 'github/comment', 'oi/database/disconnect', 'nodes/plugin', 'cli/claude',
 ])
 
 /**
  * @param name - an icon of the table.
- * @returns the grid it is drawn on: 24 for the g- glyphs, 12 for the two small chips, 16 for the rest.
+ * @returns the grid it is drawn on: 24 for the g- glyphs and v1's icons, 12 for the two small chips, 16 for the rest.
  */
 function gridOf(name: string): number {
-  if (name.startsWith('g-')) return 24
+  if (name.startsWith('g-') || name.startsWith('lucide/') || name.startsWith('cli/')) return 24
   if (name === 'sync-cards' || name === 'zoom-locked') return 12
   return 16
 }
@@ -33,6 +33,19 @@ describe('icon table', () => {
       .flatMap(element => [element.getAttribute('fill'), element.getAttribute('stroke')])
       .filter(color => color !== null && color !== 'none' && color !== 'currentColor')
     if (!COLORED.has(name)) expect(colors).toEqual([])
+  })
+
+  it.each([[14, 1.25], [16, 1.25], [20, 1.5], [24, 1.5]])('keeps v1 lucide icons at their screen line width when drawn %i px', (size, screenPixels) => {
+    const view = render(<Icon name='lucide/folder' size={size} />)
+    const strokeWidth = Number(view.container.querySelector('svg')?.getAttribute('stroke-width'))
+    expect(strokeWidth * size / 24).toBeCloseTo(screenPixels, 6)
+  })
+
+  it('draws the CLI marks at their own stroke, Claude in its brand color', () => {
+    const claude = render(<Icon name='cli/claude' size={15} />).container.querySelector('svg')
+    expect([claude?.getAttribute('stroke'), claude?.getAttribute('stroke-width')]).toEqual(['#d97757', '2.6'])
+    const codex = render(<Icon name='cli/codex' size={15} />).container.querySelector('svg')
+    expect([codex?.getAttribute('stroke'), codex?.getAttribute('stroke-width')]).toEqual(['currentColor', '2'])
   })
 
   it('takes a size and a label', () => {
