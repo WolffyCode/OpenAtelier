@@ -14,7 +14,7 @@ const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
-  'locale', 'permissionOptions', 'chatComponent',
+  'locale', 'permissionOptions', 'chatComponent', 'canvas',
   'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
   'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
 ]
@@ -68,7 +68,7 @@ export function apply(ctx: Context): void {
     children: { 'oa.chat.embedded.panel': { kind: 'single', scope: 'session' } },
   }, EmbeddedBody)), 'embedded: content')
   ctx.effect(() => ctx.slots.inject('oa.chat.embedded.panel', () => ctx.slots.register({
-    name: 'oa.chat.embedded.panel', inject: () => ({ composers, translate, home: ctx.remote.$host.home }),
+    name: 'oa.chat.embedded.panel', inject: () => ({ composers, translate, openReference: sessions.openReference.bind(sessions), home: ctx.remote.$host.home }),
   }, ConversationPanel)), 'embedded: panel')
   ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({
     name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY,

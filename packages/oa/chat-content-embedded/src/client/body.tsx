@@ -6,8 +6,10 @@ import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedH
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ComposerRegistry } from '@openatelier/chat-composer-model'
+import { formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference/grammar'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
-import { toDshSessionTarget } from '../session-ids.ts'
+import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
@@ -28,6 +30,7 @@ export interface EmbeddedPanel {
 
 /** What the panel's registration hands it: the plugin's composer models. */
 export interface EmbeddedPanelInjected {
+  openReference: (info: ChatContentInfo, ref: string, label: string) => void
   translate: React.ContextType<typeof ComposerLanguage>
   home?: string | undefined
   composers: ComposerRegistry
@@ -55,8 +58,9 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const { id, visible, viewed } = info.component
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
+    openReference: (ref, label) => { props.openReference(info, ref, label) },
     composers, binding, instance: id, renderFactorySlot, home: props.home,
-  }), [composers, binding, id, renderFactorySlot, props.home])
+  }), [composers, binding, id, renderFactorySlot, props.home, props.openReference, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>
@@ -71,6 +75,18 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
 
 export class EmbeddedSessions {
   constructor(private readonly ctx: Context) {}
+
+  /** Resolve the canonical mention against the current catalog, even when a conversation has since been renamed. */
+  openReference(info: ChatContentInfo, ref: string, label: string): void {
+    const listed = Object.values(this.ctx.sessions.list.getSnapshot().byId)
+    const match = listed.find(row => formatSessionReferenceMention({ sessionId: row.id, label }) === ref)
+    if (!match) return
+    const session = toOaSessionId(match.id)
+    const parent = match.origin === 'subagent' && match.parentId ? toOaSessionId(match.parentId) : undefined
+    void this.ctx.canvas.open({
+      scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session, ...(parent ? { parent } : {}) } },
+    }, { from: info.component.id, userInitiated: true, inNewCard: true })
+  }
 
   acquire(info: ChatContentInfo): SessionReference {
     const { target } = info

@@ -31,6 +31,61 @@
   border-color: var(--v-outline);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--v-accent-bright) 7%, transparent), 0 12px 34px rgb(0 0 0 / 30%);
 }
+.surface[data-session-drop-active] {
+  border-color: var(--v-accent-bright);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--v-field));
+}
+.input [data-composer-session-reference] { display: none; }
+.references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 11px 10px 6px 14px;
+}
+.references + .grow .input { padding-top: 0; }
+.reference {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(100%, 220px);
+  border: 1px solid var(--v-card-border);
+  border-radius: 9px;
+  background: var(--v-wash-1);
+  color: var(--v-fg-muted);
+  font-size: var(--v-text-xs);
+}
+.reference button {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.referenceName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.referenceKind { flex: none; color: var(--v-fg-xmuted); }
+.reference .removeReference {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--v-popover);
+}
+.reference .removeReference:disabled { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .reference:not(:hover, :focus-within) .removeReference { opacity: 0; }
+}
 @property --oa-composer-angle {
   inherits: false;
   initial-value: 0deg;

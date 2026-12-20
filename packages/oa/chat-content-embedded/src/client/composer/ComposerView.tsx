@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { Tools } from './Tools.tsx'
 import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
@@ -81,7 +82,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       {bar.toast && <div role="alert" onClick={bar.dismissToast}>{bar.toast.text}</div>}
       <div className={css.tray}>
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
-        <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card=""
+        <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
           data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}
           onClick={bar.workspaceTrigger ? bar.onRequestWorkspace : undefined} onMouseDown={bar.onCardMouseDown}>
           {bar.sessionId !== undefined && <div className={css.overlay} data-composer-overlay="">
@@ -89,6 +90,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
           </div>}
           {bar.accessory}
           {bar.renderChild('conversation.input.attachments', bar.attachments)}
+          <SessionReferences bar={bar} host={host} />
           <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
           <Tools bar={bar} layout={layout} model={model} snapshot={snapshot} />
         </div>
@@ -105,6 +107,26 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   )
 }
 
+
+function SessionReferences({ bar, host }: { bar: ComposerBarViewProps; host: ComposerHost }) {
+  const t = useWords()
+  const references = bar.references
+  const items = references?.items.filter(item => item.appearance === 'session')
+  if (!items?.length || !references) return null
+  return <div className={css.references}>
+    {items.map(item => <div key={item.occurrenceId} className={css.reference} data-oa-session-reference="">
+      <button type="button" title={item.label} onClick={() => { host.openReference(item.ref, item.label) }}>
+        <Icon name="lucide/message-square" size={12} />
+        <span className={css.referenceName}>{item.label}</span>
+        <span className={css.referenceKind}>{t('reference')}</span>
+      </button>
+      <button type="button" className={css.removeReference} aria-label={t('removeReference')}
+        disabled={!bar.draft.editable} onClick={() => { references.remove(item) }}>
+        <Icon name="lucide/x" size={12} />
+      </button>
+    </div>)}
+  </div>
+}
 
 function formatHint(key: Hint['parts'][number]['key'], text: string) {
   if (!key) return text

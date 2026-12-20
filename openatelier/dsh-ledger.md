@@ -1467,6 +1467,7 @@
 | 0316-D855 | `pnpm-lock.yaml` | 更新对话树模型与页签的依赖，移除本批未用的菜单和远程访问引用 |
 | 0316-D856 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 重新生成对话树页签包说明 |
 | 0316-D902 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成输入框画面插槽目录 |
+| 0316-D903 | `pnpm-lock.yaml` | 按工作区依赖复用会话引用语法 |
 
 ## 迁走
 
