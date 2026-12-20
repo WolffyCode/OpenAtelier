@@ -452,9 +452,10 @@ export const InputBar = memo(function InputBar({
       ? t('placeholder.steerQueue')
       : planActive ? t('placeholder.plan') : t('placeholder.default'))
 
-  const primaryKind: ComposerPrimaryAction['kind'] = primaryStops
-    ? 'stop'
-    : sending ? 'sending' : primaryRetries ? 'continue' : 'send'
+  let primaryKind: ComposerPrimaryAction['kind'] = 'send'
+  if (primaryStops) primaryKind = 'stop'
+  else if (sending) primaryKind = 'sending'
+  else if (primaryRetries) primaryKind = 'continue'
   const viewProps: ComposerBarViewProps = {
     variant,
     occurrence,

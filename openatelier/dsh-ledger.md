@@ -668,6 +668,9 @@
 | 0315-D700 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 测试桩补画面槽，断言不变 |
 | 0315-D700 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 测试桩补画面槽，断言不变 |
 | 0315-D700 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 真注册里：换上的画面生效，它抛错时退回默认画面 |
+| 0315-D700 | `scripts/no-nested-ternary.baseline.json` | 输入栏里搬走、改写掉的三处嵌套条件从基线退役 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮的样子用语句取值，不写嵌套三元 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 活动区的 class 先算好再用，不嵌在三元里 |
 
 ## 定制
 

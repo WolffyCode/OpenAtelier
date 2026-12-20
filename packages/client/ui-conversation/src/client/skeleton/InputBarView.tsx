@@ -56,6 +56,7 @@ export function InputBarView({
     return observeControlRow(row)
   }, [])
   const hasSessionInput = hasInput && sessionId !== undefined
+  const activityClass = activity ? css.activityExpanded : css.activity
 
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
@@ -141,7 +142,7 @@ export function InputBarView({
               {hasSessionInput ? renderChild('conversation.input.right', {}) : null}
               {sessionId === undefined ? null : renderChild('conversation.input.model', { locked: modelSeatLocked })}
             </div>
-            {hasSessionInput ? <div className={activity ? css.activityExpanded : css.activity}>
+            {hasSessionInput ? <div className={activityClass}>
               {renderChild('conversation.input.activity', { locked, onActiveChange: onActivityChange })}
             </div> : null}
             {showsInterrupt && (
