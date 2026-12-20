@@ -1,6 +1,7 @@
 /** Controls that operate on the resident DSH editor. */
 import { useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import css from './Composer.module.css'
 import { usePopup } from './popup.ts'
@@ -26,10 +27,10 @@ function Attach({ bar }: { bar: ComposerBarViewProps }) {
     </button>
     <input hidden multiple type="file" ref={bar.fileInputRef} accept={picker.accept} disabled={!picker.enabled} onChange={picker.onChange} />
     <input hidden multiple type="file" ref={images} accept={picker.accept ?? 'image/*'} disabled={!picker.enabled} onChange={picker.onChange} />
-    {open && <div role="menu" className={[css.popover, css.attachMenu].join(' ')}>
-      <button role="menuitem" type="button" onClick={() => { pick(images.current) }}>{labels.images}</button>
-      <button role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}>{labels.files}</button>
-    </div>}
+    {open && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
+      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(images.current) }}>{labels.images}</button>
+      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}>{labels.files}</button>
+    </MenuSurface>}
   </div>
 }
 

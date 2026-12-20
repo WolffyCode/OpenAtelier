@@ -21,7 +21,8 @@ afterEach(() => {
 /** A registry whose models report a fixed readiness and record their disposal. */
 function registry() {
   const disposed = vi.fn()
-  const snapshot = { readiness: 'ready', phase: 'draft', location: { host: null, project: null }, quickStarts: [] } as unknown as Snapshot
+  const snapshot = {
+    readiness: 'ready', phase: 'draft', picker: null, location: { host: null, project: null }, quickStarts: [] } as unknown as Snapshot
   const opened = vi.fn((_binding: SessionBinding, _instance: string): ComposerModel => ({
     onLocationRequest: () => () => {},
     getSnapshot: () => snapshot,

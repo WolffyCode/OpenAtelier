@@ -2,8 +2,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComposerModel, Location, Snapshot } from '@openatelier/chat-composer-model'
+import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ComposerHost } from './host.ts'
+import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
 import css from './Location.module.css'
 import shared from './Composer.module.css'
@@ -77,7 +79,7 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
       <span className={css.name}>{label}</span>
     </button>
   }
-  return <div ref={panel} className={[shared.popover, css.picker].join(' ')} role="menu">
+  return <MenuSurface ref={panel} className={[shared.popover, css.picker].join(' ')} role="menu">
     <div className={css.columns}>
       <div data-active={active === 'host'}>
         <div className={css.title}>{text.host}</div>
@@ -91,7 +93,7 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
       <div data-active={active === 'project'}>
         <div className={css.title}>{text.project}</div>
         <input className={css.search} placeholder={text.search} value={query} onChange={(event) => { setQuery(event.target.value) }} />
-        <div className={css.list}>
+        <div className={css.list} data-list="">
           {location.groups.map((group) => {
             const projects = group.projects.filter(item => item.name.toLocaleLowerCase().includes(needle))
             if (!projects.length) return null
@@ -104,13 +106,14 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
           {text.none.includes(needle) && project(null, text.none)}
         </div>
       </div>
+      <Links selection={query} />
     </div>
     <div className={css.footer}>
       <button type="button" role="menuitem" onClick={() => { model.chooseOtherDirectory() }}>
         <Icon name="lucide/plus" size={15} />{text.other}
       </button>
     </div>
-  </div>
+  </MenuSurface>
 }
 
 /**
