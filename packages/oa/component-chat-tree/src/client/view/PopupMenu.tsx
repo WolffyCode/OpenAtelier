@@ -103,12 +103,12 @@ function letterOf(event: KeyboardEvent<HTMLElement>): string | undefined {
   return !hasModifier && isSingleCharacter ? event.key.toUpperCase() : undefined
 }
 
-/** A panel's keys: none of them goes on to the tree under it. */
 /** A right click on an open menu brings up no other menu. */
 function keepSystemMenuAway(event: MouseEvent): void {
   event.preventDefault()
 }
 
+/** A panel's keys: none of them goes on to the tree under it. */
 function panelKeyHandler(
   items: readonly PopupMenuItem[],
   hot: { readonly id: string | undefined; readonly set: (id: string | undefined) => void },
