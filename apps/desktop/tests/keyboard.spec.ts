@@ -483,7 +483,7 @@ it.each(['C', 'V', 'Z'])('delivers Windows Edit %s to the editor and physical in
   const presses = new PressClaims()
   onTestFinished(installNativeKeyboard(window, {
     closeWindow: vi.fn(), subscribe: (listener) => { nativeInput = listener; return () => {} },
-  }, registry, () => registry.config.getSnapshot(), undefined, presses))
+  }, registry, () => registry.config.getSnapshot(), presses))
   onTestFinished(installKeyboard(window, registry, undefined, presses))
   f.contents.send.mockImplementation((channel: string, input: DesktopShortcutInput) => {
     if (channel === DESKTOP_IPC.shortcutsInput) nativeInput(input)
@@ -635,7 +635,7 @@ it.each(['macos', 'windows'] as const)('keeps %s chord presses singular across n
   let deliver: (input: DesktopShortcutInput) => void = () => {}
   const presses = new PressClaims()
   onTestFinished(installNativeKeyboard(window, { closeWindow: vi.fn(), subscribe: (listener) => { deliver = listener; return () => {} } },
-    registry, () => registry.config.getSnapshot(), undefined, presses))
+    registry, () => registry.config.getSnapshot(), presses))
   onTestFinished(installKeyboard(window, registry, undefined, presses))
   f.contents.send.mockImplementation((channel: string, input: DesktopShortcutInput) => {
     if (channel === DESKTOP_IPC.shortcutsInput) deliver(input)

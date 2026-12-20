@@ -25,6 +25,7 @@ import type { DraftAttachmentId } from '../src/client/contract/input.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
+import { withDefaultBarView } from './default-bar-view.client.tsx'
 import { zh } from '../src/client/locales.ts'
 import { createComposerFileIntake } from '../src/client/input/file-intake.ts'
 
@@ -94,7 +95,7 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
-    renderSlot: (() => null) as InputBarProps['renderSlot'],
+    renderSlot: withDefaultBarView(() => null),
     renderSlotChain: (_key, _owner, options) => options?.fallback,
     stop: vi.fn(),
     t: makeTranslate(zh, commonZh),

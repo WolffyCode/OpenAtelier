@@ -40,7 +40,7 @@ function reachesOnlyThePage(event: KeyboardEvent, shortcuts: Pick<ShortcutRegist
  * Install document composition tracking, modal-cache invalidation, and dispatch after local handlers.
  * @param window - input window owned by the client plugin.
  * @param shortcuts - command registry for this window.
- * @param fixed - optional fixed-sequence consumer after local controls.
+ * @param fixed - optional fixed-action consumer after local controls.
  * @param native - given when native input owns configurable bindings: DOM delivery then feeds fixed actions, and dispatches
  * only a press native input never sees, sharing each press with it so one press runs once.
  * @returns disposer releasing every listener, the modal observer, and cached nodes.
@@ -49,23 +49,15 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
   fixed?: (input: ShortcutFixedInput) => void, native?: PressClaims): () => void {
   const document = window.document
   const composition = observeComposition(document)
-  let pending = false
-  let pendingTimer: number | undefined
-  const reset = (): void => { fixed?.({ type: 'reset' }) }
   let deadKey = false
   let dialogs: NodeListOf<HTMLElement> | undefined
-  const blur = (): void => { deadKey = false; reset(); native?.release() }
-  const containsModal = (node: Node): boolean => node instanceof Element
-    && (node.matches(modalSelector) || node.querySelector(modalSelector) !== null)
+  const blur = (): void => { deadKey = false; native?.release() }
   const changedModals = (records: MutationRecord[]): void => {
     if (records.length > 0) dialogs = undefined
-    if (records.some(record => record.type === 'attributes'
-      ? record.attributeName === 'data-menu-popup' || record.oldValue === 'dialog' || record.oldValue === 'true' || containsModal(record.target)
-      : [...record.addedNodes, ...record.removedNodes].some(containsModal))) reset()
   }
   const observer = new MutationObserver(changedModals)
   observer.observe(document.documentElement, { childList: true, subtree: true,
-    attributes: true, attributeFilter: ['role', 'aria-modal', 'data-menu-popup'], attributeOldValue: true })
+    attributes: true, attributeFilter: ['role', 'aria-modal', 'data-menu-popup'] })
   const contextOf = (event: KeyboardEvent): ShortcutContext => {
     const target = event.composedPath().find(value => value instanceof Element)
     const element = target instanceof Element ? target : document.activeElement
@@ -91,21 +83,9 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
   const keyup = (event: KeyboardEvent): void => { native?.noteKey(chordOfEvent(event), true) }
   const capture = (event: KeyboardEvent): void => {
     dispatchComposingPress(event)
-    if (pending) reset()
-    window.clearTimeout(pendingTimer)
     changedModals(observer.takeRecords())
-    pending = true
-    // Native event listeners can yield a microtask checkpoint before bubbling.
-    pendingTimer = window.setTimeout(() => {
-      pending = false
-      pendingTimer = undefined
-      reset()
-    }, 0)
   }
   const keydown = (event: KeyboardEvent): void => {
-    window.clearTimeout(pendingTimer)
-    pendingTimer = undefined
-    pending = false
     const context = contextOf(event)
     const guarded = composition.guards(event) || deadKey
       || event.getModifierState('AltGraph')
@@ -125,24 +105,14 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
     shortcuts.dispatch({ ...gesture, composing: guarded || (isDead && !commandDeadKey),
       defaultPrevented: event.defaultPrevented }, context, consume)
   }
-  document.addEventListener('compositionstart', reset, true)
-  document.addEventListener('compositionend', reset, true)
-  document.addEventListener('focusin', reset, true)
-  document.addEventListener('pointerdown', reset, true)
   window.addEventListener('keydown', capture, true)
   window.addEventListener('keydown', keydown)
   window.addEventListener('keyup', keyup, true)
   window.addEventListener('blur', blur)
   return () => {
-    pending = false
-    window.clearTimeout(pendingTimer)
     observer.disconnect()
     dialogs = undefined
     composition.dispose()
-    document.removeEventListener('compositionstart', reset, true)
-    document.removeEventListener('compositionend', reset, true)
-    document.removeEventListener('focusin', reset, true)
-    document.removeEventListener('pointerdown', reset, true)
     window.removeEventListener('keydown', capture, true)
     window.removeEventListener('keydown', keydown)
     window.removeEventListener('keyup', keyup, true)

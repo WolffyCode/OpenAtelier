@@ -2,7 +2,7 @@
 /** Inspector bottom-panel tabs, lifetime, and shortcuts through the production slot renderer. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act } from '@testing-library/react'
-import { SlotTestRuntime, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
+import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import ShortcutsService from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -50,7 +50,7 @@ async function setup() {
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
-  await runtime.ctx.plugin(ShortcutsService, syncedConfig({})).await()
+  await runtime.ctx.plugin(ShortcutsService).await()
   await expect.poll(() => runtime.ctx.shortcuts.config.getSnapshot().status).toBe('ready')
   await runtime.declare({ 'shell.bottom': { kind: 'single', scope: 'root' } })
   const listeners = new Set<(capture: StallProfileSummary | undefined) => void>()

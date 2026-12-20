@@ -2,8 +2,6 @@
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type { SyncedConfig, SyncedConfigRef } from '@deepseek-ai/dsh-client-config/types'
-import type { ShortcutsConfig } from '../types.ts'
 import { ShortcutRegistry } from './registry.ts'
 import { detectEnvironment, installKeyboard } from './dom.ts'
 import { bindingIssue, initialShortcutConfig, normalizeBinding, overlappingBindings, presentBinding } from '../protocol.ts'
@@ -34,9 +32,6 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** Double-Escape interval while the Host sends none; equals the Host schema default. */
-const ABSENT_STOP_SEQUENCE_MS = 500
-
 /** Cordis keyboard provider; Desktop startup requires its native keyboard bridge. */
 export default class ShortcutsService extends Service implements Shortcuts {
   static inject = ['locale']
@@ -45,7 +40,6 @@ export default class ShortcutsService extends Service implements Shortcuts {
   readonly catalog: Shortcuts['catalog']
   readonly config: Shortcuts['config']
   readonly fixedCatalog: Shortcuts['fixedCatalog']
-  private readonly stopSequence: SyncedConfigRef<number | undefined>
   private readonly fixedListeners = new Set<(input: ShortcutFixedInput) => void>()
   private readonly adapter: DesktopShortcutsApi | undefined
   private readonly keyboard: DesktopKeyboardApi | undefined
@@ -54,11 +48,8 @@ export default class ShortcutsService extends Service implements Shortcuts {
   private readonly registry: ShortcutRegistry
   private readonly keyNames: () => SpokenKeyNames
 
-  /**
-   * @param ctx - plugin-owned Client context.
-   * @param config - Host-synced sequence timing, read whenever `stopSequenceMs` is read.
-   */
-  constructor(ctx: Context, config: SyncedConfig<ShortcutsConfig>) {
+  /** @param ctx - plugin-owned Client context. */
+  constructor(ctx: Context) {
     const environment = detectEnvironment(document, navigator)
     const keyboard = environment.runtime === 'desktop'
       ? (window as Window & { dshDesktop?: { keyboard?: DesktopKeyboardApi } }).dshDesktop?.keyboard : undefined
@@ -67,7 +58,6 @@ export default class ShortcutsService extends Service implements Shortcuts {
     this.keyboard = keyboard
     this.runtime = environment.runtime
     this.platform = environment.platform
-    this.stopSequence = config.stopSequenceMs
     ctx.effect(() => ctx.locale.register(KEY_NAMES_NAMESPACE, keyNameDictionaries), 'shortcuts: keycap words')
     const translateKey = ctx.locale.bind(KEY_NAMES_NAMESPACE)
     this.keyNames = () => spokenKeyNames(translateKey)
@@ -83,7 +73,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
     // One press runs once across the native and DOM adapters (./press-claims.ts).
     const presses = new PressClaims()
     if (keyboard !== undefined) ctx.effect(() => installNativeKeyboard(window, keyboard, this.registry,
-      () => this.config.getSnapshot(), () => { this.fixedInput({ type: 'reset' }) }, presses), 'shortcuts: native keyboard')
+      () => this.config.getSnapshot(), presses), 'shortcuts: native keyboard')
     ctx.effect(() => {
       const off = this.adapter?.subscribe(publish)
       return () => { this.active = false; off?.(); web?.dispose() }
@@ -95,10 +85,6 @@ export default class ShortcutsService extends Service implements Shortcuts {
       return () => { off(); this.fixedListeners.clear() }
     }, 'shortcuts: keyboard')
     ctx.effect(() => ctx.locale.subscribe(() => { this.registry.refreshLabels() }), 'shortcuts: locale')
-  }
-
-  get stopSequenceMs(): number {
-    return this.stopSequence.get() ?? ABSENT_STOP_SEQUENCE_MS
   }
 
   register(command: Parameters<Shortcuts['register']>[0]): () => void {
@@ -127,7 +113,7 @@ export default class ShortcutsService extends Service implements Shortcuts {
     for (const listener of [...this.fixedListeners]) {
       if (!this.fixedListeners.has(listener)) continue
       try {
-        listener(input.type === 'reset' ? input : { ...input,
+        listener({ ...input,
           gesture: { ...input.gesture, defaultPrevented: input.gesture.defaultPrevented || consumed },
           consume: () => { consumed = true; input.consume() } })
       } catch (error) {
