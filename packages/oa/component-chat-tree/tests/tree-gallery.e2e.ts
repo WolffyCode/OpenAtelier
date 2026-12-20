@@ -237,6 +237,22 @@ describe('keyboard (图 24)', () => {
 })
 
 describe('directory interactions with the tree model', () => {
+  it('shows a missing parent on root rows and allows restoring the archived one', async () => {
+    const page = await openScene('16-上级已不存在')
+    const active = rowNamed(page, '核对旧日志')
+    expect(await active.getByText('上级已不存在').count()).toBe(1)
+    const title = await boxOf(active.getByText('核对旧日志'))
+    await shoot(page, '01-上级已不存在')
+    await page.getByRole('button', { name: '已归档', exact: true }).click()
+    const archived = rowNamed(page, '旧版限流方案')
+    await archived.hover()
+    expect((await boxOf(archived.getByText('旧版限流方案'))).x).toBe(title.x)
+    expect(await archived.getByText('上级已不存在').isVisible()).toBe(true)
+    expect(await archived.getByRole('button', { name: '恢复' }).isVisible()).toBe(true)
+    await shoot(page, '16-上级已不存在')
+    await page.close()
+  })
+
   it('loads archived rows twelve at a time and returns on Escape', async () => {
     const page = await openScene('16-分页')
     const archive = page.getByRole('button', { name: '已归档', exact: true })
@@ -265,6 +281,13 @@ describe('directory interactions with the tree model', () => {
     await page.getByText('结果太多，再打几个字缩小范围').waitFor()
     await input.fill('会话和')
     await expect.poll(() => page.locator('mark').allTextContents()).toEqual(['会话和'])
+    await input.fill('c9e')
+    await page.getByText('没有找到「c9e」').waitFor({ timeout: 2000 })
+    await input.fill('c9e4')
+    await rowNamed(page, '🚀会话和会话').waitFor()
+    expect(await page.locator('mark').count()).toBe(0)
+    await input.fill('21fa')
+    await page.getByText('没有找到「21fa」').waitFor()
     await input.fill('old1')
     await page.getByText('没有找到「old1」').waitFor()
     await input.press('Escape')

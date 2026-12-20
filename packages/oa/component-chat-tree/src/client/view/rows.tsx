@@ -342,6 +342,7 @@ function NodeRow({ row, env, isUnderProject }: {
       </span>
       {project && <span className={css.meta}>{project.title}</span>}
       {isFolded && <Descendants row={row} t={env.t} />}
+      {row.missingParent && <span className={css.meta}>{env.t('row.missingParent')}</span>}
       {env.archived && (
         <span className={row.restoreOwner ? css.meta : `${css.meta} ${css.swap}`}>
           {archiveLabel(row, env)}

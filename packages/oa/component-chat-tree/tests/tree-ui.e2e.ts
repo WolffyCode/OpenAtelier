@@ -427,7 +427,7 @@ it('finds a conversation by title, project and ID and keeps only the title hits 
   await page.keyboard.press('Escape')
   await input.fill(PROJECT_FOLDER)
   await expect.poll(() => card.locator('mark').allTextContents()).toContain(PROJECT_FOLDER)
-  await input.fill(id)
+  await input.fill(id.replace(/^session-/u, '').slice(0, 4))
   await row.waitFor()
   await expect.poll(() => row.locator('mark').count()).toBe(0)
   await input.fill('zzz')

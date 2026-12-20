@@ -1,7 +1,7 @@
 /** Explicit view snapshots for the draft's search, display and archive pages. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Common, MenuGroup, MenuItem, MenuTarget, Section, TreeKey, TreeModel, TreeRow, TreeSnapshot } from '@openatelier/chat-tree-model'
-import type { GalleryScene } from './scenes.client.ts'
+import { sessionId, type GalleryScene } from './scenes.client.ts'
 
 const common = (key: string): Common => ({
   key: brandString<TreeKey>(key), depth: 1, quick: [], hits: [], containsActive: false,
@@ -47,7 +47,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
     node(0, { title: root.title, node: { session: root }, path: separate ? [parent] : [], expanded: true, quick: ['restore', 'more'] })
     const child = (title: string, options: { deeper?: boolean; own?: boolean; open?: boolean; codex?: boolean } = {}) => {
       const depth = options.deeper ? 3 : 2
-      const session = { ...sessions[options.codex ? 1 : 0]!, id: brandString<typeof root.id>(title), title, archived: options.own ?? false }
+      const session = { ...sessions[options.codex ? 1 : 0]!, id: sessionId(title), title, archived: options.own ?? false }
       const edge = { role: 'agent' as const, child: session.id, parent: options.deeper ? sessions[1]!.id : root.id, order: rows.length }
       node(0, { key: brandString<TreeKey>(title), title, node: { session, edge }, depth, quick: ['more'], restoreOwner: owner,
         ...options.open === undefined ? {} : { expanded: options.open, aggregate: { ...common(title).aggregate, descendants: 1 } } })

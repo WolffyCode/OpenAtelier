@@ -16,7 +16,7 @@ import { writeAccent } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { TreeView, type TreeViewProps } from '../../src/client/view/ChatTreeTab.tsx'
 import { zh } from '../../src/client/view/locales.ts'
-import { GALLERY_SCENES, type GalleryScene } from './scenes.client.ts'
+import { GALLERY_SCENES, sessionId, type GalleryScene } from './scenes.client.ts'
 import { directoryExample } from './directory.client.ts'
 
 declare global {
@@ -80,7 +80,7 @@ function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly mo
     model, t: translate, shortcutCatalog: constant([]),
     renderSlot: (name, owner) => {
       if (name !== 'sidebar.session.row.trailing' || !scene.name.startsWith('18-')) return null
-      if (!('sessionId' in owner) || String(owner.sessionId) !== 'session:rate') return null
+      if (!('sessionId' in owner) || String(owner.sessionId) !== sessionId('rate')) return null
       return (
         <span data-plugin-badge="" style={{
           flex: 'none', height: 16, padding: '0 6px', borderRadius: 8, background: 'var(--v-wash-2)',

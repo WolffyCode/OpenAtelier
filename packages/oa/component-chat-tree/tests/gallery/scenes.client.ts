@@ -45,7 +45,17 @@ const ALL_ACTIONS = ['open', 'new', 'pin', 'unpin', 'rename', 'read', 'unread', 
 
 // Test data names its own ids; the model's brands are only for ids it gives out.
 const projectId = (name: string) => brandString<ProjectId>(`project:${name}`)
-const sessionId = (name: string) => brandString<Id>(`session:${name}`)
+const ids = new Map<string, Id>([['search-0', brandString<Id>('session-c9e421fa-61d8-4781-9a57-8afb02731d54')]])
+
+/** Stable fixture IDs keep project lists, pins and edges pointing to the same UUID. */
+export function sessionId(name: string): Id {
+  const known = ids.get(name)
+  if (known) return known
+  const prefix = (0xa000 + ids.size).toString(16)
+  const id = brandString<Id>(`session-${prefix}5e73-7ae8-4dc4-a4cd-b2e6768353a1`)
+  ids.set(name, id)
+  return id
+}
 
 function project(name: string, path: string, createdAt = NOW - 30 * DAY_MS): TreeProject {
   return { id: projectId(name), path, title: name, createdAt, availability: 'ok', can: ALL_ACTIONS }
@@ -244,6 +254,14 @@ function directoryScenes(): GalleryScene[] {
     }
   })
   const archived = catalogOf(history, { archiveOrder: history.map(item => item.id) })
+  const orphan = session('orphan', { title: '核对旧日志', project: ACME.id, cli: 'codex', ago: HOUR_MS })
+  const archivedOrphan = history[0]!
+  const missing = catalogOf([orphan, archivedOrphan], {
+    edges: [orphan, archivedOrphan].map((child, order) => ({
+      role: 'agent', parent: sessionId('deleted'), child: child.id, order,
+    })),
+    archiveOrder: [archivedOrphan.id],
+  })
   const pages = Array.from({ length: 25 }, (_, i) => ({
     ...session('page-' + String(i), { title: '记录 ' + String(i + 1), project: ACME.id, cli: 'claude', ago: i * DAY_MS }),
     archived: true, archivedAt: NOW - i * DAY_MS,
@@ -264,6 +282,7 @@ function directoryScenes(): GalleryScene[] {
   })
   const at = (x: number, w: number, h: number) => ({ at: { x, y: 60 }, size: { w, h } })
   return [
+    { name: '16-上级已不存在', ...at(40, 360, 560), state: ONLY_ACME, catalog: missing },
     { name: '16-分页', ...at(40, 360, 820), state: ONLY_ACME,
       catalog: catalogOf(pages, { archiveOrder: pages.map(item => item.id) }) },
     { name: '17-范围', ...at(40, 360, 420), state: ONLY_ACME,
