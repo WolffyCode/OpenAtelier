@@ -1478,6 +1478,63 @@ async function openRecoloring(page: Page, name = 'Canvas 1') {
   return naming
 }
 
+it('keeps the chosen canvas color between previews and saves it only on Done', async () => {
+  const { page } = await openCanvas()
+  const stage = page.locator('[data-oa-canvas]')
+  const square = page.locator('[data-oa-canvas-button] [data-oa-canvas-square="button"]')
+  const naming = await openRecoloring(page)
+  const field = naming.getByRole('textbox')
+  const done = naming.getByRole('button', { name: /^Done/u })
+  const orange = naming.getByRole('radio', { name: 'Orange' })
+  const teal = { canvas: 'rgb(36, 163, 148)', accent: '#24a394' }
+  const chosen = { canvas: 'rgb(224, 136, 85)', accent: '#e08855' }
+  const rose = { canvas: 'rgb(200, 77, 143)', accent: '#ba4083' }
+  const expectWindowColor = async ({ canvas, accent }: typeof teal) => {
+    const glow = () => stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))
+    await expect.poll(glow).toBe(canvas)
+    expect(await square.evaluate(element => getComputedStyle(element).backgroundImage)).toContain(canvas)
+    expect(await page.evaluate(() => document.body.style.getPropertyValue('--oa-accent-fill'))).toBe(accent)
+  }
+  const expectClosedWith = async (color: typeof teal) => {
+    await naming.waitFor({ state: 'detached' })
+    await expectWindowColor(color)
+  }
+  const chooseOrange = async () => {
+    await openRecoloring(page)
+    await orange.click()
+    await field.hover()
+    expect(await orange.isChecked()).toBe(true)
+    await expectWindowColor(chosen)
+  }
+
+  await naming.getByRole('radio', { name: 'Teal' }).click()
+  await done.click()
+  await expectClosedWith(teal)
+
+  await chooseOrange()
+  await naming.getByRole('radio', { name: 'Rose' }).hover()
+  await expectWindowColor(rose)
+  await field.hover()
+  await expectWindowColor(chosen)
+  await naming.getByRole('button', { name: /^Cancel/u }).click()
+  await expectClosedWith(teal)
+
+  await chooseOrange()
+  await page.keyboard.press('Escape')
+  await expectClosedWith(teal)
+
+  await chooseOrange()
+  await stage.click()
+  await expectClosedWith(teal)
+
+  await chooseOrange()
+  await done.click()
+  await expectClosedWith(chosen)
+  await openRecoloring(page)
+  expect(await orange.isChecked()).toBe(true)
+  await expectWindowColor(chosen)
+})
+
 it('follows the canvas accent through recoloring, preview, cancellation and canvas switches without replacing card nodes', async () => {
   const { page } = await openCanvas()
   await newChat(page)
@@ -1534,9 +1591,21 @@ it('follows the canvas accent through recoloring, preview, cancellation and canv
   const button = page.locator('[data-oa-canvas-button]')
   await button.click()
   await page.getByRole('option', { name: /^New canvas/u }).click()
-  await naming.getByRole('radio', { name: 'Rose' }).click()
+  await swatch.click()
+  await field.hover()
+  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
+  await naming.getByRole('radio', { name: 'Orange' }).hover()
+  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
   await page.keyboard.press('Enter')
   await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await openRecoloring(page, 'Canvas 1')
+  await naming.getByRole('radio', { name: 'Orange' }).click()
+  await field.hover()
+  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await naming.getByRole('radio', { name: 'Teal' }).hover()
+  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await page.keyboard.press('Escape')
+  await naming.waitFor({ state: 'detached' })
   await openRecoloring(page, 'Canvas 2')
   await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
   await page.keyboard.press('Escape')
