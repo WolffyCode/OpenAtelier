@@ -65,7 +65,7 @@ async function openScene(name: string): Promise<Page> {
 
 async function shoot(page: Page, name: string): Promise<void> {
   mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `gallery-${name}.png`) })
+  await page.screenshot({ animations: 'disabled', path: join(SHOTS, `gallery-${name}.png`) })
 }
 
 const rowNamed = (page: Page, title: string): Locator => page.locator('[data-key]', { hasText: title }).first()

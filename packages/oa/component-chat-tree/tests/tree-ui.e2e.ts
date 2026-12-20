@@ -4,7 +4,7 @@
  * pointer and the keys, as a user does it (对话规格 3.1～3.4, 3.10, 3.11, 6.2). The window is Chinese at 1440 × 900 and
  * 2×, so its shots lie beside the draft's; they go to OA_TREE_SHOTS.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -23,7 +23,7 @@ const SCRIPTED_TITLE = 'script completed'
 /** A shot of the window, with the card it is about boxed beside it so the parallel check can crop the same card. */
 async function shoot(page: Page, name: string, card?: Locator): Promise<void> {
   mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `real-${name}.png`) })
+  await page.screenshot({ animations: 'disabled', path: join(SHOTS, `real-${name}.png`) })
   if (card === undefined) return
   writeFileSync(join(SHOTS, `real-${name}.box.json`), JSON.stringify(await boxOf(card)))
 }
@@ -51,14 +51,19 @@ async function newTreeCard(page: Page, onGrid?: () => Promise<void>): Promise<Lo
 const rowOf = (scope: Locator | Page, words: string): Locator => scope.locator('[data-key]', { hasText: words }).first()
 
 /** Add a folder of the home as a project: 「项目」's ＋, then the chooser, the way 图 07 and 07b show it. */
-async function addProject(page: Page, card: Locator): Promise<void> {
+async function chooseProject(page: Page, card: Locator): Promise<void> {
   const section = rowOf(card, '项目')
   await section.hover()
   await section.getByRole('button', { name: '添加项目' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByText('code', { exact: true }).dblclick()
   await dialog.getByText(PROJECT_FOLDER, { exact: true }).click()
-  await dialog.getByRole('button', { name: '打开' }).click()
+}
+
+async function addProject(page: Page, card: Locator, capture = false): Promise<void> {
+  await chooseProject(page, card)
+  if (capture) await shoot(page, '07b-选择目录', card)
+  await page.getByRole('dialog').getByRole('button', { name: '打开' }).click()
   await rowOf(card, PROJECT_FOLDER).waitFor()
 }
 
@@ -97,7 +102,7 @@ it('makes a tree from the grid, adds a project through the chooser and shows it 
   const card = await newTreeCard(page)
   await expect.poll(() => rowOf(card, '对话').locator('button[aria-label="新对话（不放项目）"]').isVisible()).toBe(true)
   await shoot(page, '02-新树', card)
-  await addProject(page, card)
+  await addProject(page, card, true)
   await expect.poll(() => card.getByText('暂无对话').count()).toBe(2)
   const project = await boxOf(rowOf(card, PROJECT_FOLDER))
   expect(project.height).toBe(28)
@@ -114,6 +119,8 @@ it('lists a conversation under its project once its first message is sent, with 
   // A conversation under a project starts its icon in the project name's column (3.2).
   expect(Math.round(icon.x - project.x)).toBe(36)
   await expect.poll(() => row.locator('[data-time]').textContent()).toBe('刚刚')
+  expect(await card.getByRole('button', { name: /已归档|显示和筛选|搜索/ }).count()).toBe(0)
+  expect(await card.getByRole('button', { name: '新对话', exact: true }).count()).toBe(1)
   await shoot(page, '01-一个项目', card)
 })
 
@@ -151,6 +158,10 @@ it('opens a conversation from its row: the card it is in takes the focus; ⇧ cl
   await row.click({ modifiers: ['Shift'] })
   await expect.poll(() => chatCards.count()).toBe(2)
   await shoot(page, '22-点一行', card)
+  await row.click()
+  await page.getByText('去哪一张？', { exact: true }).waitFor()
+  expect(await chatCards.count()).toBe(2)
+  await shoot(page, '22-去哪一张', card)
 })
 
 it('keeps the time and shows the detail card without unavailable actions (图 04)', async () => {
@@ -190,6 +201,8 @@ it('sits as a tab beside a conversation in one card, the conversation tab keepin
   await expect.poll(() => tabs.count()).toBe(2)
   await tabs.filter({ hasText: '对话树目录' }).click()
   await rowOf(merged, PROJECT_FOLDER).waitFor()
+  await expect.poll(() => merged.evaluate(node => node.getAnimations({ subtree: true })
+    .some(animation => animation.playState === 'running' && animation.effect?.getComputedTiming().endTime !== Infinity))).toBe(false)
   await shoot(page, '20-多页签', merged)
 })
 
@@ -208,4 +221,19 @@ it('shows the project path and creation time at the project anchor (图 09)', as
   expect(Math.round(bounds.y - row.y)).toBe(30)
   expect(await tip.evaluate(node => getComputedStyle(node).fontFamily)).toContain('system-ui')
   await shoot(page, '09-悬停项目', card)
+})
+
+it('reports one failed project addition when the chosen folder disappears (图 07)', async () => {
+  const { page, sandbox } = await treeWindow()
+  const card = await newTreeCard(page)
+  await chooseProject(page, card)
+  rmdirSync(join(sandbox.home, 'code', PROJECT_FOLDER))
+  await page.getByRole('dialog').getByRole('button', { name: '打开' }).click()
+  const notice = card.getByRole('alert')
+  await expect.poll(() => notice.count()).toBe(1)
+  expect(await notice.textContent()).toContain('没能添加这个目录')
+  expect(await notice.textContent()).not.toContain('Error:')
+  await shoot(page, '07-添加失败', card)
+  await notice.getByRole('button', { name: '知道了' }).click()
+  await expect.poll(() => notice.count()).toBe(0)
 })
