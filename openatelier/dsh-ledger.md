@@ -864,6 +864,7 @@
 | 0316-D826 | `packages/subagent/subagent/src/manager.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
 | 0316-D826 | `packages/subagent/subagent/tests/continuation-presets.spec.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
 | 0316-D826 | `packages/test-support/client-runtime/src/sessions.ts` | 同 ID 脱离只对持久记录生效，公共契约 ISessions.applyDetachedSessions 由 component-chat 订阅工作区后调用 |
+| 0316-D829 | `packages/client/ui-conversation/tests/conversation-registry.client.spec.ts` | 补齐对话注册测试替身的 applyDetachedSessions，原断言不变 |
 
 ## 定制
 

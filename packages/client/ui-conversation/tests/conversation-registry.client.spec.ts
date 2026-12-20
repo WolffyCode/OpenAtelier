@@ -107,6 +107,7 @@ function fakeSessions(ctx: Context): {
       }),
       subscribe: listener => retained.subscribe(listener),
     }),
+    applyDetachedSessions: () => {},
     subagentAddress: () => undefined,
     refreshProjections: () => Promise.reject(new Error('unused fake Sessions operation')),
     refresh: () => Promise.reject(new Error('unused fake Sessions operation')),
