@@ -205,12 +205,10 @@ it('updates shortcut ownership when a mounted popup opens and closes', () => {
   fixed.mockClear()
   popup.dataset.menuPopup = ''
   press(document.body)
-  expect(fixed).toHaveBeenNthCalledWith(1, { type: 'reset' })
   expect(fixed.mock.lastCall?.[0]).toMatchObject({ type: 'keydown', context: { modal: 'other' } })
   fixed.mockClear()
   delete popup.dataset.menuPopup
   press(document.body)
-  expect(fixed).toHaveBeenNthCalledWith(1, { type: 'reset' })
   expect(fixed.mock.lastCall?.[0]).toMatchObject({ type: 'keydown', context: { modal: null } })
 })
 

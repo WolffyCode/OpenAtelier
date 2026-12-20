@@ -781,10 +781,6 @@
   "packages/client/ui-conversation/tests/skeleton.client.spec.tsx": {
     "cda443368252eb2363717a1f1a49cc7f2a80f80c51ba93a93ad460c8609d085e": 1
   },
-  "packages/client/ui-conversation/tests/stop-sequence.client.spec.ts": {
-    "12060807c4e774d1b0f50ece47e53901e4bc39688e27b75fcb7de0a1f88b56d0": 1,
-    "e0e49ebfc1ee28d9be81944e0deeb70a42a19a429b6895e9a74d1479b3fcbd0f": 1
-  },
   "packages/client/ui-conversation/tests/user-text.client.spec.tsx": {
     "20809e79041a00fe44fb56ff768ee4d62e9665757bb1388d8958be526acbb0eb": 1
   },

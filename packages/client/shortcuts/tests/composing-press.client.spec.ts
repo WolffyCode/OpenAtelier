@@ -27,7 +27,7 @@ function mount(platform: ShortcutPlatform = 'macos') {
   const presses = new PressClaims()
   let deliver: (input: DesktopShortcutInput) => void = () => {}
   disposers.push(installNativeKeyboard(window, { subscribe: (listener) => { deliver = listener; return () => {} }, closeWindow: vi.fn() },
-    registry, () => registry.config.getSnapshot(), undefined, presses))
+    registry, () => registry.config.getSnapshot(), presses))
   disposers.push(installKeyboard(window, registry, undefined, presses))
   // A composing editor that keeps its keys to itself, as an editor does while an input method composes.
   const editor = document.createElement('div')

@@ -674,6 +674,33 @@
 | 0315-D701 | `packages/client/ui-conversation/src/submission-settings.ts` | 2.0 在跑时 ↩ 默认插话，⌃↩ / ⌘↩ 排队（主人决定 191） |
 | 0315-D701 | `packages/client/ui-conversation/tests/enter-behavior-row.client.spec.tsx` | 默认显示插话，改选的值换成排队 |
 | 0315-D701 | `packages/client/ui-conversation/tests/submission-policy.client.spec.ts` | 默认是插话，改成非默认值的那一步换成排队 |
+| 0315-D702 | `packages/client/ui-conversation/src/client/stop-shortcut.ts` | 在对话或输入框里按一下 Esc 就停止当前轮（主人决定 192），局部控件、模态层、输入法、等待回应时照旧不停 |
+| 0315-D702 | `packages/client/ui-conversation/src/client/apply.ts` | 停止命令的键位从 Esc Esc 改成 Esc |
+| 0315-D702 | `packages/client/ui-conversation/README.md` | 停止快捷键改成按一下 Esc，说明哪些情况不停 |
+| 0315-D702 | `packages/client/ui-conversation/README.zh.md` | 停止快捷键改成按一下 Esc，说明哪些情况不停 |
+| 0315-D702 | `packages/client/ui-conversation/README.i18n.yaml` | 同步停止快捷键说明的翻译记录 |
+| 0315-D702 | `packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts` | 按一下就停，各种不停的情况逐条核对 |
+| 0315-D702 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 停止按钮提示里的键位改成 Esc |
+| 0315-D702 | `packages/client/shortcuts/src/index.ts` | Host 入口不再带配置：唯一的 stopSequenceMs 跟着连按两下删掉 |
+| 0315-D702 | `packages/client/shortcuts/src/client/index.ts` | 去掉 stopSequenceMs 和发给固定输入的 reset |
+| 0315-D702 | `packages/client/shortcuts/src/client/types.ts` | 固定输入只剩按键，去掉只为连按序列存在的 reset |
+| 0315-D702 | `packages/client/shortcuts/src/client/dom.ts` | 去掉为连按序列发 reset 的那套监听和计时，模态缓存照旧失效 |
+| 0315-D702 | `packages/client/shortcuts/src/client/native.ts` | 去掉原生输入的 reset 参数 |
+| 0315-D702 | `packages/client/shortcuts/README.md` | 删掉 stopSequenceMs 和 DOM 序列重置的说明 |
+| 0315-D702 | `packages/client/shortcuts/README.zh.md` | 删掉 stopSequenceMs 和 DOM 序列重置的说明 |
+| 0315-D702 | `packages/client/shortcuts/README.i18n.yaml` | 同步快捷键说明的翻译记录 |
+| 0315-D702 | `packages/client/shortcuts/tests/config.host.spec.ts` | Host 入口没有配置可校验 |
+| 0315-D702 | `packages/client/shortcuts/tests/fixed-input.client.spec.ts` | 删掉 reset 的用例，观察者中途移除改用按键核对 |
+| 0315-D702 | `packages/client/shortcuts/tests/dom.client.spec.ts` | 弹层开关不再发 reset |
+| 0315-D702 | `packages/client/shortcuts/tests/native.client.spec.ts` | 原生输入不再带 reset |
+| 0315-D702 | `packages/client/shortcuts/tests/composing-press.client.spec.ts` | 跟上原生输入的参数 |
+| 0315-D702 | `packages/client/shortcuts/tests/service.client.spec.ts` | 服务不再收配置 |
+| 0315-D702 | `apps/desktop/tests/keyboard.spec.ts` | 跟上原生输入的参数 |
+| 0315-D702 | `packages/client/ui-layout/tests/apply.client.spec.ts` | 快捷键服务不再收配置 |
+| 0315-D702 | `packages/experimental/inspector/tests/bottom.client.spec.tsx` | 快捷键服务不再收配置 |
+| 0315-D702 | `packages/client/ui-shortcuts/tests/commands.client.spec.ts` | 停止命令的键位是 Esc |
+| 0315-D702 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 测试用的快捷键替身去掉 reset |
+| 0315-D702 | `scripts/no-nested-ternary.baseline.json` | 删掉的 stop-sequence 用例从基线退役 |
 
 ## 定制
 
@@ -1179,6 +1206,9 @@
 | 0313-D154 | `packages/client/web/tests/boot-page.client.spec.ts` | 同上 |
 | 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-en.txt` | 端口被占对话框的快照（那一支已删） |
 | 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-zh-CN.txt` | 端口被占对话框的快照（那一支已删） |
+| 0315-D702 | `packages/client/ui-conversation/src/client/stop-sequence.ts` | 连按两下 Esc 的序列，改成按一下就停后不再需要 |
+| 0315-D702 | `packages/client/ui-conversation/tests/stop-sequence.client.spec.ts` | 连按两下 Esc 序列的用例 |
+| 0315-D702 | `packages/client/shortcuts/src/types.ts` | 只装 stopSequenceMs 的配置类型 |
 
 ## 生成物
 
