@@ -67,6 +67,7 @@ declare module '@deepseek-ai/cordis' {
     /** Current-session permission options with localized labels and risk prompts. */
     permissionOptions: {
       read(catalog: PermissionCatalog, current: string): readonly SelectOption[]
+      subscribe(listener: () => void): () => void
     }
   }
 }
@@ -137,7 +138,10 @@ export function apply(ctx: ClientContext): void {
     'ui-permission: current-session dictionaries',
   )
   const t = ctx.locale.bind(PERMISSION_ACCESS_NS)
-  ctx.provide('permissionOptions', { read: (catalog, current) => optionsOf(catalog, current, t) })
+  ctx.provide('permissionOptions', {
+    read: (catalog, current) => optionsOf(catalog, current, t),
+    subscribe: listener => ctx.locale.subscribe(listener),
+  })
   const sessionFor = (session: ClientSessionContext): SessionFace | undefined =>
     sessions.binding(session.sessionId)?.session
   const submit = async (sessionId: SessionId, preset: string): Promise<boolean> => {
