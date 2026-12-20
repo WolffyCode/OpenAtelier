@@ -8,6 +8,7 @@ import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   WorkspaceActiveSessionError,
   WorkspaceActiveSessionsError,
+  WorkspaceSelectionChangedError,
   WorkspaceArchivedSessionPinError,
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
@@ -204,8 +205,12 @@ export class WorkspaceCommands {
     try {
       archived = await this.ctx.workspaceRegistry.archiveAllSessions(
         brandString<WorkspaceId>(request.workspaceId),
+        request.expectedSessionIds,
       )
     } catch (error) {
+      if (error instanceof WorkspaceSelectionChangedError) {
+        throw new RemoteError('workspace/archive-changed', error.message, { workspaceId: request.workspaceId }, { cause: error })
+      }
       if (!(error instanceof WorkspaceActiveSessionsError)) throw error
       throw new RemoteError(
         'workspace/sessions-active',

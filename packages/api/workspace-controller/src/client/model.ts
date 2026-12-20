@@ -231,13 +231,16 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
    * complete archive set. A reply superseded by a later archive request or a
    * pushed set installs nothing.
    * @param workspaceId - Workspace whose Sessions are archived.
+   * @param expectedSessionIds - Confirmed root selection, or omit for the entire account.
    * @returns generated Remote result.
    */
   async archiveAllSessions(
     workspaceId: WorkspaceArchiveAllSessionsRequest['workspaceId'],
+    expectedSessionIds?: WorkspaceArchiveAllSessionsRequest['expectedSessionIds'],
   ): Promise<RemoteResult<WorkspaceArchiveAllSessionsValue>> {
     const requestSeq = ++this.archiveRequestSeq
-    const result = await this.remote.archiveAllSessions({ workspaceId })
+    const request = expectedSessionIds === undefined ? { workspaceId } : { workspaceId, expectedSessionIds }
+    const result = await this.remote.archiveAllSessions(request)
     if (result.ok && requestSeq === this.archiveRequestSeq) {
       this.installArchived(result.value.archivedSessionIds)
       // The Host drops the archived Sessions' pins in the same durable write.

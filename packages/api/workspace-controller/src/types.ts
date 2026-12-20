@@ -31,6 +31,8 @@ export interface WorkspaceView {
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** The current non-blank roots differ from the set the caller confirmed. */
+    'workspace/archive-changed': { readonly workspaceId: WorkspaceId }
     /** The requested directory cannot back a Workspace. */
     'workspace/invalid-path': { readonly path: string }
     /** Another Workspace already uses the requested name. */
@@ -153,6 +155,8 @@ export interface WorkspaceArchiveSessionValue extends WorkspaceArchiveValue {
 
 /** Workspace whose unarchived Sessions are requested for archival. */
 export interface WorkspaceArchiveAllSessionsRequest {
+  /** Only archive the exact set of confirmed roots. Omit to archive the entire account. */
+  readonly expectedSessionIds?: readonly SessionId[]
   readonly workspaceId: WorkspaceId
 }
 

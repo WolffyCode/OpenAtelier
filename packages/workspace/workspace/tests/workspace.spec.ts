@@ -1313,6 +1313,28 @@ describe('archiving one Workspace\'s sessions', () => {
     expect(result.registry.archivedSessionIds).toEqual(['done', ...archived!])
   })
 
+  it('guards the selected roots under the write lock; omission still archives the full account', async () => {
+    const dir = await makeDir('archive-confirmed')
+    const result = await harness({ sessions: [header('one', dir), header('draft', dir)] })
+    const workspace = result.registry.list()[0]!
+    const one = brandString<SessionId>('one')
+    const draft = brandString<SessionId>('draft')
+    const current = new Set([one])
+    result.ctx.on('workspace/archive-roots', async (members, next) => {
+      const eligible = await next()
+      return members.filter(id => current.has(id) && (!eligible || eligible.includes(id)))
+    })
+    await expect(result.registry.archiveAllSessions(workspace.id, [one, draft])).rejects.toMatchObject({
+      name: 'WorkspaceSelectionChangedError',
+    })
+    await expect(result.registry.archiveAllSessions(workspace.id, [one, one])).rejects.toMatchObject({
+      name: 'WorkspaceSelectionChangedError',
+    })
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(await result.registry.archiveAllSessions(workspace.id, [one])).toEqual([one])
+    expect(await result.registry.archiveAllSessions(workspace.id)).toEqual([draft])
+  })
+
   it('refuses without writing while any member is active, naming every active member', async () => {
     const dir = await makeDir('archive-all-active')
     const result = await harness({ sessions: [header('busy', dir, 100), header('quiet', dir, 200), header('job', dir, 300)] })

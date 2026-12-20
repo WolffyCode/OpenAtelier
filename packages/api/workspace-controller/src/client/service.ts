@@ -95,11 +95,12 @@ export interface IWorkspaces {
   /**
    * Archive every unarchived Session of one Workspace, keeping the Workspace.
    * @param workspaceId - Workspace whose Sessions are archived.
+   * @param expectedSessionIds - Confirmed roots. Omit for the entire account.
    * @returns the Sessions this call archived, in Workspace order.
    * @throws {WorkspaceArchiveError} when the Host refuses; while any of those Sessions has running
    *   work the call fails as `workspace/sessions-active` without archiving any of them.
    */
-  archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]>
+  archiveAllSessions(workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[]): Promise<readonly SessionId[]>
   /**
    * Pin a Session ahead of unpinned Sessions on Workspace grouping surfaces.
    * @param sessionId - Session to pin.
@@ -176,8 +177,8 @@ export class WorkspaceController extends Service implements IWorkspaces {
     if (!result.ok) throw commandError('session unarchive', result.error)
   }
 
-  async archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]> {
-    const result = await this.model.archiveAllSessions(workspaceId)
+  async archiveAllSessions(workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[]): Promise<readonly SessionId[]> {
+    const result = await this.model.archiveAllSessions(workspaceId, expectedSessionIds)
     if (!result.ok) throw new WorkspaceArchiveError(result.error)
     return result.value.newlyArchivedSessionIds
   }

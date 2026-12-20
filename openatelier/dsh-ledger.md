@@ -755,6 +755,13 @@
 | 0316-D807 | `docs/subsystems/workspace.md` | 同步生成单会话归档回执和客户端服务返回值 |
 | 0316-D807 | `docs/subsystems/workspace.zh.md` | 同步生成单会话归档回执和客户端服务返回值 |
 | 0316-D807 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 同步生成单会话归档回执和客户端服务返回值 |
+| 0316-D806 | `packages/api/session-controller/src/index.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/client/model.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/client/service.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/commands.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/api/workspace-controller/src/types.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/workspace/workspace/src/index.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
+| 0316-D806 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按确认时的主会话集合核对整项目归档，成员变化整组拒绝 |
 
 ## 定制
 

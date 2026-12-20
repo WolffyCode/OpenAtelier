@@ -85,6 +85,15 @@ export class WorkspaceArchivedSessionPinError extends Error {
   }
 }
 
+/** The project no longer contains the roots confirmed for archival. */
+export class WorkspaceSelectionChangedError extends /* plain-error: Registry exceptions map to typed Remote errors at the API. */ Error {
+  /** @param id Workspace whose confirmed membership changed. */
+  constructor(id: WorkspaceId) {
+    super(`The conversation selection for workspace '${id}' changed`)
+    this.name = 'WorkspaceSelectionChangedError'
+  }
+}
+
 /** One active member that refused {@link WorkspaceRegistry.archiveAllSessions}. */
 export interface ActiveWorkspaceSession {
   readonly sessionId: SessionId
@@ -143,6 +152,16 @@ declare module '@deepseek-ai/cordis' {
   }
 
   interface Events {
+    /**
+     * Limit project archive candidates to the currently listed, non-blank roots.
+     * @param members Unarchived workspace members.
+     * @param next Further restrictions, or undefined if no provider is installed.
+     * @mode waterfall
+     */
+    'workspace/archive-roots'(
+      members: readonly SessionId[],
+      next: () => Promise<readonly SessionId[] | undefined>,
+    ): Promise<readonly SessionId[] | undefined>
     /**
      * Ask the composed providers what still runs for a session before it is
      * archived. A listener prepends its own {@link SessionActivity} entries to
@@ -501,15 +520,32 @@ export class WorkspaceRegistry extends Service {
    * {@link WorkspaceActiveSessionsError} and writes nothing. A later Workspace
    * deletion leaves the archive set unchanged.
    * @param workspaceId - The Workspace whose Sessions are archived.
+   * @param expectedSessionIds - Confirmed non-blank roots. Omission archives the complete unarchived account.
    * @returns the newly archived Session ids in Workspace order (empty when none
    *   remained), or `undefined` when no Workspace has that id.
    */
-  archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[] | undefined> {
+  archiveAllSessions(
+    workspaceId: WorkspaceId,
+    expectedSessionIds?: readonly SessionId[],
+  ): Promise<readonly SessionId[] | undefined> {
     return this.enqueueOperation(async () => {
       const entity = this.entities.get(workspaceId)
       if (entity === undefined) return undefined
       const archived = new Set(this.requireState().archivedSessionIds)
-      const candidates = entity.sessionIds.filter(id => !archived.has(id))
+      const select = async (): Promise<SessionId[]> => {
+        const members = entity.sessionIds.filter(id => !archived.has(id))
+        if (expectedSessionIds === undefined) return members
+        const roots = await this.ctx.waterfall('workspace/archive-roots', members, () => Promise.resolve(undefined))
+        if (roots === undefined) throw new WorkspaceSelectionChangedError(workspaceId)
+        const listed = new Set(roots)
+        const selected = members.filter(id => listed.has(id))
+        const expected = new Set(expectedSessionIds)
+        if (expected.size !== expectedSessionIds.length || expected.size !== selected.length || selected.some(id => !expected.has(id))) {
+          throw new WorkspaceSelectionChangedError(workspaceId)
+        }
+        return selected
+      }
+      const candidates = await select()
       if (candidates.length === 0) return []
       const active: ActiveWorkspaceSession[] = []
       for (const sessionId of candidates) {
@@ -520,6 +556,8 @@ export class WorkspaceRegistry extends Service {
       }
       if (active.length > 0) throw new WorkspaceActiveSessionsError(workspaceId, active)
       const state = this.requireState()
+      // A first turn can make a blank visible while the activity providers are answering.
+      if (expectedSessionIds !== undefined) await select()
       const added = new Set(candidates)
       await this.setState({
         ...state,
