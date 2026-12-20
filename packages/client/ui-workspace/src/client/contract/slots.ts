@@ -584,7 +584,13 @@ export type WorkspacePickerProps =
  * flow opens. Once the list is ready with no Workspaces, an open request
  * raises the directory flow directly and calls `onClose`.
  */
-export type WorkspacePickerInput = EmptyWorkspaceOwnerProps
+export interface WorkspacePickerInput extends EmptyWorkspaceOwnerProps {
+  /**
+   * Offer only the add action, for a caller that lists the Workspaces itself: an open request raises the directory
+   * flow directly, calls `onClose`, and reports the created Workspace through `onPick`.
+   */
+  addOnly?: boolean | undefined
+}
 
 /** Complete props of the `workspace.picker` Factory definition. */
 export type WorkspacePickerFactoryProps = FactoryComponentPropsOf<'workspace.picker'>
