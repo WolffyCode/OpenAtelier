@@ -157,7 +157,10 @@ export function createTreeModel(ports: Ports): TreeModel {
     const fork = session.forkOf && view.sessions.get(session.forkOf)
     if (session.forkOf && !fork) unknown.push('forkOf')
     const parent = row.node.edge && view.sessions.get(row.node.edge.parent)
-    return { ...basic, ...(parent ? { parent } : {}), ...(row.restoreOwner ? { restoreOwner: row.restoreOwner } : {}),
+    const origin = session.detached
+    const detachedFrom = origin && { id: origin.parent, title: view.sessions.get(origin.parent)?.title ?? null, at: origin.at }
+    return { ...basic, ...(detachedFrom ? { detachedFrom } : {}), ...(parent ? { parent } : {}),
+      ...(row.restoreOwner ? { restoreOwner: row.restoreOwner } : {}),
       ...(project ? { project } : {}), ...(fork?.title ? { forkTitle: fork.title } : {}) }
   }
 
@@ -477,7 +480,12 @@ export function createTreeModel(ports: Ports): TreeModel {
     const aggregate = view.totals.get(session.id)
     const running = aggregate?.running ? 1 : 0
     confirmation = {
-      ids: [session.id], titles: [session.title ?? ''], running, detach: { parent, failed },
+      ids: [session.id], titles: [session.title ?? ''], running,
+      detach: {
+        parent, parentTitle: view.sessions.get(parent)?.title ?? null, failed,
+        project: session.project, projectTitle: session.project ? view.projectsById.get(session.project)?.title ?? null : null,
+        descendants: aggregate?.descendants ?? 0,
+      },
       work: running ? ports.runningWork?.(session, aggregate?.runningAgents ?? 0) ?? [] : [],
     }
     publish(false)
@@ -486,14 +494,19 @@ export function createTreeModel(ports: Ports): TreeModel {
 
   async function confirmDetach(request: NonNullable<TreeSnapshot['confirmation']>): Promise<Result> {
     const id = required(request.ids[0])
-    const { parent } = required(request.detach)
+    const { parent, descendants } = required(request.detach)
     const session = view.sessions.get(id)
     const edge = view.forest.nodes.get(id)?.owner ?? view.missing.get(id)
     if (!session || session.archived || !session.can.includes('detach') || parent !== edge?.parent) {
       return { ok: false, code: 'stale', action: 'detach' }
     }
     if (!request.running && view.totals.get(id)?.running) return offerDetach(session, parent)
-    const result = await ports.run({ type: 'detach', id, parent, stop: request.running > 0 })
+    let result: Awaited<ReturnType<Ports['run']>>
+    try {
+      result = await ports.run({ type: 'detach', id, parent, stop: request.running > 0 })
+    } catch {
+      result = { ok: false, code: 'actionFailed' }
+    }
     if (!result.ok) {
       offerDetach(session, parent, true)
       return { ...result, action: 'detach' }
@@ -501,7 +514,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (result.changed?.includes(id)) {
       delete mode.archive
       await revealSession(id, ('session:' + id) as TreeKey)
-      emit({ type: 'detached', id, title: session.title, project: session.project })
+      emit({ type: 'detached', id, descendants, title: session.title, project: session.project })
     }
     return result
   }

@@ -406,7 +406,12 @@ describe('child conversations', () => {
     })
     await model.dispatch({ type: 'expand', key: first('node').key, value: true })
     const key = rows().find(row => row.depth === 2)!.key
+    const events: unknown[] = []
+    model.onEvent(event => events.push(event))
     await model.dispatch({ type: 'invoke', key, action: 'detach' })
+    expect(model.getSnapshot().confirmation?.detach).toMatchObject({
+      parentTitle: 'parent', project: repo, projectTitle: 'repo', descendants: 1,
+    })
     expect(model.getSnapshot().confirmation).toMatchObject({ running: 1, detach: { failed: false } })
     expect(attempts).toBe(0)
     await model.dispatch({ type: 'confirm' })
@@ -414,6 +419,8 @@ describe('child conversations', () => {
     expect(ids()).toEqual(['parent', 'child'])
     await model.dispatch({ type: 'confirm' })
     expect(ids()).toEqual(['child', 'parent'])
+    expect(events).toContainEqual({ type: 'detached', id: child.id, title: 'child', project: repo, descendants: 1 })
+    expect(model.detail(key)?.detachedFrom).toEqual({ id: parent.id, title: 'parent', at: 10 })
     expect(model.getSnapshot().undo).toBeNull()
     await model.dispatch({ type: 'expand', key, value: true })
     expect(ids()).toEqual(['child', 'leaf', 'parent'])
