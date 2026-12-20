@@ -663,6 +663,9 @@
 | 0314-D600 | `tsconfig.base.json` | 登记对话树插件的宿主和客户端入口 |
 | 0314-D600 | `tsconfig.client.json` | 编译对话树客户端 |
 | 0314-D600 | `scripts/verify-package-readme-model-experience.ts` | 对话树只展示已有会话，不生成模型输入 |
+| 0316-D800 | `tsconfig.base.json` | 登记对话树逻辑层的源码入口 |
+| 0316-D800 | `tsconfig.client.json` | 编译对话树模型 |
+| 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
 
 ## 定制
 
@@ -1351,6 +1354,7 @@
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |
 | 0314-D601 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记画布对话树的组件主体 |
 | 0314-D602 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成可挂载的对话树插件记录 |
+| 0316-D801 | `pnpm-lock.yaml` | 记录对话树模型的工作区依赖 |
 
 ## 迁走
 
