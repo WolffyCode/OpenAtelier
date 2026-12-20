@@ -2,6 +2,7 @@
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'command.toggleMinimap': '小地图常亮',
   'canvas.defaultName': '画布 {n}',
   'canvas.openSwitcher': '切换画布',
   'canvas.createDefault': '新建画布',
@@ -297,6 +298,7 @@ export type CanvasLocaleKey = keyof typeof zh
 
 /** English dictionary. */
 export const en = {
+  'command.toggleMinimap': 'Keep minimap visible',
   'canvas.defaultName': 'Canvas {n}',
   'canvas.openSwitcher': 'Switch canvas',
   'canvas.createDefault': 'New canvas',
@@ -589,6 +591,7 @@ export const en = {
 
 /** Japanese dictionary. */
 export const ja = {
+  'command.toggleMinimap': 'ミニマップを常に表示',
   'canvas.defaultName': 'キャンバス {n}',
   'canvas.openSwitcher': 'キャンバスを切り替え',
   'canvas.createDefault': '新しいキャンバス',
@@ -881,6 +884,7 @@ export const ja = {
 
 /** Spanish dictionary. */
 export const es = {
+  'command.toggleMinimap': 'Mantener visible el minimapa',
   'canvas.defaultName': 'Lienzo {n}',
   'canvas.openSwitcher': 'Cambiar de lienzo',
   'canvas.createDefault': 'Nuevo lienzo',
@@ -1173,6 +1177,7 @@ export const es = {
 
 /** French dictionary. */
 export const fr = {
+  'command.toggleMinimap': 'Toujours afficher la minicarte',
   'canvas.defaultName': 'Canevas {n}',
   'canvas.openSwitcher': 'Changer de canevas',
   'canvas.createDefault': 'Nouveau canevas',
@@ -1465,6 +1470,7 @@ export const fr = {
 
 /** German dictionary. */
 export const de = {
+  'command.toggleMinimap': 'Minikarte immer anzeigen',
   'canvas.defaultName': 'Leinwand {n}',
   'canvas.openSwitcher': 'Leinwand wechseln',
   'canvas.createDefault': 'Neue Leinwand',
@@ -1757,6 +1763,7 @@ export const de = {
 
 /** Russian dictionary. */
 export const ru = {
+  'command.toggleMinimap': 'Всегда показывать мини-карту',
   'canvas.defaultName': 'Холст {n}',
   'canvas.openSwitcher': 'Переключить холст',
   'canvas.createDefault': 'Новый холст',
@@ -2049,6 +2056,7 @@ export const ru = {
 
 /** Portuguese dictionary. */
 export const pt = {
+  'command.toggleMinimap': 'Manter o minimapa visível',
   'canvas.defaultName': 'Tela {n}',
   'canvas.openSwitcher': 'Trocar de tela',
   'canvas.createDefault': 'Nova tela',

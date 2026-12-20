@@ -102,6 +102,7 @@ export function ShellFrame({
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
     <Bars
+      descriptions={descriptions}
       placed={layout} visibility={visibility} isAside={isAside} reach={reach} isCanvasButtonDrawn={isCanvasButtonDrawn} actions={bars}
       menus={menus} t={overlays.t} renderSlot={renderSlot}
     />

@@ -15,7 +15,7 @@ type Copy = PropsLocale<'oaChat'>
 
 /** The icons of the three buttons, on the bars and where the shell lists them (its 「⋯」 menu, 「栏里放什么…」). */
 export const BAR_BUTTON_ICONS = {
-  sessions: 'oi/toolwindows/agents', newSession: 'session-new', search: SEARCH_TOGGLE_ICON,
+  sessions: 'oi/toolwindows/agents', search: SEARCH_TOGGLE_ICON,
 } as const satisfies Record<string, IconName>
 
 /** Effective keycaps of a shortcut command; empty when the command is not bound. */
@@ -45,21 +45,6 @@ export function SessionsButton(
       onClick={(event) => { togglePanel(event.currentTarget) }}>
       <Icon name={BAR_BUTTON_ICONS.sessions} />
     </button>
-  </Tooltip>
-}
-
-/** What the new Session button injects: the start action and the effective keys of the new Session command. */
-export type NewSessionInjected = { readonly start: () => void; readonly hooks: { readonly newSessionKeys: CommandKeys } }
-
-/**
- * The new Session button.
- * @param props - the bar's edge, start action, keys hook and copy.
- * @returns the button.
- */
-export function NewSessionButton({ edge, t, start, useNewSessionKeys }: BarButtonProps & Copy & InjectFace<NewSessionInjected>) {
-  const keys = useNewSessionKeys(value => value)
-  return <Tooltip label={t('newSession')} shortcutKeys={keys} side={towardCanvas(edge)}>
-    <button type="button" {...{ [BAR_ICON_BUTTON_ATTRIBUTE]: '' }} aria-label={t('newSession')} onClick={start}><Icon name={BAR_BUTTON_ICONS.newSession} /></button>
   </Tooltip>
 }
 

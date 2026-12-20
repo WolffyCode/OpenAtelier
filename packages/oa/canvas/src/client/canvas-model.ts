@@ -548,6 +548,17 @@ export class CanvasModel implements CanvasService {
   }
 
   /**
+   * Start a kind directly in a new card from its bar button, with no intermediate grid tab.
+   * @param kind - a kind offered by the grid.
+   * @returns the result after the kind finishes starting.
+   */
+  openNewCardOf(kind: string): Promise<OpenResult> {
+    const nearCard = this.focused.getSnapshot()?.cardId
+    const placement: Placement = nearCard === undefined ? { isInViewCentre: true } : { nearCard }
+    return this.startKind(kind, { placement }, {})
+  }
+
+  /**
    * Turn a grid tab into a new component of a kind where it is (卡片实现规格 10.3): the kind's `start` gives the state;
    * while it is pending the tab shows the kind's starting view, and the write that commits it closes the grid tab.
    * @param gridId - the grid tab.
@@ -556,10 +567,15 @@ export class CanvasModel implements CanvasService {
    */
   convertGrid(gridId: ComponentId, kind: string): Promise<OpenResult> {
     const grid = this.component(gridId)
+    if (grid?.kind !== GRID_KIND) return Promise.resolve({ status: 'rejected', reason: 'unsupported' })
+    return this.startKind(kind, { cardId: grid.cardId }, { replaces: gridId })
+  }
+
+  private startKind(kind: string, target: Destination, place: NewTabPlace): Promise<OpenResult> {
     const type = this.options.registry.effective(kind)
-    if (grid?.kind !== GRID_KIND || type?.isInGrid !== true) return Promise.resolve({ status: 'rejected', reason: 'unsupported' })
+    if (type?.isInGrid !== true) return Promise.resolve({ status: 'rejected', reason: 'unsupported' })
     const start: ErasedNewComponent = { kind, mode: 'init', init: context => Promise.resolve(type.start(context)) }
-    return this.addNew({ cardId: grid.cardId }, start, true, { replaces: gridId })
+    return this.addNew(target, start, true, place)
   }
 
   /**
