@@ -19,8 +19,9 @@ type Line = readonly [label: string, value: string]
 /** The gap and vertical offset in 对话树目录 04. */
 const CARD_GAP_PX = 18
 const ABOVE_ROW_PX = 40
-/** Project hint in 对话树目录 09, measured from the top left of the project row. */
-const PROJECT_OFFSET = { x: 120, y: 30 } as const
+/** Offsets from the row's top left in 对话树目录 09, 17 and 16 respectively. */
+const ROW_TIP_OFFSET = { x: 120, y: 30 } as const
+const ARCHIVE_TIP_OFFSET = { x: 150, y: 30 } as const
 /** Kept clear of the window's bottom edge. */
 const VIEWPORT_MARGIN_PX = 8
 
@@ -101,12 +102,10 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
     const rightmost = window.innerWidth - VIEWPORT_MARGIN_PX - width
     let candidate = right <= rightmost ? right : bounds.left - CARD_GAP_PX - width
     let desiredTop = rowBox.top - ABOVE_ROW_PX
-    if (owner) {
-      candidate = rowBox.left + 150
-      desiredTop = rowBox.top + 30
-    } else if (project || path) {
-      candidate = rowBox.left + (path ? 120 : PROJECT_OFFSET.x)
-      desiredTop = rowBox.top + (path ? 30 : PROJECT_OFFSET.y)
+    if (owner || project || path) {
+      const offset = owner ? ARCHIVE_TIP_OFFSET : ROW_TIP_OFFSET
+      candidate = rowBox.left + offset.x
+      desiredTop = rowBox.top + offset.y
     }
     const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(candidate, rightmost))
     const top = Math.max(VIEWPORT_MARGIN_PX, Math.min(desiredTop, lowest))

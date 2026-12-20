@@ -58,6 +58,9 @@ const CHECK_MARK = '✓'
 const EDGE_MARGIN_PX = 6
 /** A submenu overlaps the panel it opens from by this much (v1 SUBMENU_OVERLAP). */
 const SUBMENU_OVERLAP_PX = 4
+/** Minimum widths and horizontal separation in 对话树目录 05, 14, 17 and 17b. */
+const MENU_WIDTH_PX = { row: 230, display: 200, search: 250, sort: 180, group: 160 } as const
+const DISPLAY_SUBMENU_GAP_PX = 6
 
 type KeyAction = 'previous' | 'next' | 'back' | 'pick' | 'enterSubmenu' | 'leaveSubmenu'
 
@@ -289,9 +292,10 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
   if (item.preference && menu) {
     // The fixed popover may still be scaling in when the pointer arrives. Anchor to its final layout.
     const beside = new DOMRect(menu.offsetLeft, menu.offsetTop, menu.offsetWidth, menu.offsetHeight)
-    const sorting = item.preference === 'sort'
-    const anchor = { x: beside.right + 6, y: beside.top + (sorting ? 32 : 0) }
-    return { item, panel: { label: item.label, entries: item.submenu, anchor, beside, minWidth: sorting ? 180 : 160 } }
+    // Group aligns with the panel (17b), sort with its own row (14).
+    const top = item.preference === 'sort' ? element.offsetTop - menu.scrollTop : 0
+    const anchor = { x: beside.right + DISPLAY_SUBMENU_GAP_PX, y: beside.top + top }
+    return { item, panel: { label: item.label, entries: item.submenu, anchor, beside, minWidth: MENU_WIDTH_PX[item.preference] } }
   }
   const itemBox = element.getBoundingClientRect()
   const beside = menu?.getBoundingClientRect() ?? itemBox
@@ -321,9 +325,9 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, 
   const [submenus, setSubmenus] = useState<readonly OpenSubmenu[]>([])
   useCloseOnOutsidePointer(layerRef, onClose)
   useReturnFocus(layerRef)
-  let minWidth = 230
-  if (display) minWidth = 200
-  else if (search) minWidth = 250
+  let minWidth: number = MENU_WIDTH_PX.row
+  if (display) minWidth = MENU_WIDTH_PX.display
+  else if (search) minWidth = MENU_WIDTH_PX.search
   const panels: Panel[] = [{ label, entries, anchor, minWidth }]
   for (const open of submenus) {
     const item = panels.at(-1)?.entries.find(entry => entry.kind === 'item' && entry.id === open.item.id)
