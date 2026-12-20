@@ -423,7 +423,7 @@ export type Effect =
   readonly ids: readonly Id[]
   readonly unread: boolean
 }
-  | { readonly type: 'copy'; readonly text: string } | { readonly type: 'reveal'; readonly path: string }
+  | { readonly type: 'copy'; readonly text: string } | { readonly type: 'reveal'; readonly project: ProjectId; readonly path: string }
   | { readonly type: 'archive'; readonly ids: readonly Id[]; readonly project?: ProjectId; readonly stop: boolean }
 | {
   readonly type: 'pin'

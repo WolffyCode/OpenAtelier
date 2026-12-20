@@ -194,9 +194,10 @@ export async function perform(ctx: Context, effect: Effect): Promise<Receipt> {
       }
     }
     case 'reveal': {
-      const workspace = ctx.workspaces.list.getSnapshot().items.find(item => item.path === effect.path)
+      const workspaceId = brandString<WorkspaceId>(effect.project)
+      const workspace = ctx.workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)
       if (!workspace) return unavailable
-      const value = { workspaceId: workspace.workspaceId, displayTitle: workspace.title, path: workspace.path }
+      const value = { workspaceId, displayTitle: workspace.title, path: effect.path }
       const menu = ctx.contextMenus.resolve({ kind: 'workspace', value })
       try {
         await menu.ready

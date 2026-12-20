@@ -98,3 +98,9 @@ it('fixes an automatic conversation title but skips an unchanged project rename'
   }
   expect(effects).toEqual([{ type: 'rename', id, title: 'first' }])
 })
+
+it('uses the actual working directory inside the owning project for reveal', async () => {
+  const { model, key, effects } = fixture([{ ...first, cwd: '/repo/nested', can: ['open', 'reveal'] }])
+  await model.dispatch({ type: 'invoke', action: 'reveal', key: key('node') })
+  expect(effects).toEqual([{ type: 'reveal', project, path: '/repo/nested' }])
+})
