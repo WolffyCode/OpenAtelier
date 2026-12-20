@@ -1344,6 +1344,7 @@
 | 0313-D404 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新联动项和已占会话查询注释之后的插槽出处行号 |
 | 0313-D520 | `pnpm-lock.yaml` | 内嵌对话把工作区切换交给对话组件，移除对 ui-workspace 的直接依赖 |
 | 0313-D520 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新画布状态写入结果与对话工作区切换接口后的插槽出处 |
+| 0315-D700 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，收录输入栏的画面槽，更新它之后的插槽出处行号 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
 
