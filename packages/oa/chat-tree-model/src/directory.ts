@@ -116,6 +116,9 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     if (extra) append({ ...base(('page:' + key) as TreeKey, key), type: showAll ? 'less' : 'more', count: extra })
   }
 
+  if (catalog.connection.phase === 'loading') {
+    return { entries, positions, projects, projectsById, sessions, forest, archivedCount }
+  }
   if (pinRows.length) {
     const pinsHeader = header('pins' as TreeKey, pinRows)
     append({ ...pinsHeader, type: 'section', section: 'pins', count: pinRows.length, quick: ['more'] })

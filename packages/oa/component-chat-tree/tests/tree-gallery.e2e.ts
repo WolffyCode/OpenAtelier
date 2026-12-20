@@ -144,6 +144,11 @@ describe('empty and loading (图 02, 19)', () => {
     it(`draws ${name}`, async () => {
       const page = await openScene(name)
       await page.waitForTimeout(DETAIL_REST_MS)
+      if (name === '19-启动中') {
+        await expect.poll(() => page.locator('[data-skeleton]').count()).toBe(6)
+        expect(await page.getByText(/暂无项目|暂无对话/).count()).toBe(0)
+        expect(await page.locator('[data-key]').count()).toBe(0)
+      }
       await shoot(page, name)
       await page.close()
     })

@@ -61,6 +61,16 @@ function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = []) {
 }
 
 describe('directory tabs', () => {
+  it('does not publish empty rows before the first authoritative list', () => {
+    const catalog = source([])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'loading' } })
+    const { model, rows } = tree(catalog, [repo])
+    expect(model.getSnapshot().rowCount).toBe(0)
+    expect(rows()).toEqual([])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'ready' } })
+    expect(rows().filter(row => row.type === 'emptyConversations')).toHaveLength(2)
+  })
+
   it('shares pin order while keeping missing projects out of unassigned and replacing one local slot', async () => {
     const catalog = source([session('one', repo), session('two', other), session(loose, null)])
     const left = tree(catalog, [repo])

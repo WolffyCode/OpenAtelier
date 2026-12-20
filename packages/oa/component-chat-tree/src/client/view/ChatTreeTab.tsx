@@ -91,7 +91,7 @@ function useDelayed(isOn: boolean, delayMs: number): boolean {
 }
 
 function TreeSkeleton() {
-  return <>{SKELETON_WIDTHS.map(width => <div key={width} className={css.skeleton}><i style={{ width }} /></div>)}</>
+  return <>{SKELETON_WIDTHS.map(width => <div key={width} data-skeleton="" className={css.skeleton}><i style={{ width }} /></div>)}</>
 }
 
 function useTreeSnapshot(model: TreeModel): TreeSnapshot {
@@ -143,7 +143,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
 export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProps): ReactNode {
   const snapshot = useTreeSnapshot(model)
   const isOffline = snapshot.connection.phase === 'offline'
-  const isSkeleton = useDelayed(snapshot.connection.phase === 'loading' && snapshot.rowCount === 0, SKELETON_DELAY_MS)
+  const isSkeleton = useDelayed(snapshot.connection.phase === 'loading', SKELETON_DELAY_MS)
   const now = useNow(isOffline ? OFFLINE_TICK_MS : CLOCK_TICK_MS)
   const subscribeCatalog = useCallback((listener: () => void) => shortcutCatalog.subscribe(listener), [shortcutCatalog])
   const readCatalog = useCallback(() => shortcutCatalog.getSnapshot(), [shortcutCatalog])
