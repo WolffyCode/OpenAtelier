@@ -289,6 +289,20 @@ describe('search, display and archive', () => {
     expect(effects).toEqual([{ type: 'restore', ids: [orphan.id] }])
   })
 
+  it('waits for a ready list before promoting a missing branch after offline startup', () => {
+    const child = session('child', repo)
+    const catalog = source([child, session('local', repo)])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'offline' }, edges: [
+      { role: 'agent', parent: brandString<Id>('gone'), child: child.id, order: 1 },
+    ] })
+    const { ids, rows } = tree(catalog, [repo])
+    expect(ids()).toEqual(['local'])
+    expect(rows().some(row => row.missingParent)).toBe(false)
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'ready' } })
+    expect(ids()).toEqual(['child', 'local'])
+    expect(rows().filter(row => row.missingParent)).toHaveLength(1)
+  })
+
   it('orders by known creation dates and preserves the order of unknown dates, filters locally and groups by state', async () => {
     const catalog = source([session('z', repo), session('a', repo, 2), { ...session('b', repo), createdAt: 3 }, session('c', null)])
     const { model, ids, rows } = tree(catalog, [repo])

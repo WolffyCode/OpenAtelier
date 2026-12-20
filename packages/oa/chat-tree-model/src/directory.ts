@@ -68,6 +68,19 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   for (const project of projects) groups.set(project.id, [])
   const sessions = new Map(catalog.sessions.map(session => [session.id, session]))
   const relations = catalog.edges.filter(edge => !sessions.get(edge.child)?.detached)
+  if (catalog.connection.phase !== 'ready') {
+    const pending = new Map<Id, Id[]>()
+    for (const edge of relations) {
+      const children = pending.get(edge.parent) ?? []
+      children.push(edge.child)
+      pending.set(edge.parent, children)
+    }
+    const unavailable = new Set([...pending.keys()].filter(id => !sessions.has(id)))
+    for (const id of unavailable) {
+      sessions.delete(id)
+      for (const child of pending.get(id) ?? []) unavailable.add(child)
+    }
+  }
   const forest = buildForest([...sessions.keys()], relations)
   const branchKeys = new Map<TreeKey, Id>()
   const owners = new Map<Id, TreeSession>()
@@ -119,7 +132,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   }
   const sourceOrder = new Map(catalog.sessions.map((item, index) => [item.id, index]))
   const missing = new Map<Id, Edge>()
-  if (catalog.connection.phase !== 'loading') {
+  if (catalog.connection.phase === 'ready') {
     for (const edge of relations) {
       if ((edge.role === 'agent' || edge.role === 'logical') && !sessions.has(edge.parent)
         && !forest.nodes.get(edge.child)?.owner) missing.set(edge.child, edge)
