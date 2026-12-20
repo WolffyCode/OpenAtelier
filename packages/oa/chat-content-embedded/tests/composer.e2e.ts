@@ -9,12 +9,12 @@ const surface = '[data-oa-composer] [data-composer-card]'
 const shots = process.env.OA_COMPOSER_SHOTS
 const viewport = { width: 1440, height: 900 }
 
-async function openChat() {
+async function openChat(locale = 'zh-CN') {
   const { page, sandbox } = await openCanvas('script')
   const browser = page.context().browser()
   if (!browser) throw new Error('The canvas has no browser')
   const context = await browser.newContext({
-    viewport, locale: 'zh-CN', colorScheme: 'dark', deviceScaleFactor: 2, storageState: await page.context().storageState(),
+    viewport, locale, colorScheme: 'dark', deviceScaleFactor: 2, storageState: await page.context().storageState(),
   })
   onTestFinished(() => context.close())
   const chat = await context.newPage()
@@ -197,14 +197,40 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
 })
 
 it('renders the host language on the default English canvas', async () => {
-  const { page } = await openCanvas('script')
-  await newChat(page)
+  const { chat: page } = await openChat('en-US')
   await page.getByRole('button', { name: 'No project' }).waitFor()
   await page.getByText('↩ Send · ⇧↩ New line').waitFor()
   expect(await page.locator(editor).getAttribute('data-placeholder')).toBe('What would you like to do?')
   await page.getByRole('button', { name: 'Attachments', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Choose images from computer…' }).waitFor()
   await capture(page, '01-en')
+  const heights = await page.getByRole('menuitem').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  expect(heights).toEqual([32, 32])
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'No project' }).click()
+  await page.getByText('Choose another directory on this computer…').waitFor()
+  await capture(page, '03-en')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-column=cli]').click()
+  await page.locator('[data-list=cli]').waitFor()
+  await capture(page, '09-en')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-mode]').click()
+  const danger = page.locator('[role=menuitem][data-danger=true]').first()
+  await danger.waitFor()
+  await capture(page, '14-en')
+  await danger.click()
+  await page.getByRole('dialog').waitFor()
+  await capture(page, '21-en')
+  await page.keyboard.press('Escape')
+  await resizeComposer(page, 260)
+  await capture(page, '01-en-260')
+  await page.locator(editor).click()
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(() => page.locator(surface).evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(610)
+  await page.locator('[data-column=cli]').click()
+  await expect.poll(() => page.locator('[data-list]').count()).toBe(4)
+  await capture(page, '07-en')
 })
 
 it('cancels the dangerous confirmation with Escape without interrupting a running reply', async () => {
@@ -246,19 +272,29 @@ it('tabs through the wide draft in visual order and keeps the location visible w
   await chat.locator(editor).click()
   await chat.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeLessThan(610)
-  const grip = chat.locator('[data-oa-card] [data-edge=se]').first()
   for (const target of [660, 600, 545, 460, 405, 350, 300, 260]) {
-    const rect = await grip.boundingBox()
-    if (!rect) throw new Error('No resize handle')
-    const width = await chat.locator(surface).evaluate(node => node.clientWidth)
-    const x = rect.x + rect.width / 2
-    const y = rect.y + rect.height / 2
-    await chat.mouse.move(x, y)
-    await chat.mouse.down()
-    await chat.mouse.move(x + target - width, y, { steps: 8 })
-    await chat.mouse.up()
-    await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBe(target)
+    await resizeComposer(chat, target)
     expect(await host.locator('svg').first().evaluate(node => node.getBoundingClientRect().width)).toBe(15)
     await capture(chat, '01-' + String(target))
   }
+})
+
+async function resizeComposer(chat: Page, target: number) {
+  const grip = chat.locator('[data-oa-card] [data-edge=se]').first()
+  const rect = await grip.boundingBox()
+  if (!rect) throw new Error('No resize handle')
+  const width = await chat.locator(surface).evaluate(node => node.clientWidth)
+  const x = rect.x + rect.width / 2
+  const y = rect.y + rect.height / 2
+  await chat.mouse.move(x, y)
+  await chat.mouse.down()
+  await chat.mouse.move(x + target - width, y, { steps: 8 })
+  await chat.mouse.up()
+  await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBe(target)
+}
+
+it('shows the German draft hint on a narrow card', async () => {
+  const { chat } = await openChat('de-DE')
+  await resizeComposer(chat, 260)
+  await capture(chat, '01-de-260')
 })

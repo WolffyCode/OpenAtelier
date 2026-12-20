@@ -116,7 +116,7 @@
   font-size: var(--v-text-base);
   line-height: 1.5;
 }
-.attachMenu { display: flex; flex-direction: column; min-width: 190px; padding: 5px; }
+.attachMenu { display: flex; flex-direction: column; width: max-content; min-width: 190px; padding: 5px; }
 .attachItem { padding: 7px 9px; border: 0; border-radius: 8px; background: none; color: var(--v-fg); font: inherit; font-size: var(--v-text-sm); text-align: left; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .attachItem:hover { background: var(--v-wash-2); }
