@@ -1,4 +1,5 @@
 /** State shared by all mounted occurrences of one retained conversation. */
+import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { roster, type Browse } from './picker.ts'
@@ -116,7 +117,7 @@ export class ComposerSession {
       this.recall.remember(this.source.read().places.hostId, choice)
       this.staged = null
     } catch (error) {
-      this.error = { kind, message: error instanceof Error ? error.message : String(error) }
+      this.error = { kind, message: errorMessage(error) }
     } finally {
       this.saving = false
       this.publish()
@@ -157,7 +158,9 @@ export class ComposerSession {
     }
     const { hostId, sessionId } = facts.places
     await this.save(choice, async () => {
-      if (!this.source.switchAndSend || facts.attachments) throw new Error('当前无法切换会话并发送')
+      if (!this.source.switchAndSend || facts.attachments) {
+        throw new HarnessError('当前无法切换会话并发送', 'OA_COMPOSER_SWITCH_UNAVAILABLE')
+      }
       const input = { ...choice, ...base.canCarry ? { carryFrom: { hostId, sessionId } } : {} }
       await this.source.switchAndSend(input, facts.draft)
     })
@@ -171,7 +174,7 @@ export class ComposerSession {
     try {
       await this.source.refresh()
     } catch (error) {
-      this.error = { kind: 'refresh', message: error instanceof Error ? error.message : String(error) }
+      this.error = { kind: 'refresh', message: errorMessage(error) }
     } finally {
       this.refreshing = false
       this.publish()

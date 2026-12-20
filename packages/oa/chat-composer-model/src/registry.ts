@@ -1,4 +1,5 @@
 /** One registry per embedded chat plugin. All backend imports are type-only. */
+import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PermissionCatalog, PermissionSelection } from '@deepseek-ai/dsh-permission-presets/client'
@@ -88,7 +89,7 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
         } catch (error) {
           if (request !== latestPresets) return
           presets = undefined
-          presetError = error instanceof Error ? error.message : String(error)
+          presetError = errorMessage(error)
         }
         listener()
       }
@@ -128,7 +129,7 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
       refreshed = response.value
     },
     async configure(choice) {
-      if (!choice.modelId || choice.cliId !== runtime?.id) throw new Error('模型不可用')
+      if (!choice.modelId || choice.cliId !== runtime?.id) throw new HarnessError('模型不可用', 'OA_COMPOSER_MODEL_UNAVAILABLE')
       const current = directory.store.getSnapshot().current
       const mode = permissions.getSnapshot() as PermissionSelection | undefined
       if (current?.provider !== choice.supplierId || current.model !== choice.modelId || current.reasoningEffort !== choice.strengthId) {
@@ -141,7 +142,7 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
       if (choice.modeId && mode?.currentValue !== choice.modeId) {
         const result = await session.command('/permission ' + choice.modeId)
         if (!result.ok) throw result.error
-        if (!result.value.matched) throw new Error('当前会话不支持切换权限')
+        if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
       }
     },
     setDraft(text, instance) {
@@ -164,11 +165,11 @@ export function createComposerRegistry(ctx: Context, config: ComposerConfig = DE
   let disposed = false
   const ids = new Set(config.clis.map(cli => cli.id))
   if (ids.size !== config.clis.length || config.clis.filter(cli => cli.enabled && cli.backend.kind === 'dsh').length > 1) {
-    throw new Error('CLI 标识必须唯一且只能启用一个内置后端')
+    throw new HarnessError('CLI 标识必须唯一且只能启用一个内置后端', 'OA_COMPOSER_INVALID_CONFIG')
   }
   return {
     open(binding, instance) {
-      if (disposed) throw new Error('会话目录已关闭')
+      if (disposed) throw new HarnessError('会话目录已关闭', 'OA_COMPOSER_DISPOSED')
       let session = sessions.get(binding)
       if (!session) {
         session = new ComposerSession(dshSource(ctx, binding, config), recall)

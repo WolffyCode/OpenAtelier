@@ -14,6 +14,9 @@
     },
     "./package.json": "./package.json"
   },
+  "dependencies": {
+    "@deepseek-ai/dsh-error": "workspace:*"
+  },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
