@@ -281,6 +281,7 @@ it('renames a project and conversation, rejects an empty name and copies the new
   await page.getByRole('menuitem', { name: /重命名项目/ }).click()
   const input = card.getByRole('textbox')
   await input.fill('')
+  expect((await boxOf(input)).height).toBe(20)
   await card.getByText('名字不能是空的').waitFor({ timeout: 4000 })
   expect(await input.getAttribute('aria-invalid')).toBe('true')
   await shoot(page, '08-空名', card)

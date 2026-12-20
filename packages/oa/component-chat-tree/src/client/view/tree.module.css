@@ -3,6 +3,15 @@
    size 14, as decision 194 says; the row is 28 high (decision 194 item 7, v1 was the row token + 4 = 31). The rules
    name v1's colour tokens (--v-*); the v1 → 2.0 colour table that defines them is the one the composer uses. The
    forest layout (indent per level, guides, the depth cap) is 对话规格 3.13. */
+:is(.tree, .detail, .projectTip),
+:is(.tree, .detail, .projectTip) * {
+  box-sizing: border-box;
+  &::before,
+  &::after {
+    box-sizing: border-box;
+  }
+}
+
 .tree {
   container: chat-tree / inline-size;
   --tree-pad: 10px;
@@ -536,7 +545,6 @@ button.chevron {
   position: fixed;
   inset: auto;
   margin: 0;
-  box-sizing: border-box;
   width: 260px;
   padding: 10px 12px;
   border: 1px solid var(--v-menu-border);
@@ -687,7 +695,8 @@ button.chevron {
 }
 .searchFoot,
 .archiveGroup {
-  padding: 8px var(--tree-pad) 0;
+  padding: 0 var(--tree-pad);
+  margin-top: 8px;
   color: var(--v-fg-xmuted);
   font-size: var(--v-text-xs);
 }
