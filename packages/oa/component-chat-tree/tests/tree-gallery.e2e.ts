@@ -328,6 +328,32 @@ describe('batch three', () => {
     expect(await checked.last().locator('[data-time]').isVisible()).toBe(true)
     expect(await checked.last().getByRole('button').count()).toBe(0)
     await shoot(page, scene)
+    if (scene === '11-选择') {
+      const retained = await checked.last().getAttribute('data-key')
+      await footer.getByRole('button', { name: '归档' }).click()
+      await page.getByRole('alert').waitFor({ timeout: 3000 })
+      await expect.poll(() => checked.count()).toBe(1)
+      expect(await checked.getAttribute('data-key')).toBe(retained)
+      expect(await rowNamed(page, '迁移会话表').count()).toBe(0)
+      await shoot(page, '11-部分失败')
+    }
+    await page.close()
+  })
+
+  it('captures the DOM source of the native Session drag image before the first frame (图 13)', async () => {
+    const page = await openScene('14-拖动')
+    await page.clock.install({ time: GALLERY_NOW })
+    await page.clock.pauseAt(GALLERY_NOW + 1000)
+    const source = rowNamed(page, '补会话过期的测试')
+    const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer })
+    const ghost = page.locator('[data-dragging] > div').last()
+    expect((await boxOf(ghost)).height).toBe(28)
+    expect(await ghost.evaluate(node => getComputedStyle(node).borderRadius)).toBe('8px')
+    await shoot(page, '13-拖影来源')
+    await page.clock.runFor(32)
+    expect(await page.locator('[data-dragging] > div').count()).toBe(1)
+    await source.dispatchEvent('dragend', { dataTransfer })
     await page.close()
   })
 
