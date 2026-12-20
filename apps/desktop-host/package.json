@@ -22,6 +22,7 @@
     "@openatelier/canvas": "workspace:*",
     "@openatelier/chat-content-embedded": "workspace:*",
     "@openatelier/component-chat": "workspace:*",
+    "@openatelier/component-chat-tree": "workspace:*",
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",
     "@openatelier/notices": "workspace:*",

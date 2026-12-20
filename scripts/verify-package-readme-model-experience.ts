@@ -192,6 +192,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/canvas': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/chat-content-embedded': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/component-chat': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
+  'packages/oa/component-chat-tree': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/dsh-open-bridge': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/hosts': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/settings': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },

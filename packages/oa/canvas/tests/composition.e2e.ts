@@ -844,13 +844,66 @@ it('closes the other tabs without asking while a conversation there is still run
 })
 
 async function chooseFolder(page: Page, directory: string) {
-  await page.getByText('Default workspace', { exact: true }).click()
+  await page.getByRole('button', { name: 'Choose workspace', exact: true }).click()
   await page.getByText(/Open folder|Add workspace|Open workspace|Choose folder/i).first().click()
   await page.getByRole('button', { name: 'Edit path' }).click()
   await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
   await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
   await page.getByRole('button', { name: 'Open', exact: true }).click()
 }
+
+it('opens grouped and ungrouped sessions from the conversation tree and reuses the open chat', async () => {
+  const { page, sandbox } = await openCanvas()
+  await page.mouse.click(350, 200, { button: 'right' })
+  await page.getByText('New card', { exact: true }).click()
+  const entry = page.getByText('Agent conversation tree', { exact: true })
+  await expect.poll(() => entry.isVisible()).toBe(true)
+  await entry.click()
+  const tree = page.locator('[data-sidebar-list-area]')
+  await tree.waitFor()
+
+  const folder = 'Tree project'
+  const directory = join(sandbox.home, folder)
+  mkdirSync(directory)
+  const grouped = 'Keep this conversation in the default workspace'
+  const ungrouped = 'Read this conversation after removing its workspace'
+  for (const message of [grouped, ungrouped]) {
+    await newChat(page)
+    const chat = page.locator(cards).filter({ has: page.locator(editor) })
+    if (message === ungrouped) {
+      await chooseFolder(page, directory)
+      await chat.getByText(folder, { exact: true }).first().waitFor()
+      await chat.locator(editor).click()
+    }
+    await say(page, message)
+    await chat.locator('p').filter({ hasText: reply }).waitFor()
+    await chat.getByRole('button', { name: 'Close card', exact: true }).click()
+    await chat.waitFor({ state: 'hidden' })
+  }
+
+  await tree.getByText(folder, { exact: true }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete workspace' }).click()
+  await page.getByRole('dialog', { name: 'Delete workspace' }).getByRole('button', { name: 'Delete workspace' }).click()
+  for (const name of ['Default workspace', 'Ungrouped']) {
+    const group = tree.getByRole('treeitem').filter({ hasText: name })
+    await group.waitFor()
+    if (await group.getAttribute('aria-expanded') !== 'true') {
+      await group.click()
+    }
+  }
+  const rows = tree.locator('[data-row-key^="session:"]')
+  await expect.poll(() => rows.count()).toBe(2)
+  const target = tree.getByRole('treeitem').filter({ hasText: 'Ungrouped' }).locator('..').locator('[data-row-key^="session:"]')
+  await target.click()
+  const content = page.locator(cards).filter({ has: page.locator(editor) })
+  await content.getByText(ungrouped, { exact: true }).first().waitFor()
+  await content.locator('p').filter({ hasText: reply }).waitFor()
+  const opened = await content.getAttribute('data-oa-card')
+  await target.click()
+  await page.locator(focus).waitFor()
+  expect(await content.getAttribute('data-oa-card')).toBe(opened)
+  expect(await page.locator(cards).count()).toBe(2)
+})
 
 it('keeps the original card and draft when selecting a workspace with a non-ASCII path', async () => {
   const { page, sandbox } = await openCanvas()

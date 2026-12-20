@@ -81,6 +81,7 @@
       - '@openatelier/hosts'
       - '@openatelier/settings'
       - '@openatelier/component-chat'
+      - '@openatelier/component-chat-tree'
       - '@openatelier/chat-content-embedded'
       - '@openatelier/dsh-open-bridge'
       - '@openatelier/search'
@@ -96,6 +97,8 @@
       name: '@openatelier/settings'
     - id: oa-component-chat
       name: '@openatelier/component-chat'
+    - id: oa-component-chat-tree
+      name: '@openatelier/component-chat-tree'
     - id: oa-chat-content-embedded
       name: '@openatelier/chat-content-embedded'
     - id: oa-dsh-open-bridge
