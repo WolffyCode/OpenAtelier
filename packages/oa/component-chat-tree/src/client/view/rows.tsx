@@ -342,11 +342,12 @@ function NodeRow({ row, env, isUnderProject }: {
       </span>
       {project && <span className={css.meta}>{project.title}</span>}
       {isFolded && <Descendants row={row} t={env.t} />}
-      {env.archived ? (
+      {env.archived && (
         <span className={row.restoreOwner ? css.meta : `${css.meta} ${css.swap}`}>
           {archiveLabel(row, env)}
         </span>
-      ) : <>
+      )}
+      {!env.archived && <>
         {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
         {!isFolded && <StateMark priority={row.priority} t={env.t} />}
         {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}

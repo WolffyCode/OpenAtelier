@@ -24,9 +24,10 @@ export function timeLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>,
     const time = elapsed < MINUTE_MS ? t('time.now') : t('time.yesterday')
     return context === 'archive' ? t('archive.time', { time }) : time
   }
-  const time = elapsed < HOUR_MS ? t('time.minutes', { count: Math.floor(elapsed / MINUTE_MS) })
-    : elapsed < DAY_MS ? t('time.hours', { count: Math.floor(elapsed / HOUR_MS) })
-      : t('time.days', { count: Math.floor(elapsed / DAY_MS) })
+  let time: string
+  if (elapsed < HOUR_MS) time = t('time.minutes', { count: Math.floor(elapsed / MINUTE_MS) })
+  else if (elapsed < DAY_MS) time = t('time.hours', { count: Math.floor(elapsed / HOUR_MS) })
+  else time = t('time.days', { count: Math.floor(elapsed / DAY_MS) })
   return context === 'archive' ? t('archive.elapsed', { time }) : time
 }
 
