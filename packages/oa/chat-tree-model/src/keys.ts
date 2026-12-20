@@ -35,18 +35,19 @@ export function resolveTreeKey(input: TreeKeyInput, snapshot: TreeSnapshot): Com
   if (input.key === 'Escape' && (snapshot.search || snapshot.selection || snapshot.archive || snapshot.confirmation)) {
     return { type: 'escape' }
   }
+  const fixed = treeKeys.find(entry => entry.code === (input.code || input.key)
+    && entry.shift === input.shift && entry.primary === input.primary && !input.alt && !input.control)
+  if (snapshot.selection && (fixed?.action === 'archive' || input.commandId === 'session.archive')) {
+    return { type: 'archiveSelection' }
+  }
   const key = snapshot.focus
   if (input.commandId === 'session.new') return { type: 'invoke', key: 'tab', action: 'new' }
   if (key) {
     if (input.commandId === 'session.rename') return { type: 'invoke', key, action: 'rename' }
     if (input.commandId === 'session.toggleRead') return { type: 'toggleRead', key }
     if (input.commandId === 'session.archive') return { type: 'invoke', key, action: 'archive' }
-    if (!input.alt && !input.control) {
-      const fixed = treeKeys.find(entry => entry.code === (input.code || input.key)
-        && entry.shift === input.shift && entry.primary === input.primary)
-      if (fixed?.action === 'menu') return { type: 'menu', key }
-      if (fixed) return { type: 'invoke', key, action: fixed.action }
-    }
+    if (fixed?.action === 'menu') return { type: 'menu', key }
+    if (fixed) return { type: 'invoke', key, action: fixed.action }
   }
   if (input.primary || input.alt || input.control) return undefined
   if (input.scope === 'tree' || input.scope === 'row') {

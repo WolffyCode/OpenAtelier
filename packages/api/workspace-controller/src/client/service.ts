@@ -107,6 +107,13 @@ export interface IWorkspaces {
    */
   pinSession(sessionId: SessionId): Promise<void>
   /**
+   * Move a Session among the pins visible to the caller.
+   * @param sessionId - The pinned Session.
+   * @param beforeSessionId - Visible successor or null for last.
+   * @param expectedVisibleIds - Order before the move.
+   */
+  movePinnedSessionBefore(sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[]): Promise<void>
+  /**
    * Remove a Session's pin without changing its saved Session order.
    * @param sessionId - Session to unpin.
    */
@@ -174,6 +181,7 @@ export class WorkspaceController extends Service implements IWorkspaces {
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
     const result = await this.model.unarchiveSession(sessionId)
+    if (!result.ok && result.error.code === 'workspace/restore-blocked') throw new WorkspaceArchiveError(result.error)
     if (!result.ok) throw commandError('session unarchive', result.error)
   }
 
@@ -186,6 +194,13 @@ export class WorkspaceController extends Service implements IWorkspaces {
   async pinSession(sessionId: SessionId): Promise<void> {
     const result = await this.model.pinSession(sessionId)
     if (!result.ok) throw commandError('session pin', result.error)
+  }
+
+  async movePinnedSessionBefore(
+    sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[],
+  ): Promise<void> {
+    const result = await this.model.movePinnedSessionBefore({ sessionId, beforeSessionId, expectedVisibleIds })
+    if (!result.ok) throw commandError('move pinned session', result.error)
   }
 
   async unpinSession(sessionId: SessionId): Promise<void> {

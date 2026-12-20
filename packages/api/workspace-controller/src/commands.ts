@@ -9,6 +9,7 @@ import {
   WorkspaceActiveSessionError,
   WorkspaceActiveSessionsError,
   WorkspaceSelectionChangedError,
+  WorkspaceRestoreBlockedError,
   WorkspaceArchivedSessionPinError,
   WorkspaceMoveInvalidError,
   WorkspaceOrderInvalidError,
@@ -30,6 +31,7 @@ import type {
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
@@ -160,6 +162,18 @@ export class WorkspaceCommands {
   }
 
   /**
+   * Reject a stale move without publishing an intermediate pin order.
+   * @param request - Ordered visible selection and the intended move.
+   * @returns The updated global pin set.
+   */
+  async movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue> {
+    const registry = this.ctx.workspaceRegistry
+    const moved = await registry.movePinnedSessionBefore(request.sessionId, request.beforeSessionId, request.expectedVisibleIds)
+    if (!moved) throw new RemoteError('gateway/bad-request', 'Pinned Session order changed', {})
+    return { pinnedSessionIds: [...registry.pinnedSessionIds] }
+  }
+
+  /**
    * Add one known Session to the registry-global archive set. Without
    * `stopActivity` a Session with running work is refused as
    * `workspace/session-active` with the activity the registry's providers
@@ -234,7 +248,16 @@ export class WorkspaceCommands {
    * @returns the complete resulting archive set.
    */
   async unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue> {
-    await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
+    try {
+      await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
+    } catch (error) {
+      if (!(error instanceof WorkspaceRestoreBlockedError)) throw error
+      const owner = error.owner
+      const visible = owner && this.ctx.remoteAccess.allows({ kind: 'session', id: owner })
+      throw new RemoteError('workspace/restore-blocked', error.message, {
+        reason: error.reason, ...(visible ? { owner } : {}),
+      }, { cause: error })
+    }
     return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
   }
 

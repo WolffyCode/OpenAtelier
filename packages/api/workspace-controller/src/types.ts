@@ -14,6 +14,19 @@ export type {
 } from '@deepseek-ai/dsh-workspace/types'
 export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
+/** Shared by the Host validator and the browser batch reader. */
+export const ARCHIVE_TIME_BATCH_SIZE = 128
+
+/** Archive dates for one bounded set of visible Sessions. */
+export interface WorkspaceArchiveTimesRequest {
+  readonly sessionIds: readonly SessionId[]
+}
+
+/** Only visible Sessions with a recorded date are returned. */
+export interface WorkspaceArchiveTimesValue {
+  readonly times: readonly { readonly sessionId: SessionId; readonly archivedAt: number }[]
+}
+
 /** One durable Workspace projected for browser consumers. */
 export interface WorkspaceView {
   readonly workspaceId: WorkspaceId
@@ -31,6 +44,11 @@ export interface WorkspaceView {
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** The Session has an archived ancestor or an invalid subagent chain. */
+    'workspace/restore-blocked': {
+      readonly reason: 'ancestor' | 'cycle' | 'depth' | 'missing'
+      readonly owner?: SessionId
+    }
     /** The current non-blank roots differ from the set the caller confirmed. */
     'workspace/archive-changed': { readonly workspaceId: WorkspaceId }
     /** The requested directory cannot back a Workspace. */
@@ -169,6 +187,13 @@ export interface WorkspaceArchiveAllSessionsValue extends WorkspaceArchiveValue 
 /** Session requested for pinning ahead of unpinned Sessions on grouping surfaces. */
 export interface WorkspacePinSessionRequest {
   readonly sessionId: SessionId
+}
+
+/** Compare and reorder a visible subsequence of the global pin set. */
+export interface WorkspaceMovePinnedSessionRequest {
+  readonly sessionId: SessionId
+  readonly beforeSessionId: SessionId | null
+  readonly expectedVisibleIds: readonly SessionId[]
 }
 
 /** Session requested for removal from the pin set. */

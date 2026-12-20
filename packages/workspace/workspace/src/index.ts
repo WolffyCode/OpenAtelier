@@ -85,6 +85,19 @@ export class WorkspaceArchivedSessionPinError extends Error {
   }
 }
 
+const MAX_ARCHIVE_DEPTH = 32
+
+/** A child cannot be restored separately from its archived owner. */
+export class WorkspaceRestoreBlockedError extends /* plain-error: Mapped to a typed Remote failure at the Workspace API. */ Error {
+  /** @param reason - Archived owner or malformed durable lineage.
+   * @param owner - Outermost archived ancestor, if available.
+   */
+  constructor(readonly reason: 'ancestor' | 'cycle' | 'depth' | 'missing', readonly owner?: SessionId) {
+    super('Cannot restore Session due to subagent ancestry (' + reason + ')')
+    this.name = 'WorkspaceRestoreBlockedError'
+  }
+}
+
 /** The project no longer contains the roots confirmed for archival. */
 export class WorkspaceSelectionChangedError extends /* plain-error: Registry exceptions map to typed Remote errors at the API. */ Error {
   /** @param id Workspace whose confirmed membership changed. */
@@ -467,6 +480,13 @@ export class WorkspaceRegistry extends Service {
     return this.requireState().archivedSessionIds
   }
 
+  /** Recorded archive times, absent on data predating timestamp recording.
+   * @returns Registry timestamps keyed by Session identity.
+   */
+  get archivedAtById(): Readonly<Record<string, number>> | undefined {
+    return this.requireState().archivedAtById
+  }
+
   /**
    * Archive one session durably. The session must exist (live or in session
    * persistence); its workspace accounting — or lack of one — is irrelevant.
@@ -502,6 +522,7 @@ export class WorkspaceRegistry extends Service {
       await this.setState({
         ...state,
         archivedSessionIds: [...state.archivedSessionIds, sessionId],
+        archivedAtById: { ...state.archivedAtById, [sessionId]: Date.now() },
         pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
       })
       if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
@@ -559,14 +580,38 @@ export class WorkspaceRegistry extends Service {
       // A first turn can make a blank visible while the activity providers are answering.
       if (expectedSessionIds !== undefined) await select()
       const added = new Set(candidates)
+      const archivedAtById = { ...state.archivedAtById }
+      const archivedAt = Date.now()
+      for (const id of candidates) archivedAtById[id] = archivedAt
       await this.setState({
         ...state,
+        archivedAtById,
         archivedSessionIds: [...state.archivedSessionIds, ...candidates],
         pinnedSessionIds: state.pinnedSessionIds.filter(id => !added.has(id)),
       })
       await Promise.all(candidates.map(sessionId => this.admitArchiveFollowUp(sessionId)))
       return candidates
     })
+  }
+
+  private checkRestoreOwner(id: SessionId, archived: readonly SessionId[]): void {
+    const header = (key: SessionId) => this.ctx.get('sessions')?.get(key)?.header ?? this.headers.get(key)
+    let current = header(id)
+    if (current?.origin !== 'subagent') return
+    const seen = new Set([id])
+    const blocked = new Set(archived)
+    let owner: SessionId | undefined
+    while (current.origin === 'subagent') {
+      const parent = current.parentSession
+      if (!parent) throw new WorkspaceRestoreBlockedError('missing')
+      if (seen.has(parent)) throw new WorkspaceRestoreBlockedError('cycle')
+      if (seen.size >= MAX_ARCHIVE_DEPTH) throw new WorkspaceRestoreBlockedError('depth')
+      seen.add(parent)
+      if (blocked.has(parent)) owner = parent
+      current = header(parent)
+      if (!current) throw new WorkspaceRestoreBlockedError('missing', owner)
+    }
+    if (owner) throw new WorkspaceRestoreBlockedError('ancestor', owner)
   }
 
   /**
@@ -585,10 +630,13 @@ export class WorkspaceRegistry extends Service {
       // check-then-write pair cannot interleave with a concurrent archive.
       const state = this.requireState()
       if (!state.archivedSessionIds.includes(sessionId)) return
+      this.checkRestoreOwner(sessionId, state.archivedSessionIds)
       await this.ctx.parallel('workspace/session-unarchiving', { sessionId })
+      const archivedAtById = Object.fromEntries(Object.entries(state.archivedAtById ?? {}).filter(([id]) => id !== sessionId))
       await this.setState({
         ...state,
         archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+        ...(state.archivedAtById ? { archivedAtById } : {}),
       })
     })
   }
@@ -625,6 +673,35 @@ export class WorkspaceRegistry extends Service {
         ...state,
         pinnedSessionIds: [sessionId, ...state.pinnedSessionIds],
       })
+    })
+  }
+
+  /**
+   * Move a pin within the caller's ordered selection, preserving other pins in their slots.
+   * @param sessionId - Pin to move.
+   * @param beforeSessionId - Successor in the selected set, or null to append.
+   * @param expectedVisibleIds - Exact selected subsequence at drag start.
+   * @returns Whether the expected order was still current.
+   */
+  movePinnedSessionBefore(
+    sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[],
+  ): Promise<boolean> {
+    const expected = [...expectedVisibleIds]
+    return this.enqueueOperation(async () => {
+      const state = this.requireState()
+      const visible = new Set(expected)
+      if (visible.size !== expected.length || !visible.has(sessionId)
+        || (beforeSessionId !== null && !visible.has(beforeSessionId))) return false
+      const current = state.pinnedSessionIds.filter(id => visible.has(id))
+      if (current.length !== expected.length || current.some((id, index) => id !== expected[index])) return false
+      if (beforeSessionId === sessionId) return true
+      const next = current.filter(id => id !== sessionId)
+      next.splice(beforeSessionId === null ? next.length : next.indexOf(beforeSessionId), 0, sessionId)
+      if (next.every((id, index) => id === current[index])) return true
+      let index = 0
+      const pinnedSessionIds = state.pinnedSessionIds.map(id => visible.has(id) ? next[index++] ?? id : id)
+      await this.setState({ ...state, pinnedSessionIds })
+      return true
     })
   }
 
@@ -920,17 +997,15 @@ export class WorkspaceRegistry extends Service {
 
     if (!sameIds(state.workspaceIds, workspaceIds)) {
       await this.setState({
+        ...state,
         initialized: false,
         workspaceIds,
-        archivedSessionIds: state.archivedSessionIds,
-        pinnedSessionIds: state.pinnedSessionIds,
       })
     }
     await this.setState({
+      ...state,
       initialized: true,
       workspaceIds,
-      archivedSessionIds: state.archivedSessionIds,
-      pinnedSessionIds: state.pinnedSessionIds,
     })
   }
 

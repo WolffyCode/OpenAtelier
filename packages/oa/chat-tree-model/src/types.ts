@@ -30,7 +30,7 @@ export type Status = {
 }
 
 /** Operations the connected provider offers. */
-export type Capability = 'open' | 'new' | 'rename' | 'read' | 'unread' | 'fork' | 'stop'
+export type Capability = 'detach' | 'open' | 'new' | 'rename' | 'read' | 'unread' | 'fork' | 'stop'
   | 'archive' | 'restore' | 'reveal' | 'locate' | 'members' | 'stopMembers' | 'stopTickets' | 'pin' | 'unpin'
 
 /** Shared workspace facts. */
@@ -127,6 +127,8 @@ export type Section = 'pins' | 'projects' | 'unassigned' | 'archive' | Priority 
 
 /** Structural depth excludes headings and projects. */
 export type Common = {
+  /** Outermost archived ancestor whose restoration is required first. */
+  readonly restoreOwner?: { readonly id: Id; readonly title: string | null }
   readonly key: TreeKey
   readonly depth: number
   readonly parentKey?: TreeKey
@@ -184,6 +186,8 @@ export type DetailField = 'cli' | 'model' | 'createdAt' | 'lastPromptAt' | 'last
 
 /** Absent fields listed in unknown are pending. */
 export type Detail = {
+  /** Outermost archived ancestor whose restoration is required first. */
+  readonly restoreOwner?: { readonly id: Id; readonly title: string | null }
   readonly row: TreeRow
   readonly unknown: readonly DetailField[]
   readonly project?: TreeProject
@@ -194,7 +198,7 @@ export type Detail = {
 }
 
 /** Localized actions in presentation order. */
-export type Action = 'more' | 'plugin' | 'preferences' | 'open' | 'openNew' | 'locate' | 'pin' | 'unpin'
+export type Action = 'detach' | 'more' | 'plugin' | 'preferences' | 'open' | 'openNew' | 'locate' | 'pin' | 'unpin'
   | 'unpinAll' | 'read' | 'unread' | 'readProject' | 'select' | 'fork' | 'copy' |
   'reveal' | 'rename' | 'stop' | 'archive' | 'stopArchive'
   | 'restore' | 'archiveProject' | 'addProject' | 'relocate' | 'removeProject' |
@@ -293,7 +297,7 @@ export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: Tree
 }
   | { readonly type: 'reorder'; readonly key: TreeKey; readonly group: TreeKey; readonly before: TreeKey | null }
 | {
-  readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'dismissUndo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch'
+  readonly type: 'confirm' | 'cancel' | 'escape' | 'dismiss' | 'undo' | 'dismissUndo' | 'exitSelection' | 'archiveSelection' | 'moreArchive' | 'clearArchiveFilter' | 'retry' | 'openForkSource' | 'blurSearch' | 'exitSearch'
 }
 
 /** Reasons a command could not complete. */
@@ -389,6 +393,8 @@ export interface TreeModel {
   resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]>
   detail(key: TreeKey): Detail | undefined
   drag(key: TreeKey): Drag | undefined
+  /** Resolve a pointer edge against this tab's current order. Stale and cross-group drops have no command. */
+  reorderAt(source: TreeKey, target: TreeKey, edge: 'before' | 'after'): Extract<Command, { type: 'reorder' }> | undefined
   dispatch(command: Command): Promise<Result>
   dispose(): void
 }
@@ -434,7 +440,8 @@ export type Effect =
 } | {
   readonly type: 'orderPins'
   readonly visible: readonly Id[]
-  readonly ordered: readonly Id[]
+  readonly id: Id
+  readonly before: Id | null
 }
 | {
   readonly type: 'restore'
