@@ -727,6 +727,7 @@
 | 0315-D715 | `packages/client/ui-permission-presets/README.md` | 登记会话权限选项的文档归属 |
 | 0315-D715 | `packages/client/ui-permission-presets/README.zh.md` | 登记会话权限选项的文档归属 |
 | 0315-D715 | `packages/client/ui-permission-presets/README.i18n.yaml` | 登记会话权限选项的文档归属 |
+| 0315-D716 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成客户端权限选项服务索引 |
 | 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
