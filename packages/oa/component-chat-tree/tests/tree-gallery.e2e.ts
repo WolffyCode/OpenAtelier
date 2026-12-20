@@ -704,6 +704,7 @@ describe('child conversations (28–30e)', () => {
       expect(await row.locator('[data-logical=true]').count()).toBe(0)
       expect(await row.evaluate(el => getComputedStyle(el).columnGap)).toBe('10px')
       if (!stop) {
+        expect(await page.getByText('在「acme-api」下；它下面的 1 个子 agent 跟着它', { exact: true }).count()).toBe(1)
         expect(await row.getAttribute('data-flash')).toBe('true')
         await row.evaluate((el) => {
           for (const animation of el.getAnimations()) {
