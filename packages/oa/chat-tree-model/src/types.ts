@@ -311,6 +311,7 @@ export type Result = {
 
 /** Observable per-component state, including ephemeral interactions. */
 export type TreeSnapshot = {
+  readonly toolbar: readonly ('new' | 'search' | 'display' | 'showArchive')[]
   readonly state: TreeState
   readonly active?: Id
   readonly connection: Connection

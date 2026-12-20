@@ -102,6 +102,7 @@ function isQuickAction(action: string): action is QuickAction {
  * @returns the buttons.
  */
 function QuickActions({ row, env, isAlways = false }: { readonly row: TreeRow; readonly env: RowEnv; readonly isAlways?: boolean }) {
+  if (!row.quick.length) return null
   const buttons = row.quick.filter(isQuickAction).map((action) => {
     const look = row.type === 'section' && action === 'new' ? SECTION_NEW_LOOK : QUICK_LOOK[action]
     const isMore = action === 'more'

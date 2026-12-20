@@ -25,18 +25,18 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
   readonly send: (command: Command) => void
   readonly openDisplayMenu: (at: { readonly x: number; readonly y: number }) => void
 }) {
-  const hasArchived = snapshot.archivedCount > 0
+  const { toolbar } = snapshot
   const openDisplay = (event: MouseEvent<HTMLButtonElement>): void => {
     const box = event.currentTarget.getBoundingClientRect()
     openDisplayMenu({ x: box.left, y: box.bottom })
   }
   return (
     <div className={css.top}>
-      <button type="button" className={css.topButton} onClick={() => { send({ type: 'invoke', key: 'tab', action: 'new' }) }}>
+      {toolbar.includes('new') && <button type="button" className={css.topButton} onClick={() => { send({ type: 'invoke', key: 'tab', action: 'new' }) }}>
         <TreeIcon role="newConversation" size={TOP_ICON_PX} />
         <span>{t('top.new')}</span>
-      </button>
-      {hasArchived
+      </button>}
+      {toolbar.includes('showArchive')
         ? (
           <button
             type="button"
@@ -50,11 +50,11 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
           </button>
         )
         : null}
-      <button type="button" className={css.barButton} title={t('top.display')} aria-label={t('top.display')} onClick={openDisplay}>
+      {toolbar.includes('display') && <button type="button" className={css.barButton} title={t('top.display')} aria-label={t('top.display')} onClick={openDisplay}>
         <TreeIcon role="display" size={TOP_ICON_PX} />
         {snapshot.filtered ? <i className={css.filterDot} /> : null}
-      </button>
-      <button
+      </button>}
+      {toolbar.includes('search') && <button
         type="button"
         className={css.barButton}
         title={t('top.search')}
@@ -62,7 +62,7 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
         onClick={() => { send({ type: 'invoke', key: 'tab', action: 'search' }) }}
       >
         <TreeIcon role="search" size={TOP_ICON_PX} />
-      </button>
+      </button>}
     </div>
   )
 }

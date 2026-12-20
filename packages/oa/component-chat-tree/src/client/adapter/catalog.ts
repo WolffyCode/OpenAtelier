@@ -55,7 +55,7 @@ function project(ctx: Context): Catalog {
     const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
     sessions.push({
       id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
-      archived: archived.has(summary.id), can: ['open', 'archive'],
+      archived: archived.has(summary.id), can: ['open'],
       cli: { id: 'deepseek', name: 'DeepSeek' },
       status: {
         running: flags?.running ?? summary.running, unread: flags?.completionUnread ?? false,

@@ -100,18 +100,20 @@ describe('main list (图 01)', () => {
     const icon = await boxOf(rowNamed(page, '迁移会话表').locator('span').nth(1))
     expect(Math.round(icon.x - conversation.x)).toBe(36)
     await expect.poll(() => rowNamed(page, '显示更多').textContent()).toContain('4')
+    expect(await page.getByRole('button', { name: /已归档|显示和筛选|搜索|更多|归档/ }).count()).toBe(0)
     await shoot(page, '01-主列表')
     await page.close()
   })
 
-  it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card after resting (图 04)', async () => {
+  it('keeps the time and shows the detail card without unavailable actions (图 04)', async () => {
     const page = await openScene('04-悬停')
     const row = rowNamed(page, '查限流顺序')
     await row.hover()
-    const buttons = row.locator('button')
-    await expect.poll(() => buttons.count()).toBe(2)
-    const more = await boxOf(buttons.last())
-    expect([more.width, more.height]).toEqual([22, 22])
+    expect(await row.locator('button').count()).toBe(0)
+    await row.click({ button: 'right' })
+    expect(await page.getByRole('menu').count()).toBe(0)
+    await page.mouse.move(PAGE.width - 10, PAGE.height - 10)
+    await row.hover()
     await page.waitForTimeout(DETAIL_REST_MS + REST_MARGIN_MS)
     const card = page.locator('[role="tooltip"]', { hasText: '对话 ID' })
     expect((await boxOf(card)).width).toBe(260)
@@ -156,24 +158,24 @@ describe('empty and loading (图 02, 19)', () => {
 })
 
 describe('narrow tree (图 20)', () => {
-  it('hides the times and keeps only 「⋯」 on hover at 260', async () => {
+  it('hides times at 260', async () => {
     const page = await openScene('20-窄卡260')
     await expect.poll(() => page.locator('[data-time]').first().isVisible()).toBe(false)
     const row = rowNamed(page, '查限流顺序')
     await row.hover()
-    await expect.poll(() => row.locator('button:visible').count()).toBe(1)
+    await expect.poll(() => row.locator('button:visible').count()).toBe(0)
     // The draft's 260 card rests on a running conversation (图 20).
     await rowNamed(page, '补会话过期的测试').hover()
     await shoot(page, '20-窄卡260')
     await page.close()
   })
 
-  it('keeps the times and both hover buttons at 330', async () => {
+  it('keeps times at 330', async () => {
     const page = await openScene('20-卡330')
     await expect.poll(() => page.locator('[data-time]').first().isVisible()).toBe(true)
     const row = rowNamed(page, '查限流顺序')
     await row.hover()
-    await expect.poll(() => row.locator('button:visible').count()).toBe(2)
+    await expect.poll(() => row.locator('button:visible').count()).toBe(0)
     await page.mouse.move(PAGE.width - 10, PAGE.height - 10)
     await shoot(page, '20-卡330')
     await page.close()
@@ -181,12 +183,12 @@ describe('narrow tree (图 20)', () => {
 })
 
 describe('project hover (图 09)', () => {
-  it('shows 「⋯」 and ✎ on a project, and after resting its whole path and when it was made', async () => {
+  it('shows ✎ on a project, and after resting its whole path and when it was made', async () => {
     const page = await openScene('09-悬停项目')
     await rowNamed(page, 'web-app').click()
     const project = rowNamed(page, 'acme-api')
     await project.hover()
-    await expect.poll(() => project.locator('button:visible').count()).toBe(2)
+    await expect.poll(() => project.locator('button:visible').count()).toBe(1)
     const tip = page.locator('[role="tooltip"]', { hasText: '~/code/acme-api' })
     await tip.waitFor()
     expect(await tip.textContent()).toContain('创建于 12-03 14:20')

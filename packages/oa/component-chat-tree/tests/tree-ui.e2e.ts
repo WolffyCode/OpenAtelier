@@ -153,13 +153,13 @@ it('opens a conversation from its row: the card it is in takes the focus; ⇧ cl
   await shoot(page, '22-点一行', card)
 })
 
-it('swaps the time for 「归档 + ⋯」 on hover and shows the detail card after resting (图 04)', async () => {
+it('keeps the time and shows the detail card without unavailable actions (图 04)', async () => {
   const { page } = await treeWindow()
   const card = await newTreeCard(page)
   await addProject(page, card)
   const row = await startInProject(page, card, '整理发版说明')
   await row.hover()
-  await expect.poll(() => row.locator('button').count()).toBe(2)
+  expect(await row.locator('button').count()).toBe(0)
   const detail = page.locator('[role="tooltip"]', { hasText: '对话 ID' })
   await detail.waitFor()
   expect((await boxOf(detail)).width).toBe(260)

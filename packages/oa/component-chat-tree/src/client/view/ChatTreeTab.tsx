@@ -164,7 +164,8 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
     rest(null, null)
     const menuTarget = key ?? (subject === 'display' ? 'display' : 'tab')
     const look = { t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects }
-    setMenu({ label, key, at, menu: treeMenuOf(model.menu(menuTarget), subject, look) })
+    const next = treeMenuOf(model.menu(menuTarget), subject, look)
+    setMenu(next.entries.length ? { label, key, at, menu: next } : undefined)
   }, [rest, t, catalog, snapshot.projects, model])
   const openRowMenu = useCallback((key: TreeKey, at: OpenMenu['at']): void => {
     const index = model.indexOf(key)

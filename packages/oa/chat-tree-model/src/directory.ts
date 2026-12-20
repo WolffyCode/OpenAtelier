@@ -2,7 +2,7 @@
 import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { required } from './required.ts'
-import type { Action, Catalog, Common, Id, TreeKey, ProjectId, TreeRow, TreeSession, TreeState } from './types.ts'
+import type { Catalog, Common, Id, TreeKey, ProjectId, TreeRow, TreeSession, TreeState } from './types.ts'
 
 const INITIAL_COUNT = 5
 /** A project and its conversation rows have different identity domains.
@@ -16,12 +16,6 @@ export function projectKey(id: ProjectId): TreeKey {
 function base(key: TreeKey, parentKey?: TreeKey): Common {
   const parent = parentKey === undefined ? {} : { parentKey }
   return { key, ...parent, depth: 0, aggregate: activityOf(), containsActive: false, hits: [], quick: [] }
-}
-
-function quickFor(session: TreeSession, pinned: boolean, running: boolean): readonly Action[] {
-  if (pinned) return ['unpin', 'more']
-  if (running || !session.can.includes('archive')) return ['more']
-  return ['archive', 'more']
 }
 
 function byPrompt(left: TreeSession, right: TreeSession): number {
@@ -108,7 +102,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         materialize: () => ({
           ...base(nodeKey, key), type: 'node', node: { session }, title: session.title,
           path: [], depth: 1, checked: false, opened: isOpen, pinned: isPinned, aggregate,
-          priority: aggregate.priority, quick: quickFor(session, isPinned, aggregate.running),
+          priority: aggregate.priority,
           ...(session.lastPromptAt === undefined ? {} : { time: session.lastPromptAt }),
         }),
       })
@@ -121,14 +115,14 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   }
   if (pinRows.length) {
     const pinsHeader = header('pins' as TreeKey, pinRows)
-    append({ ...pinsHeader, type: 'section', section: 'pins', count: pinRows.length, quick: ['more'] })
+    append({ ...pinsHeader, type: 'section', section: 'pins', count: pinRows.length })
     if (pinsHeader.expanded) list(pinsHeader.key, pinRows)
   }
   const projectMembers = projects.flatMap(project => required(groups.get(project.id)))
   const projectHeader = header('projects' as TreeKey, projectMembers)
   append({
     ...projectHeader, type: 'section', section: 'projects', count: projects.length,
-    quick: catalog.canPick ? ['addProject', 'more'] : ['more'],
+    quick: catalog.canPick ? ['addProject'] : [],
   })
   if (projectHeader.expanded) {
     if (!projects.length) append({ ...base('no-projects' as TreeKey, projectHeader.key), type: 'emptyProjects' })
@@ -139,14 +133,14 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         ...item, type: 'project', project, archived: archived.get(project.id) ?? 0,
         unread: members.filter(member => member.status.unread).length,
         archivable: members.filter(member => member.can.includes('archive')).length,
-        quick: project.availability === 'missing' ? ['more'] : ['more', 'new'],
+        quick: project.availability === 'missing' ? [] : ['new'],
       })
       if (item.expanded) list(item.key, members.sort(byPrompt))
     }
   }
   const unassigned = required(groups.get(null))
   const last = header('unassigned' as TreeKey, unassigned)
-  append({ ...last, type: 'section', section: 'unassigned', count: unassigned.length, quick: ['new', 'more'] })
+  append({ ...last, type: 'section', section: 'unassigned', count: unassigned.length, quick: ['new'] })
   if (last.expanded) list(last.key, unassigned.sort(byPrompt))
   return { entries, positions, projects, projectsById, sessions, forest, archivedCount }
 }
