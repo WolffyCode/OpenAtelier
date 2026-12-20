@@ -17,6 +17,7 @@ import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens
 import { TreeView, type TreeViewProps } from '../../src/client/view/ChatTreeTab.tsx'
 import { zh } from '../../src/client/view/locales.ts'
 import { GALLERY_SCENES, type GalleryScene } from './scenes.client.ts'
+import { directoryExample } from './directory.client.ts'
 
 declare global {
   interface Window {
@@ -92,7 +93,7 @@ function start(): void {
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
   const catalog = changingCatalog(scene.catalog)
-  const model = createTreeModel(portsOf(catalog, scene.state))
+  const model = directoryExample(createTreeModel(portsOf(catalog, scene.state)), scene)
   createRoot(root).render(<SceneCard scene={scene} model={model} />)
   requestAnimationFrame(() => {
     if (scene.then !== undefined) catalog.change(scene.then)

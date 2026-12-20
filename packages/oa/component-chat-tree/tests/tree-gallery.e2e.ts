@@ -232,3 +232,70 @@ describe('keyboard (图 24)', () => {
     await page.close()
   })
 })
+
+describe('directory pages (14, 16, 17, 17b)', () => {
+  it.each(['17-搜索', '17-右键', '17-没命中'])('draws search results for %s', async (name) => {
+    const page = await openScene(name)
+    const input = page.getByRole('searchbox')
+    expect(await input.count()).toBe(1)
+    expect((await boxOf(input.locator('..'))).height).toBe(28)
+    if (name === '17-没命中') {
+      expect(await page.getByText('没有找到「zzz」').count()).toBe(1)
+    } else {
+      const matches = page.locator('mark')
+      expect(await matches.allTextContents()).toEqual(Array.from({ length: name === '17-搜索' ? 3 : 2 }, () => '会话'))
+      expect(await matches.first().evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(186, 151, 82)')
+      if (name === '17-搜索') {
+        const child = rowNamed(page, '核对会话限流')
+        expect(await child.textContent()).toContain('调研员：读旧实现 › ')
+        expect(await child.textContent()).not.toContain('查限流顺序')
+        await child.hover()
+        await page.getByText(/查限流顺序 › 调研员：读旧实现 › 核对会话限流/).waitFor()
+      } else {
+        await rowNamed(page, '迁移会话表').click({ button: 'right', position: { x: 160, y: 24 } })
+        await page.getByRole('menu').first().waitFor()
+        expect(await page.getByRole('menuitem', { name: /选择|分叉/ }).count()).toBe(0)
+      }
+    }
+    await shoot(page, name)
+    await page.close()
+  })
+
+  it.each(['16-已归档', '16-只看项目', '16-空'])('draws the archive page for %s', async (name) => {
+    const page = await openScene(name)
+    expect(await page.getByRole('button', { name: /已归档 .* 个/ }).count()).toBe(1)
+    if (name === '16-空') expect(await page.getByText('没有归档的对话').count()).toBe(1)
+    else {
+      await page.getByText('昨天归档', { exact: true }).waitFor()
+      if (name === '16-只看项目') expect(await page.getByText('只看 acme-api').count()).toBe(1)
+      else {
+        await rowNamed(page, '接口超时统一').click({ button: 'right', position: { x: 200, y: 24 } })
+        await page.getByText('只读打开').waitFor()
+        expect(await page.getByRole('menuitem', { name: /删除/ }).count()).toBe(0)
+        await rowNamed(page, '试 Redis 集群').hover()
+      }
+    }
+    await shoot(page, name)
+    await page.close()
+  })
+
+  it.each(['17b-显示', '14-手动'])('shows the active preference for %s', async (name) => {
+    const page = await openScene(name)
+    await page.getByRole('button', { name: '显示和筛选' }).click()
+    const group = name === '17b-显示'
+    await page.getByText(group ? '分组' : '排序', { exact: true }).hover()
+    const checked = page.getByText(group ? '按位置' : '手动', { exact: true })
+    await checked.waitFor()
+    await checked.hover()
+    await shoot(page, name)
+    await page.close()
+  })
+  it('draws the filtered status groups in model order', async () => {
+    const page = await openScene('17b-状态')
+    for (const title of ['置顶', '需要输入', '失败', '待查看', '运行中', '已完成']) {
+      expect(await page.getByText(title, { exact: true }).count()).toBe(1)
+    }
+    await shoot(page, '17b-状态')
+    await page.close()
+  })
+})
