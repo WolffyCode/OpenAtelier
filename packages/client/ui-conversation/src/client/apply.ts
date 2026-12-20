@@ -370,9 +370,9 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
       },
-      moveDraft: (nextId) => {
-        if (sessionId !== undefined && nextId !== sessionId) {
-          const from = inputHub.shell(sessionId)
+      moveDraft: (nextId, sourceId = sessionId) => {
+        if (sourceId !== undefined && nextId !== sourceId) {
+          const from = inputHub.shell(sourceId)
           // A draft with a submission in flight stays with the Session that is admitting it.
           if (from.snapshot.phase !== 'plain' && from.snapshot.phase !== 'claimed') return
           const draft = from.draftSnapshot

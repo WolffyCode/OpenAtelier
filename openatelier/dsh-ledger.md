@@ -650,6 +650,8 @@
 | 0313-D402 | `tsconfig.base.json` | 对话卡的跨端数据契约与浏览器服务各用自己的入口 |
 | 0313-D402 | `tsconfig.host.json` | 整窗测试引用对话卡的场景常量，只编译共享数据契约 |
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
+| 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
+| 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
 
 ## 定制
 
