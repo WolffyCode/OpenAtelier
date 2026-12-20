@@ -566,6 +566,13 @@ it('only accepts a single directory from the desktop bridge over projects (图 0
   expect(await area.count()).toBe(0)
   await section.dispatchEvent('dragover', { dataTransfer: transfer })
   await area.waitFor({ timeout: 3000 })
+  const overlays = page.locator('[role="menu"], [data-oa-grid], [role="tooltip"]')
+  await expect.poll(() => overlays.count()).toBe(0)
+  await page.evaluate(async () => {
+    const exits = document.getAnimations().filter(animation => animation.effect?.getComputedTiming().endTime !== Infinity)
+    await Promise.allSettled(exits.map(animation => animation.finished))
+  })
+  expect(await overlays.count()).toBe(0)
   await shoot(page, '07-目录', card)
   await section.dispatchEvent('drop', { dataTransfer: transfer })
   await expect.poll(() => card.innerText(), { timeout: 5000 }).toContain(PROJECT_FOLDER)
