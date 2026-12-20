@@ -425,13 +425,33 @@
 }
 
 /* ---- lines (S9 三, S6): not drawn unless asked for; 85% dashes in the kind's colour; selected 2px, glowing, flowing ---- */
-.lines {
+.lines,
+.linesOverCards {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
   pointer-events: none;
+}
+
+/*
+ * Where a card covers a line, the same line shows over it, one step fainter (S9, 主人 12-20: 整条线从头到尾都看得见):
+ * the copy over the cards is cut to the cards (LinkLines.tsx), so the gaps keep only the line under them and never
+ * show the two together. The share is of whatever the line under is, so a selected line stays the brighter one there
+ * too; the whole copy fades as one, its dot and arrow with its dashes.
+ */
+.linesOverCards {
+  --link-line-over-card-share: 0.45;
+}
+
+.linesOverCards > g {
+  opacity: var(--link-line-over-card-share);
+}
+
+/* A card's outline as the copy over the cards is cut to: its corners round as the card's do at its zoom. */
+.cardCover {
+  rx: calc(var(--oa-radius-island) * var(--card-zoom));
 }
 
 .linePath {
