@@ -320,7 +320,7 @@ describe('batch three', () => {
     await checked.last().hover()
     await expect.poll(() => checked.last().evaluate(node => getComputedStyle(node).backgroundColor)).toMatch(/0[.]22/)
     if (scene === '11-选择') await checked.last().click({ button: 'right' })
-    const footer = page.locator('[data-tone=selection], [role=group]').filter({ hasText: /已选|其中/ }).last()
+    const footer = page.locator('[data-tone=selection], [role=group]').filter({ hasText: /已选|选中的/ }).last()
     const bounds = await boxOf(page.locator('[data-gallery-scene]'))
     const bottom = await boxOf(footer)
     expect(bounds.y + bounds.height - bottom.y - bottom.height).toBe(8)

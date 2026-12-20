@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 export const zh = {
   'selection.count': '已选 {count} 项',
   'selection.exit': '退出选择',
-  'selection.stopAsk': '{count} 个对话，其中 {running} 个在跑，停止并归档？',
+  'selection.stopAsk': '选中的 {count} 个里有 {running} 个在跑，停止并归档？',
   'operation.archiveChanged': '这个目录里的对话变了，再点一次归档',
   'operation.empty': '名字不能是空的',
   'operation.duplicate': '这棵树里已经有叫「{name}」的项目',
@@ -389,7 +389,7 @@ export const ja = {
 export const es = {
   'selection.count': 'Selección: {count}',
   'selection.exit': 'Salir de la selección',
-  'selection.stopAsk': 'En curso: {running} de {count}. ¿Detener y archivar?',
+  'selection.stopAsk': 'De las {count} conversaciones seleccionadas, {running} están en curso. ¿Detener y archivar?',
   'operation.archiveChanged': 'Las conversaciones han cambiado. Intenta archivar de nuevo.',
   'operation.empty': 'El nombre no puede estar vacío',
   'operation.duplicate': 'Ya existe el proyecto «{name}» en este árbol',
@@ -758,7 +758,7 @@ export const de = {
 export const ru = {
   'selection.count': 'Выбрано: {count}',
   'selection.exit': 'Выйти из режима выбора',
-  'selection.stopAsk': 'В работе: {running} из {count}. Остановить и архивировать?',
+  'selection.stopAsk': 'Из выбранных чатов ({count}) в работе: {running}. Остановить и архивировать?',
   'operation.archiveChanged': 'Список диалогов изменился. Повторите архивирование.',
   'operation.empty': 'Введите имя',
   'operation.duplicate': 'Проект «{name}» уже есть в этом дереве',
@@ -881,7 +881,7 @@ export const ru = {
 export const pt = {
   'selection.count': 'Seleção: {count}',
   'selection.exit': 'Sair da seleção',
-  'selection.stopAsk': 'Em execução: {running} de {count}. Parar e arquivar?',
+  'selection.stopAsk': 'Das {count} conversas selecionadas, {running} estão em execução. Parar e arquivar?',
   'operation.archiveChanged': 'As conversas mudaram. Tente arquivar novamente.',
   'operation.empty': 'O nome não pode ficar vazio',
   'operation.duplicate': 'Já existe um projeto chamado “{name}” nesta árvore',

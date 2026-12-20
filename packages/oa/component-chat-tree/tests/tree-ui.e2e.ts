@@ -591,7 +591,7 @@ it('shows the running count, cancels safely and archives the selected subset (�
   const archive = card.locator('[data-tone=selection]').getByRole('button', { name: '归档' })
   await archive.click()
   const stop = card.getByRole('button', { name: '停止并归档' })
-  const prompt = card.getByRole('group', { name: '2 个对话，其中 1 个在跑，停止并归档？' })
+  const prompt = card.getByRole('group', { name: '选中的 2 个里有 1 个在跑，停止并归档？' })
   await prompt.waitFor({ timeout: 3500 })
   const work = prompt.getByText('进行中的回合', { exact: true })
   expect(await work.evaluate(node => getComputedStyle(node).fontSize)).toBe('11px')
