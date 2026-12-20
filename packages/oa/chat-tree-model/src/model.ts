@@ -65,6 +65,11 @@ export function createTreeModel(ports: Ports): TreeModel {
   let current = snapshot()
 
   function snapshot(): TreeSnapshot {
+    let archive: TreeSnapshot['archive'] = null
+    if (mode.archive) {
+      const { project } = mode.archive
+      archive = { count: view.archiveCount, ...(project === undefined ? {} : { project }) }
+    }
     return {
       toolbar: view.archivedCount ? ['new', 'showArchive', 'display', 'search'] : ['new', 'display', 'search'],
       canCreate: catalog.connection.phase === 'ready',
@@ -73,9 +78,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       canPick: catalog.canPick, focus, issue, archivedCount: view.archivedCount,
       filtered: state.preferences.filter.length > 0, search: mode.query === null ? null : { query: mode.query },
       selection: selectedIds ? { count: selectedIds.size } : null,
-      archive: mode.archive ? {
-        count: view.archiveCount, ...(mode.archive.project === undefined ? {} : { project: mode.archive.project }),
-      } : null,
+      archive,
       matches: view.matches, overflow: view.overflow, editing, confirmation, undo, busy: [],
     }
   }
