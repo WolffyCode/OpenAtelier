@@ -1333,6 +1333,9 @@
 | 0313-D520 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新画布状态写入结果与对话工作区切换接口后的插槽出处 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
+| 0315-D651 | `pnpm-lock.yaml` | 输入框模型和嵌入对话所用的工作区依赖 |
+| 0315-D651 | `docs/config-catalog.md` | 配置目录登记输入框模型库 |
+| 0315-D651 | `docs/config-catalog.zh.md` | 中文配置目录登记输入框模型库 |
 
 ## 迁走
 
