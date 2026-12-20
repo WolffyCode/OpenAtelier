@@ -29,6 +29,7 @@ function registry() {
     getSnapshot: () => snapshot as Snapshot,
     subscribe: () => () => {},
     dispose: disposed, toggle: vi.fn(), close: vi.fn(), back: vi.fn(), search: vi.fn(), pick: vi.fn(), pickerKey: () => false,
+    setWorkspace: vi.fn(),
     selectMode: vi.fn(), selectHost: vi.fn(), selectProject: vi.fn(), chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
     cancelSwitch: vi.fn(), refresh: () => Promise.resolve(),
   }))

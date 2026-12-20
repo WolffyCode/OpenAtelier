@@ -1,5 +1,5 @@
 /** Card workspace selection. The workspace service owns the move, including the draft. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComposerModel, Location, Snapshot } from '@openatelier/chat-composer-model'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
@@ -138,10 +138,10 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
 }) {
   const t = useWords()
   const [active, setActive] = useState<Column>()
-  const selected = workspace?.selectedId
-  const project = selected === undefined
-    ? location.project
-    : location.groups.flatMap(group => group.projects).find(item => item.id === selected) ?? null
+  const { project } = location
+  useLayoutEffect(() => {
+    model.setWorkspace(workspace?.selectedId)
+  }, [model, workspace?.selectedId])
   const [adding, setAdding] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, active !== undefined, () => { setActive(undefined) })
@@ -160,7 +160,7 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     <div className={css.buttons} ref={root}>
       {button('host', 'lucide/laptop', computerName(location.host, t('local')))}
       {button('project', project ? 'lucide/folder' : 'lucide/messages-square', project?.name ?? t('none'))}
-      {active && <Places location={{ ...location, project }} model={model} active={active} home={host.home} />}
+      {active && <Places location={location} model={model} active={active} home={host.home} />}
     </div>
     <span className={css.path} title={project?.path}>{project && abbreviateHomePath(project.path, host.home)}</span>
     {workspace && host.renderFactorySlot('workspace.picker', {

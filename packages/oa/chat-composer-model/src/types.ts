@@ -200,6 +200,8 @@ export interface ComposerModel {
   pick(column: Column, id: string, isSingle: boolean): void
   pickerKey(key: Key, inSearch: boolean): boolean
   selectMode(id: string, confirmed?: boolean): void
+  /** Follow this card's pending or committed workspace selection. */
+  setWorkspace(id: string | undefined): void
   selectHost(id: string): void
   selectProject(id: string | null): void
   chooseOtherDirectory(): void
