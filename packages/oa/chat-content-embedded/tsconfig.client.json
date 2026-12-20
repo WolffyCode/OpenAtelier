@@ -12,6 +12,7 @@
     "src/session-ids.ts"
   ],
   "references": [
+    { "path": "../../client/ui-permission-presets" },
     { "path": "../../util/workspace-path" },
     { "path": "../../client/ui-workspace/tsconfig.client.json" },
     { "path": "../ui-brand" },

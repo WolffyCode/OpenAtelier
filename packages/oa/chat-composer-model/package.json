@@ -18,6 +18,7 @@
     "@deepseek-ai/dsh-error": "workspace:*"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-permission-presets": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
     "@deepseek-ai/dsh-client-ui-session-status": "workspace:*",

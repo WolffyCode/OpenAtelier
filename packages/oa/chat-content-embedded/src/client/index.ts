@@ -14,7 +14,8 @@ const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
-  'locale', 'chatComponent', 'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
+  'locale', 'permissionOptions', 'chatComponent',
+  'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
   'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
 ]
 

@@ -8,13 +8,6 @@ import { useWords } from './locales.ts'
 import css from './Mode.module.css'
 import shared from './Composer.module.css'
 
-function nameOf(mode: Mode, t: ReturnType<typeof useWords>) {
-  if (mode.label === 'read-only') return t('readOnly')
-  if (mode.label === 'workspace-write') return t('workspaceWrite')
-  if (mode.label === 'danger-full-access') return t('fullAccess')
-  return mode.label
-}
-
 function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }) {
   const t = useWords()
   const ref = useRef<HTMLDialogElement>(null)
@@ -39,7 +32,7 @@ function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) finish(false)
     }}>
-    <h2 id={title}>{t('title', { name: nameOf(mode, t) })}</h2>
+    <h2 id={title}>{t('title', { name: mode.label })}</h2>
     {mode.detail && <p>{mode.detail}</p>}
     <div className={css.actions}>
       <button type="button" onClick={() => { finish(false) }}>{t('cancel')}</button>
@@ -74,15 +67,15 @@ export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; 
   }, [model, pending, snapshot.modes])
   if (!current) return null
   return <div className={shared.anchor} ref={root}>
-    <button type="button" className={css.mode} data-mode="" data-danger={current.dangerous} aria-label={t('mode') + ' ' + nameOf(current, t)}
-      disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open} title={snapshot.canConfigure ? nameOf(current, t) : t('locked')}
+    <button type="button" className={css.mode} data-mode="" data-danger={current.dangerous} aria-label={t('mode') + ' ' + current.label}
+      disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open} title={snapshot.canConfigure ? current.label : t('locked')}
       onClick={() => { setOpen(!open) }}>
       <Icon name={current.dangerous ? 'lucide/shield-alert' : 'lucide/shield'} size={14} />
-      {showName && nameOf(current, t)}
+      {showName && current.label}
     </button>
     {open && <MenuSurface role="menu" className={[shared.popover, css.options].join(' ')}>
       {snapshot.modes.map(item => <button type="button" className={css.option} role="menuitem" key={item.id} title={item.detail}
-        data-danger={item.dangerous} aria-current={item.isSelected} onClick={() => { choose(item) }}>{nameOf(item, t)}</button>)}
+        data-danger={item.dangerous} aria-current={item.isSelected} onClick={() => { choose(item) }}>{item.label}</button>)}
     </MenuSurface>}
     {pending && <Confirm mode={pending} finish={finish} />}
   </div>

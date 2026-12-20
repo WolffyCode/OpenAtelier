@@ -8,6 +8,7 @@
     "src"
   ],
   "references": [
+    { "path": "../../client/ui-permission-presets" },
     { "path": "../../util/error" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/ui-session-status/tsconfig.client.json" },

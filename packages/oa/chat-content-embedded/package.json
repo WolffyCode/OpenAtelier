@@ -27,6 +27,8 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-client-ui-permission-presets",
+        "@deepseek-ai/dsh-client-ui-workspace",
         "@openatelier/component-chat",
         "@openatelier/hosts",
         "@deepseek-ai/dsh-client-ui-renderer",
@@ -51,6 +53,7 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-permission-presets": "workspace:*",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@openatelier/ui-brand": "workspace:~",

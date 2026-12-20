@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-ui-permission-presets/client'
 import type {} from '@openatelier/hosts/client/contract'
 import { DEFAULT_COMPOSER_CONFIG, Recall } from './catalog.ts'
 import { activeChoice, clisOf, type Routes } from './dsh-catalog.ts'
@@ -61,7 +62,17 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
       const snapshot = session.getSnapshot()
       const draft = input.state.getSnapshot()
       const selection = permissions.getSnapshot() as PermissionSelection | undefined
-      const clis = clisOf(config, refreshed ?? state, selection ? presets : undefined)
+      let localized: PermissionCatalog | undefined
+      if (selection && presets) {
+        const modes = ctx.permissionOptions.read(presets, selection.currentValue)
+        const options = presets.options.map((option) => {
+          const mode = modes.find(entry => entry.id === option.value)
+          if (!mode) return option
+          return { ...option, name: mode.label }
+        })
+        localized = { ...presets, options }
+      }
+      const clis = clisOf(config, refreshed ?? state, localized)
       const current = activeChoice(clis.find(cli => cli.id === runtime?.id), state.current, selection?.currentValue)
       let phase: Phase = snapshot.blank ? 'draft' : 'idle'
       if (status?.running ?? snapshot.running) phase = 'running'
@@ -120,6 +131,7 @@ function dshSource(ctx: Context, binding: SessionBinding, config: ComposerConfig
           listener()
         }),
         ctx.remote.$on('permission-presets/catalog-changed', () => { void reloadModes() }),
+        ctx.on('locale/change', listener),
         ctx.on('connection/reset', () => { void reloadModes() }),
       ]
       void reloadModes()
