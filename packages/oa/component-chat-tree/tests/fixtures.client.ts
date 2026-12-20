@@ -1,6 +1,8 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 /** Provider-independent, deterministic directory for the tree gallery and model tests. */
-import { initialTreeState, type Catalog, type Id, type ProjectId, type Session, type Step, type TreeState } from '@openatelier/chat-tree-model'
+import {
+  initialTreeState, type Catalog, type Id, type ProjectId, type TreeSession, type Step, type TreeState,
+} from '@openatelier/chat-tree-model'
 
 const project = brandString<ProjectId>('repo')
 const id = (name: string) => brandString<Id>(name)
@@ -10,7 +12,7 @@ const idle = { failed: false, running: false, unread: false }
  * @returns Fresh source data and the component's initial record.
  */
 export function treeFixture(): { catalog: Catalog; state: TreeState } {
-  const sessions: Session[] = [
+  const sessions: TreeSession[] = [
     'pinned', 'room', 'member', 'super', 'executor', 'child', 'grandchild', 'archived', 'unassigned', 'other',
   ].map((name, index) => ({
     id: id(name), title: name, kind: 'ordinary',
