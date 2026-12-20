@@ -220,6 +220,21 @@ describe('search, display and archive', () => {
     expect(ids()).toEqual([])
   })
 
+  it('opens a search hit by its direct parent and reveals it through a folded project', async () => {
+    const parent = session('owner', repo)
+    const child = session('needle', repo)
+    const catalog = source([parent, child])
+    catalog.set({ ...catalog.getSnapshot(), edges: [{ role: 'agent', order: 1, parent: parent.id, child: child.id }] })
+    const { model, first, effects, ids } = tree(catalog, [repo])
+    await model.dispatch({ type: 'expand', key: first('project').key, value: false })
+    await model.dispatch({ type: 'query', value: 'needle' })
+    const key = first('node').key
+    await model.dispatch({ type: 'invoke', action: 'open', key })
+    expect(effects).toEqual([{ type: 'open', mode: 'reuse', parent: parent.id, id: child.id }])
+    expect(model.getSnapshot()).toMatchObject({ search: null, focus: key })
+    expect(ids()).toEqual([parent.id, child.id])
+  })
+
   it('orders by known creation dates and preserves the order of unknown dates, filters locally and groups by state', async () => {
     const catalog = source([session('z', repo), session('a', repo, 2), { ...session('b', repo), createdAt: 3 }, session('c', null)])
     const { model, ids, rows } = tree(catalog, [repo])

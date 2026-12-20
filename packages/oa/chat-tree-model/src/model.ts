@@ -301,7 +301,46 @@ export function createTreeModel(ports: Ports): TreeModel {
     return ask(chosen, active.flatMap(session => ports.runningWork?.(session, view.totals.get(session.id)?.runningAgents ?? 0) ?? []))
   }
 
+  async function revealSession(id: Id, key: TreeKey): Promise<Result> {
+    mode.query = null
+    const expanded = new Set(state.expandedNodes)
+    const collapsed = new Set(state.collapsed)
+    let root = id
+    let edge = view.forest.nodes.get(root)?.owner
+    while (edge) {
+      root = edge.parent
+      expanded.add(root)
+      shown.add(('session:' + root) as TreeKey)
+      edge = view.forest.nodes.get(root)?.owner
+    }
+    const session = view.sessions.get(root)
+    if (!session) return unavailable
+    let group = 'unassigned' as TreeKey
+    if (catalog.pinnedSessionIds.includes(root)) group = 'pins' as TreeKey
+    else if (state.preferences.group === 'status') group = ('status:' + required(view.totals.get(root)).priority) as TreeKey
+    else if (session.project) {
+      collapsed.delete('projects' as TreeKey)
+      group = projectKey(session.project)
+    }
+    collapsed.delete(group)
+    shown.add(group)
+    if (collapsed.size !== state.collapsed.length || expanded.size !== state.expandedNodes.length) {
+      const result = await save({ ...state, collapsed: [...collapsed], expandedNodes: [...expanded] })
+      if (!result.ok) return result
+    } else publish()
+    const index = view.positions.get(key)
+    if (index === undefined) return unavailable
+    focus = key
+    publish(false)
+    emit({ type: 'reveal', key, index })
+    return ok
+  }
+
   function activate(row: TreeRow, forceNew: boolean): Promise<Result> | Result {
+    if (row.type === 'reference') {
+      const target = view.branchKeys.get(row.target)
+      return target ? revealSession(target, row.target) : unavailable
+    }
     if (row.type === 'loadArchive') return moreArchive()
     if (row.type === 'more' || row.type === 'less') {
       if (!row.parentKey) return unavailable
@@ -319,7 +358,9 @@ export function createTreeModel(ports: Ports): TreeModel {
     }
     if (!session.can.includes('open')) return unavailable
     const parent = row.node.edge?.role === 'agent' ? row.node.edge.parent : undefined
-    return ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse', ...(parent ? { parent } : {}) })
+    const opening = ports.run({ type: 'open', id: session.id, mode: forceNew ? 'new' : 'reuse', ...(parent ? { parent } : {}) })
+    if (mode.query === null) return opening
+    return opening.then(result => result.ok ? revealSession(session.id, row.key) : result)
   }
 
   function rowOf(key: MenuTarget): TreeRow | undefined {

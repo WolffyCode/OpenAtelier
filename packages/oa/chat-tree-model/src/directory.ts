@@ -66,6 +66,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   for (const project of projects) groups.set(project.id, [])
   const sessions = new Map(catalog.sessions.map(session => [session.id, session]))
   const forest = buildForest([...sessions.keys()], catalog.edges)
+  const branchKeys = new Map<TreeKey, Id>()
   const owners = new Map<Id, TreeSession>()
   const archiveRoots = new Map<ProjectId | null, TreeSession[]>()
   const byProject = new Map<ProjectId | null, TreeSession[]>()
@@ -73,6 +74,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   let archivedCount = 0
   const activeIds: Id[] = []
   for (const id of forest.nodes.keys()) {
+    branchKeys.set(('session:' + id) as TreeKey, id)
     const branch = required(forest.nodes.get(id))
     let session = required(sessions.get(id))
     if (branch.owner) {
@@ -259,7 +261,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const result = {
     entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals, order,
     matches: Math.min(matches, catalog.searchLimit), overflow: matches > catalog.searchLimit, preferences,
-    searching: mode.query !== null, owners, archiveCount,
+    branchKeys, searching: mode.query !== null, owners, archiveCount,
   }
   if (catalog.connection.phase === 'loading') return result
   if (archive) {
