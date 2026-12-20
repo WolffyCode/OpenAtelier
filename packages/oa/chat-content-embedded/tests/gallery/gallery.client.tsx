@@ -19,15 +19,16 @@ const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode'
 const suppliers = items(['官方', 'GLM (OpenCodeBay)', ...long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []], 1)
 const models = items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)
 const choice = { cliId: 'Claude', supplierId: 'GLM', modelId: 'GLM 5.4 (1M)' }
-const modes = items(['只读', '工作区内修改', '完全放行'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
+const modes = items(['仅可查看', '工作区内修改', '完全权限'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
 const warning = scene === '11'
+const kind = warning ? 'warning' : 'custom'
 const loading = scene === '12'
 const empty = scene === '12-empty'
 const pickerOpen = ['07', '08', '10', '11', '19', '20'].includes(scene)
 const chosen: Snapshot['chosen'] = {
   cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
-  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: warning ? 'warning' : 'custom' },
-  model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: false,
+  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : kind },
+  model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: scene === '12-model',
 }
 const picker: Snapshot['picker'] = {
   path: choice, column: scene === '08' ? 'supplier' : 'model', query: scene === '10' ? 'glm' : '', hasSearch: scene === '10',

@@ -6,7 +6,7 @@ import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { expect, it, onTestFinished } from 'vitest'
 
-const scenes = ['07', '08', '10', '11', '12', '12-empty', '13', '17', '19', '19-locked', '20']
+const scenes = ['07', '08', '10', '11', '11-missing', '12', '12-model', '12-empty', '13', '17', '19', '19-locked', '20']
 const shots = process.env.OA_COMPOSER_SHOTS
 
 it('fits every configured path and preserves the selected rows in the composer gallery', async () => {
@@ -51,6 +51,13 @@ it('fits every configured path and preserves the selected rows in the composer g
     }
     if (scene === '17') expect(metrics).toHaveLength(8)
     if (scene === '07') expect(await page.locator('[aria-current=true]').count()).toBe(4)
+    if (scene === '13') {
+      await page.locator('[data-column=model]').focus()
+      await page.keyboard.press('Tab')
+      expect(await page.locator('[data-column=strength]:focus').count()).toBe(1)
+      await page.keyboard.press('Tab')
+      expect(await page.locator('[data-mode]:focus').count()).toBe(1)
+    }
     if (shots) {
       mkdirSync(shots, { recursive: true })
       const name = join(shots, scene + '-gallery')

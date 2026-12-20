@@ -148,6 +148,10 @@ it('browses the narrow CLI list and the full model picker without committing una
   const rows = chat.getByRole('menuitemradio')
   expect(await rows.filter({ hasText: 'Claude' }).isDisabled()).toBe(true)
   expect(await rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
+  await chat.keyboard.press('ArrowDown')
+  expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')
+  await chat.keyboard.press('ArrowUp')
+  expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')
   await capture(chat, '09')
   await rows.filter({ hasText: 'DeepSeek' }).click()
   await chat.locator('[data-list=supplier]').waitFor()
@@ -218,4 +222,43 @@ it('cancels the dangerous confirmation with Escape without interrupting a runnin
   await expect.poll(() => chat.locator(editor).textContent()).toContain('暂不发送')
   expect(await reply.isVisible()).toBe(true)
   expect(existsSync(join(sandbox.home, 'stopped-runs'))).toBe(false)
+})
+
+it('tabs through the wide draft in visual order and keeps the location visible when resizing', async () => {
+  const { chat } = await openChat()
+  await chat.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(610)
+  const host = chat.getByRole('button', { name: '本机', exact: true })
+  await host.focus()
+  await capture(chat, '01-wide')
+  await chat.locator(editor).click()
+  await chat.keyboard.insertText('示例')
+  await host.focus()
+  const order = [
+    'button[title="目录"]', '[data-composer-input]', 'button[aria-label="附件"]', '[data-column=cli]',
+    '[data-column=supplier]', '[data-column=model]', '[data-mode]', '[data-action=send]',
+  ]
+  for (const [index, selector] of order.entries()) {
+    await chat.keyboard.press('Tab')
+    await expect.poll(() => chat.evaluate(value => document.activeElement?.matches(value), selector)).toBe(true)
+    await capture(chat, '18-tab-' + String(index))
+  }
+  await chat.locator(editor).click()
+  await chat.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeLessThan(610)
+  const grip = chat.locator('[data-oa-card] [data-edge=se]').first()
+  for (const target of [660, 600, 545, 460, 405, 350, 300, 260]) {
+    const rect = await grip.boundingBox()
+    if (!rect) throw new Error('No resize handle')
+    const width = await chat.locator(surface).evaluate(node => node.clientWidth)
+    const x = rect.x + rect.width / 2
+    const y = rect.y + rect.height / 2
+    await chat.mouse.move(x, y)
+    await chat.mouse.down()
+    await chat.mouse.move(x + target - width, y, { steps: 8 })
+    await chat.mouse.up()
+    await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBe(target)
+    expect(await host.locator('svg').first().evaluate(node => node.getBoundingClientRect().width)).toBe(15)
+    await capture(chat, '01-' + String(target))
+  }
 })
