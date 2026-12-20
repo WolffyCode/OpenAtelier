@@ -1,0 +1,150 @@
+/** The state that belongs to a single occurrence of a retained Session. */
+import type { Choice, Column, ComposerModel, Key, LocationRequest, Snapshot } from './types.ts'
+import type { ComposerSession } from './session.ts'
+import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
+import { resolvePath } from './catalog.ts'
+
+/** Per-surface subscriptions and picker. */
+export class Surface implements ComposerModel {
+  private cursor: Cursor | null = null
+  private snapshot: Snapshot | undefined
+  private readonly listeners = new Set<() => void>()
+  private readonly requests = new Set<(request: LocationRequest) => void>()
+  private readonly unsubscribe: () => void
+  private closed = false
+
+  constructor(private readonly session: ComposerSession, private readonly instance: string) {
+    this.unsubscribe = session.subscribe(() =>{  this.update() })
+  }
+
+  private update() {
+    this.snapshot = undefined
+    for (const listener of this.listeners) listener()
+  }
+
+  getSnapshot = (): Snapshot => {
+    if (this.snapshot) return this.snapshot
+    const { base, browse } = this.session.read()
+    if (!base.canConfigure) this.cursor = null
+    if (this.cursor?.column === 'strength' && !resolvePath(browse.clis, this.cursor.path).model?.strengths?.length) {
+      this.cursor = { ...this.cursor, column: 'model' }
+    }
+    const picker = this.cursor ? pickerOf(this.cursor, browse) : null
+    this.snapshot = { ...base, picker }
+    return this.snapshot
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  toggle(column: Column) {
+    const snapshot = this.getSnapshot()
+    if (this.closed || !snapshot.canConfigure) return
+    if (this.cursor?.column === column) {  this.close(); return }
+    const path = this.cursor?.path ?? snapshot.staged ?? snapshot.current
+    if (!path) return
+    this.cursor = { path, column, query: this.cursor?.query ?? '' }
+    this.update()
+  }
+
+  close() {
+    this.cursor = null
+    this.update()
+  }
+
+  back() {
+    this.pickerKey({ key: 'ArrowLeft' }, false)
+  }
+
+  search(query: string) {
+    if (!this.cursor || !this.getSnapshot().picker?.hasSearch) return
+    this.cursor = { ...this.cursor, query }
+    this.update()
+  }
+
+  private move(movement: Movement) {
+    this.cursor = movement.cursor
+    if (movement.commit) this.session.commit(movement.commit)
+    this.update()
+  }
+
+  pick(column: Column, id: string, isSingle: boolean) {
+    const { picker, isSaving } = this.getSnapshot()
+    if (this.closed || !picker || isSaving) return
+    this.move(pickRow(picker, { column, id, single: isSingle }, this.session.read().browse))
+  }
+
+  pickerKey(key: Key, inSearch: boolean) {
+    const { picker, isSaving } = this.getSnapshot()
+    if (this.closed || !picker) return false
+    const movement = navigate(picker, { ...key, inSearch }, this.session.read().browse)
+    if (!movement) return false
+    if (!movement.commit || !isSaving) this.move(movement)
+    return true
+  }
+
+  selectMode(id: string, confirmed = false) {
+    const { canConfigure, current, staged, modes } = this.getSnapshot()
+    const choice = staged ?? current
+    if (this.closed || !canConfigure || !choice || !modes.some(item => item.id === id)) return
+    const next: Choice = { ...choice, modeId: id }
+    this.session.commit(next, confirmed)
+  }
+
+  cancelSwitch() {
+    if (this.closed || !this.getSnapshot().staged) return
+    this.cursor = null
+    this.session.cancelSwitch()
+  }
+
+  refresh() {
+    if (this.closed || !this.getSnapshot().canRefresh) return Promise.resolve()
+    return this.session.refresh()
+  }
+
+  submit(mode: 'steer' | 'queue', source: 'enter' | 'click') {
+    if (this.closed || !this.getSnapshot().canSend) return Promise.resolve()
+    return this.session.submit(mode, source)
+  }
+
+  onLocationRequest(listener: (request: LocationRequest) => void) {
+    this.requests.add(listener)
+    return () => { this.requests.delete(listener) }
+  }
+
+  private request(value: LocationRequest) {
+    if (this.closed || !this.getSnapshot().location.canChange) return
+    for (const listener of this.requests) listener(value)
+  }
+
+  selectHost(id: string) {
+    const host = this.getSnapshot().location.hosts.find(entry => entry.id === id)
+    if (host?.online) this.request({ kind: 'host', id })
+  }
+
+  selectProject(id: string | null) {
+    const { unassigned, facts } = this.session.read()
+    const workspace = id === null ? unassigned : facts.places.workspaces.find(item => item.workspaceId === id)
+    if (workspace) this.request({ kind: 'project', id: workspace.workspaceId })
+  }
+
+  chooseOtherDirectory() {
+    this.request({ kind: 'other' })
+  }
+
+  applyQuickStart(id: string) {
+    const { quickStarts, canEdit } = this.getSnapshot()
+    const entry = quickStarts.find(item => item.id === id)
+    if (!this.closed && canEdit && entry) this.session.source.setDraft(entry.prompt, this.instance)
+  }
+
+  dispose() {
+    this.closed = true
+    this.unsubscribe()
+    this.listeners.clear()
+    this.requests.clear()
+    this.cursor = null
+  }
+}

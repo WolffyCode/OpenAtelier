@@ -1,0 +1,244 @@
+/** Snapshot and command vocabulary for the conversation composer. */
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+
+/** Per-model effort choices, in increasing order. */
+export type ModelChoice = Item & { readonly strengths?: readonly Item[]; readonly defaultStrengthId?: string }
+
+/** One configured connection and its own model namespace. */
+export type SupplierEntry = Item & {
+  readonly official: boolean
+  readonly status: 'ready' | 'warning' | 'unavailable'
+  readonly problem?: string
+  readonly models: readonly ModelChoice[]
+  readonly defaultModelId?: string
+}
+
+/** A configured runtime, independent of the names it displays. */
+export type CliConfig = Item & {
+  readonly enabled: boolean
+  readonly order: number
+  readonly backend: { readonly kind: 'dsh' } | { readonly kind: 'paseo'; readonly type: string }
+  readonly suppliers?: readonly SupplierEntry[]
+}
+
+/** Deployment list in configuration order. */
+export type ComposerConfig = { readonly clis: readonly CliConfig[] }
+
+/** Ordered model selector columns. */
+export type Column = 'cli' | 'supplier' | 'model' | 'strength'
+
+/** A provider-qualified selection, including an optional mode and effort. */
+export type Choice = {
+  readonly cliId: string
+  readonly supplierId: string
+  readonly modelId?: string
+  readonly strengthId?: string
+  readonly modeId?: string
+}
+
+/** Display metadata owned by the contributing catalog. */
+export type Item = { readonly id: string; readonly label: string; readonly detail?: string; readonly icon?: string }
+
+/** Selected follows the cursor, in-use marks a different effective row. */
+export type Row = Item & {
+  readonly isSelected: boolean
+  readonly isInUse: boolean
+  readonly isDefault: boolean
+  readonly isDisabled: boolean
+  readonly isWarning: boolean
+  readonly problem?: string
+  readonly official?: boolean
+}
+
+/** Danger and explicit acknowledgement are independent preset policies. */
+export type Mode = Item & {
+  readonly isSelected: boolean
+  readonly dangerous: boolean
+  readonly requiresConfirmation: boolean
+}
+
+/** Toolbar values. Level is zero-based or -1 when no effort matches. */
+export type Chosen = {
+  readonly cli: Item & { readonly isDisabled: boolean; readonly problem?: string }
+  readonly supplier: Item & { readonly problem?: string; readonly kind: 'official' | 'custom' | 'warning' | 'missing' }
+  readonly model: Item | null
+  readonly isModelLoading: boolean
+  /** Low to high. Row and bar indices start at zero. */
+  readonly strengths: readonly Item[]
+  readonly level: number
+  readonly mode: Mode | null
+}
+
+/** One surface’s browsing path and filtered rows. */
+export type Picker = {
+  readonly column: Column
+  readonly path: Choice
+  readonly rows: Readonly<Record<Column, readonly Row[]>>
+  readonly query: string
+  readonly hasSearch: boolean
+  readonly trail: readonly string[]
+  readonly applies: 'draft' | 'nextTurn' | 'switch' | 'switchWithoutContext'
+}
+
+/** An outstanding interaction takes precedence over running. */
+export type Phase = 'draft' | 'idle' | 'running' | 'awaiting'
+
+/** Reachability of a host known to the browser. */
+export type Computer = { readonly id: string; readonly name: string; readonly online: boolean }
+
+/** A directory in the workspace list. */
+export type Project = { readonly id: string; readonly name: string; readonly path: string }
+
+/** A null project means chat without a project. */
+export type Location = {
+  readonly host: Computer | null
+  readonly hosts: readonly Computer[]
+  readonly project: Project | null
+  readonly groups: readonly { readonly parent: string; readonly projects: readonly Project[] }[]
+  readonly canChange: boolean
+}
+
+/** Intent handled by the surface owning the workspace picker. */
+export type LocationRequest = {
+  readonly kind: 'host'
+  readonly id: string
+} | {
+  readonly kind: 'project'
+  readonly id: WorkspaceId
+} | {
+  readonly kind: 'other'
+}
+
+/** A null key denotes an unbound hint. */
+export type Hint = {
+  readonly placeholder: 'draft' | 'live' | 'pending'
+  readonly parts: readonly { readonly key: Key | null; readonly text: string }[]
+}
+
+/** Text to insert into an empty project draft without sending. */
+export type QuickStart = {
+  readonly id: string
+  readonly icon: string
+  readonly label: string
+  readonly prompt: string
+}
+
+/** Context estimates and durable totals. Missing metrics stay absent. */
+export type ContextUsage = {
+  readonly used: number
+  readonly max: number
+  readonly percent: number
+  readonly level: 'normal' | 'filling' | 'full'
+  readonly turn: { readonly systemTokens?: number; readonly toolsTokens?: number; readonly messageTokens?: number }
+  readonly session: {
+    readonly model?: string
+    /** Working time only, the sum of model and tool durations. */
+    readonly workDurationMs?: number
+    readonly steps?: number
+    readonly tokens?: number
+    readonly cacheHitPercent?: number
+    readonly cost?: string
+  }
+}
+
+/** Primary gesture and any reason it cannot run. */
+export type SendState = {
+  readonly action: 'send' | 'steer' | 'stop' | 'rejectWithText'
+  readonly disabledReason: 'loading' | 'none' | 'empty' | 'busy' | 'blocked' | null
+}
+
+/** Stable between observable changes. Shared choices and view-local browsing. */
+export type Snapshot = {
+  readonly phase: Phase
+  readonly location: Location
+  readonly quickStarts: readonly QuickStart[]
+  readonly hint: Hint
+  readonly context: ContextUsage | null
+  /** Button action and reason, including Stop when there is no message to send. */
+  readonly send: SendState
+  readonly canEdit: boolean
+  readonly queueKey: Key
+  readonly readiness: 'loading' | 'ready' | 'none'
+  readonly clis: readonly Row[]
+  readonly current: Choice | null
+  readonly staged: Choice | null
+  readonly chosen: Chosen | null
+  readonly modes: readonly Mode[]
+  readonly picker: Picker | null
+  /** Includes drafts. False locks all four segments and the mode menu. */
+  readonly canConfigure: boolean
+  readonly canCarry: boolean
+  readonly canRefresh: boolean
+  readonly isRefreshing: boolean
+  readonly isSaving: boolean
+  /** Whether a draft can be submitted. False for a Stop button. */
+  readonly canSend: boolean
+  readonly error: ComposerError | null
+}
+
+/** A platform-neutral chord with composition and auto-repeat information. */
+export type Key = {
+  readonly key: string
+  readonly ctrl?: boolean
+  readonly shift?: boolean
+  readonly meta?: boolean
+  readonly alt?: boolean
+  readonly composing?: boolean
+  readonly repeat?: boolean
+}
+
+/** Failures surfaced above the composer. Delivery errors belong to DSH. */
+export type ComposerError = { readonly kind: 'model' | 'refresh' | 'mode'; readonly message: string }
+
+/** One mounted surface. Disposing it drops its listeners, not the Session draft. */
+export interface ComposerModel {
+  getSnapshot(): Snapshot
+  subscribe(listener: () => void): () => void
+  toggle(column: Column): void
+  close(): void
+  back(): void
+  search(query: string): void
+  pick(column: Column, id: string, isSingle: boolean): void
+  pickerKey(key: Key, inSearch: boolean): boolean
+  selectMode(id: string, confirmed?: boolean): void
+  selectHost(id: string): void
+  selectProject(id: string | null): void
+  chooseOtherDirectory(): void
+  onLocationRequest(listener: (request: LocationRequest) => void): () => void
+  applyQuickStart(id: string): void
+  cancelSwitch(): void
+  refresh(): Promise<void>
+  submit(mode: 'steer' | 'queue', source: 'enter' | 'click'): Promise<void>
+  dispose(): void
+}
+
+
+/** The delivery backend owns configuration and new-session acknowledgement. */
+export interface Conversation {
+  configure?(choice: Choice): Promise<void>
+  switchAndSend?(input: CreateInput, draft: string): Promise<void>
+}
+
+
+/** Identity of the conversation whose context a new session may inherit. */
+export type SessionRef = { readonly hostId: string; readonly sessionId: string }
+
+
+/** Fields forwarded only to a capable backend. */
+export type CreateInput = Choice & { readonly carryFrom?: SessionRef }
+
+
+/** Saved values returned by a provider. */
+export type SessionEntry = Choice & SessionRef
+
+
+/** Agent capabilities and reported options for the model picker. */
+export type AgentEntry = Item & {
+  readonly availability: 'ready' | 'unavailable'
+  readonly login: 'authenticated' | 'not-applicable' | 'unknown' | 'unauthenticated'
+  readonly capabilities: readonly ('configure' | 'carry')[]
+  readonly suppliers?: readonly SupplierEntry[]
+  readonly models: readonly ModelChoice[]
+  readonly modes: readonly Mode[]
+  readonly defaultModeId?: string
+}
