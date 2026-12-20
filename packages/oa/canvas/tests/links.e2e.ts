@@ -864,8 +864,7 @@ it('shows a line on the card that covers it, fainter, and only there: one line i
     const copied = opacityOf(`[data-oa-link-line-over-cards="${key}"] path`) * opacityOf('[data-oa-link-lines-over-cards] > g')
     return { under, copied }
   }, lineKey)
-  expect(strengths.copied).toBeGreaterThan(0)
-  expect(strengths.copied).toBeLessThan(strengths.under)
+  expect(strengths).toEqual({ under: 1, copied: 0.45 })
   // On the card in the middle the line shows; in the gap past it only the line under the cards does, so the two never
   // add up there; inside the card, clear of its edges, the faint copy is all there is of the line.
   const onCard = stripAlong(lineY, over.x + 40, over.x + over.width - 40)
