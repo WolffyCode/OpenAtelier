@@ -25,6 +25,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const list = ctx.sessions.list.getSnapshot()
   const workspaces = ctx.workspaces.list.getSnapshot()
   const table = ctx.uiSession.sessionStatus.getSnapshot()
+  const detached = new Map(workspaces.detached?.map(record => [record.sessionId, record]))
   const archived = new Set(workspaces.archivedSessionIds)
   const membership = new Map<Id, ProjectId>()
   const projects = workspaces.items.map((workspace) => {
@@ -49,7 +50,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     if (summary.blank || summary.origin === 'side' || (!listed.has(summary.id) && summary.origin !== 'subagent')) {
       hidden.add(summary.id)
     }
-    if (summary.origin === 'subagent' && summary.parentId) {
+    if (summary.origin === 'subagent' && summary.parentId && !detached.has(summary.id)) {
       const ids = children.get(summary.parentId) ?? []
       ids.push(summary.id)
       children.set(summary.parentId, ids)
@@ -68,12 +69,14 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     const lastPromptAt = projections?.sessionListMetadata?.lastPromptAt
     const timing = projections?.subagentTiming
     const lastActiveAt = timing?.active?.through ?? timing?.lastTurnEndedAt
-    if (summary.origin === 'subagent') {
+    const release = detached.get(summary.id)
+    if (release?.workspaceId && !membership.has(id)) membership.set(id, brandString<ProjectId>(release.workspaceId))
+    if (!release && summary.origin === 'subagent') {
       if (!summary.parentId) continue
       edges.push({ role: 'agent', parent: toOaSessionId(summary.parentId), child: id, order: Number.MAX_SAFE_INTEGER })
     }
     for (const child of projections?.subagentCatalog ?? []) {
-      if (child.mode === 'external') continue
+      if (child.mode === 'external' || detached.has(child.id)) continue
       edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
     }
     const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
@@ -90,6 +93,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     sessions.push({
       id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
       archived: archived.has(summary.id), can,
+      ...(release ? { detached: { parent: toOaSessionId(release.parentId), at: release.detachedAt } } : {}),
       ...(archivedAt === undefined ? {} : { archivedAt }),
       ...(summary.createdAt === undefined ? {} : { createdAt: summary.createdAt }),
       cli: { id: 'deepseek', name: 'DeepSeek' },

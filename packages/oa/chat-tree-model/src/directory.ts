@@ -201,6 +201,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
       info: { key: nodeKey, type: 'node', underProject },
       materialize: () => {
         let time = branch.owner ? session.lastActiveAt : session.lastPromptAt
+        if (session.detached) time = Math.max(time ?? 0, session.detached.at)
         let quick = quickFor(session, isPinned, aggregate.running)
         if (archive) {
           time = session.archivedAt
