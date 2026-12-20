@@ -634,7 +634,7 @@ describe('child conversations (28–30e)', () => {
       const text = await boxOf(row.locator('[data-drag-title]'))
       expect(text.x - icon.x - icon.width).toBe(10)
     }
-    expect(await rowNamed(page, '核对状态').locator('[data-logical=true]').count()).toBe(0)
+    expect(await rowNamed(page, '汇总这周的提交').locator('[data-logical=true]').count()).toBe(0)
     await shoot(page, '28-展开')
     for (const [title, kind, age] of [[writer, 'CLI 自己开的', '9 分钟前'], [reviewer, '这个对话另开的', '3 分钟前']] as const) {
       await rowNamed(page, title).hover()
@@ -752,6 +752,8 @@ describe('child conversations (28–30e)', () => {
   it('can detach a child under an archived parent without restoring it', async () => {
     const page = await openScene('30e-父已归档菜单')
     await page.getByRole('button', { name: '已归档', exact: true }).click()
+    expect(await rowNamed(page, writer).getByText('单独归档').count()).toBe(1)
+    expect(await rowNamed(page, '复查并发锁').getByText('父已归档').count()).toBe(1)
     const item = await detachMenu(page, reviewer)
     expect(await page.getByRole('menuitem', { name: /恢复/ }).count()).toBe(0)
     await item.hover()

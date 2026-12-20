@@ -279,45 +279,61 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
 function childScenes(): GalleryScene[] {
   const parent = MAIN_SESSIONS[1]!
   const review = sessionId('review')
-  const root = { ...parent, status: IDLE }
+  const root = parent
   const child = (name: string, title: string, cli: keyof typeof CLI, minutes: number, status = IDLE): TreeSession => ({
     ...session(name, { title, cli, project: ACME.id, ago: minutes * MINUTE_MS, status }),
     model: cli === 'codex' ? 'gpt-6.3' : 'Sonnet 5.5',
     can: [...ALL_ACTIONS, 'detach'],
   })
   const writer = child('writer', '找会话写入点', 'claude', 9)
-  const reviewer = child('review', '审查员：看 diff', 'codex', 3, STATUS.unread)
+  const reviewer = child('review', '审查员：看 diff', 'codex', 3)
   const runner = child('run', '补过期用例', 'claude', 1, STATUS.running)
   const helper = child('helper', '测试员：跑端到端', 'claude', 0, STATUS.running)
   const grand = child('grand', '复查并发锁', 'codex', 3)
-  const ds = child('ds', '核对状态', 'deepseek', 2)
+  const dsParent = child('ds-parent', '整理发版说明', 'deepseek', 60, STATUS.unread)
+  const ds = child('ds', '汇总这周的提交', 'deepseek', 60)
+  const earlier = child('earlier', '读旧实现', 'claude', 12)
+  const archiveExamples = ['旧版限流方案', '试 Redis 集群', '接口超时统一'].map((title, index) => ({
+    ...ARCHIVED[index]!, title, archivedAt: NOW - HOUR_MS - index * DAY_MS,
+  }))
   const basic = [writer, reviewer, runner, helper]
   const make = (name: string, x: number, w: number, h: number, kids = basic, y = 60): GalleryScene => {
-    const rows = [...kids]
     const archive = name.startsWith('30e')
+    const expanded = name === '28-展开'
+    const rows = kids.map((kid) => {
+      if (!archive) return kid
+      return { ...kid, status: IDLE, archived: kid.id === writer.id }
+    })
     const closed = name === '28-折叠'
     const enabled = name !== '28-无脱离'
     const withGrand = kids.includes(reviewer)
     const sessions = [
-      { ...root, archived: archive, archivedAt: NOW },
+      { ...root, status: archive ? IDLE : root.status, archived: archive, archivedAt: NOW },
       ...rows.map(kid => enabled ? kid : { ...kid, can: ALL_ACTIONS }),
-      ...withGrand ? [grand] : [], ...ARCHIVED,
+      ...withGrand ? [grand] : [], ...archiveExamples,
+      ...expanded ? [dsParent, ds, MAIN_SESSIONS[5]!] : [],
+      ...closed || name === '30c-成功' ? [MAIN_SESSIONS[2]!, MAIN_SESSIONS[5]!] : [],
+      ...name === '29-打开' ? [MAIN_SESSIONS[2]!] : [],
     ]
     const edges: Catalog['edges'][number][] = rows.map((item, order) => ({
       role: item.id === review || item.id === helper.id ? 'logical' : 'agent',
       parent: root.id, child: item.id, order,
     }))
     if (withGrand) edges.push({ role: 'agent', parent: review, child: grand.id, order: 0 })
+    if (expanded) edges.push({ role: 'agent', parent: dsParent.id, child: ds.id, order: 0 })
+    const expandedNodes = closed ? [] : [root.id]
+    if (expanded) expandedNodes.push(dsParent.id)
+    if (archive) expandedNodes.push(review)
     const open = name.startsWith('29-') ? [helper.id] : []
     return { name, at: { x, y }, size: { w, h },
-      state: { ...ONLY_ACME, expandedNodes: closed ? [] : [root.id] },
-      catalog: catalogOf(sessions, { edges, open, archiveOrder: ARCHIVED.map(item => item.id) }),
+      state: { ...ONLY_ACME, expandedNodes },
+      catalog: catalogOf(sessions, { edges, open, archiveOrder: sessions.filter(item => item.archived).map(item => item.id) }),
     }
   }
   return [
     make('28-折叠', 40, 380, 300),
-    make('28-展开', 460, 420, 400, [...basic, ds]),
-    make('28-更多', 40, 380, 380, [...basic, ds, ...['一', '二', '三'].map(n => child('more-' + n, '补充测试' + n, 'codex', 12))], 480),
+    make('28-展开', 460, 420, 400),
+    make('28-更多', 40, 380, 380, [earlier, ...basic, ...['一', '二', '三'].map(n => child('more-' + n, '补充测试' + n, 'codex', 12))], 480),
     make('28-无脱离', 460, 420, 400),
     make('28b-图标', 40, 420, 340),
     make('28b-窄卡', 40, 260, 250, basic, 540),
