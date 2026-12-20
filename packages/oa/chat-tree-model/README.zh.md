@@ -32,7 +32,7 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-无。目录只读会话元数据，不生成模型输入。
+无。目录读取会话元数据，不生成模型输入。
 
 #### KV Cache 影响
 
