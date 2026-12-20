@@ -1,4 +1,4 @@
-/** The default composer body: the 'conversation.composer.bar' slot entry.
+/** The resident composer bar: the 'conversation.composer.bar' slot entry.
  * Machine state arrives through the standard provide channel
  * (useInput + inputActions); the keyboard/DOM command face and stop arrive
  * through this entry's own inject, whose hooks compartment binds
@@ -6,19 +6,17 @@
  * the owner props. Session facts
  * (running/removed/promptError) are self-selected via useSession.
  *
- * The text surface is the shell-owned Lexical editor bound here through
- * ComposerContentEditable; chips render as decorator portals, and the
- * keymap registers submit/menu/paste gestures on the editor command layer.
- * The no-session state renders the SAME div inert as the Workspace-picker
- * trigger instead of a parallel tree.
+ * This entry is the wiring: it binds the shell-owned Lexical editor, the
+ * keymap, file intake and focus, and decides what Send and Stop do. The
+ * markup is the 'conversation.composer.bar.view' child slot (InputBarView by
+ * default), which receives the values and handlers it draws and mounts the
+ * elements the wiring binds. The no-session state renders the SAME view
+ * inert as the Workspace-picker trigger instead of a parallel tree.
  */
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
-import clsx from 'clsx'
-import {
-  focusWithoutRing, IconCopyOutlineRegular, IconPlusOutlineMedium, IconTriangleRightFillRegular, IconWarningOutlineRegular, Toast, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the `useMobile` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
@@ -30,9 +28,8 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
+import type { ComposerBarProps, ComposerBarViewProps, ComposerPrimaryAction, inputBarChildren } from '../contract/slots.ts'
 import type { ComposerView } from '../contract/draft-editor.ts'
-import { DraftEditor } from '../input/editor/DraftEditor.tsx'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
   keepDraftFocus, revealDraftSelection,
@@ -40,9 +37,6 @@ import {
 import { resolveSubmitMode } from '../input/submission-policy.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { IMAGE_MEDIA_TYPES, isImageMediaType } from '../service.ts'
-import { ContextMeter } from './ContextMeter.tsx'
-import { observeControlRow } from './control-row-layout.ts'
-import css from './InputBar.module.css'
 
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
@@ -169,12 +163,6 @@ export const InputBar = memo(function InputBar({
   useEffect(() => {
     if (notice?.level === 'error') showToast(notice.text)
   }, [notice, showToast])
-  const rowRef = useRef<HTMLDivElement | null>(null)
-  useLayoutEffect(() => {
-    const row = rowRef.current
-    if (row === null) return
-    return observeControlRow(row)
-  }, [])
   const cardRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -464,181 +452,75 @@ export const InputBar = memo(function InputBar({
       ? t('placeholder.steerQueue')
       : planActive ? t('placeholder.plan') : t('placeholder.default'))
 
-  return (
-    <div className={clsx(css.root, variant === 'hero' && css.hero)}>
-      {toast !== null && (
-        <Toast
-          key={toast.seq}
-          text={toast.text}
-          icon={<IconWarningOutlineRegular />}
-          anchor={cardRef.current}
-          onDone={dismissToast}
-        />
-      )}
-      {notice?.level === 'info' && (
-        <div className={css.notice} role="status">
-          {notice.text}
-        </div>
-      )}
-      {/* Trigger clicks land on the card, not the editor: the toolbar row's
-          disabled controls swallow clicks otherwise (the CSS state disarms
-          their pointer events), so the WHOLE capsule is the pick target.
-          pointerdown stops here so the Menu's outside-close cannot race the
-          click's reopen (close-then-open flickers the chip's open echo). */}
-      <div
-        ref={cardRef}
-        tabIndex={-1}
-        className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
-        data-composer-card
-        data-typing-elsewhere={typingElsewhere ? '' : undefined}
-        onClick={workspaceTrigger ? onRequestWorkspace : undefined}
-        onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
-        onMouseDown={onCardMouseDown}
-      >
-        {sessionId !== undefined && (
-          <div className={css.overlayAnchor} data-composer-overlay>{renderSlot('conversation.input.overlay', {})}</div>
-        )}
-        {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
-        {renderSlot('conversation.input.attachments', {
-          attachments,
-          canAcceptDrop,
-          onAddFiles: intakeFiles,
-          onRemoveAttachment: (id) => { removeAttachment?.(id) },
-          uploads,
-          onRetryFile: (id) => { retryFileUpload?.(id) },
-          uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
-          dropLimits: imageLimits === undefined ? undefined : {
-            count: imageLimits.maxImagesPerMessage,
-            size: imageSizeText(imageLimits.maxImageBytes),
-          },
-        })}
-        {/* One scrollport, one text surface: the contenteditable grows with
-            its content and .scroll — capped at 14 lines in CSS — is the only
-            thing that scrolls. Chips are decorator portals inside the same
-            surface, so wrapping, caret geometry, and scrolling are the
-            browser's own. */}
-        <DraftEditor
-          classNames={css}
-          editor={editor}
-          scrollRef={scrollRef}
-          editable={editable}
-          editorDisabled={editorDisabled}
-          phase={input?.phase ?? 'inert'}
-          placeholderText={placeholderText}
-          placeholderSessionId={editable && !canSteerQueue ? sessionId : undefined}
-          renderSlotChain={renderSlotChain}
-          ariaLabel={workspaceTrigger ? t('hero.chooseWorkspace') : placeholderText}
-          workspaceTrigger={workspaceTrigger}
-          workspacePickerOpen={workspacePickerOpen}
-          onWorkspaceKeyDown={onWorkspaceKeyDown}
-          hint={hint}
-          showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
-        />
-        <div ref={rowRef} className={css.row}>
-          {/* Another composer of this Session holds the keyboard: its text shows here as it is typed, with no caret,
-              and this line says where it comes from (OpenAtelier K12, S12 6.2). Clicking in here types here. */}
-          {typingElsewhere && <div className={css.typingElsewhere} data-composer-typing-elsewhere role="status">
-            <IconCopyOutlineRegular size={12} />
-            {t('input.typingElsewhere')}
-          </div>}
-          <div className={css.tools} hidden={activity || typingElsewhere}>
-            <Tooltip label={t('input.commands')} side="top" portal>
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('input.commands')}
-                aria-haspopup="listbox"
-                aria-expanded={commandMenuOpen}
-                disabled={locked || toggleCommandMenu === undefined}
-                onMouseDown={keepFocus}
-                onClick={onToggleCommandMenu}
-              >
-                <IconPlusOutlineMedium size={14} />
-              </button>
-            </Tooltip>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={continuable ? IMAGE_MEDIA_TYPES.join(',') : undefined}
-              disabled={!canAcceptDrop}
-              hidden
-              onChange={onPickFiles}
-            />
-            <div className={css.modes}>
-              {sessionId === undefined ? null : renderSlot('conversation.input.permission', { locked })}
-              {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
-            </div>
-            {input === undefined || sessionId === undefined
-              ? null
-              : renderSlot('conversation.input.left', {})}
-          </div>
-          <div className={clsx(css.trailing, activity && css.trailingActive)}>
-            <div className={css.standardControls} hidden={activity}>
-              {input === undefined || sessionId === undefined
-                ? null
-                : renderSlot('conversation.input.right', {})}
-              {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
-            </div>
-            {input === undefined || sessionId === undefined ? null : <div className={activity ? css.activityExpanded : css.activity}>
-              {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}
-            </div>}
-            {interruptible && !cancelDenied && (
-              <Tooltip label={t('input.stop')} shortcutKeys={stopKeys} side="top" disabled={stopAction === undefined} portal>
-                <button
-                  type="button"
-                  className={css.primary}
-                  aria-label={t('input.stop')}
-                  disabled={stopAction === undefined}
-                  onMouseDown={keepFocus}
-                  onClick={stopAction}
-                >
-                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                    <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
-                  </svg>
-                </button>
-              </Tooltip>
-            )}
-            {!isPrimaryDenied && (
-              <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" disabled={primaryDisabled} portal>
-                <button
-                  type="button"
-                  className={css.primary}
-                  aria-label={primaryLabel}
-                  aria-busy={sending}
-                  data-sending={sending ? '' : undefined}
-                  disabled={primaryDisabled}
-                  onMouseDown={keepFocus}
-                  onClick={onPrimary}
-                >
-                  {primaryStops ? (
-                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                      <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
-                    </svg>
-                  ) : sending ? (
-                    <svg className={css.sendingSpinner} viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
-                      <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                  ) : primaryRetries ? (
-                    <IconTriangleRightFillRegular size={16} className={css.continueIcon} />
-                  ) : (
-                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                      <path d="M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z" fill="currentColor" />
-                    </svg>
-                  )}
-                </button>
-              </Tooltip>
-            )}
-          </div>
-        </div>
-      </div>
-      <div className={css.dock} data-composer-dock>
-        {variant === 'composer' && input !== undefined && sessionId !== undefined
-          ? renderSlot('conversation.composer.dock', {})
-          : null}
-        {activity ? null : <ContextMeter useProjection={useProjection} t={t} Portal={Portal} />}
-      </div>
-    </div>
-  )
+  const primaryKind: ComposerPrimaryAction['kind'] = primaryStops
+    ? 'stop'
+    : sending ? 'sending' : primaryRetries ? 'continue' : 'send'
+  const viewProps: ComposerBarViewProps = {
+    variant,
+    occurrence,
+    sessionId,
+    hasInput: input !== undefined,
+    t,
+    renderChild: renderSlot,
+    renderChildChain: renderSlotChain,
+    useProjection,
+    Portal,
+    cardRef,
+    fileInputRef,
+    draft: {
+      editor,
+      scrollRef,
+      editable,
+      editorDisabled,
+      phase: input?.phase ?? 'inert',
+      placeholderText,
+      placeholderSessionId: editable && !canSteerQueue ? sessionId : undefined,
+      renderSlotChain,
+      ariaLabel: workspaceTrigger ? t('hero.chooseWorkspace') : placeholderText,
+      workspaceTrigger,
+      workspacePickerOpen,
+      onWorkspaceKeyDown,
+      hint,
+      showPlaceholder: draft === '' && attachments.length === 0 && !claimActive,
+    },
+    toast,
+    dismissToast,
+    notice,
+    accessory,
+    typingElsewhere,
+    workspaceTrigger,
+    onRequestWorkspace,
+    onCardMouseDown,
+    keepFocus,
+    attachments: {
+      attachments,
+      canAcceptDrop,
+      onAddFiles: intakeFiles,
+      onRemoveAttachment: (id) => { removeAttachment?.(id) },
+      uploads,
+      onRetryFile: (id) => { retryFileUpload?.(id) },
+      uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
+      dropLimits: imageLimits === undefined ? undefined : {
+        count: imageLimits.maxImagesPerMessage,
+        size: imageSizeText(imageLimits.maxImageBytes),
+      },
+    },
+    locked,
+    modelSeatLocked,
+    commandMenu: { open: commandMenuOpen, available: toggleCommandMenu !== undefined, toggle: onToggleCommandMenu },
+    filePicker: {
+      accept: continuable ? IMAGE_MEDIA_TYPES.join(',') : undefined,
+      enabled: canAcceptDrop,
+      onChange: onPickFiles,
+    },
+    activity,
+    onActivityChange: setActivity,
+    stopKeys,
+    stop: stopAction,
+    showsInterrupt: interruptible && !cancelDenied,
+    primary: isPrimaryDenied
+      ? undefined
+      : { kind: primaryKind, label: primaryLabel, disabled: primaryDisabled, onPress: onPrimary },
+  }
+  return renderSlot('conversation.composer.bar.view', viewProps)
 })

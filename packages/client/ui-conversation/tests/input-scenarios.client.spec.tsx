@@ -37,6 +37,7 @@ import { SessionInputShell } from '../src/client/input/facade.ts'
 import { $replaceDetectSpanWithText } from '../src/client/input/editor/span-map.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
+import { withDefaultBarView } from './default-bar-view.client.tsx'
 import { zh } from '../src/client/locales.ts'
 import { createComposerFileIntake } from '../src/client/input/file-intake.ts'
 
@@ -203,7 +204,7 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(controller.launcher),
-    renderSlot: (() => null) as InputBarProps['renderSlot'],
+    renderSlot: withDefaultBarView(() => null),
     renderSlotChain: (_key, _owner, options) => options?.fallback,
     stop: vi.fn(),
     retry: undefined,

@@ -29,7 +29,7 @@ import { conversationPhase } from '../src/client/contract/snapshot.ts'
 import { HeroShell } from '../src/client/skeleton/EmptyHero.tsx'
 import './control-row-dom.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
-import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
+import { withDefaultBarView } from './default-bar-view.client.tsx'
 import type {
   ComposerBarOwnerProps, ConversationContentInputProps, ConversationContentProps,
   WorkspaceSelectedHandler, WorkspaceSessionAdopter,
@@ -339,12 +339,12 @@ function mount(
           stop={stop}
           t={t}
           renderSlotChain={(_key, _owner, options) => options?.fallback}
-          renderSlot={((key: string, seatOwner: object) => {
+          renderSlot={withDefaultBarView((key, seatOwner) => {
             // The bar's own seats: recorded so a case can assert what share
             // each tool-row control received.
             seatOwners.push({ key, owner: seatOwner })
             return null
-          }) as InputBarProps['renderSlot']}
+          })}
           {...bar}
         />
       )

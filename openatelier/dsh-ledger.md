@@ -652,6 +652,22 @@
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 声明输入栏的画面槽 conversation.composer.bar.view 和它收到的 ComposerBarViewProps |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 输入栏只留接线，画面经画面槽渲染，行为不变 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 原来的输入栏画面原样搬出，作为画面槽的默认条目 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/apply.ts` | 登记默认画面 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/index.ts` | 导出默认画面、DraftEditor 和画面槽的类型，供换画面的插件使用 |
+| 0315-D700 | `packages/client/ui-conversation/README.md` | 说明画面槽：输入栏管行为，画面可以单独换 |
+| 0315-D700 | `packages/client/ui-conversation/README.zh.md` | 说明画面槽：输入栏管行为，画面可以单独换 |
+| 0315-D700 | `packages/client/ui-conversation/README.i18n.yaml` | 同步画面槽说明的翻译记录 |
+| 0315-D700 | `docs/subsystems/slots.md` | 插槽树加上画面槽 |
+| 0315-D700 | `docs/subsystems/slots.zh.md` | 插槽树加上画面槽 |
+| 0315-D700 | `packages/client/ui-conversation/tests/default-bar-view.client.tsx` | 直接挂输入栏的用例经它画出默认画面 |
+| 0315-D700 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 真注册里：换上的画面生效，它抛错时退回默认画面 |
 
 ## 定制
 

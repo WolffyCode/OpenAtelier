@@ -47,6 +47,7 @@ import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
 import { ConversationHeader } from './skeleton/ConversationHeader.tsx'
 import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
 import { InputBar } from './skeleton/InputBar.tsx'
+import { InputBarView } from './skeleton/InputBarView.tsx'
 import { todoDockEntry } from './skeleton/TodoPanel.tsx'
 import { installStopShortcut } from './stop-shortcut.ts'
 import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
@@ -590,6 +591,8 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   ctx.effect(() => registerConversationContent(), 'ui-conversation: Conversation content')
   slots.inject('conversation.session', () => registerConversationSession())
   slots.inject('conversation.composer.bar', () => registerComposerBar())
+  // The default markup; a view registered at a lower priority number replaces it and keeps the bar's behavior.
+  slots.inject('conversation.composer.bar.view', () => slots.register({ name: 'conversation.composer.bar.view' }, InputBarView))
   slots.inject('main', function* () {
     yield slots.register({
       name: 'main',
