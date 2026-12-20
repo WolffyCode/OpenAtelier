@@ -181,7 +181,7 @@ const ProjectRow = memo(function ProjectRow({ row, env }: { readonly row: RowOf<
   const isMissing = project.availability === 'missing'
   const tipDetail = isMissing ? env.t('row.missing') : env.t('tip.created', { time: clockLabel(project.createdAt, env.now, env.t) })
   return (
-    <Tooltip label={abbreviateHomePath(project.path)} detail={tipDetail} side="right" portal>
+    <Tooltip label={abbreviateHomePath(project.path)} detail={tipDetail} portal>
       <div className={css.row} data-missing={isMissing} {...rowFlags(row, env)} {...rowEvents(row, env)}>
         <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
         <span className={css.title}>{project.title}</span>

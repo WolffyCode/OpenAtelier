@@ -312,12 +312,13 @@
   gap: 1px;
   flex: none;
 }
-.row:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions,
+/* A conversation shows its buttons for the pointer only; a section header for the keys too (v1 tree.module.css). */
+.row:is(:hover, [data-menu-open='true']) .actions,
 .section:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions,
 .actions[data-always='true'] {
   display: flex;
 }
-.row:is(:hover, [data-menu-open='true'], [data-focused='true']) .swap {
+.row:is(:hover, [data-menu-open='true']) .swap {
   display: none;
 }
 /* An empty section keeps its ＋ in sight; its ⋯ waits for the pointer (3.4). */
@@ -405,17 +406,13 @@
    line up with or without children. */
 .node {
   --node-icon-x: var(--tree-pad);
-  gap: 6px;
   padding-left: calc(var(--node-icon-x) + min(var(--level), var(--tree-step-cap)) * var(--tree-step));
 }
 .node[data-under-project='true'] {
   --node-icon-x: var(--tree-text);
 }
 .node > :is(.chevron, .chevronSlot) {
-  margin-left: calc(-1 * (var(--tree-chevron) + 6px));
-}
-.node .icon {
-  margin-right: 4px;
+  margin-left: calc(-1 * (var(--tree-chevron) + var(--tree-gap)));
 }
 .chevronSlot {
   flex: none;

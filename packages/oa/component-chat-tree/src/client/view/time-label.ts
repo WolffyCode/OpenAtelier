@@ -66,5 +66,5 @@ export function clockLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>
   const today = dayStart(now)
   if (at >= today) return t('clock.today', { time })
   if (at >= today - DAY_MS) return t('clock.yesterday', { time })
-  return t('clock.date', { month: date.getMonth() + 1, day: date.getDate(), time })
+  return t('clock.date', { month: twoDigits(date.getMonth() + 1), day: twoDigits(date.getDate()), time })
 }
