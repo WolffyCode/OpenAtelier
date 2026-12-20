@@ -1,63 +1,86 @@
-/** Canvas registration for the existing workspace browser. */
+/** Canvas registration of the conversation directory tab (对话树 v2): the kind, its tab body and its tab menu items. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { SidebarSectionInjected } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
-import { z } from 'zod'
-import { ConversationTree } from './ConversationTree.tsx'
+import { initialTreeState, type TreeState } from '@openatelier/chat-tree-model'
+import type { CanvasComponentType, CanvasTabMenuItem, ComponentRef } from '@openatelier/canvas/client/contract'
+import { createTreeRegistry, treeStateSchema, type TreeRegistry } from './adapter/index.ts'
+import { ChatTreeTab, type ChatTreeInjected } from './view/ChatTreeTab.tsx'
+import { dictionaries } from './view/locales.ts'
+import { treeMenuOf } from './view/tree-menu.ts'
 
 const kind = 'openatelier.chat-tree'
 const implementation = '@openatelier/component-chat-tree#tree'
 const locale = 'oaChatTree'
-const sectionInject: SidebarSectionInjected = {
-  hooks: { sectionScroller: (_standard, context) => context.useSectionScroller },
-}
-const dictionaries = {
-  zh: { kind: 'agent对话树', tab: '对话树目录' },
-  en: { kind: 'Agent conversation tree', tab: 'Conversation directory' },
-  ja: { kind: 'エージェントの会話ツリー', tab: '会話一覧' },
-  de: { kind: 'Agenten-Unterhaltungsbaum', tab: 'Unterhaltungsverzeichnis' },
-  es: { kind: 'Árbol de conversaciones del agente', tab: 'Directorio de conversaciones' },
-  fr: { kind: 'Arborescence des conversations de l’agent', tab: 'Répertoire des conversations' },
-  pt: { kind: 'Árvore de conversas do agente', tab: 'Diretório de conversas' },
-  ru: { kind: 'Дерево диалогов агента', tab: 'Каталог диалогов' },
-}
-
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap {
-    oaChatTree: keyof typeof dictionaries.zh
-  }
-}
 
 declare module '@openatelier/canvas/client/contract' {
   interface CanvasComponentStateMap {
-    [kind]: null
+    [kind]: TreeState
   }
 }
 
 /** Services required to offer the tree in the grid. */
-export const inject = ['canvas', 'slots', 'locale', 'uiWorkspace']
+export const inject = [
+  'canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus',
+  'hosts', 'hostStatus',
+]
 
 /**
- * Offer the workspace browser as a tab. Its view preferences belong to ui-workspace.
+ * The tab's own items at the top of 「页签特有」 (对话规格 3.9): the tree's menu for the tab, in its words.
+ * @param ctx - browser plugin scope, for the dictionary and the keys.
+ * @param registry - the trees of the tabs.
+ * @returns the kind's `tabMenu`.
+ */
+function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typeof kind>) => readonly CanvasTabMenuItem[] {
+  const t = ctx.locale.bind(locale)
+  return (ref) => {
+    const model = registry.treeFor(ref.id)
+    // The canvas writes the keys beside each item itself, from its commandId.
+    const look = { t, keysOf: () => undefined, projects: model.getSnapshot().projects }
+    const { entries, commands, commandIds } = treeMenuOf(model.menu('tab'), 'tab', look)
+    return entries.flatMap((entry, index): readonly CanvasTabMenuItem[] => {
+      if (entry.kind === 'separator') return []
+      const command = commands.get(entry.id)
+      const commandId = commandIds.get(entry.id)
+      const isAfterLine = entries[index - 1]?.kind === 'separator'
+      return [{
+        id: entry.id,
+        label: entry.label,
+        ...commandId === undefined ? {} : { commandId },
+        separatorBefore: isAfterLine,
+        enabled: () => entry.isDisabled === true ? '' : true,
+        run: () => { if (command !== undefined) void model.dispatch(command) },
+      }]
+    })
+  }
+}
+
+/**
+ * Offer the conversation directory as a tab.
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(locale, dictionaries), 'component-chat-tree: locale')
   const t = ctx.locale.bind(locale)
-  const type: CanvasComponentType = {
+  const registry = createTreeRegistry(ctx)
+  ctx.effect(() => () => { registry.dispose() }, 'component-chat-tree: trees')
+  const type: CanvasComponentType<typeof kind> = {
     kind, implementation, label: () => t('kind'), glyph: 'g-list', color: 'sky',
     defaultSize: { w: 480, h: 360 }, minSize: { w: 260, h: 180 },
-    host: 'client', multiple: true, state: z.null(), start: () => null,
+    host: 'client', multiple: true, state: treeStateSchema, start: initialTreeState,
     title: () => ({ getSnapshot: () => t('tab'), subscribe: listener => ctx.locale.subscribe(listener) }),
+    tabMenu: tabMenuOf(ctx, registry),
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat-tree: kind')
+  const injected: ChatTreeInjected = { registry, shortcutCatalog: ctx.shortcuts.catalog }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
-    name: 'canvas.component.body', key: implementation,
+    name: 'canvas.component.body', key: implementation, locale,
     children: {
-      'sidebar.workspaces': { kind: 'single', scope: 'root', inject: sectionInject },
+      'sidebar.session.row.trailing': { kind: 'list', scope: 'root' },
+      'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
     },
-  }, ConversationTree)), 'component-chat-tree: body')
+    inject: () => injected,
+  }, ChatTreeTab)), 'component-chat-tree: body')
 }

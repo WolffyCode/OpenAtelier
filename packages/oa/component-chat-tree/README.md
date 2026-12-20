@@ -1,5 +1,5 @@
 ---
-description: "Workspace and conversation browser for OpenAtelier canvas tabs."
+description: "Project and conversation tree for OpenAtelier canvas tabs."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This browser plugin lists workspaces and conversations in a canvas tab.
+Each canvas tab keeps its own project list and expansion state. Conversations without a project appear in a separate section.
 
 ## Table of Contents
 
@@ -21,11 +21,11 @@ This browser plugin lists workspaces and conversations in a canvas tab.
 
 ## Use this package
 
-Choose **Agent conversation tree** in a new card or tab. Expand a workspace and select a conversation to open it on the canvas.
+Choose **Agent conversation tree** in a new card or tab. Add a folder with **+** beside Projects. Click a conversation to focus its card, or Shift-click to open another card.
 
 ## Understand the implementation
 
-The `openatelier.chat-tree` component hosts `sidebar.workspaces` in the expanded layout. The workspace plugin supplies the browser and its menus. The chat component handles navigation and finds existing tabs.
+The `openatelier.chat-tree` component binds each tab to `@openatelier/chat-tree-model`. The model groups conversations, aggregates status and decides which actions are available. `src/client/adapter/` connects the model to the session, workspace and canvas services. `src/client/view/` renders the visible rows and sends user commands to the model.
 
 ## Model Experience
 
@@ -37,7 +37,9 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- The tab uses native list scrolling. The surrounding sidebar navigation is absent.
+- The adapter currently supplies ordinary conversations. Add notices for unsupported types when group chats and superagents arrive.
+- The current source identifies conversations as DeepSeek and does not report missing directories. Use actual CLI and directory status when the services provide them.
+- Only roots are listed. Decide how to show children whose parent is absent before enabling nested conversations.
 
 ### Dev Note
 

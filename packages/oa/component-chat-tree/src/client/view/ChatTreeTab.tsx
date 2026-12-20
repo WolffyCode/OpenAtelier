@@ -1,0 +1,277 @@
+/**
+ * The body of one 「对话树目录」 tab (对话规格 第 3 节): it subscribes to that tab's tree model and sends it commands;
+ * the forest, the sections, what each row says and which commands it offers are the model's. Drawn after v1's last
+ * agent tree in v1's colour tokens (V1_TOKENS_CLASS on its root).
+ * @module
+ */
+import {
+  useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode,
+} from 'react'
+import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type {
+  HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, TranslateNS,
+} from '@deepseek-ai/dsh-client-ui-slots/client'
+import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { resolveTreeKey, type Command, type TreeKey, type ProjectId, type TreeRow, type TreeSnapshot, type TreeModel } from '@openatelier/chat-tree-model'
+import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import type { TreeRegistry } from '../adapter/index.ts'
+import { DetailCard } from './DetailCard.tsx'
+import { PopupMenu } from './PopupMenu.tsx'
+import { STEP_CAP_LEVEL, type RowEnv } from './rows.tsx'
+import { treeMenuOf, type MenuSubject, type TreeMenu } from './tree-menu.ts'
+import { ROW_PX, SECTION_GAP_PX, TreeList } from './TreeList.tsx'
+import { TreeStrips } from './TreeStrips.tsx'
+import { TreeTop } from './TreeTop.tsx'
+import css from './tree.module.css'
+
+type Translate = TranslateNS<'oaChatTree'>
+
+/** What the registration hands every tab body besides the canvas's own props. */
+export interface ChatTreeInjected {
+  readonly registry: TreeRegistry
+  readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
+}
+
+type Slots = PropsRenderSlots<'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
+
+type Props = PropsRuntime<'canvas.component.body'> & Slots & PropsLocale<'oaChatTree'> & ChatTreeInjected
+
+/** What the drawn tree needs: its model, the two slots, the dictionary and the key table. */
+export type TreeViewProps = Slots & PropsLocale<'oaChatTree'> & {
+  readonly model: TreeModel
+  readonly shortcutCatalog: ChatTreeInjected['shortcutCatalog']
+}
+
+/** The pointer rests this long on a row before its detail card shows (3.4). */
+const DETAIL_REST_MS = 600
+/** How often the row times are written again; 「刚刚」 turns into 「1 分钟」 within it. */
+const CLOCK_TICK_MS = 30_000
+/** While offline the retry countdown goes by the second (3.11). */
+const OFFLINE_TICK_MS = 1000
+/** The first load shows grey bars only after this long, so a quick one does not flash (对话规格 第 2 节). */
+const SKELETON_DELAY_MS = 300
+/** The grey bars' widths, varied like rows of titles (v2 draft tSkeleton). */
+const SKELETON_WIDTHS = ['62%', '78%', '54%', '70%', '46%', '66%'] as const
+
+/** A menu open on a row, the tab's top or 「显示和筛选」. */
+interface OpenMenu {
+  readonly label: string
+  readonly menu: TreeMenu
+  readonly at: { readonly x: number; readonly y: number }
+  readonly key: TreeKey | null
+}
+
+/** The row the pointer rests on, once the rest has lasted. */
+interface Resting {
+  readonly key: TreeKey
+  readonly row: HTMLElement
+}
+
+function useNow(tickMs: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => { setNow(Date.now()) }, tickMs)
+    return () => { clearInterval(timer) }
+  }, [tickMs])
+  return now
+}
+
+/** True once `isOn` has held for `delayMs` without a break. */
+function useDelayed(isOn: boolean, delayMs: number): boolean {
+  const [isShown, setShown] = useState(false)
+  useEffect(() => {
+    if (!isOn) {
+      setShown(false)
+      return undefined
+    }
+    const timer = setTimeout(() => { setShown(true) }, delayMs)
+    return () => { clearTimeout(timer) }
+  }, [isOn, delayMs])
+  return isShown
+}
+
+function TreeSkeleton() {
+  return <>{SKELETON_WIDTHS.map(width => <div key={width} data-skeleton="" className={css.skeleton}><i style={{ width }} /></div>)}</>
+}
+
+function useTreeSnapshot(model: TreeModel): TreeSnapshot {
+  const subscribe = useCallback((listener: () => void) => model.subscribe(listener), [model])
+  const getSnapshot = useCallback(() => model.getSnapshot(), [model])
+  return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+/**
+ * The row the pointer rests on, for its detail card: set after 0.6 seconds, cleared at once when it leaves.
+ * @returns the resting row and the function the rows report the pointer to.
+ */
+function useRest(): readonly [Resting | undefined, (key: TreeKey | null, row: HTMLElement | null) => void] {
+  const [resting, setResting] = useState<Resting>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const rest = useCallback((key: TreeKey | null, row: HTMLElement | null) => {
+    clearTimeout(timer.current)
+    setResting(undefined)
+    if (key === null || row === null) return
+    timer.current = setTimeout(() => { setResting({ key, row }) }, DETAIL_REST_MS)
+  }, [])
+  useEffect(() => () => { clearTimeout(timer.current) }, [])
+  return [resting, rest]
+}
+
+function keysLabel(catalog: readonly ShortcutCatalogEntry[], commandId: ShortcutCommandId): string | undefined {
+  const entry = catalog.find(each => each.id === commandId)
+  return entry === undefined || entry.keys.length === 0 ? undefined : entry.keys.join('')
+}
+
+/**
+ * The tab's body: the tree of this tab, found by its component, drawn by TreeView.
+ * @param props - the canvas's body props, the row-trailing and directory-flow slots, the dictionary and the registry.
+ * @returns the tab's content.
+ */
+export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcutCatalog }: Props): ReactNode {
+  const info = useComponentInfo<'openatelier.chat-tree'>()
+  const model = registry.treeFor(info.component.id)
+  // The registry writes this tab's state through the canvas's write entry, which only the mounted body holds.
+  useEffect(() => registry.bind(info), [registry, info])
+  return <TreeView model={model} renderSlot={renderSlot} t={t} shortcutCatalog={shortcutCatalog} />
+}
+
+/**
+ * The drawn tree, from its model alone, so the gallery draws it without a canvas.
+ * @param props - the model, the two slots, the dictionary and the key table.
+ * @returns the tree.
+ */
+export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProps): ReactNode {
+  const snapshot = useTreeSnapshot(model)
+  const isOffline = snapshot.connection.phase === 'offline'
+  const isSkeleton = useDelayed(snapshot.connection.phase === 'loading', SKELETON_DELAY_MS)
+  const now = useNow(isOffline ? OFFLINE_TICK_MS : CLOCK_TICK_MS)
+  const subscribeCatalog = useCallback((listener: () => void) => shortcutCatalog.subscribe(listener), [shortcutCatalog])
+  const readCatalog = useCallback(() => shortcutCatalog.getSnapshot(), [shortcutCatalog])
+  const catalog = useSyncExternalStore(subscribeCatalog, readCatalog)
+  // Held in state, not only a ref: the list measures it in its first layout effect, which runs before a ref is set.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  // The ring shows only while the keys lead, as in v1: a press with the pointer keeps the place but hides the ring.
+  const [isKeyboardLed, setKeyboardLed] = useState(false)
+  const [menu, setMenu] = useState<OpenMenu>()
+  const [resting, rest] = useRest()
+  const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
+  const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
+  useEffect(() => model.onEvent((event) => {
+    if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
+  }), [model])
+  const openMenuOn = useCallback((subject: MenuSubject, key: TreeKey | null, label: string, at: OpenMenu['at']): void => {
+    rest(null, null)
+    const menuTarget = key ?? (subject === 'display' ? 'display' : 'tab')
+    const look = { t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects }
+    const next = treeMenuOf(model.menu(menuTarget), subject, look)
+    setMenu(next.entries.length ? { label, key, at, menu: next } : undefined)
+  }, [rest, t, catalog, snapshot.projects, model])
+  const openRowMenu = useCallback((key: TreeKey, at: OpenMenu['at']): void => {
+    const index = model.indexOf(key)
+    const row = model.rows(index, index + 1)[0]
+    if (row === undefined) return
+    openMenuOn(row, key, t('menu.of', { name: rowName(row, t) }), at)
+  }, [model, openMenuOn, t])
+  const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
+    openMenuOn('display', null, t('top.display'), at)
+  }, [openMenuOn, t])
+  const choose = useCallback((id: string): void => {
+    const command = menu?.menu.commands.get(id)
+    setMenu(undefined)
+    if (command !== undefined) send(command)
+  }, [menu, send])
+  const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    setKeyboardLed(true)
+    const scope = event.target === scroller ? 'tree' : 'row'
+    const input = {
+      key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
+      composing: event.nativeEvent.isComposing, scope,
+    } as const
+    const resolved = resolveTreeKey(input, snapshot)
+    if (resolved === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (resolved.type !== 'menu') {
+      send(resolved)
+      return
+    }
+    const element = scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(resolved.key)}"]`)
+    const box = element?.getBoundingClientRect()
+    if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
+  }
+  const env: Omit<RowEnv, 'flashing'> = {
+    t,
+    now,
+    focus: isKeyboardLed ? snapshot.focus : null,
+    menuOn: menu?.key ?? null,
+    send,
+    openMenu: openRowMenu,
+    rest,
+    renderTrailing: sessionId => renderSlot('sidebar.session.row.trailing', { sessionId: toDshSessionId(sessionId) }),
+  }
+  const restingDetail = resting === undefined ? undefined : model.detail(resting.key)
+  const closeMenu = useCallback(() => { setMenu(undefined) }, [])
+  return (
+    <div
+      className={`${V1_TOKENS_CLASS} ${css.tree}`}
+      style={{ '--tree-row': `${ROW_PX}px`, '--tree-section-gap': `${SECTION_GAP_PX}px`, '--tree-step-cap': STEP_CAP_LEVEL } as CSSProperties}
+    >
+      <TreeStrips snapshot={snapshot} now={now} t={t} send={send} />
+      <TreeTop
+        snapshot={snapshot}
+        t={t}
+        send={send}
+        openDisplayMenu={openDisplayMenu}
+      />
+      <div
+        ref={setScroller}
+        className={css.body}
+        tabIndex={0}
+        data-dim={isOffline}
+        onFocus={(event) => { setKeyboardLed(event.target.matches(':focus-visible')) }}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardLed(false) }}
+        onPointerDown={() => { setKeyboardLed(false) }}
+        onKeyDown={pressKey}
+        onScroll={() => { rest(null, null) }}
+      >
+        {isSkeleton
+          ? <TreeSkeleton />
+          : <TreeArea model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
+      </div>
+      {restingDetail === undefined || resting === undefined
+        ? null
+        : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)} now={now} t={t} />}
+      {menu === undefined
+        ? null
+        : <PopupMenu label={menu.label} entries={menu.menu.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
+      {renderSlot('sidebar.workspaces.directoryFlow', {
+        open: picking !== undefined,
+        busy: false,
+        onPicked: (path) => {
+          const replace = picking?.replace
+          setPicking(undefined)
+          send(replace === undefined ? { type: 'directory', path } : { type: 'directory', path, replace })
+        },
+        onCancel: () => { setPicking(undefined) },
+        onError: (message) => {
+          setPicking(undefined)
+          const replace = picking?.replace
+          send({ type: 'directoryError', reason: message, ...(replace === undefined ? {} : { replace }) })
+        },
+      })}
+    </div>
+  )
+}
+
+/** The list, once the element it scrolls in is there. */
+function TreeArea(props: Omit<Parameters<typeof TreeList>[0], 'scroller'> & { readonly scroller: HTMLDivElement | null }) {
+  const { scroller, ...rest } = props
+  return scroller === null ? null : <TreeList {...rest} scroller={scroller} />
+}
+
+/** A row's name as menus and the detail card say it. */
+function rowName(row: TreeRow, t: Translate): string {
+  if (row.type === 'project') return row.project.title
+  if (row.type === 'node') return row.title ?? t('row.untitled')
+  return ''
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@openatelier/chat-tree-model",
+  "description": "Conversation ownership, activity and per-tab tree state",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/types/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": { "types": "./lib/types/index.d.ts", "default": "./lib/types/index.js" },
+    "./package.json": "./package.json"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
+    "@openatelier/agent-contracts": "workspace:~"
+  }
+}
