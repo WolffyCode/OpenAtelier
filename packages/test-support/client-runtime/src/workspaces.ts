@@ -213,6 +213,20 @@ export class TestWorkspaces implements IWorkspaces {
   }
 
   /**
+   * Record a reorder and delegate its concurrency checks to the test's Host stub.
+   * @param sessionId - Pin being moved.
+   * @param beforeSessionId - Visible successor.
+   * @param expectedVisibleIds - Observed order.
+   */
+  async movePinnedSessionBefore(
+    sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[],
+  ): Promise<void> {
+    this.calls.push({ method: 'movePinnedSessionBefore', args: [sessionId, beforeSessionId, expectedVisibleIds] })
+    const stub = this.stubs.get('movePinnedSessionBefore')
+    if (stub !== undefined) await stub(sessionId, beforeSessionId, expectedVisibleIds)
+  }
+
+  /**
    * Unpin a session (recorded). The default mirrors the production face's
    * observable effect: the id leaves the list state's pin set.
    * @param sessionId - session to unpin.

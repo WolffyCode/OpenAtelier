@@ -30,6 +30,7 @@ import type {
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
@@ -157,6 +158,18 @@ export class WorkspaceCommands {
       )
     }
     return { workspace: workspaceView(workspace) }
+  }
+
+  /**
+   * Reject a stale move without publishing an intermediate pin order.
+   * @param request - Ordered visible selection and the intended move.
+   * @returns The updated global pin set.
+   */
+  async movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue> {
+    const registry = this.ctx.workspaceRegistry
+    const moved = await registry.movePinnedSessionBefore(request.sessionId, request.beforeSessionId, request.expectedVisibleIds)
+    if (!moved) throw new RemoteError('gateway/bad-request', 'Pinned Session order changed', {})
+    return { pinnedSessionIds: [...registry.pinnedSessionIds] }
   }
 
   /**

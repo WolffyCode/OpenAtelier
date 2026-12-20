@@ -6393,6 +6393,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting archive set and the Sessions this call archived.',
       },
       {
+        signature: '@Remote(\'movePinnedSessionBefore\') movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue>',
+        description: 'Move one pinned Session in the supplied subsequence.',
+        parameters: [{ name: 'request', description: 'Pinned id, next id and expected visible order.' }],
+        returns: 'The complete resulting pin order.',
+      },
+      {
         signature: '@Remote(\'pinSession\') pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinValue>',
         description: 'Surface one known unarchived Session ahead of unpinned Sessions.',
         parameters: [{ name: 'request', description: 'Session identity to pin.' }],
@@ -6527,6 +6533,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Pin one session durably, prepending it to the registry-global pin set. The session must exist (live or in session persistence) and must not be archived. An already pinned id resolves without writing or reordering.',
         parameters: [{ name: 'sessionId', description: 'The session to pin.' }],
         returns: 'resolution after durability.',
+      },
+      {
+        signature: 'movePinnedSessionBefore( sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[], ): Promise<boolean>',
+        description: 'Move a pin within the caller\'s ordered selection, preserving other pins in their slots.',
+        parameters: [{ name: 'sessionId', description: 'Pin to move.' }, { name: 'beforeSessionId', description: 'Successor in the selected set, or null to append.' }, { name: 'expectedVisibleIds', description: 'Exact selected subsequence at drag start.' }],
+        returns: 'Whether the expected order was still current.',
       },
       {
         signature: 'unpinSession(sessionId: SessionId): Promise<void>',
@@ -14426,6 +14438,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceInsertSessionBeforeRequest',
     declaration: 'export interface WorkspaceInsertSessionBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceMovePinnedSessionRequest',
+    declaration: 'export interface WorkspaceMovePinnedSessionRequest {\n    readonly sessionId: SessionId;\n    readonly beforeSessionId: SessionId | null;\n    readonly expectedVisibleIds: readonly SessionId[];\n}',
   },
   {
     name: 'WorkspaceOrderValue',

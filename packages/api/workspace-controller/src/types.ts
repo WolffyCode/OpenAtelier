@@ -171,6 +171,13 @@ export interface WorkspacePinSessionRequest {
   readonly sessionId: SessionId
 }
 
+/** Compare and reorder a visible subsequence of the global pin set. */
+export interface WorkspaceMovePinnedSessionRequest {
+  readonly sessionId: SessionId
+  readonly beforeSessionId: SessionId | null
+  readonly expectedVisibleIds: readonly SessionId[]
+}
+
 /** Session requested for removal from the pin set. */
 export interface WorkspaceUnpinSessionRequest {
   readonly sessionId: SessionId

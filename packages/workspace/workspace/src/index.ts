@@ -629,6 +629,35 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Move a pin within the caller's ordered selection, preserving other pins in their slots.
+   * @param sessionId - Pin to move.
+   * @param beforeSessionId - Successor in the selected set, or null to append.
+   * @param expectedVisibleIds - Exact selected subsequence at drag start.
+   * @returns Whether the expected order was still current.
+   */
+  movePinnedSessionBefore(
+    sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[],
+  ): Promise<boolean> {
+    const expected = [...expectedVisibleIds]
+    return this.enqueueOperation(async () => {
+      const state = this.requireState()
+      const visible = new Set(expected)
+      if (visible.size !== expected.length || !visible.has(sessionId)
+        || (beforeSessionId !== null && !visible.has(beforeSessionId))) return false
+      const current = state.pinnedSessionIds.filter(id => visible.has(id))
+      if (current.length !== expected.length || current.some((id, index) => id !== expected[index])) return false
+      if (beforeSessionId === sessionId) return true
+      const next = current.filter(id => id !== sessionId)
+      next.splice(beforeSessionId === null ? next.length : next.indexOf(beforeSessionId), 0, sessionId)
+      if (next.every((id, index) => id === current[index])) return true
+      let index = 0
+      const pinnedSessionIds = state.pinnedSessionIds.map(id => visible.has(id) ? next[index++] ?? id : id)
+      await this.setState({ ...state, pinnedSessionIds })
+      return true
+    })
+  }
+
+  /**
    * Unpin one session durably by dropping it from the registry-global pin
    * set. Unpinning runs no session-existence check because removing an id
    * cannot introduce an unknown one, so an entry whose session is gone still

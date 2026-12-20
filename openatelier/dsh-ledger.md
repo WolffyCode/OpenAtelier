@@ -768,6 +768,18 @@
 | 0316-D857 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
 | 0316-D857 | `packages/client/ui-workspace/src/client/index.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
 | 0316-D857 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
+| 0316-D815 | `packages/api/workspace-controller/src/client/model.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/client/service.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/commands.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/index.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/src/types.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/test-support/client-runtime/src/workspaces.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/workspace/workspace/src/index.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `packages/workspace/workspace/tests/workspace.spec.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
+| 0316-D815 | `scripts/gen-cordis-catalog.ts` | 登记可见置顶项移动请求类型的工作区文档归属 |
 
 ## 定制
 
@@ -1477,6 +1489,9 @@
 | 0316-D855 | `pnpm-lock.yaml` | 更新对话树模型与页签的依赖，移除本批未用的菜单和远程访问引用 |
 | 0316-D856 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 重新生成对话树页签包说明 |
 | 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
+| 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
+| 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
+| 0316-D812 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 
 ## 迁走
 

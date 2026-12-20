@@ -1434,6 +1434,54 @@ describe('registry-global session unarchive', () => {
   })
 })
 
+describe('visible pin moves', () => {
+  const a = brandString<SessionId>('a')
+  const b = brandString<SessionId>('b')
+  const c = brandString<SessionId>('c')
+  const hidden = brandString<SessionId>('hidden')
+  async function pinned() {
+    const dir = await makeDir('visible-pins')
+    const order = [a, hidden, b, c]
+    const result = await harness({ sessions: order.map((id, i) => header(id, dir, i + 1)) })
+    for (const id of order.reverse()) await result.registry.pinSession(id)
+    return result
+  }
+
+  it('keeps another tree’s hidden pin in its slot', async () => {
+    const { registry, pool } = await pinned()
+    expect(await registry.movePinnedSessionBefore(c, a, [a, b, c])).toBe(true)
+    expect(storedState(pool).pinnedSessionIds).toEqual([c, hidden, a, b])
+  })
+
+  it('rejects changed membership, stale order and unknown destinations without writes', async () => {
+    const { registry, changes } = await pinned()
+    const before = changes.length
+    expect(await registry.movePinnedSessionBefore(c, a, [a, c, b])).toBe(false)
+    expect(await registry.movePinnedSessionBefore(c, a, [a, b, b, c])).toBe(false)
+    expect(await registry.movePinnedSessionBefore(c, hidden, [a, b, c])).toBe(false)
+    expect(changes).toHaveLength(before)
+  })
+
+  it('serializes competing moves against the same order', async () => {
+    const { registry } = await pinned()
+    const expected = [a, b, c]
+    expect(await Promise.all([
+      registry.movePinnedSessionBefore(a, null, expected),
+      registry.movePinnedSessionBefore(c, a, expected),
+    ])).toEqual([true, false])
+    expect(registry.pinnedSessionIds).toEqual([b, hidden, c, a])
+  })
+
+  it('rejects a move after the selected pin was removed', async () => {
+    const { registry, changes } = await pinned()
+    await registry.unpinSession(a)
+    const before = changes.length
+    expect(await registry.movePinnedSessionBefore(a, c, [a, b, c])).toBe(false)
+    expect(changes).toHaveLength(before)
+    expect(registry.pinnedSessionIds).toEqual([hidden, b, c])
+  })
+})
+
 describe('registry-global session pin', () => {
   it('pins durably in prepend order, idempotently skips repeats, and leaves accounting untouched', async () => {
     const dir = await makeDir('pin-home')
