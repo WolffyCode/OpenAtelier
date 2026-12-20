@@ -18,11 +18,17 @@ function resolve(ctx: Context, id: Id) {
   return ctx.contextMenus.resolve({ kind: 'session', value: { sessionId, displayTitle: summary.displayTitle } })
 }
 
+function pluginEntries(ctx: Context, id: Id, wait: (items: readonly PluginAction[]) => void): () => void
 function pluginEntries(ctx: Context, id: Id, wait: false): readonly PluginAction[]
 function pluginEntries(ctx: Context, id: Id, wait: true): Promise<readonly PluginAction[]>
-function pluginEntries(ctx: Context, id: Id, wait: boolean): readonly PluginAction[] | Promise<readonly PluginAction[]> {
+function pluginEntries(
+  ctx: Context, id: Id, wait: boolean | ((items: readonly PluginAction[]) => void),
+): readonly PluginAction[] | Promise<readonly PluginAction[]> | (() => void) {
   const menu = resolve(ctx, id)
-  if (!menu) return wait ? Promise.resolve([]) : []
+  if (!menu) {
+    if (typeof wait === 'function') return () => {}
+    return wait ? Promise.resolve([]) : []
+  }
   const read = (): readonly PluginAction[] => {
     const actions: PluginAction[] = []
     for (const item of menu.source.getSnapshot()) {
@@ -33,6 +39,14 @@ function pluginEntries(ctx: Context, id: Id, wait: boolean): readonly PluginActi
       })
     }
     return actions
+  }
+  if (typeof wait === 'function') {
+    const unsubscribe = menu.source.subscribe(() => { wait(read()) })
+    wait(read())
+    return () => {
+      unsubscribe()
+      menu.dispose()
+    }
   }
   if (wait) return menu.ready.then(read).finally(() =>{  menu.dispose() })
   const entries = read()
@@ -71,9 +85,10 @@ function workLabels(ctx: Context, activities: readonly SessionActivity[]): strin
  * @param ctx Client scope.
  * @returns Action metadata for the model.
  */
-export function menuPorts(ctx: Context): Pick<Ports, 'pluginActions' | 'resolvePlugins' | 'shortcut' | 'runningWork'> {
+export function menuPorts(ctx: Context): Pick<Ports, 'pluginActions' | 'watchPlugins' | 'resolvePlugins' | 'shortcut' | 'runningWork'> {
   return {
     pluginActions: id => pluginEntries(ctx, id, false),
+    watchPlugins: (id, listener) => pluginEntries(ctx, id, listener),
     resolvePlugins: id => pluginEntries(ctx, id, true),
     shortcut: commandId,
     runningWork(session, count) {

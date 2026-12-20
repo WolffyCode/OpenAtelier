@@ -539,6 +539,15 @@ export function createTreeModel(ports: Ports): TreeModel {
     detail,
     indexOf: key => view.positions.get(key) ?? -1,
     menu, resolveMenu,
+    watchMenu(key, listener) {
+      const row = rowOf(key)
+      if (row?.type === 'node' && 'session' in row.node && ports.watchPlugins) {
+        return ports.watchPlugins(row.node.session.id, actions => listener(menu(key, actions)))
+      }
+      let active = true
+      void resolveMenu(key).then((groups) => { if (active) listener(groups) })
+      return () => { active = false }
+    },
     drag: () => undefined,
     dispatch: schedule,
     dispose() {

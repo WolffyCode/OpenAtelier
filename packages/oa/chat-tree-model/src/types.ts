@@ -378,6 +378,7 @@ export interface TreeModel {
   rows(start: number, endExclusive: number): readonly TreeRow[]
   indexOf(key: TreeKey): number
   menu(key: MenuTarget): readonly MenuGroup[]
+  watchMenu(key: MenuTarget, listener: (groups: readonly MenuGroup[]) => void): Stop
   resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]>
   detail(key: TreeKey): Detail | undefined
   drag(key: TreeKey): Drag | undefined
@@ -454,6 +455,7 @@ export interface Ports {
   readonly catalog: Source<Catalog>
   pluginActions(session: Id): readonly PluginAction[]
   runningWork?(session: TreeSession, runningAgents: number): readonly string[]
+  watchPlugins?(session: Id, listener: (actions: readonly PluginAction[]) => void): Stop
   resolvePlugins?(session: Id): Promise<readonly PluginAction[]>
   shortcut(command: Invoke): ShortcutCommandId | undefined
   readonly state: Source<TreeState>
