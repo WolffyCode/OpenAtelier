@@ -1456,6 +1456,7 @@
 | 0316-D803 | `docs/config-catalog.zh.md` | 生成含对话树模型的中文配置目录 |
 | 0316-D850 | `pnpm-lock.yaml` | 记录对话树页签画面和适配层的工作区依赖 |
 | 0316-D853 | `pnpm-lock.yaml` | 记录对话树页签第②批的远程访问依赖 |
+| 0316-D808 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成单条归档结果的宿主服务目录 |
 
 ## 迁走
 
