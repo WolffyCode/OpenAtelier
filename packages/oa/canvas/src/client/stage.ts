@@ -15,6 +15,9 @@ import {
   CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
   CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
 } from '../contract.ts'
+import { CHAT_KIND, type ChatState } from '@openatelier/component-chat/contract'
+import { placeHeadAt } from '../layout/placement.ts'
+import { SessionDrops } from './session-drop.ts'
 import { FileDrops } from './file-drop.ts'
 import { HINT_SHOWN_MS } from './gesture-hints.ts'
 import { MinimapModel } from './minimap.ts'
@@ -300,6 +303,15 @@ export class StageController {
     this.minimap = new MinimapModel({
       drawn: model.drawn, focused: model.focused, maximized: model.maximized, extent: model.extent, registry,
     })
+    this.sessionDrops = new SessionDrops((point) => {
+      const type = registry.effective(CHAT_KIND)
+      if (!type || this.isMaximized()) return
+      return placeHeadAt(type.defaultSize, camera.worldAt(point), model.bounds())
+    }, (session, point) => {
+      const state: ChatState = { target: { type: 'session', session } }
+      const first = { kind: CHAT_KIND, mode: 'state', state } as const
+      model.createDroppedCard(first, camera.worldAt(point)).catch(reportFailure)
+    })
     this.fileDrops = new FileDrops({
       labelOf: cardId => model.filesDropLabelOf(cardId),
       isOutOfReach: cardId => model.isShownTabOutOfReach(cardId),
@@ -315,6 +327,7 @@ export class StageController {
 
   /** Files dragged in from the system: the card that would take them now. */
   readonly fileDrops: FileDrops
+  readonly sessionDrops: SessionDrops
 
   /** The map of the canvas that comes up while it or a card is moved (C4). */
   readonly minimap: MinimapModel

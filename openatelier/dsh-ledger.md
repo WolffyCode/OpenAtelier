@@ -744,6 +744,15 @@
 | 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
 | 0316-D802 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成含对话树模型公开类型的客户端检查目录 |
 | 0316-D804 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 对话树使用独立的声明名后重新生成，保留会话和输入框的检查类型 |
+| 0316-D900 | `packages/client/ui-reference/src/client/session-drop.ts` | 按嵌入输入框实例接收会话引用并归还焦点 |
+| 0316-D900 | `packages/client/ui-reference/tests/session-drop.client.spec.tsx` | 按嵌入输入框实例接收会话引用并归还焦点 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/editor/chip-node.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/facade.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
 | 0316-D805 | `packages/api/workspace-controller/src/client/model.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 | 0316-D805 | `packages/api/workspace-controller/src/client/service.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
 | 0316-D805 | `packages/api/workspace-controller/src/commands.ts` | 单条归档返回本次是否新增，跨窗口撤销只恢复自己的写入 |
@@ -805,6 +814,8 @@
 | 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D818 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按字段名描述普通分叉测试，断言不变 |
+| 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
+| 0316-D905 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
 
 ## 定制
 
@@ -1520,6 +1531,9 @@
 | 0316-D810 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成带确认集合的工作区宿主服务目录 |
 | 0316-D855 | `pnpm-lock.yaml` | 更新对话树模型与页签的依赖，移除本批未用的菜单和远程访问引用 |
 | 0316-D856 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 重新生成对话树页签包说明 |
+| 0316-D902 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成输入框画面插槽目录 |
+| 0316-D903 | `pnpm-lock.yaml` | 按工作区依赖复用会话引用语法 |
+| 0316-D904 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按嵌入面板登记生成插槽目录 |
 | 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
 | 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |

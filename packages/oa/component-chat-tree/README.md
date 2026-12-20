@@ -23,6 +23,10 @@ Each canvas tab keeps its own project list and expansion state. Conversations wi
 
 Choose **Agent conversation tree** in a new card or tab. Add a folder with **+** beside Projects. Click a conversation to focus its card, or Shift-click to open another card.
 
+
+Drag a conversation within its group to set a manual order. Drop it on empty canvas space to open another card, or on another conversation’s input to add a reference to the draft. Click a reference to open it beside that card.
+
+Choose **Select** from a conversation’s menu. Click to toggle another row or Shift-click to select a range. Choose **Archive** to archive the selection. The tree asks before stopping running conversations. Press Escape to leave selection mode.
 ## Understand the implementation
 
 The `openatelier.chat-tree` component binds each tab to `@openatelier/chat-tree-model`. The model groups conversations, aggregates status and decides which actions are available. `src/client/adapter/` connects the model to the session, workspace and canvas services. `src/client/view/` renders the visible rows and sends user commands to the model.

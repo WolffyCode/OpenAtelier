@@ -13,12 +13,12 @@ import { registerPlainText } from '@lexical/plain-text'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import type { HistoryState } from '@lexical/history'
 import { mergeRegister } from '@lexical/utils'
-import type { DraftQuote, DraftReference, ReferenceInsert } from '../../contract/draft-editor.ts'
+import type { DraftQuote, DraftReference, Occurrence, ReferenceInsert } from '../../contract/draft-editor.ts'
 import type { CommandClaim } from '../../contract/input.ts'
 import { QuoteNode, $createQuoteNode, $isQuoteNode, REMOVE_QUOTE_COMMAND } from './QuoteNode.tsx'
 import type { QuoteNodeLabels } from './QuoteNode.tsx'
 import { registerReferenceActivation } from './reference-activation.ts'
-import { ReferenceChipNode, $createReferenceChipNode } from './chip-node.tsx'
+import { ReferenceChipNode, $createReferenceChipNode, $isReferenceChipNode } from './chip-node.tsx'
 import { CommandChipNode, $createCommandChipNode, registerCommandChipSeat } from './command-chip-node.tsx'
 import { registerCommandChipSelection } from './command-chip-selection.ts'
 import { registerTextRefDecoration, rescanTextRefs, TextRefNode } from './text-ref.ts'
@@ -117,8 +117,8 @@ export class DraftEditorRuntime {
       registerPlainText(this.editor),
       this.editor.registerNodeTransform(QuoteNode, (node) => { node.setLabels(this.deps.quoteLabels()) }),
       this.editor.registerCommand(REMOVE_QUOTE_COMMAND, key => this.removeQuote(key), COMMAND_PRIORITY_CRITICAL),
-      this.editor.registerCommand(KEY_BACKSPACE_COMMAND, event => this.deleteAdjacentQuote(event, true), COMMAND_PRIORITY_BEFORE_CRITICAL),
-      this.editor.registerCommand(KEY_DELETE_COMMAND, event => this.deleteAdjacentQuote(event, false), COMMAND_PRIORITY_BEFORE_CRITICAL),
+      this.editor.registerCommand(KEY_BACKSPACE_COMMAND, event => this.handleAdjacentChip(event, true), COMMAND_PRIORITY_BEFORE_CRITICAL),
+      this.editor.registerCommand(KEY_DELETE_COMMAND, event => this.handleAdjacentChip(event, false), COMMAND_PRIORITY_BEFORE_CRITICAL),
       this.editor.registerCommand(BLUR_COMMAND, () => {
         // Finish this batch before an explicit focus can restore its updated selection.
         this.editor.update(preserveExternalSelection, { discrete: true })
@@ -447,10 +447,29 @@ export class DraftEditorRuntime {
     return applied
   }
 
+  /**
+   * Remove a projected chip. Multiple editors share offsets at one draft revision, but not Lexical node keys.
+   * @param item - the rendered occurrence.
+   * @returns whether this editor still held the referenced chip.
+   */
+  removeReference(item: Occurrence): boolean {
+    this.keepUndoBaseline()
+    let removed = false
+    this.applyEdit(() => {
+      const chip = $composerLayout().segments.find(part => part.clipboardStart === item.offset && part.kind === 'chip')?.node
+      if (!$isReferenceChipNode(chip) || chip.getSource() !== item.source || chip.getReference() !== item.ref) return
+      removed = this.removeChip(chip)
+    })
+    return removed
+  }
+
   /** Remove one quote node and leave the editor caret at its former position. */
   private removeQuote(key: NodeKey): boolean {
     const node = $getNodeByKey(key)
-    if (!$isQuoteNode(node)) return false
+    return $isQuoteNode(node) && this.removeChip(node)
+  }
+
+  private removeChip(node: QuoteNode | ReferenceChipNode): boolean {
     const parent = node.getParent()
     const offset = node.getIndexWithinParent()
     const separator = node.getNextSibling()
@@ -467,8 +486,8 @@ export class DraftEditorRuntime {
     return true
   }
 
-  /** Delete the QuoteNode immediately beside one collapsed caret. */
-  private deleteAdjacentQuote(event: KeyboardEvent, backward: boolean): boolean {
+  /** Delete a visible quote or cross a Session reference drawn outside the editor. */
+  private handleAdjacentChip(event: KeyboardEvent, backward: boolean): boolean {
     const selection = $getSelection()
     if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false
     let adjacent = $getAdjacentNode(selection.anchor, backward)
@@ -479,6 +498,14 @@ export class DraftEditorRuntime {
         && anchor.getTextContent().startsWith(' ')) {
         adjacent = anchor.getPreviousSibling()
       }
+    }
+    if ($isReferenceChipNode(adjacent) && adjacent.getAppearance() === 'session') {
+      const element = this.editor.getElementByKey(adjacent.getKey())
+      if (!element || element.ownerDocument.defaultView?.getComputedStyle(element).display !== 'none') return false
+      const offset = adjacent.getIndexWithinParent() + (backward ? 0 : 1)
+      adjacent.getParentOrThrow().select(offset, offset)
+      event.preventDefault()
+      return true
     }
     if (!$isQuoteNode(adjacent)) return false
     event.preventDefault()

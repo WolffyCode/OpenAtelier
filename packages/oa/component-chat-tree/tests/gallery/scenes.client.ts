@@ -150,6 +150,7 @@ function catalogOf(sessions: readonly TreeSession[], fields: Partial<Catalog> = 
   }
 }
 
+const BILLING = project('billing', '~/code/billing')
 const TWO_PROJECTS: TreeState = { ...initialTreeState(), projects: [ACME.id, WEB.id] }
 const ONLY_ACME: TreeState = { ...initialTreeState(), projects: [ACME.id] }
 
@@ -157,6 +158,36 @@ const ONLY_ACME: TreeState = { ...initialTreeState(), projects: [ACME.id] }
 const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
 
 export const GALLERY_SCENES: readonly GalleryScene[] = [
+  {
+    name: '07-项目', at: { x: 770, y: 60 }, size: { w: 330, h: 400 },
+    state: { ...TWO_PROJECTS, projects: [ACME.id, WEB.id, BILLING.id] },
+    catalog: catalogOf([...UNASSIGNED.slice(0, 1), ...ARCHIVED], {
+      projects: [ACME, WEB, BILLING], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
+  {
+    name: '07-投递', at: { x: 1120, y: 60 }, size: { w: 300, h: 400 },
+    state: TWO_PROJECTS,
+    catalog: catalogOf([...UNASSIGNED.slice(0, 1), ...ARCHIVED], { archiveOrder: ARCHIVED.map(each => each.id) }),
+  },
+  {
+    name: '11-选择', at: { x: 40, y: 60 }, size: { w: 360, h: 460 }, state: ONLY_ACME,
+    catalog: catalogOf([...MAIN_SESSIONS.slice(0, 6).filter(each => each.id !== sessionId('expiry')), ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
+  {
+    name: '11-停止', at: { x: 720, y: 60 }, size: { w: 330, h: 380 }, state: ONLY_ACME,
+    catalog: catalogOf([...MAIN_SESSIONS.slice(0, 3), ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
+  {
+    name: '14-拖动', at: { x: 40, y: 60 }, size: { w: 360, h: 480 }, state: ONLY_ACME,
+    catalog: catalogOf([...MAIN_SESSIONS.slice(0, 6), ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
   {
     name: '06-失效目录', ...DRAFT_CARD, state: ONLY_ACME,
     catalog: catalogOf([], { projects: [{ ...ACME, availability: 'missing' }] }),

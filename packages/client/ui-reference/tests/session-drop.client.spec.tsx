@@ -266,6 +266,35 @@ describe('Session drop registration', () => {
     return element
   }
 
+  it('targets either embedded instance of a shared draft, rechecking both the source and editability', async () => {
+    const b = await bench()
+    const left = card({ left: 0, top: 0, width: 200, height: 80 })
+    const right = card({ left: 240, top: 0, width: 200, height: 80 })
+    for (const [element, id] of [[left, 'left'], [right, 'right']] as const) {
+      element.setAttribute('data-session-drop-instance', id)
+      onTestFinished(b.composer.registerComposer(element, MAIN))
+    }
+    const transfer = { getData: () => OTHER, dropEffect: 'none' }
+    dragOther()
+    fireEvent.dragOver(right, { dataTransfer: transfer })
+    expect(right.hasAttribute('data-session-drop-active')).toBe(true)
+    expect(left.hasAttribute('data-session-drop-active')).toBe(false)
+    fireEvent.drop(right, { dataTransfer: transfer })
+    expect(b.focus).toHaveBeenCalledWith('right')
+    expect(b.shell.snapshot.occurrences).toHaveLength(1)
+    dragOther()
+    fireEvent.drop(left, { dataTransfer: transfer })
+    expect(b.focus).toHaveBeenLastCalledWith('left')
+    expect(b.shell.snapshot.occurrences).toHaveLength(2)
+    dispatchDrag('dragstart', { 'application/x-dsh-session': MAIN })
+    fireEvent.drop(left, { dataTransfer: { getData: () => MAIN } })
+    dragOther()
+    b.blocks.set(MAIN, { reason: 'read only' })
+    fireEvent.drop(right, { dataTransfer: transfer })
+    expect(b.shell.snapshot.occurrences).toHaveLength(2)
+    expect(b.focus).toHaveBeenCalledTimes(2)
+  })
+
   it('inserts the dropped Session as a reference after the draft text and returns the keyboard', async () => {
     const b = await bench()
     expect([b.entry('conversation.input.overlay')?.options.id, b.entry('shell.overlay')?.options.id])
