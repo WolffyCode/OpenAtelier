@@ -715,7 +715,7 @@ describe('archive ownership without any tree or retained Session', () => {
     expect(snapshot).toEqual({ ownerSessionId: parent, ownerTitle: 'Parent' })
     sessions.set({ byId: { ...rows } })
     expect(owner.getSnapshot()).toBe(snapshot)
-    sessions.set({ byId: { ...rows, [parent]: { ...rows[parent], displayTitle: 'Renamed' } } })
+    sessions.set({ byId: { ...rows, [parent]: { origin: 'subagent', parentId: root, displayTitle: 'Renamed' } } })
     expect(owner.getSnapshot()?.ownerTitle).toBe('Renamed')
     workspaces.set({ archivedSessionIds: [child] })
     expect(owner.getSnapshot()).toBeNull()
