@@ -1,7 +1,6 @@
 /** Shared directory, per-tab state, actions and viewport rows. */
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { ContextMenuIcon } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 
 /** TreeSession identity within the source host. */
@@ -234,7 +233,6 @@ export type MenuItem = {
 export type PluginAction = {
   readonly id: string
   readonly label: string
-  readonly icon?: ContextMenuIcon
   readonly disabled: boolean
   readonly command: Invoke
 }
