@@ -14,7 +14,7 @@ export class Surface implements ComposerModel {
   private closed = false
 
   constructor(private readonly session: ComposerSession, private readonly instance: string) {
-    this.unsubscribe = session.subscribe(() =>{  this.update() })
+    this.unsubscribe = session.subscribe(() => { this.update() })
   }
 
   private update() {

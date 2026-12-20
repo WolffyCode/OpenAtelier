@@ -9,7 +9,15 @@ const LIMIT = { advanced: 600, cli: 545, mode: 460, supplier: 405, hideStrength:
  * @param chosen - current toolbar values.
  * @returns display decisions including the only shrinkable name.
  */
-export function composerLayout(width: number, chosen: Chosen | null) {
+export function composerLayout(width: number, chosen: Chosen | null): {
+  isSingle: boolean
+  showAdvancedName: boolean
+  showCliName: boolean
+  showModeName: boolean
+  showSupplier: boolean
+  strength: 'hidden' | 'bars' | 'full'
+  ellipsis: 'model'
+} {
   const problem = chosen?.supplier.kind === 'warning' || chosen?.supplier.kind === 'missing'
   let strength: 'hidden' | 'bars' | 'full' = 'hidden'
   if (width > LIMIT.hideStrength && chosen && !chosen.isModelLoading && chosen.strengths.length > 0) {

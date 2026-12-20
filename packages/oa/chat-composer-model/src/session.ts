@@ -59,7 +59,7 @@ export class ComposerSession {
   private disposed = false
 
   constructor(readonly source: Source, private readonly recall: Recall) {
-    this.stop = source.subscribe(() =>{  this.publish() })
+    this.stop = source.subscribe(() => { this.publish() })
   }
 
   subscribe(listener: () => void) {

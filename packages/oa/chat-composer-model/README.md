@@ -29,7 +29,7 @@ Each surface browses its own model list. Selecting a model or effort updates the
 
 ## Model Experience
 
-The selected model and reasoning effort apply through the existing Session selection service. Picking a suggested prompt fills the draft for editing.
+Indirectly, through the existing Session service that applies model and effort choices.
 
 #### KV Cache effect
 
