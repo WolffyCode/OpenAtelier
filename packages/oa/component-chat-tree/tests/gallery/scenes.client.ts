@@ -92,6 +92,20 @@ const NEW_TREE_SESSIONS: readonly Session[] = [
   session('untitled', { title: null, project: null, cli: 'claude', ago: 5 * MINUTE_MS }),
 ]
 
+/**
+ * The five states (图 03): acme-api open with one of each, web-app holding one that waits for the user, and one
+ * finished unseen without a project, so the two folded headers each show their most pressing state.
+ */
+const STATE_SESSIONS: readonly Session[] = [
+  session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
+  session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
+  session('redis', { title: '把 Redis 客户端换成连接池', project: ACME.id, cli: 'codex', ago: 39 * MINUTE_MS, status: STATUS.failed }),
+  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'deepseek', ago: HOUR_MS, status: STATUS.unread }),
+  session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
+  session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS, status: STATUS.attention }),
+  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0, status: STATUS.unread }),
+]
+
 const ARCHIVED: readonly Session[] = ['old1', 'old2', 'old3'].map(name => ({
   ...session(name, { title: name, project: ACME.id, cli: 'claude', ago: 10 * DAY_MS }),
   archived: true,
@@ -122,6 +136,11 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
     name: '02-新树', ...DRAFT_CARD,
     catalog: catalogOf(NEW_TREE_SESSIONS),
     state: initialTreeState(),
+  },
+  {
+    name: '03-状态五档', at: DRAFT_CARD.at, size: { w: 380, h: 640 },
+    catalog: catalogOf([...STATE_SESSIONS, ...ARCHIVED], { archiveOrder: ARCHIVED.map(each => each.id) }),
+    state: TWO_PROJECTS,
   },
   {
     name: '19-启动中', ...DRAFT_CARD,

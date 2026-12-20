@@ -120,6 +120,25 @@ describe('main list (图 01)', () => {
   })
 })
 
+describe('states (图 03)', () => {
+  it('marks each state before the time, and a folded header with the most pressing inside it', async () => {
+    const page = await openScene('03-状态五档')
+    await rowNamed(page, 'web-app').click()
+    await rowNamed(page, '对话').click()
+    await page.mouse.move(PAGE.width - 10, PAGE.height - 10)
+    const stateOf = (title: string) => rowNamed(page, title).locator('[role="img"]').getAttribute('aria-label')
+    await expect.poll(() => stateOf('迁移会话表')).toBe('需要输入')
+    await expect.poll(() => stateOf('把 Redis 客户端换成连接池')).toBe('失败')
+    await expect.poll(() => stateOf('补会话过期的测试')).toBe('运行中')
+    await expect.poll(() => stateOf('整理发版说明')).toBe('待查看')
+    expect(await rowNamed(page, '查限流顺序').locator('[role="img"]').count()).toBe(0)
+    await expect.poll(() => stateOf('web-app')).toBe('需要输入')
+    await expect.poll(() => stateOf('对话')).toBe('待查看')
+    await shoot(page, '03-状态五档')
+    await page.close()
+  })
+})
+
 describe('empty and loading (图 02, 19)', () => {
   for (const name of ['02-新树', '19-启动中', '19-连不上']) {
     it(`draws ${name}`, async () => {
