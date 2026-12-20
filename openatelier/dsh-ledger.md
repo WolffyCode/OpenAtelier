@@ -721,6 +721,13 @@
 | 0315-D706 | `packages/client/ui-workspace/README.zh.md` | 说明 addOnly |
 | 0315-D706 | `packages/client/ui-workspace/README.i18n.yaml` | 同步 addOnly 说明的翻译记录 |
 | 0315-D706 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | addOnly 时打开就直接选目录、不出菜单，建好的工作区经 onPick 报回 |
+| 0315-D712 | `packages/client/ui-permission-presets/src/client/index.ts` | 通过 permissionOptions 共享当前会话预设的本地化名字和确认说明 |
+| 0315-D714 | `packages/client/ui-permission-presets/src/client/index.ts` | 向预设名称消费者提供语言变更订阅 |
+| 0315-D715 | `scripts/gen-cordis-catalog.ts` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.md` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.zh.md` | 登记会话权限选项的文档归属 |
+| 0315-D715 | `packages/client/ui-permission-presets/README.i18n.yaml` | 登记会话权限选项的文档归属 |
+| 0315-D716 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成客户端权限选项服务索引 |
 | 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
@@ -1430,6 +1437,13 @@
 | 0315-D651 | `docs/config-catalog.md` | 配置目录登记输入框模型库 |
 | 0315-D651 | `docs/config-catalog.zh.md` | 中文配置目录登记输入框模型库 |
 | 0315-D656 | `pnpm-lock.yaml` | 输入框模型使用 dsh-error 包的结构化错误和错误消息 |
+| 0315-D707 | `pnpm-lock.yaml` | 卡内对话输入框使用品牌包的 v1 令牌和图标 |
+| 0315-D708 | `pnpm-lock.yaml` | 位置条使用工作区选择器工厂的类型 |
+| 0315-D709 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 生成输入栏画面登记与会话绑定字段 |
+| 0315-D710 | `pnpm-lock.yaml` | 输入框画廊用已有的 React、Vite 和 Playwright 测试依赖 |
+| 0315-D711 | `pnpm-lock.yaml` | 位置条使用工作区路径缩写工具 |
+| 0315-D713 | `pnpm-lock.yaml` | 输入框模型使用权限预设服务的类型 |
+| 0315-D711 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 更新会话面板声明的源码位置 |
 | 0314-D601 | `pnpm-lock.yaml` | 记录桌面宿主和对话树依赖 |
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |

@@ -180,8 +180,7 @@ export type GhostEnd = 'now' | 'fade' | 'after-back'
 export interface MergeLanding {
   readonly targetId: CardId
   /**
-   * Where the chip lands, in viewport pixels: the insertion line while tabs move in, or the tab they all merge into
-   * (卡片实现规格 11.2 并入); undefined when neither was drawn.
+   * The chip's final box in viewport pixels, at the insertion line, surviving tab or overflow button.
    */
   readonly landsAt: ScreenBox | undefined
 }
@@ -190,6 +189,8 @@ export interface MergeLanding {
 export interface MergedInto {
   readonly cardId: CardId
   readonly keptIds: readonly ComponentId[]
+  /** The overflow button was outlined when the user released the chip. */
+  readonly onMore?: boolean
 }
 
 /** An edge or corner being dragged. */
@@ -1138,10 +1139,13 @@ export class StageController {
    * flies to it when every tab merges (卡片实现规格 11.2「并入」).
    * @param landing - the header, the plan the preview showed and where the chip lands.
    */
-  land(landing: MergeLanding & { readonly plan: IntoCardPlan }): void {
+  land(landing: MergeLanding & { readonly plan: IntoCardPlan; readonly onMore?: boolean }): void {
     const { targetId, landsAt, plan } = landing
     this.landing = { targetId, landsAt }
-    this.landingCard.set({ cardId: targetId, keptIds: plan.merged.map(merge => merge.kept) })
+    this.landingCard.set({
+      cardId: targetId, keptIds: plan.merged.map(merge => merge.kept),
+      ...landing.onMore && { onMore: true },
+    })
     clearTimeout(this.landingTimer)
     this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
     this.expectArrivals(plan.moved, DRAG_MS.tabInDelay)
