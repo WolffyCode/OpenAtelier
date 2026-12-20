@@ -1324,6 +1324,8 @@
 | 0313-D381 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成，对话组件契约新增 takenSessions，更新插槽出处行号 |
 | 0313-D361 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 生成：外壳契约增加 accentColor，三个插槽的来源行号随之更新 |
 | 0313-D404 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新联动项和已占会话查询注释之后的插槽出处行号 |
+| 0313-D520 | `pnpm-lock.yaml` | 内嵌对话把工作区切换交给对话组件，移除对 ui-workspace 的直接依赖 |
+| 0313-D520 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新画布状态写入结果与对话工作区切换接口后的插槽出处 |
 
 ## 迁走
 
