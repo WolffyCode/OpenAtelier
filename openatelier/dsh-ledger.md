@@ -671,6 +671,9 @@
 | 0315-D700 | `scripts/no-nested-ternary.baseline.json` | 输入栏里搬走、改写掉的三处嵌套条件从基线退役 |
 | 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮的样子用语句取值，不写嵌套三元 |
 | 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 活动区的 class 先算好再用，不嵌在三元里 |
+| 0315-D701 | `packages/client/ui-conversation/src/submission-settings.ts` | 2.0 在跑时 ↩ 默认插话，⌃↩ / ⌘↩ 排队（主人决定 191） |
+| 0315-D701 | `packages/client/ui-conversation/tests/enter-behavior-row.client.spec.tsx` | 默认显示插话，改选的值换成排队 |
+| 0315-D701 | `packages/client/ui-conversation/tests/submission-policy.client.spec.ts` | 默认是插话，改成非默认值的那一步换成排队 |
 
 ## 定制
 
