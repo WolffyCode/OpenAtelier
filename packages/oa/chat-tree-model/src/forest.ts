@@ -1,8 +1,8 @@
 /** Stable ownership of conversation rows, independent of their display order. */
+import { SESSION_TREE_DEPTH_LIMIT } from '@deepseek-ai/dsh-session/types'
 import { required } from './required.ts'
 import type { Edge, Id } from './types.ts'
 
-const MAX_DEPTH = 32
 type Child =
   | { type: 'session'; id: Id }
   | { type: 'reference'; target: Id }
@@ -145,7 +145,7 @@ export function buildForest(ids: readonly Id[], edges: readonly Edge[]): Forest 
         continue
       }
       if (active.has(edge.child)) continue
-      if (branch.depth === MAX_DEPTH) {
+      if (branch.depth === SESSION_TREE_DEPTH_LIMIT) {
         branch.children.push({ type: 'limit' })
         frame.next = links.length
         continue
