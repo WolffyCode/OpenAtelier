@@ -6411,6 +6411,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting pin set, most recently pinned first.',
       },
       {
+        signature: '@Remote(\'archiveTimes\') archiveTimes(request: WorkspaceArchiveTimesRequest): WorkspaceArchiveTimesValue',
+        description: 'Read one page of archive dates under the same Session grants as the Workspace stream.',
+        parameters: [{ name: 'request', description: 'Bounded list of Session ids.' }],
+        returns: 'Known timestamps. Missing and inaccessible ids both produce no row.',
+      },
+      {
         signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<WorkspaceFollowFrame>',
         description: 'Stream a complete Workspace baseline followed by ordered increments. A non-owner receives only the Workspaces and Sessions `allows()` admits. When a delivered Workspace is no longer admitted at its next change or the next order change, the stream sends a `replace` frame with the complete filtered state instead of a `remove`, because a Client never resurrects a removed Workspace; a `remove` frame reports a deletion and reaches only a Client that received that Workspace.',
         parameters: [{ name: 'signal', description: 'generation cancellation.' }],
@@ -14326,6 +14332,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceArchiveSessionValue',
     declaration: 'export interface WorkspaceArchiveSessionValue extends WorkspaceArchiveValue {\n    readonly newlyArchived: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceArchiveTimesRequest',
+    declaration: 'export interface WorkspaceArchiveTimesRequest {\n    readonly sessionIds: readonly SessionId[];\n}',
+  },
+  {
+    name: 'WorkspaceArchiveTimesValue',
+    declaration: 'export interface WorkspaceArchiveTimesValue {\n    readonly times: readonly {\n        readonly sessionId: SessionId;\n        readonly archivedAt: number;\n    }[];\n}',
   },
   {
     name: 'WorkspaceArchiveValue',
