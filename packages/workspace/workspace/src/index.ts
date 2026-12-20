@@ -467,6 +467,13 @@ export class WorkspaceRegistry extends Service {
     return this.requireState().archivedSessionIds
   }
 
+  /** Recorded archive times, absent on data predating timestamp recording.
+   * @returns Registry timestamps keyed by Session identity.
+   */
+  get archivedAtById(): Readonly<Record<string, number>> | undefined {
+    return this.requireState().archivedAtById
+  }
+
   /**
    * Archive one session durably. The session must exist (live or in session
    * persistence); its workspace accounting — or lack of one — is irrelevant.
@@ -502,6 +509,7 @@ export class WorkspaceRegistry extends Service {
       await this.setState({
         ...state,
         archivedSessionIds: [...state.archivedSessionIds, sessionId],
+        archivedAtById: { ...state.archivedAtById, [sessionId]: Date.now() },
         pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
       })
       if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
@@ -559,8 +567,12 @@ export class WorkspaceRegistry extends Service {
       // A first turn can make a blank visible while the activity providers are answering.
       if (expectedSessionIds !== undefined) await select()
       const added = new Set(candidates)
+      const archivedAtById = { ...state.archivedAtById }
+      const archivedAt = Date.now()
+      for (const id of candidates) archivedAtById[id] = archivedAt
       await this.setState({
         ...state,
+        archivedAtById,
         archivedSessionIds: [...state.archivedSessionIds, ...candidates],
         pinnedSessionIds: state.pinnedSessionIds.filter(id => !added.has(id)),
       })
@@ -586,9 +598,11 @@ export class WorkspaceRegistry extends Service {
       const state = this.requireState()
       if (!state.archivedSessionIds.includes(sessionId)) return
       await this.ctx.parallel('workspace/session-unarchiving', { sessionId })
+      const archivedAtById = Object.fromEntries(Object.entries(state.archivedAtById ?? {}).filter(([id]) => id !== sessionId))
       await this.setState({
         ...state,
         archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+        ...(state.archivedAtById ? { archivedAtById } : {}),
       })
     })
   }
@@ -949,17 +963,15 @@ export class WorkspaceRegistry extends Service {
 
     if (!sameIds(state.workspaceIds, workspaceIds)) {
       await this.setState({
+        ...state,
         initialized: false,
         workspaceIds,
-        archivedSessionIds: state.archivedSessionIds,
-        pinnedSessionIds: state.pinnedSessionIds,
       })
     }
     await this.setState({
+      ...state,
       initialized: true,
       workspaceIds,
-      archivedSessionIds: state.archivedSessionIds,
-      pinnedSessionIds: state.pinnedSessionIds,
     })
   }
 

@@ -14,6 +14,19 @@ export type {
 } from '@deepseek-ai/dsh-workspace/types'
 export type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 
+/** Shared by the Host validator and the browser batch reader. */
+export const ARCHIVE_TIME_BATCH_SIZE = 128
+
+/** Archive dates for one bounded set of visible Sessions. */
+export interface WorkspaceArchiveTimesRequest {
+  readonly sessionIds: readonly SessionId[]
+}
+
+/** Only visible Sessions with a recorded date are returned. */
+export interface WorkspaceArchiveTimesValue {
+  readonly times: readonly { readonly sessionId: SessionId; readonly archivedAt: number }[]
+}
+
 /** One durable Workspace projected for browser consumers. */
 export interface WorkspaceView {
   readonly workspaceId: WorkspaceId

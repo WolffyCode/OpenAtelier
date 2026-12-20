@@ -2,14 +2,17 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WorkspaceCommands } from './commands.ts'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
+import { ARCHIVE_TIME_BATCH_SIZE } from './types.ts'
 import type {
+  WorkspaceArchiveTimesRequest,
+  WorkspaceArchiveTimesValue,
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveSessionValue,
   WorkspaceArchiveValue,
@@ -220,6 +223,26 @@ export class WorkspaceController extends TypertRemoteService {
   @Remote('unpinSession')
   unpinSession(request: WorkspaceUnpinSessionRequest): Promise<WorkspacePinValue> {
     return this.commands.unpinSession(request)
+  }
+
+  /**
+   * Read one page of archive dates under the same Session grants as the Workspace stream.
+   * @param request - Bounded list of Session ids.
+   * @returns Known timestamps. Missing and inaccessible ids both produce no row.
+   */
+  @Remote('archiveTimes')
+  archiveTimes(request: WorkspaceArchiveTimesRequest): WorkspaceArchiveTimesValue {
+    if (request.sessionIds.length > ARCHIVE_TIME_BATCH_SIZE) {
+      throw new RemoteError('gateway/bad-request', 'Archive time request exceeds batch size', {})
+    }
+    const recorded = this.ctx.workspaceRegistry.archivedAtById
+    const times: { sessionId: SessionId; archivedAt: number }[] = []
+    for (const sessionId of new Set(request.sessionIds)) {
+      if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) continue
+      const archivedAt = recorded?.[sessionId]
+      if (typeof archivedAt === 'number') times.push({ sessionId, archivedAt })
+    }
+    return { times }
   }
 
   /**

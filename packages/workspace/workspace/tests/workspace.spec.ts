@@ -1434,6 +1434,29 @@ describe('registry-global session unarchive', () => {
   })
 })
 
+describe('durable archive times', () => {
+  it('timestamps only actual additions and removes the restored timestamp', async () => {
+    const dir = await makeDir('archive-dates')
+    const { registry, pool } = await harness({ sessions: [header('one', dir, 1), header('two', dir, 2)] })
+    const one = brandString<SessionId>('one')
+    expect(registry.archivedAtById).toBeUndefined()
+    const now = vi.spyOn(Date, 'now')
+    try {
+      now.mockReturnValue(100)
+      await registry.archiveSession(one)
+      now.mockReturnValue(200)
+      await registry.archiveSession(one)
+      await registry.archiveAllSessions(registry.list()[0]!.id)
+      expect(registry.archivedAtById).toEqual({ one: 100, two: 200 })
+      await registry.unarchiveSession(one)
+      expect(registry.archivedAtById).toEqual({ two: 200 })
+      expect(storedState(pool)).toMatchObject({ archivedAtById: { two: 200 } })
+    } finally {
+      now.mockRestore()
+    }
+  })
+})
+
 describe('visible pin moves', () => {
   const a = brandString<SessionId>('a')
   const b = brandString<SessionId>('b')
