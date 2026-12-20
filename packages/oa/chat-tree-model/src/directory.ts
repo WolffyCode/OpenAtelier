@@ -3,7 +3,7 @@ import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { highlight } from './search.ts'
 import { required } from './required.ts'
-import type { Action, Catalog, Common, HitRange, Id, Priority, TreeKey, ProjectId, TreeRow, TreeSession, TreeState } from './types.ts'
+import type { Action, Catalog, Common, Edge, HitRange, Id, Priority, TreeKey, ProjectId, TreeRow, TreeSession, TreeState } from './types.ts'
 
 const INITIAL_COUNT = 5
 /** A project and its conversation rows have different identity domains.
@@ -50,6 +50,7 @@ interface Mode {
  */
 export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet<TreeKey>, mode: Mode) {
   const query = mode.query?.trim() ?? ''
+  const idPrefix = query.toLowerCase().replace(/^session-/, '')
   const archive = mode.archive
   const { preferences } = state
   const filter = new Set(preferences.filter)
@@ -115,6 +116,12 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     return path.reverse()
   }
   const sourceOrder = new Map(catalog.sessions.map((item, index) => [item.id, index]))
+  const missing = new Map<Id, Extract<Edge, { role: 'agent' }>>()
+  if (catalog.connection.phase !== 'loading') {
+    for (const edge of catalog.edges) {
+      if (edge.role === 'agent' && !sessions.has(edge.parent) && !forest.nodes.get(edge.child)?.owner) missing.set(edge.child, edge)
+    }
+  }
   const statuses = new Map(catalog.sessions.map(session => [session.id, session.status]))
   const totals = aggregateForest(forest, statuses)
   const opened = new Set(catalog.open)
@@ -129,8 +136,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     if (!group || session.archived || !visible(session.project)) continue
     if (query) {
       const hits = highlight(session.title, query)
-      if (!hits.length && !(session.project && projectHits.get(session.project)?.length)
-        && !id.toLowerCase().includes(query.toLowerCase())) continue
+      const idMatch = idPrefix.length >= 4 && id.toLowerCase().replace(/^session-/, '').startsWith(idPrefix)
+      if (!hits.length && !(session.project && projectHits.get(session.project)?.length) && !idMatch) continue
       matches++
       if (matches > catalog.searchLimit) continue
       titleHits.set(id, hits)
@@ -162,6 +169,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     const branch = required(forest.nodes.get(id))
     const nodeKey = ('session:' + id) as TreeKey
     const owner = owners.get(id)
+    const edge = branch.owner ?? missing.get(id)
     const isPinned = pins.has(id)
     const aggregate = required(totals.get(id))
     const children = !query && branch.children.some((child) => {
@@ -180,7 +188,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
           quick = !owner && session.archived && session.can.includes('restore') ? ['restore', 'more'] : ['more']
         }
         return {
-          ...base(nodeKey, key), type: 'node', node: { session, ...(branch.owner ? { edge: branch.owner } : {}) },
+          ...base(nodeKey, key), type: 'node', node: { session, ...(edge ? { edge } : {}) },
+          ...(missing.has(id) ? { missingParent: true } : {}),
           ...(owner ? { restoreOwner: { id: owner.id, title: owner.title } } : {}),
           title: session.title, path: pathOf(id), depth, checked: false, hits: titleHits.get(id) ?? [],
           opened: opened.has(id), pinned: isPinned, aggregate, quick,
