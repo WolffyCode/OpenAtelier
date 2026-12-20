@@ -12,6 +12,7 @@
     "src/session-ids.ts"
   ],
   "references": [
+    { "path": "../ui-brand" },
     { "path": "../chat-composer-model" },
     {
       "path": "./tsconfig.ids.json"

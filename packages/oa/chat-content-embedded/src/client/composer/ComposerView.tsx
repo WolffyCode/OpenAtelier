@@ -1,8 +1,10 @@
 /** The composer of a canvas conversation card: the 'conversation.composer.bar.view' entry. */
 import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { InputBarView, type ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ComposerModel, Snapshot } from '@openatelier/chat-composer-model'
+import { DraftEditor, InputBarView, type ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import { Tools } from './Tools.tsx'
+import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
 import css from './Composer.module.css'
 
@@ -51,14 +53,52 @@ function useSnapshot(model: ComposerModel | undefined): Snapshot | undefined {
 function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar: ComposerBarViewProps }): ReactNode {
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const card = bar.cardRef.current
+    if (!card) return
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) setWidth(entry.contentRect.width)
+    })
+    observer.observe(card)
+    return () => { observer.disconnect() }
+  }, [bar.cardRef])
+  const layout = composerLayout(width, snapshot?.chosen ?? null)
+  const hint = snapshot?.hint
+  const placeholder = hint && !bar.locked ? placeholders[hint.placeholder] : bar.draft.placeholderText
   return (
     <div
-      className={css.composer}
+      className={[V1_TOKENS_CLASS, css.composer].join(' ')}
       data-oa-composer=""
       data-oa-composer-instance={host.instance}
       data-oa-composer-ready={snapshot?.readiness}
+      data-phase={snapshot?.phase}
     >
-      <InputBarView {...bar} />
+      {bar.notice?.level === 'info' && <div role="status">{bar.notice.text}</div>}
+      {bar.toast && <div role="alert" onClick={bar.dismissToast}>{bar.toast.text}</div>}
+      <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card=""
+        data-typing-elsewhere={bar.typingElsewhere ? '' : undefined}
+        onClick={bar.workspaceTrigger ? bar.onRequestWorkspace : undefined} onMouseDown={bar.onCardMouseDown}>
+        {bar.sessionId !== undefined && <div className={css.overlay} data-composer-overlay="">
+          {bar.renderChild('conversation.input.overlay', {})}
+        </div>}
+        {bar.accessory}
+        {bar.renderChild('conversation.input.attachments', bar.attachments)}
+        <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
+        <Tools bar={bar} advanced={layout.showAdvancedName} />
+      </div>
+      <div className={css.below} data-composer-dock="">
+        {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && bar.renderChild('conversation.composer.dock', {})}
+        {hint && <span className={css.hint}>{hint.parts.map(formatHint).join(' · ')}</span>}
+      </div>
     </div>
   )
+}
+
+const placeholders = { draft: '说说要做什么', live: '接着聊', pending: '也可以直接说你想怎么做' }
+
+function formatHint({ key, text }: Hint['parts'][number]) {
+  if (!key) return text
+  const symbol = key.key === 'Enter' ? '↩' : 'Esc'
+  return (key.ctrl ? '⌃' : '') + (key.shift ? '⇧' : '') + symbol + ' ' + text
 }

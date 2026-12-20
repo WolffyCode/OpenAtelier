@@ -9,10 +9,14 @@ import { ComposerView } from '../src/client/composer/ComposerView.tsx'
 import { ComposerHostContext, type ComposerHost } from '../src/client/composer/host.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-conversation/client', () => ({
+  DraftEditor: () => <div data-testid="draft" />,
   InputBarView: () => <div data-testid="dsh-view" />,
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 /** A registry whose models report a fixed readiness and record their disposal. */
 function registry() {
@@ -27,7 +31,10 @@ function registry() {
 }
 
 const binding = {} as SessionBinding
-const bar = (occurrence: ComposerBarViewProps['occurrence']) => ({ occurrence }) as ComposerBarViewProps
+const bar = (occurrence: ComposerBarViewProps['occurrence']) => ({
+  occurrence, cardRef: { current: null }, draft: {}, filePicker: {}, renderChild: () => null,
+  primary: { kind: 'stop', label: '停止', disabled: false, onPress: vi.fn() },
+}) as unknown as ComposerBarViewProps
 
 it('keeps DSH\'s view without a card around it', () => {
   render(<ComposerView {...bar('embedded')} />)
@@ -46,11 +53,14 @@ it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card
 it('opens the card\'s own model under its instance and releases it with the view', () => {
   const { composers, opened, disposed } = registry()
   const host: ComposerHost = { composers, binding, instance: 'tab-1' }
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const view = render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
   const root = document.querySelector('[data-oa-composer]')
   expect(root?.getAttribute('data-oa-composer-instance')).toBe('tab-1')
   expect(root?.getAttribute('data-oa-composer-ready')).toBe('ready')
   expect(opened).toHaveBeenCalledWith(binding, 'tab-1')
+  expect(screen.getByRole('button', { name: '停止' }).hasAttribute('disabled')).toBe(false)
+  expect(screen.queryByTestId('dsh-view')).toBeNull()
   view.unmount()
   expect(disposed).toHaveBeenCalledOnce()
 })
