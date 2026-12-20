@@ -336,7 +336,7 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     await shoot(page, '30d-单独归档')
     await page.close()
   })
-  it('offers only open and copy below an archived ancestor', async () => {
+  it('omits restore and unavailable detach below an archived ancestor', async () => {
     const page = await openScene('30e-父已归档')
     const separate = rowNamed(page, '找会话写入点')
     expect(await separate.textContent()).toContain('单独归档')
@@ -594,6 +594,11 @@ describe('child conversations (28–30e)', () => {
     await rowNamed(page, title).click({ button: 'right', position: { x: title === reviewer ? 220 : 200, y: 24 } })
     const detach = page.getByRole('menuitem', { name: /变成独立对话/ })
     await detach.waitFor({ timeout: 2500 })
+    const labels = await page.getByRole('menuitem').allTextContents()
+    const reveal = labels.findIndex(label => label.includes('在访达中显示工作目录'))
+    expect(reveal).toBeGreaterThan(0)
+    expect(labels[reveal - 1]).toContain('拷贝')
+    expect(labels[reveal + 1]).toContain('变成独立对话')
     expect(await page.getByRole('menuitem', { name: /置顶|已读|未读|选择|重命名|在父对话里定位/ }).count()).toBe(0)
     return detach
   }
