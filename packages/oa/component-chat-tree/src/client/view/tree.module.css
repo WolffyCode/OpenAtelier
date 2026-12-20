@@ -141,7 +141,7 @@
   cursor: pointer;
   transition: background var(--tree-hover-ms) var(--v-ease), color var(--tree-hover-ms);
 }
-.barButton[data-open='true'] {
+.barButton[aria-expanded='true'] {
   background: var(--v-hover);
   color: var(--v-fg);
 }
@@ -675,10 +675,6 @@ button.chevron {
 .search .barButton {
   width: 24px;
   height: 24px;
-}
-.barButton[aria-expanded='true'] {
-  background: var(--v-hover);
-  color: var(--v-fg);
 }
 .searchHeading {
   color: var(--v-fg-muted);

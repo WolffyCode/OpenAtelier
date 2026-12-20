@@ -11,6 +11,8 @@ import css from './tree.module.css'
 
 /** The top row's drawings: one icon column, 16 at UI size 14 (v1 tree.module.css `--row-icon`). */
 const TOP_ICON_PX = 16
+/** The display menu starts 24 px before its button in both layouts (14 and 17b), even when the tree is wider. */
+const DISPLAY_MENU_OFFSET = { x: -24, y: 2 } as const
 
 /**
  * @param props.snapshot - the tree's state now.
@@ -54,7 +56,7 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, displ
   }
   const openDisplay = (event: MouseEvent<HTMLButtonElement>): void => {
     const box = event.currentTarget.getBoundingClientRect()
-    openDisplayMenu({ x: box.left, y: box.bottom + 2 })
+    openDisplayMenu({ x: box.left + DISPLAY_MENU_OFFSET.x, y: box.bottom + DISPLAY_MENU_OFFSET.y })
   }
   return (
     <div className={css.top}>

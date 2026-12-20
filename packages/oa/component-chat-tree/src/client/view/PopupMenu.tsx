@@ -285,13 +285,16 @@ interface OpenSubmenu {
 
 function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | undefined {
   if (item.submenu === undefined || item.isDisabled === true) return undefined
-  const itemBox = element.getBoundingClientRect()
-  const beside = element.closest('[role="menu"]')?.getBoundingClientRect() ?? itemBox
-  if (item.preference) {
+  const menu = element.closest<HTMLElement>('[role="menu"]')
+  if (item.preference && menu) {
+    // The fixed popover may still be scaling in when the pointer arrives. Anchor to its final layout.
+    const beside = new DOMRect(menu.offsetLeft, menu.offsetTop, menu.offsetWidth, menu.offsetHeight)
     const sorting = item.preference === 'sort'
     const anchor = { x: beside.right + 6, y: beside.top + (sorting ? 32 : 0) }
     return { item, panel: { label: item.label, entries: item.submenu, anchor, beside, minWidth: sorting ? 180 : 160 } }
   }
+  const itemBox = element.getBoundingClientRect()
+  const beside = menu?.getBoundingClientRect() ?? itemBox
   const anchor = { x: beside.right - SUBMENU_OVERLAP_PX, y: itemBox.top - EDGE_MARGIN_PX }
   return { item, panel: { label: item.label, entries: item.submenu, anchor, beside } }
 }
