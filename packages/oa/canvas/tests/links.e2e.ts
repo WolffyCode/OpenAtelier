@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { NOTE_SCENE, cards, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
+import { NOTE_SCENE, addSecondCard, cards, openAnotherWindow, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
 
 const panel = '[data-oa-link-panel]'
 const CODE = CHAT_SCENES.code
@@ -139,6 +139,26 @@ it('draws a plugin-defined Note row and the line in its registered colour', asyn
   await source.locator('[data-oa-card-head]').hover()
   const outgoing = page.locator(`[data-oa-link-line$=">${chat.cardId}"]`)
   await expect.poll(() => lineColour(outgoing)).toContain(noteColour)
+})
+
+it('lets the very next click open another panel when a second window closes the source', async () => {
+  const { page } = await openCanvas()
+  const { card, cardId } = await conversationWithViewer(page)
+  const { second: target } = await addSecondCard(page)
+  const other = await openAnotherWindow(page, { width: 1680, height: 1000 })
+  await openCardPanel(page, card)
+  await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
+  await page.locator(`[data-oa-link-choices="${CODE}"] [data-oa-link-choice="existing"]`).click()
+  const hint = page.getByText(/Pick a card for/u)
+  await hint.waitFor()
+  await target.hover()
+  await page.locator('[data-oa-link-mark="pick-target"]').waitFor()
+  const remote = other.locator(`[data-oa-card="${cardId}"]`)
+  await remote.getByRole('button', { name: 'Close card', exact: true }).click()
+  await card.waitFor({ state: 'detached' })
+  await hint.waitFor({ state: 'detached' })
+  expect(await page.locator('[data-oa-link-mark="pick-target"]').count()).toBe(0)
+  await openCardPanel(page, target)
 })
 
 it('stops picking on Esc and changes nothing', async () => {
@@ -396,19 +416,20 @@ it('runs a line from the source\'s right edge 56 below its top to the target\'s 
   await page.keyboard.up('Alt')
 })
 
-it('lays the lines on the canvas under the cards: seen in the gap between two cards, gone under a card, cut under the bars (S9, A5)', async () => {
+it('lays the lines on the canvas under the cards: seen in the gap between two cards, cut under the bars (S9, A5)', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   await page.keyboard.down('Alt')
   await line.waitFor()
-  // The stage draws the layer under the cards, then the world of cards, both in the layer the bars cut.
+  // The stage draws the layer under the cards, the world of cards, then the layer over them, all in the layer the bars cut.
   expect(await page.locator('[data-oa-canvas] > [data-oa-clipped]').evaluate((clipped) => {
     return [...clipped.children].flatMap((child) => {
       if (child.hasAttribute('data-oa-under-cards')) return ['under']
       if (child.hasAttribute('data-oa-world')) return ['world']
+      if (child.hasAttribute('data-oa-over-cards')) return ['over']
       return []
     })
-  })).toEqual(['under', 'world'])
+  })).toEqual(['under', 'world', 'over'])
   expect(await page.locator('[data-oa-under-cards] [data-oa-link-lines]').count()).toBe(1)
   const [from, to] = [await card.boundingBox(), await target.boundingBox()]
   if (from === null || to === null) throw new Error('no boxes')
@@ -779,6 +800,107 @@ it('keeps a line\'s ends on the cards every frame while either card is dragged o
   // Let go, the line is drawn from the records the releases wrote: still on both cards.
   const settled = await lineFramesDuring(page, lineKey, targetId, () => page.waitForTimeout(200))
   expect(Math.max(...settled.map(endOff))).toBeLessThanOrEqual(ENDS_MEET_PX)
+  await page.keyboard.up('Alt')
+})
+
+/** Hide the layer over the cards for one picture: what the window shows with only the lines under the cards. */
+async function withoutOverCards<T>(page: Page, look: () => Promise<T>): Promise<T> {
+  await page.evaluate(() => {
+    const hidden = document.createElement('style')
+    hidden.id = 'hide-over-cards'
+    hidden.textContent = '[data-oa-over-cards] { visibility: hidden }'
+    document.head.append(hidden)
+  })
+  try {
+    return await look()
+  } finally {
+    await page.evaluate(() => { document.getElementById('hide-over-cards')?.remove() })
+  }
+}
+
+/** One screen pixel high along a line, from one x to another. */
+function stripAlong(y: number, fromX: number, toX: number) {
+  return { x: fromX, y: y - 1, width: toX - fromX, height: 3 }
+}
+
+it('shows a line on the card that covers it, fainter, and only there: one line in the gaps, none while maximized, no press taken (主人 12-20)', async () => {
+  const { page } = await openCanvas()
+  const { card: source, target, componentId, targetId } = await linkedPair(page)
+  const sourceId = await source.getAttribute('data-oa-card') ?? ''
+  await page.keyboard.press('Meta+Alt+Shift+KeyN')
+  await expect.poll(() => page.locator(cards).count()).toBe(3)
+  const middle = page.locator(`${cards}:not([data-oa-card="${sourceId}"]):not([data-oa-card="${targetId}"])`)
+  const boxOf = async (card: Locator) => {
+    const box = await card.boundingBox()
+    if (box === null) throw new Error('no card')
+    return box
+  }
+  // Three in a row like the owner's: the new card out of the way, the target far right, the new card between them.
+  await dragHeadBy(page, middle, { x: 0, y: 450 })
+  await dragHeadBy(page, target, { x: 990 - (await boxOf(target)).x, y: 0 })
+  const parked = await boxOf(middle)
+  const sourceBox = await boxOf(source)
+  await dragHeadBy(page, middle, { x: sourceBox.x + sourceBox.width + 12 - parked.x, y: sourceBox.y - 4 - parked.y })
+  await hoverHead(page, middle)
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.mouse.move(1500, 900)
+  const [over, to] = [await boxOf(middle), await boxOf(target)]
+  const lineY = sourceBox.y + 56
+  expect(over.x).toBeLessThan(sourceBox.x + sourceBox.width + 20)
+  expect(over.y).toBeLessThan(lineY - 20)
+  expect(over.y + over.height).toBeGreaterThan(lineY)
+  expect(to.x).toBeGreaterThan(over.x + over.width + 20)
+
+  await page.keyboard.down('Alt')
+  const lineKey = `${componentId}>${targetId}`
+  await page.locator(`[data-oa-link-line="${lineKey}"]`).waitFor()
+  const copy = page.locator(`[data-oa-over-cards] [data-oa-link-line-over-cards="${lineKey}"]`)
+  await copy.waitFor()
+  // Fainter than the line in the gaps: the copy as a whole takes a share of the same dashes' strength.
+  const strengths = await page.evaluate((key) => {
+    const opacityOf = (selector: string) => Number(getComputedStyle(document.querySelector(selector) ?? document.body).opacity)
+    const under = opacityOf(`[data-oa-link-line="${key}"] path`)
+    const copied = opacityOf(`[data-oa-link-line-over-cards="${key}"] path`) * opacityOf('[data-oa-link-lines-over-cards] > g')
+    return { under, copied }
+  }, lineKey)
+  expect(strengths.copied).toBeGreaterThan(0)
+  expect(strengths.copied).toBeLessThan(strengths.under)
+  // On the card in the middle the line shows; in the gap past it only the line under the cards does, so the two never
+  // add up there; inside the card, clear of its edges, the faint copy is all there is of the line.
+  const onCard = stripAlong(lineY, over.x + 40, over.x + over.width - 40)
+  const inGap = stripAlong(lineY, over.x + over.width + 12, to.x - 12)
+  const [cardWithout, gapWithout] = await withoutOverCards(page, async () => [
+    await page.screenshot({ clip: onCard }), await page.screenshot({ clip: inGap }),
+  ])
+  expect((await page.screenshot({ clip: onCard })).equals(cardWithout), 'the line shows on the card that covers it').toBe(false)
+  expect((await page.screenshot({ clip: inGap })).equals(gapWithout), 'one line in the gap').toBe(true)
+  // The copy takes no press: on the line where it crosses the card, the card is what the pointer meets, and a click
+  // there selects no line.
+  const crossing = { x: over.x + over.width / 2, y: lineY }
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-oa-card]')?.getAttribute('data-oa-card'), crossing))
+    .toBe(await middle.getAttribute('data-oa-card'))
+  await page.mouse.click(crossing.x, crossing.y)
+  expect(await page.locator('[data-oa-link-line-bar]').count()).toBe(0)
+  // Selected from the gap, both glow and flow together: the copy's dashes keep the same phase as the line's.
+  await page.mouse.click((over.x + over.width + to.x) / 2, lineY)
+  await page.locator('[data-oa-link-line-bar]').waitFor()
+  // An animation has no start time until its first frame.
+  const startsOf = () => page.evaluate(key => [`[data-oa-link-line="${key}"]`, `[data-oa-link-line-over-cards="${key}"]`]
+    .map(group => document.querySelector(`${group}[data-selected] > path`)?.getAnimations()[0]?.startTime ?? null), lineKey)
+  await expect.poll(async () => (await startsOf()).every(start => start !== null)).toBe(true)
+  const [lineStart, copyStart] = await startsOf()
+  expect(copyStart).toBe(lineStart)
+  await page.keyboard.press('Escape')
+  // Maximized, no line at all, over the cards or under them, ⌥ held or not.
+  await page.keyboard.up('Alt')
+  await hoverHead(page, middle)
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.keyboard.press('Meta+Shift+Enter')
+  await expect.poll(() => page.locator('[data-oa-canvas][data-oa-maximized]').count()).toBe(1)
+  await page.keyboard.down('Alt')
+  await expect.poll(() => page.locator('[data-oa-link-lines], [data-oa-link-lines-over-cards]').count()).toBe(0)
   await page.keyboard.up('Alt')
 })
 

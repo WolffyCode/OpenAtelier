@@ -718,11 +718,24 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   expect(await head.getByRole('tab').first().getByRole('button', { name: 'Close tab' }).count()).toBe(1)
   // Not from the blank's menu either, nor by ⇧⌘W (the web's ⌥⇧⌘W); the search panel's command says why at the bottom.
   await head.locator('[data-oa-head-blank]').click({ button: 'right' })
-  const items = await page.getByRole('menuitem').allInnerTexts()
-  expect(items.some(item => /Pin card|Unpin|Close card/u.test(item))).toBe(false)
+  const cardMenu = page.getByRole('menu')
+  await cardMenu.getByRole('menuitem', { name: 'Card links…' }).waitFor()
+  expect(await cardMenu.getByRole('menuitem', { name: /Pin card|Unpin|Close card/u }).count()).toBe(0)
   await page.keyboard.press('Escape')
+  await cardMenu.waitFor({ state: 'detached' })
+  const closeKey = await page.evaluateHandle(() => {
+    const result = { consumed: false }
+    const observe = (event: KeyboardEvent) => {
+      if (event.code !== 'KeyW') return
+      result.consumed = event.defaultPrevented
+      window.removeEventListener('keydown', observe)
+    }
+    window.addEventListener('keydown', observe)
+    return result
+  })
   await page.keyboard.press('Meta+Alt+Shift+KeyW')
-  await page.waitForTimeout(300)
+  expect(await closeKey.evaluate(result => result.consumed)).toBe(true)
+  await closeKey.dispose()
   expect(await card.count()).toBe(1)
   const panel = page.locator('[data-oa-search]')
   await page.keyboard.press('Meta+Shift+KeyF')
@@ -777,7 +790,7 @@ it('opens 「⋯」 from the keyboard: Enter opens it with its first item picked
   await expect.poll(() => head.getByRole('tab').count()).toBe(2)
 })
 
-it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out beside it, and greys the pin while maximized (K3)', async () => {
+it('folds pin and new tab into 「⋯」 on a narrow card, keeps a lit pin out beside it, and hides the pin while maximized (K3)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)

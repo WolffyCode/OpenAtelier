@@ -24,7 +24,7 @@ import type {
   CanvasComponentType, CanvasService, CardName, CardSight, CardSummary, ComponentCreateContext, ComponentKind, ComponentSummary,
   ComponentKindLook, ComponentWriteResult, ContentPlace, CreateCardOptions, FocusRequest, FocusTarget, LinkPointing, NewComponent,
   OpenOptions, OpenResult, PlaceDescription, PlaceWords, RevealOptions, WhereChooserWords,
-  CanvasSceneMap, SceneKind, CardStatus, TabStatus, UnfinishedTab,
+  SceneRequest, CardStatus, TabStatus, UnfinishedTab,
   UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
@@ -57,11 +57,9 @@ import type { ErasedComponentType, TypeRegistry } from './registry.ts'
 const CLIENT_HOST = 'client'
 const NO_PLACES: readonly ContentPlace[] = []
 /** The canvas compiles without plugins, when the public discriminated union has no members. */
-interface OpenScene {
-  readonly scene: SceneKind
-  readonly target: CanvasSceneMap[SceneKind]
-  readonly host?: HostId
-}
+type OpenScene = [SceneRequest] extends [never]
+  ? { readonly scene: never; readonly target: never; readonly host?: HostId }
+  : SceneRequest
 
 /** The glyph of a tab whose kind no plugin registers now (S12 三: a card tab without an icon of its own). */
 const UNKNOWN_KIND_GLYPH: IconName = 'general/layout'
@@ -938,7 +936,7 @@ export class CanvasModel implements CanvasService {
   moveTab(tabId: ComponentId, before: ComponentId | null): Promise<void> {
     const tab = this.component(tabId)
     if (tab === undefined || this.openCard(tab.cardId) === undefined || before === tabId) return NOTHING_WRITTEN
-    return this.write([{ type: 'move-tab', id: tabId, cardId: tab.cardId, before }])
+    return this.write([{ type: 'move-tab', id: tabId, sourceId: tab.cardId, cardId: tab.cardId, before }])
   }
 
   /**
@@ -957,7 +955,7 @@ export class CanvasModel implements CanvasService {
     const card: CardRecord = {
       id: this.newComponentCardId(), canvasId: this.currentCanvasId(), ...this.storedRectOf(rect), z: this.topZ() + 1, status: 'open',
     }
-    const written = this.write([{ type: 'card', value: card }, { type: 'move-tab', id: tabId, cardId: card.id, before: null }])
+    const written = this.write([{ type: 'card', value: card }, { type: 'move-tab', id: tabId, sourceId: source.id, cardId: card.id, before: null }])
     this.focus({ cardId: card.id, componentId: tabId }, true)
     return written.catch((error: unknown) => {
       this.restoreDroppedFocus({ cardId: source.id, componentId: tabId })
@@ -1062,11 +1060,20 @@ export class CanvasModel implements CanvasService {
     if (!shown || !this.canTakeFrom(sourceId, targetId)) return { result: undefined, written: NOTHING_WRITTEN }
     const tabIds = tabId === undefined ? this.componentsOf(sourceId).map(tab => tab.id) : [tabId]
     const plan = this.planIntoCard(sourceId, tabIds, targetId, shown)
-    // Moving even a merged tab hands the last tab's link groups to the destination before the source disappears.
-    const changes: CanvasChange[] = tabIds.map(id => ({ type: 'move-tab', id, cardId: targetId, before: null }))
+    const changes: CanvasChange[] = plan.moved.map(id => ({ type: 'move-tab', id, sourceId, cardId: targetId, before: null }))
+    const mergedStates = new Map<ComponentId, JsonValue>()
     for (const merge of plan.merged) {
-      changes.push({ type: 'close-tab', id: merge.incoming, keepsCard: true })
-      if (merge.state !== undefined) changes.push({ type: 'component-state', id: merge.kept, state: merge.state })
+      const incoming = this.component(merge.incoming)
+      const kept = this.component(merge.kept)
+      if (!incoming || !kept) return { result: undefined, written: NOTHING_WRITTEN }
+      const prior = mergedStates.get(kept.id)
+      changes.push({
+        type: 'merge-tab',
+        incoming: { id: incoming.id, cardId: sourceId, state: incoming.state },
+        kept: { id: kept.id, cardId: targetId, state: prior === undefined ? kept.state : prior },
+        ...merge.state === undefined ? {} : { state: merge.state },
+      })
+      if (merge.state !== undefined) mergedStates.set(kept.id, merge.state)
     }
     changes.push({ type: 'card-patch', id: targetId, fields: { selected: plan.shown, z: this.topZ() + 1 } })
     const written = this.write(changes)

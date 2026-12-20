@@ -92,9 +92,17 @@
   display: contents;
 }
 
-/* Under the cards, on the canvas (S9「线在画布那一层」): drawn before the world, so the cards go over it, and cut under the
-   bars with them. */
+/* Under the cards, on the canvas (S9「线的主体在画布那一层」): drawn before the world, so the cards go over it, and cut
+   under the bars with them. */
 .underCards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Over the cards (S9「被卡挡住的一段在卡上面淡淡露出」, 主人 12-20): drawn after the world, cut under the bars with it,
+   and never in the way of a card: it takes no input. */
+.overCards {
   position: absolute;
   inset: 0;
   pointer-events: none;

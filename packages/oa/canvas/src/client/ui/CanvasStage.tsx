@@ -128,8 +128,9 @@ export function CanvasStage({
   const root = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
-  // A state, not a ref: what draws under the cards (the linkage lines) waits for the layer to be there.
+  // States, not refs: what draws under and over the cards (the linkage lines) waits for the layers to be there.
   const [underCards, setUnderCards] = useState<HTMLDivElement | null>(null)
+  const [overCards, setOverCards] = useState<HTMLDivElement | null>(null)
   const menus = useContextMenu()
   const canvasId = useCanvas(id => id)
   const canvasColor = useCanvasColor(color => color)
@@ -335,7 +336,9 @@ export function CanvasStage({
   const onPointerLeave = (): void => { stage.trackPointer(undefined) }
   // One object while what it holds stays: every card is drawn behind a memo, which a new context each render defeats.
   const context = useMemo(() => ({ stage, t, renderSlot, headKeys, barVisibility }), [stage, t, renderSlot, headKeys, barVisibility])
-  const layer = { context, menus, world, underCards, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvasLabel }
+  const layer = {
+    context, menus, world, underCards, overCards, useDrawn, useFocused, useCamera, useMaximized, useArea, useGuides, useCanvasLabel,
+  }
 
   return <div
     ref={root}
@@ -356,6 +359,7 @@ export function CanvasStage({
       <div ref={world} className={css.world} data-oa-world=''>
         <CardLayer {...layer} />
       </div>
+      <div ref={setOverCards} className={css.overCards} data-oa-over-cards='' aria-hidden='true' />
     </div>
     <CardOverlays {...layer} />
     <EdgeDots dots={edgeDots} stage={stage} />

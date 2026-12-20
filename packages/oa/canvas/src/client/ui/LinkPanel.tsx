@@ -588,12 +588,15 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
   useEffect(() => {
     if (picking === undefined) return undefined
     const document = globalThis.document
+    // The source can disappear before React removes the document listeners.
+    const isActive = () => links.picking.getSnapshot() === picking
     const onMove = (event: PointerEvent): void => {
+      if (!isActive()) return
       const card = cardAt(document, event.clientX, event.clientY)?.dataset.oaCard
       links.pointPick(card === undefined ? undefined : stage.cardIdOf(card))
     }
     const onPress = (event: PointerEvent): void => {
-      if (event.button !== 0) return
+      if (event.button !== 0 || !isActive()) return
       event.preventDefault()
       event.stopPropagation()
       const card = cardAt(document, event.clientX, event.clientY)?.dataset.oaCard
@@ -604,13 +607,14 @@ export function LinkPickLayer({ context }: { readonly context: CardContext }) {
       links.finishPicking(stage.cardIdOf(card)).catch(reportFailure)
     }
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || !isActive()) return
       event.preventDefault()
       event.stopPropagation()
       links.cancelPicking()
     }
     // A press only picks: it must not also focus, drag or open what is under it.
     const swallow = (event: MouseEvent): void => {
+      if (!isActive()) return
       event.preventDefault()
       event.stopPropagation()
     }

@@ -197,6 +197,13 @@ export interface CardPatchFields {
   readonly name?: string | null
 }
 
+/** The ownership and state the plugin saw when deciding which tab survives a merge. */
+interface MergeParticipant {
+  readonly id: ComponentId
+  readonly cardId: CardId
+  readonly state: JsonValue
+}
+
 /**
  * One change of a window's write. A window never sends a whole record over one it already shows: it sends the fields
  * it changed, a new state, a tab's name, or what the user meant (close this tab, close this card). The Host settles each against
@@ -222,7 +229,8 @@ export type CanvasChange =
   | { readonly type: 'close-tab'; readonly id: ComponentId; readonly keepsCard: boolean }
   | { readonly type: 'close-card'; readonly id: CardId }
   | { readonly type: 'release-card'; readonly id: CardId }
-  | { readonly type: 'move-tab'; readonly id: ComponentId; readonly cardId: CardId; readonly before: ComponentId | null }
+  | { readonly type: 'move-tab'; readonly id: ComponentId; readonly sourceId: CardId; readonly cardId: CardId; readonly before: ComponentId | null }
+  | { readonly type: 'merge-tab'; readonly incoming: MergeParticipant; readonly kept: MergeParticipant; readonly state?: JsonValue }
   | {
     readonly type: 'create-canvas'
     readonly id: CanvasId

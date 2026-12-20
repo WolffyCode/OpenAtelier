@@ -6,11 +6,12 @@
  * the focused card when it is a target; never while a card is maximized.
  * A line drawn can be clicked: it glows and flows, with a bar to change its rule or 断开 it. Lines are drawn on the
  * screen from where the cards are drawn, so they keep their width at every zoom and reach cards out of sight. They lie on the
- * canvas under the cards (S9「线在画布那一层」): seen in the gaps between cards, going under them, and cut under the bars
- * like the cards; what goes with a line (its tip, its bar) stays over the cards.
+ * canvas under the cards (S9「线的主体在画布那一层」): seen in the gaps between cards and cut under the bars like the
+ * cards; where a card covers one, a fainter copy over the cards shows it on the card (主人 12-20), so a line is seen from
+ * end to end; what goes with a line (its tip, its bar) stays over the cards.
  * @module
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
@@ -40,6 +41,11 @@ const NOTHING_ASKED: PointerAsks = { buttonCard: undefined, headCard: undefined,
 
 function lineKey(line: LinkLineRef): string {
   return line.fromComponent + '>' + line.toCard
+}
+
+/** What `url(#…)` can name: React's ids carry marks a fragment does not take. */
+function fragmentId(reactId: string): string {
+  return 'oa-link-covers-' + reactId.replaceAll(/[^\w-]/gu, '')
 }
 
 function isSameLine(edge: LinkEdge, line: LinkLineRef | undefined): boolean {
@@ -103,7 +109,11 @@ interface DrawnLine {
  * @param props - the card context.
  * @returns the lines, the outlines of the open panel's targets, a hovered line's tip and a selected line's bar.
  */
-export function LinkLines({ context, underCards }: { readonly context: CardContext; readonly underCards: HTMLElement | null }) {
+export function LinkLines({ context, underCards, overCards }: {
+  readonly context: CardContext
+  readonly underCards: HTMLElement | null
+  readonly overCards: HTMLElement | null
+}) {
   const { stage } = context
   const links = stage.model.links
   const edges = useObserved(links.edges)
@@ -127,14 +137,24 @@ export function LinkLines({ context, underCards }: { readonly context: CardConte
     if (isShown && !wasShown.current && !asks.isAltDown) links.noteLinesShown()
     wasShown.current = isShown
   }, [isShown, asks.isAltDown, links])
-  if (shown.length === 0 || underCards === null) return null
-  return <LineLayer context={context} underCards={underCards} edges={edges} shown={shown} selected={selected} />
+  if (shown.length === 0 || underCards === null || overCards === null) return null
+  return <LineLayer context={context} underCards={underCards} overCards={overCards} edges={edges} shown={shown} selected={selected} />
+}
+
+/** A line as it is seen: its dashes, the dot it leaves from and the arrow it ends in. */
+function LineStroke({ shape }: { readonly shape: LinkLineShape }) {
+  return <>
+    <path className={css.linePath} d={shape.path} />
+    <circle className={css.lineEnd} cx={shape.start.x} cy={shape.start.y} r={3} />
+    <polygon className={css.lineEnd} points={shape.arrow} />
+  </>
 }
 
 /** The lines and what goes with them; it follows the camera only while there are lines. */
-function LineLayer({ context, underCards, edges, shown, selected }: {
+function LineLayer({ context, underCards, overCards, edges, shown, selected }: {
   readonly context: CardContext
   readonly underCards: HTMLElement
+  readonly overCards: HTMLElement
   readonly edges: readonly LinkEdge[]
   readonly shown: readonly LinkEdge[]
   readonly selected: LinkLineRef | undefined
@@ -149,14 +169,23 @@ function LineLayer({ context, underCards, edges, shown, selected }: {
   const detached = useObserved(stage.detachedTab)
   const [hovered, setHovered] = useState<{ readonly key: string; readonly x: number; readonly y: number } | undefined>(undefined)
   const root = useRef<SVGSVGElement>(null)
+  const coversId = fragmentId(useId())
   const rectOf = (cardId: CardId): LineEnd | undefined => {
     const card = drawn.find(candidate => candidate.record.id === cardId)
     return card === undefined ? undefined : seenEnd(card, camera, area)
   }
+  const detachedEnd: LineEnd | undefined = detached === undefined
+    ? undefined
+    : { ...screenRectOf(detached.rect, camera), zoom: camera.zoom }
   // A tab dragged out of its card starts its lines from the card it is drawn as.
   const startOf = (edge: LinkEdge): LineEnd | undefined => detached?.tabId === edge.fromComponent
-    ? { ...screenRectOf(detached.rect, camera), zoom: camera.zoom }
+    ? detachedEnd
     : rectOf(edge.fromCard)
+  // What the copy over the cards is cut to: every card where it is seen, and a tab being dragged out as its own card.
+  const covers: { readonly key: string; readonly end: LineEnd }[] = drawn.map(card => ({
+    key: card.record.id, end: seenEnd(card, camera, area),
+  }))
+  if (detachedEnd !== undefined) covers.push({ key: 'detached', end: detachedEnd })
   const lines: DrawnLine[] = shown.flatMap((edge) => {
     const from = startOf(edge)
     const to = rectOf(edge.toCard)
@@ -197,9 +226,7 @@ function LineLayer({ context, underCards, edges, shown, selected }: {
         data-oa-link-line={lineKey(edge)}
         data-selected={isSameLine(edge, selected) ? '' : undefined}
       >
-        <path className={css.linePath} d={shape.path} />
-        <circle className={css.lineEnd} cx={shape.start.x} cy={shape.start.y} r={3} />
-        <polygon className={css.lineEnd} points={shape.arrow} />
+        <LineStroke shape={shape} />
         <path
           className={css.lineHit}
           d={shape.path}
@@ -212,6 +239,29 @@ function LineLayer({ context, underCards, edges, shown, selected }: {
         />
       </g>)}
     </svg>, underCards)}
+    {createPortal(<svg className={css.linesOverCards} data-oa-link-lines-over-cards=''>
+      <clipPath id={coversId}>
+        {covers.map(({ key, end }) => <rect
+          key={key}
+          className={css.cardCover}
+          x={end.x}
+          y={end.y}
+          width={end.w}
+          height={end.h}
+          style={{ '--card-zoom': end.zoom } as CSSProperties}
+        />)}
+      </clipPath>
+      <g clipPath={`url(#${coversId})`}>
+        {lines.map(({ edge, shape }) => <g
+          key={lineKey(edge)}
+          style={{ '--link-color': paletteVar(edge.items[0].color) } as CSSProperties}
+          data-oa-link-line-over-cards={lineKey(edge)}
+          data-selected={isSameLine(edge, selected) ? '' : undefined}
+        >
+          <LineStroke shape={shape} />
+        </g>)}
+      </g>
+    </svg>, overCards)}
     {hoveredLine !== undefined && hovered !== undefined && selectedLine === undefined && <div
       className={css.lineTip}
       data-oa-link-line-tip=''
