@@ -113,6 +113,9 @@ export const zh = {
   'display.manual': '手动',
   'display.time': '时间',
   'display.project': '所在项目',
+  'row.loadMore': '加载更多（还有 {count} 个）',
+  'empty.archive': '没有归档的对话',
+  'row.limit': '再往下还有，超过 32 层不画了',
 } satisfies Record<string, string>
 
 /** One key of the namespace. */
@@ -225,6 +228,9 @@ export const en = {
   'display.manual': 'Manual',
   'display.time': 'Time',
   'display.project': 'Project',
+  'row.loadMore': 'Load more ({count} more)',
+  'empty.archive': 'No archived conversations',
+  'row.limit': 'There is more below; nothing past 32 levels is drawn',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ja = {
@@ -334,6 +340,9 @@ export const ja = {
   'display.manual': '手動',
   'display.time': '時刻',
   'display.project': 'プロジェクト',
+  'row.loadMore': 'さらに読み込む（残り {count} 件）',
+  'empty.archive': 'アーカイブした会話はありません',
+  'row.limit': 'さらに下があります。32 階層より下は表示しません',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const es = {
@@ -443,6 +452,9 @@ export const es = {
   'display.manual': 'Manual',
   'display.time': 'Hora',
   'display.project': 'Proyecto',
+  'row.loadMore': 'Cargar más ({count} más)',
+  'empty.archive': 'No hay conversaciones archivadas',
+  'row.limit': 'Hay más debajo; no se dibuja más allá de 32 niveles',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const fr = {
@@ -552,6 +564,9 @@ export const fr = {
   'display.manual': 'Manuel',
   'display.time': 'Heure',
   'display.project': 'Projet',
+  'row.loadMore': 'Charger plus ({count} de plus)',
+  'empty.archive': 'Aucune conversation archivée',
+  'row.limit': 'Il y a encore des niveaux ; rien n’est affiché au-delà de 32',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const de = {
@@ -661,6 +676,9 @@ export const de = {
   'display.manual': 'Manuell',
   'display.time': 'Zeit',
   'display.project': 'Projekt',
+  'row.loadMore': 'Mehr laden ({count} weitere)',
+  'empty.archive': 'Keine archivierten Unterhaltungen',
+  'row.limit': 'Darunter gibt es mehr; unter 32 Ebenen wird nichts gezeichnet',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ru = {
@@ -770,6 +788,9 @@ export const ru = {
   'display.manual': 'Вручную',
   'display.time': 'Время',
   'display.project': 'Проект',
+  'row.loadMore': 'Загрузить ещё ({count})',
+  'empty.archive': 'Нет диалогов в архиве',
+  'row.limit': 'Дальше есть ещё; глубже 32 уровней не показывается',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const pt = {
@@ -879,6 +900,9 @@ export const pt = {
   'display.manual': 'Manual',
   'display.time': 'Hora',
   'display.project': 'Projeto',
+  'row.loadMore': 'Carregar mais ({count} a mais)',
+  'empty.archive': 'Nenhuma conversa arquivada',
+  'row.limit': 'Há mais abaixo; nada além de 32 níveis é mostrado',
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

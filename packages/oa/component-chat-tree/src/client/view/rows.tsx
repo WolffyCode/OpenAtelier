@@ -9,13 +9,13 @@ import { memo } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
-import type { Action, Command, Key, Priority, Row, Section } from '@openatelier/chat-tree-model'
+import type { Command, Id, Key, Priority, Row, Section } from '@openatelier/chat-tree-model'
 import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
 import { clockLabel, timeLabel } from './time-label.ts'
 import css from './tree.module.css'
 
 type Translate = TranslateNS<'oaChatTree'>
-type RowOf<T extends Row['type']> = Extract<Row, { type: T }>
+type RowOf<T extends Row['type']> = Row & { readonly type: T }
 
 /** The row icons' size: one column of 16 at UI size 14, the drawing 1px inside it (v1 tree.module.css `.icon svg`). */
 const ROW_ICON_PX = 15
@@ -40,11 +40,14 @@ export interface RowEnv {
   /** The pointer rests on a row whose detail card may show; null when it left. */
   readonly rest: (key: Key | null, row: HTMLElement | null) => void
   /** A plugin's mark at a conversation row's end (decision 195 ⑤), drawn by the plugin through the DSH row slot. */
-  readonly renderTrailing: (sessionId: string, title: string) => ReactNode
+  readonly renderTrailing: (sessionId: Id) => ReactNode
 }
 
+/** The quick actions a row's hover buttons draw (3.4). */
+type QuickAction = 'archive' | 'unpin' | 'new' | 'addProject' | 'more'
+
 /** The hover buttons each quick action draws, and the word it is read as. */
-const QUICK_LOOK: Readonly<Partial<Record<Action, { readonly icon: TreeIconRole; readonly label: Parameters<Translate>[0] }>>> = {
+const QUICK_LOOK: Readonly<Record<QuickAction, { readonly icon: TreeIconRole; readonly label: Parameters<Translate>[0] }>> = {
   archive: { icon: 'archive', label: 'row.archive' },
   unpin: { icon: 'unpin', label: 'row.unpin' },
   new: { icon: 'newConversation', label: 'row.newHere' },
@@ -84,6 +87,10 @@ function Chevron({ isOpen }: { readonly isOpen: boolean }) {
   return <span className={css.chevron} data-open={isOpen}><TreeIcon role="chevron" size={CHEVRON_PX} /></span>
 }
 
+function isQuickAction(action: string): action is QuickAction {
+  return action in QUICK_LOOK
+}
+
 /**
  * The hover buttons of a row, in the model's order (3.4).
  * @param props.row - the row they act on.
@@ -92,9 +99,8 @@ function Chevron({ isOpen }: { readonly isOpen: boolean }) {
  * @returns the buttons.
  */
 function QuickActions({ row, env, isAlways = false }: { readonly row: Row; readonly env: RowEnv; readonly isAlways?: boolean }) {
-  const buttons = row.quick.map((action) => {
+  const buttons = row.quick.filter(isQuickAction).map((action) => {
     const look = QUICK_LOOK[action]
-    if (look === undefined) return null
     const isMore = action === 'more'
     const press = (event: MouseEvent<HTMLButtonElement>): void => {
       event.stopPropagation()
@@ -238,7 +244,7 @@ const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
       {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
       <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
       <span className={css.title} data-untitled={isUntitled}>{title}</span>
-      {session === undefined ? null : env.renderTrailing(session.id, title)}
+      {session === undefined ? null : env.renderTrailing(session.id)}
       {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
       {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
       <QuickActions row={row} env={env} />
@@ -246,14 +252,39 @@ const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
   )
 })
 
-const HintRow = memo(function HintRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'emptyProjects' | 'emptyConversations'>; readonly env: RowEnv }) {
-  if (row.type === 'emptyProjects') return <div className={`${css.row} ${css.hint}`}>{env.t('empty.projects')}</div>
-  if (row.type === 'emptyConversations') return <div className={`${css.row} ${css.hint}`}>{env.t('empty.conversations')}</div>
-  const isMore = row.type === 'more'
-  const words = isMore ? env.t('row.showMore', { count: row.count }) : env.t('row.showLess')
-  const toggle = (): void => { env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: isMore }) }
-  return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={toggle}>{words}</div>
+/** The words of the rows that only say something (3.1, 3.8, 3.13). */
+const EMPTY_WORDS: Readonly<Record<RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>['type'], Parameters<Translate>[0]>> = {
+  emptyProjects: 'empty.projects',
+  emptyConversations: 'empty.conversations',
+  emptyArchive: 'empty.archive',
+  limit: 'row.limit',
+}
+
+const EmptyRow = memo(function EmptyRow({ row, env }: {
+  readonly row: RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>
+  readonly env: RowEnv
+}) {
+  return <div className={`${css.row} ${css.hint}`}>{env.t(EMPTY_WORDS[row.type])}</div>
 })
+
+/** 「显示更多（还有 N 个）」 and 「收起」 under a group, 「加载更多（还有 N 个）」 at the archived page's end. */
+const MoreRow = memo(function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
+  const words = moreWords(row, env.t)
+  const press = (): void => {
+    if (row.type === 'loadArchive') {
+      env.send({ type: 'moreArchive' })
+      return
+    }
+    env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: row.type === 'more' })
+  }
+  return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={press}>{words}</div>
+})
+
+function moreWords(row: RowOf<'more' | 'less' | 'loadArchive'>, t: Translate): string {
+  if (row.type === 'less') return t('row.showLess')
+  if (row.type === 'loadArchive') return t('row.loadMore', { count: row.count })
+  return t('row.showMore', { count: row.count })
+}
 
 /**
  * One row of the list, by its kind.
@@ -269,8 +300,11 @@ export function TreeRow({ row, env, isUnderProject }: { readonly row: Row; reado
     case 'node': return <NodeRow row={row} env={env} isUnderProject={isUnderProject} />
     case 'more':
     case 'less':
+    case 'loadArchive': return <MoreRow row={row} env={env} />
     case 'emptyProjects':
-    case 'emptyConversations': return <HintRow row={row} env={env} />
+    case 'emptyConversations':
+    case 'emptyArchive':
+    case 'limit': return <EmptyRow row={row} env={env} />
     default: return null
   }
 }

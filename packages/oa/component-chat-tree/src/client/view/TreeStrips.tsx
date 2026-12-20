@@ -20,7 +20,7 @@ function ConnectionStrip({ snapshot, now, t, send }: {
 }) {
   const { connection } = snapshot
   if (connection.phase === 'ready') return null
-  if (connection.phase === 'loading') {
+  if (connection.phase !== 'offline') {
     return <div className={css.banner} data-tone="starting"><span className={css.bannerText}>{t('banner.starting')}</span></div>
   }
   const seconds = connection.retryAt === undefined ? undefined : Math.max(0, Math.ceil((connection.retryAt - now) / MS_PER_SECOND))

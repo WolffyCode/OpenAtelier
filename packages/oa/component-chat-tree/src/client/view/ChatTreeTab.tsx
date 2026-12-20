@@ -12,7 +12,7 @@ import type {
   HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, TranslateNS,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { resolveTreeKey, type Command, type Key, type Row, type Snapshot, type TreeModel } from '@openatelier/chat-tree-model'
+import { resolveTreeKey, type Command, type Key, type ProjectId, type Row, type Snapshot, type TreeModel } from '@openatelier/chat-tree-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import type { TreeRegistry } from '../adapter/index.ts'
 import { DetailCard } from './DetailCard.tsx'
@@ -135,7 +135,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   const [hasKeyboard, setHasKeyboard] = useState(false)
   const [menu, setMenu] = useState<OpenMenu>()
   const [resting, rest] = useRest()
-  const [picking, setPicking] = useState<{ readonly replace?: string | undefined }>()
+  const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
   const [pickError, setPickError] = useState<string>()
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
   useEffect(() => model.onEvent((event) => {
