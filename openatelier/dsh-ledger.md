@@ -652,6 +652,12 @@
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
+| 0314-D600 | `apps/desktop-host/package.json` | 桌面宿主依赖对话树页签插件 |
+| 0314-D600 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单包含对话树插件 |
+| 0314-D600 | `apps/desktop/tests/prepare-package-set.spec.ts` | 核实桌面包携带对话树插件 |
+| 0314-D600 | `tsconfig.base.json` | 登记对话树插件的宿主和客户端入口 |
+| 0314-D600 | `tsconfig.client.json` | 编译对话树客户端 |
+| 0314-D600 | `scripts/verify-package-readme-model-experience.ts` | 对话树只展示已有会话，不生成模型输入 |
 
 ## 定制
 
