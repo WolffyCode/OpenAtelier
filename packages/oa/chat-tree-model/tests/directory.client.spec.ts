@@ -222,6 +222,15 @@ describe('search, display and archive', () => {
     }
   })
 
+  it('highlights only the first occurrence in each title and project name', async () => {
+    const catalog = source([{ ...session('example', repo), title: '🐱Cat cat' }])
+    catalog.set({ ...catalog.getSnapshot(), projects: catalog.getSnapshot().projects.map(item => ({ ...item, title: 'CatCat' })) })
+    const { model, first } = tree(catalog, [repo])
+    await model.dispatch({ type: 'query', value: 'cat' })
+    expect(first('node').hits).toEqual([[2, 5]])
+    expect(first('project').hits).toEqual([[0, 3]])
+  })
+
   it('searches collapsed descendants by name, id and project, without persisting a query', async () => {
     const root = session('root', repo)
     const child = { ...session('child-id', null), title: '🐱开始' }
