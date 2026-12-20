@@ -1,14 +1,78 @@
 {
   "extends": "../../../tsconfig.base.client.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
-  "include": ["src"],
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../client/ui-slots" },
-    { "path": "../../client/ui-renderer" },
-    { "path": "../../client/ui-sidebar" },
-    { "path": "../../client/ui-workspace/tsconfig.client.json" },
-    { "path": "../../client/locale/tsconfig.client.json" },
-    { "path": "../canvas/tsconfig.client.json" }
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../util/workspace-path"
+    },
+    {
+      "path": "../../client/ui-slots"
+    },
+    {
+      "path": "../../client/ui-renderer"
+    },
+    {
+      "path": "../../client/ui-primitives"
+    },
+    {
+      "path": "../../client/ui-sidebar"
+    },
+    {
+      "path": "../../client/ui-context-menu"
+    },
+    {
+      "path": "../../client/ui-session"
+    },
+    {
+      "path": "../../client/ui-session-status/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/shortcuts/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-workspace/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/locale/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/session-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/workspace-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../agent-contracts"
+    },
+    {
+      "path": "../hosts/tsconfig.client.json"
+    },
+    {
+      "path": "../canvas/tsconfig.client.json"
+    },
+    {
+      "path": "../component-chat"
+    },
+    {
+      "path": "../chat-content-embedded/tsconfig.ids.json"
+    },
+    {
+      "path": "../chat-tree-model"
+    },
+    {
+      "path": "../ui-brand"
+    }
   ]
 }
