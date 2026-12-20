@@ -814,6 +814,21 @@
 | 0316-D825 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
 | 0316-D825 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
 | 0316-D825 | `packages/workspace/workspace/src/index.ts` | 补置顶冲突类型、增量读归档日期、显式初始化工作区状态 |
+| 0316-D823 | `packages/api/session-controller/src/archived-session-gate.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/client/model.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/client/service.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/feed.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/index.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/src/types.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/subagent/subagent/src/archive-admission.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/test-support/client-runtime/src/workspaces.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/workspace/workspace/src/index.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/workspace/workspace/src/spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D823 | `packages/workspace/workspace/tests/workspace.spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
 
 ## 定制
 

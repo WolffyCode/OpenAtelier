@@ -6,6 +6,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WorkspaceCommands } from './commands.ts'
+import { WorkspaceDetachError } from '@deepseek-ai/dsh-workspace'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
@@ -23,6 +24,8 @@ import type {
   WorkspaceCreateValue,
   WorkspaceDeleteRequest,
   WorkspaceDeleteValue,
+  WorkspaceDetachRequest,
+  WorkspaceDetachValue,
   WorkspaceFollowFrame,
   WorkspaceId,
   WorkspaceInsertBeforeRequest,
@@ -195,6 +198,24 @@ export class WorkspaceController extends TypertRemoteService {
     return this.commands.archiveAllSessions(request)
   }
 
+  /** Release one direct child in the registry and its owning runtime.
+   * @param request - Child identity, observed parent and confirmation.
+   * @returns The committed source and whether this request made the change.
+   */
+  @Remote('detachSubagent')
+  async detachSubagent(request: WorkspaceDetachRequest): Promise<WorkspaceDetachValue> {
+    const registry = this.ctx.workspaceRegistry
+    try {
+      const changed = await registry.detachSubagent(request)
+      const record = registry.detachedSessions.find(item => item.sessionId === request.sessionId)
+      if (!record) throw new WorkspaceDetachError('stale')
+      return { changed, record }
+    } catch (error) {
+      const reason = error instanceof WorkspaceDetachError ? error.reason : 'failed'
+      throw new RemoteError('workspace/detach-refused', 'Child release refused', { reason }, { cause: error })
+    }
+  }
+
   /**
    * Move one pinned Session in the supplied subsequence.
    * @param request - Pinned id, next id and expected visible order.
@@ -266,10 +287,14 @@ export class WorkspaceController extends TypertRemoteService {
     const delivered = new Set<WorkspaceId>()
     /** The admitted part of `value`; it becomes the delivered set. */
     const filtered = (value: WorkspaceBaseline): WorkspaceBaseline => {
+      const detached = value.detached?.filter(record =>
+        access.allows({ kind: 'session', id: record.sessionId }) && access.allows({ kind: 'session', id: record.parentId })
+        && (record.workspaceId === undefined || visible(record.workspaceId)))
       const items = value.items.filter(item => visible(item.workspaceId))
       delivered.clear()
       for (const item of items) delivered.add(item.workspaceId)
       return {
+        ...(detached?.length ? { detached } : {}),
         items: items.map(item => ({ ...item, sessionIds: sessions(item.sessionIds) })),
         archivedSessionIds: sessions(value.archivedSessionIds),
         pinnedSessionIds: sessions(value.pinnedSessionIds),
@@ -277,6 +302,9 @@ export class WorkspaceController extends TypertRemoteService {
     }
     for await (const frame of this.feed.follow(signal)) {
       switch (frame.type) {
+        case 'replace':
+          yield { type: 'replace', value: filtered(frame.value) }
+          break
         case 'baseline':
           yield { type: 'baseline', value: filtered(frame.value) }
           break

@@ -1457,6 +1457,34 @@ describe('restoring a subagent', () => {
     expect(registry.archivedSessionIds).toEqual([leaf])
   })
 
+  it('serializes releases, keeps the same identity over restart and ends inherited archive blocking', async () => {
+    const pool = new MemoryMediaPool()
+    const original = await harness({ sessions: chain, pool })
+    const request = { sessionId: parent, parentId: root, stopActivity: false }
+    original.ctx.on('workspace/release-child', ({ commit }) => commit())
+    await original.registry.archiveSession(root)
+    const outcomes = await Promise.all([original.registry.detachSubagent(request), original.registry.detachSubagent(request)])
+    expect(outcomes).toEqual([true, false])
+    expect(original.registry.detachedSessions).toHaveLength(1)
+    await original.fiber.dispose()
+    const second = await harness({ sessions: chain, pool })
+    expect(second.registry.isDetached(parent)).toBe(true)
+    expect(await second.registry.detachSubagent(request)).toBe(false)
+    await second.registry.archiveSession(leaf)
+    await second.registry.unarchiveSession(leaf)
+    expect(second.registry.archivedSessionIds).toEqual([root])
+  })
+
+  it('refuses unavailable runtimes and stale parent ids and permits a retry after admission', async () => {
+    const { registry, ctx } = await harness({ sessions: chain })
+    const request = { sessionId: leaf, parentId: parent, stopActivity: false }
+    await expect(registry.detachSubagent(request)).rejects.toMatchObject({ reason: 'unavailable' })
+    await expect(registry.detachSubagent({ ...request, parentId: root })).rejects.toMatchObject({ reason: 'stale' })
+    expect(registry.detachedSessions).toEqual([])
+    ctx.on('workspace/release-child', ({ commit }) => commit())
+    expect(await registry.detachSubagent(request)).toBe(true)
+  })
+
   it('reports the nearest marked ancestor while checking the rest of the chain', async () => {
     const { registry } = await harness({ sessions: chain })
     for (const id of [root, parent, leaf]) await registry.archiveSession(id)

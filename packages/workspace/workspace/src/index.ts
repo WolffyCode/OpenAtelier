@@ -143,6 +143,22 @@ export class WorkspaceOrderInvalidError extends Error {
 }
 
 
+/** Release denied before the registry could commit the relationship. */
+export class WorkspaceDetachError extends /* plain-error: Mapped to a typed Remote error by workspace-controller. */ Error {
+  /** @param reason - Relationship, admission or runtime constraint. */
+  constructor(readonly reason: 'unavailable' | 'stale' | 'active' | 'archived') {
+    super('Cannot detach child Session (' + reason + ')')
+    this.name = 'WorkspaceDetachError'
+  }
+}
+
+/** Identity and confirmation checked again under the runtime child lock. */
+export interface WorkspaceDetachInput {
+  readonly sessionId: SessionId
+  readonly parentId: SessionId
+  readonly stopActivity: boolean
+}
+
 /** The session an archive request is about to write into the archive set. */
 export interface SessionActivityRequest {
   readonly sessionId: SessionId
@@ -165,6 +181,16 @@ declare module '@deepseek-ai/cordis' {
   }
 
   interface Events {
+    /**
+     * Serialize durable release with the subagent manager's delivery and settlement.
+     * @param request - Direct relationship and callback valid inside this operation only.
+     * @param next - Refuse when no runtime owns this child.
+     * @mode waterfall
+     */
+    'workspace/release-child'(
+      request: WorkspaceDetachInput & { commit(): Promise<void> },
+      next: () => Promise<void>,
+    ): Promise<void>
     /**
      * Limit project archive candidates to the currently listed, non-blank roots.
      * @param members Unarchived workspace members.
@@ -594,6 +620,73 @@ export class WorkspaceRegistry extends Service {
     })
   }
 
+  /** Committed child releases, shared by all workspace views. */
+  get detachedSessions(): NonNullable<WorkspaceDomainState['detached']> {
+    return this.requireState().detached ?? []
+  }
+
+  /** @param id - Conversation identity.
+   * @returns Whether the durable parent has relinquished this child.
+   */
+  isDetached(id: SessionId): boolean {
+    return this.detachedSessions.some(record => record.sessionId === id)
+  }
+
+  /** Commit a single release after the runtime has secured exclusive child access.
+   * @param input - Child, expected direct parent and stop confirmation.
+   * @returns Whether this call committed a new release.
+   */
+  detachSubagent(input: WorkspaceDetachInput): Promise<boolean> {
+    return this.enqueueOperation(async () => {
+      const { sessionId, parentId, stopActivity } = input
+      const previous = this.detachedSessions.find(item => item.sessionId === sessionId)
+      if (previous) {
+        if (previous.parentId !== parentId) throw new WorkspaceDetachError('stale')
+        return false
+      }
+      const headerOf = (id: SessionId) => this.ctx.get('sessions')?.get(id)?.header ?? this.headers.get(id)
+      if (!(await this.sessionKnown(sessionId))) throw new WorkspaceDetachError('stale')
+      const validate = () => {
+        const header = headerOf(sessionId)
+        if (header?.origin !== 'subagent' || header.parentSession !== parentId) throw new WorkspaceDetachError('stale')
+        if (this.archivedSessionIds.includes(sessionId)) throw new WorkspaceDetachError('archived')
+      }
+      validate()
+      const active = async () => (await this.ctx.waterfall(
+        'workspace/session-activity', { sessionId }, () => Promise.resolve([]),
+      )).length > 0
+      if (!stopActivity && await active()) throw new WorkspaceDetachError('active')
+      let committed = false
+      const commit = async () => {
+        if (committed) return
+        validate()
+        if (await active()) throw new WorkspaceDetachError('active')
+        const state = this.requireState()
+        const workspaces = this.list()
+        let owner: SessionId | undefined = sessionId
+        let workspaceId: WorkspaceId | undefined
+        const seen = new Set<SessionId>()
+        while (owner !== undefined && seen.size < MAX_ARCHIVE_DEPTH && !seen.has(owner)) {
+          seen.add(owner)
+          const current: SessionId = owner
+          workspaceId = workspaces.find(item => item.sessionIds.includes(current))?.id
+            ?? state.detached?.find(record => record.sessionId === current)?.workspaceId
+          if (workspaceId !== undefined || this.isDetached(current)) break
+          const header = headerOf(current)
+          owner = header?.origin === 'subagent' ? header.parentSession : undefined
+        }
+        const record = { sessionId, parentId, detachedAt: Date.now(), ...(workspaceId ? { workspaceId } : {}) }
+        await this.setState({ ...state, detached: [...state.detached ?? [], record] })
+        committed = true
+      }
+      await this.ctx.waterfall('workspace/release-child', { ...input, commit }, async () => {
+        throw new WorkspaceDetachError('unavailable')
+      })
+      if (!committed) throw new WorkspaceDetachError('unavailable')
+      return true
+    })
+  }
+
   private checkRestoreOwner(id: SessionId, archived: readonly SessionId[]): void {
     const header = (key: SessionId) => this.ctx.get('sessions')?.get(key)?.header ?? this.headers.get(key)
     let current = header(id)
@@ -601,7 +694,7 @@ export class WorkspaceRegistry extends Service {
     const seen = new Set([id])
     const blocked = new Set(archived)
     let owner: SessionId | undefined
-    while (current.origin === 'subagent') {
+    while (current.origin === 'subagent' && !this.isDetached(current.id)) {
       const parent = current.parentSession
       if (!parent) throw new WorkspaceRestoreBlockedError('missing')
       if (seen.has(parent)) throw new WorkspaceRestoreBlockedError('cycle')
@@ -997,6 +1090,8 @@ export class WorkspaceRegistry extends Service {
 
     const initial = {
       workspaceIds,
+      ...(state.detached ? { detached: state.detached } : {}),
+      ...(state.defaultWorkspaceId ? { defaultWorkspaceId: state.defaultWorkspaceId } : {}),
       archivedSessionIds: state.archivedSessionIds,
       pinnedSessionIds: state.pinnedSessionIds,
       ...(state.archivedAtById ? { archivedAtById: state.archivedAtById } : {}),

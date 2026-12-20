@@ -155,6 +155,8 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
     return this.onUnarchiveSession(request)
   }
 
+  readonly detachSubagent = vi.fn<WorkspaceRemote['detachSubagent']>()
+
   movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
     this.record('movePinnedSessionBefore', request)
     return Promise.resolve({ ok: true, value: { pinnedSessionIds: request.expectedVisibleIds } })

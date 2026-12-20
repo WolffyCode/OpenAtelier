@@ -44,6 +44,8 @@ export interface WorkspaceView {
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** Child release rejected without changing the parent relationship. */
+    'workspace/detach-refused': { readonly reason: 'active' | 'unavailable' | 'archived' | 'stale' | 'failed' }
     /** A concurrent move, unpin or archive invalidated the requested order. */
     'workspace/pin-order-changed': Record<string, never>
     /** The Session has an archived ancestor or an invalid subagent chain. */
@@ -208,8 +210,30 @@ export interface WorkspacePinValue {
   readonly pinnedSessionIds: readonly SessionId[]
 }
 
+/** Release a direct child after any needed stop confirmation. */
+export interface WorkspaceDetachRequest {
+  readonly sessionId: SessionId
+  readonly parentId: SessionId
+  readonly stopActivity: boolean
+}
+
+/** Same-id release, recorded once in the owning registry. */
+export interface WorkspaceDetachedSession {
+  readonly sessionId: SessionId
+  readonly parentId: SessionId
+  readonly detachedAt: number
+  readonly workspaceId?: WorkspaceId | undefined
+}
+
+/** Release acknowledgement for one operation. */
+export interface WorkspaceDetachValue {
+  readonly changed: boolean
+  readonly record: WorkspaceDetachedSession
+}
+
 /** Complete reconnect baseline for Workspace browser state. */
 export interface WorkspaceBaseline {
+  readonly detached?: readonly WorkspaceDetachedSession[]
   readonly items: readonly WorkspaceView[]
   readonly archivedSessionIds: readonly SessionId[]
   /** Registry-global pin set, most recently pinned first. */

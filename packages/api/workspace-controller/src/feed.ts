@@ -16,8 +16,8 @@ import type {
   WorkspaceView,
 } from './types.ts'
 
-/** The frames the feed produces: every follow frame except `replace`, which only access filtering sends. */
-type WorkspaceFeedFrame = Exclude<WorkspaceFollowFrame, { readonly type: 'replace' }>
+/** Workspace changes follow a single opening baseline. */
+type WorkspaceFeedFrame = WorkspaceFollowFrame
 
 /**
  * Project one authoritative Workspace entity into its Remote value.
@@ -53,6 +53,7 @@ export class WorkspaceFeed {
   private knownIds: Set<string>
   private order: readonly string[]
   private archived: readonly string[]
+  private releases: number
   private pinned: readonly string[]
 
   /** @param ctx - Host context containing the authoritative Workspace registry. */
@@ -61,6 +62,7 @@ export class WorkspaceFeed {
     this.knownIds = new Set(baseline.map(workspace => String(workspace.id)))
     this.order = baseline.map(workspace => String(workspace.id))
     this.archived = ctx.workspaceRegistry.archivedSessionIds.map(String)
+    this.releases = ctx.workspaceRegistry.detachedSessions.length
     this.pinned = ctx.workspaceRegistry.pinnedSessionIds.map(String)
     ctx.on('domain/changed', (change: DomainChanged) => { this.changed(change) })
     ctx.effect(() => () => {
@@ -76,6 +78,7 @@ export class WorkspaceFeed {
   baseline(): WorkspaceBaseline {
     return {
       items: this.ctx.workspaceRegistry.list().map(workspaceView),
+      ...(this.ctx.workspaceRegistry.detachedSessions.length ? { detached: [...this.ctx.workspaceRegistry.detachedSessions] } : {}),
       archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds],
       pinnedSessionIds: [...this.ctx.workspaceRegistry.pinnedSessionIds],
     }
@@ -117,6 +120,10 @@ export class WorkspaceFeed {
       }
       this.order = nextOrder
       if (orderChanged) this.publish({ type: 'order', workspaceIds: [...state.workspaceIds] })
+      if (this.releases !== (state.detached?.length ?? 0)) {
+        this.releases = state.detached?.length ?? 0
+        this.publish({ type: 'replace', value: { ...this.baseline(), detached: state.detached ?? [] } })
+      }
       const nextArchived = state.archivedSessionIds.map(String)
       if (!sameStrings(this.archived, nextArchived)) {
         this.archived = nextArchived

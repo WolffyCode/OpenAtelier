@@ -15,6 +15,8 @@ import type {
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
   WorkspaceDeleteValue,
+  WorkspaceDetachRequest,
+  WorkspaceDetachValue,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
   WorkspaceMovePinnedSessionRequest,
@@ -35,6 +37,7 @@ export type WorkspaceListPhase = 'pending' | 'ready'
 
 /** Immutable Client Workspace state. */
 export interface WorkspaceSnapshot {
+  readonly detached?: WorkspaceBaseline['detached']
   readonly items: readonly WorkspaceView[]
   /** Complete registry-global archive set in Host order. */
   readonly archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds']
@@ -69,6 +72,7 @@ export interface WorkspaceFollowSink {
 export class ClientWorkspaceModel implements WorkspaceFollowSink {
   private items: readonly WorkspaceView[] = []
   private archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds'] = []
+  private detached: WorkspaceBaseline['detached']
   private archivedAtById: WorkspaceSnapshot['archivedAtById']
   private archiveDatesGeneration = 0
   private readonly dated = new Set<string>()
@@ -311,6 +315,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     this.orderFrameGeneration++
     this.archiveRequestSeq++
     this.pinRequestSeq++
+    this.detached = baseline.detached
     this.installViews(baseline.items)
     this.installArchived(baseline.archivedSessionIds, true)
     this.installPinned(baseline.pinnedSessionIds)
@@ -391,9 +396,22 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     return this.snapshotCache
   }
 
+  /** @param request - Target child and observed direct parent.
+   * @returns Release outcome and the durable timestamp.
+   */
+  async detachSubagent(request: WorkspaceDetachRequest): Promise<RemoteResult<WorkspaceDetachValue>> {
+    const result = await this.remote.detachSubagent(request)
+    if (result.ok && !this.detached?.some(record => record.sessionId === request.sessionId)) {
+      this.detached = [...this.detached ?? [], result.value.record]
+      this.invalidate()
+    }
+    return result
+  }
+
   private buildSnapshot(): WorkspaceSnapshot {
     return {
       items: this.items,
+      ...(this.detached?.length ? { detached: this.detached } : {}),
       archivedSessionIds: this.archivedSessionIds,
       ...(this.archivedAtById ? { archivedAtById: this.archivedAtById } : {}),
       pinnedSessionIds: this.pinnedSessionIds,

@@ -50,6 +50,7 @@ export function underArchivedSession(ctx: Context, agent: Agent): boolean {
   while (!visited.has(header.id)) {
     if (archived.includes(header.id)) return true
     visited.add(header.id)
+    if (ctx.workspaceRegistry.detachedSessions?.some(item => item.sessionId === header.id)) return false
     if (header.origin !== 'subagent' || header.parentSession === undefined) return false
     const parent = ctx.sessions.get(header.parentSession)
     if (parent === undefined) return archived.includes(header.parentSession)
