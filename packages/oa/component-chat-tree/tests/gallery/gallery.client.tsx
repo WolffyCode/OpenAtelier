@@ -36,9 +36,26 @@ function translate(key: string, params?: Record<string, unknown>): string {
   })
 }
 
-function portsOf(catalog: Catalog, state: TreeState): Ports {
+/** A catalog the page can change once, as the backend going away after the list was read (图 19). */
+function changingCatalog(first: Catalog) {
+  let current = first
+  const listeners = new Set<() => void>()
   return {
-    catalog: constant(catalog),
+    getSnapshot: () => current,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    change: (next: Catalog) => {
+      current = next
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
+function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState): Ports {
+  return {
+    catalog,
     state: constant(state),
     pluginActions: () => [],
     shortcut: () => undefined,
@@ -81,9 +98,11 @@ function start(): void {
   const scene = sceneNamed(window.__TREE_SCENE__)
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
-  const model = createTreeModel(portsOf(scene.catalog, scene.state))
+  const catalog = changingCatalog(scene.catalog)
+  const model = createTreeModel(portsOf(catalog, scene.state))
   createRoot(root).render(<SceneCard scene={scene} model={model} />)
   requestAnimationFrame(() => {
+    if (scene.then !== undefined) catalog.change(scene.then)
     window.oaTreeGallery = {
       scene: scene.name,
       rowCount: () => model.getSnapshot().rowCount,

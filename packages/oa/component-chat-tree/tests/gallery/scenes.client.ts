@@ -19,6 +19,8 @@ export interface GalleryScene {
   readonly at: { readonly x: number; readonly y: number }
   readonly size: { readonly w: number; readonly h: number }
   readonly catalog: Catalog
+  /** What the catalog turns into once the list is drawn, for a scene that starts from a read list. */
+  readonly then?: Catalog
   readonly state: TreeState
 }
 
@@ -62,8 +64,8 @@ function session(name: string, fields: {
   }
 }
 
-const ACME = project('acme-api', '/Users/me/code/acme-api')
-const WEB = project('web-app', '/Users/me/code/web-app')
+const ACME = project('acme-api', '~/code/acme-api')
+const WEB = project('web-app', '~/code/web-app')
 
 /** The draft's main list (图 01): one pinned, acme-api open with nine (five shown), web-app folded, two loose. */
 const MAIN_SESSIONS: readonly Session[] = [
@@ -80,6 +82,13 @@ const MAIN_SESSIONS: readonly Session[] = [
   session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS, status: STATUS.unread }),
   session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0 }),
   session('ask', { title: '随便问问', project: null, cli: 'claude', ago: 2 * HOUR_MS }),
+]
+
+/** A new tree (图 02): no project yet; the conversations without one are shared by every tree, one still untitled. */
+const NEW_TREE_SESSIONS: readonly Session[] = [
+  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0 }),
+  session('ask', { title: '随便问问', project: null, cli: 'claude', ago: 2 * HOUR_MS }),
+  session('untitled', { title: null, project: null, cli: 'claude', ago: 5 * MINUTE_MS }),
 ]
 
 const ARCHIVED: readonly Session[] = ['old1', 'old2', 'old3'].map(name => ({
@@ -110,7 +119,7 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
   },
   {
     name: '02-新树', ...DRAFT_CARD,
-    catalog: catalogOf([]),
+    catalog: catalogOf(NEW_TREE_SESSIONS),
     state: initialTreeState(),
   },
   {
@@ -120,7 +129,8 @@ export const GALLERY_SCENES: readonly GalleryScene[] = [
   },
   {
     name: '19-连不上', ...DRAFT_CARD,
-    catalog: catalogOf(MAIN_SESSIONS, { connection: { phase: 'offline', retryAt: NOW + 8000 } }),
+    catalog: catalogOf(MAIN_SESSIONS, { pinnedSessionIds: [sessionId('fix')] }),
+    then: catalogOf(MAIN_SESSIONS, { pinnedSessionIds: [sessionId('fix')], connection: { phase: 'offline', retryAt: NOW + 8000 } }),
     state: TWO_PROJECTS,
   },
   {

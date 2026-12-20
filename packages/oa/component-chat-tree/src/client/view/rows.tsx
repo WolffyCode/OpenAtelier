@@ -87,6 +87,9 @@ function Chevron({ isOpen }: { readonly isOpen: boolean }) {
   return <span className={css.chevron} data-open={isOpen}><TreeIcon role="chevron" size={CHEVRON_PX} /></span>
 }
 
+/** A section header's ＋ (3.4): 「项目」 adds a project, 「对话」 starts one with no project. */
+const SECTION_NEW_LOOK = { icon: 'add', label: 'section.newUnassigned' } as const
+
 function isQuickAction(action: string): action is QuickAction {
   return action in QUICK_LOOK
 }
@@ -100,7 +103,7 @@ function isQuickAction(action: string): action is QuickAction {
  */
 function QuickActions({ row, env, isAlways = false }: { readonly row: Row; readonly env: RowEnv; readonly isAlways?: boolean }) {
   const buttons = row.quick.filter(isQuickAction).map((action) => {
-    const look = QUICK_LOOK[action]
+    const look = row.type === 'section' && action === 'new' ? SECTION_NEW_LOOK : QUICK_LOOK[action]
     const isMore = action === 'more'
     const press = (event: MouseEvent<HTMLButtonElement>): void => {
       event.stopPropagation()
