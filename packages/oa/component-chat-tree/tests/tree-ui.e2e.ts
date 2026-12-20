@@ -317,6 +317,7 @@ it('withdraws a plugin contribution from an open menu and dispatches its replace
   await row.click({ button: 'right' })
   await action.waitFor({ timeout: 4000 })
   expect(await action.evaluate(node => getComputedStyle(node, '::before').width)).toBe('2px')
+  expect(await action.evaluate(node => node.closest('[role=menu]') === document.activeElement)).toBe(true)
   await page.keyboard.press('l')
   await expect.poll(() => page.evaluate(() => document.body.dataset.treePlugin)).toBe('selected')
 })

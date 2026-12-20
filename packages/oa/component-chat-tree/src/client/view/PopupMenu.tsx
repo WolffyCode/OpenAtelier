@@ -208,9 +208,10 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
     if (!menu.matches(':popover-open')) menu.showPopover()
     setPosition(placeOf(panel, menu))
   }, [panel])
+  const ready = position !== undefined
   useLayoutEffect(() => {
-    if (isTopmost) ref.current?.focus({ preventScroll: true })
-  }, [isTopmost])
+    if (ready && isTopmost) ref.current?.focus({ preventScroll: true })
+  }, [isTopmost, ready])
   const isChecks = hasChecks(panel.entries)
   const hover = useCallback((item: PopupMenuItem, element: HTMLElement): void => {
     setHotId(current => item.isDisabled === true ? current : item.id)
