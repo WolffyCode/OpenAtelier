@@ -1,10 +1,11 @@
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { describe, expect, it } from 'vitest'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { buildForest } from '../src/forest.ts'
 import type { Edge as Relation, Status as Activity, Step } from '../src/types.ts'
 import { aggregateForest } from '../src/aggregate.ts'
 
-const id = (name: string): OaSessionId => name as OaSessionId
+const id = (name: string): OaSessionId => brandString<OaSessionId>(name)
 const agent = (parent: string, child: string, order = 0): Relation => ({
   role: 'agent', parent: id(parent), child: id(child), order,
 })
@@ -68,7 +69,7 @@ describe('conversation ownership', () => {
 describe('descendant activity', () => {
   it('counts the four roles once, keeps simultaneous running work, and recomputes from current facts', () => {
     const step: Relation = {
-      role: 'logical', parent: id('worker'), step: 'read' as Step, order: 1, title: 'Read', status: running,
+      role: 'logical', parent: id('worker'), step: brandString<Step>('read'), order: 1, title: 'Read', status: running,
     }
     const forest = build(['room', 'member', 'worker', 'executor'], [
       { role: 'member', parent: id('room'), child: id('member'), name: 'Maintainer', order: 1 },

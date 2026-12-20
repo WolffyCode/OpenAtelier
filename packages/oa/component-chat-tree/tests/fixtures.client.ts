@@ -1,8 +1,9 @@
+import { brandString } from '@deepseek-ai/dsh-brand'
 /** Provider-independent, deterministic directory for the tree gallery and model tests. */
 import { initialTreeState, type Catalog, type Id, type ProjectId, type Session, type Step, type TreeState } from '@openatelier/chat-tree-model'
 
-const project = 'repo' as ProjectId
-const id = (name: string) => name as Id
+const project = brandString<ProjectId>('repo')
+const id = (name: string) => brandString<Id>(name)
 const idle = { failed: false, running: false, unread: false }
 
 /** Include every relationship kind, shared ownership and a back edge.
@@ -38,7 +39,7 @@ export function treeFixture(): { catalog: Catalog; state: TreeState } {
       { parent: id('executor'), child: id('child'), order: 1, role: 'agent' },
       { parent: id('child'), child: id('grandchild'), order: 1, role: 'agent' },
       { parent: id('grandchild'), child: id('member'), order: 1, role: 'agent' },
-      { parent: id('grandchild'), step: 'check' as Step, order: 2, role: 'logical', title: 'Review',
+      { parent: id('grandchild'), step: brandString<Step>('check'), order: 2, role: 'logical', title: 'Review',
         status: { ...idle, pending: 'approval' } },
     ],
   }

@@ -1,3 +1,4 @@
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { describe, expect, it } from 'vitest'
 import { createTreeModel, initialTreeState, resolveTreeKey } from '../src/index.ts'
 import type { Catalog, Effect, Id, Ports, ProjectId, TreeRow, TreeSession, TreeState } from '../src/types.ts'
@@ -18,12 +19,12 @@ function observable<T>(value: T) {
   }
 }
 
-const repo = 'repo' as ProjectId
-const other = 'other' as ProjectId
-const loose = 'loose' as Id
+const repo = brandString<ProjectId>('repo')
+const other = brandString<ProjectId>('other')
+const loose = brandString<Id>('loose')
 const idle = { running: false, failed: false, unread: false }
 const session = (id: string, project: ProjectId | null, rank = 1): TreeSession => ({
-  id: id as Id, kind: 'ordinary', title: id, project, lastPromptAt: rank, archived: false, status: idle, can: ['open', 'archive'],
+  id: brandString<Id>(id), kind: 'ordinary', title: id, project, lastPromptAt: rank, archived: false, status: idle, can: ['open', 'archive'],
 })
 
 function source(sessions: TreeSession[]) {
@@ -44,7 +45,7 @@ function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = []) {
     },
     run: async (effect) => {
       effects.push(effect)
-      if (effect.type === 'resolveProject') return { ok: true, project: effect.path as ProjectId }
+      if (effect.type === 'resolveProject') return { ok: true, project: brandString<ProjectId>(effect.path) }
       return { ok: true }
     },
   }
@@ -67,7 +68,7 @@ describe('directory tabs', () => {
     expect(left.ids()).toEqual(['one', loose])
     expect(right.ids()).toEqual([loose])
     await right.model.dispatch({ type: 'directory', path: repo })
-    catalog.set({ ...catalog.getSnapshot(), pinnedSessionIds: [loose, 'two' as Id, 'one' as Id] })
+    catalog.set({ ...catalog.getSnapshot(), pinnedSessionIds: [loose, brandString<Id>('two'), brandString<Id>('one')] })
     expect(left.ids()).toEqual([loose, 'one'])
     expect(right.ids()).toEqual([loose, 'one'])
     expect(left.saved.getSnapshot()).not.toHaveProperty('pins')
@@ -81,7 +82,7 @@ describe('directory tabs', () => {
     const sessions = Array.from({ length: 100 }, (_, index) => session(String(index), repo, 100 - index))
     sessions.push({ ...session('busy', repo), status: { ...idle, running: true } })
     const catalog = source(sessions)
-    catalog.set({ ...catalog.getSnapshot(), open: ['80' as Id] })
+    catalog.set({ ...catalog.getSnapshot(), open: [brandString<Id>('80')] })
     const { first, model, ids } = tree(catalog, [repo])
     expect(ids()).toEqual(['0', '1', '2', '3', '4', '80', 'busy'])
     const unchanged = first('node')
