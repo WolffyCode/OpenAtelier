@@ -37,6 +37,7 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   readonly env: Omit<RowEnv, 'flashing'>
 }) {
   const [flashing, setFlashing] = useState<TreeKey | null>(null)
+  const invalid = env.editing?.error ? env.editing : null
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scroller,
@@ -44,6 +45,9 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
     getItemKey: index => model.rowInfo(index)?.key ?? index,
     overscan: OVERSCAN_ROWS,
   })
+  useEffect(() => {
+    if (!invalid) virtualizer.measure()
+  }, [invalid, virtualizer])
   useEffect(() => model.onEvent((event) => {
     if (event.type !== 'reveal' && event.type !== 'added') return
     virtualizer.scrollToIndex(event.index, { align: 'auto' })
@@ -71,11 +75,18 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
         return (
           <div
             key={item.key}
+            data-index={item.index}
+            ref={invalid?.key === row.key ? virtualizer.measureElement : undefined}
             className={css.slot}
             data-gap={hasGapAbove(row.type, item.index)}
             style={{ transform: `translateY(${item.start}px)` }}
           >
             <TreeRowView row={row} env={rowEnv} isUnderProject={model.rowInfo(item.index)?.underProject === true} />
+            {invalid?.key === row.key && (
+              <div className={css.fieldError} role="alert">
+                {invalid.error === 'duplicate' ? env.t('operation.duplicate', { name: invalid.text.trim() }) : env.t('operation.empty')}
+              </div>
+            )}
           </div>
         )
       })}

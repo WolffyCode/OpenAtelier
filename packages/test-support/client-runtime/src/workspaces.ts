@@ -142,16 +142,15 @@ export class TestWorkspaces implements IWorkspaces {
    * observable effect: the id joins the list state's archive set.
    * @param sessionId - session to archive.
    */
-  async archiveSession(sessionId: SessionId): Promise<void> {
+  async archiveSession(sessionId: SessionId): Promise<boolean> {
     this.calls.push({ method: 'archiveSession', args: [sessionId] })
     const stub = this.stubs.get('archiveSession')
-    if (stub !== undefined) {
-      await (stub(sessionId) as Promise<void>)
-      return
-    }
+    if (stub !== undefined) return await (stub(sessionId) as Promise<boolean>)
+    if (this.list.getSnapshot().archivedSessionIds.includes(sessionId)) return false
     await this.update((draft) => {
       draft.archivedSessionIds = [...draft.archivedSessionIds, sessionId]
     })
+    return true
   }
 
   /**

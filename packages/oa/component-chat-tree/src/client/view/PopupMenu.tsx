@@ -15,11 +15,13 @@ import css from './popup-menu.module.css'
 
 /** One entry of a menu: an item, or the line parting two groups. */
 export type PopupMenuEntry =
+  | { readonly kind: 'legacy'; readonly id: string; readonly content: ReactNode }
   | { readonly kind: 'separator'; readonly id: string }
   | PopupMenuItem
 
 export interface PopupMenuItem {
   readonly kind: 'item'
+  readonly plugin?: boolean
   readonly id: string
   readonly label: string
   /** A value on the right: what 「拷贝 ▸」 would copy, how many there are. */
@@ -174,6 +176,7 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
       aria-expanded={hasSubmenu ? isOpen : undefined}
       className={css.item}
       data-item-id={item.id}
+      data-plugin={item.plugin}
       data-hot={isHot}
       tabIndex={-1}
       onPointerEnter={(event) => { onHover(item, event.currentTarget) }}
@@ -205,9 +208,10 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
     if (!menu.matches(':popover-open')) menu.showPopover()
     setPosition(placeOf(panel, menu))
   }, [panel])
+  const ready = position !== undefined
   useLayoutEffect(() => {
-    if (isTopmost) ref.current?.focus({ preventScroll: true })
-  }, [isTopmost])
+    if (ready && isTopmost) ref.current?.focus({ preventScroll: true })
+  }, [isTopmost, ready])
   const isChecks = hasChecks(panel.entries)
   const hover = useCallback((item: PopupMenuItem, element: HTMLElement): void => {
     setHotId(current => item.isDisabled === true ? current : item.id)
@@ -225,19 +229,22 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}
     >
-      {panel.entries.map(entry => entry.kind === 'separator'
-        ? <div key={entry.id} role="separator" className={css.separator} />
-        : (
-          <ItemButton
-            key={entry.id}
-            item={entry}
-            isHot={entry.id === hotId}
-            isChecks={isChecks}
-            isOpen={entry.id === openItemId}
-            onHover={hover}
-            onPick={actions.onPick}
-          />
-        ))}
+      {panel.entries.map((entry) => {
+        if (entry.kind === 'legacy') return <div className={css.legacy} key={entry.id}>{entry.content}</div>
+        return entry.kind === 'separator'
+          ? <div key={entry.id} role="separator" className={css.separator} />
+          : (
+            <ItemButton
+              key={entry.id}
+              item={entry}
+              isHot={entry.id === hotId}
+              isChecks={isChecks}
+              isOpen={entry.id === openItemId}
+              onHover={hover}
+              onPick={actions.onPick}
+            />
+          )
+      })}
     </MenuSurface>
   )
 }

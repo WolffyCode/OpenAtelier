@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { initialTreeState, type TreeState } from '@openatelier/chat-tree-model'
+import { initialTreeState, type Action, type TreeState } from '@openatelier/chat-tree-model'
 import type { CanvasComponentType, CanvasTabMenuItem, ComponentRef } from '@openatelier/canvas/client/contract'
 import { createTreeRegistry, treeStateSchema, type TreeRegistry } from './adapter/index.ts'
 import { ChatTreeTab, type ChatTreeInjected } from './view/ChatTreeTab.tsx'
@@ -24,8 +24,13 @@ declare module '@openatelier/canvas/client/contract' {
 /** Services required to offer the tree in the grid. */
 export const inject = [
   'canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus',
-  'hosts', 'hostStatus',
+  'hosts', 'hostStatus', 'contextMenus', 'remoteAccess',
 ]
+
+const TAB_ICONS: Partial<Record<Action, NonNullable<CanvasTabMenuItem['icon']>>> = {
+  new: 'general/edit', search: 'general/search', addProject: 'general/add',
+  expandAll: 'general/expandAll', collapseAll: 'general/collapseAll', showArchive: 'oi/general/archive',
+}
 
 /**
  * The tab's own items at the top of 「页签特有」 (对话规格 3.9): the tree's menu for the tab, in its words.
@@ -41,13 +46,15 @@ function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typ
     const look = { t, keysOf: () => undefined, projects: model.getSnapshot().projects }
     const { entries, commands, commandIds } = treeMenuOf(model.menu('tab'), 'tab', look)
     return entries.flatMap((entry, index): readonly CanvasTabMenuItem[] => {
-      if (entry.kind === 'separator') return []
+      if (entry.kind !== 'item') return []
       const command = commands.get(entry.id)
       const commandId = commandIds.get(entry.id)
+      const icon = command?.type === 'invoke' ? TAB_ICONS[command.action] : undefined
       const isAfterLine = entries[index - 1]?.kind === 'separator'
       return [{
         id: entry.id,
         label: entry.label,
+        ...(icon ? { icon } : {}),
         ...commandId === undefined ? {} : { commandId },
         separatorBefore: isAfterLine,
         enabled: () => entry.isDisabled === true ? '' : true,
@@ -74,11 +81,18 @@ export function apply(ctx: Context): void {
     tabMenu: tabMenuOf(ctx, registry),
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat-tree: kind')
-  const injected: ChatTreeInjected = { registry, shortcutCatalog: ctx.shortcuts.catalog }
+  const legacySlot = 'sidebar.workspaces.session.menu.item'
+  const injected: ChatTreeInjected = {
+    registry, shortcutCatalog: ctx.shortcuts.catalog,
+    legacyItems: {
+      getSnapshot: () => ctx.slots.entries(legacySlot).length > 0,
+      subscribe: listener => ctx.slots.subscribe(legacySlot, listener),
+    },
+  }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
     children: {
-      'sidebar.session.row.trailing': { kind: 'list', scope: 'root' },
+      'sidebar.session.row.trailing': { kind: 'list', scope: 'root', inline: true },
       'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
     },
     inject: () => injected,

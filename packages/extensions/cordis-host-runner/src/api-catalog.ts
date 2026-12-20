@@ -6375,7 +6375,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the updated Workspace projection.',
       },
       {
-        signature: '@Remote(\'archiveSession\') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>',
+        signature: '@Remote(\'archiveSession\') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveSessionValue>',
         description: 'Hide one known Session from Workspace grouping surfaces.',
         parameters: [{ name: 'request', description: 'Session identity to archive.' }],
         returns: 'the complete resulting archive set.',
@@ -6505,15 +6505,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete committed workspace order.',
       },
       {
-        signature: 'archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<void>',
+        signature: 'archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<boolean>',
         description: 'Archive one session durably. The session must exist (live or in session persistence); its workspace accounting — or lack of one — is irrelevant. Without `stopActivity` the session must also be inactive: the `workspace/session-activity` waterfall is asked once, and any reported activity rejects with WorkspaceActiveSessionError before anything is written. With `stopActivity` the archive is written without an activity check, and the `workspace/session-stop` providers are then asked to stop the session\'s work: the durable archive set is what a provider\'s `agent/pre-step` gate reads, so every wake the stops induce is already blocked. Archiving drops the session\'s pin in the same durable write (pinning and archival are mutually exclusive). An already archived id resolves without writing, asking, or stopping.',
         parameters: [{ name: 'sessionId', description: 'The session to archive.' }, { name: 'options', description: 'Whether running work is stopped instead of refusing.' }],
-        returns: 'resolution after durability, any stop requests, and follow-up admission.',
+        returns: 'True only for the writer that added the Session to the archive.',
       },
       {
-        signature: 'archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[] | undefined>',
+        signature: 'archiveAllSessions( workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[], ): Promise<readonly SessionId[] | undefined>',
         description: 'Archive every unarchived Session the Workspace accounts, in one durable write that also drops those Sessions\' pins. Archived members, the Workspace itself, and every accounting slot stay as they are, so each Session can be unarchived individually back to its position. The `workspace/session-activity` waterfall is asked once per candidate; when any candidate is active the call rejects with WorkspaceActiveSessionsError and writes nothing. A later Workspace deletion leaves the archive set unchanged.',
-        parameters: [{ name: 'workspaceId', description: 'The Workspace whose Sessions are archived.' }],
+        parameters: [{ name: 'workspaceId', description: 'The Workspace whose Sessions are archived.' }, { name: 'expectedSessionIds', description: 'Confirmed non-blank roots. Omission archives the complete unarchived account.' }],
         returns: 'the newly archived Session ids in Workspace order (empty when none remained), or `undefined` when no Workspace has that id.',
       },
       {
@@ -7450,6 +7450,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Coordinate directory validation and publication with a resource operation on the directory, such as a checkout being removed.',
     description: 'Coordinate directory validation and publication with a resource operation on the directory, such as a checkout being removed. A listener that must wait awaits that operation, then calls `next()`; every other listener calls `next()` at once. A rejection fails this access and leaves the recorded directory unchanged; it is not a fallback.',
     parameters: [{ name: 'request', description: 'owner, requested path (null validates the current directory), and the access\'s cancellation.' }, { name: 'next', description: 'perform validation and commit.' }],
+  },
+  {
+    name: 'workspace/archive-roots',
+    mode: 'waterfall',
+    signature: '\'workspace/archive-roots\'( members: readonly SessionId[], next: () => Promise<readonly SessionId[] | undefined>, ): Promise<readonly SessionId[] | undefined>',
+    summary: 'Limit project archive candidates to the currently listed, non-blank roots.',
+    description: 'Limit project archive candidates to the currently listed, non-blank roots.',
+    parameters: [{ name: 'members', description: 'Unarchived workspace members.' }, { name: 'next', description: 'Further restrictions, or undefined if no provider is installed.' }],
   },
   {
     name: 'workspace/session-activity',
@@ -14293,7 +14301,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceArchiveAllSessionsRequest',
-    declaration: 'export interface WorkspaceArchiveAllSessionsRequest {\n    readonly workspaceId: WorkspaceId;\n}',
+    declaration: 'export interface WorkspaceArchiveAllSessionsRequest {\n    readonly expectedSessionIds?: readonly SessionId[];\n    readonly workspaceId: WorkspaceId;\n}',
   },
   {
     name: 'WorkspaceArchiveAllSessionsValue',
@@ -14302,6 +14310,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceArchiveSessionRequest',
     declaration: 'export interface WorkspaceArchiveSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceArchiveSessionValue',
+    declaration: 'export interface WorkspaceArchiveSessionValue extends WorkspaceArchiveValue {\n    readonly newlyArchived: boolean;\n}',
   },
   {
     name: 'WorkspaceArchiveValue',

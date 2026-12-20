@@ -8,6 +8,18 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'operation.archiveChanged': '这个目录里的对话变了，再点一次归档',
+  'operation.empty': '名字不能是空的',
+  'operation.duplicate': '这棵树里已经有叫「{name}」的项目',
+  'operation.cancel': '取消',
+  'operation.stopAsk': '「{name}」还在跑，停止并归档？',
+  'operation.projectAsk': '归档「{name}」里的 {count} 个对话？',
+  'operation.busy': '「{name}」里还有 {count} 个在跑，停掉再归档整个目录',
+  'operation.single': '已归档「{name}」',
+  'operation.many': '已归档 {count} 个对话',
+  'operation.undo': '撤销',
+  'operation.stop': '停止并归档',
+  'operation.failed': '操作失败，请重试',
   kind: 'agent对话树',
   tab: '对话树目录',
   'top.new': '新对话',
@@ -126,6 +138,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 export const en = {
+  'operation.archiveChanged': 'The conversations in this folder changed. Try archiving again.',
+  'operation.empty': 'Name cannot be empty',
+  'operation.duplicate': 'This tree already has a project named “{name}”',
+  'operation.cancel': 'Cancel',
+  'operation.stopAsk': '“{name}” is running. Stop and archive it?',
+  'operation.projectAsk': 'Archive {count} conversations in “{name}”?',
+  'operation.busy': '{count} still running in “{name}”. Stop them before archiving the folder.',
+  'operation.single': 'Archived “{name}”',
+  'operation.many': 'Archived {count} conversations',
+  'operation.undo': 'Undo',
+  'operation.stop': 'Stop and archive',
+  'operation.failed': 'Action failed. Try again.',
   kind: 'Agent conversation tree',
   tab: 'Conversation directory',
   'top.new': 'New conversation',
@@ -234,6 +258,18 @@ export const en = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ja = {
+  'operation.archiveChanged': 'フォルダ内の会話が変わりました。もう一度アーカイブしてください。',
+  'operation.empty': '名前を入力してください',
+  'operation.duplicate': '「{name}」というプロジェクトは既にあります',
+  'operation.cancel': 'キャンセル',
+  'operation.stopAsk': '「{name}」を停止してアーカイブしますか？',
+  'operation.projectAsk': '「{name}」の会話 {count} 件をアーカイブしますか？',
+  'operation.busy': '「{name}」で {count} 件実行中です。停止してからアーカイブしてください',
+  'operation.single': '「{name}」をアーカイブしました',
+  'operation.many': '会話 {count} 件をアーカイブしました',
+  'operation.undo': '元に戻す',
+  'operation.stop': '停止してアーカイブ',
+  'operation.failed': '操作に失敗しました。再試行してください',
   kind: 'エージェントの会話ツリー',
   tab: '会話一覧',
   'top.new': '新しい会話',
@@ -342,6 +378,18 @@ export const ja = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const es = {
+  'operation.archiveChanged': 'Las conversaciones han cambiado. Intenta archivar de nuevo.',
+  'operation.empty': 'El nombre no puede estar vacío',
+  'operation.duplicate': 'Ya existe el proyecto «{name}» en este árbol',
+  'operation.cancel': 'Cancelar',
+  'operation.stopAsk': '«{name}» sigue en curso. ¿Detener y archivar?',
+  'operation.projectAsk': '¿Archivar {count} conversaciones en «{name}»?',
+  'operation.busy': 'Quedan {count} en curso en «{name}». Detenlas antes de archivar la carpeta.',
+  'operation.single': '«{name}» se ha archivado',
+  'operation.many': 'Se han archivado {count} conversaciones',
+  'operation.undo': 'Deshacer',
+  'operation.stop': 'Detener y archivar',
+  'operation.failed': 'Error. Vuelve a intentarlo.',
   kind: 'Árbol de conversaciones del agente',
   tab: 'Directorio de conversaciones',
   'top.new': 'Nueva conversación',
@@ -450,6 +498,18 @@ export const es = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const fr = {
+  'operation.archiveChanged': 'Les conversations ont changé. Relancez l’archivage.',
+  'operation.empty': 'Le nom est obligatoire',
+  'operation.duplicate': 'Le projet « {name} » existe déjà dans cet arbre',
+  'operation.cancel': 'Annuler',
+  'operation.stopAsk': '« {name} » est en cours. Arrêter et archiver ?',
+  'operation.projectAsk': 'Archiver les {count} conversations de « {name} » ?',
+  'operation.busy': '{count} en cours dans « {name} ». Arrêtez-les avant d’archiver le dossier.',
+  'operation.single': '« {name} » archivée',
+  'operation.many': '{count} conversations archivées',
+  'operation.undo': 'Annuler',
+  'operation.stop': 'Arrêter et archiver',
+  'operation.failed': 'Échec de l’opération. Réessayez.',
   kind: 'Arborescence des conversations de l’agent',
   tab: 'Répertoire des conversations',
   'top.new': 'Nouvelle conversation',
@@ -558,6 +618,18 @@ export const fr = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const de = {
+  'operation.archiveChanged': 'Die Gespräche haben sich geändert. Bitte erneut archivieren.',
+  'operation.empty': 'Name darf nicht leer sein',
+  'operation.duplicate': 'Projekt „{name}“ ist bereits vorhanden',
+  'operation.cancel': 'Abbrechen',
+  'operation.stopAsk': '„{name}“ läuft noch. Stoppen und archivieren?',
+  'operation.projectAsk': '{count} Gespräche in „{name}“ archivieren?',
+  'operation.busy': 'In „{name}“ laufen noch {count} Gespräche. Vor dem Archivieren stoppen.',
+  'operation.single': '„{name}“ archiviert',
+  'operation.many': '{count} Gespräche archiviert',
+  'operation.undo': 'Rückgängig',
+  'operation.stop': 'Stoppen und archivieren',
+  'operation.failed': 'Aktion fehlgeschlagen. Erneut versuchen.',
   kind: 'Agenten-Unterhaltungsbaum',
   tab: 'Unterhaltungsverzeichnis',
   'top.new': 'Neue Unterhaltung',
@@ -666,6 +738,18 @@ export const de = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ru = {
+  'operation.archiveChanged': 'Список диалогов изменился. Повторите архивирование.',
+  'operation.empty': 'Введите имя',
+  'operation.duplicate': 'Проект «{name}» уже есть в этом дереве',
+  'operation.cancel': 'Отмена',
+  'operation.stopAsk': '«{name}» ещё выполняется. Остановить и архивировать?',
+  'operation.projectAsk': 'Архивировать диалоги в «{name}» ({count})?',
+  'operation.busy': 'В «{name}» ещё выполняются диалоги ({count}). Сначала остановите их.',
+  'operation.single': '«{name}» в архиве',
+  'operation.many': 'В архиве диалогов: {count}',
+  'operation.undo': 'Отменить',
+  'operation.stop': 'Остановить и архивировать',
+  'operation.failed': 'Не удалось выполнить действие. Повторите попытку.',
   kind: 'Дерево диалогов агента',
   tab: 'Каталог диалогов',
   'top.new': 'Новый диалог',
@@ -774,6 +858,18 @@ export const ru = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const pt = {
+  'operation.archiveChanged': 'As conversas mudaram. Tente arquivar novamente.',
+  'operation.empty': 'O nome não pode ficar vazio',
+  'operation.duplicate': 'Já existe um projeto chamado “{name}” nesta árvore',
+  'operation.cancel': 'Cancelar',
+  'operation.stopAsk': '“{name}” em execução. Parar e arquivar?',
+  'operation.projectAsk': 'Arquivar {count} conversas em “{name}”?',
+  'operation.busy': 'Ainda há {count} em execução em “{name}”. Pare antes de arquivar a pasta.',
+  'operation.single': '“{name}” arquivada',
+  'operation.many': '{count} conversas arquivadas',
+  'operation.undo': 'Desfazer',
+  'operation.stop': 'Parar e arquivar',
+  'operation.failed': 'Falha na operação. Tente novamente.',
   kind: 'Árvore de conversas do agente',
   tab: 'Diretório de conversas',
   'top.new': 'Nova conversa',

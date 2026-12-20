@@ -21,14 +21,30 @@ function overlay(home: string, scripted: boolean) {
   const name = '@fixture/oa-probe'
   writeFileSync(join(root, 'package.json'), JSON.stringify({
     name, version: '1.0.0', type: 'module', exports: { '.': './index.js', './client': './client.js' },
-    dsh: { client: { platform: 'web', inject: ['@openatelier/shell'] } },
+    dsh: { client: { platform: 'web', inject: ['@openatelier/shell', '@deepseek-ai/dsh-client-ui-context-menu'] } },
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
-  writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:()=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices'],apply(ctx){
+  writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:require=>({
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
+        let releaseTreeItem
         window.__OA_PROBE__={
+          legacyTreeItem:()=>slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register(
+            {name:'sidebar.workspaces.session.menu.item',id:'fixture.legacy',order:700},
+            ({sessionId,displayTitle,useMenuOpenState})=>{
+              const [open,setOpen]=useMenuOpenState()
+              return open?require('react').createElement('button',{type:'button',role:'menuitem',
+                onClick:()=>{document.body.dataset.legacySession=sessionId;setOpen(false)}},'Legacy '+displayTitle):null
+            })),
+
+          treeItem:enabled=>{
+            releaseTreeItem?.()
+            releaseTreeItem=enabled?ctx.contextMenus.register({
+              id:'fixture.tree',target:'session',order:800,
+              resolve:()=>[{id:'sample',label:'Linear LIN-57',run:()=>{document.body.dataset.treePlugin='selected'}}],
+            }):undefined
+          },
           required:window.__DSH_BOOT__.required,
           ready:()=>ctx.uiWorkspace.defaultWorkspace()!==undefined,
           sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
@@ -137,6 +153,9 @@ export type ProbeCanvasCommand = 'switchTo' | 'restore'
 
 /** What the probe plugin above puts on the page's window, for the suites to read inside `page.evaluate`. */
 interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unknown> {
+  /** Register or withdraw a Session menu contribution while the menu is open. */
+  treeItem(enabled: boolean): void
+  legacyTreeItem(): void
   required: string[]
   ready(): boolean
   sessions(): [string, string | undefined][]
