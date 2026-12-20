@@ -71,6 +71,20 @@ export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 
  * @param config - live content resolution deadline.
  */
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
+  ctx.effect(() => {
+    const observed = new Set<SessionId>()
+    const applyReleases = () => {
+      const ids: SessionId[] = []
+      for (const { sessionId } of ctx.workspaces.list.getSnapshot().detached ?? []) {
+        if (!observed.has(sessionId)) ids.push(sessionId)
+      }
+      if (ids.length === 0) return
+      ctx.sessions.applyDetachedSessions(ids)
+      for (const id of ids) observed.add(id)
+    }
+    applyReleases()
+    return ctx.workspaces.list.subscribe(applyReleases)
+  }, 'component-chat: independent session routes')
   const targets = new Targets()
   const providers = createSnapshotStore<readonly ChatContentProvider[]>([])
   const starting = new StartingDrafts(providers)
