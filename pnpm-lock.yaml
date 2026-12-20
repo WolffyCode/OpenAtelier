@@ -19513,10 +19513,11 @@ importers:
         version: 6.1.1(supports-color@9.4.0)(typescript@6.0.3)(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
 
   packages/oa/chat-tree-model:
-    devDependencies:
-      '@deepseek-ai/dsh-api-workspace-controller':
+    dependencies:
+      '@deepseek-ai/dsh-session':
         specifier: workspace:*
-        version: link:../../api/workspace-controller
+        version: link:../../core/session
+    devDependencies:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
