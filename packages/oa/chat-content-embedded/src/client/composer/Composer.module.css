@@ -153,3 +153,4 @@
   box-shadow: inset 0 0 0 1px var(--v-menu-border), 0 20px 60px rgb(0 0 0 / 30%);
 }
 .composer [data-list] { mask: linear-gradient(transparent, black var(--fade-top, 0px), black calc(100% - var(--fade-bottom, 0px)), transparent); }
+.stats { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--v-text-xs); color: var(--v-fg-xmuted); }

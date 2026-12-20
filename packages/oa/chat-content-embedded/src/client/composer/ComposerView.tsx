@@ -93,11 +93,13 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
           <Tools bar={bar} layout={layout} model={model} snapshot={snapshot} />
         </div>
       </div>
-      <div className={css.below} data-composer-dock="">
-        {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && bar.renderChild('conversation.composer.dock', {})}
+      <div className={css.below}>
         {snapshot && snapshot.phase !== 'draft' && <FixedPlace location={snapshot.location} />}
         {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
       </div>
+      {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && <div className={css.stats} data-composer-dock="">
+        {bar.renderChild('conversation.composer.dock', {})}
+      </div>}
       {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>
   )
