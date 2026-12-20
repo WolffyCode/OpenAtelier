@@ -583,6 +583,12 @@ describe('batch three', () => {
 })
 
 describe('child conversations (28–30e)', () => {
+  async function expectChevronGap(row: Locator) {
+    const chevron = await boxOf(row.locator('button[aria-expanded]'))
+    const icon = await boxOf(row.locator('[data-drag-icon]'))
+    expect(icon.x - (chevron.x + chevron.width)).toBe(6)
+  }
+
   const reviewer = '审查员：看 diff'
   const running = '补过期用例'
   const writer = '找会话写入点'
@@ -632,6 +638,8 @@ describe('child conversations (28–30e)', () => {
     await shoot(folded, '28-折叠')
     await folded.close()
     const page = await openScene('28-展开')
+    await expectChevronGap(rowNamed(page, reviewer))
+    await expectChevronGap(rowNamed(page, '补会话过期的测试'))
     for (const name of [writer, reviewer]) {
       const row = rowNamed(page, name)
       expect(await row.evaluate(el => getComputedStyle(el).columnGap)).toBe('6px')
@@ -687,6 +695,7 @@ describe('child conversations (28–30e)', () => {
     const stop = name === '30b-停止' || name === '30b-重试'
     const title = stop ? running : reviewer
     const row = rowNamed(page, title)
+    if (name === '30c-成功') await expectChevronGap(row)
     const before = await row.getAttribute('data-key')
     await (await detachMenu(page, title)).click()
     const confirm = page.getByRole('button', { name: stop ? '停止并变成独立对话' : '变成独立对话', exact: true })
@@ -728,6 +737,7 @@ describe('child conversations (28–30e)', () => {
       expect(await row.locator('[data-logical=true]').count()).toBe(0)
       expect(await row.evaluate(el => getComputedStyle(el).columnGap)).toBe('10px')
       if (!stop) {
+        await expectChevronGap(row)
         expect(await page.getByText('在「acme-api」下；它下面的 1 个子 agent 跟着它', { exact: true }).count()).toBe(1)
         expect(await row.getAttribute('data-flash')).toBe('true')
         await row.evaluate((el) => {
@@ -768,6 +778,8 @@ describe('child conversations (28–30e)', () => {
     await page.getByRole('button', { name: '已归档', exact: true }).click()
     expect(await rowNamed(page, writer).getByText('单独归档').count()).toBe(1)
     expect(await rowNamed(page, '复查并发锁').getByText('父已归档').count()).toBe(1)
+    await expectChevronGap(rowNamed(page, reviewer))
+    await expectChevronGap(rowNamed(page, '补会话过期的测试'))
     const item = await detachMenu(page, reviewer)
     expect(await page.getByRole('menuitem', { name: /恢复/ }).count()).toBe(0)
     await item.hover()

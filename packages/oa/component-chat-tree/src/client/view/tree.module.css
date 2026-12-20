@@ -28,6 +28,8 @@
   /* The forest (3.13): each level steps 22 right until the fifth; a narrow tree steps 11 until the third. */
   --tree-step: 22px;
   --tree-chevron: 12px;
+  --tree-chevron-gap: 6px;
+  --tree-child-icon-margin: calc(var(--tree-gap) - var(--tree-chevron-gap));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -512,14 +514,16 @@ button.chevron {
   --node-icon-x: var(--tree-text);
 }
 .node > :is(.chevron, .chevronSlot) {
-  margin-left: calc(-1 * (var(--tree-chevron) + var(--node-gap)));
+  /* The chevron stays on its guide even when the rest of the row uses a wider gap. */
+  margin-left: calc(-1 * (var(--tree-chevron) + var(--tree-chevron-gap)));
+  margin-right: calc(var(--tree-chevron-gap) - var(--node-gap));
 }
 /* Child rows pack the trailing items closer but keep the icon-to-title distance of the main list. */
 .node[data-child='true'] {
-  --node-gap: 6px;
+  --node-gap: var(--tree-chevron-gap);
 }
 .node[data-child='true'] > .icon {
-  margin-right: 4px;
+  margin-right: var(--tree-child-icon-margin);
 }
 .chevronSlot {
   flex: none;
