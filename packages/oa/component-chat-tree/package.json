@@ -1,6 +1,6 @@
 {
   "name": "@openatelier/component-chat-tree",
-  "description": "Workspace and conversation browser for OpenAtelier canvas tabs",
+  "description": "Project and conversation tree for OpenAtelier canvas tabs",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",

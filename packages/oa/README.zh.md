@@ -32,7 +32,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`notices`](notices/README.zh.md) | 收下所有通知，记着通知中心和铃铛要画的东西。 |
 | [`component-chat`](component-chat/README.zh.md) | 登记对话组件种类。 |
 | [`chat-tree-model`](chat-tree-model/README.zh.md) | 维护会话关系和单棵树的状态。 |
-| [`component-chat-tree`](component-chat-tree/README.zh.md) | 在画布页签里承载工作区和会话列表。 |
+| [`component-chat-tree`](component-chat-tree/README.zh.md) | 由 `adapter/` 对接画布页签和 `chat-tree-model`，由 `view/` 绘制对话树。 |
 | [`chat-composer-model`](chat-composer-model/README.zh.md) | 为嵌入对话提供模型选择、工作区选择和按键提示。 |
 | [`chat-content-embedded`](chat-content-embedded/README.zh.md) | 画 DSH 对话正文，转换会话 id。 |
 | [`dsh-open-bridge`](dsh-open-bridge/README.zh.md) | 接住 DSH 右栏的打开请求。 |
