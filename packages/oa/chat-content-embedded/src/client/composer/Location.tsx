@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComposerModel, Location, Snapshot } from '@openatelier/chat-composer-model'
+import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ComposerHost } from './host.ts'
@@ -48,7 +49,7 @@ export function QuickStarts({ snapshot, model }: { snapshot: Snapshot; model: Co
 
 type Column = 'host' | 'project'
 
-function Places({ location, model, active }: PlaceProps & { active: Column }) {
+function Places({ location, model, active, home }: PlaceProps & { active: Column; home: string | undefined }) {
   const t = useWords()
   const [query, setQuery] = useState('')
   const needle = query.trim().toLocaleLowerCase()
@@ -108,7 +109,7 @@ function Places({ location, model, active }: PlaceProps & { active: Column }) {
             const projects = group.projects.filter(item => item.name.toLocaleLowerCase().includes(needle))
             if (!projects.length) return null
             return <div key={group.parent}>
-              <div className={css.heading} title={group.parent}>{group.parent}</div>
+              <div className={css.heading} title={group.parent}>{abbreviateHomePath(group.parent, home)}</div>
               {projects.map(item => <div key={item.id}>{project(item.id, item.name)}</div>)}
             </div>
           })}
@@ -159,9 +160,9 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     <div className={css.buttons} ref={root}>
       {button('host', 'lucide/laptop', computerName(location.host, t('local')))}
       {button('project', project ? 'lucide/folder' : 'lucide/messages-square', project?.name ?? t('none'))}
-      {active && <Places location={{ ...location, project }} model={model} active={active} />}
+      {active && <Places location={{ ...location, project }} model={model} active={active} home={host.home} />}
     </div>
-    <span className={css.path} title={project?.path}>{project?.path}</span>
+    <span className={css.path} title={project?.path}>{project && abbreviateHomePath(project.path, host.home)}</span>
     {workspace && host.renderFactorySlot('workspace.picker', {
       addOnly: true, open: adding, selectedId: workspace.selectedId,
       onClose: () => { setAdding(false) }, onPick: workspace.pick,

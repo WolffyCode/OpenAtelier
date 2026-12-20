@@ -29,9 +29,9 @@ export interface EmbeddedPanel {
 /** What the panel's registration hands it: the plugin's composer models. */
 export interface EmbeddedPanelInjected {
   translate: React.ContextType<typeof ComposerLanguage>
+  home?: string | undefined
   composers: ComposerRegistry
 }
-
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** Session-scoped host of the embedded conversation. One renderer receives the active target and Workspace picker. */
@@ -55,8 +55,8 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const { id, visible, viewed } = info.component
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
-    composers, binding, instance: id, renderFactorySlot,
-  }), [composers, binding, id, renderFactorySlot])
+    composers, binding, instance: id, renderFactorySlot, home: props.home,
+  }), [composers, binding, id, renderFactorySlot, props.home])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>

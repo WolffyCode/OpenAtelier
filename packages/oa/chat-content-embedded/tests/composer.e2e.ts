@@ -118,6 +118,7 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   await expect.poll(() => picker.textContent()).toContain('acme-api')
   const input = chat.locator(editor)
   await expect.poll(() => input.textContent()).toContain('看一下这个项目')
+  await chat.getByText('~/acme-api', { exact: true }).waitFor()
   await capture(chat, '02')
   await input.click()
   await chat.keyboard.press('End')
