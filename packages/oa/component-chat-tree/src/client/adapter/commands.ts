@@ -1,4 +1,5 @@
 /** Workspace operations and plugin contributions, bound to the current session target. */
+import { z } from 'zod'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { WorkspaceArchiveError, WorkspaceId, SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -132,6 +133,32 @@ async function archive(ctx: Context, effect: Extract<Effect, { type: 'archive' }
   }
 }
 
+const detachFailure = z.object({
+  rpcError: z.object({
+    code: z.literal('workspace/detach-refused'),
+    details: z.object({ reason: z.enum(['active', 'unavailable', 'archived', 'stale', 'failed']) }),
+  }),
+})
+
+async function detach(ctx: Context, effect: Extract<Effect, { type: 'detach' }>): Promise<Receipt> {
+  try {
+    const changed = await ctx.workspaces.detachSubagent({
+      sessionId: toDshSessionId(effect.id), parentId: toDshSessionId(effect.parent), stopActivity: effect.stop,
+    })
+    return { ok: true, changed: changed ? [effect.id] : [] }
+  } catch (error) {
+    const refusal = detachFailure.safeParse(error)
+    if (!refusal.success) return { ok: false, code: 'actionFailed' }
+    switch (refusal.data.rpcError.details.reason) {
+      case 'active': return { ok: false, code: 'busy' }
+      case 'unavailable': return unavailable
+      case 'archived':
+      case 'stale': return { ok: false, code: 'stale' }
+      case 'failed': return { ok: false, code: 'writeFailed' }
+    }
+  }
+}
+
 async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' | 'mark' | 'restore' }>): Promise<Receipt> {
   const changed: Id[] = []
   const failed: Id[] = []
@@ -156,7 +183,7 @@ async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' 
  */
 export async function perform(ctx: Context, effect: Effect): Promise<Receipt> {
   switch (effect.type) {
-    case 'detach': return { ok: false, code: 'unavailable' }
+    case 'detach': return detach(ctx, effect)
     case 'copy':
       return await writeClipboard(effect.text) ? { ok: true } : { ok: false, code: 'actionFailed' }
     case 'orderPins':
