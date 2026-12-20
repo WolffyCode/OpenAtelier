@@ -249,6 +249,32 @@ describe('search, display and archive', () => {
     expect(ids()).toEqual([parent.id, child.id])
   })
 
+  it('waits for the catalog, keeps a deleted parent’s branch together and permits restoring its root', async () => {
+    const parent = brandString<Id>('deleted')
+    const orphan: TreeSession = { ...session('child', repo), can: ['open', 'restore'] }
+    const leaf = session('leaf', null)
+    const catalog = source([orphan, leaf])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'loading' }, edges: [
+      { role: 'agent', order: 1, parent, child: orphan.id },
+      { role: 'agent', order: 1, parent: orphan.id, child: leaf.id },
+    ] })
+    const { model, ids, first, effects } = tree(catalog, [repo])
+    expect(ids()).toEqual([])
+    catalog.set({ ...catalog.getSnapshot(), connection: { phase: 'ready' } })
+    const key = first('node').key
+    expect(first('node')).toMatchObject({ depth: 1, missingParent: true })
+    expect(model.detail(key)?.missingParent).toBe(true)
+    await model.dispatch({ type: 'expand', key, value: true })
+    expect(ids()).toEqual(['child', 'leaf'])
+    catalog.set({ ...catalog.getSnapshot(), sessions: [{ ...orphan, archived: true }, leaf] })
+    expect(ids()).toEqual([])
+    await model.dispatch({ type: 'invoke', action: 'showArchive', key: 'tab' })
+    expect(first('node')).toMatchObject({ depth: 1, missingParent: true, quick: ['restore', 'more'] })
+    expect(ids()).toEqual(['child', 'leaf'])
+    await model.dispatch({ type: 'invoke', action: 'restore', key })
+    expect(effects).toEqual([{ type: 'restore', ids: [orphan.id] }])
+  })
+
   it('orders by known creation dates and preserves the order of unknown dates, filters locally and groups by state', async () => {
     const catalog = source([session('z', repo), session('a', repo, 2), { ...session('b', repo), createdAt: 3 }, session('c', null)])
     const { model, ids, rows } = tree(catalog, [repo])

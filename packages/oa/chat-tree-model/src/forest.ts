@@ -51,7 +51,7 @@ function indexRelations(ids: readonly Id[], edges: readonly Edge[]): Map<Id, Ver
     if (edge.role !== 'logical') {
       const child = graph.get(edge.child)
       if (!child) continue
-      // Keep the missing parent as an incoming edge until its catalog arrives.
+      if (!graph.has(edge.parent)) continue
       child.parents.push(edge.parent)
     }
     graph.get(edge.parent)?.links.push(edge)
