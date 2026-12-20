@@ -269,6 +269,7 @@ it('renames a project and conversation, rejects an empty name and copies the new
   await row.click({ button: 'right' })
   expect(await page.getByRole('menuitem', { name: /分叉/ }).count()).toBe(0)
   const menu = page.getByRole('menu').first()
+  await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
   expect((await boxOf(menu)).width).toBeGreaterThanOrEqual(230)
   expect((await boxOf(menu.getByRole('menuitem').first())).height).toBe(27)
   await shoot(page, '05-对话菜单', card)
