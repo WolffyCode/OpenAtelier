@@ -244,6 +244,12 @@ function directoryScenes(): GalleryScene[] {
     }
   })
   const archived = catalogOf(history, { archiveOrder: history.map(item => item.id) })
+  const pages = Array.from({ length: 25 }, (_, i) => ({
+    ...session('page-' + String(i), { title: '记录 ' + String(i + 1), project: ACME.id, cli: 'claude', ago: i * DAY_MS }),
+    archived: true, archivedAt: NOW - i * DAY_MS,
+  }))
+  const searchable = ['🚀会话和会话', '再试会话', '会话草案'].map((title, index) =>
+    session('search-' + String(index), { title, project: ACME.id, cli: 'codex', ago: index * HOUR_MS }))
   const matches = MAIN_SESSIONS.slice(1, 3)
   const withChild = catalogOf([
     ...matches, session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
@@ -258,6 +264,10 @@ function directoryScenes(): GalleryScene[] {
   })
   const at = (x: number, w: number, h: number) => ({ at: { x, y: 60 }, size: { w, h } })
   return [
+    { name: '16-分页', ...at(40, 360, 820), state: ONLY_ACME,
+      catalog: catalogOf(pages, { archiveOrder: pages.map(item => item.id) }) },
+    { name: '17-范围', ...at(40, 360, 420), state: ONLY_ACME,
+      catalog: catalogOf([...searchable, ...ARCHIVED], { archiveOrder: ARCHIVED.map(item => item.id), searchLimit: 2 }) },
     { name: '16-归档祖先', page: 'family', at: { x: 440, y: 540 }, size: { w: 440, h: 340 }, catalog: archived, state: ONLY_ACME },
     { name: '30d-单独归档', page: 'ownArchive', ...at(920, 480, 340), catalog: archived, state: ONLY_ACME },
     { name: '30e-父已归档', page: 'branchArchive', ...at(460, 440, 340), catalog: archived, state: ONLY_ACME },

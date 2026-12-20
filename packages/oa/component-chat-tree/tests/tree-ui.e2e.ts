@@ -8,7 +8,7 @@ import { existsSync, readFileSync, mkdirSync, rmdirSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, headerPoint, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, headerPoint, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
 
 const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
 const WINDOW = { width: 1440, height: 900 } as const
@@ -441,6 +441,13 @@ it('finds a conversation by title, project and ID and keeps only the title hits 
   await input.fill('script')
   await card.getByRole('button', { name: '退出搜索' }).click()
   await expect.poll(() => input.count()).toBe(0)
+  await card.getByRole('button', { name: '搜索', exact: true }).click()
+  await input.fill('script')
+  await input.press('ArrowDown')
+  await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
+  expect(await card.getAttribute('data-focused')).toBe('')
+  await input.press('Enter')
+  await expect.poll(() => chatCardsOf(page).getAttribute('data-focused')).toBe('')
 })
 
 it('switches groups, scope and presentation through the display menu of the current tree (图 17b)', async () => {
@@ -454,6 +461,13 @@ it('switches groups, scope and presentation through the display menu of the curr
     await page.getByText(title, { exact: true }).filter({ visible: true }).last().hover()
     await expect.poll(() => page.getByRole('menu').count()).toBe(2)
   }
+  await submenu('排序')
+  await page.getByRole('menuitemcheckbox', { name: /手动/ }).click()
+  await submenu('排序')
+  await expect.poll(() => page.getByRole('menuitemcheckbox', { name: /手动/ }).getAttribute('aria-checked')).toBe('true')
+  await shoot(page, '14-手动', card)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
   await submenu('分组')
   await expect.poll(() => page.getByRole('menuitemcheckbox', { name: /按位置/ }).getAttribute('aria-checked')).toBe('true')
   await shoot(page, '17b-显示', card)
@@ -466,6 +480,17 @@ it('switches groups, scope and presentation through the display menu of the curr
   await submenu('项目')
   await page.getByRole('menuitemcheckbox', { name: /对话/ }).click()
   await expect.poll(() => display.locator('i').count()).toBe(1)
+  await card.getByRole('button', { name: '新增页签' }).click()
+  await card.getByRole('button', { name: 'agent对话树' }).click()
+  await card.getByText('暂无项目').waitFor()
+  expect(await display.locator('i').count()).toBe(0)
+  await submenu('分组')
+  expect(await page.getByRole('menuitemcheckbox', { name: /按位置/ }).getAttribute('aria-checked')).toBe('true')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await card.getByRole('tab').filter({ hasText: '对话树目录' }).first().click()
+  await expect.poll(() => display.locator('i').count()).toBe(1)
+  await rowOf(card, '已完成').waitFor()
 })
 
 it('opens archived conversations by project and restores them to the tree (图 16)', async () => {
@@ -485,7 +510,14 @@ it('opens archived conversations by project and restores them to the tree (图 1
   await page.getByText('只读打开', { exact: true }).waitFor()
   expect(await page.getByRole('menuitem', { name: /删除/ }).count()).toBe(0)
   await shoot(page, '16-已归档', card)
+  await page.getByText('只读打开', { exact: true }).click()
+  const chats = chatCardsOf(page)
+  await chats.getByText('已归档，只能看', { exact: true }).waitFor()
+  expect(await chats.locator(editor).filter({ visible: true }).count()).toBe(0)
+  await row.click({ button: 'right' })
   await page.getByText('恢复到原位置', { exact: true }).click()
+  await chats.locator(editor).waitFor()
+  expect(await chats.locator('[data-oa-status-strip="archived"]').count()).toBe(0)
   await card.getByText('没有归档的对话').waitFor()
   await shoot(page, '16-空', card)
   await card.getByRole('button', { name: /已归档 0 个/ }).click()

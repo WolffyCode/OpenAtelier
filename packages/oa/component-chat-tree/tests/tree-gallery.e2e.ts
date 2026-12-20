@@ -236,6 +236,45 @@ describe('keyboard (图 24)', () => {
   })
 })
 
+describe('directory interactions with the tree model', () => {
+  it('loads archived rows twelve at a time and returns on Escape', async () => {
+    const page = await openScene('16-分页')
+    const archive = page.getByRole('button', { name: '已归档', exact: true })
+    expect(await archive.count()).toBe(1)
+    await archive.click()
+    const rows = page.getByText(/^记录 \d+$/)
+    await expect.poll(() => rows.count()).toBe(12)
+    await page.getByText('加载更多（还有 13 个）').click()
+    await expect.poll(() => rows.count()).toBe(24)
+    await page.getByText('加载更多（还有 1 个）').click()
+    await expect.poll(() => rows.count()).toBe(25)
+    expect(await rows.last().textContent()).toBe('记录 25')
+    expect(await page.getByText(/加载更多/).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => archive.count()).toBe(1)
+    await page.close()
+  })
+
+  it('limits results, marks UTF-16 title ranges and excludes archived sessions', async () => {
+    const page = await openScene('17-范围')
+    const search = page.getByRole('button', { name: '搜索', exact: true })
+    expect(await search.count()).toBe(1)
+    await search.click()
+    const input = page.getByRole('searchbox')
+    await input.fill('会话')
+    await page.getByText('结果太多，再打几个字缩小范围').waitFor()
+    await input.fill('会话和')
+    await expect.poll(() => page.locator('mark').allTextContents()).toEqual(['会话和'])
+    await input.fill('old1')
+    await page.getByText('没有找到「old1」').waitFor()
+    await input.press('Escape')
+    await expect.poll(() => input.inputValue()).toBe('')
+    await input.blur()
+    await expect.poll(() => search.count()).toBe(1)
+    await page.close()
+  })
+})
+
 describe('directory pages (14, 16, 17, 17b)', () => {
   it('only offers restore on the owner of an archived family', async () => {
     const page = await openScene('16-归档祖先')
