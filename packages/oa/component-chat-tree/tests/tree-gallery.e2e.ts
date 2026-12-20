@@ -281,6 +281,8 @@ describe('directory interactions with the tree model', () => {
     await page.getByText('结果太多，再打几个字缩小范围').waitFor()
     await input.fill('会话和')
     await expect.poll(() => page.locator('mark').allTextContents()).toEqual(['会话和'])
+    await input.fill('会和')
+    await page.getByText('没有找到「会和」').waitFor({ timeout: 2000 })
     await input.fill('c9e')
     await page.getByText('没有找到「c9e」').waitFor({ timeout: 2000 })
     await input.fill('c9e4')
