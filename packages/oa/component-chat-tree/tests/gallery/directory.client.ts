@@ -1,6 +1,6 @@
 /** Explicit view snapshots for the draft's search, display and archive pages. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { Common, MenuGroup, MenuItem, Section, TreeKey, TreeModel, TreeRow, TreeSnapshot } from '@openatelier/chat-tree-model'
+import type { Common, MenuGroup, MenuItem, MenuTarget, Section, TreeKey, TreeModel, TreeRow, TreeSnapshot } from '@openatelier/chat-tree-model'
 import type { GalleryScene } from './scenes.client.ts'
 
 const common = (key: string): Common => ({
@@ -34,6 +34,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
   const base = model.getSnapshot()
   let snapshot: TreeSnapshot = { ...base, toolbar: ['new', 'showArchive', 'display', 'search'] }
   let menu: MenuGroup[] = []
+  const menus = new Map<MenuTarget, MenuGroup[]>()
   if (page === 'family' || page === 'ownArchive' || page === 'branchArchive') {
     const separate = page === 'ownArchive'
     const branch = page === 'branchArchive'
@@ -68,6 +69,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
       { type: 'actions', items: [{ action: 'copy', disabled: false, items: [{ action: 'copy', field: 'id', disabled: false }] }] },
       { type: 'actions', items: [{ action: 'detach', disabled: false }] },
     ]
+    if (branch) menus.set(brandString<TreeKey>('找会话写入点'), menu.slice(0, 2))
   } else if (page === 'archive' || page === 'projectArchive' || page === 'emptyArchive') {
     const scoped = page === 'projectArchive'
     const count = scoped ? 3 : sessions.length
@@ -138,9 +140,9 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
       if (row) return { row, unknown: [], children: [], members: [], ...row.type === 'node' && row.restoreOwner && { restoreOwner: row.restoreOwner } }
       return undefined
     },
-    menu: () => menu,
-    watchMenu: (_key, listener) => {
-      listener(menu)
+    menu: key => menus.get(key) ?? menu,
+    watchMenu: (key, listener) => {
+      listener(menus.get(key) ?? menu)
       return () => {}
     },
     rows: (from, to) => rows.slice(from, to),

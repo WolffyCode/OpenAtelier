@@ -115,9 +115,8 @@ export function DetailCard({ detail, row, title, now, t, searching }: {
   const style = place === undefined ? { visibility: 'hidden' as const } : { left: place.left, top: place.top }
   if (owner && detail.row.type === 'node') {
     const direct = detail.row.node.edge?.parent === owner.id
-    const separate = 'session' in detail.row.node && detail.row.node.session.archived
     return <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
-      {t(separate ? 'archive.separate' : 'archive.inherited')}<br />
+      {t('archive.inherited')}<br />
       <span>{t(direct ? 'archive.owner' : 'archive.ancestor', { name: owner.title ?? t('row.untitled') })}</span>
     </div>
   }
