@@ -1,0 +1,531 @@
+/* The conversation directory tab (对话树 v2). Everything but the colours follows v1's last agent tree
+   (OpenAtelier@c9324a1e uninstalled-plugins/agent-tree/src/client/views/tree.module.css, after 0168 and 0169) at UI
+   size 14, as decision 194 says; the row is 28 high (decision 194 item 7, v1 was the row token + 4 = 31). The rules
+   name v1's colour tokens (--v-*); the v1 → 2.0 colour table that defines them is the one the composer uses. The
+   forest layout (indent per level, guides, the depth cap) is 对话规格 3.13. */
+.tree {
+  container: chat-tree / inline-size;
+  --tree-pad: 10px;
+  --tree-icon: 16px;
+  --tree-gap: 10px;
+  --tree-row: 28px;
+  --tree-radius: 8px;
+  /* Where the words start: project names, the 「对话」 section's titles and the hint rows line up here. */
+  --tree-text: calc(var(--tree-pad) + var(--tree-icon) + var(--tree-gap));
+  --tree-section-gap: 12px;
+  --tree-mini: 22px;
+  --tree-mini-icon: 14px;
+  --tree-hover-ms: 120ms;
+  --tree-fold-ms: 220ms;
+  --tree-spin-ms: 900ms;
+  /* The forest (3.13): each level steps 22 right until the fifth; a narrow tree steps 11 until the third. */
+  --tree-step: 22px;
+  --tree-step-cap: 5;
+  --tree-chevron: 12px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 8px 0;
+  color: var(--v-fg);
+  font-size: var(--v-text-base);
+  line-height: 1.5;
+  user-select: none;
+}
+
+.banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: var(--v-text-sm);
+  line-height: 1.35;
+}
+.banner[data-tone='starting'] {
+  background: var(--v-warning-soft);
+  color: var(--v-warning-soft-fg);
+}
+.banner[data-tone='offline'],
+.notice {
+  background: var(--v-danger-soft);
+  color: var(--v-danger-soft-fg);
+}
+.notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: var(--v-text-sm);
+}
+.bannerText {
+  flex: 1;
+  min-width: 0;
+}
+.bannerAction {
+  flex: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--v-fg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bannerAction[data-tone='danger'] {
+  color: var(--v-danger);
+}
+.bannerAction + .bannerAction {
+  margin-left: 4px;
+}
+
+/* The top row: 「新对话」 lays out like a row; the buttons on its right are as high and as round as a row. */
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--tree-row);
+  margin-bottom: 4px;
+}
+.topButton {
+  display: flex;
+  align-items: center;
+  gap: var(--tree-gap);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 var(--tree-pad);
+  border: 0;
+  border-radius: var(--tree-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--tree-hover-ms) var(--v-ease);
+}
+.topButton:hover {
+  background: var(--v-hover);
+}
+.topButton > svg {
+  flex: none;
+  color: var(--v-icon);
+}
+.topButton > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.barButton {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tree-row);
+  height: var(--tree-row);
+  padding: 0;
+  border: 0;
+  border-radius: var(--tree-radius);
+  background: none;
+  color: var(--v-icon);
+  cursor: pointer;
+  transition: background var(--tree-hover-ms) var(--v-ease), color var(--tree-hover-ms);
+}
+.barButton:hover,
+.barButton[data-open='true'] {
+  background: var(--v-hover);
+  color: var(--v-fg);
+}
+.archivedButton {
+  display: flex;
+  gap: 4px;
+  width: auto;
+  padding: 0 7px;
+  font-size: var(--v-text-xs);
+}
+.archivedButton > span {
+  color: var(--v-fg-xmuted);
+}
+/* A filter is on: a small primary-colour dot on the button (3.7). */
+.filterDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--v-accent-bright);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  padding-bottom: 14px;
+  transition: opacity 0.25s;
+}
+/* Can't reach the backend: the last list stays, dimmed and out of reach (3.11). */
+.body[data-dim='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+  filter: saturate(0.6);
+}
+.list {
+  position: relative;
+  width: 100%;
+}
+
+/* Every list row sits in a slot the virtual list places; the slot holds the row's own top gap. */
+.slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--tree-gap);
+  height: var(--tree-row);
+  padding: 0 8px 0 var(--tree-pad);
+  border-radius: var(--tree-radius);
+  outline: none;
+  cursor: default;
+  transition: background var(--tree-hover-ms) var(--v-ease);
+}
+.row:hover,
+.row[data-menu-open='true'] {
+  background: var(--v-hover);
+}
+.row[data-opened='true'] {
+  background: var(--v-wash-4);
+}
+/* The row a menu was opened on gets a ring and keeps its selection (3.2). */
+.row[data-menu-open='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
+}
+.row[data-focused='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
+}
+.row[data-flash='true'] {
+  animation: flash 1s var(--v-ease);
+}
+@keyframes flash {
+  0%,
+  40% {
+    background: var(--v-selected-focus);
+  }
+}
+/* Section headers: the name first, the chevron after, grey words as large as a row; a gap above all but the first. */
+.section {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--tree-row);
+  padding: 0 8px 0 var(--tree-pad);
+  border-radius: var(--tree-radius);
+  outline: none;
+  color: var(--v-fg-muted);
+  cursor: default;
+  transition: background var(--tree-hover-ms) var(--v-ease), color var(--tree-hover-ms);
+}
+.section:hover,
+.section[data-menu-open='true'] {
+  color: var(--v-fg);
+}
+.section[data-focused='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
+}
+.slot[data-gap='true'] {
+  padding-top: var(--tree-section-gap);
+}
+.sectionName {
+  flex: none;
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+}
+.chevron {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tree-chevron);
+  color: var(--v-fg-xmuted);
+  transform: rotate(-90deg);
+  transition: transform var(--tree-fold-ms) var(--v-ease);
+}
+.chevron[data-open='true'] {
+  transform: none;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tree-icon);
+  color: var(--v-icon);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.title[data-untitled='true'] {
+  color: var(--v-fg-muted);
+}
+.meta {
+  flex: none;
+  font-size: var(--v-text-xs);
+  color: var(--v-fg-xmuted);
+  white-space: nowrap;
+}
+.warn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--v-warning);
+}
+.missing .title,
+.missing .icon {
+  color: var(--v-fg-xmuted);
+}
+
+/* The hover buttons take the place of the time (3.4). */
+.actions {
+  display: none;
+  gap: 1px;
+  flex: none;
+}
+.row:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions,
+.section:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions,
+.actions[data-always='true'] {
+  display: flex;
+}
+.row:is(:hover, [data-menu-open='true'], [data-focused='true']) .swap {
+  display: none;
+}
+/* An empty section keeps its ＋ in sight; its ⋯ waits for the pointer (3.4). */
+.section .actions[data-always='true'] .mini[data-more] {
+  display: none;
+}
+.section:is(:hover, [data-menu-open='true'], [data-focused='true']) .actions[data-always='true'] .mini[data-more] {
+  display: grid;
+}
+.mini {
+  display: grid;
+  place-items: center;
+  width: var(--tree-mini);
+  height: var(--tree-mini);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--v-icon);
+  cursor: pointer;
+  transition: background 0.15s var(--v-ease), color 0.15s;
+}
+.mini:hover {
+  background: var(--v-hover-strong);
+  color: var(--v-fg);
+}
+
+/* The state, before the time: a 7px dot, or a 10px ring turning while it runs (3.3). */
+.state {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  transition: background 0.3s;
+}
+.dot[data-state='attention'] {
+  background: var(--v-st-needs);
+}
+.dot[data-state='failed'] {
+  background: var(--v-st-failed);
+}
+.dot[data-state='unread'] {
+  background: var(--v-st-unseen);
+}
+.spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1.5px solid color-mix(in srgb, var(--v-st-running) 25%, transparent);
+  border-top-color: var(--v-st-running);
+  animation: spin var(--tree-spin-ms) linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 「暂无项目」「暂无对话」「显示更多」「收起」 start at the words' column. */
+.hint {
+  padding-left: var(--tree-text);
+  color: var(--v-fg-xmuted);
+}
+.hint:hover {
+  background: none;
+}
+.hint[data-kind='more'] {
+  color: var(--v-fg-muted);
+  cursor: pointer;
+}
+.hint[data-kind='more']:hover {
+  color: var(--v-fg);
+}
+
+/* The forest (3.13). A node's icon sits where v1 put a conversation's (the project name's column under a project, the
+   row's padding in a section) and steps right per level; its chevron hangs in the room before the icon, so the titles
+   line up with or without children. */
+.node {
+  --node-icon-x: var(--tree-pad);
+  gap: 6px;
+  padding-left: calc(var(--node-icon-x) + min(var(--level), var(--tree-step-cap)) * var(--tree-step));
+}
+.node[data-under-project='true'] {
+  --node-icon-x: var(--tree-text);
+}
+.node > :is(.chevron, .chevronSlot) {
+  margin-left: calc(-1 * (var(--tree-chevron) + 6px));
+}
+.node .icon {
+  margin-right: 4px;
+}
+.chevronSlot {
+  flex: none;
+  width: var(--tree-chevron);
+}
+.descendants {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-xs);
+}
+.descendants > span:last-child {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--v-wash-2);
+  text-align: center;
+  line-height: 16px;
+}
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Under each ancestor's chevron: its centre is 12 before that ancestor's icon. */
+  left: calc(var(--node-icon-x) - 12px + min(var(--guide), var(--tree-step-cap) - 1) * var(--tree-step));
+  width: 1px;
+  background: var(--v-wash-4);
+}
+/* Past the fifth level the rows stop moving right; one thin line more per level (at most three) tells them apart. */
+.guide[data-deep='true'] {
+  left: calc(var(--node-icon-x) - 12px + (var(--tree-step-cap) - 1) * var(--tree-step) + 4px + var(--deep) * 3px);
+}
+
+.skeleton {
+  display: flex;
+  align-items: center;
+  height: var(--tree-row);
+  padding: 0 var(--tree-pad);
+}
+.skeleton > i {
+  display: block;
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--v-wash-2) 0%, var(--v-wash-3) 40%, var(--v-wash-2) 80%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* The detail card: right of the tree card, the menus' material, 260 wide (3.4). */
+.detail {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--v-menu-border);
+  border-radius: 9px;
+  background: var(--v-popover);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
+  color: var(--v-fg);
+  font-size: var(--v-text-sm);
+  line-height: 1.5;
+  pointer-events: none;
+}
+.detailTitle {
+  margin-bottom: 6px;
+  font-size: var(--v-text-base);
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.detailRow {
+  display: flex;
+  gap: 10px;
+  padding: 1px 0;
+}
+.detailKey {
+  flex: none;
+  width: 56px;
+  color: var(--v-fg-xmuted);
+}
+.detailValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--v-fg-muted);
+}
+
+/* A narrow tree (3.2, 3.13: ≤ 260, set by the lead 12-20; v1 0169 was ≤ 240, which a 2.0 card never reaches): the
+   time gives way to the title, only 「⋯」 stays on hover, and the forest steps less. */
+@container chat-tree (max-width: 260px) {
+  .meta[data-time] {
+    display: none;
+  }
+  .actions > :not([data-more]) {
+    display: none;
+  }
+  .node {
+    --tree-step: 11px;
+    --tree-step-cap: 3;
+  }
+}

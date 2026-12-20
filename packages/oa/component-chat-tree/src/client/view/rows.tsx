@@ -1,0 +1,276 @@
+/**
+ * The rows of the conversation directory, one component per row kind the model gives (对话规格 3.1～3.4, 3.13). They
+ * only draw a row and send its commands; which buttons a row has, what it says and where it sits come from the row.
+ * Layout and words follow v1's tree-row.tsx (OpenAtelier@c9324a1e) and the v2 draft's t- parts.
+ * @module
+ */
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import { memo } from 'react'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
+import type { Action, Command, Key, Priority, Row, Section } from '@openatelier/chat-tree-model'
+import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
+import { clockLabel, timeLabel } from './time-label.ts'
+import css from './tree.module.css'
+
+type Translate = TranslateNS<'oaChatTree'>
+type RowOf<T extends Row['type']> = Extract<Row, { type: T }>
+
+/** The row icons' size: one column of 16 at UI size 14, the drawing 1px inside it (v1 tree.module.css `.icon svg`). */
+const ROW_ICON_PX = 15
+/** The hover buttons' drawings (3.2). */
+const MINI_ICON_PX = 14
+/** The section and fold chevrons (3.2). */
+const CHEVRON_PX = 12
+const WARN_ICON_PX = 13
+
+/** What every row needs from the list around it. */
+export interface RowEnv {
+  readonly t: Translate
+  readonly now: number
+  /** The keyboard's row, while the list has the keyboard. */
+  readonly focus: Key | null
+  /** The row a menu is open on. */
+  readonly menuOn: Key | null
+  /** A row just added, lit once (3.10). */
+  readonly flashing: Key | null
+  readonly send: (command: Command) => void
+  readonly openMenu: (key: Key, at: { readonly x: number; readonly y: number }) => void
+  /** The pointer rests on a row whose detail card may show; null when it left. */
+  readonly rest: (key: Key | null, row: HTMLElement | null) => void
+  /** A plugin's mark at a conversation row's end (decision 195 ⑤), drawn by the plugin through the DSH row slot. */
+  readonly renderTrailing: (sessionId: string, title: string) => ReactNode
+}
+
+/** The hover buttons each quick action draws, and the word it is read as. */
+const QUICK_LOOK: Readonly<Partial<Record<Action, { readonly icon: TreeIconRole; readonly label: Parameters<Translate>[0] }>>> = {
+  archive: { icon: 'archive', label: 'row.archive' },
+  unpin: { icon: 'unpin', label: 'row.unpin' },
+  new: { icon: 'newConversation', label: 'row.newHere' },
+  addProject: { icon: 'add', label: 'section.addProject' },
+  more: { icon: 'more', label: 'row.more' },
+}
+
+/** The names of the sections the list shows in this batch (3.1). */
+const SECTION_NAMES: Readonly<Partial<Record<Section, Parameters<Translate>[0]>>> = {
+  pins: 'section.pins',
+  projects: 'section.projects',
+  unassigned: 'section.unassigned',
+}
+
+const STATE_NAMES: Readonly<Record<Exclude<Priority, 'done'>, Parameters<Translate>[0]>> = {
+  attention: 'state.attention',
+  failed: 'state.failed',
+  running: 'state.running',
+  unread: 'state.unread',
+}
+
+/**
+ * The state before the time: nothing when done, a turning ring while running, otherwise a dot (3.3).
+ * @param props.priority - the row's or its folded descendants' most pressing state.
+ * @param props.t - the tab's dictionary, for the state's name.
+ * @returns the mark, or null.
+ */
+function StateMark({ priority, t }: { readonly priority: Priority; readonly t: Translate }) {
+  if (priority === 'done') return null
+  const mark = priority === 'running'
+    ? <span className={css.spinner} />
+    : <span className={css.dot} data-state={priority} />
+  return <span className={css.state} role="img" aria-label={t(STATE_NAMES[priority])}>{mark}</span>
+}
+
+function Chevron({ isOpen }: { readonly isOpen: boolean }) {
+  return <span className={css.chevron} data-open={isOpen}><TreeIcon role="chevron" size={CHEVRON_PX} /></span>
+}
+
+/**
+ * The hover buttons of a row, in the model's order (3.4).
+ * @param props.row - the row they act on.
+ * @param props.env - the list's commands.
+ * @param props.isAlways - shown without the pointer (an empty section's ＋).
+ * @returns the buttons.
+ */
+function QuickActions({ row, env, isAlways = false }: { readonly row: Row; readonly env: RowEnv; readonly isAlways?: boolean }) {
+  const buttons = row.quick.map((action) => {
+    const look = QUICK_LOOK[action]
+    if (look === undefined) return null
+    const isMore = action === 'more'
+    const press = (event: MouseEvent<HTMLButtonElement>): void => {
+      event.stopPropagation()
+      if (isMore) {
+        const box = event.currentTarget.getBoundingClientRect()
+        env.openMenu(row.key, { x: box.left, y: box.bottom })
+        return
+      }
+      env.send({ type: 'invoke', key: row.key, action })
+    }
+    return (
+      <button
+        key={action}
+        type="button"
+        className={css.mini}
+        aria-label={env.t(look.label)}
+        title={env.t(look.label)}
+        data-more={isMore ? '' : undefined}
+        onClick={press}
+      >
+        <TreeIcon role={look.icon} size={MINI_ICON_PX} />
+      </button>
+    )
+  })
+  return <span className={css.actions} data-always={isAlways}>{buttons}</span>
+}
+
+/** The pointer and keyboard plumbing every focusable row shares. */
+function rowEvents(row: Row, env: RowEnv) {
+  const activate = (event: MouseEvent<HTMLElement>, isMiddle: boolean): void => {
+    env.send({ type: 'activate', key: row.key, shift: event.shiftKey, middle: isMiddle, at: { x: event.clientX, y: event.clientY } })
+  }
+  return {
+    onClick: (event: MouseEvent<HTMLElement>) => { activate(event, false) },
+    onAuxClick: (event: MouseEvent<HTMLElement>) => {
+      const isMiddle = event.button === 1
+      if (isMiddle) activate(event, true)
+    },
+    onContextMenu: (event: MouseEvent<HTMLElement>) => {
+      event.preventDefault()
+      env.openMenu(row.key, { x: event.clientX, y: event.clientY })
+    },
+  }
+}
+
+function rowFlags(row: Row, env: RowEnv) {
+  return {
+    'data-key': row.key,
+    'data-focused': env.focus === row.key,
+    'data-menu-open': env.menuOn === row.key,
+    'data-flash': env.flashing === row.key,
+  }
+}
+
+const SectionRow = memo(function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
+  const nameKey = SECTION_NAMES[row.section]
+  const isOpen = row.expanded === true
+  const isEmpty = row.count === 0
+  return (
+    <div className={css.section} {...rowFlags(row, env)} {...rowEvents(row, env)}>
+      <span className={css.sectionName}>{nameKey === undefined ? null : env.t(nameKey)}</span>
+      <Chevron isOpen={isOpen} />
+      <span className={css.grow} />
+      {isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}
+      <QuickActions row={row} env={env} isAlways={isEmpty} />
+    </div>
+  )
+})
+
+const ProjectRow = memo(function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
+  const { project } = row
+  const isOpen = row.expanded === true
+  const isMissing = project.availability === 'missing'
+  const tipDetail = isMissing ? env.t('row.missing') : env.t('tip.created', { time: clockLabel(project.createdAt, env.now, env.t) })
+  return (
+    <Tooltip label={abbreviateHomePath(project.path)} detail={tipDetail} side="right" portal>
+      <div className={css.row} data-missing={isMissing} {...rowFlags(row, env)} {...rowEvents(row, env)}>
+        <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+        <span className={css.title}>{project.title}</span>
+        {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
+        <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
+        <QuickActions row={row} env={env} />
+      </div>
+    </Tooltip>
+  )
+})
+
+/** The end of a folded parent: its descendants' most pressing state and how many there are (3.13). */
+function Descendants({ row, t }: { readonly row: RowOf<'node'>; readonly t: Translate }) {
+  return (
+    <span className={css.descendants}>
+      <StateMark priority={row.aggregate.priority} t={t} />
+      <span>{row.aggregate.descendants}</span>
+    </span>
+  )
+}
+
+/** Rows stop stepping right at this level; past it the guides tell them apart (3.13). The narrow cap is CSS's. */
+const STEP_CAP_LEVEL = 5
+/** At most this many thin lines past the cap. */
+const DEEP_GUIDES_MAX = 3
+
+/**
+ * The vertical lines under each ancestor's chevron, and the thin ones past the fifth level (3.13).
+ * @param props.level - the row's level below its root (0 for a root).
+ * @returns the lines.
+ */
+function Guides({ level }: { readonly level: number }) {
+  const lineCount = Math.min(level, STEP_CAP_LEVEL)
+  const deepCount = Math.min(Math.max(level - STEP_CAP_LEVEL, 0), DEEP_GUIDES_MAX)
+  const lines = Array.from({ length: lineCount }, (_, guide) =>
+    <i key={`g${guide}`} className={css.guide} style={{ '--guide': guide } as CSSProperties} />)
+  const deep = Array.from({ length: deepCount }, (_, index) =>
+    <i key={`d${index}`} className={css.guide} data-deep="true" style={{ '--deep': index } as CSSProperties} />)
+  return <>{lines}{deep}</>
+}
+
+const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
+  readonly row: RowOf<'node'>
+  readonly env: RowEnv
+  readonly isUnderProject: boolean
+}) {
+  const isFolded = row.expanded === false
+  const session = 'session' in row.node ? row.node.session : undefined
+  const isUntitled = row.title === null
+  const title = row.title ?? env.t('row.untitled')
+  const level = Math.max(row.depth - 1, 0)
+  const style = { '--level': level } as CSSProperties
+  return (
+    <div
+      className={`${css.row} ${css.node}`}
+      style={style}
+      data-opened={row.opened}
+      data-under-project={isUnderProject}
+      onMouseEnter={event => env.rest(row.key, event.currentTarget)}
+      onMouseLeave={() => env.rest(null, null)}
+      {...rowFlags(row, env)}
+      {...rowEvents(row, env)}
+    >
+      <Guides level={level} />
+      {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
+      <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+      <span className={css.title} data-untitled={isUntitled}>{title}</span>
+      {session === undefined ? null : env.renderTrailing(session.id, title)}
+      {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
+      {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
+      <QuickActions row={row} env={env} />
+    </div>
+  )
+})
+
+const HintRow = memo(function HintRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'emptyProjects' | 'emptyConversations'>; readonly env: RowEnv }) {
+  if (row.type === 'emptyProjects') return <div className={`${css.row} ${css.hint}`}>{env.t('empty.projects')}</div>
+  if (row.type === 'emptyConversations') return <div className={`${css.row} ${css.hint}`}>{env.t('empty.conversations')}</div>
+  const isMore = row.type === 'more'
+  const words = isMore ? env.t('row.showMore', { count: row.count }) : env.t('row.showLess')
+  const toggle = (): void => { env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: isMore }) }
+  return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={toggle}>{words}</div>
+})
+
+/**
+ * One row of the list, by its kind.
+ * @param props.row - the row from the model.
+ * @param props.env - what the list gives every row.
+ * @param props.isUnderProject - the row's root sits under a project, so its icon starts in the project name's column.
+ * @returns the row, or null for a kind a later batch draws.
+ */
+export function TreeRow({ row, env, isUnderProject }: { readonly row: Row; readonly env: RowEnv; readonly isUnderProject: boolean }) {
+  switch (row.type) {
+    case 'section': return <SectionRow row={row} env={env} />
+    case 'project': return <ProjectRow row={row} env={env} />
+    case 'node': return <NodeRow row={row} env={env} isUnderProject={isUnderProject} />
+    case 'more':
+    case 'less':
+    case 'emptyProjects':
+    case 'emptyConversations': return <HintRow row={row} env={env} />
+    default: return null
+  }
+}

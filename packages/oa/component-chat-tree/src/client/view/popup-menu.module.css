@@ -1,0 +1,128 @@
+/* v1's popup menu (OpenAtelier@c9324a1e packages/ui/src/popup-menu.module.css) in v1's colour tokens: each panel is a
+   manual popover in the top layer, laid out in the window; the layer itself takes no room. */
+.layer {
+  display: contents;
+}
+/* The top layer centres a popover and gives it a border and colours of its own: undone here. Taller than the window,
+   it scrolls inside. */
+.menu {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 230px;
+  max-width: min(400px, calc(100vw - 12px));
+  max-height: calc(100vh - 12px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--v-menu-border);
+  border-radius: 9px;
+  background: var(--v-popover);
+  color: var(--v-fg);
+  font-size: var(--v-text-base);
+  line-height: 1.5;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
+  outline: none;
+  animation: pop 0.12s var(--v-ease);
+}
+/* The menu holds the keyboard itself and the lit item shows where; no focus ring around the whole menu. */
+.menu:focus-visible {
+  outline: none;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--v-row);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--v-fg);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+.item[data-hot='true'] {
+  background: var(--v-select);
+  color: var(--v-on-select);
+}
+.item[aria-disabled='true'] {
+  color: var(--v-fg-xmuted);
+}
+.item[aria-disabled='true'][data-hot='true'] {
+  background: none;
+}
+/* The check column: when one item can be checked, every item keeps it. */
+.check {
+  flex: none;
+  width: 12px;
+  text-align: center;
+  font-size: var(--v-text-xs);
+}
+/* Long words are cut, the menu does not grow; the value gives way first, keeping a few characters. */
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hint {
+  flex-shrink: 1000;
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: auto;
+  padding-left: 18px;
+  font-size: var(--v-text-sm);
+  color: var(--v-fg-xmuted);
+}
+.keys {
+  flex: none;
+  margin-left: auto;
+  padding-left: 18px;
+  font-size: var(--v-text-sm);
+  color: var(--v-fg-xmuted);
+}
+.hint + .keys {
+  margin-left: 8px;
+  padding-left: 0;
+}
+.letter {
+  flex: none;
+  margin-left: auto;
+  padding-left: 18px;
+  font: var(--v-text-xs) var(--v-font-code);
+  color: var(--v-fg-xmuted);
+}
+:is(.hint, .keys) + .letter {
+  margin-left: 8px;
+  padding-left: 0;
+}
+.arrow {
+  flex: none;
+  margin-left: auto;
+  padding-left: 18px;
+  color: var(--v-fg-xmuted);
+}
+.letter + .arrow {
+  margin-left: 8px;
+  padding-left: 0;
+}
+.item[data-hot='true'] :is(.hint, .keys, .letter, .arrow) {
+  color: var(--v-on-select);
+}
+.separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--v-menu-border);
+}
