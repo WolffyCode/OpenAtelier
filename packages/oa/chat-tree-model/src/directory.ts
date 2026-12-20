@@ -1,37 +1,37 @@
-/** Project and session membership before viewport materialization. */
+/** TreeProject and session membership before viewport materialization. */
 import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { required } from './required.ts'
-import type { Action, Catalog, Common, Id, Key, ProjectId, Row, Session, TreeState } from './types.ts'
+import type { Action, Catalog, Common, Id, TreeKey, ProjectId, TreeRow, TreeSession, TreeState } from './types.ts'
 
 const INITIAL_COUNT = 5
 /** A project and its conversation rows have different identity domains.
  * @param id Canonical project id.
- * @returns Key of the project header.
+ * @returns TreeKey of the project header.
  */
-export function projectKey(id: ProjectId): Key {
-  return ('project:' + id) as Key
+export function projectKey(id: ProjectId): TreeKey {
+  return ('project:' + id) as TreeKey
 }
 
-function base(key: Key, parentKey?: Key): Common {
+function base(key: TreeKey, parentKey?: TreeKey): Common {
   const parent = parentKey === undefined ? {} : { parentKey }
   return { key, ...parent, depth: 0, aggregate: activityOf(), containsActive: false, hits: [], quick: [] }
 }
 
-function quickFor(session: Session, pinned: boolean, running: boolean): readonly Action[] {
+function quickFor(session: TreeSession, pinned: boolean, running: boolean): readonly Action[] {
   if (pinned) return ['unpin', 'more']
   if (running || !session.can.includes('archive')) return ['more']
   return ['archive', 'more']
 }
 
-function byPrompt(left: Session, right: Session): number {
+function byPrompt(left: TreeSession, right: TreeSession): number {
   const difference = (right.lastPromptAt ?? 0) - (left.lastPromptAt ?? 0)
   return difference || left.id.localeCompare(right.id)
 }
 
 interface Entry {
-  key: Key
-  materialize: () => Row
+  key: TreeKey
+  materialize: () => TreeRow
 }
 
 /** Index visible roots only. Each viewport owns its slice, never the navigation state.
@@ -40,13 +40,13 @@ interface Entry {
  * @param shown Groups expanded beyond the initial page.
  * @returns Flat index and totals including collapsed groups.
  */
-export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet<Key>) {
+export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet<TreeKey>) {
   const entries: Entry[] = []
-  const positions = new Map<Key, number>()
+  const positions = new Map<TreeKey, number>()
   const collapsed = new Set(state.collapsed)
   const projectsById = new Map(catalog.projects.map(project => [project.id, project]))
   const projects = state.projects.flatMap(id => projectsById.get(id) ?? [])
-  const groups = new Map<ProjectId | null, Session[]>([[null, []]])
+  const groups = new Map<ProjectId | null, TreeSession[]>([[null, []]])
   for (const project of projects) groups.set(project.id, [])
   const sessions = new Map(catalog.sessions.map(session => [session.id, session]))
   const forest = buildForest([...sessions.keys()], catalog.edges)
@@ -54,7 +54,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   const totals = aggregateForest(forest, statuses)
   const opened = new Set(catalog.open)
   const pins = new Set(catalog.pinnedSessionIds)
-  const pinned = new Map<Id, Session>()
+  const pinned = new Map<Id, TreeSession>()
   const archived = new Map<ProjectId | null, number>()
   let archivedCount = 0
   for (const id of forest.roots) {
@@ -75,10 +75,10 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     positions.set(entry.key, entries.length)
     entries.push(entry)
   }
-  function append(row: Row): void {
+  function append(row: TreeRow): void {
     add({ key: row.key, materialize: () => row })
   }
-  function header(key: Key, members: Session[], parent?: Key) {
+  function header(key: TreeKey, members: TreeSession[], parent?: TreeKey) {
     let aggregate = activityOf()
     let containsActive = false
     for (const member of members) {
@@ -87,9 +87,9 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     }
     return { ...base(key, parent), expanded: !collapsed.has(key), containsActive, aggregate }
   }
-  function list(key: Key, members: Session[]): void {
+  function list(key: TreeKey, members: TreeSession[]): void {
     if (!members.length) {
-      append({ ...base(('empty:' + key) as Key, key), type: 'emptyConversations' })
+      append({ ...base(('empty:' + key) as TreeKey, key), type: 'emptyConversations' })
       return
     }
     const showAll = shown.has(key)
@@ -102,7 +102,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         extra++
         if (!showAll) continue
       }
-      const nodeKey = ('session:' + session.id) as Key
+      const nodeKey = ('session:' + session.id) as TreeKey
       add({
         key: nodeKey,
         materialize: () => ({
@@ -113,22 +113,22 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         }),
       })
     }
-    if (extra) append({ ...base(('page:' + key) as Key, key), type: showAll ? 'less' : 'more', count: extra })
+    if (extra) append({ ...base(('page:' + key) as TreeKey, key), type: showAll ? 'less' : 'more', count: extra })
   }
 
   if (pinRows.length) {
-    const pinsHeader = header('pins' as Key, pinRows)
+    const pinsHeader = header('pins' as TreeKey, pinRows)
     append({ ...pinsHeader, type: 'section', section: 'pins', count: pinRows.length, quick: ['more'] })
     if (pinsHeader.expanded) list(pinsHeader.key, pinRows)
   }
   const projectMembers = projects.flatMap(project => required(groups.get(project.id)))
-  const projectHeader = header('projects' as Key, projectMembers)
+  const projectHeader = header('projects' as TreeKey, projectMembers)
   append({
     ...projectHeader, type: 'section', section: 'projects', count: projects.length,
     quick: catalog.canPick ? ['addProject', 'more'] : ['more'],
   })
   if (projectHeader.expanded) {
-    if (!projects.length) append({ ...base('no-projects' as Key, projectHeader.key), type: 'emptyProjects' })
+    if (!projects.length) append({ ...base('no-projects' as TreeKey, projectHeader.key), type: 'emptyProjects' })
     for (const project of projects) {
       const members = required(groups.get(project.id))
       const item = header(projectKey(project.id), members, projectHeader.key)
@@ -142,7 +142,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     }
   }
   const unassigned = required(groups.get(null))
-  const last = header('unassigned' as Key, unassigned)
+  const last = header('unassigned' as TreeKey, unassigned)
   append({ ...last, type: 'section', section: 'unassigned', count: unassigned.length, quick: ['new', 'more'] })
   if (last.expanded) list(last.key, unassigned.sort(byPrompt))
   return { entries, positions, projects, projectsById, sessions, forest, archivedCount }

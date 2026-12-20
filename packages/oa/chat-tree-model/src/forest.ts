@@ -120,7 +120,7 @@ function rootsOf(graph: ReadonlyMap<Id, Vertex>): Id[] {
 }
 
 /** Build a bounded forest without recursing on untrusted graph depth.
- * @param ids Session identities available to the projection.
+ * @param ids TreeSession identities available to the projection.
  * @param edges Direct relationships in the shared catalog.
  * @returns A single owner per reachable session, and references elsewhere.
  */

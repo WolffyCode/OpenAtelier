@@ -1,6 +1,8 @@
 /** One tree per component, with shared facts and serialized component writes. */
 import { required } from './required.ts'
-import type { Catalog, Command, Detail, DetailField, Key, Ports, ProjectId, Result, Row, Snapshot, TreeEvent, TreeModel, TreeState } from './types.ts'
+import type {
+  Catalog, Command, Detail, DetailField, TreeKey, Ports, ProjectId, Result, TreeRow, TreeSnapshot, TreeEvent, TreeModel, TreeState,
+} from './types.ts'
 import { directory, projectKey } from './directory.ts'
 
 const ok = { ok: true } as const
@@ -39,20 +41,20 @@ function withProject(state: TreeState, id: ProjectId, replace?: ProjectId): Tree
 export function createTreeModel(ports: Ports): TreeModel {
   let state = ports.state.getSnapshot()
   let catalog: Catalog = ports.catalog.getSnapshot()
-  const shown = new Set<Key>()
+  const shown = new Set<TreeKey>()
   const observers = new Set<() => void>()
   const events = new Set<(event: TreeEvent) => void>()
-  const cache = new Map<Key, Row>()
+  const cache = new Map<TreeKey, TreeRow>()
   let view = directory(catalog, state, shown)
-  let focus: Key | null = null
-  let issue: Snapshot['issue'] = null
+  let focus: TreeKey | null = null
+  let issue: TreeSnapshot['issue'] = null
   let disposed = false
   const isDisposed = () => disposed
   let writing = false
   let queue = Promise.resolve()
   let current = snapshot()
 
-  function snapshot(): Snapshot {
+  function snapshot(): TreeSnapshot {
     return {
       state, connection: catalog.connection, projects: view.projects, rowCount: view.entries.length,
       ...(catalog.active === undefined ? {} : { active: catalog.active }),
@@ -79,7 +81,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     for (const listener of events) listener(event)
   }
 
-  function rowAt(index: number): Row | undefined {
+  function rowAt(index: number): TreeRow | undefined {
     const entry = view.entries[index]
     if (!entry) return undefined
     const previous = cache.get(entry.key)
@@ -89,11 +91,11 @@ export function createTreeModel(ports: Ports): TreeModel {
     return row
   }
 
-  function find(key: Key): Row | undefined {
+  function find(key: TreeKey): TreeRow | undefined {
     return rowAt(view.positions.get(key) ?? -1)
   }
 
-  function detail(key: Key): Detail | undefined {
+  function detail(key: TreeKey): Detail | undefined {
     const row = find(key)
     if (!row) return undefined
     const unknown: DetailField[] = []
@@ -131,7 +133,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     return result
   }
 
-  function expand(row: Row, value: boolean): Promise<Result> {
+  function expand(row: TreeRow, value: boolean): Promise<Result> {
     if (row.expanded === undefined || row.expanded === value) return Promise.resolve(ok)
     const collapsed = new Set(state.collapsed)
     if (value) {
@@ -171,7 +173,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     return ok
   }
 
-  function activate(row: Row, forceNew: boolean, pointer?: { x: number; y: number }): Promise<Result> | Result {
+  function activate(row: TreeRow, forceNew: boolean, pointer?: { x: number; y: number }): Promise<Result> | Result {
     if (row.type === 'more' || row.type === 'less') {
       if (!row.parentKey) return unavailable
       if (row.type === 'more') shown.add(row.parentKey)
@@ -299,7 +301,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       return () => events.delete(listener)
     },
     rows(start, endExclusive) {
-      const rows: Row[] = []
+      const rows: TreeRow[] = []
       const end = Math.min(endExclusive, view.entries.length)
       for (let index = Math.max(0, start); index < end; index++) rows.push(required(rowAt(index)))
       return rows
