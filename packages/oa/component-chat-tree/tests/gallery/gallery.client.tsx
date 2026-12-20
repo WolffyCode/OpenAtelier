@@ -21,7 +21,12 @@ import { GALLERY_SCENES, type GalleryScene } from './scenes.client.ts'
 declare global {
   interface Window {
     __TREE_SCENE__?: string
-    oaTreeGallery?: { readonly scene: string; readonly rowCount: () => number; readonly rowTypes: () => readonly string[] }
+    oaTreeGallery?: {
+      readonly scene: string
+      readonly sort: () => string
+      readonly rowCount: () => number
+      readonly rowTypes: () => readonly string[]
+    }
   }
 }
 
@@ -110,6 +115,7 @@ function start(): void {
     if (scene.then !== undefined) catalog.change(scene.then)
     window.oaTreeGallery = {
       scene: scene.name,
+      sort: () => model.getSnapshot().state.preferences.sort,
       rowCount: () => model.getSnapshot().rowCount,
       rowTypes: () => model.rows(0, model.getSnapshot().rowCount).map(row => row.type),
     }

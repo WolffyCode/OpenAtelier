@@ -637,6 +637,20 @@
   color: var(--v-fg);
   font-size: var(--v-text-sm);
 }
+.footer[data-tone='selection'] { background: color-mix(in srgb, var(--v-accent) 14%, transparent); }
+.selectionArchive {
+  flex: none;
+  height: calc(var(--v-row) - 8px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--v-accent);
+  color: var(--v-on-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.row[data-checked='true'] { background: color-mix(in srgb, var(--v-accent) 22%, transparent); }
+.check { display: grid; place-items: center; flex: none; color: var(--v-accent-bright); }
 .footer .bannerAction:focus {
   outline: 2px solid var(--v-ring);
   outline-offset: 1px;

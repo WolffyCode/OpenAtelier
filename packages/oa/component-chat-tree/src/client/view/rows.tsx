@@ -4,6 +4,7 @@
  * Layout and words follow v1's tree-row.tsx and the v2 draft's t- parts.
  * @module
  */
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, Id, TreeKey, TreeSnapshot, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
@@ -24,6 +25,7 @@ const WARN_ICON_PX = 13
 
 /** What every row needs from the list around it. */
 export interface RowEnv {
+  readonly selecting: boolean
   readonly t: Translate
   readonly now: number
   /** The keyboard's row, while the list has the keyboard. */
@@ -100,6 +102,7 @@ function isQuickAction(action: string): action is QuickAction {
  * @returns the buttons.
  */
 function QuickActions({ row, env, isAlways = false }: { readonly row: TreeRow; readonly env: RowEnv; readonly isAlways?: boolean }) {
+  if (env.selecting) return null
   if (!row.quick.length) return null
   const buttons = row.quick.filter(isQuickAction).map((action) => {
     const look = row.type === 'section' && action === 'new' ? SECTION_NEW_LOOK : QUICK_LOOK[action]
@@ -146,7 +149,7 @@ function rowEvents(row: TreeRow, env: RowEnv) {
     },
     onContextMenu: (event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
-      env.openMenu(row.key, { x: event.clientX, y: event.clientY })
+      if (!env.selecting) env.openMenu(row.key, { x: event.clientX, y: event.clientY })
     },
   }
 }
@@ -156,7 +159,7 @@ function rowFlags(row: TreeRow, env: RowEnv) {
     'data-key': row.key,
     'data-focused': env.focus === row.key,
     'data-menu-open': env.menuOn === row.key,
-    'data-has-actions': row.quick.length > 0,
+    'data-has-actions': !env.selecting && row.quick.length > 0,
     'data-flash': env.flashing === row.key,
   }
 }
@@ -199,7 +202,7 @@ function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env
   if (env.editing?.key === row.key) {
     return (
       <div className={css.row} data-opened="true" {...rowFlags(row, env)}>
-        <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+        <span className={css.icon} data-drag-icon=""><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
         <NameField env={env} editing={env.editing} />
       </div>
     )
@@ -214,8 +217,8 @@ function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env
       {...rowFlags(row, env)}
       {...rowEvents(row, env)}
     >
-      <span className={css.icon}><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
-      <span className={css.title}>{project.title}</span>
+      <span className={css.icon} data-drag-icon=""><TreeIcon role={isOpen ? 'folderOpen' : 'folder'} size={ROW_ICON_PX} /></span>
+      <span className={css.title} data-drag-title="">{project.title}</span>
       {isMissing ? <span className={css.warn}><TreeIcon role="missing" size={WARN_ICON_PX} /></span> : null}
       <span className={css.swap}>{isOpen ? null : <StateMark priority={row.aggregate.priority} t={env.t} />}</span>
       <QuickActions row={row} env={env} />
@@ -269,7 +272,7 @@ function NodeRow({ row, env, isUnderProject }: {
       <div className={`${css.row} ${css.node}`} style={style} data-under-project={isUnderProject} data-opened="true" {...rowFlags(row, env)}>
         <Guides level={level} />
         <span className={css.chevronSlot} />
-        <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+        <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
         <NameField env={env} editing={env.editing} />
       </div>
     )
@@ -278,6 +281,7 @@ function NodeRow({ row, env, isUnderProject }: {
     <div
       className={`${css.row} ${css.node}`}
       style={style}
+      data-checked={row.checked}
       data-opened={row.opened}
       data-under-project={isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
@@ -287,11 +291,12 @@ function NodeRow({ row, env, isUnderProject }: {
     >
       <Guides level={level} />
       {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
-      <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
-      <span className={css.title} data-untitled={isUntitled}>{title}</span>
+      <span className={css.icon} data-drag-icon=""><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+      <span className={css.title} data-drag-title="" data-untitled={isUntitled}>{title}</span>
       {session === undefined ? null : <span className={css.trailing}>{env.renderTrailing(session.id)}</span>}
       {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
       {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
+      {row.checked && <span className={css.check}><Icon name="lucide/check" size={16} /></span>}
       <QuickActions row={row} env={env} />
     </div>
   )

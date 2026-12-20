@@ -144,7 +144,8 @@ export function ChatTreeTab({
   const model = registry.treeFor(info.component.id)
   // The registry writes this tab's state through the canvas's write entry, which only the mounted body holds.
   useEffect(() => registry.bind(info), [registry, info])
-  const hasLegacy = useSyncExternalStore(legacyItems.subscribe, legacyItems.getSnapshot)
+  const subscribeLegacy = useCallback((listener: () => void) => legacyItems.subscribe(listener), [legacyItems])
+  const hasLegacy = useSyncExternalStore(subscribeLegacy, () => legacyItems.getSnapshot())
   return (
     <TreeView legacyMenu={hasLegacy ? renderFactorySlot : undefined} model={model}
       renderSlot={renderSlot} t={t} shortcutCatalog={shortcutCatalog} />
@@ -168,6 +169,11 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   // The ring shows only while the keys lead, as in v1: a press with the pointer keeps the place but hides the ring.
   const [isKeyboardLed, setKeyboardLed] = useState(false)
+  const selecting = snapshot.selection !== null
+  const confirming = snapshot.confirmation !== null
+  useEffect(() => {
+    if (selecting && !confirming) scroller?.focus({ preventScroll: true })
+  }, [scroller, selecting, confirming])
   const [menu, setMenu] = useState<OpenMenu>()
   const [resting, rest] = useRest()
   const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
@@ -235,11 +241,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
       send(resolved)
       return
     }
+    if (selecting) return
     const element = scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(resolved.key)}"]`)
     const box = element?.getBoundingClientRect()
     if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
   }
   const env: Omit<RowEnv, 'flashing'> = {
+    selecting,
     t,
     now,
     focus: isKeyboardLed ? snapshot.focus : null,

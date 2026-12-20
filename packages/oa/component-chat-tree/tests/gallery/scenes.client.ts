@@ -158,6 +158,24 @@ const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
 
 export const GALLERY_SCENES: readonly GalleryScene[] = [
   {
+    name: '11-选择', at: { x: 40, y: 60 }, size: { w: 360, h: 460 }, state: ONLY_ACME,
+    catalog: catalogOf([...MAIN_SESSIONS.slice(0, 6).filter(each => each.id !== sessionId('expiry')), ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
+  {
+    name: '11-停止', at: { x: 720, y: 60 }, size: { w: 330, h: 380 }, state: ONLY_ACME,
+    catalog: catalogOf([...MAIN_SESSIONS.slice(0, 3), ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
+  {
+    name: '14-拖动', at: { x: 40, y: 60 }, size: { w: 360, h: 520 }, state: ONLY_ACME,
+    catalog: catalogOf([...MAIN_SESSIONS.slice(0, 6), ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+  },
+  {
     name: '06-失效目录', ...DRAFT_CARD, state: ONLY_ACME,
     catalog: catalogOf([], { projects: [{ ...ACME, availability: 'missing' }] }),
   },

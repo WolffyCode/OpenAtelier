@@ -1,14 +1,11 @@
 /** Native gestures stay local to one tree. Only a transferable Session ID leaves the list. */
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import type { Command, Drag, TreeKey, TreeModel } from '@openatelier/chat-tree-model'
+import type { Drag, TreeKey, TreeModel } from '@openatelier/chat-tree-model'
 import css from './tree.module.css'
 
 type Edge = 'before' | 'after'
-type Reorder = Extract<Command, { type: 'reorder' }>
 type Target = { key: TreeKey; edge: Edge }
-type DragModel = Pick<TreeModel, 'drag' | 'dispatch'> & {
-  reorderAt(source: TreeKey, target: TreeKey, edge: Edge): Reorder | undefined
-}
+type DragModel = Pick<TreeModel, 'drag' | 'dispatch' | 'reorderAt'>
 
 // As in the canvas menu, scroll progressively in the last 24px of the viewport.
 const EDGE_PX = 24
@@ -35,9 +32,9 @@ function setGhost(event: DragEvent) {
   const row = event.currentTarget
   const ghost = row.ownerDocument.createElement('div')
   ghost.className = css.dragGhost
-  const icon = row.querySelector('.' + css.icon + ' svg')
+  const icon = row.querySelector('[data-drag-icon] svg')
   if (icon) ghost.append(icon.cloneNode(true))
-  ghost.append(row.querySelector('.' + css.title)?.textContent ?? '')
+  ghost.append(row.querySelector('[data-drag-title]')?.textContent ?? '')
   row.append(ghost)
   event.dataTransfer.setDragImage(ghost, 0, ghost.offsetHeight / 2)
   requestAnimationFrame(() => { ghost.remove() })
