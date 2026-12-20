@@ -4,11 +4,18 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { dictionaries } from './composer/locales.ts'
+import { ComposerView } from './composer/ComposerView.tsx'
 import { toDshSessionId } from '../session-ids.ts'
+
+/** Ahead of DSH's default composer view (priority 0), so a card draws its own; elsewhere it draws DSH's. */
+const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
-  'chatComponent', 'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
+  'locale', 'permissionOptions', 'chatComponent',
+  'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
   'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
 ]
 
@@ -17,6 +24,8 @@ export const inject = [
  * @param ctx - browser plugin scope.
  */
 export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register('oaComposer', dictionaries), 'embedded: composer locale')
+  const translate = ctx.locale.bind('oaComposer')
   const sessions = new EmbeddedSessions(ctx)
   const composers = createComposerRegistry(ctx)
   ctx.effect(() => () => { composers.dispose() }, 'embedded: composer models')
@@ -59,7 +68,10 @@ export function apply(ctx: Context): void {
     children: { 'oa.chat.embedded.panel': { kind: 'single', scope: 'session' } },
   }, EmbeddedBody)), 'embedded: content')
   ctx.effect(() => ctx.slots.inject('oa.chat.embedded.panel', () => ctx.slots.register({
-    name: 'oa.chat.embedded.panel',
+    name: 'oa.chat.embedded.panel', inject: () => ({ composers, translate, home: ctx.remote.$host.home }),
   }, ConversationPanel)), 'embedded: panel')
+  ctx.effect(() => ctx.slots.inject('conversation.composer.bar.view', () => ctx.slots.register({
+    name: 'conversation.composer.bar.view', priority: COMPOSER_VIEW_PRIORITY,
+  }, ComposerView)), 'embedded: composer view')
   ctx.effect(() => ctx.chatComponent.registerContentProvider(provider), 'embedded: local sessions')
 }

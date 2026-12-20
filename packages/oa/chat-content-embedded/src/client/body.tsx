@@ -1,12 +1,15 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionBinding, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { ComposerRegistry } from '@openatelier/chat-composer-model'
 import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
 import { toDshSessionTarget } from '../session-ids.ts'
+import { ComposerLanguage } from './composer/locales.ts'
+import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
@@ -16,12 +19,19 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
   }
 }
 
-/** Current conversation and its Workspace switch callback. */
+/** Current conversation, the Session it shows and its Workspace switch callback. */
 export interface EmbeddedPanel {
   info: ChatContentInfo
+  binding: SessionBinding
   select: WorkspaceSelectedHandler
 }
 
+/** What the panel's registration hands it: the plugin's composer models. */
+export interface EmbeddedPanelInjected {
+  translate: React.ContextType<typeof ComposerLanguage>
+  home?: string | undefined
+  composers: ComposerRegistry
+}
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** Session-scoped host of the embedded conversation. One renderer receives the active target and Workspace picker. */
@@ -33,8 +43,8 @@ function ChatView(props: ConversationViewsProps) {
   return <>{props.renderSlot('conversation.session', { view: 'chat' })}</>
 }
 
-export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories) {
-  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, select } = props
+export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected) {
+  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, composers } = props
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const blank = conversationPhase(session, conversation) === 'blank'
@@ -43,10 +53,20 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   const settling = blank && session.openState === 'loading' && !hero
   const phase = hero ? 'hero' : 'active'
   const { id, visible, viewed } = info.component
-  return renderFactorySlot('conversation.content', {
-    variant: 'embedded', phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
-    surface: { instance: id, onScreen: visible, viewed },
-  }, { slots: { views: ChatView } })
+  // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
+  const composerHost = useMemo<ComposerHost>(() => ({
+    composers, binding, instance: id, renderFactorySlot, home: props.home,
+  }), [composers, binding, id, renderFactorySlot, props.home])
+  return (
+    <ComposerLanguage.Provider value={props.translate}>
+      <ComposerHostContext.Provider value={composerHost}>
+        {renderFactorySlot('conversation.content', {
+          variant: 'embedded', composerOwnsWorkspace: true, phase: settling ? 'settling' : phase, hero, onWorkspaceSelected: select,
+          surface: { instance: id, onScreen: visible, viewed },
+        }, { slots: { views: ChatView } })}
+      </ComposerHostContext.Provider>
+    </ComposerLanguage.Provider>
+  )
 }
 
 export class EmbeddedSessions {
@@ -150,7 +170,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   return <div className={css.root}>
     {failure && <div role="alert">{failure}</div>}
     {mount && <SessionProvider session={mount.reference}>
-      {renderSlot('oa.chat.embedded.panel', { info, select: mount.select })}
+      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select })}
     </SessionProvider>}
   </div>
 }

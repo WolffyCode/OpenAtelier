@@ -44,6 +44,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+浏览器服务 `ctx.permissionOptions.read(catalog, current)` 返回当前会话选择器使用的本地化名称和确认说明。用 `subscribe` 订阅语言变更，组件卸载时调用返回的函数取消订阅。
+
 <details>
 <summary>实现细节——点击展开</summary>
 
