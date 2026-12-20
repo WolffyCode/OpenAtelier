@@ -1340,6 +1340,7 @@
 | 0314-D601 | `docs/config-catalog.md` | 重新生成含对话树的配置目录 |
 | 0314-D601 | `docs/config-catalog.zh.md` | 重新生成含对话树的中文配置目录 |
 | 0314-D601 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 登记画布对话树的组件主体 |
+| 0314-D602 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成可挂载的对话树插件记录 |
 
 ## 迁走
 
