@@ -1457,6 +1457,20 @@ describe('restoring a subagent', () => {
     expect(registry.archivedSessionIds).toEqual([leaf])
   })
 
+  it('reports the nearest marked ancestor while checking the rest of the chain', async () => {
+    const { registry } = await harness({ sessions: chain })
+    for (const id of [root, parent, leaf]) await registry.archiveSession(id)
+    await expect(registry.unarchiveSession(leaf)).rejects.toMatchObject({ reason: 'ancestor', owner: parent })
+    expect(registry.archivedSessionIds).toEqual([root, parent, leaf])
+  })
+
+  it('allows restoration after the parent record was deleted', async () => {
+    const { registry } = await harness({ sessions: [child(leaf, parent)] })
+    await registry.archiveSession(leaf)
+    await registry.unarchiveSession(leaf)
+    expect(registry.archivedSessionIds).toEqual([])
+  })
+
   it('rejects a cycle and a chain beyond 32 without a write', async () => {
     const cases: [string, SessionHeader[]][] = [
       ['cycle', [child(leaf, parent), child(parent, leaf)]],

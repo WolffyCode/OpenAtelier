@@ -90,7 +90,7 @@ const MAX_ARCHIVE_DEPTH = 32
 /** A child cannot be restored separately from its archived owner. */
 export class WorkspaceRestoreBlockedError extends /* plain-error: Mapped to a typed Remote failure at the Workspace API. */ Error {
   /** @param reason - Archived owner or malformed durable lineage.
-   * @param owner - Outermost archived ancestor, if available.
+   * @param owner - Nearest archived ancestor, if available.
    */
   constructor(readonly reason: 'ancestor' | 'cycle' | 'depth' | 'missing', readonly owner?: SessionId) {
     super('Cannot restore Session due to subagent ancestry (' + reason + ')')
@@ -607,9 +607,9 @@ export class WorkspaceRegistry extends Service {
       if (seen.has(parent)) throw new WorkspaceRestoreBlockedError('cycle')
       if (seen.size >= MAX_ARCHIVE_DEPTH) throw new WorkspaceRestoreBlockedError('depth')
       seen.add(parent)
-      if (blocked.has(parent)) owner = parent
       current = header(parent)
-      if (!current) throw new WorkspaceRestoreBlockedError('missing', owner)
+      if (!current) break
+      if (blocked.has(parent)) owner ??= parent
     }
     if (owner) throw new WorkspaceRestoreBlockedError('ancestor', owner)
   }
