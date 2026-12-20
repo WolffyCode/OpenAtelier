@@ -1,7 +1,7 @@
 /**
  * The tree's menus as the popup menu lists them: which items, in which groups and whether they can run is the model's
- * (`TreeModel.menu`); the words, the letters and the keys shown are the view's (对话规格 3.5, v1 tree-menus.ts at
- * OpenAtelier@c9324a1e).
+ * (`TreeModel.menu`); the words, the letters and the keys shown are the view's (对话规格 3.5, v1's
+ * tree-menus.ts).
  * @module
  */
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'

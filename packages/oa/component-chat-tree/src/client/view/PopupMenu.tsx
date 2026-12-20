@@ -1,5 +1,5 @@
 /**
- * v1's popup menu (OpenAtelier@c9324a1e packages/ui/src/popup-menu.tsx), the menu every row's right click and 「⋯」
+ * v1's popup menu (v1's packages/ui/src/popup-menu.tsx), the menu every row's right click and 「⋯」
  * open (对话规格 3.5): at least 230 wide, an item 27 high, on the right a value, the keys, a letter and a submenu's ›.
  * While open it holds the keyboard: ↑↓ walk, → opens a submenu and ← leaves it, ↩ picks, an item's letter picks it,
  * Esc closes one level; a press outside closes it. Each panel is a manual popover, so it draws in the top layer,

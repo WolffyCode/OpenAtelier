@@ -1,6 +1,6 @@
 /**
  * `oaChatTree` namespace dictionaries: everything the conversation directory tab says. The Chinese words are v1's
- * (OpenAtelier@c9324a1e uninstalled-plugins/agent-tree/i18n/tree-messages.ts) and 对话规格 第 9 节 where 2.0 renamed
+ * (v1's uninstalled-plugins/agent-tree/i18n/tree-messages.ts) and 对话规格 第 9 节 where 2.0 renamed
  * them; the English follows v1's English.
  * @module
  */

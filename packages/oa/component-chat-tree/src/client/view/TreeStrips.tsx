@@ -1,5 +1,5 @@
 /**
- * The strips above the tree's top row (v1 tree-banner.tsx at OpenAtelier@c9324a1e; 对话规格 3.10, 3.11): yellow while
+ * The strips above the tree's top row (v1's tree-banner.tsx; 对话规格 3.10, 3.11): yellow while
  * the conversation service starts, red with a countdown and 「立即重试」 while the backend is out of reach, and red with
  * 「知道了」 when adding a folder did not work.
  * @module

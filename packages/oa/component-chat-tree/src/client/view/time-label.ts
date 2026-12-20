@@ -1,5 +1,5 @@
 /**
- * How long ago something was, in v1's buckets: 刚刚, N 分钟, N 小时, 昨天, N 天 (OpenAtelier@c9324a1e
+ * How long ago something was, in v1's buckets: 刚刚, N 分钟, N 小时, 昨天, N 天 (v1's
  * packages/sdk/src/relative-time.ts). The DSH buckets go on to months and years, which v1's rows never say.
  * @module
  */

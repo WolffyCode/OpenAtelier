@@ -1,5 +1,5 @@
 /* The conversation directory tab (对话树 v2). Everything but the colours follows v1's last agent tree
-   (OpenAtelier@c9324a1e uninstalled-plugins/agent-tree/src/client/views/tree.module.css, after 0168 and 0169) at UI
+   (v1's uninstalled-plugins/agent-tree/src/client/views/tree.module.css, after 0168 and 0169) at UI
    size 14, as decision 194 says; the row is 28 high (decision 194 item 7, v1 was the row token + 4 = 31). The rules
    name v1's colour tokens (--v-*); the v1 → 2.0 colour table that defines them is the one the composer uses. The
    forest layout (indent per level, guides, the depth cap) is 对话规格 3.13. */

@@ -1,7 +1,7 @@
 /**
  * The rows of the conversation directory, one component per row kind the model gives (对话规格 3.1～3.4, 3.13). They
  * only draw a row and send its commands; which buttons a row has, what it says and where it sits come from the row.
- * Layout and words follow v1's tree-row.tsx (OpenAtelier@c9324a1e) and the v2 draft's t- parts.
+ * Layout and words follow v1's tree-row.tsx and the v2 draft's t- parts.
  * @module
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'

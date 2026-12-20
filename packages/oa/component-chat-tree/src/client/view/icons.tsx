@@ -1,5 +1,5 @@
 /**
- * The tree's drawings, by what they mean. v1 drew them with lucide (OpenAtelier@c9324a1e); the shared v1 icon set
+ * The tree's drawings, by what they mean. v1 drew them with lucide; the shared v1 icon set
  * lives in `@openatelier/ui-brand`, and this table is the one place the tree names its entries.
  * @module
  */
@@ -10,7 +10,7 @@ export type TreeIconRole =
   | 'newConversation' | 'archived' | 'display' | 'search' | 'folder' | 'folderOpen' | 'chevron'
   | 'more' | 'archive' | 'unpin' | 'add' | 'missing'
 
-/** v1's lucide drawing for each role (tree-row.tsx, tree-view.tsx at c9324a1e). */
+/** v1's lucide drawing for each role (v1's tree-row.tsx, tree-view.tsx). */
 const DRAWINGS: Readonly<Record<TreeIconRole, IconName>> = {
   newConversation: 'lucide/pencil',
   archived: 'lucide/archive',

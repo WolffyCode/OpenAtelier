@@ -1,4 +1,4 @@
-/* v1's popup menu (OpenAtelier@c9324a1e packages/ui/src/popup-menu.module.css) in v1's colour tokens: each panel is a
+/* v1's popup menu (v1's packages/ui/src/popup-menu.module.css) in v1's colour tokens: each panel is a
    manual popover in the top layer, laid out in the window; the layer itself takes no room. */
 .layer {
   display: contents;
