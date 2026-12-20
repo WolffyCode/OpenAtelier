@@ -170,15 +170,29 @@ function holdContent(copy: HTMLElement, element: HTMLElement): void {
 }
 
 /**
+ * @param place - the insertion line or the visible destination in the header.
+ * @param inserting - an insertion line marks a position, not a width limit.
+ * @returns the chip's final box in screen pixels.
+ */
+export function landingBox(place: Element, inserting: boolean): ScreenBox {
+  const box = screenBoxOf(place)
+  const width = inserting ? LANDING_CHIP.width : Math.min(LANDING_CHIP.width, box.width)
+  const height = inserting ? LANDING_CHIP.height : Math.min(LANDING_CHIP.height, box.height)
+  return { left: box.left, top: box.top + (box.height - height) / 2, width, height }
+}
+
+/**
  * The chip flies into the header it merges into, shrinking and fading over its last quarter: to the insertion line, or to
  * the tab every tab it carries merges into (卡片实现规格 11.2 并入).
  * @param chip - the chip.
- * @param landsAt - the insertion line's box, or the tab's.
+ * @param landsAt - the chip's final box.
  */
 export function landChip(chip: HTMLElement, landsAt: ScreenBox): void {
   if (isMotionReduced(chip.ownerDocument.defaultView)) return
   const { copy, over } = flyingCopyOf(chip)
-  const landed = over({ left: landsAt.left, top: landsAt.top + (landsAt.height - LANDING_CHIP.height) / 2, ...LANDING_CHIP })
+  // The space reserved for the count would keep the copy wider than an icon tab.
+  if (landsAt.width < LANDING_CHIP.width) copy.style.paddingRight = '0'
+  const landed = over(landsAt)
   const landing = { copy, landedLeft: landsAt.left, zoom: screenBoxOf(chip).width / Math.max(1, chip.offsetWidth) }
   landingChip = landing
   copy.animate([

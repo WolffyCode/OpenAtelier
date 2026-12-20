@@ -27,13 +27,13 @@ import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import {
   cardElementIn, closeTab, DRAG_MS, fadeToTitleLine, flyCardBack, growTabLook, openTab, RETURN_OPEN_DELAY_MS, returnTabCard,
-  screenBoxOf, slideTabs, tabElementIn, tabPlacesIn, type LeavingTab, type ScreenBox, type TabPlaces,
+  landingBox, screenBoxOf, slideTabs, tabElementIn, tabPlacesIn, type LeavingTab, type TabPlaces,
 } from './drag-motion.ts'
 import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
 import { insertionBefore, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
-import { useTabStrip, type TabStripFit } from './use-tab-strip.ts'
+import { showMergeTab, useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
 import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
 import { LinkButton, LinkCount } from './LinkButton.tsx'
@@ -402,15 +402,16 @@ function followCovers(canvas: HTMLElement, barVisibility: HostObservable<BarVisi
  * sight.
  * @param canvas - the canvas stage element.
  * @param cardId - the card merged into.
- * @returns its box; undefined while none of them is drawn.
+ * @param shown - the survivor of the dragged selection when all the tabs merge.
+ * @returns the chip's final box and whether the overflow button was marked.
  */
-function landingPlaceOf(canvas: HTMLElement, cardId: CardId): ScreenBox | undefined {
+function landingPlaceOf(canvas: HTMLElement, cardId: CardId, shown: ComponentId) {
   const card = cardElementIn(canvas, cardId)
-  const place = card?.querySelector('[data-oa-merge-insert]')
-    ?? card?.querySelector('[data-oa-tab-merging]')
-    ?? card?.querySelector('[data-oa-tabs-more]')
-    ?? null
-  return place === null ? undefined : screenBoxOf(place)
+  if (!card) return { landsAt: undefined, onMore: false }
+  const insert = card.querySelector('[data-oa-merge-insert]')
+  const more = card.querySelector('[data-oa-tabs-more][data-oa-tab-merging]')
+  const place = insert ?? card.querySelector('[data-oa-title-tab]') ?? showMergeTab(card, shown) ?? more
+  return { landsAt: place ? landingBox(place, insert !== null) : undefined, onMore: more !== null }
 }
 
 const NO_TAB_IDS: readonly ComponentId[] = []
@@ -485,8 +486,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const keptOnRelease = new Set(mergeInto?.merged.map(merge => merge.kept))
   const hasTabsMovingIn = mergeInto !== undefined && mergeInto.moved.length > 0
   // Merged into just now: the merge tint fades a little after the release (卡片实现规格 11.2 并入).
-  const isLanding = useObserved(stage.landingCard, landing => landing?.cardId === cardId)
-  const keptOnLanding = useObserved(stage.landingCard, landing => (landing?.cardId === cardId ? landing.keptIds : NO_TAB_IDS))
+  const landing = useObserved(stage.landingCard, value => value?.cardId === cardId ? value : undefined)
+  const isLanding = landing !== undefined
+  const keptOnLanding = landing?.keptIds ?? NO_TAB_IDS
   // The tabs after an arriving one slide aside as it opens (slideTabs), from where they were while the card was the one
   // to merge into: read then, once, not on every draw of every card.
   const placesBeforeArrival = useRef<TabPlaces | undefined>(undefined)
@@ -624,7 +626,11 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     return () => { element.removeEventListener('scroll', onScroll, { capture: true }) }
   }, [])
   const picked = useObserved(stage.tabToReveal, reveal => reveal?.cardId === cardId ? reveal : undefined)
-  const fit = useTabStrip({ strip, grow, tabsMore }, { tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked })
+  const fit = useTabStrip({ strip, grow, tabsMore }, {
+    tabKey: stripTabs.map(tabIdOf).join(' '), selected: String(selected), picked,
+    preview: hasTabsMovingIn ? undefined : mergeInto?.shown, landing: isLanding,
+  })
+  const mergingIntoMore = mergeInto?.merged.some(({ kept }) => fit.isCrowdedOut || (isStripCollapsed && kept !== selected))
   // 「⌄ n」 counts every tab not seen: on a folded strip the others, or all of them once the shown one is crowded out.
   let unseen = fit.unseen
   if (isStripCollapsed) unseen = fit.isCrowdedOut ? tabs.length : tabs.length - 1
@@ -734,7 +740,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const isMerged = hasMoved && !isCancelled && mergeTarget !== undefined
         if (isMoving) stage.minimap.reportArranging(false)
         // The chip, going with the preview, flies to where the tabs go (卡片实现规格 11.2 并入).
-        if (isMerged && merge) stage.land({ targetId: mergeTarget, plan: merge.plan, landsAt: landingPlaceOf(canvas, mergeTarget) })
+        if (isMerged && merge) {
+          stage.land({ targetId: mergeTarget, plan: merge.plan, ...landingPlaceOf(canvas, mergeTarget, merge.plan.shown) })
+        }
         stage.endMove()
         let ghostGoes: GhostEnd = 'now'
         if (isMerged) ghostGoes = 'fade'
@@ -866,7 +874,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         const merge = stage.mergePreview.getSnapshot()
         const mergeTarget = merge?.tabId === tabId ? merge.targetId : undefined
         if (hasMoved && !isCancelled && mergeTarget !== undefined && merge) {
-          stage.land({ targetId: mergeTarget, plan: merge.plan, landsAt: landingPlaceOf(canvas, mergeTarget) })
+          stage.land({ targetId: mergeTarget, plan: merge.plan, ...landingPlaceOf(canvas, mergeTarget, merge.plan.shown) })
         }
         // Should the write leave the tab where it was, its place opens again.
         const left = leaving
@@ -1055,7 +1063,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           data-menu-open={menuOpenOn(tab)}
           data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
           data-oa-tab-merging={keptOnRelease.has(tabIdOf(tab)) ? '' : undefined}
-          data-oa-tab-merged={keptOnLanding.includes(tabIdOf(tab)) ? '' : undefined}
+          data-oa-tab-merged={!landing?.onMore && keptOnLanding.includes(tabIdOf(tab)) ? '' : undefined}
           onPointerDown={onTabPointerDown(tabIdOf(tab))}
           onDoubleClick={() => { if (tab.kind === 'component') stage.startRename(tab.record.id) }}
           onContextMenu={onTabContextMenu(tab)}
@@ -1101,6 +1109,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           className={css.tabsMore}
           data-control=''
           data-oa-tabs-more={unseen}
+          data-oa-tab-merging={mergingIntoMore ? '' : undefined}
+          data-oa-tab-merged={landing?.onMore ? '' : undefined}
           aria-haspopup='menu'
           aria-label={t('tabs.more')}
           onClick={(event) => {
