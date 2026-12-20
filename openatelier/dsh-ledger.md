@@ -788,6 +788,22 @@
 | 0316-D815 | `packages/workspace/workspace/tests/workspace.spec.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
 | 0316-D815 | `scripts/gen-cordis-catalog.ts` | 登记可见置顶项移动请求类型的工作区文档归属 |
 | 0316-D817 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 补齐测试替身的置顶移动签名，保留原有断言 |
+| 0316-D813 | `packages/api/workspace-controller/src/client/model.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/api/workspace-controller/src/index.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/api/workspace-controller/src/types.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/api/workspace-controller/tests/remote/workspace.client.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/api/workspace-controller/tests/workspace-controller.host.spec.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/workspace/workspace/src/index.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/workspace/workspace/src/spec.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D813 | `scripts/gen-cordis-catalog.ts` | 只加归档时间持久字段和按权限分批读取的只读查询，旧增量帧和回执不变 |
+| 0316-D816 | `packages/api/workspace-controller/src/client/service.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/api/workspace-controller/src/commands.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/api/workspace-controller/src/types.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
+| 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 
 ## 定制
 
@@ -1507,6 +1523,9 @@
 | 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成全局置顶移动的宿主契约和工作区双语文档 |
+| 0316-D814 | `docs/subsystems/workspace.md` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
+| 0316-D814 | `docs/subsystems/workspace.zh.md` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
+| 0316-D814 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 只读归档时间查询的宿主 API 目录和工作区双语文档 |
 
 ## 迁走
 

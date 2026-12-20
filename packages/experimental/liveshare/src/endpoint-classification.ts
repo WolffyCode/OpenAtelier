@@ -84,6 +84,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'toolResults/watch': 'reader-session-read', // the page inspects retained tool results of a visible Session
 
   // ── reader-workspace-read ─────────────────────────────────────────────────────────────
+  'workspace/archiveTimes': 'reader-workspace-read', // dates of Sessions admitted by the follow policy
   'workspace/follow': 'reader-workspace-read', // the page follows a Workspace holding a visible Session (also granted globally)
 
   // ── reader-session-input ─────────────────────────────────────────────────────────────

@@ -506,6 +506,13 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('unpinSession') unpinSession(request: WorkspaceUnpinSessionRequest): Promise<WorkspacePinValue>
 
 /**
+ * Read one page of archive dates under the same Session grants as the Workspace stream.
+ * @param request - Bounded list of Session ids.
+ * @returns Known timestamps. Missing and inaccessible ids both produce no row.
+ */
+@Remote('archiveTimes') archiveTimes(request: WorkspaceArchiveTimesRequest): WorkspaceArchiveTimesValue
+
+/**
  * Stream a complete Workspace baseline followed by ordered increments. A
  * non-owner receives only the Workspaces and Sessions `allows()` admits.
  * When a delivered Workspace is no longer admitted at its next change or

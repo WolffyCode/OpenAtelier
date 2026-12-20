@@ -1,3 +1,4 @@
+import { ARCHIVE_TIME_BATCH_SIZE } from '../src/types.ts'
 /* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -487,6 +488,22 @@ describe('WorkspaceController follow', () => {
 
     abort.abort()
     await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
+  })
+
+  it('reads only admitted dated ids and returns the same absence for hidden and missing Sessions', async () => {
+    const { controller, ctx, root } = await harness()
+    const cwd = stageDir(root, 'archive-dates')
+    const shown = await createLiveSession(ctx, { id: brandString<SessionId>('shown'), meta: { cwd } })
+    const hidden = await createLiveSession(ctx, { id: brandString<SessionId>('hidden'), meta: { cwd } })
+    await controller.archiveSession({ sessionId: shown.id })
+    await controller.archiveSession({ sessionId: hidden.id })
+    ctx.remoteAccess.registerPolicy('test-guest', {
+      bindings: () => [{ role: SESSION_VIEWER, resource: { kind: 'session', id: shown.id } }],
+    })
+    const guest = followerContext(ctx, { kind: 'test-guest', guest: 'workspace-controller' }).workspaceController
+    const sessionIds = [shown.id, hidden.id, brandString<SessionId>('missing')]
+    expect(guest.archiveTimes({ sessionIds }).times).toEqual([{ sessionId: shown.id, archivedAt: expect.any(Number) }])
+    expect(() => guest.archiveTimes({ sessionIds: Array.from({ length: ARCHIVE_TIME_BATCH_SIZE + 1 }, () => shown.id) })).toThrow()
   })
 
   it('follows only the Workspaces and Sessions a non-owner may follow', async () => {

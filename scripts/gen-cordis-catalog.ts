@@ -1232,6 +1232,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ArchiveSessionOptions: 'workspace.md',
   SessionActivity: 'workspace.md',
   SessionActivityRequest: 'workspace.md',
+  WorkspaceArchiveTimesRequest: 'workspace.md',
+  WorkspaceArchiveTimesValue: 'workspace.md',
   WorkspaceArchiveSessionRequest: 'workspace.md',
   WorkspaceArchiveSessionValue: 'workspace.md',
   WorkspaceArchiveValue: 'workspace.md',

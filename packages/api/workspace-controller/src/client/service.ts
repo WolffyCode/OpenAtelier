@@ -181,6 +181,7 @@ export class WorkspaceController extends Service implements IWorkspaces {
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
     const result = await this.model.unarchiveSession(sessionId)
+    if (!result.ok && result.error.code === 'workspace/restore-blocked') throw new WorkspaceArchiveError(result.error)
     if (!result.ok) throw commandError('session unarchive', result.error)
   }
 
