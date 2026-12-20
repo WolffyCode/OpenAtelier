@@ -173,12 +173,9 @@ export interface MoveGhost {
 /** How a move's ghost goes: at once (dropped), fading (merged), or once the card is back on it (cancelled). */
 export type GhostEnd = 'now' | 'fade' | 'after-back'
 
-/** Where a release puts tabs into a header (K5): the tabs that arrive and the insertion line they fly to. */
+/** The chip's destination on release into a header (K5). */
 export interface MergeLanding {
-  readonly merged: IntoCardPlan['merged']
   readonly targetId: CardId
-  /** The tabs that arrive, in their order in the strip. */
-  readonly tabIds: readonly ComponentId[]
   /**
    * Where the chip lands, in viewport pixels: the insertion line while tabs move in, or the tab they all merge into
    * (卡片实现规格 11.2 并入); undefined when neither was drawn.
@@ -1118,7 +1115,7 @@ export class StageController {
 
   /** The card a release merged into, while its merge tint fades (K5); undefined while none does. */
   readonly landingCard = new ValueSource<MergedInto | undefined>(undefined)
-  /** The last release into a header, for the chip to fly to and the tabs to open; taken once read. */
+  /** The last release into a header, for the chip to fly to; taken once read. */
   private landing: MergeLanding | undefined
   private landingTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -1128,9 +1125,9 @@ export class StageController {
    * flies to it when every tab merges (卡片实现规格 11.2「并入」).
    * @param landing - the header, the plan the preview showed and where the chip lands.
    */
-  land(landing: Pick<MergeLanding, 'targetId' | 'landsAt'> & { readonly plan: IntoCardPlan }): void {
+  land(landing: MergeLanding & { readonly plan: IntoCardPlan }): void {
     const { targetId, landsAt, plan } = landing
-    this.landing = { targetId, landsAt, tabIds: plan.moved, merged: plan.merged }
+    this.landing = { targetId, landsAt }
     this.landingCard.set({ cardId: targetId, keptIds: plan.merged.map(merge => merge.kept) })
     clearTimeout(this.landingTimer)
     this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)

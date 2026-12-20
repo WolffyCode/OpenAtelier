@@ -238,7 +238,7 @@ describe('stage controller', () => {
     expect(harness.records.getSnapshot().cards.get(b)?.selected).toBe(shownBefore)
   })
 
-  it('passes the preview’s survivors to the landing without adding them to the arriving tabs', async () => {
+  it('sends only the destination to the chip and flashes the survivor without opening either tab', async () => {
     const harness = canvasHarness()
     harness.model.registerType(testNoteType({ mergeSame: present => present }))
     const { stage } = stageOf(harness)
@@ -252,16 +252,42 @@ describe('stage controller', () => {
       vi.advanceTimersByTime(MERGE_DELAY_MS)
       const preview = stage.mergePreview.getSnapshot()
       if (!preview) throw new Error('Missing preview')
-      stage.land({ targetId: first.cardId, plan: preview.plan, landsAt: undefined })
+      const landsAt = { left: 56, top: 92, width: 134, height: 28 }
+      stage.land({ targetId: first.cardId, plan: preview.plan, landsAt })
       stage.endMove()
       expect(stage.mergePreview.getSnapshot()).toBeUndefined()
-      expect(stage.takeLanding()).toMatchObject({
-        tabIds: [], merged: [{ incoming: second.componentId, kept: first.componentId }],
-      })
+      expect(stage.takeLanding()).toStrictEqual({ targetId: first.cardId, landsAt })
+      expect(stage.takeLanding()).toBeUndefined()
+      expect(stage.arrivalOf(first.componentId)).toBeUndefined()
+      expect(stage.arrivalOf(second.componentId)).toBeUndefined()
       // The tab merged into flashes with the header's tint (卡片实现规格 11.2 并入), then nothing is landing.
       expect(stage.landingCard.getSnapshot()).toEqual({ cardId: first.cardId, keptIds: [first.componentId] })
-      vi.advanceTimersByTime(DRAG_MS.tabInDelay + DRAG_MS.tint)
+      vi.advanceTimersByTime(DRAG_MS.tabInDelay + DRAG_MS.tint - 1)
+      expect(stage.landingCard.getSnapshot()?.keptIds).toEqual([first.componentId])
+      vi.advanceTimersByTime(1)
       expect(stage.landingCard.getSnapshot()).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens only the moving tabs in strip order after the chip lands', () => {
+    const { stage } = stageOf(canvasHarness())
+    const targetId = brandString<CardId>('target')
+    const first = brandString<ComponentId>('first')
+    const second = brandString<ComponentId>('second')
+    const kept = brandString<ComponentId>('kept')
+    const incoming = brandString<ComponentId>('incoming')
+    vi.useFakeTimers()
+    try {
+      const plan = { moved: [first, second], merged: [{ incoming, kept }], shown: kept }
+      stage.land({ targetId, plan, landsAt: undefined })
+      expect(stage.landingCard.getSnapshot()?.keptIds).toEqual([kept])
+      expect(stage.arrivalOf(kept)).toBeUndefined()
+      expect(stage.arrivalOf(incoming)).toBeUndefined()
+      expect(stage.arrivalOf(first)).toEqual({ delay: DRAG_MS.tabInDelay, opens: true })
+      expect(stage.arrivalOf(first)).toBeUndefined()
+      expect(stage.arrivalOf(second)).toEqual({ delay: DRAG_MS.tabInDelay + DRAG_MS.tabStagger, opens: true })
     } finally {
       vi.useRealTimers()
     }
