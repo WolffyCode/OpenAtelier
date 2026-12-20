@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/canvas/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import type { Catalog, Edge, Id, ProjectId, Session, Source, Status } from '@openatelier/chat-tree-model'
+import type { Catalog, Edge, Id, ProjectId, TreeSession, Source, Status } from '@openatelier/chat-tree-model'
 import { z } from 'zod'
 
 const target = z.object({ target: z.object({ type: z.literal('session'), session: z.string().min(1) }) })
@@ -32,7 +32,7 @@ function project(ctx: Context): Catalog {
       availability: 'unknown' as const, can: ['new'] as const,
     }
   })
-  const sessions: Session[] = []
+  const sessions: TreeSession[] = []
   const edges: Edge[] = []
   const listed = new Set(list.ids)
   for (const summary of Object.values(list.byId)) {

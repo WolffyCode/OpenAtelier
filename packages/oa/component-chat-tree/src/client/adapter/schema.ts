@@ -1,11 +1,11 @@
 /** Durable preferences for one directory tab. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { Id, Key, ProjectId, TreeState } from '@openatelier/chat-tree-model'
+import type { Id, TreeKey, ProjectId, TreeState } from '@openatelier/chat-tree-model'
 import { z } from 'zod'
 
 const session = z.string().min(1).transform(value => brandString<Id>(value))
 const project = z.string().min(1).transform(value => brandString<ProjectId>(value))
-const key = z.string().min(1).transform(value => brandString<Key>(value))
+const key = z.string().min(1).transform(value => brandString<TreeKey>(value))
 
 /** The directory owns only its project selection, layout and display preferences. */
 export const treeStateSchema: z.ZodType<TreeState> = z.strictObject({
