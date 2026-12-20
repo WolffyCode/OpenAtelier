@@ -1,6 +1,6 @@
 /* v1's look in 2.0 (owner 12-20, decision 190: everything as v1 but the colors): v1's token names, prefixed --v- as in
    the frozen drafts (2.0/对话输入框/设计稿.html, 对话UI设计/对话树目录.html), each pointed at the shell's color. Sizes,
-   type, motion are v1's own values (OpenAtelier@c9324a1e resolve-appearance.ts at UI size 14). The black shadows and
+   type, motion are v1's own values (v1's resolve-appearance.ts at UI size 14). The black shadows and
    masks sit in the rules that draw them, where the theme scan allows literal black. Put the class on the root of
    whatever is drawn as v1 (the composer, the empty conversation column and its title, the conversation tree and its
    menus); rules inside use only --v-*. */

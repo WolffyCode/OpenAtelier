@@ -8,7 +8,7 @@
  */
 import type { SVGProps } from 'react'
 
-/** v1's line: 1.25 screen pixels, 1.5 from 20 pixels up (OpenAtelier@c9324a1e packages/ui/src/icons.tsx). */
+/** v1's line: 1.25 screen pixels, 1.5 from 20 pixels up (v1's packages/ui/src/icons.tsx). */
 const V1_LINE_PX = 1.25
 const V1_LARGE_LINE_PX = 1.5
 const V1_LARGE_ICON_PX = 20
