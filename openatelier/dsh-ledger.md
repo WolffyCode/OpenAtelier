@@ -798,6 +798,13 @@
 | 0316-D816 | `packages/workspace/workspace/src/index.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D816 | `packages/workspace/workspace/tests/workspace.spec.ts` | 只加祖先归档或父链错误时拒绝恢复，其他行为不变 |
 | 0316-D818 | `packages/workspace/workspace/tests/workspace.spec.ts` | 按字段名描述普通分叉测试，断言不变 |
+| 0316-D820 | `packages/api/session-controller/src/client/sessions/lineage.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/client/sessions/manager.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/client/sessions/service.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/list.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/src/types.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/tests/list-scheduling.host.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
+| 0316-D820 | `packages/api/session-controller/tests/sessions-service.client.spec.ts` | 会话列表只透传可选的原始创建时间，旧列表排序和缺值语义不变 |
 
 ## 定制
 

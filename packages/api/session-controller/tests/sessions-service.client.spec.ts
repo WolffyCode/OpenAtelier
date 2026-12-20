@@ -80,6 +80,20 @@ async function feedList(b: Bench, rows: FeedRow[]): Promise<void> {
 }
 
 describe('list store projection', () => {
+  it('preserves missing creation times from older hosts and refreshes a previously cached row', async ({ bench }) => {
+    const b = bench()
+    const old = { sessionId: sid('s1'), updatedAt: 100, running: false, blank: false, agentAvailable: false }
+    for (const item of [old, { ...old, createdAt: 7 }, old]) {
+      b.mock.remote.session.list.mockResolvedValue(ok({ items: [item] }))
+      await b.svc.refresh()
+      await Promise.resolve()
+      const row = b.svc.list.getSnapshot().byId[old.sessionId]
+      expect(row?.updatedAt).toBe(100)
+      if ('createdAt' in item) expect(row?.createdAt).toBe(7)
+      else expect(row).not.toHaveProperty('createdAt')
+    }
+  })
+
   it('publishes format-status changes and preserves a newer update over an in-flight list', async ({ bench }) => {
     const b = bench()
     const historical = {
