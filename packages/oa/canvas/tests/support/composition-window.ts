@@ -25,11 +25,17 @@ function overlay(home: string, scripted: boolean) {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), `window.__ModuleLoader__.load({id:'@fixture/oa-probe',factory:require=>({
-    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus'],apply(ctx){
+    inject:['slots','canvas','canvases','uiWorkspace','sidebarRight','hostStatus','toasts','confirm','search','shortcuts','notices','contextMenus','sessions','workspaces'],apply(ctx){
       void ctx.loader.await().then(()=>{
         const slots=ctx.slots
         let releaseTreeItem
         window.__OA_PROBE__={
+          ...(${scripted} ? {
+            treeChild:()=>Object.values(ctx.sessions.list.getSnapshot().byId).filter(row=>row.origin==='subagent')
+              .map(({id,parentId,running})=>({id,parentId,running,mode:ctx.sessions.subagentAddress(id)?.mode,
+                released:ctx.workspaces.list.getSnapshot().detached?.some(record=>record.sessionId===id)??false})),
+            releaseTreeChild:(sessionId,parentId)=>ctx.workspaces.detachSubagent({sessionId,parentId,stopActivity:false}),
+          } : {}),
           legacyTreeItem:()=>slots.inject('sidebar.workspaces.session.menu.item',()=>slots.register(
             {name:'sidebar.workspaces.session.menu.item',id:'fixture.legacy',order:700},
             ({sessionId,displayTitle,useMenuOpenState})=>{
@@ -156,6 +162,8 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   /** Register or withdraw a Session menu contribution while the menu is open. */
   treeItem(enabled: boolean): void
   legacyTreeItem(): void
+  treeChild(): { id: string; parentId: string; running: boolean; mode?: string; released: boolean }[]
+  releaseTreeChild(sessionId: string, parentId: string): Promise<boolean>
   required: string[]
   ready(): boolean
   sessions(): [string, string | undefined][]
