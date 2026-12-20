@@ -78,25 +78,13 @@ const SECTION_LABELS = {
 } as const
 
 const TAB_LABELS = {
-  ...SECTION_LABELS,
+  addProject: 'menu.addProject',
+  expandAll: 'menu.expandAll',
+  collapseAll: 'menu.collapseAll',
+  search: 'menu.search',
   new: 'menu.newConversation',
   showArchive: 'menu.showArchive',
 } as const
-
-// Plugin items carry their own labels. Preferences use DISPLAY_LABELS. Commands with no menu entry have no label.
-const DEFAULT_LABELS: Readonly<Record<Action, LocaleKey | undefined>> = {
-  ...PROJECT_LABELS,
-  ...CONVERSATION_LABELS,
-  ...TAB_LABELS,
-  more: 'row.more',
-  plugin: undefined,
-  preferences: undefined,
-  expandOnly: undefined,
-  manageMembers: undefined,
-  toggleTickets: undefined,
-  stopMembers: undefined,
-  stopTickets: undefined,
-}
 
 const COPY_LABELS: Readonly<Record<CopyField, LocaleKey>> = {
   title: 'menu.copyTitle',
@@ -151,7 +139,8 @@ function labelTableOf(family: Family): Readonly<Partial<Record<Action, LocaleKey
   if (family === 'project') return PROJECT_LABELS
   if (family === 'section') return SECTION_LABELS
   if (family === 'tab') return TAB_LABELS
-  return CONVERSATION_LABELS
+  if (family === 'conversation') return CONVERSATION_LABELS
+  return {}
 }
 
 function letterTableOf(family: Family): Readonly<Partial<Record<Action, string>>> {
@@ -171,7 +160,7 @@ function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undef
   if (family === 'display' && item.option === 'project') return projectName(item.project, look)
   if (family === 'display' && item.option !== undefined) return look.t(DISPLAY_LABELS[item.option])
   if (item.field !== undefined && item.items === undefined) return look.t(COPY_LABELS[item.field])
-  const key = labelTableOf(family)[item.action] ?? DEFAULT_LABELS[item.action]
+  const key = labelTableOf(family)[item.action]
   return key === undefined ? undefined : look.t(key, { count: item.value ?? '' })
 }
 
