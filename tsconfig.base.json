@@ -68,6 +68,7 @@
       "@openatelier/settings": ["./packages/oa/settings/src/index.ts"],
       "@openatelier/settings/client": ["./packages/oa/settings/src/client/index.ts"],
       "@openatelier/component-chat": ["./packages/oa/component-chat/src/index.ts"],
+      "@openatelier/chat-tree-model": ["./packages/oa/chat-tree-model/src/index.ts"],
       "@openatelier/component-chat-tree": ["./packages/oa/component-chat-tree/src/index.ts"],
       "@openatelier/component-chat-tree/client": ["./packages/oa/component-chat-tree/src/client/index.ts"],
       "@openatelier/component-chat/client": ["./packages/oa/component-chat/src/client/index.ts"],

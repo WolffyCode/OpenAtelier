@@ -658,6 +658,9 @@
 | 0314-D600 | `tsconfig.base.json` | 登记对话树插件的宿主和客户端入口 |
 | 0314-D600 | `tsconfig.client.json` | 编译对话树客户端 |
 | 0314-D600 | `scripts/verify-package-readme-model-experience.ts` | 对话树只展示已有会话，不生成模型输入 |
+| 0316-D800 | `tsconfig.base.json` | 登记对话树逻辑层的源码入口 |
+| 0316-D800 | `tsconfig.client.json` | 编译对话树模型 |
+| 0316-D800 | `scripts/verify-package-readme-model-experience.ts` | 对话目录与页签状态不进入模型输入 |
 
 ## 定制
 
