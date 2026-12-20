@@ -509,12 +509,23 @@ export class CanvasModel implements CanvasService {
   }
 
   createCard(options: CreateCardOptions): Promise<OpenResult> {
-    const first = eraseFirst(options.first)
+    const given: GivenNewComponent | undefined = options.first
+    const first = given === undefined ? undefined : erase(given)
     const placement: Placement = { pointer: options.pointer, at: options.at, nearCard: options.near }
     if (first === undefined) {
       return this.placeBlank(placement, options.userInitiated)
     }
     return this.addNew({ placement }, first, options.userInitiated)
+  }
+
+  /**
+   * Drop a session into a fresh card even if another tab already displays it.
+   * @param first - the registered component and its state.
+   * @param pointer - the header centre in world coordinates.
+   * @returns the result of the validated creation.
+   */
+  createDroppedCard(first: Extract<GivenNewComponent, { mode: 'state' }>, pointer: NonNullable<CreateCardOptions['pointer']>): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => this.stateStep(first.kind, first.state, first.host, { placement: { pointer } }, true, true)))
   }
 
   /**
@@ -1330,7 +1341,7 @@ export class CanvasModel implements CanvasService {
 
   private stateStep(
     kind: string, state: unknown, host: HostId | undefined,
-    target: Destination, userInitiated: boolean,
+    target: Destination, userInitiated: boolean, alwaysNew = false,
   ): StepOutcome<OpenResult> {
     const type = this.options.registry.effective(kind)
     if (type === undefined) return { result: { status: 'rejected', reason: 'unsupported' }, written: NOTHING_WRITTEN }
@@ -1338,7 +1349,9 @@ export class CanvasModel implements CanvasService {
     if (!parsed.ok) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
     const cardTarget = this.resolveCardTarget(target)
     if (cardTarget === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
-    return this.placeState(type, parsed.state, this.hostFor(type, host), cardTarget, userInitiated)
+    const hostId = this.hostFor(type, host)
+    if (alwaysNew) return this.placeAnew(type, parsed.state, hostId, cardTarget, userInitiated)
+    return this.placeState(type, parsed.state, hostId, cardTarget, userInitiated)
   }
 
   /** Step ① of an `init` component: decide, and hold the place with a placeholder (in a grid tab's place when it turns one). */
@@ -2223,15 +2236,6 @@ function erase(component: GivenNewComponent): ErasedNewComponent {
 
 function eraseNew(component: NewComponent): ErasedNewComponent {
   return erase(component)
-}
-
-/**
- * The first component of a new card as the model reads it. Without merged kinds `NewComponent` is `never`, so the
- * model's own program types `first` as always absent; the given type keeps both cases.
- */
-function eraseFirst(first: CreateCardOptions['first']): ErasedNewComponent | undefined {
-  const given: GivenNewComponent | undefined = first
-  return given === undefined ? undefined : erase(given)
 }
 
 const jsonSchema = z.json()

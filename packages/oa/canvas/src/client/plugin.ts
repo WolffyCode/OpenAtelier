@@ -431,6 +431,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     }).map(command => ctx.shortcuts.register(command)),
     keepViewWhenHidden(environment.window, views),
     stage.fileDrops.follow(environment.window.document),
+    stage.sessionDrops.follow(environment.window.document),
     ctx.uiSession.surfaces.registerFocusOwner({
       commandInstance: derived([model.focused], () => model.focused.getSnapshot()?.componentId),
     }),

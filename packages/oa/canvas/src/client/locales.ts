@@ -2,6 +2,7 @@
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'drop.session': '松手在这里新开一张 agent对话框',
   'canvas.defaultName': '画布 {n}',
   'canvas.openSwitcher': '切换画布',
   'canvas.createDefault': '新建画布',
@@ -297,6 +298,7 @@ export type CanvasLocaleKey = keyof typeof zh
 
 /** English dictionary. */
 export const en = {
+  'drop.session': 'Drop here to open a new chat card',
   'canvas.defaultName': 'Canvas {n}',
   'canvas.openSwitcher': 'Switch canvas',
   'canvas.createDefault': 'New canvas',
@@ -589,6 +591,7 @@ export const en = {
 
 /** Japanese dictionary. */
 export const ja = {
+  'drop.session': 'ここにドロップして新しいチャットカードを開く',
   'canvas.defaultName': 'キャンバス {n}',
   'canvas.openSwitcher': 'キャンバスを切り替え',
   'canvas.createDefault': '新しいキャンバス',
@@ -881,6 +884,7 @@ export const ja = {
 
 /** Spanish dictionary. */
 export const es = {
+  'drop.session': 'Suelta aquí para abrir una tarjeta de chat',
   'canvas.defaultName': 'Lienzo {n}',
   'canvas.openSwitcher': 'Cambiar de lienzo',
   'canvas.createDefault': 'Nuevo lienzo',
@@ -1173,6 +1177,7 @@ export const es = {
 
 /** French dictionary. */
 export const fr = {
+  'drop.session': 'Déposer ici pour ouvrir une carte de discussion',
   'canvas.defaultName': 'Canevas {n}',
   'canvas.openSwitcher': 'Changer de canevas',
   'canvas.createDefault': 'Nouveau canevas',
@@ -1465,6 +1470,7 @@ export const fr = {
 
 /** German dictionary. */
 export const de = {
+  'drop.session': 'Hier ablegen, um eine neue Chatkarte zu öffnen',
   'canvas.defaultName': 'Leinwand {n}',
   'canvas.openSwitcher': 'Leinwand wechseln',
   'canvas.createDefault': 'Neue Leinwand',
@@ -1757,6 +1763,7 @@ export const de = {
 
 /** Russian dictionary. */
 export const ru = {
+  'drop.session': 'Отпустите, чтобы открыть новую карточку чата',
   'canvas.defaultName': 'Холст {n}',
   'canvas.openSwitcher': 'Переключить холст',
   'canvas.createDefault': 'Новый холст',
@@ -2049,6 +2056,7 @@ export const ru = {
 
 /** Portuguese dictionary. */
 export const pt = {
+  'drop.session': 'Solte aqui para abrir um novo cartão de conversa',
   'canvas.defaultName': 'Tela {n}',
   'canvas.openSwitcher': 'Trocar de tela',
   'canvas.createDefault': 'Nova tela',
