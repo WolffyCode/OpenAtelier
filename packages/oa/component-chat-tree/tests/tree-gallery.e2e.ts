@@ -43,7 +43,7 @@ async function buildGallery(): Promise<string> {
     if (output.type !== 'asset' || !output.fileName.endsWith('.css')) return []
     return [typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)]
   }).join('\n')
-  return `<!doctype html><html><head><style>${css}</style></head>`
+  return `<!doctype html><html><head><style>*,*::before,*::after{box-sizing:border-box}${css}</style></head>`
     + `<body style="margin:0;background:var(--dsw-alias-bg-base);-webkit-font-smoothing:antialiased"><div id="root"></div><script>${script}</script></body></html>`
 }
 
@@ -319,7 +319,11 @@ describe('batch three', () => {
     await expect.poll(() => checked.count()).toBe(2)
     await checked.last().hover()
     await expect.poll(() => checked.last().evaluate(node => getComputedStyle(node).backgroundColor)).toMatch(/0[.]22/)
-    await checked.last().click({ button: 'right' })
+    if (scene === '11-选择') await checked.last().click({ button: 'right' })
+    const footer = page.locator('[data-tone=selection], [role=group]').filter({ hasText: /已选|其中/ }).last()
+    const bounds = await boxOf(page.locator('[data-gallery-scene]'))
+    const bottom = await boxOf(footer)
+    expect(bounds.y + bounds.height - bottom.y - bottom.height).toBe(8)
     expect(await page.getByRole('menu').count()).toBe(0)
     expect(await checked.last().locator('[data-time]').isVisible()).toBe(true)
     expect(await checked.last().getByRole('button').count()).toBe(0)
