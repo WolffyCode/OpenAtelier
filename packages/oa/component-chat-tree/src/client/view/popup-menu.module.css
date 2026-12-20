@@ -7,12 +7,12 @@
 /* The top layer centres a popover and gives it a border and colours of its own: undone here. Taller than the window,
    it scrolls inside. */
 .menu,
-.menu * {
+.menu *,
+.menu::before,
+.menu::after,
+.menu *::before,
+.menu *::after {
   box-sizing: border-box;
-  &::before,
-  &::after {
-    box-sizing: border-box;
-  }
 }
 .menu {
   -webkit-app-region: no-drag;

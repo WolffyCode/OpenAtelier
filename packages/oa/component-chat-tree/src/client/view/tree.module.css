@@ -4,12 +4,12 @@
    name v1's colour tokens (--v-*); the v1 → 2.0 colour table that defines them is the one the composer uses. The
    forest layout (indent per level, guides, the depth cap) is 对话规格 3.13. */
 :is(.tree, .detail, .projectTip),
-:is(.tree, .detail, .projectTip) * {
+:is(.tree, .detail, .projectTip) *,
+:is(.tree, .detail, .projectTip)::before,
+:is(.tree, .detail, .projectTip)::after,
+:is(.tree, .detail, .projectTip) *::before,
+:is(.tree, .detail, .projectTip) *::after {
   box-sizing: border-box;
-  &::before,
-  &::after {
-    box-sizing: border-box;
-  }
 }
 
 .tree {
