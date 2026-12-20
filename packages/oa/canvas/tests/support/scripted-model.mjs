@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const { LlmAdapter } = await import(pathToFileURL(join(process.cwd(), 'packages/llm/llm/lib/index.js')).href)
 const scripts = {
+  delegate: ['subagent', { name: 'tree-child', description: 'Inspect tree child', prompt: 'Return the child receipt.' }],
   question: ['ask_user_question', { questions: [{
     id: 'choice', question: 'Pick a color', options: [{ label: 'Blue' }, { label: 'Green' }],
   }] }],
@@ -36,6 +37,11 @@ class CanvasModelScript extends LlmAdapter {
     }
     const hold = text.includes('scenario-hold')
     let answer = 'script completed'
+    if (text.includes('scenario-check-parent')) {
+      const leaked = JSON.stringify(messages).includes('independent child receipt')
+      answer = leaked ? 'unexpected delivery' : 'parent isolated'
+    }
+    if (text.includes('scenario-independent')) answer = 'independent child receipt'
     if (hold) answer = 'waiting on the card'
     if (text.includes('scenario-link')) answer = '[Read the note](./canvas-note.txt)'
     yield { type: 'block-start', index: 0, blockType: 'text' }

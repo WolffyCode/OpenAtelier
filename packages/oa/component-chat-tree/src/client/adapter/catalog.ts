@@ -82,6 +82,10 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
     const allowed = (action: string) => allows(ctx.remoteAccess.source('session', summary.id, action))
     const can: Capability[] = ['open']
+    if (!release && summary.origin === 'subagent' && summary.parentId && summary.cwd && !archived.has(summary.id)
+      && ctx.sessions.subagentAddress(summary.id)?.mode === 'continuable' && allowed('workspace/detachSubagent')) {
+      can.push('detach')
+    }
     if (allowed('session/rename')) can.push('rename')
     if (allowed('session/cancel')) can.push('stop')
     if (allowed('workspace/archiveSession')) can.push('archive')
