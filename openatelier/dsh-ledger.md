@@ -652,6 +652,9 @@
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
+| 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
+| 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
+| 0315-D650 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成输入框模型公开类型的检查目录 |
 
 ## 定制
 

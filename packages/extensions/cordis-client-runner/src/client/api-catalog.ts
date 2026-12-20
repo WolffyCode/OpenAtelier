@@ -516,6 +516,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ChildrenDecl = {\n    [P in keyof SlotMap & string]?: SlotSpec<SlotMap[P]>;\n};',
   },
   {
+    name: 'Choice',
+    declaration: 'export type Choice = {\n    readonly cliId: string;\n    readonly supplierId: string;\n    readonly modelId?: string;\n    readonly strengthId?: string;\n    readonly modeId?: string;\n};',
+  },
+  {
+    name: 'Chosen',
+    declaration: 'export type Chosen = {\n    readonly cli: Item & {\n        readonly isDisabled: boolean;\n        readonly problem?: string;\n    };\n    readonly supplier: Item & {\n        readonly problem?: string;\n        readonly kind: \'official\' | \'custom\' | \'warning\' | \'missing\';\n    };\n    readonly model: Item | null;\n    readonly isModelLoading: boolean;\n    readonly strengths: readonly Item[];\n    readonly level: number;\n    readonly mode: Mode | null;\n};',
+  },
+  {
     name: 'ClientConnectionRpc',
     declaration: 'export interface ClientConnectionRpc {\n    call(channel: string, endpoint: string, payload: unknown, signal?: AbortSignal): Promise<ConnectionRpcResult<unknown>>;\n    readonly open?: (channel: string, endpoint: string, payload: unknown, signal: AbortSignal, uplink?: AsyncIterable<unknown>) => AsyncIterable<unknown>;\n}',
   },
@@ -524,12 +532,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClientRemote extends TypertClientRemote {\n    $stream<Item>(options: RemoteStreamOptions<Item>): RemoteStream<Item>;\n    readonly $host: RemoteHostFacts;\n}',
   },
   {
+    name: 'Column',
+    declaration: 'export type Column = \'cli\' | \'supplier\' | \'model\' | \'strength\';',
+  },
+  {
     name: 'CommonKeyOf',
     declaration: 'export type CommonKeyOf = LocaleNamespaceMap extends {\n    common: infer C;\n} ? C & string : never;',
   },
   {
     name: 'ComposedProps',
     declaration: 'export type ComposedProps<K extends keyof SlotMap & string, EntryKey extends EntryKeyOf<K>, S extends keyof SlotMap & string, H, I extends object, M = never, N = undefined> = PropsRuntime<K, EntryKey> & PropsRenderSlots<S> & PropsRenderFactories & PropsStore<H> & InjectFace<I> & MatchedShare<SlotMap[K], M> & HocShare<SlotMap[K]> & PropsLocale<N>;',
+  },
+  {
+    name: 'ComposerError',
+    declaration: 'export type ComposerError = {\n    readonly kind: \'model\' | \'refresh\' | \'mode\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'Computer',
+    declaration: 'export type Computer = {\n    readonly id: string;\n    readonly name: string;\n    readonly online: boolean;\n};',
   },
   {
     name: 'ConnectionGeneration',
@@ -600,6 +620,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ConnectionWebSocketEventMap {\n    readonly open: object;\n    readonly error: object;\n    readonly close: object;\n    readonly message: {\n        readonly data: unknown;\n    };\n}',
   },
   {
+    name: 'ContextUsage',
+    declaration: 'export type ContextUsage = {\n    readonly used: number;\n    readonly max: number;\n    readonly percent: number;\n    readonly level: \'normal\' | \'filling\' | \'full\';\n    readonly turn: {\n        readonly systemTokens?: number;\n        readonly toolsTokens?: number;\n        readonly messageTokens?: number;\n    };\n    readonly session: {\n        readonly model?: string;\n        readonly workDurationMs?: number;\n        readonly steps?: number;\n        readonly tokens?: number;\n        readonly cacheHitPercent?: number;\n        readonly cost?: string;\n    };\n};',
+  },
+  {
     name: 'DraftInitializationOptions',
     declaration: 'export interface DraftInitializationOptions {\n    readonly prompt?: string;\n    readonly clearPreviousDraft?: boolean;\n    readonly whenDraftExists?: \'replace\' | \'append\' | \'keep\';\n    readonly releaseAttachments?: boolean;\n}',
   },
@@ -648,6 +672,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type HandleOf<H> = H extends () => infer R ? R : H;',
   },
   {
+    name: 'Hint',
+    declaration: 'export type Hint = {\n    readonly placeholder: \'draft\' | \'live\' | \'pending\';\n    readonly parts: readonly {\n        readonly key: Key | null;\n        readonly text: string;\n    }[];\n};',
+  },
+  {
     name: 'HocShare',
     declaration: 'export type HocShare<E extends SlotEntryDef> = E[\'kind\'] extends \'hoc\' ? {\n    children: ReactNode;\n} : object;',
   },
@@ -690,6 +718,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ISessions',
     declaration: 'export interface ISessions {\n    readonly list: ObservableSnapshot<SessionListState>;\n    retain(target: SessionTarget, options: SessionRetainOptions): SessionReference;\n    using<T>(target: SessionTarget, options: SessionRetainOptions, operation: (reference: SessionReference) => T | Promise<T>): Promise<T>;\n    retainInfo(id: SessionId): ObservableSnapshot<SessionRetainInfo>;\n    readonly searchResultLimit: number;\n    create(opts?: {\n        workspaceId?: WorkspaceId;\n        cwd?: string;\n        sessionId?: SessionId;\n        agentPreset?: string;\n    }): Promise<SessionId>;\n    subagentAddress(id: SessionId): SubagentAddress | undefined;\n    refreshProjections(sessionId: SessionId): Promise<void>;\n    refresh(): Promise<void>;\n    search(query: string, signal: AbortSignal): Promise<RemoteResult<{\n        items: SessionSearchResultItem[];\n        hasMore: boolean;\n    }>>;\n    fork(opts: {\n        sessionId: SessionId;\n        atSeq?: number;\n        increaseTitle?: boolean;\n        onCreated?: (childId: SessionId) => void;\n        allowMigration?: boolean;\n        origin?: \'side\';\n    }): Promise<SessionId>;\n    scope(id: SessionId): AgentContext | undefined;\n    scopeOf(ctx: Context): SessionId | undefined;\n    sessionOf(ctx: Context): SessionFace | undefined;\n    binding(id: SessionId): SessionBinding | undefined;\n}',
+  },
+  {
+    name: 'Item',
+    declaration: 'export type Item = {\n    readonly id: string;\n    readonly label: string;\n    readonly detail?: string;\n    readonly icon?: string;\n};',
+  },
+  {
+    name: 'Key',
+    declaration: 'export type Key = {\n    readonly key: string;\n    readonly ctrl?: boolean;\n    readonly shift?: boolean;\n    readonly meta?: boolean;\n    readonly alt?: boolean;\n    readonly composing?: boolean;\n    readonly repeat?: boolean;\n};',
   },
   {
     name: 'KeyedHooksSources',
@@ -756,12 +792,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LocaleSnapshot {\n    active: LocaleId;\n    locales: readonly LocaleDefinition[];\n    revision: number;\n}',
   },
   {
+    name: 'Location',
+    declaration: 'export type Location = {\n    readonly host: Computer | null;\n    readonly hosts: readonly Computer[];\n    readonly project: Project | null;\n    readonly groups: readonly {\n        readonly parent: string;\n        readonly projects: readonly Project[];\n    }[];\n    readonly canChange: boolean;\n};',
+  },
+  {
     name: 'MainPanelId',
     declaration: 'export type MainPanelId = Branded<\'MainPanelId\'>;',
   },
   {
     name: 'MatchedShare',
     declaration: 'export type MatchedShare<E extends SlotEntryDef, M> = E[\'kind\'] extends \'chain\' ? {\n    matched: M;\n} : object;',
+  },
+  {
+    name: 'Mode',
+    declaration: 'export type Mode = Item & {\n    readonly isSelected: boolean;\n    readonly dangerous: boolean;\n    readonly requiresConfirmation: boolean;\n};',
   },
   {
     name: 'ObservableSnapshot',
@@ -802,6 +846,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PendingSubmissionRetirement',
     declaration: 'export type PendingSubmissionRetirement = {\n    readonly reason: \'observed\';\n    readonly attachments: readonly (ImageAttachmentRef | FileAttachmentRef)[];\n} | {\n    readonly reason: \'failed\';\n};',
+  },
+  {
+    name: 'Phase',
+    declaration: 'export type Phase = \'draft\' | \'idle\' | \'running\' | \'awaiting\';',
+  },
+  {
+    name: 'Picker',
+    declaration: 'export type Picker = {\n    readonly column: Column;\n    readonly path: Choice;\n    readonly rows: Readonly<Record<Column, readonly Row[]>>;\n    readonly query: string;\n    readonly hasSearch: boolean;\n    readonly trail: readonly string[];\n    readonly applies: \'draft\' | \'nextTurn\' | \'switch\' | \'switchWithoutContext\';\n};',
+  },
+  {
+    name: 'Project',
+    declaration: 'export type Project = {\n    readonly id: string;\n    readonly name: string;\n    readonly path: string;\n};',
   },
   {
     name: 'ProjectionsBaseline',
@@ -860,6 +916,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
   },
   {
+    name: 'QuickStart',
+    declaration: 'export type QuickStart = {\n    readonly id: string;\n    readonly icon: string;\n    readonly label: string;\n    readonly prompt: string;\n};',
+  },
+  {
     name: 'RegisterFactory',
     declaration: 'export interface RegisterFactory {\n    <F extends keyof SlotFactoryMap & string>(options: RegisterFactoryOptions<F>, component: SlotComponent<FactoryComponentPropsOf<F>>): () => void;\n}',
   },
@@ -892,12 +952,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RenderFactorySlot = <F extends keyof SlotFactoryMap & string>(name: F, props: FactoryInputPropsOf<F>, options?: {\n    slots?: Partial<{\n        [N in FactoryLocalNameOf<F>]: FactoryLocalComponent<F, N>;\n    }>;\n    fallback?: ReactNode;\n}) => ReactNode;',
   },
   {
+    name: 'Row',
+    declaration: 'export type Row = Item & {\n    readonly isSelected: boolean;\n    readonly isInUse: boolean;\n    readonly isDefault: boolean;\n    readonly isDisabled: boolean;\n    readonly isWarning: boolean;\n    readonly problem?: string;\n    readonly official?: boolean;\n};',
+  },
+  {
     name: 'ScopeOf',
     declaration: 'export type ScopeOf<K extends keyof SlotMap & string> = SlotMap[K][\'scope\'];',
   },
   {
     name: 'ScopeStandardProps',
     declaration: 'export type ScopeStandardProps<S extends SlotScope> = (S extends \'session\' ? SessionStandardProps : S extends \'session-maybe\' ? SessionMaybeStandardProps : object) & GlobalStandardProps;',
+  },
+  {
+    name: 'SendState',
+    declaration: 'export type SendState = {\n    readonly action: \'send\' | \'steer\' | \'stop\' | \'rejectWithText\';\n    readonly disabledReason: \'loading\' | \'none\' | \'empty\' | \'busy\' | \'blocked\' | null;\n};',
   },
   {
     name: 'Session',
@@ -1074,6 +1142,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SlotSpec',
     declaration: 'export type SlotSpec<E extends SlotEntryDef> = {\n    kind: E[\'kind\'];\n    scope: E[\'scope\'];\n    inline?: true;\n} & (\'inject\' extends keyof E ? E extends {\n    inject: infer Injected extends object;\n} ? {\n    inject: Injected;\n} : {\n    inject?: object;\n} : {\n    inject?: never;\n});',
+  },
+  {
+    name: 'Snapshot',
+    declaration: 'export type Snapshot = {\n    readonly phase: Phase;\n    readonly location: Location;\n    readonly quickStarts: readonly QuickStart[];\n    readonly hint: Hint;\n    readonly context: ContextUsage | null;\n    readonly send: SendState;\n    readonly canEdit: boolean;\n    readonly queueKey: Key;\n    readonly readiness: \'loading\' | \'ready\' | \'none\';\n    readonly clis: readonly Row[];\n    readonly current: Choice | null;\n    readonly staged: Choice | null;\n    readonly chosen: Chosen | null;\n    readonly modes: readonly Mode[];\n    readonly picker: Picker | null;\n    readonly canConfigure: boolean;\n    readonly canCarry: boolean;\n    readonly canRefresh: boolean;\n    readonly isRefreshing: boolean;\n    readonly isSaving: boolean;\n    readonly canSend: boolean;\n    readonly error: ComposerError | null;\n};',
   },
   {
     name: 'SnapshotSelectorHook',
