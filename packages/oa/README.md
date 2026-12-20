@@ -30,6 +30,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`search`](search/README.md) | Opens the search panel over the canvas, one tab per provider. |
 | [`notices`](notices/README.md) | Takes every notice and keeps what the notice center and the bell draw. |
 | [`component-chat`](component-chat/README.md) | Registers the conversation component kind. |
+| [`chat-tree-model`](chat-tree-model/README.md) | Owns conversation relationships and per-tab directory state. |
 | [`component-chat-tree`](component-chat-tree/README.md) | Hosts the workspace browser in a canvas tab. |
 | [`chat-content-embedded`](chat-content-embedded/README.md) | Renders DSH conversation content; converts Session ids. |
 | [`dsh-open-bridge`](dsh-open-bridge/README.md) | Takes DSH right-sidebar open requests. |

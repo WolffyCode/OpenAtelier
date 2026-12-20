@@ -1,0 +1,149 @@
+/** Project and session membership before viewport materialization. */
+import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
+import { buildForest } from './forest.ts'
+import { required } from './required.ts'
+import type { Action, Catalog, Common, Id, Key, ProjectId, Row, Session, TreeState } from './types.ts'
+
+const INITIAL_COUNT = 5
+/** A project and its conversation rows have different identity domains.
+ * @param id Canonical project id.
+ * @returns Key of the project header.
+ */
+export function projectKey(id: ProjectId): Key {
+  return ('project:' + id) as Key
+}
+
+function base(key: Key, parentKey?: Key): Common {
+  const parent = parentKey === undefined ? {} : { parentKey }
+  return { key, ...parent, depth: 0, aggregate: activityOf(), containsActive: false, hits: [], quick: [] }
+}
+
+function quickFor(session: Session, pinned: boolean, running: boolean): readonly Action[] {
+  if (pinned) return ['unpin', 'more']
+  if (running || !session.can.includes('archive')) return ['more']
+  return ['archive', 'more']
+}
+
+function byPrompt(left: Session, right: Session): number {
+  const difference = (right.lastPromptAt ?? 0) - (left.lastPromptAt ?? 0)
+  return difference || left.id.localeCompare(right.id)
+}
+
+interface Entry {
+  key: Key
+  materialize: () => Row
+}
+
+/** Index visible roots only. Each viewport owns its slice, never the navigation state.
+ * @param catalog Host-wide facts already accounting for project membership.
+ * @param state Saved organization of this component.
+ * @param shown Groups expanded beyond the initial page.
+ * @returns Flat index and totals including collapsed groups.
+ */
+export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet<Key>) {
+  const entries: Entry[] = []
+  const positions = new Map<Key, number>()
+  const collapsed = new Set(state.collapsed)
+  const projectsById = new Map(catalog.projects.map(project => [project.id, project]))
+  const projects = state.projects.flatMap(id => projectsById.get(id) ?? [])
+  const groups = new Map<ProjectId | null, Session[]>([[null, []]])
+  for (const project of projects) groups.set(project.id, [])
+  const sessions = new Map(catalog.sessions.map(session => [session.id, session]))
+  const forest = buildForest([...sessions.keys()], catalog.edges)
+  const statuses = new Map(catalog.sessions.map(session => [session.id, session.status]))
+  const totals = aggregateForest(forest, statuses)
+  const opened = new Set(catalog.open)
+  const pins = new Set(catalog.pinnedSessionIds)
+  const pinned = new Map<Id, Session>()
+  const archived = new Map<ProjectId | null, number>()
+  let archivedCount = 0
+  for (const id of forest.roots) {
+    const session = required(sessions.get(id))
+    const group = groups.get(session.project)
+    if (!group) continue
+    if (session.archived) {
+      archivedCount++
+      archived.set(session.project, (archived.get(session.project) ?? 0) + 1)
+    } else if (pins.has(id)) {
+      pinned.set(id, session)
+    } else {
+      group.push(session)
+    }
+  }
+  const pinRows = [...pins].flatMap(id => pinned.get(id) ?? [])
+  function add(entry: Entry): void {
+    positions.set(entry.key, entries.length)
+    entries.push(entry)
+  }
+  function append(row: Row): void {
+    add({ key: row.key, materialize: () => row })
+  }
+  function header(key: Key, members: Session[], parent?: Key) {
+    let aggregate = activityOf()
+    let containsActive = false
+    for (const member of members) {
+      aggregate = includeChild(aggregate, required(totals.get(member.id)), false)
+      if (opened.has(member.id)) containsActive = true
+    }
+    return { ...base(key, parent), expanded: !collapsed.has(key), containsActive, aggregate }
+  }
+  function list(key: Key, members: Session[]): void {
+    if (!members.length) {
+      append({ ...base(('empty:' + key) as Key, key), type: 'emptyConversations' })
+      return
+    }
+    const showAll = shown.has(key)
+    let extra = 0
+    for (const [index, session] of members.entries()) {
+      const aggregate = required(totals.get(session.id))
+      const isOpen = opened.has(session.id)
+      const isPinned = pins.has(session.id)
+      if (index >= INITIAL_COUNT && !isOpen && aggregate.priority === 'done') {
+        extra++
+        if (!showAll) continue
+      }
+      const nodeKey = ('session:' + session.id) as Key
+      add({
+        key: nodeKey,
+        materialize: () => ({
+          ...base(nodeKey, key), type: 'node', node: { session }, title: session.title,
+          path: [], depth: 1, checked: false, opened: isOpen, pinned: isPinned, aggregate,
+          priority: aggregate.priority, quick: quickFor(session, isPinned, aggregate.running),
+          ...(session.lastPromptAt === undefined ? {} : { time: session.lastPromptAt }),
+        }),
+      })
+    }
+    if (extra) append({ ...base(('page:' + key) as Key, key), type: showAll ? 'less' : 'more', count: extra })
+  }
+
+  if (pinRows.length) {
+    const pinsHeader = header('pins' as Key, pinRows)
+    append({ ...pinsHeader, type: 'section', section: 'pins', count: pinRows.length, quick: ['more'] })
+    if (pinsHeader.expanded) list(pinsHeader.key, pinRows)
+  }
+  const projectMembers = projects.flatMap(project => required(groups.get(project.id)))
+  const projectHeader = header('projects' as Key, projectMembers)
+  append({
+    ...projectHeader, type: 'section', section: 'projects', count: projects.length,
+    quick: catalog.canPick ? ['addProject', 'more'] : ['more'],
+  })
+  if (projectHeader.expanded) {
+    if (!projects.length) append({ ...base('no-projects' as Key, projectHeader.key), type: 'emptyProjects' })
+    for (const project of projects) {
+      const members = required(groups.get(project.id))
+      const item = header(projectKey(project.id), members, projectHeader.key)
+      append({
+        ...item, type: 'project', project, archived: archived.get(project.id) ?? 0,
+        unread: members.filter(member => member.status.unread).length,
+        archivable: members.filter(member => member.can.includes('archive')).length,
+        quick: project.availability === 'missing' ? ['more'] : ['more', 'new'],
+      })
+      if (item.expanded) list(item.key, members.sort(byPrompt))
+    }
+  }
+  const unassigned = required(groups.get(null))
+  const last = header('unassigned' as Key, unassigned)
+  append({ ...last, type: 'section', section: 'unassigned', count: unassigned.length, quick: ['new', 'more'] })
+  if (last.expanded) list(last.key, unassigned.sort(byPrompt))
+  return { entries, positions, projects, projectsById, sessions, forest, archivedCount }
+}
