@@ -189,6 +189,17 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   },
   // The composer field's edge (令牌.css --border-field): the popup edge's value today, named apart so the two can split.
   '--oa-border-field': { light: 'var(--oa-border-popup)', dark: 'var(--oa-border-popup)' },
+  // The composer's failed-send strip and danger mode (令牌.css: --danger mixed 62 : 38 with white): danger text on a
+  // faint danger ground.
+  '--oa-danger-soft-fg': {
+    light: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 62%, #ffffff)',
+    dark: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 62%, #ffffff)',
+  },
+  // The bright point of the composer's decorative light (令牌.css: the primary tone mixed 25 : 75 with white).
+  '--oa-glow-spark': {
+    light: 'color-mix(in srgb, var(--oa-tone-primary) 25%, #ffffff)',
+    dark: 'color-mix(in srgb, var(--oa-tone-primary) 25%, #ffffff)',
+  },
   '--oa-pinned-ring': { light: '#3574f0', dark: '#9b7cff' },
   '--oa-card-shadow-focus': {
     light: '0 1px 2px rgba(0, 0, 0, 0.1), 0 18px 44px -14px rgba(0, 0, 0, 0.24)',

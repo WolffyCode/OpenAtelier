@@ -50,11 +50,13 @@ function mixHex(first: string, second: string, firstShare: number): string {
   return `#${mixed.map(value => value.toString(16).padStart(2, '0')).join('')}`
 }
 
-it('gives the composer its raised surface and field edge from the shell palette (令牌.css --bg-elev, --border-field)', () => {
+it('gives the composer its raised surface, field edge, soft danger text and glow spark from the shell palette (令牌.css)', () => {
   expect(dark('--oa-bg-elev')).toBe('color-mix(in srgb, var(--dsw-alias-bg-layer-2) 65%, var(--dsw-alias-bg-layer-1))')
   expect(mixHex(dark('--dsw-alias-bg-layer-2') ?? '', dark('--dsw-alias-bg-layer-1') ?? '', 0.65)).toBe('#212326')
   expect(dark('--oa-border-field')).toBe('var(--oa-border-popup)')
   expect(dark('--oa-border-popup')).toBe('#33353b')
+  expect(dark('--oa-danger-soft-fg')).toBe('color-mix(in srgb, var(--dsw-alias-state-error-primary) 62%, #ffffff)')
+  expect(dark('--oa-glow-spark')).toBe('color-mix(in srgb, var(--oa-tone-primary) 25%, #ffffff)')
 })
 
 it('draws tooltips as the shared .tip: tooltip fill and ring, its shadow, text, faint keys and a muted second line', () => {
