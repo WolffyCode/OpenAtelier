@@ -119,7 +119,6 @@ function fontKeyboard(ctx: Context, runtime: Shortcuts['runtime'] = 'desktop', p
       })
       return consume
     },
-    reset: () => { for (const listener of listeners) listener({ type: 'reset' }) },
   }
 }
 

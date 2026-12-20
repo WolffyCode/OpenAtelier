@@ -1,0 +1,63 @@
+/* v1's look in 2.0 (owner 12-20, decision 190: everything as v1 but the colors): v1's token names, prefixed --v- as in
+   the frozen drafts (2.0/对话输入框/设计稿.html, 对话UI设计/对话树目录.html), each pointed at the shell's color. Sizes,
+   type, motion are v1's own values (v1's resolve-appearance.ts at UI size 14). The black shadows and
+   masks sit in the rules that draw them, where the theme scan allows literal black. Put the class on the root of
+   whatever is drawn as v1 (the composer, the empty conversation column and its title, the conversation tree and its
+   menus); rules inside use only --v-*. */
+.v1 {
+  /* UI size 14 gives 11 / 12 / 14 / 25 and a 27px row (14 × 1.5 + 6). */
+  --v-row: 27px;
+  --v-text-xs: 11px;
+  --v-text-sm: 12px;
+  --v-text-base: 14px;
+  --v-text-content: 14px;
+  --v-text-2xl: 25px;
+  --v-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --v-font-code: Monaco, monospace, "PingFang SC", "Microsoft YaHei";
+  --v-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --v-fg: var(--dsw-alias-label-primary-dimmed);
+  --v-fg-muted: var(--dsw-alias-label-secondary);
+  --v-fg-xmuted: var(--dsw-alias-label-caption);
+  --v-wash-1: var(--oa-bg-ghost);
+  --v-wash-2: var(--dsw-alias-interactive-bg-hover);
+  --v-wash-3: var(--dsw-alias-interactive-bg-active);
+  --v-wash-4: var(--dsw-alias-scrollbar-bg-l1);
+  --v-hover: var(--dsw-alias-interactive-bg-hover);
+  --v-hover-strong: var(--dsw-alias-interactive-bg-active);
+  --v-island: var(--oa-bg-elev);
+  --v-field: var(--oa-bg-field);
+  --v-popover: var(--dsw-alias-bg-layer-2);
+  --v-menu-border: var(--oa-border-popup);
+  --v-card-border: var(--oa-border-field);
+  --v-outline: var(--oa-border-strong);
+  --v-ring: var(--oa-focus-ring);
+  /* The accent follows the shown canvas (shell accent.ts). */
+  --v-accent: var(--oa-accent-fill);
+  --v-accent-bright: var(--oa-tone-primary);
+  --v-on-accent: var(--oa-fg-on-accent);
+  --v-danger: var(--dsw-alias-state-error-primary);
+  --v-danger-soft: color-mix(in srgb, var(--v-danger) 10%, transparent);
+  --v-danger-soft-fg: var(--oa-danger-soft-fg);
+  --v-warning: var(--dsw-alias-state-warn-primary);
+  --v-info: var(--dsw-alias-link);
+  /* v1's decorative light ran green → blue → purple (0149); 2.0 runs the canvas's secondary tone into its primary. */
+  --v-glow-1: var(--oa-tone-secondary);
+  --v-glow-2: color-mix(in srgb, var(--oa-tone-secondary) 45%, var(--oa-tone-primary));
+  --v-glow-3: var(--oa-tone-primary);
+  --v-glow-spark: var(--oa-glow-spark);
+  /* The conversation tree's (v1 agent-tree tree.module.css, ui popup-menu.module.css). */
+  --v-icon: var(--oa-fg-icon);
+  --v-select: var(--oa-accent-fill);
+  --v-on-select: var(--oa-fg-on-accent);
+  --v-focus-line: var(--oa-focus-ring);
+  --v-selected-focus: color-mix(in srgb, var(--oa-accent-fill) 32%, transparent);
+  --v-warning-soft: color-mix(in srgb, var(--oa-attention) 10%, transparent);
+  --v-warning-soft-fg: var(--oa-attention-fg);
+  /* The tree's five states (tree v2 brief 6.4): needs you, failed, running, done and not yet seen. */
+  --v-st-needs: var(--oa-attention);
+  --v-st-failed: var(--dsw-alias-state-error-primary);
+  --v-st-running: var(--oa-status-running);
+  --v-st-unseen: var(--oa-unread);
+  font-family: var(--v-font-ui);
+}

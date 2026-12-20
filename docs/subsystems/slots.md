@@ -255,6 +255,7 @@ Factory: conversation.content [ConversationContent]
 │  ├─ conversation.approval.detail
 │  └─ conversation.plan-review.actions
 ├─ conversation.composer.bar [InputBar]
+│  ├─ conversation.composer.bar.view [InputBarView]
 │  ├─ conversation.input.attachments
 │  ├─ conversation.input.placeholder
 │  ├─ conversation.input.permission

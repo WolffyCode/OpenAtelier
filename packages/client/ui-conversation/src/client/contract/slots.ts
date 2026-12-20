@@ -1,7 +1,7 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
-import type { ReactNode, RefObject } from 'react'
+import type { ChangeEvent, MouseEvent, ReactNode, RefObject } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionSnapshot, UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { FileDragActions, ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -22,6 +22,7 @@ import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-edi
 import type { createConversationStore } from '../stores.ts'
 import type { BusyEnterBehavior } from './composer-submission.ts'
 import type { ConversationSnapshot } from './snapshot.ts'
+import type { DraftEditorProps } from '../input/editor/DraftEditor.tsx'
 import type { ConversationFocus, ConversationViewRequest, ViewTab } from './views.ts'
 import type { UserTextDocumentInput, UserTextEvaluator, UserTextId, UserTextNode } from './user-text.ts'
 
@@ -345,6 +346,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarOwnerProps }
     /**
+     * The markup of the resident composer bar. The bar keeps every behavior (keyboard, file intake, focus, Send and
+     * Stop) and hands this view the values and handlers it draws; a replacement view changes only the look.
+     */
+    'conversation.composer.bar.view': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarViewProps }
+    /**
      * Select by Session id to show noninteractive inline guidance in the built-in empty editor.
      * Its text names the textbox. When every selector declines, the editor shows its built-in prompt.
      */
@@ -614,6 +620,91 @@ export interface ComposerBarOwnerProps {
   placeholder?: string
   /** Optional content rendered above the composer surface. */
   accessory?: ReactNode
+  /** The occurrence's Workspace picker, for a composer view that offers the Workspace itself. */
+  workspace?: ComposerWorkspacePicker
+}
+
+/** One occurrence's Workspace picker; the Hero row's chip and the composer drive the same one. */
+export interface ComposerWorkspacePicker {
+  /** Whether the picker is expanded. */
+  readonly isOpen: boolean
+  /** The Workspace shown as chosen: a pick still landing, else the current Session's. */
+  readonly selectedId: WorkspaceId | undefined
+  readonly open: () => void
+  readonly close: () => void
+  /** Pick a Workspace exactly as the Hero picker does: its blank Session shows here and takes the draft along. */
+  readonly pick: (workspaceId: WorkspaceId) => void
+}
+
+/** The bar's primary button as it should read now; the bar decides which action a press performs. */
+export interface ComposerPrimaryAction {
+  /** Stop the running turn, wait for the Host to accept a message, continue a failed turn, or send the draft. */
+  readonly kind: 'stop' | 'sending' | 'continue' | 'send'
+  /** Accessible name and tooltip, naming the delivery mode when a press delivers a plain message. */
+  readonly label: string
+  readonly disabled: boolean
+  readonly onPress: () => void
+}
+
+/**
+ * Owner share of 'conversation.composer.bar.view'. The view mounts `cardRef` on the element holding every control of
+ * the composer, `fileInputRef` on a hidden file input, and `draft` through `DraftEditor`, whose scrollport the bar's
+ * wiring scrolls; the bar reads nothing else of the view's markup.
+ */
+export interface ComposerBarViewProps {
+  readonly variant: ComposerBarOwnerProps['variant']
+  readonly occurrence: ComposerBarOwnerProps['occurrence']
+  readonly sessionId: SessionId | undefined
+  /** Whether the Session's input machine is present; the inert no-Session state has none. */
+  readonly hasInput: boolean
+  readonly t: ComposerBarProps['t']
+  /** The bar's child-slot renderers: the bar declares the composer's child slots, so the view draws them through these. */
+  readonly renderChild: ComposerBarProps<keyof typeof inputBarChildren>['renderSlot']
+  readonly renderChildChain: ComposerBarProps<keyof typeof inputBarChildren>['renderSlotChain']
+  readonly useProjection: UseProjection
+  /** The application-document portal the context breakdown panel opens in. */
+  readonly Portal: ReturnType<ComposerBarProps['useDocumentPortal']>
+  readonly cardRef: RefObject<HTMLDivElement | null>
+  readonly fileInputRef: RefObject<HTMLInputElement | null>
+  readonly draft: Omit<DraftEditorProps, 'classNames'>
+  /** The transient error banner; `seq` restarts it for a repeated message. */
+  readonly toast: { readonly seq: number; readonly text: string } | null
+  readonly dismissToast: () => void
+  /** The machine's informational notice; error notices arrive as the toast. */
+  readonly notice: InputNotice | null
+  readonly accessory: ReactNode | undefined
+  /** The occurrence's Workspace picker; absent where the owner offers none. */
+  readonly workspace: ComposerWorkspacePicker | undefined
+  /** Another composer of this Session holds the keyboard and its typing shows here. */
+  readonly typingElsewhere: boolean
+  /** The no-Session surface acts as the Workspace picker trigger. */
+  readonly workspaceTrigger: boolean
+  readonly onRequestWorkspace: (() => void) | undefined
+  readonly onCardMouseDown: (event: MouseEvent<HTMLDivElement>) => void
+  /** Keep the draft's keyboard focus when a toolbar button is pressed. */
+  readonly keepFocus: (event: MouseEvent<HTMLButtonElement>) => void
+  readonly attachments: ComposerAttachmentsOwnerProps
+  /** Message input refuses interaction; the model seat follows `modelSeatLocked` instead. */
+  readonly locked: boolean
+  readonly modelSeatLocked: boolean
+  readonly commandMenu: { readonly open: boolean; readonly available: boolean; readonly toggle: () => void }
+  readonly filePicker: {
+    /** The input's `accept` filter; absent accepts any file. */
+    readonly accept: string | undefined
+    readonly enabled: boolean
+    readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void
+  }
+  /** A toolbar activity holds the row; the ordinary controls hide meanwhile. */
+  readonly activity: boolean
+  readonly onActivityChange: (active: boolean) => void
+  /** Keys of the fixed Stop command, empty while it is not registered. */
+  readonly stopKeys: readonly string[]
+  /** Stop the running turn; absent when the Host denies stopping or no Session is current. */
+  readonly stop: (() => void) | undefined
+  /** A message is being sent into a running turn, so Stop shows beside the primary button. */
+  readonly showsInterrupt: boolean
+  /** Absent when the Host denies the action the primary button would take now. */
+  readonly primary: ComposerPrimaryAction | undefined
 }
 
 /** One composer's entry in the document-level paste route. */
@@ -708,6 +799,7 @@ const baseComposerChildren = {
 export const inputBarChildren = {
   ...baseComposerChildren,
   'conversation.input.placeholder': { kind: 'chain', scope: 'session', inline: true },
+  'conversation.composer.bar.view': { kind: 'single', scope: 'session-maybe' },
 } as const satisfies ChildrenDecl
 
 /** Composer bar props for a registration's child keys. The default preserves the original child slots. */
@@ -760,6 +852,11 @@ export interface ConversationContentInputProps {
   onWorkspaceSelected: WorkspaceSelectedHandler
   /** Text the blank-session Hero shows instead of its default headline and preview badge. */
   headline?: string | undefined
+  /**
+   * The composer offers the Workspace itself, through the bar's `workspace` picker: the Hero then draws no Workspace row
+   * (its chip and picker, the agent preset and the Hero options). Off by default.
+   */
+  composerOwnsWorkspace?: boolean | undefined
   /**
    * The host's facts about this occurrence for its Session surface registration: its instance identity and whether it
    * is on screen and viewed. Omitted fields keep the registry defaults (on screen and viewed while mounted).

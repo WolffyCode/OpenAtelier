@@ -652,6 +652,69 @@
 | 0313-D360 | `scripts/gen-cordis-catalog.ts` | 外壳浏览器服务 accentColor 接收当前画布色和预览色，接口由外壳 README 说明，不投影到 Host 目录 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 连续切工作区时，草稿交接可指明前一次写入后的来源会话 |
 | 0313-D521 | `packages/client/ui-conversation/src/client/apply.ts` | 从实际来源会话移动文字和附件，避免读到选择时已过期的输入框 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 声明输入栏的画面槽 conversation.composer.bar.view 和它收到的 ComposerBarViewProps |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 输入栏只留接线，画面经画面槽渲染，行为不变 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 原来的输入栏画面原样搬出，作为画面槽的默认条目 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/apply.ts` | 登记默认画面 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/index.ts` | 导出默认画面、DraftEditor 和画面槽的类型，供换画面的插件使用 |
+| 0315-D700 | `packages/client/ui-conversation/README.md` | 说明画面槽：输入栏管行为，画面可以单独换 |
+| 0315-D700 | `packages/client/ui-conversation/README.zh.md` | 说明画面槽：输入栏管行为，画面可以单独换 |
+| 0315-D700 | `packages/client/ui-conversation/README.i18n.yaml` | 同步画面槽说明的翻译记录 |
+| 0315-D700 | `docs/subsystems/slots.md` | 插槽树加上画面槽 |
+| 0315-D700 | `docs/subsystems/slots.zh.md` | 插槽树加上画面槽 |
+| 0315-D700 | `packages/client/ui-conversation/tests/default-bar-view.client.tsx` | 直接挂输入栏的用例经它画出默认画面 |
+| 0315-D700 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 测试桩补画面槽，断言不变 |
+| 0315-D700 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 真注册里：换上的画面生效，它抛错时退回默认画面 |
+| 0315-D700 | `scripts/no-nested-ternary.baseline.json` | 输入栏里搬走、改写掉的三处嵌套条件从基线退役 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 主按钮的样子用语句取值，不写嵌套三元 |
+| 0315-D700 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 活动区的 class 先算好再用，不嵌在三元里 |
+| 0315-D701 | `packages/client/ui-conversation/src/submission-settings.ts` | 2.0 在跑时 ↩ 默认插话，⌃↩ / ⌘↩ 排队（主人决定 191） |
+| 0315-D701 | `packages/client/ui-conversation/tests/enter-behavior-row.client.spec.tsx` | 默认显示插话，改选的值换成排队 |
+| 0315-D701 | `packages/client/ui-conversation/tests/submission-policy.client.spec.ts` | 默认是插话，改成非默认值的那一步换成排队 |
+| 0315-D702 | `packages/client/ui-conversation/src/client/stop-shortcut.ts` | 在对话或输入框里按一下 Esc 就停止当前轮（主人决定 192），局部控件、模态层、输入法、等待回应时照旧不停 |
+| 0315-D702 | `packages/client/ui-conversation/src/client/apply.ts` | 停止命令的键位从 Esc Esc 改成 Esc |
+| 0315-D702 | `packages/client/ui-conversation/README.md` | 停止快捷键改成按一下 Esc，说明哪些情况不停 |
+| 0315-D702 | `packages/client/ui-conversation/README.zh.md` | 停止快捷键改成按一下 Esc，说明哪些情况不停 |
+| 0315-D702 | `packages/client/ui-conversation/README.i18n.yaml` | 同步停止快捷键说明的翻译记录 |
+| 0315-D702 | `packages/client/ui-conversation/tests/stop-shortcut.client.spec.ts` | 按一下就停，各种不停的情况逐条核对 |
+| 0315-D702 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 停止按钮提示里的键位改成 Esc |
+| 0315-D702 | `packages/client/shortcuts/src/index.ts` | Host 入口不再带配置：唯一的 stopSequenceMs 跟着连按两下删掉 |
+| 0315-D702 | `packages/client/shortcuts/src/client/index.ts` | 去掉 stopSequenceMs 和发给固定输入的 reset |
+| 0315-D702 | `packages/client/shortcuts/src/client/types.ts` | 固定输入只剩按键，去掉只为连按序列存在的 reset |
+| 0315-D702 | `packages/client/shortcuts/src/client/dom.ts` | 去掉为连按序列发 reset 的那套监听和计时，模态缓存照旧失效 |
+| 0315-D702 | `packages/client/shortcuts/src/client/native.ts` | 去掉原生输入的 reset 参数 |
+| 0315-D702 | `packages/client/shortcuts/README.md` | 删掉 stopSequenceMs 和 DOM 序列重置的说明 |
+| 0315-D702 | `packages/client/shortcuts/README.zh.md` | 删掉 stopSequenceMs 和 DOM 序列重置的说明 |
+| 0315-D702 | `packages/client/shortcuts/README.i18n.yaml` | 同步快捷键说明的翻译记录 |
+| 0315-D702 | `packages/client/shortcuts/tests/config.host.spec.ts` | Host 入口没有配置可校验 |
+| 0315-D702 | `packages/client/shortcuts/tests/fixed-input.client.spec.ts` | 删掉 reset 的用例，观察者中途移除改用按键核对 |
+| 0315-D702 | `packages/client/shortcuts/tests/dom.client.spec.ts` | 弹层开关不再发 reset |
+| 0315-D702 | `packages/client/shortcuts/tests/native.client.spec.ts` | 原生输入不再带 reset |
+| 0315-D702 | `packages/client/shortcuts/tests/composing-press.client.spec.ts` | 跟上原生输入的参数 |
+| 0315-D702 | `packages/client/shortcuts/tests/service.client.spec.ts` | 服务不再收配置 |
+| 0315-D702 | `apps/desktop/tests/keyboard.spec.ts` | 跟上原生输入的参数 |
+| 0315-D702 | `packages/client/ui-layout/tests/apply.client.spec.ts` | 快捷键服务不再收配置 |
+| 0315-D702 | `packages/experimental/inspector/tests/bottom.client.spec.tsx` | 快捷键服务不再收配置 |
+| 0315-D702 | `packages/client/ui-shortcuts/tests/commands.client.spec.ts` | 停止命令的键位是 Esc |
+| 0315-D702 | `packages/client/ui-theme/tests/apply.client.spec.ts` | 测试用的快捷键替身去掉 reset |
+| 0315-D702 | `scripts/no-nested-ternary.baseline.json` | 删掉的 stop-sequence 用例从基线退役 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 输入栏收到这个 occurrence 的工作区选择器 ComposerWorkspacePicker，并交给画面 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | Hero chip 和输入栏共用一个工作区选择器，选中时照旧带上草稿 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 把工作区选择器传给画面 |
+| 0315-D703 | `packages/client/ui-conversation/src/client/index.ts` | 导出 ComposerWorkspacePicker |
+| 0315-D703 | `packages/client/ui-conversation/README.md` | 说明画面能经输入栏拿到工作区选择器 |
+| 0315-D703 | `packages/client/ui-conversation/README.zh.md` | 说明画面能经输入栏拿到工作区选择器 |
+| 0315-D703 | `packages/client/ui-conversation/README.i18n.yaml` | 同步工作区选择器说明的翻译记录 |
+| 0315-D703 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 输入栏拿到的选择器跟 Hero chip 同一个，选中时带草稿切过去 |
+| 0315-D704 | `packages/client/ui-conversation/src/client/contract/slots.ts` | conversation.content 的输入加可选的 composerOwnsWorkspace，默认关 |
+| 0315-D704 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | composerOwnsWorkspace 为真时 Hero 不画工作区那一行，只在要画时才组这一行 |
+| 0315-D704 | `packages/client/ui-conversation/README.md` | 说明 composerOwnsWorkspace |
+| 0315-D704 | `packages/client/ui-conversation/README.zh.md` | 说明 composerOwnsWorkspace |
+| 0315-D704 | `packages/client/ui-conversation/README.i18n.yaml` | 同步 composerOwnsWorkspace 说明的翻译记录 |
+| 0315-D704 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 开、关两种：工作区那一行画不画，输入栏的选择器照旧能用 |
 | 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
@@ -831,6 +894,7 @@
 | 0313-D93 | `scripts/gen-cordis-catalog.ts` | 栏占掉的各边像素 `ctx.barInsets`（画布镜头框住东西时让开栏）是浏览器服务，登记由外壳包 README 承担文档 |
 | 0313-D43 | `tsconfig.base.json` | 品牌包的图标表按导出子路径 `@openatelier/ui-brand/client/icons` 加编译路径 |
 | 0313-D46 | `tsconfig.base.json` | 品牌包的色板按导出子路径 `@openatelier/ui-brand/client/palette` 加编译路径 |
+| 0315-D705 | `tsconfig.base.json` | 品牌包的 v1 令牌对照按导出子路径 `@openatelier/ui-brand/client/v1-tokens` 加编译路径 |
 | 0313-D47 | `tsconfig.base.json` | 搜索插件 `@openatelier/search` 和它的 `/client`、`/client/contract` 子路径，画布的 `/client/command-keys` 子路径加编译路径 |
 | 0313-D47 | `tsconfig.client.json` | 搜索插件的 Client 项目进根 Client 项目 |
 | 0313-D47 | `scripts/gen-cordis-catalog.ts` | 搜索面板服务 `ctx.search` 是浏览器服务，登记由搜索包 README 承担文档 |
@@ -1173,6 +1237,9 @@
 | 0313-D154 | `packages/client/web/tests/boot-page.client.spec.ts` | 同上 |
 | 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-en.txt` | 端口被占对话框的快照（那一支已删） |
 | 0313-D263 | `apps/desktop/tests/expected/fatal-address-in-use-zh-CN.txt` | 端口被占对话框的快照（那一支已删） |
+| 0315-D702 | `packages/client/ui-conversation/src/client/stop-sequence.ts` | 连按两下 Esc 的序列，改成按一下就停后不再需要 |
+| 0315-D702 | `packages/client/ui-conversation/tests/stop-sequence.client.spec.ts` | 连按两下 Esc 序列的用例 |
+| 0315-D702 | `packages/client/shortcuts/src/types.ts` | 只装 stopSequenceMs 的配置类型 |
 
 ## 生成物
 
@@ -1344,6 +1411,11 @@
 | 0313-D404 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新联动项和已占会话查询注释之后的插槽出处行号 |
 | 0313-D520 | `pnpm-lock.yaml` | 内嵌对话把工作区切换交给对话组件，移除对 ui-workspace 的直接依赖 |
 | 0313-D520 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，更新画布状态写入结果与对话工作区切换接口后的插槽出处 |
+| 0315-D700 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，收录输入栏的画面槽，更新它之后的插槽出处行号 |
+| 0315-D702 | `docs/config-catalog.md` | 由 `gen-config-catalog` 重新生成，shortcuts 不再有配置 |
+| 0315-D702 | `docs/config-catalog.zh.md` | 由 `gen-config-catalog` 重新生成，shortcuts 不再有配置 |
+| 0315-D702 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 `gen-plugin-packages` 重新生成，shortcuts 不再有配置 |
+| 0315-D703 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 `gen-client-catalog` 重新生成，输入栏和画面槽的 owner props 多了工作区选择器 |
 | 0313-D500 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 `gen-cordis-catalog` 生成，画布移动页签带来源卡，合并时校验两边页签的归属和状态 |
 | 0313-D500 | `pnpm-lock.yaml` | 画布后台结算使用 JSON 结构比较，将已有的 dsh-util-values 调整为运行依赖 |
 | 0315-D651 | `pnpm-lock.yaml` | 输入框模型和嵌入对话所用的工作区依赖 |

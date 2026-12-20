@@ -80,12 +80,16 @@ export { ConversationEventRegistry } from './conversation/event-registry.ts'
 export { ConversationLocationIndex } from './conversation/location-index.ts'
 export type { ConversationLocationDataChange } from './conversation/location-index.ts'
 export { ConversationViewRegistry } from './conversation/view-registry.ts'
+export { InputBarView } from './skeleton/InputBarView.tsx'
+export { DraftEditor } from './input/editor/DraftEditor.tsx'
+export type { DraftEditorProps } from './input/editor/DraftEditor.tsx'
 
 export type { ConversationKey } from './locales.ts'
 export type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, ComposerAttachmentsProps,
   ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload, DraftFileUploads,
-  ComposerBarInjected, ComposerBarOwnerProps, ComposerBarProps, ComposerChainProps,
+  ComposerBarInjected, ComposerBarOwnerProps, ComposerBarProps, ComposerBarViewProps, ComposerChainProps, ComposerPrimaryAction,
+  ComposerWorkspacePicker,
   ConversationHeaderActionOwnerProps, ConversationHeaderCornerOwnerProps, ConversationHeaderLineageOwnerProps,
   ConversationContentInputProps, ConversationContentProps,
   ConversationInjected, ConversationSessionHeaderInjected, ConversationSessionHeaderSlotProps, ConversationShellInjected,

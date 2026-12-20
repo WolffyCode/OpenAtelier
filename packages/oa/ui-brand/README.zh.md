@@ -26,6 +26,8 @@ kind: "package-reference"
 
 界面图标一律用 `@openatelier/ui-brand/client/icons` 的 `Icon` 画：`<Icon name='general/pin' />` 取 S8 里的图标名，`size` 可选（不给就按它自己的网格），旁边没有文字说明它做什么时给 `label`。所有包都从这一张表取；缺的图标加进这张表，不在别处另存一份。插件给的图标名先过 `iconNamed(name)`：表里没有的给 `status/warning`，一个坏名字不会弄坏画它的地方。菜单行按名字画表里的图标，用 `namedMenuIcon('<名字>')`，即右键菜单图标 `{ key: NAMED_MENU_ICON, value: '<名字>' }`；它的画法 `NamedMenuIcon` 由外壳登记一次，所有菜单共用。
 
+2.0 里照 v1 样子画的部分（输入框、对话树）从同一张表取 v1 的图标：`lucide/<lucide 原名>` 是 v1 用过的 48 个 Lucide 图标，任何尺寸线宽都保持 v1 的屏幕 1.25 像素，20 像素起 1.5；`cli/claude`、`cli/codex` 是 v1 的 CLI 标志，别的 CLI（包括内置的 DeepSeek）用 `lucide/bot`。颜色取 `@openatelier/ui-brand/client/v1-tokens` 的 `V1_TOKENS_CLASS`：把这个类加在照 v1 画的区域的根上，里面的规则只用它定义的 `--v-*`，即 v1 的尺寸和字体配外壳的颜色。两样都从这里取，不另留一份。
+
 颜色一律从 `@openatelier/ui-brand/client/palette` 的色板取名：`PALETTE_NAMES` 列出十种色（`sky`、`lime`、`apricot` 和它们的深浅档，`orchid`、`paper`、`graphite`），`paletteVar(name)` 给出画的时候用的 CSS 值；色板以外的名字画成石墨色。外壳的主题按 `paletteToken(name)` 给的变量名定义每一种色。画布另有九种色，是 openIdea 的项目色：`PROJECT_COLOR_NAMES` 按新画布取色的顺序列出（`purple` 在最前）。读取存储的字符串时，`projectColorOf` 将它校验为 `ProjectColorName`，不认识的值取默认紫色。组件之间传色名，绘制时才用 `projectColorVar(name)` 转成 CSS 值。
 
 画布色块用 `@openatelier/ui-brand/client/canvas-square` 的 `CanvasSquare` 画：`<CanvasSquare color={canvas.color} size='button' />` 把画布色画成斜向渐变、中间白色默认画布图标，大小有 16（`chip`，选择器的组头）、20（`button`，画布按钮）、22（`naming`，取名卡，换色时渐变过去）、24（`row`，画布下拉的一行）。全软件只这一份，别处要画就从这里拿，不另存一份。
