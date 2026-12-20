@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 export const zh = {
   'selection.count': '已选 {count} 项',
   'selection.exit': '退出选择',
-  'selection.stopAsk': '选中的 {count} 个里有 {running} 个在跑，停止并归档？',
+  'selection.stopAsk': '{count} 个对话，其中 {running} 个在跑，停止并归档？',
   'operation.archiveChanged': '这个目录里的对话变了，再点一次归档',
   'operation.empty': '名字不能是空的',
   'operation.duplicate': '这棵树里已经有叫「{name}」的项目',
