@@ -21,6 +21,7 @@ export type PopupMenuEntry =
 
 export interface PopupMenuItem {
   readonly kind: 'item'
+  readonly plugin?: boolean
   readonly id: string
   readonly label: string
   /** A value on the right: what 「拷贝 ▸」 would copy, how many there are. */
@@ -175,6 +176,7 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
       aria-expanded={hasSubmenu ? isOpen : undefined}
       className={css.item}
       data-item-id={item.id}
+      data-plugin={item.plugin}
       data-hot={isHot}
       tabIndex={-1}
       onPointerEnter={(event) => { onHover(item, event.currentTarget) }}

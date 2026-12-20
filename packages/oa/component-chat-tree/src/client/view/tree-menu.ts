@@ -204,12 +204,17 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       submenu,
     }]
   }
+  const used = new Set(groups.flatMap(group =>
+    group.type === 'actions' ? group.items.map(item => letterOf(item, family)) : []))
   const groupEntries = groups.map((group, groupIndex): readonly PopupMenuEntry[] => {
     if (group.type === 'plugins') {
       const plugins = group.actions.map((action): PopupMenuEntry => {
         const id = `plugin.${action.id}`
         commands.set(id, action.command)
-        return { kind: 'item', id, label: action.label, isDisabled: action.disabled }
+        const initial = /[a-z]/iu.exec(action.label)?.[0]?.toUpperCase()
+        const letter = initial && !used.has(initial) ? initial : undefined
+        if (letter) used.add(letter)
+        return { kind: 'item', id, label: action.label, plugin: true, letter, isDisabled: action.disabled }
       })
       const content = look.legacy?.(group.session)
       if (content) plugins.push({ kind: 'legacy', id: 'legacy', content })
