@@ -656,6 +656,7 @@
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
 | 0315-D650 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成输入框模型公开类型的检查目录 |
+| 0315-D657 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 输入框的主按钮沿用 DSH 操作，重新生成精简后的模型接口目录 |
 | 0314-D600 | `apps/desktop-host/package.json` | 桌面宿主依赖对话树页签插件 |
 | 0314-D600 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单包含对话树插件 |
 | 0314-D600 | `apps/desktop/tests/prepare-package-set.spec.ts` | 核实桌面包携带对话树插件 |
