@@ -24,7 +24,7 @@ function byPrompt(left: TreeSession, right: TreeSession): number {
 }
 
 interface Entry {
-  key: TreeKey
+  info: { readonly key: TreeKey; readonly type: TreeRow['type']; readonly underProject: boolean }
   materialize: () => TreeRow
 }
 
@@ -66,11 +66,11 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   }
   const pinRows = [...pins].flatMap(id => pinned.get(id) ?? [])
   function add(entry: Entry): void {
-    positions.set(entry.key, entries.length)
+    positions.set(entry.info.key, entries.length)
     entries.push(entry)
   }
-  function append(row: TreeRow): void {
-    add({ key: row.key, materialize: () => row })
+  function append(row: TreeRow, underProject = false): void {
+    add({ info: { key: row.key, type: row.type, underProject }, materialize: () => row })
   }
   function header(key: TreeKey, members: TreeSession[], parent?: TreeKey) {
     let aggregate = activityOf()
@@ -81,9 +81,9 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     }
     return { ...base(key, parent), expanded: !collapsed.has(key), containsActive, aggregate }
   }
-  function list(key: TreeKey, members: TreeSession[]): void {
+  function list(key: TreeKey, members: TreeSession[], underProject = false): void {
     if (!members.length) {
-      append({ ...base(('empty:' + key) as TreeKey, key), type: 'emptyConversations' })
+      append({ ...base(('empty:' + key) as TreeKey, key), type: 'emptyConversations' }, underProject)
       return
     }
     const showAll = shown.has(key)
@@ -98,7 +98,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
       }
       const nodeKey = ('session:' + session.id) as TreeKey
       add({
-        key: nodeKey,
+        info: { key: nodeKey, type: 'node', underProject },
         materialize: () => ({
           ...base(nodeKey, key), type: 'node', node: { session }, title: session.title,
           path: [], depth: 1, checked: false, opened: isOpen, pinned: isPinned, aggregate,
@@ -107,7 +107,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         }),
       })
     }
-    if (extra) append({ ...base(('page:' + key) as TreeKey, key), type: showAll ? 'less' : 'more', count: extra })
+    if (extra) append({ ...base(('page:' + key) as TreeKey, key), type: showAll ? 'less' : 'more', count: extra }, underProject)
   }
 
   if (catalog.connection.phase === 'loading') {
@@ -135,7 +135,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         archivable: members.filter(member => member.can.includes('archive')).length,
         quick: project.availability === 'missing' ? [] : ['new'],
       })
-      if (item.expanded) list(item.key, members.sort(byPrompt))
+      if (item.expanded) list(item.key, members.sort(byPrompt), true)
     }
   }
   const unassigned = required(groups.get(null))

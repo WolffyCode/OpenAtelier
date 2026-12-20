@@ -5,7 +5,6 @@
  * @module
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-import { memo } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, Id, TreeKey, Priority, TreeRow, Section } from '@openatelier/chat-tree-model'
 import { CliIcon, TreeIcon, type TreeIconRole } from './icons.tsx'
@@ -159,7 +158,7 @@ function rowFlags(row: TreeRow, env: RowEnv) {
   }
 }
 
-const SectionRow = memo(function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
+function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
   const nameKey = SECTION_NAMES[row.section]
   const isOpen = row.expanded === true
   const isEmpty = row.count === 0
@@ -172,9 +171,9 @@ const SectionRow = memo(function SectionRow({ row, env }: { readonly row: RowOf<
       <QuickActions row={row} env={env} isAlways={isEmpty} />
     </div>
   )
-})
+}
 
-const ProjectRow = memo(function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
+function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
   const { project } = row
   const isOpen = row.expanded === true
   const isMissing = project.availability === 'missing'
@@ -194,7 +193,7 @@ const ProjectRow = memo(function ProjectRow({ row, env }: { readonly row: RowOf<
       <QuickActions row={row} env={env} />
     </div>
   )
-})
+}
 
 /** The end of a folded parent: its descendants' most pressing state and how many there are (3.13). */
 function Descendants({ row, t }: { readonly row: RowOf<'node'>; readonly t: Translate }) {
@@ -207,7 +206,7 @@ function Descendants({ row, t }: { readonly row: RowOf<'node'>; readonly t: Tran
 }
 
 /** Rows stop stepping right at this level; past it the guides tell them apart (3.13). The narrow cap is CSS's. */
-const STEP_CAP_LEVEL = 5
+export const STEP_CAP_LEVEL = 5
 /** At most this many thin lines past the cap. */
 const DEEP_GUIDES_MAX = 3
 
@@ -226,7 +225,7 @@ function Guides({ level }: { readonly level: number }) {
   return <>{lines}{deep}</>
 }
 
-const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
+function NodeRow({ row, env, isUnderProject }: {
   readonly row: RowOf<'node'>
   readonly env: RowEnv
   readonly isUnderProject: boolean
@@ -258,7 +257,7 @@ const NodeRow = memo(function NodeRow({ row, env, isUnderProject }: {
       <QuickActions row={row} env={env} />
     </div>
   )
-})
+}
 
 /** The words of the rows that only say something (3.1, 3.8, 3.13). */
 const EMPTY_WORDS: Readonly<Record<RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>['type'], Parameters<Translate>[0]>> = {
@@ -268,15 +267,15 @@ const EMPTY_WORDS: Readonly<Record<RowOf<'emptyProjects' | 'emptyConversations' 
   limit: 'row.limit',
 }
 
-const EmptyRow = memo(function EmptyRow({ row, env }: {
+function EmptyRow({ row, env }: {
   readonly row: RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>
   readonly env: RowEnv
 }) {
   return <div className={`${css.row} ${css.hint}`}>{env.t(EMPTY_WORDS[row.type])}</div>
-})
+}
 
 /** 「显示更多（还有 N 个）」 and 「收起」 under a group, 「加载更多（还有 N 个）」 at the archived page's end. */
-const MoreRow = memo(function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
+function MoreRow({ row, env }: { readonly row: RowOf<'more' | 'less' | 'loadArchive'>; readonly env: RowEnv }) {
   const words = moreWords(row, env.t)
   const press = (): void => {
     if (row.type === 'loadArchive') {
@@ -286,7 +285,7 @@ const MoreRow = memo(function MoreRow({ row, env }: { readonly row: RowOf<'more'
     env.send({ type: 'showAll', key: row.parentKey ?? row.key, value: row.type === 'more' })
   }
   return <div className={`${css.row} ${css.hint}`} data-kind="more" {...rowFlags(row, env)} onClick={press}>{words}</div>
-})
+}
 
 function moreWords(row: RowOf<'more' | 'less' | 'loadArchive'>, t: Translate): string {
   if (row.type === 'less') return t('row.showLess')

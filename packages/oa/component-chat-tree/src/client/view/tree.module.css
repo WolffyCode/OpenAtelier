@@ -8,11 +8,9 @@
   --tree-pad: 10px;
   --tree-icon: 16px;
   --tree-gap: 10px;
-  --tree-row: 28px;
   --tree-radius: 8px;
   /* Where the words start: project names, the 「对话」 section's titles and the hint rows line up here. */
   --tree-text: calc(var(--tree-pad) + var(--tree-icon) + var(--tree-gap));
-  --tree-section-gap: 12px;
   --tree-mini: 22px;
   --tree-mini-icon: 14px;
   --tree-hover-ms: 120ms;
@@ -20,7 +18,6 @@
   --tree-spin-ms: 900ms;
   /* The forest (3.13): each level steps 22 right until the fifth; a narrow tree steps 11 until the third. */
   --tree-step: 22px;
-  --tree-step-cap: 5;
   --tree-chevron: 12px;
   position: relative;
   display: flex;

@@ -5,7 +5,7 @@
  * @module
  */
 import {
-  useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode,
 } from 'react'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {
@@ -17,9 +17,9 @@ import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import type { TreeRegistry } from '../adapter/index.ts'
 import { DetailCard } from './DetailCard.tsx'
 import { PopupMenu } from './PopupMenu.tsx'
-import type { RowEnv } from './rows.tsx'
+import { STEP_CAP_LEVEL, type RowEnv } from './rows.tsx'
 import { treeMenuOf, type MenuSubject, type TreeMenu } from './tree-menu.ts'
-import { TreeList } from './TreeList.tsx'
+import { ROW_PX, SECTION_GAP_PX, TreeList } from './TreeList.tsx'
 import { TreeStrips } from './TreeStrips.tsx'
 import { TreeTop } from './TreeTop.tsx'
 import css from './tree.module.css'
@@ -214,7 +214,10 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog }: TreeViewProp
   const dismissPickError = useCallback(() => { setPickError(undefined) }, [])
   const closeMenu = useCallback(() => { setMenu(undefined) }, [])
   return (
-    <div className={`${V1_TOKENS_CLASS} ${css.tree}`}>
+    <div
+      className={`${V1_TOKENS_CLASS} ${css.tree}`}
+      style={{ '--tree-row': `${ROW_PX}px`, '--tree-section-gap': `${SECTION_GAP_PX}px`, '--tree-step-cap': STEP_CAP_LEVEL } as CSSProperties}
+    >
       <TreeStrips snapshot={snapshot} now={now} t={t} send={send} pickError={pickError} dismissPickError={dismissPickError} />
       <TreeTop
         snapshot={snapshot}

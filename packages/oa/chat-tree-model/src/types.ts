@@ -374,6 +374,8 @@ export interface TreeModel {
   getSnapshot(): TreeSnapshot
   subscribe(listener: () => void): Stop
   onEvent(listener: (event: TreeEvent) => void): Stop
+  /** Structural metadata in constant time, without constructing a display row. */
+  rowInfo(index: number): { readonly key: TreeKey; readonly type: TreeRow['type']; readonly underProject: boolean } | undefined
   /** Unchanged rows retain identity across snapshots. The archive replaces the main list. */
   rows(start: number, endExclusive: number): readonly TreeRow[]
   indexOf(key: TreeKey): number

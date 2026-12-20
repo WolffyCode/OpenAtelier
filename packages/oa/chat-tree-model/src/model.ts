@@ -85,7 +85,7 @@ export function createTreeModel(ports: Ports): TreeModel {
   function rowAt(index: number): TreeRow | undefined {
     const entry = view.entries[index]
     if (!entry) return undefined
-    const previous = cache.get(entry.key)
+    const previous = cache.get(entry.info.key)
     const row = entry.materialize()
     if (previous && sameRowValue(previous, row)) return previous
     cache.set(row.key, row)
@@ -304,6 +304,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       events.add(listener)
       return () => events.delete(listener)
     },
+    rowInfo: index => view.entries[index]?.info,
     rows(start, endExclusive) {
       const rows: TreeRow[] = []
       const end = Math.min(endExclusive, view.entries.length)
