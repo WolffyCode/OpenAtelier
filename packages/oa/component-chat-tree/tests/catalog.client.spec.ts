@@ -77,3 +77,27 @@ it('offers release only for a permitted continuable child with a working directo
   child.cwd = ''
   expect(can()).not.toContain('detach')
 })
+
+it('offers reveal for a child whose project membership comes from its parent', () => {
+  const root = { id: 'root', cwd: '/repo' }
+  const child = { id: 'child', origin: 'subagent', parentId: 'root', cwd: '/repo/child' }
+  const ctx = Object.assign(new Context(), {
+    sessions: {
+      list: source({ phase: 'ready', ids: ['root', 'child'], byId: { root, child }, projectionsBySession: {} }),
+      subagentAddress: () => ({ mode: 'one-shot' }),
+    },
+    workspaces: { list: source({
+      phase: 'ready', items: [{ workspaceId: 'repo', sessionIds: ['root'], path: '/repo' }],
+      archivedSessionIds: ['root'], pinnedSessionIds: [],
+    }) },
+    remoteAccess: { source: () => source(true) },
+    uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    canvas: { components: source([]), focused: source(null) },
+    slots: { entries: () => [] },
+    hostStatus: { local: { status: source({ state: 'ready' }) } },
+  })
+  const readChild = () => catalogSource(ctx).getSnapshot().sessions.find(row => row.id === 'child')
+  expect(readChild()?.can).toContain('reveal')
+  child.cwd = ''
+  expect(readChild()?.can).not.toContain('reveal')
+})
