@@ -59,7 +59,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
       node(0, { priority: 'running', hits: [[1, 3]], time: sessions[0]!.lastPromptAt! })
       node(1, { priority: 'attention', hits: [[2, 4]], time: sessions[1]!.lastPromptAt!, quick: ['archive', 'more'] })
       if (deep) node(4, { path: ['查限流顺序', '调研员：读旧实现'], hits: [[2, 4]], time: sessions[4]!.lastPromptAt! })
-      snapshot = { ...snapshot, focus: rows[2]!.key, matches: deep ? 3 : 2 }
+      snapshot = { ...snapshot, focus: deep ? rows[2]!.key : null, matches: deep ? 3 : 2 }
     }
     menu = [
       { type: 'actions', items: [{ action: 'open', disabled: false }, { action: 'openNew', disabled: false }] },
@@ -89,7 +89,16 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
   return {
     ...model,
     getSnapshot: () => snapshot,
+    detail: (key) => {
+      const row = rows.find(item => item.key === key)
+      if (row) return { row, unknown: [], children: [], members: [] }
+      return undefined
+    },
     menu: () => menu,
+    watchMenu: (_key, listener) => {
+      listener(menu)
+      return () => {}
+    },
     rows: (from, to) => rows.slice(from, to),
     indexOf: key => rows.findIndex(row => row.key === key),
     rowInfo: (index) => {

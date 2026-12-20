@@ -34,6 +34,7 @@ export interface PopupMenuItem {
   readonly isChecked?: boolean | undefined
   /** Given, picking the item opens it. */
   readonly submenu?: readonly PopupMenuEntry[] | undefined
+  readonly preference?: 'group' | 'sort' | undefined
 }
 
 interface Point {
@@ -43,6 +44,7 @@ interface Point {
 
 /** One panel: the root menu, or a submenu an item opened beside the panel it is in. */
 interface Panel {
+  readonly minWidth?: number
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -222,7 +224,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       tabIndex={-1}
       popover="manual"
       className={`${V1_TOKENS_CLASS} ${css.menu}`}
-      style={position ?? { visibility: 'hidden' }}
+      style={{ minWidth: panel.minWidth, ...(position ?? { visibility: 'hidden' }) }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}
     >
@@ -282,6 +284,11 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
   if (item.submenu === undefined || item.isDisabled === true) return undefined
   const itemBox = element.getBoundingClientRect()
   const beside = element.closest('[role="menu"]')?.getBoundingClientRect() ?? itemBox
+  if (item.preference) {
+    const sorting = item.preference === 'sort'
+    const anchor = { x: beside.right + 6, y: beside.top + (sorting ? 32 : 0) }
+    return { item, panel: { label: item.label, entries: item.submenu, anchor, beside, minWidth: sorting ? 180 : 160 } }
+  }
   const anchor = { x: beside.right - SUBMENU_OVERLAP_PX, y: itemBox.top - EDGE_MARGIN_PX }
   return { item, panel: { label: item.label, entries: item.submenu, anchor, beside } }
 }
@@ -295,7 +302,9 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
  * @param props.onClose - it should close.
  * @returns the menu's panels.
  */
-export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
+export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, search }: {
+  readonly display?: boolean
+  readonly search?: boolean
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -306,7 +315,10 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
   const [submenus, setSubmenus] = useState<readonly OpenSubmenu[]>([])
   useCloseOnOutsidePointer(layerRef, onClose)
   useReturnFocus(layerRef)
-  const panels: readonly Panel[] = [{ label, entries, anchor }, ...submenus.map(open => open.panel)]
+  let minWidth = 230
+  if (display) minWidth = 200
+  else if (search) minWidth = 250
+  const panels: readonly Panel[] = [{ label, entries, anchor, minWidth }, ...submenus.map(open => open.panel)]
   const actionsAt = (depth: number): PanelActions => {
     const openAt = (item: PopupMenuItem, element: HTMLElement): boolean => {
       const submenu = submenuOf(item, element)

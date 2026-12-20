@@ -72,7 +72,8 @@ function linesOf(detail: Detail, now: number, t: Translate): readonly Line[] {
  * @param props.t - the tab's dictionary.
  * @returns the card, or null for a row with nothing to show.
  */
-export function DetailCard({ detail, row, title, now, t }: {
+export function DetailCard({ detail, row, title, now, t, searching }: {
+  readonly searching: boolean
   readonly detail: Detail
   readonly row: HTMLElement
   readonly title: string
@@ -83,6 +84,7 @@ export function DetailCard({ detail, row, title, now, t }: {
   const [place, setPlace] = useState<{ readonly left: number; readonly top: number }>()
   const lines = linesOf(detail, now, t)
   const project = detail.row.type === 'project' ? detail.row.project : undefined
+  const path = searching && detail.row.type === 'node' && detail.row.path.length ? detail.row.path : undefined
   useLayoutEffect(() => {
     const element = card.current
     if (element !== null && !element.matches(':popover-open')) element.showPopover()
@@ -96,15 +98,20 @@ export function DetailCard({ detail, row, title, now, t }: {
     const rightmost = window.innerWidth - VIEWPORT_MARGIN_PX - width
     let candidate = right <= rightmost ? right : bounds.left - CARD_GAP_PX - width
     let desiredTop = rowBox.top - ABOVE_ROW_PX
-    if (project) {
-      candidate = rowBox.left + PROJECT_OFFSET.x
-      desiredTop = rowBox.top + PROJECT_OFFSET.y
+    if (project || path) {
+      candidate = rowBox.left + (path ? 120 : PROJECT_OFFSET.x)
+      desiredTop = rowBox.top + (path ? 30 : PROJECT_OFFSET.y)
     }
     const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(candidate, rightmost))
     const top = Math.max(VIEWPORT_MARGIN_PX, Math.min(desiredTop, lowest))
     setPlace({ left, top })
-  }, [row, lines.length, project])
+  }, [row, lines.length, project, path])
   const style = place === undefined ? { visibility: 'hidden' as const } : { left: place.left, top: place.top }
+  if (path) {
+    return <div ref={card} popover="manual" role="tooltip" className={`${V1_TOKENS_CLASS} ${css.projectTip}`} style={style}>
+      {[...path, title].join(' › ')}<br />{t('search.depth', { depth: path.length + 1 })}
+    </div>
+  }
   if (project) {
     const detailText = project.availability === 'missing'
       ? t('row.missing')

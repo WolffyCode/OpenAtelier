@@ -7,11 +7,15 @@ import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 
 /** What a drawing is for in the tree. */
 export type TreeIconRole =
+  | 'back' | 'clear' | 'restore'
   | 'newConversation' | 'archived' | 'display' | 'search' | 'folder' | 'folderOpen' | 'chevron'
   | 'more' | 'archive' | 'unpin' | 'add' | 'missing'
 
 /** v1's lucide drawing for each role (v1's tree-row.tsx, tree-view.tsx). */
 const DRAWINGS: Readonly<Record<TreeIconRole, IconName>> = {
+  back: 'lucide/chevron-left',
+  clear: 'lucide/x',
+  restore: 'lucide/archive-restore',
   newConversation: 'lucide/pencil',
   archived: 'lucide/archive',
   display: 'lucide/settings-2',

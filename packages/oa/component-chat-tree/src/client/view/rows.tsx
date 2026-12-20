@@ -25,6 +25,11 @@ const WARN_ICON_PX = 13
 /** What every row needs from the list around it. */
 export interface RowEnv {
   readonly t: Translate
+  readonly projects: TreeSnapshot['projects']
+  readonly searching: boolean
+  readonly searchSelection: TreeKey | null
+  readonly archived: boolean
+  readonly showProject: boolean
   readonly now: number
   /** The keyboard's row, while the list has the keyboard. */
   readonly focus: TreeKey | null
@@ -42,11 +47,12 @@ export interface RowEnv {
 }
 
 /** The quick actions a row's hover buttons draw (3.4). */
-type QuickAction = 'archive' | 'unpin' | 'new' | 'addProject' | 'more'
+type QuickAction = 'archive' | 'unpin' | 'new' | 'addProject' | 'more' | 'restore'
 
 /** The hover buttons each quick action draws, and the word it is read as. */
 const QUICK_LOOK: Readonly<Record<QuickAction, { readonly icon: TreeIconRole; readonly label: Parameters<Translate>[0] }>> = {
   archive: { icon: 'archive', label: 'row.archive' },
+  restore: { icon: 'restore', label: 'row.restore' },
   unpin: { icon: 'unpin', label: 'row.unpin' },
   new: { icon: 'newConversation', label: 'row.newHere' },
   addProject: { icon: 'add', label: 'section.addProject' },
@@ -56,6 +62,11 @@ const QUICK_LOOK: Readonly<Record<QuickAction, { readonly icon: TreeIconRole; re
 /** The names of the sections the list shows in this batch (3.1). */
 const SECTION_NAMES: Readonly<Partial<Record<Section, Parameters<Translate>[0]>>> = {
   pins: 'section.pins',
+  attention: 'state.attention',
+  failed: 'state.failed',
+  running: 'state.running',
+  unread: 'state.unread',
+  done: 'section.done',
   projects: 'section.projects',
   unassigned: 'section.unassigned',
 }
@@ -163,6 +174,11 @@ function rowFlags(row: TreeRow, env: RowEnv) {
 
 function SectionRow({ row, env }: { readonly row: RowOf<'section'>; readonly env: RowEnv }) {
   const nameKey = SECTION_NAMES[row.section]
+  if (row.section === 'archive') {
+    const project = env.projects.find(item => item.id === row.project)
+    return <div className={css.archiveGroup}>{project?.title ?? env.t('section.unassigned')}</div>
+  }
+  if (env.searching) return <div className={css.searchHeading}>{nameKey && env.t(nameKey)}</div>
   const isOpen = row.expanded === true
   const isEmpty = row.count === 0
   return (
@@ -193,8 +209,24 @@ function NameField({ env, editing }: { readonly env: RowEnv; readonly editing: N
   )
 }
 
+function marked(text: string, hits: TreeRow['hits']): ReactNode {
+  if (!hits.length) return text
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const [from, to] of hits) {
+    parts.push(text.slice(at, from), <mark key={from} className={css.match}>{text.slice(from, to)}</mark>)
+    at = to
+  }
+  parts.push(text.slice(at))
+  return parts
+}
+
 function ProjectRow({ row, env }: { readonly row: RowOf<'project'>; readonly env: RowEnv }) {
   const { project } = row
+  if (env.searching) return <div className={css.searchProject}>
+    <span className={css.icon}><TreeIcon role="folderOpen" size={ROW_ICON_PX} /></span>
+    <span className={css.title}>{marked(project.title, row.hits)}</span>
+  </div>
   const isOpen = row.expanded === true
   if (env.editing?.key === row.key) {
     return (
@@ -262,7 +294,20 @@ function NodeRow({ row, env, isUnderProject }: {
   const session = 'session' in row.node ? row.node.session : undefined
   const isUntitled = row.title === null
   const title = row.title ?? env.t('row.untitled')
-  const level = Math.max(row.depth - 1, 0)
+  const level = env.searching ? 0 : Math.max(row.depth - 1, 0)
+  const parent = env.searching ? row.path.at(-1) : undefined
+  const project = env.showProject && !isUnderProject ? env.projects.find(item => item.id === session?.project) : undefined
+  if (env.archived) {
+    const date = session?.archivedAt
+    return <div className={css.row} {...rowFlags(row, env)} {...rowEvents(row, env)}>
+      <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
+      <span className={css.title}>{title}</span>
+      <span className={`${css.meta} ${css.swap}`}>
+        {date === undefined ? env.t('detail.unknown') : env.t('archive.time', { time: timeLabel(date, env.now, env.t) })}
+      </span>
+      <QuickActions row={row} env={env} />
+    </div>
+  }
   const style = { '--level': level } as CSSProperties
   if (env.editing?.key === row.key) {
     return (
@@ -278,7 +323,7 @@ function NodeRow({ row, env, isUnderProject }: {
     <div
       className={`${css.row} ${css.node}`}
       style={style}
-      data-opened={row.opened}
+      data-opened={env.searching ? row.key === env.searchSelection : row.opened}
       data-under-project={isUnderProject}
       onMouseEnter={(event) => { env.rest(row.key, event.currentTarget) }}
       onMouseLeave={() => { env.rest(null, null) }}
@@ -288,7 +333,10 @@ function NodeRow({ row, env, isUnderProject }: {
       <Guides level={level} />
       {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
       <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
-      <span className={css.title} data-untitled={isUntitled}>{title}</span>
+      <span className={css.title} data-untitled={isUntitled}>
+        {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
+      </span>
+      {project && <span className={css.meta}>{project.title}</span>}
       {session === undefined ? null : env.renderTrailing(session.id)}
       {isFolded ? <Descendants row={row} t={env.t} /> : <StateMark priority={row.priority} t={env.t} />}
       {row.time === undefined ? null : <span className={`${css.meta} ${css.swap}`} data-time="">{timeLabel(row.time, env.now, env.t)}</span>}
@@ -309,6 +357,7 @@ function EmptyRow({ row, env }: {
   readonly row: RowOf<'emptyProjects' | 'emptyConversations' | 'emptyArchive' | 'limit'>
   readonly env: RowEnv
 }) {
+  if (row.type === 'emptyArchive') return <div className={css.noResult}>{env.t('empty.archive')}</div>
   return <div className={`${css.row} ${css.hint}`}>{env.t(EMPTY_WORDS[row.type])}</div>
 }
 

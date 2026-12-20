@@ -92,6 +92,12 @@ function useDelayed(isOn: boolean, delayMs: number): boolean {
   return isShown
 }
 
+function SearchSummary({ snapshot, t }: { readonly snapshot: TreeSnapshot; readonly t: Translate }) {
+  if (snapshot.overflow) return <div className={css.searchFoot}>{t('search.limit')}</div>
+  if (!snapshot.matches) return <div className={css.noResult}>{t('search.none', { query: snapshot.search?.query ?? '' })}</div>
+  return <div className={css.searchFoot}>{t('search.count', { count: snapshot.matches })}</div>
+}
+
 function TreeSkeleton() {
   return <>{SKELETON_WIDTHS.map(width => <div key={width} data-skeleton="" className={css.skeleton}><i style={{ width }} /></div>)}</>
 }
@@ -161,11 +167,17 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   // The ring shows only while the keys lead, as in v1: a press with the pointer keeps the place but hides the ring.
   const [isKeyboardLed, setKeyboardLed] = useState(false)
   const [menu, setMenu] = useState<OpenMenu>()
+  const searchInput = useRef<HTMLInputElement>(null)
+  const searching = snapshot.search !== null
+  useEffect(() => {
+    if (searching) searchInput.current?.focus()
+  }, [searching])
   const [resting, rest] = useRest()
   const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
   useEffect(() => model.onEvent((event) => {
     if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
+    if (event.type === 'focusSearch') searchInput.current?.focus()
   }), [model])
   const openMenuOn = useCallback((subject: MenuSubject, key: TreeKey | null, label: string, at: OpenMenu['at']): void => {
     rest(null, null)
@@ -212,11 +224,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     if (command !== undefined) send(command)
   }, [menu, send])
   const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (menu) return
     setKeyboardLed(true)
-    const scope = event.target === scroller ? 'tree' : 'row'
+    let scope: 'tree' | 'row' | 'edit' | 'search' = event.target === scroller ? 'tree' : 'row'
+    if (event.target instanceof HTMLInputElement) scope = event.target === searchInput.current ? 'search' : 'edit'
     const input = {
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
-      composing: event.nativeEvent.isComposing, scope: event.target instanceof HTMLInputElement ? 'edit' : scope,
+      composing: event.nativeEvent.isComposing, scope,
     } as const
     const resolved = resolveTreeKey(input, snapshot)
     if (resolved === undefined) return
@@ -234,6 +248,11 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     t,
     now,
     focus: isKeyboardLed ? snapshot.focus : null,
+    searchSelection: searching && !menu ? snapshot.focus : null,
+    searching,
+    projects: snapshot.projects,
+    showProject: snapshot.state.preferences.showProject,
+    archived: snapshot.archive !== null,
     menuOn: menu?.key ?? null,
     editing: snapshot.editing,
     send,
@@ -246,10 +265,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
   return (
     <div
       className={`${V1_TOKENS_CLASS} ${css.tree}`}
+      onKeyDown={pressKey}
       style={{ '--tree-row': `${ROW_PX}px`, '--tree-section-gap': `${SECTION_GAP_PX}px`, '--tree-step-cap': STEP_CAP_LEVEL } as CSSProperties}
     >
       <TreeStrips snapshot={snapshot} now={now} t={t} send={send} />
       <TreeTop
+        searchInput={searchInput}
+        displayOpen={menu?.key === null}
         snapshot={snapshot}
         t={t}
         send={send}
@@ -263,20 +285,22 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
         onFocus={(event) => { setKeyboardLed(event.target.matches(':focus-visible')) }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardLed(false) }}
         onPointerDown={() => { setKeyboardLed(false) }}
-        onKeyDown={pressKey}
         onScroll={() => { rest(null, null) }}
       >
         {isSkeleton
           ? <TreeSkeleton />
           : <TreeArea model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
+        {snapshot.search && snapshot.search.query !== '' && <SearchSummary snapshot={snapshot} t={t} />}
       </div>
       <TreeFooter snapshot={snapshot} t={t} send={send} />
       {restingDetail === undefined || resting === undefined
         ? null
-        : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)} now={now} t={t} />}
+        : <DetailCard detail={restingDetail} row={resting.row} title={rowName(restingDetail.row, t)}
+          now={now} t={t} searching={searching} />}
       {menu === undefined
         ? null
-        : <PopupMenu label={menu.label} entries={menu.menu.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
+        : <PopupMenu label={menu.label} entries={menu.menu.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu}
+          display={menu.key === null} search={searching} />}
       {renderSlot('sidebar.workspaces.directoryFlow', {
         open: picking !== undefined,
         busy: false,

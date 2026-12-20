@@ -3,7 +3,7 @@
  * archived, with how many), 「显示和筛选」 (a dot while a filter is on) and the magnifier.
  * @module
  */
-import type { MouseEvent } from 'react'
+import type { MouseEvent, RefObject } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, TreeSnapshot } from '@openatelier/chat-tree-model'
 import { TreeIcon } from './icons.tsx'
@@ -19,16 +19,42 @@ const TOP_ICON_PX = 16
  * @param props.openDisplayMenu - opens 「显示和筛选」 under its button.
  * @returns the row.
  */
-export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
+export function TreeTop({ snapshot, t, send, openDisplayMenu, searchInput, displayOpen }: {
   readonly snapshot: TreeSnapshot
   readonly t: TranslateNS<'oaChatTree'>
   readonly send: (command: Command) => void
+  readonly searchInput: RefObject<HTMLInputElement | null>
+  readonly displayOpen: boolean
   readonly openDisplayMenu: (at: { readonly x: number; readonly y: number }) => void
 }) {
-  const { toolbar } = snapshot
+  const { toolbar, search, archive } = snapshot
+  if (search) {
+    return <div className={css.search}>
+      <TreeIcon role="search" size={TOP_ICON_PX} />
+      <input ref={searchInput} role="searchbox" aria-label={t('top.search')} placeholder={t('search.placeholder')}
+        value={search.query} onChange={event => send({ type: 'query', value: event.currentTarget.value })}
+        onBlur={() => send({ type: 'blurSearch' })} />
+      <button type="button" className={css.barButton} aria-label={t('search.exit')}
+        onClick={() => send({ type: 'exitSearch' })}><TreeIcon role="clear" size={14} /></button>
+    </div>
+  }
+  if (archive) {
+    const project = archive.project === null ? t('section.unassigned') : snapshot.projects.find(p => p.id === archive.project)?.title
+    return <div className={css.top}>
+      <button type="button" className={css.topButton} onClick={() => send({ type: 'escape' })}>
+        <TreeIcon role="back" size={TOP_ICON_PX} />
+        <span>{t('archive.count', { count: archive.count })}</span>
+      </button>
+      {project && <span className={css.scope}>
+        <span>{t('archive.scope', { name: project })}</span>
+        <button type="button" aria-label={t('archive.all')} className={css.mini}
+          onClick={() => send({ type: 'clearArchiveFilter' })}><TreeIcon role="clear" size={14} /></button>
+      </span>}
+    </div>
+  }
   const openDisplay = (event: MouseEvent<HTMLButtonElement>): void => {
     const box = event.currentTarget.getBoundingClientRect()
-    openDisplayMenu({ x: box.left, y: box.bottom })
+    openDisplayMenu({ x: box.left, y: box.bottom + 2 })
   }
   return (
     <div className={css.top}>
@@ -50,7 +76,8 @@ export function TreeTop({ snapshot, t, send, openDisplayMenu }: {
           </button>
         )
         : null}
-      {toolbar.includes('display') && <button type="button" className={css.barButton} title={t('top.display')} aria-label={t('top.display')} onClick={openDisplay}>
+      {toolbar.includes('display') && <button type="button" className={css.barButton} aria-expanded={displayOpen}
+        title={t('top.display')} aria-label={t('top.display')} onClick={openDisplay}>
         <TreeIcon role="display" size={TOP_ICON_PX} />
         {snapshot.filtered ? <i className={css.filterDot} /> : null}
       </button>}

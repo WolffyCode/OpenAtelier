@@ -626,3 +626,95 @@
   font-size: var(--v-text-xs);
   overflow-wrap: anywhere;
 }
+
+/* Directory search replaces the header without shifting the first result (对话树 17). */
+.search,
+.searchProject,
+.searchHeading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tree-gap);
+  height: var(--tree-row);
+  padding: 0 8px 0 var(--tree-pad);
+}
+.search {
+  margin-bottom: 4px;
+  padding-right: 4px;
+  background: var(--v-field);
+  border-radius: var(--tree-radius);
+  box-shadow: inset 0 0 0 1px var(--v-ring);
+}
+.search > svg {
+  color: var(--v-icon);
+}
+.search > input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+  outline: none;
+  border: 0;
+}
+.search > input::placeholder,
+.path {
+  color: var(--v-fg-xmuted);
+}
+.search .barButton {
+  width: 24px;
+  height: 24px;
+}
+.barButton[aria-expanded='true'] {
+  background: var(--v-hover);
+  color: var(--v-fg);
+}
+.searchHeading {
+  color: var(--v-fg-muted);
+}
+.match {
+  border-radius: 3px;
+  padding: 0 1px;
+  color: var(--v-fg);
+  background: var(--oa-bg-list-match);
+}
+.searchFoot,
+.archiveGroup {
+  padding: 8px var(--tree-pad) 0;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-xs);
+}
+.archiveGroup {
+  display: flex;
+  align-items: center;
+  height: calc(var(--tree-row) - 6px);
+}
+.noResult {
+  padding: 24px 8px;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-sm);
+  text-align: center;
+}
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  max-width: 55%;
+  height: calc(var(--tree-row) - 8px);
+  padding: 0 2px 0 8px;
+  border-radius: 999px;
+  background: var(--v-field);
+  color: var(--v-fg-muted);
+  font-size: var(--v-text-xs);
+}
+.scope > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scope .mini {
+  width: 19px;
+  height: 19px;
+}
