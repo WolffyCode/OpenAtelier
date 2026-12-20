@@ -346,9 +346,11 @@ describe('the header (K3)', () => {
     const buttons = () => [...head().querySelectorAll<HTMLButtonElement>('[data-control]')]
       .filter(button => button.closest('[role="tab"]') === null).map(button => button.getAttribute('aria-label'))
     const blankMenu = async () => {
+      const before = menus.opened.length
       fireEvent.contextMenu(head().querySelector('[data-oa-head-blank]') ?? document.body)
-      const opened = menus.opened.at(-1)
-      return opened === undefined ? [] : (await menus.actions(opened.target)).map(item => item.id)
+      const opened = menus.opened[before]
+      if (!opened) throw new Error('The header did not open its menu')
+      return (await menus.actions(opened.target)).map(item => item.id)
     }
     expect(buttons()).toEqual(['Pin to screen', 'Card links', 'Add another tab', 'More', 'Maximize', 'Close card'])
     expect(await blankMenu()).toEqual(expect.arrayContaining(['pin', 'close-card']))
@@ -356,8 +358,9 @@ describe('the header (K3)', () => {
     await act(async () => { await runtime.flush() })
     expect(buttons()).toEqual(['Card links', 'Add another tab', 'More', 'Restore'])
     const maximizedMenu = await blankMenu()
-    expect(maximizedMenu.includes('pin') || maximizedMenu.includes('close-card')).toBe(false)
     expect(maximizedMenu).toContain('link-card')
+    expect(maximizedMenu).not.toContain('pin')
+    expect(maximizedMenu).not.toContain('close-card')
     fireEvent.click(head().querySelector('button[aria-label="Restore"]') ?? document.body)
     await act(async () => { await runtime.flush() })
     expect(buttons()).toEqual(['Pin to screen', 'Card links', 'Add another tab', 'More', 'Maximize', 'Close card'])
