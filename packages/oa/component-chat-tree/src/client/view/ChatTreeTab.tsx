@@ -135,7 +135,8 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog)
   // Held in state, not only a ref: the list measures it in its first layout effect, which runs before a ref is set.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const [hasKeyboard, setHasKeyboard] = useState(false)
+  // The ring shows only while the keys lead, as in v1: a press with the pointer keeps the place but hides the ring.
+  const [isKeyboardLed, setKeyboardLed] = useState(false)
   const [menu, setMenu] = useState<OpenMenu>()
   const [resting, rest] = useRest()
   const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
@@ -165,6 +166,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
     if (command !== undefined) send(command)
   }, [menu, send])
   const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    setKeyboardLed(true)
     const scope = event.target === scroller ? 'tree' : 'row'
     const input = {
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
@@ -185,7 +187,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   const env: Omit<RowEnv, 'flashing'> = {
     t,
     now,
-    focus: hasKeyboard ? snapshot.focus : null,
+    focus: isKeyboardLed ? snapshot.focus : null,
     menuOn: menu?.key ?? null,
     send,
     openMenu: openRowMenu,
@@ -209,8 +211,9 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
         className={css.body}
         tabIndex={0}
         data-dim={isOffline}
-        onFocus={() => { setHasKeyboard(true) }}
-        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHasKeyboard(false) }}
+        onFocus={(event) => { setKeyboardLed(event.target.matches(':focus-visible')) }}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardLed(false) }}
+        onPointerDown={() => { setKeyboardLed(false) }}
         onKeyDown={pressKey}
         onScroll={() => { rest(null, null) }}
       >

@@ -113,6 +113,8 @@ it('folds a project by a click and by ← →, keeping its most pressing state a
   await expect.poll(() => conversations.count()).toBe(0)
   await project.click()
   await expect.poll(() => conversations.count()).toBe(1)
+  // A click moves the keys' place but shows no ring; the ring comes with the first key (v1).
+  expect(await project.getAttribute('data-focused')).toBe('false')
   await page.keyboard.press('ArrowLeft')
   await expect.poll(() => conversations.count()).toBe(0)
   await page.keyboard.press('ArrowRight')
