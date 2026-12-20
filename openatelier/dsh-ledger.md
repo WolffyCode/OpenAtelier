@@ -1595,6 +1595,7 @@
 | 0316-D824 | `docs/subsystems/workspace.md` | 生成解除归属工作区目录和 API 索引 |
 | 0316-D824 | `docs/subsystems/workspace.zh.md` | 生成解除归属工作区目录和 API 索引 |
 | 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成解除归属工作区目录和 API 索引 |
+| 0316-D830 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成 ISessions.applyDetachedSessions 客户端接口目录 |
 
 ## 迁走
 
