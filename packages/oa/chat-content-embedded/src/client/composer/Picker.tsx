@@ -82,7 +82,7 @@ function Menu({ model, picker, single, snapshot }: {
       <Links selection={picker} />
     </div>
     <div className={css.footer}><Icon name="lucide/zap" size={14} />{t(picker.applies === 'draft' ? 'before' : picker.applies)}
-      {snapshot.canRefresh && picker.rows.cli.some(row => row.isDisabled) &&
+      {snapshot.canRefresh && picker.rows.cli.some(row => row.isDisabled || row.isWarning) &&
         <button type="button" disabled={snapshot.isRefreshing} onClick={() => { void model.refresh() }}>
           <Icon name="lucide/rotate-ccw" size={13} />{t('refresh')}
         </button>}
@@ -97,7 +97,7 @@ function Menu({ model, picker, single, snapshot }: {
  */
 export function Segments({ snapshot, model, layout }: Inputs) {
   const t = useWords()
-  const { picker, chosen, canConfigure, isRefreshing, canRefresh } = snapshot
+  const { picker, chosen, canConfigure } = snapshot
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, picker !== null, () => { model.close() })
   function navigate(event: KeyboardEvent) {
@@ -119,7 +119,6 @@ export function Segments({ snapshot, model, layout }: Inputs) {
   if (!chosen || snapshot.readiness !== 'ready') return <div className={css.status}
     title={snapshot.clis.map(row => row.problem).filter(Boolean).join('\n')}>
     {snapshot.readiness === 'loading' ? t('loading') : t('empty')}
-    {canRefresh && <button type="button" disabled={isRefreshing} onClick={() => { void model.refresh() }}>{t('refresh')}</button>}
   </div>
   const { cli, supplier, strengths, level } = chosen
   let supplierLabel = supplier.label

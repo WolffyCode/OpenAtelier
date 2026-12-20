@@ -6,7 +6,7 @@ import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { expect, it, onTestFinished } from 'vitest'
 
-const scenes = ['07', '08', '10', '11', '12', '13', '17', '19', '19-locked', '20']
+const scenes = ['07', '08', '10', '11', '12', '12-empty', '13', '17', '19', '19-locked', '20']
 const shots = process.env.OA_COMPOSER_SHOTS
 
 it('fits every configured path and preserves the selected rows in the composer gallery', async () => {
@@ -45,6 +45,10 @@ it('fits every configured path and preserves the selected rows in the composer g
       const overlaps = rects.some((rect, index) => rect.right > (rects[index + 1]?.left ?? x + width))
       return { width, height, x, y, overlaps }
     }))
+    if (scene.startsWith('12')) {
+      expect(await page.getByText('重新检测').count()).toBe(0)
+      expect(metrics[0]?.height).toBe(77)
+    }
     if (scene === '17') expect(metrics).toHaveLength(8)
     if (scene === '07') expect(await page.locator('[aria-current=true]').count()).toBe(4)
     if (shots) {

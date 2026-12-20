@@ -83,7 +83,7 @@
 .search:focus { border-color: var(--v-outline); }
 .list { height: min(188px, var(--available, 188px)); margin: 0 -4px; padding: 0 4px; overflow: auto; }
 .search + .list { height: calc(min(188px, var(--available, 188px)) - 35px); }
-.row, .back, .status button {
+.row, .back {
   --bars-color: var(--v-fg-muted);
   display: flex;
   align-items: center;
@@ -102,7 +102,7 @@
 }
 .row[aria-current=true] { background: var(--v-wash-2); color: var(--v-fg); }
 @media (hover: hover) and (pointer: fine) {
-  .row:hover, .back:hover, .status button:hover { background: var(--v-wash-2); color: var(--v-fg); }
+  .row:hover, .back:hover { background: var(--v-wash-2); color: var(--v-fg); }
 }
 .row[aria-current=true] { --bars-color: var(--v-accent-bright); }
 .grid [data-active=true] .row[aria-current=true] { background: var(--v-wash-3); }
@@ -117,4 +117,14 @@
 .footer button { display: flex; flex: none; align-items: center; gap: 7px; margin: -3px -10px -3px auto; padding: 3px 10px; border: 0; border-radius: 7px; background: none; color: var(--v-fg-muted); font: inherit; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .footer button:hover { background: var(--v-wash-2); color: var(--v-fg); }
+}
+.status {
+  display: flex;
+  align-items: center;
+  height: var(--tool-size);
+  min-width: 0;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: var(--v-text-sm);
 }

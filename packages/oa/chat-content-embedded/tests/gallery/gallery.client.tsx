@@ -22,6 +22,7 @@ const choice = { cliId: 'Claude', supplierId: 'GLM', modelId: 'GLM 5.4 (1M)' }
 const modes = items(['只读', '工作区内修改', '完全放行'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
 const warning = scene === '11'
 const loading = scene === '12'
+const empty = scene === '12-empty'
 const pickerOpen = ['07', '08', '10', '11', '19', '20'].includes(scene)
 const chosen: Snapshot['chosen'] = {
   cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
@@ -40,13 +41,14 @@ const picker: Snapshot['picker'] = {
     model: scene === '10' ? models.filter(row => row.label.includes('GLM')) : models, strength: strengths,
   },
 }
+const ready = empty ? 'none' : 'ready'
 const snapshot: Snapshot = {
-  readiness: loading ? 'loading' : 'ready', phase: 'idle', canEdit: true, canConfigure: scene !== '19-locked',
+  readiness: loading ? 'loading' : ready, phase: 'idle', canEdit: true, canConfigure: scene !== '19-locked',
   canCarry: true, canRefresh: true, isRefreshing: false, isSaving: false, error: null,
   current: choice, staged: scene === '13' ? choice : null, context: null, modes, clis: cli,
   queueKey: { key: 'Enter', ctrl: true }, hint: { placeholder: 'live', parts: [] }, quickStarts: [],
   location: { host: null, hosts: [], project: null, groups: [], canChange: false },
-  chosen: loading ? null : chosen,
+  chosen: loading || empty ? null : chosen,
   picker: pickerOpen ? picker : null,
 }
 const bar: Partial<ComposerBarViewProps> = {
