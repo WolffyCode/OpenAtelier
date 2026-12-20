@@ -81,12 +81,14 @@ function Menu({ model, picker, single, snapshot }: {
       </div>)}
       <Links selection={picker} />
     </div>
-    <div className={css.footer}><Icon name="lucide/zap" size={14} />{t(picker.applies === 'draft' ? 'before' : picker.applies)}
+    <footer className={css.footer}>
+      <Icon name="lucide/zap" size={14} />
+      <span>{t(picker.applies === 'draft' ? 'before' : picker.applies)}</span>
       {snapshot.canRefresh && picker.rows.cli.some(row => row.isDisabled || row.isWarning) &&
         <button type="button" disabled={snapshot.isRefreshing} onClick={() => { void model.refresh() }}>
           <Icon name="lucide/rotate-ccw" size={13} />{t('refresh')}
         </button>}
-    </div>
+    </footer>
   </MenuSurface>
 }
 

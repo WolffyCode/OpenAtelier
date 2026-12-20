@@ -75,7 +75,14 @@
 .segments .panel { left: -1px; bottom: calc(100% + 2px); max-width: calc(100% + 2px); outline: none; }
 .segments .panel[data-below] { bottom: auto; top: 100%; }
 .grid { position: relative; display: grid; grid-template-columns: 130px 128px 138px 116px; gap: 24px; padding: 10px 12px; font-size: var(--v-text-sm); }
-.panel[data-single=true] .grid { grid-template-columns: minmax(0, 262px); }
+/* On narrow cards the panel can use the composer's side gutters. */
+.segments .panel[data-single=true] {
+  --panel-width: 288px;
+  width: var(--panel-width);
+  max-width: calc(100% + 42px);
+  left: clamp(-21px, (100% - var(--panel-width)) / 2, -1px);
+}
+.panel[data-single=true] .grid { grid-template-columns: minmax(0, 1fr); }
 .grid > div { min-width: 0; }
 .title { padding: 0 10px 6px; color: var(--v-fg-xmuted); font-size: var(--v-text-xs); }
 .grid [data-active=true] .title { color: var(--v-fg-muted); }
@@ -114,7 +121,10 @@
 .footer { display: flex; gap: 8px; align-items: center; padding: 10px 24px; border-top: 1px solid var(--v-wash-2); font-size: var(--v-text-sm); color: var(--v-fg-xmuted); }
 .footer svg, .row svg { flex: none; }
 
-.footer button { display: flex; flex: none; align-items: center; gap: 7px; margin: -3px -10px -3px auto; padding: 3px 10px; border: 0; border-radius: 7px; background: none; color: var(--v-fg-muted); font: inherit; cursor: pointer; }
+.panel[data-single=true] .footer { padding-inline: 12px; gap: 6px; }
+.panel[data-single=true] .footer button { padding-inline: 0; margin-inline: auto 0; }
+.footer span { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.footer button { white-space: nowrap; display: flex; flex: none; align-items: center; gap: 7px; margin: -3px -10px -3px auto; padding: 3px 10px; border: 0; border-radius: 7px; background: none; color: var(--v-fg-muted); font: inherit; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .footer button:hover { background: var(--v-wash-2); color: var(--v-fg); }
 }

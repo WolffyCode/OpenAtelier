@@ -17,6 +17,7 @@
   cursor: pointer;
   transition: background .15s;
 }
+.buttons > button:first-child { flex: none; }
 .buttons > button svg { flex: none; color: var(--v-fg-muted); }
 .buttons > button[aria-expanded=true] { background: var(--v-wash-3); }
 @media (hover: hover) and (pointer: fine) {

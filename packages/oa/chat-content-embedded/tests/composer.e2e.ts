@@ -213,6 +213,7 @@ it('renders the host language on the default English canvas', async () => {
   await page.keyboard.press('Escape')
   await page.locator('[data-column=cli]').click()
   await page.locator('[data-list=cli]').waitFor()
+  await checkSingleColumn(page)
   await capture(page, '09-en')
   await page.keyboard.press('Escape')
   await page.locator('[data-mode]').click()
@@ -230,6 +231,13 @@ it('renders the host language on the default English canvas', async () => {
   await expect.poll(() => page.locator(surface).evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(610)
   await page.locator('[data-column=cli]').click()
   await expect.poll(() => page.locator('[data-list]').count()).toBe(4)
+  const names = page.locator('[data-list=cli] button:disabled')
+  for (const name of ['Claude', 'Codex']) {
+    const row = names.filter({ hasText: name })
+    expect(await row.getAttribute('title')).toBeTruthy()
+    const label = row.getByText(name, { exact: true })
+    expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  }
   await capture(page, '07-en')
 })
 
@@ -297,4 +305,23 @@ it('shows the German draft hint on a narrow card', async () => {
   const { chat } = await openChat('de-DE')
   await resizeComposer(chat, 260)
   await capture(chat, '01-de-260')
+  await chat.locator('[data-column=cli]').click()
+  await checkSingleColumn(chat)
+  await capture(chat, '09-de-260')
 })
+
+async function checkSingleColumn(page: Page) {
+  const panel = page.locator('[data-single=true]')
+  await panel.waitFor()
+  const menu = await panel.boundingBox()
+  const card = await page.locator('[data-oa-card]').first().boundingBox()
+  if (!menu || !card) throw new Error('Missing picker or card')
+  expect(menu.width).toBe(288)
+  expect(menu.x).toBeGreaterThanOrEqual(card.x)
+  expect(menu.x + menu.width).toBeLessThanOrEqual(card.x + card.width)
+  const footer = panel.locator('footer')
+  expect(await footer.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  const explanation = footer.locator('span').first()
+  expect(await explanation.evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(36)
+  expect(await footer.locator('button').evaluate(node => node.getBoundingClientRect().height)).toBe(24)
+}
