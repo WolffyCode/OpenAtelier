@@ -23,29 +23,31 @@ const modes = items(['只读', '工作区内修改', '完全放行'], 1).map((ro
 const warning = scene === '11'
 const loading = scene === '12'
 const pickerOpen = ['07', '08', '10', '11', '19', '20'].includes(scene)
+const chosen: Snapshot['chosen'] = {
+  cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
+  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: warning ? 'warning' : 'custom' },
+  model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: false,
+}
+const picker: Snapshot['picker'] = {
+  path: choice, column: scene === '08' ? 'supplier' : 'model', query: scene === '10' ? 'glm' : '', hasSearch: scene === '10',
+  applies: 'nextTurn', trail: ['Claude', 'GLM (OpenCodeBay)'],
+  rows: {
+    cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: i === 2 })),
+    supplier: suppliers.map((row, index) => ({
+      ...row, detail: index === 0 ? '用它自己的登录' : '配置的模型连接', isWarning: warning && index === 1,
+      isSelected: index === (scene === '08' ? 0 : 1), isInUse: scene === '08' && index === 1,
+    })),
+    model: scene === '10' ? models.filter(row => row.label.includes('GLM')) : models, strength: strengths,
+  },
+}
 const snapshot: Snapshot = {
   readiness: loading ? 'loading' : 'ready', phase: 'idle', canEdit: true, canConfigure: scene !== '19-locked',
   canCarry: true, canRefresh: true, isRefreshing: false, isSaving: false, error: null,
   current: choice, staged: scene === '13' ? choice : null, context: null, modes, clis: cli,
   queueKey: { key: 'Enter', ctrl: true }, hint: { placeholder: 'live', parts: [] }, quickStarts: [],
   location: { host: null, hosts: [], project: null, groups: [], canChange: false },
-  chosen: loading ? null : {
-    cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
-    supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: warning ? 'warning' : 'custom' },
-    model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: false,
-  },
-  picker: pickerOpen ? {
-    path: choice, column: scene === '08' ? 'supplier' : 'model', query: scene === '10' ? 'glm' : '', hasSearch: scene === '10',
-    applies: 'nextTurn', trail: ['Claude', 'GLM (OpenCodeBay)'],
-    rows: {
-      cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: i === 2 })),
-      supplier: suppliers.map((row, index) => ({
-        ...row, detail: index === 0 ? '用它自己的登录' : '配置的模型连接', isWarning: warning && index === 1,
-        isSelected: index === (scene === '08' ? 0 : 1), isInUse: scene === '08' && index === 1,
-      })),
-      model: scene === '10' ? models.filter(row => row.label.includes('GLM')) : models, strength: strengths,
-    },
-  } : null,
+  chosen: loading ? null : chosen,
+  picker: pickerOpen ? picker : null,
 }
 const bar: Partial<ComposerBarViewProps> = {
   filePicker: { enabled: true, accept: undefined, onChange: () => {} }, primary: { kind: 'send', disabled: true, label: '发送', onPress: () => {} }, renderChild: () => null,
