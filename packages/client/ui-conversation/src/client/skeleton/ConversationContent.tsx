@@ -161,7 +161,8 @@ export function ConversationContent(props: ConversationContentProps) {
       })
     },
   }
-  const heroWorkspaceRow = (
+  const showsWorkspaceRow = hero && props.composerOwnsWorkspace !== true
+  const heroWorkspaceRow = showsWorkspaceRow && (
     <div className={css.heroWorkspaceRow}>
       <WorkspaceChip
         buttonRef={pickerAnchor}
@@ -215,7 +216,7 @@ export function ConversationContent(props: ConversationContentProps) {
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
       {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} standalone={props.variant !== 'embedded'} />}
-      {hero && heroWorkspaceRow}
+      {heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
     </div>

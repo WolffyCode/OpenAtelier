@@ -853,6 +853,11 @@ export interface ConversationContentInputProps {
   /** Text the blank-session Hero shows instead of its default headline and preview badge. */
   headline?: string | undefined
   /**
+   * The composer offers the Workspace itself, through the bar's `workspace` picker: the Hero then draws no Workspace row
+   * (its chip and picker, the agent preset and the Hero options). Off by default.
+   */
+  composerOwnsWorkspace?: boolean | undefined
+  /**
    * The host's facts about this occurrence for its Session surface registration: its instance identity and whether it
    * is on screen and viewed. Omitted fields keep the registry defaults (on screen and viewed while mounted).
    */

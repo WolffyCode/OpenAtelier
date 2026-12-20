@@ -146,6 +146,8 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** The occurrence's composer offers the Workspace itself. */
+    composerOwnsWorkspace?: boolean
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -408,7 +410,9 @@ function mount(
         <ConversationContent
           {...({
             ...common, ...runtimeProps, ...input, ...options.embedded === true && { variant: 'embedded' as const },
-            ...options.surface !== undefined && { surface: options.surface }, useFactorySlot,
+            ...options.surface !== undefined && { surface: options.surface },
+            ...options.composerOwnsWorkspace !== undefined && { composerOwnsWorkspace: options.composerOwnsWorkspace },
+            useFactorySlot,
           })}
         />
       </FactoryViewsTestContext.Provider>
@@ -691,6 +695,24 @@ describe('ConversationRoot resident composer', () => {
     expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
     expect(picker()?.selectedId).toBe(wid('second'))
     expect(b.view.getByText('Selected Folder')).toBeTruthy()
+  })
+
+  it.each([false, true])('draws the Hero Workspace row unless the composer offers the Workspace (composerOwnsWorkspace %s)', (owns) => {
+    const b = mount(
+      sessionSnapshotOf({ blank: true }),
+      [
+        { ...workspace('one'), sessionIds: [SID] },
+        { ...workspace('second'), title: 'Selected Folder' },
+      ],
+      undefined,
+      { composerOwnsWorkspace: owns },
+    )
+    expect(b.view.queryByRole('button', { name: '选择工作区' }) === null).toBe(owns)
+    expect(b.slotCalls.includes('conversation.hero.workspace')).toBe(!owns)
+    expect(b.slotCalls.includes('conversation.hero.agentPreset')).toBe(!owns)
+    // The composer keeps the same picker either way.
+    act(() => { b.barOwner()?.workspace?.pick(wid('second')) })
+    expect(b.retargetWorkspace).toHaveBeenCalledWith(wid('second'), b.moveDraft)
   })
 
   it('keeps a rejected first prompt engaging instead of returning to the Hero', () => {

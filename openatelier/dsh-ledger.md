@@ -709,6 +709,12 @@
 | 0315-D703 | `packages/client/ui-conversation/README.zh.md` | 说明画面能经输入栏拿到工作区选择器 |
 | 0315-D703 | `packages/client/ui-conversation/README.i18n.yaml` | 同步工作区选择器说明的翻译记录 |
 | 0315-D703 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 输入栏拿到的选择器跟 Hero chip 同一个，选中时带草稿切过去 |
+| 0315-D704 | `packages/client/ui-conversation/src/client/contract/slots.ts` | conversation.content 的输入加可选的 composerOwnsWorkspace，默认关 |
+| 0315-D704 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | composerOwnsWorkspace 为真时 Hero 不画工作区那一行，只在要画时才组这一行 |
+| 0315-D704 | `packages/client/ui-conversation/README.md` | 说明 composerOwnsWorkspace |
+| 0315-D704 | `packages/client/ui-conversation/README.zh.md` | 说明 composerOwnsWorkspace |
+| 0315-D704 | `packages/client/ui-conversation/README.i18n.yaml` | 同步 composerOwnsWorkspace 说明的翻译记录 |
+| 0315-D704 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 开、关两种：工作区那一行画不画，输入栏的选择器照旧能用 |
 | 0315-D650 | `tsconfig.base.json` | 指向对话输入框模型的源码入口 |
 | 0315-D650 | `tsconfig.client.json` | 浏览器类型检查包含输入框模型 |
 | 0315-D653 | `scripts/verify-package-readme-model-experience.ts` | 登记输入框通过会话选择模型和强度对模型的间接影响 |
