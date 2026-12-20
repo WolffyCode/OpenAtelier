@@ -393,6 +393,8 @@ export interface TreeModel {
   resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]>
   detail(key: TreeKey): Detail | undefined
   drag(key: TreeKey): Drag | undefined
+  /** Resolve a pointer edge against this tab's current order. Stale and cross-group drops have no command. */
+  reorderAt(source: TreeKey, target: TreeKey, edge: 'before' | 'after'): Extract<Command, { type: 'reorder' }> | undefined
   dispatch(command: Command): Promise<Result>
   dispose(): void
 }
@@ -438,7 +440,8 @@ export type Effect =
 } | {
   readonly type: 'orderPins'
   readonly visible: readonly Id[]
-  readonly ordered: readonly Id[]
+  readonly id: Id
+  readonly before: Id | null
 }
 | {
   readonly type: 'restore'

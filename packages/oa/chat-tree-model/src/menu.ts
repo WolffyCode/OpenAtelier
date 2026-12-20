@@ -73,7 +73,7 @@ export function menuFor(key: MenuTarget, row: TreeRow | undefined, inputs: Input
     const pin = row.pinned ? 'unpin' : 'pin'
     const mark = session.status.unread ? 'read' : 'unread'
     const canMark = can.includes(mark) && (mark === 'read' || (!row.aggregate.running && !session.status.pending))
-    group(can.includes(pin) && direct(pin), canMark && direct(mark))
+    group(can.includes(pin) && direct(pin), canMark && direct(mark), can.includes('archive') && direct('select'))
     const items: MenuItem[] = []
     if (session.title !== null) items.push(copy('title', session.title))
     items.push(copy('id', session.id))

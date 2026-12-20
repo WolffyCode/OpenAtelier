@@ -158,6 +158,11 @@ export async function perform(ctx: Context, effect: Effect): Promise<Receipt> {
   switch (effect.type) {
     case 'copy':
       return await writeClipboard(effect.text) ? { ok: true } : { ok: false, code: 'actionFailed' }
+    case 'orderPins':
+      await ctx.workspaces.movePinnedSessionBefore(
+        toDshSessionId(effect.id), effect.before === null ? null : toDshSessionId(effect.before), effect.visible.map(toDshSessionId),
+      )
+      return { ok: true }
     case 'pin':
       await ctx.workspaces.pinSession(toDshSessionId(effect.id))
       return { ok: true }
