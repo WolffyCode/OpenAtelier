@@ -11,9 +11,9 @@ import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type {
   Availability, CanvasComponentType, CanvasSceneMap, CanvasTabMenuItem, ComponentCreateContext, ComponentKind, ComponentRef,
-  ComponentStateOf, LinkOpening, SceneKind, Size, TabActivity, UnfinishedWork,
+  ComponentStateOf, LinkItem, SceneKind, Size, TabActivity, UnfinishedWork,
 } from '../contract.ts'
-import { OA_CANVAS_TYPE_ALREADY_EXISTS } from '../error-codes.ts'
+import { OA_CANVAS_DUPLICATE_LINK_SCENE, OA_CANVAS_TYPE_ALREADY_EXISTS } from '../error-codes.ts'
 import type { CardId, ComponentId } from '../types.ts'
 import { ValueSource } from './observable.ts'
 
@@ -56,7 +56,7 @@ export interface ErasedComponentType {
   /** Whether the kind accepts this scene at all. */
   acceptsScene(scene: SceneKind): boolean
   /** The scenes the kind's tabs open through their links, with how they open each out of the box; in panel order. */
-  readonly opens: readonly LinkOpening[]
+  readonly opens: readonly LinkItem[]
   /** The state for a scene target; undefined when the kind does not accept it. */
   accept<S extends SceneKind>(scene: S, target: CanvasSceneMap[S], host: HostId | undefined): unknown
   /** The state a grid tab turns into, or a promise of it; undefined (or resolving to it) leaves the grid. */
@@ -76,7 +76,7 @@ export interface ErasedComponentType {
 }
 
 const DEFAULT_PRIORITY = 'builtin'
-const NO_OPENINGS: readonly LinkOpening[] = []
+const NO_OPENINGS: readonly LinkItem[] = []
 const NO_TAB_MENU: readonly CanvasTabMenuItem[] = []
 /** Where a kind sits in a grid when its type says nothing (卡片实现规格 3.1). */
 const DEFAULT_GRID_ORDER = 1000
@@ -133,12 +133,9 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
       }
       return { merges: false }
     },
-    acceptsScene: scene => type.accepts?.[scene] !== undefined,
+    acceptsScene: scene => typeof type.accepts?.[scene] === 'function',
     opens: type.opens ?? NO_OPENINGS,
-    // Without merged kinds the state type is `never`, which the lint reads as a void call; it is the kind's state.
-    // oxlint-disable-next-line typescript/no-confusing-void-expression
     accept: (scene, target, host) => type.accepts?.[scene]?.(target, host),
-    // oxlint-disable-next-line typescript/no-confusing-void-expression -- the same `never` state as `accept`
     start: context => type.start?.(context),
     title: (place, state) => {
       const ref = refOf(place, state)
@@ -178,6 +175,7 @@ export class TypeRegistry {
    * Register a type.
    * @param type - the component type.
    * @returns the disposer.
+   * @throws {HarnessError} `OA_CANVAS_DUPLICATE_LINK_SCENE` for two items opening the same scene.
    * @throws {HarnessError} `OA_CANVAS_TYPE_ALREADY_EXISTS` when the same kind already has a registration of the same priority.
    */
   register<K extends ComponentKind>(type: CanvasComponentType<K>): () => void {
@@ -187,6 +185,16 @@ export class TypeRegistry {
       throw new HarnessError(
         `canvas: kind "${erased.kind}" already has a ${erased.priority} type (${clash.implementation})`, OA_CANVAS_TYPE_ALREADY_EXISTS,
       )
+    }
+    const scenes = new Set<string>()
+    for (const item of erased.opens) {
+      const scene: string = item.scene
+      if (scenes.has(scene)) {
+        throw new HarnessError(
+          `canvas: kind "${erased.kind}" opens scene "${scene}" twice`, OA_CANVAS_DUPLICATE_LINK_SCENE,
+        )
+      }
+      scenes.add(scene)
     }
     this.registrations.push(erased)
     this.bump()

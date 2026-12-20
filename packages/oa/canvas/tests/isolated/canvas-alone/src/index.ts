@@ -69,8 +69,8 @@ export class SampleCanvas implements Pick<CanvasService, 'registerType' | 'creat
     return { status: 'rejected', reason: 'invalid-target' }
   }
 
-  async open(request: SceneRequest): Promise<OpenResult> {
-    return request.scene === 'openatelier.core/conversation' ? { status: 'rejected', reason: 'no-acceptor' } : { status: 'rejected', reason: 'unsupported' }
+  async open(_request: SceneRequest): Promise<OpenResult> {
+    return { status: 'rejected', reason: 'no-acceptor' }
   }
 
   private commit(kind: string, state: unknown): OpenResult {

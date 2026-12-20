@@ -4,12 +4,16 @@
  * sessions and type into them the way a person does.
  * @module
  */
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, onTestFinished } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../../shell/tests/composition/isolation.ts'
 import { additions, disabled, required } from '../../../shell/tests/composition/roster.ts'
+
+/** A scene supplied only by the test plugin. */
+export const NOTE_SCENE = 'fixture/note'
 
 function overlay(home: string, scripted: boolean) {
   const root = join(home, 'probe')
@@ -28,9 +32,9 @@ function overlay(home: string, scripted: boolean) {
           required:window.__DSH_BOOT__.required,
           ready:()=>ctx.uiWorkspace.defaultWorkspace()!==undefined,
           sessions:()=>ctx.canvas.components.getSnapshot().map(row=>[row.id,row.state.target?.session]),
-          openAgain:session=>ctx.canvas.open({scene:'openatelier.core/conversation',target:{target:{type:'session',session}}},
+          openAgain:session=>ctx.canvas.open({scene:'${CHAT_SCENES.conversation}',target:{target:{type:'session',session}}},
             {userInitiated:true,inNewCard:true}).then(result=>result.status),
-          openSession:session=>ctx.canvas.open({scene:'openatelier.core/conversation',target:{target:{type:'session',session}}},
+          openSession:session=>ctx.canvas.open({scene:'${CHAT_SCENES.conversation}',target:{target:{type:'session',session}}},
             {userInitiated:true}).then(result=>result.status),
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
@@ -45,11 +49,16 @@ function overlay(home: string, scripted: boolean) {
             window.__OA_OPENED__=window.__OA_OPENED__??[];ctx.search.register({id,tab:()=>id,placeholder:()=>'search '+id,candidates:()=>list,recent:()=>items,
             row:()=>({icon:'g-note'}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>({icon:'g-note',text:'open '+id}),emptyHint:()=>undefined})},
           findInFocused:()=>{window.__OA_FOUND__=0;ctx.search.registerFind(ctx.canvas.focused.getSnapshot().componentId,()=>{window.__OA_FOUND__+=1})},
-          codeViewer:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',label:()=>'Code',
+          codeViewer:(withNotes=false)=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',label:()=>'Code',
             glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             mergeSame:present=>present,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
-            accepts:{'openatelier.core/code':target=>({note:target.address})}})},
+            ...(withNotes?{opens:[
+              {scene:'${NOTE_SCENE}',label:()=>'Note',icon:'oi/general/newFile',color:'apricot-light',rule:'pin'},
+              {scene:'${CHAT_SCENES.web}',label:()=>'Web',icon:'oi/general/web',color:'orchid',rule:'new'},
+            ]}:{}),
+            accepts:{'${CHAT_SCENES.code}':target=>({note:target.address}),
+              ...(withNotes?{'${NOTE_SCENE}':target=>({note:target.note})}:{})}})},
           draftCard:()=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#draft',kind:'fixture.draft',label:()=>'Draft',
             glyph:'g-note',color:'apricot',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
@@ -138,7 +147,7 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   ask(request: unknown): void
   searchTab(id: string, titles: readonly string[]): void
   findInFocused(): void
-  codeViewer(): void
+  codeViewer(withNotes?: boolean): void
   /** Open blank cards at world points, one after another, as the canvas would place them. */
   createCards(points: readonly { x: number; y: number }[]): Promise<unknown>
   /** The keys the shortcut registry gives a command now, as its tips and menus show them. */

@@ -333,22 +333,22 @@ describe('linkage: a tab\'s rules and the cards of its groups (S9)', () => {
   const target = brandString<CardId>('target')
   const other = brandString<CardId>('other')
   const linkedTo = (cardId: CardId): CardRecord => ({ ...card, id: cardId })
-  const CODE = 'openatelier.core/code'
-  const WEB = 'openatelier.core/web'
+  const PRIMARY_SCENE = 'fixture/primary'
+  const SECONDARY_SCENE = 'fixture/secondary'
 
   it('sets and takes back a tab\'s rules scene by scene, keeping the scenes a change does not name', () => {
-    const [first] = settle([{ type: 'component-links', id: x.id, rules: { [CODE]: { choice: 'new' } } }], stored([card], [x]))
-    expect(first).toEqual({ type: 'component', value: { ...x, linkRules: { [CODE]: { choice: 'new' } } } })
-    const ruled = { ...x, linkRules: { [CODE]: { choice: 'new' as const }, [WEB]: { choice: 'pin' as const, group: 'g' } } }
-    const [second] = settle([{ type: 'component-links', id: x.id, rules: { [WEB]: null } }], stored([card], [ruled]))
-    expect(second).toEqual({ type: 'component', value: { ...x, linkRules: { [CODE]: { choice: 'new' } } } })
-    const [last] = settle([{ type: 'component-links', id: x.id, rules: { [CODE]: null, [WEB]: null } }], stored([card], [ruled]))
+    const [first] = settle([{ type: 'component-links', id: x.id, rules: { [PRIMARY_SCENE]: { choice: 'new' } } }], stored([card], [x]))
+    expect(first).toEqual({ type: 'component', value: { ...x, linkRules: { [PRIMARY_SCENE]: { choice: 'new' } } } })
+    const ruled = { ...x, linkRules: { [PRIMARY_SCENE]: { choice: 'new' as const }, [SECONDARY_SCENE]: { choice: 'pin' as const, group: 'g' } } }
+    const [second] = settle([{ type: 'component-links', id: x.id, rules: { [SECONDARY_SCENE]: null } }], stored([card], [ruled]))
+    expect(second).toEqual({ type: 'component', value: { ...x, linkRules: { [PRIMARY_SCENE]: { choice: 'new' } } } })
+    const [last] = settle([{ type: 'component-links', id: x.id, rules: { [PRIMARY_SCENE]: null, [SECONDARY_SCENE]: null } }], stored([card], [ruled]))
     expect(last?.type === 'component' && Object.hasOwn(last.value, 'linkRules')).toBe(false)
   })
 
   it('refuses a pick of a card that is gone or on another canvas, and rules of a tab that is gone', () => {
     const elsewhere = { ...linkedTo(other), canvasId: brandString<CanvasId>('elsewhere') }
-    const pick = (cardId: CardId): CanvasChange => ({ type: 'component-links', id: x.id, rules: { [CODE]: { choice: 'existing', cardId } } })
+    const pick = (cardId: CardId): CanvasChange => ({ type: 'component-links', id: x.id, rules: { [PRIMARY_SCENE]: { choice: 'existing', cardId } } })
     expect(() => settle([pick(target)], stored([card], [x]))).toThrow('not a card of its canvas')
     expect(() => settle([pick(other)], stored([card, elsewhere], [x]))).toThrow('not a card of its canvas')
     expect(settle([pick(target)], stored([card, linkedTo(target)], [x]))).toHaveLength(1)

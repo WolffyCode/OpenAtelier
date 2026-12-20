@@ -7,7 +7,10 @@
   "include": [
     "src"
   ],
+  "exclude": ["src/contract.ts", "src/client/service.ts"],
   "references": [
+    { "path": "./tsconfig.contract.json" },
+    { "path": "./tsconfig.service.json" },
     { "path": "../../util/text-search" },
     {
       "path": "../../../vendor/cordis"

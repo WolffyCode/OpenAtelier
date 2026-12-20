@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { act, fireEvent } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -17,7 +18,7 @@ import { stubWebLocks } from './support/waiting-writes.client.ts'
 const NOTE = testNoteType().implementation
 
 function request(session: string): SceneRequest {
-  return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
+  return { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
 }
 
 async function settled(run: () => Promise<unknown>): Promise<void> {

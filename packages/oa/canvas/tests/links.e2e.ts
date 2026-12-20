@@ -3,19 +3,20 @@
  * files, picking a card, and what a conversation opens landing where the panel says. The probe registers a code
  * viewer, so code files have a card that shows them; the other kinds of content have none and are greyed out.
  */
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
+import { NOTE_SCENE, cards, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
 
 const panel = '[data-oa-link-panel]'
-const CODE = 'openatelier.core/code'
+const CODE = CHAT_SCENES.code
 
 /** The conversation tab and its session, after the probe's code viewer is registered. */
-async function conversationWithViewer(page: Page) {
+async function conversationWithViewer(page: Page, withNotes = false) {
   await newChat(page)
-  await page.evaluate('window.__OA_PROBE__.codeViewer()')
+  await page.evaluate(`window.__OA_PROBE__.codeViewer(${String(withNotes)})`)
   const [[componentId, session]] = await page.evaluate<[[string, string]]>('window.__OA_PROBE__.sessions()')
   // The conversation is the only card yet; the cards it opens come later.
   const cardId = await page.locator(cards).getAttribute('data-oa-card') ?? ''
@@ -49,7 +50,7 @@ it('opens the card\'s linkage panel under its head and chooses how the conversat
   // The current tab starts open: code files have a card that shows them, the rest none.
   const code = page.locator(`[data-oa-link-scene="${CODE}"]`)
   await expect.poll(() => code.getAttribute('data-shown')).toBe('true')
-  expect(await page.locator('[data-oa-link-scene="openatelier.core/web"]').getAttribute('data-shown')).toBe('false')
+  expect(await page.locator(`[data-oa-link-scene="${CHAT_SCENES.web}"]`).getAttribute('data-shown')).toBe('false')
   await expect.poll(() => code.textContent()).toContain('Pinned · not opened yet')
 
   await code.click()
@@ -119,6 +120,27 @@ it('picks the card code files open into with a real click, shaking the hint on a
   await expect.poll(() => page.locator(`[data-oa-link-choices="${CODE}"]`).textContent()).toContain('→ “')
 })
 
+it('draws a plugin-defined Note row and the line in its registered colour', async () => {
+  const { page } = await openCanvas()
+  const chat = await conversationWithViewer(page, true)
+  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(chat.session)}, '/w/source.ts')`)
+  const source = page.locator(cards).filter({ hasText: 'Code' }).first()
+  await openCardPanel(page, source)
+  const row = page.locator(`[data-oa-link-scene="${NOTE_SCENE}"]`)
+  await expect.poll(() => row.textContent()).toContain('Note')
+  const noteColour = 'var(--oa-hue-apricot-light)'
+  const lineColour = (locator: Locator) => locator.evaluate(element => element.getAttribute('style'))
+  expect(await lineColour(row)).toContain(noteColour)
+  await row.click()
+  await page.locator(`[data-oa-link-choices="${NOTE_SCENE}"] [data-oa-link-choice="existing"]`).click()
+  await chat.card.locator('[data-oa-card-head]').click()
+  await page.locator(panel).waitFor()
+  await page.keyboard.press('Escape')
+  await source.locator('[data-oa-card-head]').hover()
+  const outgoing = page.locator(`[data-oa-link-line$=">${chat.cardId}"]`)
+  await expect.poll(() => lineColour(outgoing)).toContain(noteColour)
+})
+
 it('stops picking on Esc and changes nothing', async () => {
   const { page, sandbox } = await openCanvas()
   const { componentId, card } = await conversationWithViewer(page)
@@ -179,8 +201,8 @@ it('lays the panel out as S9 draws it: header, tab heads, choices, the together 
   await mates.filter({ hasText: 'Web addresses' }).first().click()
   await expect.poll(() => mates.filter({ hasText: 'Web addresses' }).first().getAttribute('aria-checked')).toBe('false')
   // A kind nothing shows: the attention strip, and its choices greyed out and dead.
-  await page.locator('[data-oa-link-scene="openatelier.core/document"]').click()
-  const documents = page.locator('[data-oa-link-choices="openatelier.core/document"]')
+  await page.locator(`[data-oa-link-scene="${CHAT_SCENES.document}"]`).click()
+  const documents = page.locator(`[data-oa-link-choices="${CHAT_SCENES.document}"]`)
   const warn = documents.locator('[data-oa-link-warn="no-receiver"]')
   await expect.poll(() => warn.textContent()).toContain('No card can show it')
   const strip = await warn.evaluate((element) => {

@@ -7,8 +7,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { HostObservable, PropsRuntime, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { CanvasComponentType, ConversationTarget } from '@openatelier/canvas/client/contract'
-import { CHAT_KIND, type ChatContentInfo, type ChatKind, type ChatState, type ConversationTargetDefinition } from '@openatelier/component-chat/client/contract'
+import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
+import { CHAT_KIND, CHAT_SCENES, type ConversationTarget, type ChatKind, type ChatState } from '@openatelier/component-chat/contract'
+import type { ChatContentInfo, ConversationTargetDefinition } from '@openatelier/component-chat/client/service'
 import type {} from '@openatelier/shell/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 
@@ -41,7 +42,7 @@ export const chatType: CanvasComponentType<ChatKind> = {
   state: chatStateSchema,
   identity: state => `${state.target.type}:${state.target.session}`,
   accepts: {
-    'openatelier.core/conversation': target => ({ target: target.target }),
+    [CHAT_SCENES.conversation]: target => ({ target: target.target }),
   },
 }
 

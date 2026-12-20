@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { streamEndError } from '../src/client/connection.ts'
 import { ValueSource } from '../src/client/observable.ts'
 import { DEFAULT_MIN_SIZE } from '../src/client/canvas-model.ts'
@@ -241,7 +242,7 @@ describe('stage controller', () => {
     const harness = canvasHarness()
     harness.model.registerType(testNoteType({ mergeSame: present => present }))
     const { stage } = stageOf(harness)
-    const request = { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>('one') } } } as const
+    const request = { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: brandString<OaSessionId>('one') } } } as const
     const first = await harness.model.open(request, { userInitiated: true })
     const second = await harness.model.open(request, { userInitiated: true, inNewCard: true })
     if (first.status !== 'opened' || second.status !== 'opened') throw new Error('Missing cards')

@@ -6,7 +6,7 @@ import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-sessi
 import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { ChatContentInfo } from '@openatelier/component-chat/client/contract'
+import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
 import { toDshSessionId, toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'

@@ -18,7 +18,7 @@ import {
 import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import {
   CANVAS_SERVICE, COMPONENT_BODY_SLOT, COMPONENT_STARTING_SLOT, KIND_MENU_ICON, type CanvasService,
-  type CardId, type SceneKind,
+  type CardId, type LinkItem,
 } from '../contract.ts'
 import type { AreaSize } from '../layout/world.ts'
 import { CANVASES_SERVICE, CANVAS_LIST_COMMANDS, type CanvasesService } from '../canvases-contract.ts'
@@ -45,7 +45,6 @@ import { edgeDots } from './edge-dots.ts'
 import { dropIntoContent } from './file-drop.ts'
 import { GestureHints, lockedHint } from './gesture-hints.ts'
 import { followLinkArrivalHint, followLinkLineHint, followLinkOpenHint, followLinkPicking } from './link-hints.ts'
-import { linkClassOf } from './link-classes.ts'
 import { pluralFormOf } from './plural.ts'
 import { registerCanvasMenus } from './menus.ts'
 import { CanvasBars } from './canvas-bars.ts'
@@ -296,9 +295,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   const headKeys = derived([shortcutCatalog], () => ({ maximize: keysOf(MAXIMIZE_COMMAND), close: keysOf(CLOSE_CARD_COMMAND) }))
   const isSameKeys = (left: readonly string[], right: readonly string[]) => left.join(' ') === right.join(' ')
   const commandKeys = (command: ShortcutCommandId) => derived([shortcutCatalog], () => keysOf(command), isSameKeys)
-  const linkClassNames = (scenes: readonly SceneKind[]) => scenes
-    .flatMap(scene => linkClassOf(scene) ?? [])
-    .map(linkClass => t(linkClass.label))
+  const linkClassNames = (items: readonly LinkItem[]) => items
+    .map(item => item.label())
     .join(t('close.classSeparator'))
   // The zoom chip is the canvas's own button on a bar; where the bars draw it, the shell says (审查 2.4, 5.3).
   const zoomChip = () => ctx.barButtons.anchorOf(BAR_BUTTON_IDS.zoom)
@@ -317,8 +315,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       closed: name => t('close.closed', { name }),
       undoTip: () => t('close.undoTip', { validFor: undoValidFor(CLOSE_UNDO_MS), keys: keysOf(REOPEN_CARD_COMMAND).join('') }),
       linkedBody: count => t(`close.linkedBody.${pluralFormOf(count, ctx.locale.getLocale().active)}`, { count }),
-      linkOut: (scenes, card) => t('close.linkOut', { classes: linkClassNames(scenes), card }),
-      linkIn: (card, scenes) => t('close.linkIn', { card, classes: linkClassNames(scenes) }),
+      linkOut: (items, card) => t('close.linkOut', { classes: linkClassNames(items), card }),
+      linkIn: (card, items) => t('close.linkIn', { card, classes: linkClassNames(items) }),
     },
     outOfReachDrop: () => t('drop.outOfReach'),
     zoomChip,

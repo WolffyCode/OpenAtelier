@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
+import { CHAT_KIND, CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSidebarRightController } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/service.ts'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { CHAT_KIND } from '@openatelier/component-chat/client/contract'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -58,7 +58,7 @@ it('captures the initiating chat, routes an address through the canvas, and hand
     ['Canvas open', { canvasId: 'second', componentId: undefined, entry: 'tab', trigger: 'auto' }],
   ])
   expect(open.mock.calls).toEqual([[
-    { scene: 'openatelier.core/subagent', target: { address: 'dsh-resource://subagentchat/session/child' } },
+    { scene: CHAT_SCENES.subagent, target: { address: 'dsh-resource://subagentchat/session/child' } },
     { from: 'source-chat', userInitiated: true },
   ]])
   // The address is the canvas's to report; only the tab, which the canvas cannot take yet, is reported here.
@@ -98,7 +98,7 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   const file = 'dsh-resource://file/session/source//proj/src/a.ts'
   controller.openResource(file, { origin: source, preferNewPane: true })
   expect(open).toHaveBeenLastCalledWith(
-    { scene: 'openatelier.core/code', target: { address: file } },
+    { scene: CHAT_SCENES.code, target: { address: file } },
     { from: 'source-chat', userInitiated: true, alwaysNew: true },
   )
   controller.pointResource(file, { origin: source })
@@ -106,7 +106,7 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   controller.pointResource(file)
   controller.pointResource(undefined, { origin: source })
   expect(pointLink.mock.calls).toEqual([
-    [{ from: 'source-chat', scene: 'openatelier.core/code' }],
+    [{ from: 'source-chat', scene: CHAT_SCENES.code }],
     [undefined],
     [undefined],
     [undefined],

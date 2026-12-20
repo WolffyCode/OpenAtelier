@@ -1,4 +1,5 @@
 /** The search panel's conversations tab (E4, S12 三, 对话): Sessions on this canvas, their state, where they are open. */
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { conversationsTab } from '../src/client/search-provider.ts'
@@ -36,7 +37,7 @@ function tabWith() {
       reveal, open,
     },
   }
-  const sessions = { openSessions, sceneOf: (id: string) => ({ scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: id } } }) }
+  const sessions = { openSessions, sceneOf: (id: string) => ({ scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: id } } }) }
   return { tab: conversationsTab(ctx as never, t, sessions as never, rows as never), rows, openSessions, reveal, open, link }
 }
 
@@ -78,7 +79,7 @@ describe('the conversations tab', () => {
     expect(reveal).toHaveBeenCalledWith('p1', { userInitiated: true, focus: true })
     tab.open(running!, { into: 'newCard' })
     expect(open).toHaveBeenCalledWith(
-      { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: 's3' } } },
+      { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: 's3' } } },
       { userInitiated: true, inNewCard: true, near: 'k1' },
     )
   })

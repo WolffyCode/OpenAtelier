@@ -15,7 +15,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { apply, inject } from '../src/client/index.ts'
-import { CHAT_KIND } from '../src/contract.ts'
+import { CHAT_KIND, CHAT_SCENES } from '../src/contract.ts'
 import { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/src/client/chat-targets.ts'
 import { FakeCanvas } from './support/fake-canvas.client.tsx'
 import { canvasHarness, LOCAL_HOST, settle } from '../../canvas/tests/support/canvas-harness.client.ts'
@@ -233,7 +233,7 @@ describe('conversation card', () => {
     const component = canvas.components.getSnapshot()[0]!
     const ref = { ...component, state: type.state.parse(missing) }
     expect(type.availability!(ref).getSnapshot().kind).toBe('needs-plugin')
-    expect(type.accepts!['openatelier.core/conversation']!(ref.state, undefined)).toBeUndefined()
+    expect(type.accepts![CHAT_SCENES.conversation]!(ref.state, undefined)).toBeUndefined()
     expect(type.title!({ ...component, state: parsed }).getSnapshot()).toBe('Chat child')
   })
 
@@ -246,14 +246,14 @@ describe('conversation card', () => {
     } as never)
     const parsed = canvas.type.state.parse(JSON.parse(JSON.stringify(value)))
     expect(canvas.type.identity!(parsed)).not.toBe(canvas.type.identity!(state('a')))
-    expect(canvas.type.accepts!['openatelier.core/conversation']!(parsed, undefined)).toEqual(value)
+    expect(canvas.type.accepts![CHAT_SCENES.conversation]!(parsed, undefined)).toEqual(value)
     stop()
-    expect(canvas.type.accepts!['openatelier.core/conversation']!(parsed, undefined)).toBeUndefined()
+    expect(canvas.type.accepts![CHAT_SCENES.conversation]!(parsed, undefined)).toBeUndefined()
   })
 
   it('opens a sub-agent a conversation links to as that sub-agent\'s own conversation, under its parent', async () => {
     const { canvas } = await bench()
-    const accept = canvas.type.accepts!['openatelier.core/subagent']!
+    const accept = canvas.type.accepts![CHAT_SCENES.subagent]!
     const child = accept({ address: 'dsh-resource://subagentchat/session/child?parent=a&mode=one-shot' }, undefined)
     expect(child).toEqual({ target: { type: 'session', session: 'child', parent: 'a' } })
     expect(canvas.type.identity!(child!)).toBe(canvas.type.identity!(state('child')))
@@ -463,8 +463,8 @@ describe('recent conversations', () => {
     const child = { target: { ...state('child').target, parent: toOaSessionId(sid('a')) } }
     expect(componentContractProblems(type, {
       states: [state('a'), child], persisted,
-      accepted: [{ scene: 'openatelier.core/conversation', target: child }],
-      declined: [{ scene: 'openatelier.core/conversation', target: { target: { type: 'not-installed' } } } as never],
+      accepted: [{ scene: CHAT_SCENES.conversation, target: child }],
+      declined: [{ scene: CHAT_SCENES.conversation, target: { target: { type: 'not-installed' } } } as never],
     })).toEqual([])
     await expect(abandonedStartLeavesNothing(type)).resolves.toBe(true)
   })

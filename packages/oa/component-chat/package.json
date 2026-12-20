@@ -16,9 +16,17 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
-    "./client/contract": {
+    "./client/service": {
+      "types": "./lib/types/client/service.d.ts",
+      "default": "./lib/types/client/service.js"
+    },
+    "./contract": {
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
+    },
+    "./client/link-scenes": {
+      "types": "./lib/types/client/link-scenes.d.ts",
+      "default": "./lib/types/client/link-scenes.js"
     },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"

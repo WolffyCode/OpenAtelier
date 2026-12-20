@@ -14,6 +14,10 @@ export const OA_CANVAS_WRITE_TICKET_REFUSED = 'OA_CANVAS_WRITE_TICKET_REFUSED'
 export const OA_CANVAS_INVALID_STATE = 'OA_CANVAS_INVALID_STATE'
 /** The canvas asked for is not open, or is gone. */
 export const OA_CANVAS_NOT_FOUND = 'OA_CANVAS_NOT_FOUND'
+/** Picking or arriving requires a scene registered by the source tab. */
+export const OA_CANVAS_LINK_ITEM_MISSING = 'OA_CANVAS_LINK_ITEM_MISSING'
+/** A kind declared two rules for the same scene. */
+export const OA_CANVAS_DUPLICATE_LINK_SCENE = 'OA_CANVAS_DUPLICATE_LINK_SCENE'
 /** A kind already has a type of the same priority registered. */
 export const OA_CANVAS_TYPE_ALREADY_EXISTS = 'OA_CANVAS_TYPE_ALREADY_EXISTS'
 /** A call to the Host's canvas store failed, or its follow stream ended before the opening snapshot. */

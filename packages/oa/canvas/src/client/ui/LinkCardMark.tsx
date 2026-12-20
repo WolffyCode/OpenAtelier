@@ -8,9 +8,9 @@
  */
 import { useMemo } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CardId } from '../../types.ts'
 import type { CardLinkMark } from '../link-model.ts'
-import { linkColorOf } from '../link-classes.ts'
 import type { CardContext } from './CardContent.tsx'
 import css from './Link.module.css'
 import { useObserved } from './use-observed.ts'
@@ -25,9 +25,7 @@ import { useObserved } from './use-observed.ts'
 export function useLinkMark(cardId: CardId, context: CardContext): CardLinkMark | undefined {
   const { stage } = context
   const markOf = useMemo(() => stage.model.links.cardMark(cardId), [stage, cardId])
-  const mark = useObserved(markOf)
-  const maximized = useObserved(stage.model.maximized)
-  return maximized === undefined ? mark : undefined
+  return useObserved(markOf)
 }
 
 /**
@@ -37,8 +35,7 @@ export function useLinkMark(cardId: CardId, context: CardContext): CardLinkMark 
  */
 export function linkMarkColor(mark: CardLinkMark | undefined): string | undefined {
   if (mark === undefined || mark.kind === 'pick-dim') return undefined
-  if (mark.kind === 'pick-target') return linkColorOf([mark.scene])
-  return linkColorOf(mark.scenes)
+  return paletteVar(mark.item.color)
 }
 
 /**

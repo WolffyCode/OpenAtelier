@@ -1,7 +1,9 @@
+import { paletteVar } from '@openatelier/ui-brand/client/palette'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { OpenResult, SceneKind, SceneRequest } from '../src/contract.ts'
+import type { LinkItem, OpenResult, SceneKind, SceneRequest } from '../src/contract.ts'
 import { CARD_GAP } from '../src/layout/world.ts'
 import type { CardId, CardRecord, ComponentId } from '../src/types.ts'
 import { canvasHarness, settle } from './support/canvas-harness.client.ts'
@@ -12,10 +14,19 @@ import { StageController } from '../src/client/stage.ts'
 import { recordingShell } from './support/stage-services.client.ts'
 import type { ToastRequest, ToastService } from '@openatelier/shell/client/contract'
 
-const CODE: SceneKind = 'openatelier.core/code'
-const WEB: SceneKind = 'openatelier.core/web'
-const DOCUMENT: SceneKind = 'openatelier.core/document'
-const IMAGE: SceneKind = 'openatelier.core/image'
+const CODE: SceneKind = CHAT_SCENES.code
+const WEB: SceneKind = CHAT_SCENES.web
+const DOCUMENT: SceneKind = CHAT_SCENES.document
+const IMAGE: SceneKind = CHAT_SCENES.image
+
+declare module '@openatelier/canvas/client/contract' {
+  interface CanvasComponentStateMap {
+    'fixture.other': { readonly note: string }
+  }
+}
+
+const codeItem: LinkItem = { scene: CODE, label: () => 'Code', icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' }
+const webItem: LinkItem = { scene: WEB, label: () => 'Web', icon: 'oi/general/web', color: 'orchid', rule: 'pin' }
 
 /**
  * A note that shows code, web addresses and documents, one per tab, and opens them through its links: code and web
@@ -24,12 +35,16 @@ const IMAGE: SceneKind = 'openatelier.core/image'
 const linkingNote = testNoteType({
   mergeSame: current => current,
   accepts: {
-    'openatelier.core/conversation': target => ({ note: target.target.session }),
-    'openatelier.core/code': target => ({ note: target.address }),
-    'openatelier.core/web': target => ({ note: target.address }),
-    'openatelier.core/document': target => ({ note: target.address }),
+    [CHAT_SCENES.conversation]: target => ({ note: target.target.session }),
+    [CHAT_SCENES.code]: target => ({ note: target.address }),
+    [CHAT_SCENES.web]: target => ({ note: target.address }),
+    [CHAT_SCENES.document]: target => ({ note: target.address }),
   },
-  opens: [{ scene: CODE, rule: 'pin' }, { scene: WEB, rule: 'pin' }, { scene: DOCUMENT, rule: 'new' }, { scene: IMAGE, rule: 'pin' }],
+  opens: [
+    codeItem, webItem,
+    { scene: DOCUMENT, label: () => 'Document', icon: 'fileTypes/markdown', color: 'paper', rule: 'new' },
+    { scene: IMAGE, label: () => 'Image', icon: 'image/fitContent', color: 'apricot', rule: 'pin' },
+  ],
 })
 
 function address(scene: SceneKind, value: string): SceneRequest {
@@ -37,7 +52,7 @@ function address(scene: SceneKind, value: string): SceneRequest {
 }
 
 function conversation(session: string): SceneRequest {
-  return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
+  return { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
 }
 
 function opened(result: OpenResult): { readonly cardId: CardId; readonly componentId: ComponentId } {
@@ -375,15 +390,62 @@ describe('linkage rules a tab changes (S9 面板)', () => {
   })
 })
 
+describe('link items belong to the source kind', () => {
+  it('rejects two entries for the same scene without installing the kind', () => {
+    const { model } = canvasHarness()
+    const repeated = testNoteType({ opens: [codeItem, { ...codeItem, color: 'orchid' }] })
+    expect(() => model.registerType(repeated)).toThrow(/opens scene .* twice/u)
+    expect(() => model.registerType(linkingNote)).not.toThrow()
+  })
+
+  it('uses each source’s code colour and keeps its order when two scenes share a line', async () => {
+    const { harness, links, source, openFrom, featureOf } = linkingHarness()
+    const otherCode: LinkItem = { ...codeItem, color: 'orchid', label: () => 'Other code' }
+    harness.model.registerType({
+      kind: 'fixture.other', implementation: '@fixture/other', label: () => 'Other',
+      glyph: linkingNote.glyph, color: linkingNote.color, defaultSize: linkingNote.defaultSize,
+      host: 'client', multiple: true, state: linkingNote.state, accepts: {}, opens: [webItem, otherCode],
+    })
+    const first = await source()
+    const second = opened(await harness.model.createCard({
+      first: { kind: 'fixture.other', mode: 'state', state: { note: 'other' } }, userInitiated: true,
+    }))
+    await openFrom(first.componentId, address(CODE, 'first.ts'))
+    const target = await openFrom(second.componentId, address(CODE, 'second.ts'))
+    expect(featureOf(first.componentId, CODE)?.item).toBe(codeItem)
+    expect(featureOf(second.componentId, CODE)?.item).toBe(otherCode)
+    expect(links.arrival.getSnapshot()?.item).toBe(otherCode)
+    const itemList = (id: ComponentId) => links.edges.getSnapshot().find(edge => edge.fromComponent === id)?.items
+    expect(itemList(first.componentId)?.[0].color).toBe('lime')
+    expect(itemList(second.componentId)).toEqual([webItem, otherCode])
+    const mark = links.cardMark(target.cardId)
+    links.showPanel({ cardId: second.cardId })
+    expect(mark.getSnapshot()).toEqual({ kind: 'panel-target', item: webItem })
+    await links.choose({ componentId: second.componentId, scene: WEB }, 'new')
+    expect(itemList(second.componentId)?.[0]).toBe(otherCode)
+    expect(mark.getSnapshot()).toEqual({ kind: 'panel-target', item: otherCode })
+    links.startPicking({ componentId: second.componentId, scene: CODE })
+    links.pointPick(target.cardId)
+    expect(mark.getSnapshot()).toEqual({ kind: 'pick-target', item: otherCode })
+    harness.model.maximize(second.cardId)
+    expect(mark.getSnapshot()).toBeUndefined()
+    harness.model.restore()
+    expect(mark.getSnapshot()).toEqual({ kind: 'pick-target', item: otherCode })
+    links.cancelPicking()
+    expect(links.pickPointed.getSnapshot()).toBeUndefined()
+    expect(mark.getSnapshot()).toBeUndefined()
+  })
+})
+
 describe('what the button, the lines and the close confirmation read', () => {
-  it('lists each tab-to-card link once with its scenes in S9 order, and counts the cards a card is linked with', async () => {
+  it('lists each tab-to-card link once with its scenes in registration order, and counts the cards a card is linked with', async () => {
     const { links, source, openFrom } = linkingHarness()
     const from = await source()
     const other = await source('other')
     const target = await openFrom(from.componentId, address(WEB, 'https://example.com'))
     await openFrom(from.componentId, address(CODE, 'a.ts'))
     expect(links.edges.getSnapshot()).toEqual([
-      { fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId, scenes: [CODE, WEB] },
+      { fromComponent: from.componentId, fromCard: from.cardId, toCard: target.cardId, scenes: [CODE, WEB], items: [codeItem, webItem] },
     ])
     await links.setTogether({ componentId: other.componentId, scene: CODE }, { componentId: other.componentId, scene: WEB }, false)
     await openFrom(other.componentId, address(WEB, 'https://example.org'))
@@ -407,7 +469,7 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(closing.asked).toHaveLength(1)
     expect(closing.asked[0]).toMatchObject({
       title: `close card ${String(nameOf(from.cardId))}?`, warning: false, body: 'linked with 1:', danger: true,
-      lines: [{ color: 'var(--oa-link-line-code)', text: `${CODE}+${WEB} → ${String(nameOf(target.cardId))}` }],
+      lines: [{ color: paletteVar('lime'), text: `Code+Web → ${String(nameOf(target.cardId))}` }],
     })
     expect(closing.asked[0]?.itemsTitle).toBeUndefined()
     expect(links.edges.getSnapshot()).toEqual([])
@@ -416,7 +478,7 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(links.edges.getSnapshot()).toHaveLength(1)
     stage.closeCard(target.cardId)
     await settle()
-    expect(closing.asked[1]?.lines).toEqual([{ color: 'var(--oa-link-line-code)', text: `${String(nameOf(from.cardId))} → ${CODE}+${WEB}` }])
+    expect(closing.asked[1]?.lines).toEqual([{ color: paletteVar('lime'), text: `${String(nameOf(from.cardId))} → Code+Web` }])
   })
 
   it('asks before closing a tab of a card with others that sends a line out, listing only its own lines; kept on No, no undo bar after (S9, 主人 12-19)', async () => {
@@ -441,7 +503,7 @@ describe('what the button, the lines and the close confirmation read', () => {
     expect(declining.asked).toHaveLength(1)
     expect(declining.asked[0]).toMatchObject({
       title: `close tab ${stage.tabNameOf(from.componentId)}?`, warning: false, body: 'linked with 1:', danger: true,
-      lines: [{ color: 'var(--oa-link-line-code)', text: `${CODE}+${WEB} → ${String(nameOf(target.cardId))}` }],
+      lines: [{ color: paletteVar('lime'), text: `Code+Web → ${String(nameOf(target.cardId))}` }],
     })
     // No (Esc): the tab and its line stay.
     expect(harness.model.component(from.componentId)).toBeDefined()

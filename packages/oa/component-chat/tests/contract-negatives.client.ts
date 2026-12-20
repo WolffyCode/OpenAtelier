@@ -4,7 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CardId } from '@openatelier/canvas/client/contract'
 import { toDshSessionId, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { CHAT_KIND, type ChatState } from '@openatelier/component-chat/client/contract'
+import { CHAT_KIND, CHAT_SCENES, type ChatState } from '@openatelier/component-chat/contract'
 
 export async function negatives(ctx: Context, state: ChatState, card: CardId, dshId: SessionId, oaId: OaSessionId): Promise<void> {
   // @ts-expect-error a DSH Session id is not an OaSessionId
@@ -24,7 +24,7 @@ export async function negatives(ctx: Context, state: ChatState, card: CardId, ds
   // @ts-expect-error reveal requires userInitiated and focus
   await ctx.canvas.reveal(card)
   // @ts-expect-error an unmerged conversation target kind
-  await ctx.canvas.open({ scene: 'openatelier.core/conversation', target: { target: { type: 'cliSubagent', parentSession: oa, subagentId: 'x' } } }, { userInitiated: true })
+  await ctx.canvas.open({ scene: CHAT_SCENES.conversation, target: { target: { type: 'cliSubagent', parentSession: oa, subagentId: 'x' } } }, { userInitiated: true })
   // @ts-expect-error a conversation target holds an OaSessionId; a DSH id is converted first
-  await ctx.canvas.open({ scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: dshId } } }, { userInitiated: true })
+  await ctx.canvas.open({ scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: dshId } } }, { userInitiated: true })
 }

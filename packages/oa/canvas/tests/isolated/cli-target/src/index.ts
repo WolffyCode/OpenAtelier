@@ -1,11 +1,12 @@
 /** Isolated sample: another package adds a conversation target kind without changing the canvas or chat packages. */
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Context } from '@deepseek-ai/cordis'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ConversationTargetDefinition } from '@openatelier/component-chat/client/contract'
+import type { ConversationTargetDefinition } from '@openatelier/component-chat/client/service'
 
-declare module '@openatelier/canvas/client/contract' {
+declare module '@openatelier/component-chat/contract' {
   interface ConversationTargetMap {
     cliSubagent: { readonly parentSession: OaSessionId; readonly subagentId: string }
   }
@@ -24,5 +25,5 @@ const cliSubagent: ConversationTargetDefinition<'cliSubagent'> = {
 
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.chatComponent.registerTargetType(cliSubagent))
-  void ctx.canvas.open({ scene: 'openatelier.core/conversation', target: { target: { type: 'cliSubagent', parentSession: brandString<OaSessionId>('s'), subagentId: 'x' } } }, { userInitiated: true })
+  void ctx.canvas.open({ scene: CHAT_SCENES.conversation, target: { target: { type: 'cliSubagent', parentSession: brandString<OaSessionId>('s'), subagentId: 'x' } } }, { userInitiated: true })
 }

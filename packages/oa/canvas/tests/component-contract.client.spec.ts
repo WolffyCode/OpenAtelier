@@ -1,4 +1,5 @@
 // The component contract test (0310 §2.6) run on the test note, and its checker run on types that break each rule.
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -8,7 +9,7 @@ import { abandonedStartLeavesNothing, componentContractProblems, describeCompone
 import { DECLINED_SESSION, testNoteType } from './support/test-note.client.ts'
 
 function conversation(session: string): SceneRequest {
-  return { scene: 'openatelier.core/conversation', target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
+  return { scene: CHAT_SCENES.conversation, target: { target: { type: 'session', session: brandString<OaSessionId>(session) } } }
 }
 
 describeComponentContract(testNoteType(), {
@@ -31,10 +32,10 @@ describe('the contract checker', () => {
   })
 
   it('reports accepts that takes what it must decline, and gives an invalid state for what it takes', () => {
-    const greedy = testNoteType({ accepts: { 'openatelier.core/conversation': () => ({ note: 1 }) as never } })
+    const greedy = testNoteType({ accepts: { [CHAT_SCENES.conversation]: () => ({ note: 1 }) as never } })
     expect(componentContractProblems(greedy, { states: [], accepted: [conversation('s-1')], declined: [conversation(DECLINED_SESSION)] })).toEqual([
-      `accepts gives no valid state for ${JSON.stringify({ scene: 'openatelier.core/conversation', target: { target: { session: 's-1', type: 'session' } } })}`,
-      `accepts takes ${JSON.stringify({ scene: 'openatelier.core/conversation', target: { target: { session: DECLINED_SESSION, type: 'session' } } })}, which it must decline`,
+      `accepts gives no valid state for ${JSON.stringify({ scene: CHAT_SCENES.conversation, target: { target: { session: 's-1', type: 'session' } } })}`,
+      `accepts takes ${JSON.stringify({ scene: CHAT_SCENES.conversation, target: { target: { session: DECLINED_SESSION, type: 'session' } } })}, which it must decline`,
     ])
     const deaf = testNoteType({ accepts: {} })
     expect(componentContractProblems(deaf, { states: [], accepted: [conversation('s-1')] })).toHaveLength(1)
