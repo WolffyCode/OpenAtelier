@@ -780,6 +780,7 @@
 | 0316-D815 | `packages/workspace/workspace/src/index.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
 | 0316-D815 | `packages/workspace/workspace/tests/workspace.spec.ts` | 可见置顶项按预期次序原子移动，保留隐藏项位置和现有置顶语义 |
 | 0316-D815 | `scripts/gen-cordis-catalog.ts` | 登记可见置顶项移动请求类型的工作区文档归属 |
+| 0316-D817 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 补齐测试替身的置顶移动签名，保留原有断言 |
 
 ## 定制
 
