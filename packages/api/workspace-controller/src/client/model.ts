@@ -4,6 +4,7 @@ import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/remote'
 import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
 import type { RemoteFailure, RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+import { ARCHIVE_TIME_BATCH_SIZE } from '../types.ts'
 import type {
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveSessionValue,
@@ -16,6 +17,7 @@ import type {
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceUnarchiveSessionRequest,
@@ -36,6 +38,8 @@ export interface WorkspaceSnapshot {
   readonly items: readonly WorkspaceView[]
   /** Complete registry-global archive set in Host order. */
   readonly archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds']
+  /** Only known archive dates for this generation. */
+  readonly archivedAtById?: Readonly<Record<string, number>>
   /** Complete registry-global pin set, most recently pinned first. */
   readonly pinnedSessionIds: WorkspacePinValue['pinnedSessionIds']
   readonly state: 'idle' | 'loading' | 'error'
@@ -65,6 +69,8 @@ export interface WorkspaceFollowSink {
 export class ClientWorkspaceModel implements WorkspaceFollowSink {
   private items: readonly WorkspaceView[] = []
   private archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds'] = []
+  private archivedAtById: WorkspaceSnapshot['archivedAtById']
+  private archiveDatesGeneration = 0
   private pinnedSessionIds: WorkspacePinValue['pinnedSessionIds'] = []
   private state: WorkspaceSnapshot['state'] = 'loading'
   private phase: WorkspaceListPhase = 'pending'
@@ -251,6 +257,18 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
   }
 
   /**
+   * Apply a move receipt only if no later push or request superseded it.
+   * @param request - Move and observed pin order.
+   * @returns Generated Remote result.
+   */
+  async movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
+    const generation = ++this.pinRequestSeq
+    const result = await this.remote.movePinnedSessionBefore(request)
+    if (result.ok && generation === this.pinRequestSeq) this.installPinned(result.value.pinnedSessionIds)
+    return result
+  }
+
+  /**
    * Pin one Session and install the returned complete pin set.
    * A reply superseded by a later pin request or a pushed set installs nothing.
    * @param sessionId - Session to pin.
@@ -293,7 +311,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     this.archiveRequestSeq++
     this.pinRequestSeq++
     this.installViews(baseline.items)
-    this.installArchived(baseline.archivedSessionIds)
+    this.installArchived(baseline.archivedSessionIds, true)
     this.installPinned(baseline.pinnedSessionIds)
     this.state = 'idle'
     this.phase = 'ready'
@@ -376,6 +394,7 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     return {
       items: this.items,
       archivedSessionIds: this.archivedSessionIds,
+      ...(this.archivedAtById ? { archivedAtById: this.archivedAtById } : {}),
       pinnedSessionIds: this.pinnedSessionIds,
       state: this.state,
       phase: this.phase,
@@ -383,10 +402,35 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     }
   }
 
-  private installArchived(archivedSessionIds: WorkspaceArchiveValue['archivedSessionIds']): void {
-    if (archivedSessionIds.length === this.archivedSessionIds.length
-      && archivedSessionIds.every((id, index) => id === this.archivedSessionIds[index])) return
-    this.archivedSessionIds = [...archivedSessionIds]
+  private installArchived(ids: WorkspaceArchiveValue['archivedSessionIds'], reconnect = false): void {
+    if (!reconnect && ids.length === this.archivedSessionIds.length
+      && ids.every((id, index) => id === this.archivedSessionIds[index])) return
+    this.archivedSessionIds = [...ids]
+    this.archivedAtById = undefined
+    const generation = ++this.archiveDatesGeneration
+    this.invalidate()
+    if (ids.length) void this.readArchiveDates(this.archivedSessionIds, generation)
+  }
+
+  private async readArchiveDates(ids: WorkspaceArchiveValue['archivedSessionIds'], generation: number): Promise<void> {
+    const dates: Record<string, number> = Object.create(null)
+    try {
+      for (let index = 0; index < ids.length; index += ARCHIVE_TIME_BATCH_SIZE) {
+        const sessionIds = ids.slice(index, index + ARCHIVE_TIME_BATCH_SIZE)
+        const result = await this.remote.archiveTimes({ sessionIds })
+        if (generation !== this.archiveDatesGeneration || !result.ok) return
+        const requested = new Set(sessionIds)
+        for (const row of result.value.times) {
+          if (requested.has(row.sessionId)) dates[row.sessionId] = row.archivedAt
+        }
+      }
+    } catch (error) {
+      // Keep the complete archive list usable on a rejected transport, discarding partial data.
+      if (generation === this.archiveDatesGeneration) console.warn('Workspace archive dates unavailable', error)
+      return
+    }
+    if (!Object.keys(dates).length) return
+    this.archivedAtById = dates
     this.invalidate()
   }
 

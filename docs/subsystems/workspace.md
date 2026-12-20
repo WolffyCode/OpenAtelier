@@ -485,6 +485,13 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('archiveAllSessions') archiveAllSessions( request: WorkspaceArchiveAllSessionsRequest, ): Promise<WorkspaceArchiveAllSessionsValue>
 
 /**
+ * Move one pinned Session in the supplied subsequence.
+ * @param request - Pinned id, next id and expected visible order.
+ * @returns The complete resulting pin order.
+ */
+@Remote('movePinnedSessionBefore') movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue>
+
+/**
  * Surface one known unarchived Session ahead of unpinned Sessions.
  * @param request - Session identity to pin.
  * @returns the complete resulting pin set, most recently pinned first.
@@ -497,6 +504,13 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @returns the complete resulting pin set, most recently pinned first.
  */
 @Remote('unpinSession') unpinSession(request: WorkspaceUnpinSessionRequest): Promise<WorkspacePinValue>
+
+/**
+ * Read one page of archive dates under the same Session grants as the Workspace stream.
+ * @param request - Bounded list of Session ids.
+ * @returns Known timestamps. Missing and inaccessible ids both produce no row.
+ */
+@Remote('archiveTimes') archiveTimes(request: WorkspaceArchiveTimesRequest): WorkspaceArchiveTimesValue
 
 /**
  * Stream a complete Workspace baseline followed by ordered increments. A
@@ -727,6 +741,15 @@ unarchiveSession(sessionId: SessionId): Promise<void>
  * @returns resolution after durability.
  */
 pinSession(sessionId: SessionId): Promise<void>
+
+/**
+ * Move a pin within the caller's ordered selection, preserving other pins in their slots.
+ * @param sessionId - Pin to move.
+ * @param beforeSessionId - Successor in the selected set, or null to append.
+ * @param expectedVisibleIds - Exact selected subsequence at drag start.
+ * @returns Whether the expected order was still current.
+ */
+movePinnedSessionBefore( sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[], ): Promise<boolean>
 
 /**
  * Unpin one session durably by dropping it from the registry-global pin

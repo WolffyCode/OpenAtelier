@@ -60,6 +60,8 @@ export const workspaceDomainState = z.object({
   defaultWorkspaceId: workspaceId.optional(),
   workspaceIds: z.array(workspaceId),
   archivedSessionIds: z.array(sessionId).default([]),
+  /** Epoch milliseconds of new archives. Existing records have no inferred dates. */
+  archivedAtById: z.record(z.string(), z.number().int().nonnegative()).optional(),
   pinnedSessionIds: z.array(sessionId).default([]),
   pendingMutation: workspacePendingMutation.optional(),
 })

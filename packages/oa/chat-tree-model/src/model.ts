@@ -3,7 +3,7 @@ import { menuFor, enabledItem } from './menu.ts'
 import type { Id, MenuTarget, MenuGroup, Invoke, PluginAction, TreeSession } from './types.ts'
 import { required } from './required.ts'
 import type {
-  Catalog, Command, Detail, DetailField, TreeKey, Ports, ProjectId, Result, TreeRow, TreeSnapshot, TreeEvent, TreeModel, TreeState,
+  Catalog, Command, Drag, Detail, DetailField, TreeKey, Ports, ProjectId, Result, TreeRow, TreeSnapshot, TreeEvent, TreeModel, TreeState,
 } from './types.ts'
 import { directory, projectKey } from './directory.ts'
 
@@ -53,6 +53,8 @@ export function createTreeModel(ports: Ports): TreeModel {
   let confirmation: TreeSnapshot['confirmation'] = null
   let editing: TreeSnapshot['editing'] = null
   let undo: TreeSnapshot['undo'] = null
+  let selectedIds: Set<Id> | null = null
+  let anchor: TreeKey | undefined
   let forkSource: Id | undefined
   let disposed = false
   const isDisposed = () => disposed
@@ -66,7 +68,8 @@ export function createTreeModel(ports: Ports): TreeModel {
       state, connection: catalog.connection, projects: view.projects, rowCount: view.entries.length,
       ...(catalog.active === undefined ? {} : { active: catalog.active }),
       canPick: catalog.canPick, focus, issue, archivedCount: view.archivedCount,
-      filtered: state.preferences.filter.length > 0, search: null, selection: null, archive: null,
+      filtered: state.preferences.filter.length > 0, search: null,
+      selection: selectedIds ? { count: selectedIds.size } : null, archive: null,
       matches: 0, overflow: false, editing, confirmation, undo, busy: [],
     }
   }
@@ -75,6 +78,14 @@ export function createTreeModel(ports: Ports): TreeModel {
     if (disposed) return
     if (structural) {
       view = directory(catalog, state, shown)
+      if (selectedIds) {
+        const permitted = new Set(view.forest.roots)
+        for (const id of selectedIds) {
+          const session = view.sessions.get(id)
+          if (!session || session.archived || !permitted.has(id) || !session.can.includes('archive')
+            || (session.project !== null && !state.projects.includes(session.project))) selectedIds.delete(id)
+        }
+      }
       if (focus && !view.positions.has(focus)) focus = null
       for (const key of cache.keys()) {
         if (!view.positions.has(key)) cache.delete(key)
@@ -92,7 +103,12 @@ export function createTreeModel(ports: Ports): TreeModel {
     const entry = view.entries[index]
     if (!entry) return undefined
     const previous = cache.get(entry.info.key)
-    const row = entry.materialize()
+    let row = entry.materialize()
+    if (selectedIds) {
+      if (row.type === 'node' && 'session' in row.node) {
+        row = { ...row, checked: selectedIds.has(row.node.session.id), quick: [] }
+      } else if (row.quick.length) row = { ...row, quick: [] }
+    }
     if (previous && sameRowValue(previous, row)) return previous
     cache.set(row.key, row)
     return row
@@ -180,6 +196,91 @@ export function createTreeModel(ports: Ports): TreeModel {
     return ok
   }
 
+  function drag(key: TreeKey): Drag | undefined {
+    if (selectedIds || editing || confirmation || catalog.connection.phase !== 'ready') return undefined
+    const row = find(key)
+    if (row?.type === 'project') return { key, reorderGroup: 'projects' as TreeKey }
+    if (row?.type !== 'node' || !('session' in row.node)) return undefined
+    const session = row.node.session
+    if (session.archived) return undefined
+    const movable = row.pinned ? session.can.includes('pin') : state.preferences.group === 'location'
+    const reorderGroup = !row.node.edge && movable ? row.parentKey : undefined
+    const transfer = session.kind === 'ordinary' && session.can.includes('open')
+      ? { mime: 'application/x-dsh-session' as const, value: session.id }
+      : undefined
+    if (!reorderGroup && !transfer) return undefined
+    return { key, ...(reorderGroup ? { reorderGroup } : {}), ...(transfer ? { transfer } : {}) }
+  }
+
+  function groupOrder(group: TreeKey): TreeKey[] {
+    if (group === 'projects') return view.projects.map(item => projectKey(item.id))
+    return (view.order.get(group) ?? []).map(item => ('session:' + item.id) as TreeKey)
+  }
+
+  function reorderAt(key: TreeKey, target: TreeKey, edge: 'before' | 'after'): Extract<Command, { type: 'reorder' }> | undefined {
+    const group = drag(key)?.reorderGroup
+    if (!group || key === target || group !== drag(target)?.reorderGroup) return undefined
+    const keys = groupOrder(group)
+    const position = keys.indexOf(target)
+    const before = edge === 'before' ? target : keys[position + 1] ?? null
+    if (position < 0 || before === key || (keys[keys.indexOf(key) + 1] ?? null) === before) return undefined
+    return { type: 'reorder', key, group, before }
+  }
+
+  function reorder({ key, group, before }: Extract<Command, { type: 'reorder' }>): Result | Promise<Result> {
+    if (drag(key)?.reorderGroup !== group) return unavailable
+    const keys = groupOrder(group)
+    const from = keys.indexOf(key)
+    if (from < 0 || before === key || (before && !keys.includes(before))) return unavailable
+    const moved = <T>(ids: readonly T[]): T[] => {
+      const ordered = ids.filter((_, index) => index !== from)
+      const to = before ? keys.indexOf(before) : ids.length
+      ordered.splice(to > from ? to - 1 : to, 0, required(ids[from]))
+      return ordered
+    }
+    if (group === 'projects') return save({ ...state, projects: moved(view.projects.map(item => item.id)) })
+    const members = view.order.get(group)
+    if (!members?.length) return unavailable
+    const visible = members.map(item => item.id)
+    if (group === 'pins') {
+      const next = before === null ? null : required(visible[keys.indexOf(before)])
+      return ports.run({ type: 'orderPins', id: required(visible[from]), before: next, visible })
+    }
+    const project = required(members[from]).project
+    const manual = [...state.manual.filter(item => item.project !== project), { project, ids: moved(visible) }]
+    return save({ ...state, manual, preferences: { ...state.preferences, sort: 'manual' } })
+  }
+
+  function toggle(row: TreeRow, range: boolean): Result {
+    if (row.type !== 'node' || !('session' in row.node) || row.node.edge) return unavailable
+    const { session } = row.node
+    if (session.archived || !session.can.includes('archive')) return unavailable
+    selectedIds ??= new Set<Id>()
+    const start = anchor ? view.positions.get(anchor) : undefined
+    const end = required(view.positions.get(row.key))
+    if (range && start !== undefined) {
+      for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
+        const id = view.entries[i]?.sessionId
+        if (id && view.sessions.get(id)?.can.includes('archive')) selectedIds.add(id)
+      }
+    } else {
+      if (selectedIds.has(session.id)) selectedIds.delete(session.id)
+      else selectedIds.add(session.id)
+      anchor = row.key
+    }
+    focus = row.key
+    publish(false)
+    return ok
+  }
+
+  function archiveSelection(): Result | Promise<Result> {
+    if (!selectedIds?.size) return unavailable
+    const chosen = [...selectedIds].map(id => required(view.sessions.get(id)))
+    const active = chosen.filter(session => view.totals.get(session.id)?.running)
+    if (!active.length) return archive(chosen, false)
+    return ask(chosen, active.flatMap(session => ports.runningWork?.(session, view.totals.get(session.id)?.runningAgents ?? 0) ?? []))
+  }
+
   function activate(row: TreeRow, forceNew: boolean): Promise<Result> | Result {
     if (row.type === 'more' || row.type === 'less') {
       if (!row.parentKey) return unavailable
@@ -204,7 +305,7 @@ export function createTreeModel(ports: Ports): TreeModel {
   }
 
   function menu(key: MenuTarget, plugins?: readonly PluginAction[]): readonly MenuGroup[] {
-    if (disposed || catalog.connection.phase !== 'ready') return []
+    if (disposed || selectedIds || catalog.connection.phase !== 'ready') return []
     const row = rowOf(key)
     const session = row?.type === 'node' && 'session' in row.node ? row.node.session : undefined
     const actions = plugins ?? (session ? ports.pluginActions(session.id) : [])
@@ -262,13 +363,21 @@ export function createTreeModel(ports: Ports): TreeModel {
   async function archive(sessions: readonly TreeSession[], stop: boolean, project?: ProjectId): Promise<Result> {
     const ids = sessions.map(session => session.id)
     const receipt = await ports.run({ type: 'archive', ids, stop, ...(project ? { project } : {}) })
-    if (!receipt.ok && receipt.code === 'busy' && !stop && !project) {
-      return ask(sessions, receipt.work ?? [])
-    }
+
     const changed = new Set(receipt.changed)
+    if (selectedIds) {
+      for (const id of changed) selectedIds.delete(id)
+      if (receipt.ok || !selectedIds.size) {
+        selectedIds = null
+        anchor = undefined
+      }
+    }
     const added = sessions.filter(session => changed.has(session.id))
     if (added.length) {
       undo = { ids: added.map(session => session.id), titles: added.map(session => session.title ?? '') }
+    }
+    if (!receipt.ok && receipt.code === 'busy' && !stop && !project) {
+      return ask(sessions.filter(session => !changed.has(session.id)), receipt.work ?? [])
     }
     publish(false)
     return receipt
@@ -319,7 +428,10 @@ export function createTreeModel(ports: Ports): TreeModel {
   async function invoke(command: Invoke): Promise<Result> {
     const { key, action } = command
     const row = rowOf(key)
-    if (row && (action === 'open' || action === 'openNew')) return activate(row, action === 'openNew')
+    if (row && (action === 'open' || action === 'openNew')) {
+      if (selectedIds && row.type === 'node') return toggle(row, action === 'openNew')
+      return activate(row, action === 'openNew')
+    }
     if (action === 'plugin') {
       const groups = await resolveMenu(key)
       for (const group of groups) {
@@ -341,6 +453,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       return result
     }
     if (!item) return unavailable
+    if (action === 'select' && row) return toggle(row, false)
     if (command.action === 'copy' && item.value !== undefined) return ports.run({ type: 'copy', text: item.value })
     if (action === 'new') {
       if (command.kind && command.kind !== 'ordinary') {
@@ -434,6 +547,14 @@ export function createTreeModel(ports: Ports): TreeModel {
         return ok
       case 'move':
         return move(command.direction)
+      case 'reorder': return reorder(command)
+      case 'archiveSelection': return archiveSelection()
+      case 'exitSelection':
+        selectedIds = null
+        anchor = undefined
+        confirmation = null
+        publish(false)
+        return ok
       case 'directory': {
         if (!catalog.canPick) return unavailable
         const receipt = await ports.run({ type: 'resolveProject', path: command.path })
@@ -457,6 +578,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       }
       case 'activate': {
         const row = find(command.key)
+        if (selectedIds && row?.type === 'node') return toggle(row, command.shift)
         return row ? activate(row, command.shift || command.middle) : unavailable
       }
       case 'toggleRead': {
@@ -469,6 +591,10 @@ export function createTreeModel(ports: Ports): TreeModel {
       case 'confirm': return editing ? commitEdit() : confirmArchive()
       case 'escape':
       case 'cancel':
+        if (!confirmation && !editing) {
+          selectedIds = null
+          anchor = undefined
+        }
         editing = null
         confirmation = null
         publish(false)
@@ -555,7 +681,7 @@ export function createTreeModel(ports: Ports): TreeModel {
       void resolveMenu(key).then((groups) => { if (active) listener(groups) })
       return () => { active = false }
     },
-    drag: () => undefined,
+    drag, reorderAt,
     dispatch: schedule,
     dispose() {
       if (disposed) return

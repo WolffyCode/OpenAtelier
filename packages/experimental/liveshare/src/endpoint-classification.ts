@@ -84,6 +84,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'toolResults/watch': 'reader-session-read', // the page inspects retained tool results of a visible Session
 
   // ── reader-workspace-read ─────────────────────────────────────────────────────────────
+  'workspace/archiveTimes': 'reader-workspace-read', // dates of Sessions admitted by the follow policy
   'workspace/follow': 'reader-workspace-read', // the page follows a Workspace holding a visible Session (also granted globally)
 
   // ── reader-session-input ─────────────────────────────────────────────────────────────
@@ -154,6 +155,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'workspace/initializeDefault': 'owner-only', // owner initializes the default Workspace
   'workspace/insertBefore': 'owner-only', // owner reorders Workspaces
   'workspace/insertSessionBefore': 'owner-only', // owner reorders Sessions
+  'workspace/movePinnedSessionBefore': 'owner-only', // same as pinSession
   'workspace/pinSession': 'owner-only', // owner pins a Session
   'workspace/rename': 'owner-only', // owner renames a Workspace
   'workspace/unarchiveSession': 'owner-only', // owner unarchives a Session

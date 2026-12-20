@@ -1,3 +1,4 @@
+import { ARCHIVE_TIME_BATCH_SIZE, type WorkspaceArchiveTimesValue } from '../src/types.ts'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ClientWorkspaceModel, type WorkspaceRemote,
@@ -16,6 +17,7 @@ import type {
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
+  WorkspaceMovePinnedSessionRequest,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
@@ -72,6 +74,7 @@ function deferred<T>(): Deferred<T> {
 }
 
 class FakeWorkspaceRemote implements WorkspaceRemote {
+  readonly archiveTimes = vi.fn<WorkspaceRemote['archiveTimes']>(async () => remoteOk({ times: [] }))
   readonly initializeDefault = vi.fn<WorkspaceRemote['initializeDefault']>(async () => remoteOk({ workspace: workspace('default') }))
   readonly calls: Array<{ readonly method: string; readonly request: unknown }> = []
   onCreate: (request: WorkspaceCreateRequest) => Promise<RemoteResult<WorkspaceCreateValue>> = request =>
@@ -152,6 +155,11 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
     return this.onUnarchiveSession(request)
   }
 
+  movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
+    this.record('movePinnedSessionBefore', request)
+    return Promise.resolve({ ok: true, value: { pinnedSessionIds: request.expectedVisibleIds } })
+  }
+
   pinSession(request: WorkspacePinSessionRequest): Promise<RemoteResult<WorkspacePinValue>> {
     this.record('pinSession', request)
     return this.onPinSession(request)
@@ -183,6 +191,45 @@ function baseline(
 ): void {
   model.replaceBaseline({ items, archivedSessionIds, pinnedSessionIds })
 }
+
+describe('archive times', () => {
+  it('batches dates and discards an outdated page, then rereads on reconnect', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    const ids = Array.from({ length: ARCHIVE_TIME_BATCH_SIZE + 1 }, (_, i) => sid('old' + i))
+    const pending = deferred<RemoteResult<WorkspaceArchiveTimesValue>>()
+    remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('old0'), archivedAt: 10 }] }))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('fresh'), archivedAt: 20 }] }))
+    baseline(model, [], ids)
+    await vi.waitFor(() => expect(remote.archiveTimes).toHaveBeenCalledTimes(2))
+    expect(remote.archiveTimes.mock.calls.map(([input]) => input.sessionIds.length)).toEqual([ARCHIVE_TIME_BATCH_SIZE, 1])
+    expect(model.getSnapshot().archivedAtById).toBeUndefined()
+    model.replaceArchived([sid('fresh')])
+    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 20 }))
+    pending.resolve(remoteOk({ times: [] }))
+    await pending.promise
+    expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 20 })
+    remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('fresh'), archivedAt: 30 }] }))
+    baseline(model, [], [sid('fresh')])
+    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 30 }))
+  })
+
+  it('keeps the original order with unknown dates after a read failure or an old snapshot', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    const ids = [sid('second'), sid('first')]
+    remote.archiveTimes.mockResolvedValueOnce(workspaceError(new RemoteError('gateway/bad-request', 'failed', {})))
+    baseline(model, [], ids)
+    await Promise.resolve()
+    expect(model.getSnapshot().archivedAtById).toBeUndefined()
+    expect(model.getSnapshot().archivedSessionIds).toEqual(ids)
+    baseline(model, [], ids)
+    await Promise.resolve()
+    expect(model.getSnapshot().archivedAtById).toBeUndefined()
+    expect(model.getSnapshot().archivedSessionIds).toEqual(ids)
+  })
+})
 
 describe('ClientWorkspaceModel', () => {
   it('publishes the prepared Workspace and leaves the list unchanged on refusal', async () => {

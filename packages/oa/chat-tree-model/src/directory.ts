@@ -31,6 +31,7 @@ function byPrompt(left: TreeSession, right: TreeSession): number {
 
 interface Entry {
   info: { readonly key: TreeKey; readonly type: TreeRow['type']; readonly underProject: boolean }
+  sessionId?: Id
   materialize: () => TreeRow
 }
 
@@ -93,7 +94,22 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     }
     return { ...base(key, parent), expanded: !collapsed.has(key), containsActive, aggregate }
   }
+  const order = new Map<TreeKey, TreeSession[]>()
   function list(key: TreeKey, members: TreeSession[], underProject = false): void {
+    if (members !== pinRows) {
+      members.sort(byPrompt)
+      if (state.preferences.sort === 'manual') {
+        const saved = state.manual.find(group => group.project === members[0]?.project)?.ids ?? []
+        const rank = new Map(saved.map((id, index) => [id, index]))
+        const position = (item: TreeSession): number => {
+          if (rank.has(item.id)) return required(rank.get(item.id))
+          if (item.forkOf && rank.has(item.forkOf)) return required(rank.get(item.forkOf)) - 0.5
+          return -1
+        }
+        members.sort((left, right) => position(left) - position(right))
+      }
+    }
+    order.set(key, members)
     if (!members.length) {
       append({ ...base(('empty:' + key) as TreeKey, key), type: 'emptyConversations' }, underProject)
       return
@@ -110,6 +126,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
       }
       const nodeKey = ('session:' + session.id) as TreeKey
       add({
+        sessionId: session.id,
         info: { key: nodeKey, type: 'node', underProject },
         materialize: () => ({
           ...base(nodeKey, key), type: 'node', node: { session }, title: session.title,
@@ -123,7 +140,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
   }
 
   if (catalog.connection.phase === 'loading') {
-    return { entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals }
+    return { entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals, order }
   }
   if (pinRows.length) {
     const pinsHeader = header('pins' as TreeKey, pinRows)
@@ -148,12 +165,12 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         archivable: allMembers.filter(member => member.can.includes('archive')).length,
         quick: project.availability === 'missing' || !project.can.includes('new') ? ['more'] : ['more', 'new'],
       })
-      if (item.expanded) list(item.key, members.sort(byPrompt), true)
+      if (item.expanded) list(item.key, members, true)
     }
   }
   const unassigned = required(groups.get(null))
   const last = header('unassigned' as TreeKey, unassigned)
   append({ ...last, type: 'section', section: 'unassigned', count: unassigned.length, quick: ['new', 'more'] })
-  if (last.expanded) list(last.key, unassigned.sort(byPrompt))
-  return { entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals }
+  if (last.expanded) list(last.key, unassigned)
+  return { entries, positions, projects, projectsById, sessions, forest, archivedCount, byProject, pinRows, archived, totals, order }
 }

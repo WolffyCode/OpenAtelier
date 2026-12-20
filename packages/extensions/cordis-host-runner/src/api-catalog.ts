@@ -6393,6 +6393,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting archive set and the Sessions this call archived.',
       },
       {
+        signature: '@Remote(\'movePinnedSessionBefore\') movePinnedSessionBefore(request: WorkspaceMovePinnedSessionRequest): Promise<WorkspacePinValue>',
+        description: 'Move one pinned Session in the supplied subsequence.',
+        parameters: [{ name: 'request', description: 'Pinned id, next id and expected visible order.' }],
+        returns: 'The complete resulting pin order.',
+      },
+      {
         signature: '@Remote(\'pinSession\') pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinValue>',
         description: 'Surface one known unarchived Session ahead of unpinned Sessions.',
         parameters: [{ name: 'request', description: 'Session identity to pin.' }],
@@ -6403,6 +6409,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Remove one Session\'s pin without changing its saved Session order.',
         parameters: [{ name: 'request', description: 'Session identity to unpin.' }],
         returns: 'the complete resulting pin set, most recently pinned first.',
+      },
+      {
+        signature: '@Remote(\'archiveTimes\') archiveTimes(request: WorkspaceArchiveTimesRequest): WorkspaceArchiveTimesValue',
+        description: 'Read one page of archive dates under the same Session grants as the Workspace stream.',
+        parameters: [{ name: 'request', description: 'Bounded list of Session ids.' }],
+        returns: 'Known timestamps. Missing and inaccessible ids both produce no row.',
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<WorkspaceFollowFrame>',
@@ -6527,6 +6539,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Pin one session durably, prepending it to the registry-global pin set. The session must exist (live or in session persistence) and must not be archived. An already pinned id resolves without writing or reordering.',
         parameters: [{ name: 'sessionId', description: 'The session to pin.' }],
         returns: 'resolution after durability.',
+      },
+      {
+        signature: 'movePinnedSessionBefore( sessionId: SessionId, beforeSessionId: SessionId | null, expectedVisibleIds: readonly SessionId[], ): Promise<boolean>',
+        description: 'Move a pin within the caller\'s ordered selection, preserving other pins in their slots.',
+        parameters: [{ name: 'sessionId', description: 'Pin to move.' }, { name: 'beforeSessionId', description: 'Successor in the selected set, or null to append.' }, { name: 'expectedVisibleIds', description: 'Exact selected subsequence at drag start.' }],
+        returns: 'Whether the expected order was still current.',
       },
       {
         signature: 'unpinSession(sessionId: SessionId): Promise<void>',
@@ -14316,6 +14334,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceArchiveSessionValue extends WorkspaceArchiveValue {\n    readonly newlyArchived: boolean;\n}',
   },
   {
+    name: 'WorkspaceArchiveTimesRequest',
+    declaration: 'export interface WorkspaceArchiveTimesRequest {\n    readonly sessionIds: readonly SessionId[];\n}',
+  },
+  {
+    name: 'WorkspaceArchiveTimesValue',
+    declaration: 'export interface WorkspaceArchiveTimesValue {\n    readonly times: readonly {\n        readonly sessionId: SessionId;\n        readonly archivedAt: number;\n    }[];\n}',
+  },
+  {
     name: 'WorkspaceArchiveValue',
     declaration: 'export interface WorkspaceArchiveValue {\n    readonly archivedSessionIds: readonly SessionId[];\n}',
   },
@@ -14426,6 +14452,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceInsertSessionBeforeRequest',
     declaration: 'export interface WorkspaceInsertSessionBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceMovePinnedSessionRequest',
+    declaration: 'export interface WorkspaceMovePinnedSessionRequest {\n    readonly sessionId: SessionId;\n    readonly beforeSessionId: SessionId | null;\n    readonly expectedVisibleIds: readonly SessionId[];\n}',
   },
   {
     name: 'WorkspaceOrderValue',

@@ -1434,6 +1434,135 @@ describe('registry-global session unarchive', () => {
   })
 })
 
+describe('restoring a subagent', () => {
+  const child = (id: string, parent: string): SessionHeader => ({
+    ...header(id), origin: 'subagent', parentSession: brandString<SessionId>(parent),
+  })
+  const leaf = brandString<SessionId>('leaf')
+  const parent = brandString<SessionId>('parent')
+  const root = brandString<SessionId>('root')
+  const chain = [child(leaf, parent), child(parent, root), header(root)]
+
+  it.each([parent, root])('blocks an archived ancestor %s before writing or notifying', async (ancestor) => {
+    const { registry, changes, ctx } = await harness({ sessions: chain })
+    await registry.archiveSession(leaf)
+    await registry.archiveSession(ancestor)
+    const before = changes.length
+    const listener = vi.fn()
+    ctx.on('workspace/session-unarchiving', listener)
+    await expect(registry.unarchiveSession(leaf)).rejects.toMatchObject({ reason: 'ancestor', owner: ancestor })
+    expect(listener).not.toHaveBeenCalled()
+    expect(changes).toHaveLength(before)
+    await registry.unarchiveSession(ancestor)
+    expect(registry.archivedSessionIds).toEqual([leaf])
+  })
+
+  it('rejects a cycle and a chain beyond 32 without a write', async () => {
+    const cases: [string, SessionHeader[]][] = [
+      ['cycle', [child(leaf, parent), child(parent, leaf)]],
+      ['depth', [child(leaf, '1'), ...Array.from({ length: 31 }, (_, i) => child(String(i + 1), String(i + 2))), header('32')]],
+    ]
+    for (const [reason, sessions] of cases) {
+      const { registry, changes } = await harness({ sessions })
+      await registry.archiveSession(leaf)
+      const before = changes.length
+      await expect(registry.unarchiveSession(leaf)).rejects.toMatchObject({ reason })
+      expect(changes).toHaveLength(before)
+    }
+  })
+
+  it('ends at a detached parent and ignores the provenance of an ordinary fork', async () => {
+    const fork = { ...header('fork'), parentSession: root }
+    const { registry, list } = await harness({ sessions: [header(root), header(parent), child(leaf, parent), fork] })
+    for (const id of [root, leaf, fork.id]) await registry.archiveSession(id)
+    list.mockClear()
+    await registry.unarchiveSession(leaf)
+    await registry.unarchiveSession(fork.id)
+    expect(registry.archivedSessionIds).toEqual([root])
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it('serializes a parent archive ahead of an overlapping child restore', async () => {
+    const { registry } = await harness({ sessions: chain })
+    await registry.archiveSession(leaf)
+    const [archive, restore] = await Promise.allSettled([registry.archiveSession(parent), registry.unarchiveSession(leaf)])
+    expect(archive.status).toBe('fulfilled')
+    expect(restore.status).toBe('rejected')
+    expect(registry.archivedSessionIds).toEqual([leaf, parent])
+  })
+})
+
+describe('durable archive times', () => {
+  it('timestamps only actual additions and removes the restored timestamp', async () => {
+    const dir = await makeDir('archive-dates')
+    const { registry, pool } = await harness({ sessions: [header('one', dir, 1), header('two', dir, 2)] })
+    const one = brandString<SessionId>('one')
+    expect(registry.archivedAtById).toBeUndefined()
+    const now = vi.spyOn(Date, 'now')
+    try {
+      now.mockReturnValue(100)
+      await registry.archiveSession(one)
+      now.mockReturnValue(200)
+      await registry.archiveSession(one)
+      await registry.archiveAllSessions(registry.list()[0]!.id)
+      expect(registry.archivedAtById).toEqual({ one: 100, two: 200 })
+      await registry.unarchiveSession(one)
+      expect(registry.archivedAtById).toEqual({ two: 200 })
+      expect(storedState(pool)).toMatchObject({ archivedAtById: { two: 200 } })
+    } finally {
+      now.mockRestore()
+    }
+  })
+})
+
+describe('visible pin moves', () => {
+  const a = brandString<SessionId>('a')
+  const b = brandString<SessionId>('b')
+  const c = brandString<SessionId>('c')
+  const hidden = brandString<SessionId>('hidden')
+  async function pinned() {
+    const dir = await makeDir('visible-pins')
+    const order = [a, hidden, b, c]
+    const result = await harness({ sessions: order.map((id, i) => header(id, dir, i + 1)) })
+    for (const id of order.reverse()) await result.registry.pinSession(id)
+    return result
+  }
+
+  it('keeps another tree’s hidden pin in its slot', async () => {
+    const { registry, pool } = await pinned()
+    expect(await registry.movePinnedSessionBefore(c, a, [a, b, c])).toBe(true)
+    expect(storedState(pool).pinnedSessionIds).toEqual([c, hidden, a, b])
+  })
+
+  it('rejects changed membership, stale order and unknown destinations without writes', async () => {
+    const { registry, changes } = await pinned()
+    const before = changes.length
+    expect(await registry.movePinnedSessionBefore(c, a, [a, c, b])).toBe(false)
+    expect(await registry.movePinnedSessionBefore(c, a, [a, b, b, c])).toBe(false)
+    expect(await registry.movePinnedSessionBefore(c, hidden, [a, b, c])).toBe(false)
+    expect(changes).toHaveLength(before)
+  })
+
+  it('serializes competing moves against the same order', async () => {
+    const { registry } = await pinned()
+    const expected = [a, b, c]
+    expect(await Promise.all([
+      registry.movePinnedSessionBefore(a, null, expected),
+      registry.movePinnedSessionBefore(c, a, expected),
+    ])).toEqual([true, false])
+    expect(registry.pinnedSessionIds).toEqual([b, hidden, c, a])
+  })
+
+  it('rejects a move after the selected pin was removed', async () => {
+    const { registry, changes } = await pinned()
+    await registry.unpinSession(a)
+    const before = changes.length
+    expect(await registry.movePinnedSessionBefore(a, c, [a, b, c])).toBe(false)
+    expect(changes).toHaveLength(before)
+    expect(registry.pinnedSessionIds).toEqual([hidden, b, c])
+  })
+})
+
 describe('registry-global session pin', () => {
   it('pins durably in prepend order, idempotently skips repeats, and leaves accounting untouched', async () => {
     const dir = await makeDir('pin-home')
