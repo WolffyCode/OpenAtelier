@@ -7,6 +7,7 @@ import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
 import { Tools } from './Tools.tsx'
 import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
+import { placeholders } from './locales.ts'
 import css from './Composer.module.css'
 
 /**
@@ -101,7 +102,6 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   )
 }
 
-const placeholders = { draft: '说说要做什么', live: '接着聊', pending: '也可以直接说你想怎么做' }
 
 function formatHint({ key, text }: Hint['parts'][number]) {
   if (!key) return text

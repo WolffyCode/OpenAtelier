@@ -7,11 +7,11 @@ import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { ComposerHost } from './host.ts'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
+import { text } from './locales.ts'
 import css from './Location.module.css'
 import shared from './Composer.module.css'
 
 type PlaceProps = { location: Location; model: ComposerModel }
-const text = { local: '本机', host: '电脑', project: '目录', none: '不放项目', chat: '只聊天', search: '搜目录', other: '从本机选别的目录…', fixed: '对话开始后不能换位置' }
 const starterIcons = new Map<string, IconName>([['folder', 'lucide/folder'], ['search', 'lucide/search'], ['zap', 'lucide/zap']])
 
 /**

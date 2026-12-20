@@ -145,7 +145,7 @@
   .overlay [role='option']:hover { background: var(--v-wash-1); }
 }
 .overlay [role='option'][aria-selected='true'] { background: var(--v-wash-3); }
-.surface [data-attachment-drop-receiver] + div[class] { padding: 10px 12px 6px 14px; margin: 0; }
+.surface [data-attachment-drop-receiver] + div[class] { --dsw-radius-xl: 9px; --dsw-radius-lg: 9px; padding: 10px 12px 6px 14px; margin: 0; }
 .surface [data-attachment-drop-receiver] + div[class] [role='group'] { gap: 6px; }
 .tray { border-radius: 19px; }
 .composer[data-phase='draft'] .tray {

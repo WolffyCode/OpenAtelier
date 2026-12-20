@@ -3,12 +3,12 @@ import { useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { labels } from './locales.ts'
 import css from './Composer.module.css'
 import { usePopup } from './popup.ts'
 
 const TOOL_SIZE = 15
 const STOP_SIZE = 12
-const labels = { attach: '附件', images: '从电脑选图片…', files: '从电脑选文件…', advanced: '高级配置', unavailable: '高级配置还没做' }
 
 function Attach({ bar }: { bar: ComposerBarViewProps }) {
   const [open, setOpen] = useState(false)

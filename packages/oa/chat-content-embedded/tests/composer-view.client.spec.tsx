@@ -21,22 +21,29 @@ afterEach(() => {
 /** A registry whose models report a fixed readiness and record their disposal. */
 function registry() {
   const disposed = vi.fn()
-  const snapshot = {
-    readiness: 'ready', phase: 'draft', picker: null, location: { host: null, project: null }, quickStarts: [] } as unknown as Snapshot
+  const snapshot: Partial<Snapshot> = {
+    readiness: 'ready', clis: [], phase: 'draft', picker: null,
+    location: { host: null, project: null, hosts: [], groups: [], canChange: false }, quickStarts: [] }
   const opened = vi.fn((_binding: SessionBinding, _instance: string): ComposerModel => ({
     onLocationRequest: () => () => {},
-    getSnapshot: () => snapshot,
+    getSnapshot: () => snapshot as Snapshot,
     subscribe: () => () => {},
-    dispose: disposed,
-  }) as unknown as ComposerModel)
+    dispose: disposed, toggle: vi.fn(), close: vi.fn(), back: vi.fn(), search: vi.fn(), pick: vi.fn(), pickerKey: () => false,
+    selectMode: vi.fn(), selectHost: vi.fn(), selectProject: vi.fn(), chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
+    cancelSwitch: vi.fn(), refresh: () => Promise.resolve(),
+  }))
   return { composers: { open: opened, dispose: vi.fn() } as ComposerRegistry, opened, disposed }
 }
 
 const binding = {} as SessionBinding
-const bar = (occurrence: ComposerBarViewProps['occurrence']) => ({
-  occurrence, cardRef: { current: null }, draft: {}, filePicker: {}, renderChild: () => null,
-  primary: { kind: 'stop', label: '停止', disabled: false, onPress: vi.fn() },
-}) as unknown as ComposerBarViewProps
+function bar(occurrence: ComposerBarViewProps['occurrence']) {
+  const props: Partial<ComposerBarViewProps> = {
+    occurrence, cardRef: { current: null }, draft: {} as ComposerBarViewProps['draft'],
+    filePicker: { enabled: true, accept: undefined, onChange: () => {} }, renderChild: () => null,
+    primary: { kind: 'stop', label: '停止', disabled: false, onPress: () => {} },
+  }
+  return props as ComposerBarViewProps
+}
 
 it('keeps DSH\'s view without a card around it', () => {
   render(<ComposerView {...bar('embedded')} />)
