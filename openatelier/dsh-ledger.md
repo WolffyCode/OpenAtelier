@@ -765,6 +765,9 @@
 | 0316-D809 | `docs/subsystems/workspace.md` | 重新生成整项目归档成员核对的工作区文档 |
 | 0316-D809 | `docs/subsystems/workspace.zh.md` | 重新生成整项目归档成员核对的工作区文档 |
 | 0316-D811 | `packages/test-support/client-runtime/tests/runtime.client.spec.tsx` | 测试替身未归档会话时返回未新增回执 |
+| 0316-D857 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
+| 0316-D857 | `packages/client/ui-workspace/src/client/index.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
+| 0316-D857 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 把旧会话菜单槽的唯一声明抽到共享工厂，保留插件输入和开关钩子 |
 
 ## 定制
 

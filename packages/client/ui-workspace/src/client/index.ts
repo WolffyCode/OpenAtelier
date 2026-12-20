@@ -438,12 +438,15 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     },
     WorkspaceBrowser,
   ))
-  ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
-    name: 'contextMenu.content', key: 'session',
+  ctx.slots.registerFactory({
+    name: 'workspace.session.menu', scope: 'root',
     children: { 'sidebar.workspaces.session.menu.item': {
       kind: 'list', scope: 'root', inject: { hooks: { menuOpenState: menuOpenStateFactory, shortcuts: ctx.shortcuts.catalog } },
     } },
-  }, SessionMenu))
+  }, SessionMenu)
+  ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
+    name: 'contextMenu.content', key: 'session',
+  }, ({ target, dismiss, renderFactorySlot }) => renderFactorySlot('workspace.session.menu', { target, dismiss })))
   registerSessionMenus(ctx, {
     ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
     markSession,
