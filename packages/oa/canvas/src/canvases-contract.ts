@@ -48,7 +48,9 @@ export interface CanvasMenu {
 
 /**
  * The little card that names a canvas and picks its color (S13 四.2, 五), from under the canvas button: making a
- * canvas, or renaming and recoloring one. The color pointed at is previewed until the pointer leaves the colors.
+ * canvas, or renaming and recoloring one. Only when editing the displayed canvas does the window follow the card's
+ * chosen color. Hovering temporarily overrides it until the pointer leaves the colors. Confirm saves the choice,
+ * while dismissing the card restores the saved color.
  */
 export interface CanvasNaming {
   readonly mode: 'create' | 'rename'

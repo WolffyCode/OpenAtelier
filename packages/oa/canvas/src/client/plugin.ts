@@ -354,11 +354,10 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     const shownId = canvases.current.getSnapshot()
     const canvas = canvases.list.getSnapshot().find(summary => summary.id === shownId)
     if (canvas === undefined) return undefined
-    // Recoloring the canvas shown previews the color pointed at on the window's glow and the canvas button (S13 五).
     const naming = canvases.naming.getSnapshot()
     const isRenamingShown = naming?.mode === 'rename' && naming.canvasId === shownId
-    const preview = isRenamingShown ? naming.preview : undefined
-    return { name: canvas.name, color: preview ?? canvas.color }
+    const color = isRenamingShown ? naming.preview ?? naming.color : canvas.color
+    return { name: canvas.name, color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
   const canvasColor = derived([canvasLabel], () => canvasLabel.getSnapshot()?.color)
   const reasons: PageCommandReasons = {
