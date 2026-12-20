@@ -356,6 +356,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     if (canvas === undefined) return undefined
     const naming = canvases.naming.getSnapshot()
     const isRenamingShown = naming?.mode === 'rename' && naming.canvasId === shownId
+    // The window follows the card's choice, so ending a hover restores that choice and only canceling restores the saved color (S13 五).
     const color = isRenamingShown ? naming.preview ?? naming.color : canvas.color
     return { name: canvas.name, color }
   }, (left, right) => left?.name === right?.name && left?.color === right?.color)
