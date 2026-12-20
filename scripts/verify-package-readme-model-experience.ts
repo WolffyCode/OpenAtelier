@@ -190,6 +190,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/agent-contracts': { kind: 'none', reason: 'Type-only protocol identifiers. No runtime code, model input or Session events.' },
   'packages/oa/ui-brand': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/canvas': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
+  'packages/oa/chat-composer-model': { kind: 'indirect', reason: 'The composer selects a Session model and effort through the model directory.' },
   'packages/oa/chat-content-embedded': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/component-chat': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/component-chat-tree': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
