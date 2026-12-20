@@ -685,7 +685,7 @@ button.chevron {
 }
 .row[data-checked='true'] { background: color-mix(in srgb, var(--v-accent) 22%, transparent); }
 .check { display: grid; place-items: center; flex: none; color: var(--v-accent-bright); }
-.footer .bannerAction:focus {
+:is(.footer, .notice) .bannerAction:focus {
   outline: 2px solid var(--v-ring);
   outline-offset: 1px;
   border-radius: 5px;

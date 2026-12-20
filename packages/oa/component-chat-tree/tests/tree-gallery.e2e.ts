@@ -586,6 +586,10 @@ describe('child conversations (28–30e)', () => {
   const reviewer = '审查员：看 diff'
   const running = '补过期用例'
   const writer = '找会话写入点'
+  const ring = (button: Locator) => button.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return [style.outlineColor, style.outlineWidth, style.outlineOffset, style.borderRadius]
+  })
   const detachMenu = async (page: Page, title: string) => {
     await rowNamed(page, title).click({ button: 'right', position: { x: title === reviewer ? 220 : 200, y: 24 } })
     const detach = page.getByRole('menuitem', { name: /变成独立对话/ })
@@ -683,6 +687,8 @@ describe('child conversations (28–30e)', () => {
     const confirm = page.getByRole('button', { name: stop ? '停止并变成独立对话' : '变成独立对话', exact: true })
     await expect.poll(() => confirm.evaluate(button => document.activeElement === button)).toBe(true)
     const prompt = page.getByRole('group').filter({ has: confirm })
+    const primaryRing = await ring(confirm)
+    expect(primaryRing.slice(1)).toEqual(['2px', '1px', '5px'])
     expect(await prompt.textContent()).toContain(stop ? '会停掉：这一轮回复' : '它下面的 1 个子 agent 跟着走')
     if (name === '30b-确认' || name === '30b-停止') {
       await shoot(page, name)
@@ -694,8 +700,12 @@ describe('child conversations (28–30e)', () => {
       if (name === '30b-重试') {
         await page.getByText(/没能把.*后台没回应/).waitFor({ timeout: 2500 })
         expect(await confirm.count()).toBe(0)
+        const retry = page.getByRole('button', { name: '重试', exact: true })
+        await expect.poll(() => ring(retry)).toEqual(primaryRing)
         await shoot(page, name)
-        await page.getByRole('button', { name: '重试', exact: true }).press('Space')
+        await page.keyboard.press('Tab')
+        expect(await ring(page.getByRole('button', { name: '知道了', exact: true }))).toEqual(primaryRing)
+        await retry.press('Space')
       }
       await page.getByText(/已变成独立对话/).waitFor({ timeout: 2500 })
       expect(await page.getByRole('button', { name: '撤销' }).count()).toBe(0)
