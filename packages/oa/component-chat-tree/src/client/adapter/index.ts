@@ -13,6 +13,9 @@ import { treeStateSchema } from './schema.ts'
 
 export { treeStateSchema }
 
+/** Failure code declared in packages/api/workspace-controller/src/types.ts for workspace.create. */
+const INVALID_WORKSPACE_PATH = 'workspace/invalid-path'
+
 type Info = CanvasComponentInfo
 type DirectorySource = Pick<Ports, 'catalog' | 'run' | 'onFirstSend'>
 
@@ -40,7 +43,7 @@ function builtin(ctx: Context): DirectorySource {
             if (!(error instanceof Error) || !('rpcError' in error)) throw error
             const failure = error.rpcError
             if (!failure || typeof failure !== 'object' || !('message' in failure) || typeof failure.message !== 'string') throw error
-            if ('code' in failure && failure.code === 'workspace/invalid-path') {
+            if ('code' in failure && failure.code === INVALID_WORKSPACE_PATH) {
               return { ok: false, code: 'invalidPath' }
             }
             return { ok: false, code: 'actionFailed', reason: failure.message }

@@ -150,6 +150,13 @@ describe('empty and loading (图 02, 19)', () => {
     it(`draws ${name}`, async () => {
       const page = await openScene(name)
       await page.waitForTimeout(DETAIL_REST_MS)
+      const create = page.getByRole('button', { name: '新对话', exact: true })
+      expect(await create.isVisible()).toBe(true)
+      expect(await create.isEnabled()).toBe(name === '02-新树')
+      if (name === '19-连不上') {
+        expect(await create.locator('..').evaluate(node => getComputedStyle(node).opacity)).toBe('0.45')
+        expect(await page.getByRole('button', { name: '立即重试' }).isEnabled()).toBe(true)
+      }
       if (name === '19-启动中') {
         await expect.poll(() => page.locator('[data-skeleton]').count()).toBe(6)
         expect(await page.getByText(/暂无项目|暂无对话/).count()).toBe(0)

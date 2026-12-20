@@ -56,7 +56,7 @@ export function createTreeModel(ports: Ports): TreeModel {
 
   function snapshot(): TreeSnapshot {
     return {
-      toolbar: catalog.connection.phase === 'ready' ? ['new'] : [],
+      toolbar: ['new'], canCreate: catalog.connection.phase === 'ready',
       state, connection: catalog.connection, projects: view.projects, rowCount: view.entries.length,
       ...(catalog.active === undefined ? {} : { active: catalog.active }),
       canPick: catalog.canPick, focus, issue, archivedCount: view.archivedCount,

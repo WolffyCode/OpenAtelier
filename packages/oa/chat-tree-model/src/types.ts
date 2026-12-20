@@ -313,6 +313,8 @@ export type Result = {
 
 /** Observable per-component state, including ephemeral interactions. */
 export type TreeSnapshot = {
+  /** Creation waits for the session list even though its button stays in the toolbar. */
+  readonly canCreate: boolean
   readonly toolbar: readonly ('new' | 'search' | 'display' | 'showArchive')[]
   readonly state: TreeState
   readonly active?: Id
