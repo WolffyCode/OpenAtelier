@@ -477,6 +477,7 @@
   position: fixed;
   inset: auto;
   margin: 0;
+  box-sizing: border-box;
   width: 260px;
   padding: 10px 12px;
   border: 1px solid var(--v-menu-border);

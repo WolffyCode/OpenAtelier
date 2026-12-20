@@ -3,7 +3,7 @@
  * gives. Each row's height is fixed by its kind, so the list never measures them.
  * @module
  */
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { Key, Row, TreeModel } from '@openatelier/chat-tree-model'
 import { TreeRow, type RowEnv } from './rows.tsx'
@@ -57,13 +57,13 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   readonly model: TreeModel
   readonly rowCount: number
   readonly focus: Key | null
-  readonly scroller: RefObject<HTMLDivElement | null>
+  readonly scroller: HTMLDivElement
   readonly env: Omit<RowEnv, 'flashing'>
 }) {
   const [flashing, setFlashing] = useState<Key | null>(null)
   const virtualizer = useVirtualizer({
     count: rowCount,
-    getScrollElement: () => scroller.current,
+    getScrollElement: () => scroller,
     estimateSize: index => ROW_PX + (hasGapAbove(rowAt(model, index), index) ? SECTION_GAP_PX : 0),
     getItemKey: index => rowAt(model, index)?.key ?? index,
     overscan: OVERSCAN_ROWS,

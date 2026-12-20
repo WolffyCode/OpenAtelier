@@ -1,5 +1,5 @@
 /**
- * The tree's gallery in a real browser (headless): each scene of gallery/scenes.ts drawn by the real tab body, shot at
+ * The tree's gallery in a real browser (headless): each scene of gallery/scenes.client.ts drawn by the real tab body, shot at
  * 1440 × 900 and 2× like the draft's pages, with the draft's sizes pinned by geometry (对话规格 3.2: a row 28 high,
  * round 8, the words' column at 36, hover buttons 22, the detail card 260 wide, the narrow tree's rules at ≤ 260). The
  * shots go to OA_TREE_SHOTS for laying beside the draft; the page itself is built in memory and is no part of src.
@@ -10,7 +10,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { GALLERY_NOW } from './gallery/scenes.ts'
+import { GALLERY_NOW } from './gallery/scenes.client.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '../../../..')
 const ENTRY = join(import.meta.dirname, 'gallery/gallery.client.tsx')
@@ -43,7 +43,7 @@ async function buildGallery(): Promise<string> {
     return [typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)]
   }).join('\n')
   return `<!doctype html><html><head><style>${css}</style></head>`
-    + `<body style="margin:0;background:var(--oa-canvas-bg, #1d1e21)"><div id="root"></div><script>${script}</script></body></html>`
+    + `<body style="margin:0;background:var(--dsw-alias-bg-base);-webkit-font-smoothing:antialiased"><div id="root"></div><script>${script}</script></body></html>`
 }
 
 async function openScene(name: string): Promise<Page> {
@@ -51,10 +51,13 @@ async function openScene(name: string): Promise<Page> {
   const page = await browser.newPage({ viewport: PAGE, deviceScaleFactor: DPR, colorScheme: 'dark' })
   const errors: string[] = []
   page.on('pageerror', (error) => { errors.push(error.message) })
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
   await page.clock.setFixedTime(GALLERY_NOW)
-  await page.addInitScript((scene) => { window.__TREE_SCENE__ = scene }, name)
-  await page.setContent(html)
-  await page.waitForFunction('window.oaTreeGallery !== undefined')
+  // An init script does not reach content set on the blank page, so the scene goes in ahead of the bundle.
+  await page.setContent(html.replace('<script>', `<script>window.__TREE_SCENE__=${JSON.stringify(name)}</script><script>`))
+  await page.waitForFunction('window.oaTreeGallery !== undefined').catch((reason: unknown) => {
+    throw new Error(`the gallery did not draw ${name}: ${errors.join(' | ') || String(reason)}`)
+  })
   expect(errors).toEqual([])
   return page
 }

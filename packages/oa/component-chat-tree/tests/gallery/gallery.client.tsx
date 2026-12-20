@@ -7,23 +7,21 @@
  */
 import { createElement, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createTreeModel, type Catalog, type Ports, type TreeState } from '@openatelier/chat-tree-model'
+import { createTreeModel, type Catalog, type Ports, type TreeModel, type TreeState } from '@openatelier/chat-tree-model'
 import { CARD_HEAD_HEIGHT } from '../../../canvas/src/layout/world.ts'
 import { writeAccent } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { ChatTreeTab } from '../../src/client/view/ChatTreeTab.tsx'
 import { zh } from '../../src/client/view/locales.ts'
-import { GALLERY_SCENES, type GalleryScene } from './scenes.ts'
+import { GALLERY_SCENES, type GalleryScene } from './scenes.client.ts'
 
 declare global {
   interface Window {
     __TREE_SCENE__?: string
-    oaTreeGallery?: { readonly scene: string }
+    oaTreeGallery?: { readonly scene: string; readonly rowCount: () => number; readonly rowTypes: () => readonly string[] }
   }
 }
 
-/** The tab body's box: a card of the scene's size, less its 1px rim on each side and the canvas's card head. */
-const CARD_RIM_PX = 1
 
 function constant<T>(value: T) {
   return { getSnapshot: () => value, subscribe: () => () => {} }
@@ -53,8 +51,7 @@ function sceneNamed(name: string | undefined): GalleryScene {
   return scene
 }
 
-function SceneCard({ scene }: { readonly scene: GalleryScene }): ReactNode {
-  const model = createTreeModel(portsOf(scene.catalog, scene.state))
+function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly model: TreeModel }): ReactNode {
   const registry = { treeFor: () => model, bind: () => () => {}, dispose: () => {} }
   const info = {
     component: { id: `gallery-${scene.name}`, cardId: 'gallery-card', kind: 'openatelier.chat-tree', hostId: undefined, state: scene.state },
@@ -69,7 +66,7 @@ function SceneCard({ scene }: { readonly scene: GalleryScene }): ReactNode {
   } as unknown as Parameters<typeof ChatTreeTab>[0]
   const style = {
     position: 'absolute', left: scene.at.x, top: scene.at.y + CARD_HEAD_HEIGHT,
-    width: scene.size.w - 2 * CARD_RIM_PX, height: scene.size.h - CARD_HEAD_HEIGHT - CARD_RIM_PX,
+    width: scene.size.w, height: scene.size.h - CARD_HEAD_HEIGHT,
     background: 'var(--dsw-alias-bg-layer-1)',
   } as const
   return <div data-oa-card="" data-gallery-scene={scene.name} style={style}>{createElement(ChatTreeTab, props)}</div>
@@ -81,8 +78,15 @@ function start(): void {
   const scene = sceneNamed(window.__TREE_SCENE__)
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
-  createRoot(root).render(<SceneCard scene={scene} />)
-  requestAnimationFrame(() => { window.oaTreeGallery = { scene: scene.name } })
+  const model = createTreeModel(portsOf(scene.catalog, scene.state))
+  createRoot(root).render(<SceneCard scene={scene} model={model} />)
+  requestAnimationFrame(() => {
+    window.oaTreeGallery = {
+      scene: scene.name,
+      rowCount: () => model.getSnapshot().rowCount,
+      rowTypes: () => model.rows(0, model.getSnapshot().rowCount).map(row => row.type),
+    }
+  })
 }
 
 start()

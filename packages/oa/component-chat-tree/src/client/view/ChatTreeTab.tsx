@@ -131,7 +131,8 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
   const isSkeleton = useDelayed(snapshot.connection.phase === 'loading' && snapshot.rowCount === 0, SKELETON_DELAY_MS)
   const now = useNow(isOffline ? OFFLINE_TICK_MS : CLOCK_TICK_MS)
   const catalog = useSyncExternalStore(shortcutCatalog.subscribe, shortcutCatalog.getSnapshot)
-  const scroller = useRef<HTMLDivElement>(null)
+  // Held in state, not only a ref: the list measures it in its first layout effect, which runs before a ref is set.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [hasKeyboard, setHasKeyboard] = useState(false)
   const [menu, setMenu] = useState<OpenMenu>()
   const [resting, rest] = useRest()
@@ -158,7 +159,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
     if (command !== undefined) send(command)
   }
   const pressKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const scope = event.target === scroller.current ? 'tree' : 'row'
+    const scope = event.target === scroller ? 'tree' : 'row'
     const input = {
       key: event.key, shift: event.shiftKey, primary: event.metaKey, alt: event.altKey,
       composing: event.nativeEvent.isComposing, scope,
@@ -171,7 +172,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
       send(resolved)
       return
     }
-    const element = scroller.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(resolved.key)}"]`)
+    const element = scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(resolved.key)}"]`)
     const box = element?.getBoundingClientRect()
     if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
   }
@@ -196,7 +197,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
         openDisplayMenu={at => openMenuOn('display', null, t('top.display'), at)}
       />
       <div
-        ref={scroller}
+        ref={setScroller}
         className={css.body}
         tabIndex={0}
         data-dim={isOffline}
@@ -207,7 +208,7 @@ export function ChatTreeTab({ useComponentInfo, renderSlot, t, registry, shortcu
       >
         {isSkeleton
           ? <TreeSkeleton />
-          : <TreeList model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
+          : scroller === null ? null : <TreeList model={model} rowCount={snapshot.rowCount} focus={env.focus} scroller={scroller} env={env} />}
       </div>
       {restingDetail === undefined || resting === undefined
         ? null
