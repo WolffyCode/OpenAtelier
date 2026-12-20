@@ -194,6 +194,20 @@ describe('drag and selection', () => {
 })
 
 describe('search, display and archive', () => {
+  it('matches only a sufficiently long UUID prefix and never the shared session prefix', async () => {
+    const first = { ...session('session-a12b3456-dddd-4123-8123-abcdef123456', null), title: '记录' }
+    const second = { ...session('session-ccccaaaa-a12b-4021-b890-0123456789ab', null), title: '摘要' }
+    const { model, ids } = tree(source([first, second]))
+    for (const value of ['s', 'a', 'a1', 'a12', 'session-', 'session-a12', '3456']) {
+      await model.dispatch({ type: 'query', value })
+      expect(ids()).toEqual([])
+    }
+    for (const value of ['A12B', 'a12b34', first.id]) {
+      await model.dispatch({ type: 'query', value })
+      expect(ids()).toEqual([first.id])
+    }
+  })
+
   it('searches collapsed descendants by name, id and project, without persisting a query', async () => {
     const root = session('root', repo)
     const child = { ...session('child-id', null), title: '🐱开始' }
@@ -207,7 +221,7 @@ describe('search, display and archive', () => {
     expect(first('node')).toMatchObject({ hits: [[2, 4]], path: ['root'] })
     await model.dispatch({ type: 'blurSearch' })
     expect(model.getSnapshot().search?.query).toBe('开始')
-    await model.dispatch({ type: 'query', value: 'ILD-I' })
+    await model.dispatch({ type: 'query', value: 'CHIL' })
     expect(first('node').hits).toEqual([])
     await model.dispatch({ type: 'query', value: 'repo' })
     expect(first('project').hits).toEqual([[0, 4]])

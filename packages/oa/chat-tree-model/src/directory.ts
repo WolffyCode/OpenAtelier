@@ -50,6 +50,7 @@ interface Mode {
  */
 export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet<TreeKey>, mode: Mode) {
   const query = mode.query?.trim() ?? ''
+  const idPrefix = query.toLowerCase().replace(/^session-/, '')
   const archive = mode.archive
   const { preferences } = state
   const filter = new Set(preferences.filter)
@@ -129,8 +130,8 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
     if (!group || session.archived || !visible(session.project)) continue
     if (query) {
       const hits = highlight(session.title, query)
-      if (!hits.length && !(session.project && projectHits.get(session.project)?.length)
-        && !id.toLowerCase().includes(query.toLowerCase())) continue
+      const idMatch = idPrefix.length >= 4 && id.toLowerCase().replace(/^session-/, '').startsWith(idPrefix)
+      if (!hits.length && !(session.project && projectHits.get(session.project)?.length) && !idMatch) continue
       matches++
       if (matches > catalog.searchLimit) continue
       titleHits.set(id, hits)
