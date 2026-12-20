@@ -746,6 +746,13 @@
 | 0316-D804 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 对话树使用独立的声明名后重新生成，保留会话和输入框的检查类型 |
 | 0316-D900 | `packages/client/ui-reference/src/client/session-drop.ts` | 按嵌入输入框实例接收会话引用并归还焦点 |
 | 0316-D900 | `packages/client/ui-reference/tests/session-drop.client.spec.tsx` | 按嵌入输入框实例接收会话引用并归还焦点 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/editor/chip-node.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/input/facade.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
+| 0316-D901 | `packages/client/ui-conversation/tests/composer-views.client.spec.ts` | 向输入框画面提供草稿引用和按实例撤下的操作，保留编辑器实体与撤销记录 |
 
 ## 定制
 

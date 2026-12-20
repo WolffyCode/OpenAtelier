@@ -13,12 +13,12 @@ import { registerPlainText } from '@lexical/plain-text'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import type { HistoryState } from '@lexical/history'
 import { mergeRegister } from '@lexical/utils'
-import type { DraftQuote, DraftReference, ReferenceInsert } from '../../contract/draft-editor.ts'
+import type { DraftQuote, DraftReference, Occurrence, ReferenceInsert } from '../../contract/draft-editor.ts'
 import type { CommandClaim } from '../../contract/input.ts'
 import { QuoteNode, $createQuoteNode, $isQuoteNode, REMOVE_QUOTE_COMMAND } from './QuoteNode.tsx'
 import type { QuoteNodeLabels } from './QuoteNode.tsx'
 import { registerReferenceActivation } from './reference-activation.ts'
-import { ReferenceChipNode, $createReferenceChipNode } from './chip-node.tsx'
+import { ReferenceChipNode, $createReferenceChipNode, $isReferenceChipNode } from './chip-node.tsx'
 import { CommandChipNode, $createCommandChipNode, registerCommandChipSeat } from './command-chip-node.tsx'
 import { registerCommandChipSelection } from './command-chip-selection.ts'
 import { registerTextRefDecoration, rescanTextRefs, TextRefNode } from './text-ref.ts'
@@ -447,10 +447,29 @@ export class DraftEditorRuntime {
     return applied
   }
 
+  /**
+   * Remove a projected chip. Multiple editors share offsets at one draft revision, but not Lexical node keys.
+   * @param item - the rendered occurrence.
+   * @returns whether this editor still held the referenced chip.
+   */
+  removeReference(item: Occurrence): boolean {
+    this.keepUndoBaseline()
+    let removed = false
+    this.applyEdit(() => {
+      const chip = $composerLayout().segments.find(part => part.clipboardStart === item.offset && part.kind === 'chip')?.node
+      if (!$isReferenceChipNode(chip) || chip.getSource() !== item.source || chip.getReference() !== item.ref) return
+      removed = this.removeChip(chip)
+    })
+    return removed
+  }
+
   /** Remove one quote node and leave the editor caret at its former position. */
   private removeQuote(key: NodeKey): boolean {
     const node = $getNodeByKey(key)
-    if (!$isQuoteNode(node)) return false
+    return $isQuoteNode(node) && this.removeChip(node)
+  }
+
+  private removeChip(node: QuoteNode | ReferenceChipNode): boolean {
     const parent = node.getParent()
     const offset = node.getIndexWithinParent()
     const separator = node.getNextSibling()

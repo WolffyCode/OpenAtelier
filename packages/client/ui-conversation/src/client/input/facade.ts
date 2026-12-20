@@ -788,6 +788,12 @@ export class SessionInputShell implements SessionInput {
     let isAttached = true
     return {
       editor: view.runtime.editor,
+      removeReference: (item, revision) => {
+        if (!isAttached || revision !== this.rev || !this.canInsertReferences()) return false
+        view.runtime.editor.getRootElement()?.focus({ preventScroll: true })
+        if (view.runtime !== this.draftEditor || revision !== this.rev) return false
+        return view.runtime.removeReference(item)
+      },
       bindFilePicker: (picker) => {
         view.filePicker = picker
         return () => {
