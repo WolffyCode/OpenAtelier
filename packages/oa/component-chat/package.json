@@ -35,7 +35,6 @@
     "client": {
       "platform": "web",
       "external": [
-        "@deepseek-ai/dsh-api-workspace-controller/client",
         "@deepseek-ai/dsh-client-ui-subagent/client"
       ],
       "inject": [

@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { WorkspaceArchiveError, WorkspaceId, SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { WorkspaceArchiveError, type WorkspaceId, type SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -116,8 +116,8 @@ async function archive(ctx: Context, effect: Extract<Effect, { type: 'archive' }
     }
     return { ok: true, changed }
   } catch (error) {
-    if (error instanceof Error && error.name === 'WorkspaceArchiveError') {
-      const { rpcError } = error as WorkspaceArchiveError
+    if (error instanceof WorkspaceArchiveError) {
+      const { rpcError } = error
       if (rpcError.code === 'workspace/archive-changed') return { ok: false, code: 'stale', action: 'archiveProject' }
       if (rpcError.code === 'workspace/session-active') {
         return { ok: false, code: 'busy', changed, work: workLabels(ctx, rpcError.details.activity) }
