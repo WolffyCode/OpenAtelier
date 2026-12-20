@@ -1,0 +1,131 @@
+/** Project DSH metadata without opening a session or retaining its log. */
+import type { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@openatelier/hosts/client/contract'
+import type {} from '@openatelier/canvas/client/contract'
+import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import type { Catalog, Edge, Id, ProjectId, Session, Source, Status } from '@openatelier/chat-tree-model'
+import { z } from 'zod'
+
+const target = z.object({ target: z.object({ type: z.literal('session'), session: z.string().min(1) }) })
+
+function interaction(kind?: string): Pick<Status, 'pending'> {
+  if (kind === 'approval' || kind === 'plan-review' || kind === 'question') return { pending: kind }
+  return {}
+}
+
+function project(ctx: Context): Catalog {
+  const list = ctx.sessions.list.getSnapshot()
+  const workspaces = ctx.workspaces.list.getSnapshot()
+  const table = ctx.uiSession.sessionStatus.getSnapshot()
+  const archived = new Set(workspaces.archivedSessionIds)
+  const membership = new Map<Id, ProjectId>()
+  const projects = workspaces.items.map((workspace) => {
+    const id = brandString<ProjectId>(workspace.workspaceId)
+    for (const member of workspace.sessionIds) membership.set(toOaSessionId(member), id)
+    return {
+      id, path: workspace.path, title: workspace.title, createdAt: Date.parse(workspace.createdAt),
+      availability: 'unknown' as const, can: ['new'] as const,
+    }
+  })
+  const sessions: Session[] = []
+  const edges: Edge[] = []
+  const listed = new Set(list.ids)
+  for (const summary of Object.values(list.byId)) {
+    if (summary.blank || summary.origin === 'side') continue
+    if (!listed.has(summary.id) && summary.origin !== 'subagent') continue
+    const id = toOaSessionId(summary.id)
+    const flags = table.get(summary.id)
+    const projections = list.projectionsBySession[summary.id]?.values
+    const lastPromptAt = projections?.sessionListMetadata?.lastPromptAt
+    const timing = projections?.subagentTiming
+    const lastActiveAt = timing?.active?.through ?? timing?.lastTurnEndedAt
+    if (summary.origin === 'subagent') {
+      if (!summary.parentId) continue
+      edges.push({ role: 'agent', parent: toOaSessionId(summary.parentId), child: id, order: Number.MAX_SAFE_INTEGER })
+    }
+    for (const child of projections?.subagentCatalog ?? []) {
+      if (child.mode === 'external') continue
+      edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
+    }
+    const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
+    sessions.push({
+      id, kind: 'ordinary', title: title?.trim() || null, project: membership.get(id) ?? null,
+      archived: archived.has(summary.id), can: ['open', 'archive'],
+      cli: { id: 'deepseek', name: 'DeepSeek' },
+      status: {
+        running: flags?.running ?? summary.running, unread: flags?.completionUnread ?? false,
+        failed: flags?.completionFailed ?? false, ...interaction(flags?.pendingInteraction?.kind),
+      },
+      ...(summary.cwd ? { cwd: summary.cwd } : {}),
+      ...(lastPromptAt == null ? {} : { lastPromptAt }),
+      ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
+    })
+  }
+  const open = new Set<Id>()
+  const focus = ctx.canvas.focused.getSnapshot()
+  let active: Id | undefined
+  for (const component of ctx.canvas.components.getSnapshot()) {
+    if (component.kind !== 'openatelier.chat' || component.status !== 'open') continue
+    if (component.hostId && component.hostId !== ctx.hosts.local) continue
+    const parsed = target.safeParse(component.state)
+    if (!parsed.success) continue
+    const id = brandString<Id>(parsed.data.target.session)
+    open.add(id)
+    if (component.id === focus?.componentId) active = id
+  }
+  const link = ctx.hostStatus.local.status.getSnapshot()
+  let connection: Catalog['connection'] = { phase: 'ready' }
+  if (link.state === 'reconnecting' || link.state === 'failed') {
+    const next = link.state === 'reconnecting' ? link.nextAt : undefined
+    connection = next === undefined ? { phase: 'offline' } : { phase: 'offline', retryAt: next }
+  } else if (link.state === 'starting' || list.phase !== 'ready' || workspaces.phase !== 'ready') {
+    connection = { phase: 'loading' }
+  }
+  return {
+    sessions, edges, projects, open: [...open], connection, ...(active ? { active } : {}),
+    canPick: ctx.slots.entries('sidebar.workspaces.directoryFlow').length > 0,
+    pinnedSessionIds: workspaces.pinnedSessionIds.map(toOaSessionId),
+    archiveOrder: workspaces.archivedSessionIds.map(toOaSessionId),
+    searchLimit: ctx.sessions.searchResultLimit,
+  }
+}
+
+/** Share one projection across the tree tabs in a window.
+ * @param ctx Client service scope.
+ * @returns A catalog invalidated by authoritative changes.
+ */
+export function catalogSource(ctx: Context): Source<Catalog> {
+  const listeners = new Set<() => void>()
+  let current: Catalog | undefined
+  const refresh = () => {
+    current = undefined
+    for (const listener of listeners) listener()
+  }
+  const sources = [
+    ctx.sessions.list, ctx.workspaces.list, ctx.uiSession.sessionStatus, ctx.canvas.components,
+    ctx.canvas.focused, ctx.hostStatus.local.status,
+  ]
+  let stops: (() => void)[] = []
+  return {
+    getSnapshot: () => current ??= project(ctx),
+    subscribe(listener) {
+      if (listeners.size === 0) {
+        stops = sources.map(source => source.subscribe(refresh))
+        stops.push(ctx.slots.subscribe('sidebar.workspaces.directoryFlow', refresh))
+      }
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size) return
+        for (const stop of stops) stop()
+        stops = []
+        current = undefined
+      }
+    },
+  }
+}
