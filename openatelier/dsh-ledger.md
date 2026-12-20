@@ -829,6 +829,9 @@
 | 0316-D823 | `packages/workspace/workspace/src/index.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
 | 0316-D823 | `packages/workspace/workspace/src/spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
 | 0316-D823 | `packages/workspace/workspace/tests/workspace.spec.ts` | 登记同 ID 子会话解除关系、归档继承边界和共享工作区命令 |
+| 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记解除归属接口与工作区文档的类型链接 |
+| 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
+| 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
 
 ## 定制
 

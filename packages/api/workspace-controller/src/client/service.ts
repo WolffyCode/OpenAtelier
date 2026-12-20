@@ -46,7 +46,8 @@ export interface WorkspaceSource {
 
 /** Workspace Controller's Client service face. */
 export interface IWorkspaces {
-  /** @param request - Child and direct parent observed by the caller.
+  /** Ask the Host to release a direct child.
+   * @param request - Child and direct parent observed by the caller.
    * @returns Whether this operation committed the release.
    */
   detachSubagent(request: WorkspaceDetachRequest): Promise<boolean>

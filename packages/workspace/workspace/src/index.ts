@@ -625,7 +625,8 @@ export class WorkspaceRegistry extends Service {
     return this.requireState().detached ?? []
   }
 
-  /** @param id - Conversation identity.
+  /** Check whether the original creator no longer governs this session.
+   * @param id - Conversation identity.
    * @returns Whether the durable parent has relinquished this child.
    */
   isDetached(id: SessionId): boolean {
