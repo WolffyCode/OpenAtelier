@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { TreeKey, TreeModel } from '@openatelier/chat-tree-model'
 import { TreeRowView, type RowEnv } from './rows.tsx'
+import { useTreeDrag } from './drag.ts'
 import css from './tree.module.css'
 
 /** A row (decision 194 item 7). */
@@ -39,6 +40,7 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   readonly scroller: HTMLDivElement
   readonly env: Omit<RowEnv, 'flashing'>
 }) {
+  const drag = useTreeDrag(model, scroller, () => { env.rest(null, null) })
   const [flashing, setFlashing] = useState<TreeKey | null>(null)
   const invalid = env.editing?.error ? env.editing : null
   const virtualizer = useVirtualizer({
@@ -74,14 +76,24 @@ export function TreeList({ model, rowCount, focus, scroller, env }: {
   const first = items[0]?.index ?? 0
   const rows = model.rows(first, (items.at(-1)?.index ?? first - 1) + 1)
   const rowEnv: RowEnv = { ...env, flashing }
+  const projects = rows.findIndex(row => row.type === 'section' && row.section === 'projects')
+  const start = projects >= 0 ? projects : rows.findIndex(row => row.type === 'project' || row.type === 'emptyProjects')
+  const next = rows.findIndex((row, i) => i > start && row.type === 'section')
+  const last = next >= 0 ? next - 1 : rows.length - 1
+  const top = items[start]?.end
+  const bottom = items[last]?.end
   return (
-    <div className={css.list} style={{ height: virtualizer.getTotalSize() }}>
+    <div className={css.list} data-drag={drag.dragging} style={{ height: virtualizer.getTotalSize() }}>
+      {drag.folder && top !== undefined && bottom !== undefined &&
+        <div data-directory-target="" className={css.directoryTarget} style={{ top: top - ROW_PX, height: bottom - top + ROW_PX }} />}
       {items.map((item) => {
-        const row = rows[item.index - first]
+        const index = item.index - first
+        const row = rows[index]
         if (row === undefined) return null
         return (
           <div
             key={item.key}
+            {...drag.bind(row.key, start >= 0 && index >= start && index <= last)}
             data-index={item.index}
             ref={invalid?.key === row.key ? virtualizer.measureElement : undefined}
             className={css.slot}

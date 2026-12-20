@@ -18,7 +18,7 @@ import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { ComposerBlock } from './composer-blocks.ts'
 import type { DraftAttachmentId, InputActions, InputNotice, InputState } from './input.ts'
-import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-editor.ts'
+import type { ComposerKeyboard, DraftSnapshot, EditSelection, Occurrence } from './draft-editor.ts'
 import type { createConversationStore } from '../stores.ts'
 import type { BusyEnterBehavior } from './composer-submission.ts'
 import type { ConversationSnapshot } from './snapshot.ts'
@@ -667,6 +667,11 @@ export interface ComposerBarViewProps {
   readonly cardRef: RefObject<HTMLDivElement | null>
   readonly fileInputRef: RefObject<HTMLInputElement | null>
   readonly draft: Omit<DraftEditorProps, 'classNames'>
+  /** Draft references for a view that presents chips outside the text. Removal edits this composer's undo history. */
+  readonly references?: {
+    readonly items: readonly Occurrence[]
+    readonly remove: (item: Occurrence) => void
+  }
   /** The transient error banner; `seq` restarts it for a repeated message. */
   readonly toast: { readonly seq: number; readonly text: string } | null
   readonly dismissToast: () => void

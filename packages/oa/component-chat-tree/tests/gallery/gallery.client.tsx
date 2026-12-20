@@ -22,7 +22,12 @@ import { directoryExample } from './directory.client.ts'
 declare global {
   interface Window {
     __TREE_SCENE__?: string
-    oaTreeGallery?: { readonly scene: string; readonly rowCount: () => number; readonly rowTypes: () => readonly string[] }
+    oaTreeGallery?: {
+      readonly scene: string
+      readonly sort: () => string
+      readonly rowCount: () => number
+      readonly rowTypes: () => readonly string[]
+    }
   }
 }
 
@@ -57,14 +62,24 @@ function changingCatalog(first: Catalog) {
   }
 }
 
-function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState): Ports {
+function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState, partialArchive: boolean): Ports {
   return {
     catalog,
     state: constant(state),
     pluginActions: () => [],
     shortcut: () => undefined,
     save: () => Promise.resolve({ ok: true }),
-    run: () => Promise.resolve({ ok: true }),
+    run: async (effect) => {
+      if (!partialArchive || effect.type !== 'archive') return { ok: true }
+      const [first, ...failed] = effect.ids
+      if (!first) throw new Error('Expected an archive selection')
+      const current = catalog.getSnapshot()
+      catalog.change({
+        ...current, archiveOrder: [first, ...current.archiveOrder],
+        sessions: current.sessions.map(session => session.id === first ? { ...session, archived: true, archivedAt: Date.now() } : session),
+      })
+      return { ok: false, code: 'actionFailed', changed: [first], failed }
+    },
     onFirstSend: () => () => {},
   }
 }
@@ -105,12 +120,13 @@ async function start(): Promise<void> {
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
   const catalog = changingCatalog(scene.catalog)
-  const model = await directoryExample(createTreeModel(portsOf(catalog, scene.state)), scene)
+  const model = await directoryExample(createTreeModel(portsOf(catalog, scene.state, scene.name === '11-选择')), scene)
   createRoot(root).render(<SceneCard scene={scene} model={model} />)
   requestAnimationFrame(() => {
     if (scene.then !== undefined) catalog.change(scene.then)
     window.oaTreeGallery = {
       scene: scene.name,
+      sort: () => model.getSnapshot().state.preferences.sort,
       rowCount: () => model.getSnapshot().rowCount,
       rowTypes: () => model.rows(0, model.getSnapshot().rowCount).map(row => row.type),
     }

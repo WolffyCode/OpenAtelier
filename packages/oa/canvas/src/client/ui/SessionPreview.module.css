@@ -1,0 +1,12 @@
+.preview {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1.5px dashed var(--oa-tone-primary);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--oa-accent-fill) 8%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}

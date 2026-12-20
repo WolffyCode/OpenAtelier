@@ -20,6 +20,7 @@ import type { CardSlots, HeadKeys } from './CardContent.tsx'
 import { worldLayerTransform } from '../../layout/camera.ts'
 import { REDUCED_MOTION_FADE_MS } from '../../layout/camera-flight.ts'
 import { CardLayer, CardOverlays } from './CardLayer.tsx'
+import dropCss from './SessionPreview.module.css'
 import css from './Canvas.module.css'
 import { followDrag } from './pointer-drag.ts'
 import { endsCanvasChord, holdsCanvasChord } from './canvas-chord.ts'
@@ -27,6 +28,13 @@ import { useObserved } from './use-observed.ts'
 import { Minimap } from './Minimap.tsx'
 import { EdgeDots } from './EdgeDots.tsx'
 import type { EdgeDot } from '../edge-dots.ts'
+
+function SessionPreview({ stage, label }: { stage: StageController; label: string }) {
+  const box = useObserved(stage.sessionDrops.preview)
+  if (!box) return null
+  return <div className={dropCss.preview} data-session-preview="" aria-hidden="true"
+    style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>{label}</div>
+}
 
 /** What the canvas registration injects. */
 export type StageInjected = {
@@ -358,6 +366,7 @@ export function CanvasStage({
       <div ref={setUnderCards} className={css.underCards} data-oa-under-cards='' aria-hidden='true' />
       <div ref={world} className={css.world} data-oa-world=''>
         <CardLayer {...layer} />
+        <SessionPreview stage={stage} label={t('drop.session')} />
       </div>
       <div ref={setOverCards} className={css.overCards} data-oa-over-cards='' aria-hidden='true' />
     </div>

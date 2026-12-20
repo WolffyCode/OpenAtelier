@@ -4,6 +4,7 @@
  * 「知道了」 when adding a folder did not work.
  * @module
  */
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useCallback, useEffect, useRef } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Command, TreeSnapshot } from '@openatelier/chat-tree-model'
@@ -93,7 +94,7 @@ export function TreeFooter({ snapshot, t, send }: {
   readonly t: Translate
   readonly send: (command: Command) => void
 }) {
-  const { confirmation, undo } = snapshot
+  const { confirmation, undo, selection } = snapshot
   const primary = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (confirmation) primary.current?.focus()
@@ -106,9 +107,10 @@ export function TreeFooter({ snapshot, t, send }: {
   if (confirmation) {
     const project = snapshot.projects.find(each => each.id === confirmation.project)
     const title = confirmation.titles[0] || t('row.untitled')
-    const prompt = project
-      ? t('operation.projectAsk', { name: project.title, count: confirmation.ids.length })
-      : t('operation.stopAsk', { name: title })
+    const count = confirmation.ids.length
+    let prompt = t('operation.stopAsk', { name: title })
+    if (project) prompt = t('operation.projectAsk', { name: project.title, count })
+    else if (selection) prompt = t('selection.stopAsk', { count, running: confirmation.running })
     return (
       <div className={css.footer} role="group" aria-label={prompt} onKeyDown={(event) => {
         if (event.key !== 'Escape') return
@@ -127,6 +129,15 @@ export function TreeFooter({ snapshot, t, send }: {
         <button type="button" className={css.bannerAction} onClick={() => { send({ type: 'cancel' }) }}>{t('operation.cancel')}</button>
       </div>
     )
+  }
+  if (selection) {
+    return <div className={css.footer} data-tone="selection">
+      <span className={css.bannerText} role="status">{t('selection.count', { count: selection.count })}</span>
+      <button type="button" className={css.selectionArchive} disabled={!selection.count || snapshot.busy.length > 0}
+        onClick={() => { send({ type: 'archiveSelection' }) }}>{t('row.archive')}</button>
+      <button type="button" className={css.mini} aria-label={t('selection.exit')} title={t('selection.exit')}
+        onClick={() => { send({ type: 'exitSelection' }) }}><Icon name="lucide/x" size={14} /></button>
+    </div>
   }
   if (!undo) return null
   const words = undo.ids.length === 1

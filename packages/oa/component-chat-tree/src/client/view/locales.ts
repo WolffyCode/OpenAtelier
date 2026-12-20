@@ -8,6 +8,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'selection.count': '已选 {count} 项',
+  'selection.exit': '退出选择',
+  'selection.stopAsk': '选中的 {count} 个里有 {running} 个在跑，停止并归档？',
   'operation.archiveChanged': '这个目录里的对话变了，再点一次归档',
   'operation.empty': '名字不能是空的',
   'operation.duplicate': '这棵树里已经有叫「{name}」的项目',
@@ -160,6 +163,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 export const en = {
+  'selection.count': '{count} selected',
+  'selection.exit': 'Exit selection',
+  'selection.stopAsk': '{running} of {count} selected conversations are running. Stop and archive?',
   'operation.archiveChanged': 'The conversations in this folder changed. Try archiving again.',
   'operation.empty': 'Name cannot be empty',
   'operation.duplicate': 'This tree already has a project named “{name}”',
@@ -302,6 +308,9 @@ export const en = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ja = {
+  'selection.count': '{count} 件選択中',
+  'selection.exit': '選択を終了',
+  'selection.stopAsk': '選択した {count} 件のうち {running} 件が実行中です。停止してアーカイブしますか？',
   'operation.archiveChanged': 'フォルダ内の会話が変わりました。もう一度アーカイブしてください。',
   'operation.empty': '名前を入力してください',
   'operation.duplicate': '「{name}」というプロジェクトは既にあります',
@@ -444,6 +453,9 @@ export const ja = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const es = {
+  'selection.count': 'Selección: {count}',
+  'selection.exit': 'Salir de la selección',
+  'selection.stopAsk': 'De las {count} conversaciones seleccionadas, {running} están en curso. ¿Detener y archivar?',
   'operation.archiveChanged': 'Las conversaciones han cambiado. Intenta archivar de nuevo.',
   'operation.empty': 'El nombre no puede estar vacío',
   'operation.duplicate': 'Ya existe el proyecto «{name}» en este árbol',
@@ -586,6 +598,9 @@ export const es = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const fr = {
+  'selection.count': 'Sélection : {count}',
+  'selection.exit': 'Quitter la sélection',
+  'selection.stopAsk': 'Sur les {count} conversations sélectionnées, {running} sont en cours. Arrêter et archiver ?',
   'operation.archiveChanged': 'Les conversations ont changé. Relancez l’archivage.',
   'operation.empty': 'Le nom est obligatoire',
   'operation.duplicate': 'Le projet « {name} » existe déjà dans cet arbre',
@@ -728,6 +743,9 @@ export const fr = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const de = {
+  'selection.count': '{count} ausgewählt',
+  'selection.exit': 'Auswahl beenden',
+  'selection.stopAsk': '{running} von {count} ausgewählten Chats laufen. Stoppen und archivieren?',
   'operation.archiveChanged': 'Die Gespräche haben sich geändert. Bitte erneut archivieren.',
   'operation.empty': 'Name darf nicht leer sein',
   'operation.duplicate': 'Projekt „{name}“ ist bereits vorhanden',
@@ -870,6 +888,9 @@ export const de = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const ru = {
+  'selection.count': 'Выбрано: {count}',
+  'selection.exit': 'Выйти из режима выбора',
+  'selection.stopAsk': 'Из выбранных чатов ({count}) в работе: {running}. Остановить и архивировать?',
   'operation.archiveChanged': 'Список диалогов изменился. Повторите архивирование.',
   'operation.empty': 'Введите имя',
   'operation.duplicate': 'Проект «{name}» уже есть в этом дереве',
@@ -1012,6 +1033,9 @@ export const ru = {
 } satisfies Record<ChatTreeLocaleKey, string>
 
 export const pt = {
+  'selection.count': 'Seleção: {count}',
+  'selection.exit': 'Sair da seleção',
+  'selection.stopAsk': 'Das {count} conversas selecionadas, {running} estão em execução. Parar e arquivar?',
   'operation.archiveChanged': 'As conversas mudaram. Tente arquivar novamente.',
   'operation.empty': 'O nome não pode ficar vazio',
   'operation.duplicate': 'Já existe um projeto chamado “{name}” nesta árvore',
