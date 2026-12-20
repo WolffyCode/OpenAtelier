@@ -175,6 +175,13 @@ function letterOf(item: MenuItem, family: Family): string | undefined {
   return letterTableOf(family)[item.action]
 }
 
+function itemKeys(item: MenuItem, look: MenuLook): string | undefined {
+  if (item.commandId) return look.keysOf(item.commandId)
+  if (item.action === 'open') return '↩'
+  if (item.action === 'openNew') return '⇧↩'
+  return undefined
+}
+
 /** Items whose value is a count in their name (「查看已归档（3）」), not a value on the right. */
 function isCountInLabel(item: MenuItem): boolean {
   return item.action === 'showArchive' || item.action === 'archiveProject'
@@ -203,7 +210,7 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       id,
       label,
       hint: isCountInLabel(item) ? undefined : item.value,
-      keys: item.commandId === undefined ? undefined : look.keysOf(item.commandId),
+      keys: itemKeys(item, look),
       letter: letterOf(item, family),
       preference: item.option === 'group' || item.option === 'sort' ? item.option : undefined,
       isDisabled: item.disabled,

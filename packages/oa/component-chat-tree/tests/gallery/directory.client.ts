@@ -92,7 +92,7 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
       rows.push({ ...common('acme'), type: 'project', project: acme, expanded: true, unread: 0, archived: 0, archivable: 0 })
       node(0, { priority: 'running', hits: [[1, 3]], time: sessions[0]!.lastPromptAt! })
       node(1, { priority: 'attention', hits: [[2, 4]], time: sessions[1]!.lastPromptAt!, quick: ['archive', 'more'] })
-      if (deep) node(4, { path: ['查限流顺序', '调研员：读旧实现'], hits: [[2, 4]], time: sessions[4]!.lastPromptAt! })
+      if (deep) node(4, { path: ['查限流顺序', '调研员：读旧实现'], hits: [[2, 4]], time: sessions[4]!.lastPromptAt!, quick: ['archive', 'more'] })
       snapshot = { ...snapshot, focus: deep ? rows[2]!.key : null, matches: deep ? 3 : 2 }
     }
     menu = [
@@ -117,7 +117,17 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
         node(i, { priority, time: sessions[i]!.lastPromptAt! })
       }
       node(6, { time: sessions[6]!.lastPromptAt! })
-    } else rows.push(...model.rows(0, base.rowCount))
+    } else {
+      header('pins', 1)
+      node(0, { pinned: true, priority: 'unread', time: sessions[0]!.lastPromptAt! })
+      header('projects', 1)
+      rows.push({ ...common('acme'), type: 'project', project: acme, expanded: true, unread: 0, archived: 0, archivable: 0 })
+      node(1, { priority: 'running', time: sessions[1]!.lastPromptAt! })
+      if (manual) node(3, { priority: 'failed', time: sessions[3]!.lastPromptAt! })
+      node(2, { priority: 'attention', time: sessions[2]!.lastPromptAt! })
+      if (manual) node(4, { priority: 'unread', time: sessions[4]!.lastPromptAt! })
+      node(5, { time: sessions[5]!.lastPromptAt! })
+    }
   }
   snapshot = { ...snapshot, rowCount: rows.length }
   return {
@@ -138,7 +148,8 @@ export function directoryExample(model: TreeModel, scene: GalleryScene): TreeMod
     rowInfo: (index) => {
       const row = rows[index]
       if (!row) return undefined
-      return { key: row.key, type: row.type, underProject: row.type === 'node' && snapshot.search !== null }
+      const underProject = row.type === 'node' && !row.pinned && (snapshot.search !== null || page === 'display' || page === 'manual')
+      return { key: row.key, type: row.type, underProject }
     },
   }
 }

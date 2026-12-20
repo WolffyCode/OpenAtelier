@@ -246,7 +246,7 @@ function directoryScenes(): GalleryScene[] {
   })
   const at = (x: number, w: number, h: number) => ({ at: { x, y: 60 }, size: { w, h } })
   return [
-    { name: '16-归档祖先', page: 'family', ...at(440, 440, 340), catalog: archived, state: ONLY_ACME },
+    { name: '16-归档祖先', page: 'family', at: { x: 440, y: 540 }, size: { w: 440, h: 340 }, catalog: archived, state: ONLY_ACME },
     { name: '30d-单独归档', page: 'ownArchive', ...at(920, 480, 340), catalog: archived, state: ONLY_ACME },
     { name: '30e-父已归档', page: 'branchArchive', ...at(460, 440, 340), catalog: archived, state: ONLY_ACME },
     { name: '16-已归档', page: 'archive', ...at(40, 360, 560), catalog: archived, state: ONLY_ACME },

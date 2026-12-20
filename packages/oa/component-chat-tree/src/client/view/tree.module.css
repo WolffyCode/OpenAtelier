@@ -275,6 +275,9 @@
   flex: 1;
 }
 .chevron {
+  border: 0;
+  padding: 0;
+  background: none;
   display: grid;
   place-items: center;
   flex: none;
@@ -282,6 +285,9 @@
   color: var(--v-fg-xmuted);
   transform: rotate(-90deg);
   transition: transform var(--tree-fold-ms) var(--v-ease);
+}
+button.chevron {
+  cursor: pointer;
 }
 .chevron[data-open='true'] {
   transform: none;

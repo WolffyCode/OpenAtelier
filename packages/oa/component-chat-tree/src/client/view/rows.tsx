@@ -327,14 +327,22 @@ function NodeRow({ row, env, isUnderProject }: {
       {...rowEvents(row, env)}
     >
       <Guides level={level} />
-      {row.expanded === undefined ? <span className={css.chevronSlot} /> : <Chevron isOpen={!isFolded} />}
+      {row.expanded === undefined || env.searching ? <span className={css.chevronSlot} /> : (
+        <button className={css.chevron} type="button" data-open={!isFolded}
+          aria-expanded={!isFolded} aria-label={title}
+          onClick={(event) => {
+            event.stopPropagation()
+            env.send({ type: 'expand', key: row.key, value: isFolded })
+          }}
+        ><TreeIcon role="chevron" size={CHEVRON_PX} /></button>
+      )}
       <span className={css.icon}><CliIcon cliId={session?.cli?.id} size={ROW_ICON_PX} /></span>
       <span className={css.title} data-untitled={isUntitled}>
         {parent && <span className={css.path}>{parent} › </span>}{marked(title, row.hits)}
       </span>
       {project && <span className={css.meta}>{project.title}</span>}
       {env.archived ? (
-        <span className={`${css.meta} ${css.swap}`}>
+        <span className={row.restoreOwner ? css.meta : `${css.meta} ${css.swap}`}>
           {archiveLabel(row, env)}
         </span>
       ) : <>
