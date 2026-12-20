@@ -87,7 +87,7 @@ export interface ChatComponentService {
   /**
    * Reserve a blank through the same queue as a new conversation.
    * @param request - the selection and the tab that made it.
-   * @returns Resolves after the write and draft handoff, or without moving the draft on cancellation or refusal.
+   * @returns Resolves after handoff on every accepted write. A refusal or cancellation before writing leaves the draft in place.
    */
   switchWorkspace(request: WorkspaceSwitch): Promise<void>
   /** Sessions on the current canvas, closed cards included. */

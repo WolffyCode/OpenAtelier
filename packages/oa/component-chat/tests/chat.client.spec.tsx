@@ -135,13 +135,13 @@ describe('conversation card', () => {
     expect(count('a')).toBe(0)
   })
 
-  it.each(['cancel', 'refuse', 'throw'])('releases a workspace reservation before the next creation on %s', async (outcome) => {
-    const { first, canvas, service, connect, owner, count } = await bench()
+  async function pendingSwitch() {
+    const test = await bench()
+    const { first, canvas, connect } = test
     const { cardId, componentId } = await first()
     const controller = new AbortController()
     const write = Promise.withResolvers<Awaited<ReturnType<ChatContentInfo['replaceTarget']>>>()
     const replaceTarget = vi.fn(() => write.promise)
-    const moveDraft = vi.fn()
     const selected = createSnapshotStore(true)
     const info: ChatContentInfo = {
       ...state('a'), host: undefined, replaceTarget, focus: { claimFocus: vi.fn(), focusTaken: vi.fn() },
@@ -151,8 +151,54 @@ describe('conversation card', () => {
       },
     }
     connect.mockResolvedValueOnce(sid('b'))
-    const switchTab = service.switchWorkspace({ info, workspace: workspaceId, signal: controller.signal, moveDraft })
+    const drafts = new Map([[sid('a'), 'follow the tab']])
+    const moveDraft = vi.fn((id: SessionId, from: SessionId = sid('a')) => {
+      drafts.set(id, drafts.get(from) ?? '')
+      drafts.delete(from)
+    })
+    const pick = (workspace: WorkspaceId, signal: AbortSignal) => test.service.switchWorkspace({ info, workspace, signal, moveDraft })
+    const switchTab = pick(workspaceId, controller.signal)
     await waitFor(() => { expect(replaceTarget).toHaveBeenCalledWith(state('b').target) })
+    const publish = (id: string) => {
+      canvas.components.set(canvas.components.getSnapshot().map(item => ({ ...item, state: state(id) })))
+    }
+    return { ...test, write, replaceTarget, moveDraft, switchTab, controller, pick, publish, drafts }
+  }
+
+  it('hands off a committed draft even when the pick was aborted during its write', async () => {
+    const { switchTab, controller, write, publish, drafts, count } = await pendingSwitch()
+    publish('b')
+    controller.abort()
+    write.resolve({ status: 'written' })
+    await switchTab
+    expect([...drafts]).toEqual([['b', 'follow the tab']])
+    expect([count('a'), count('b')]).toEqual([0, 1])
+  })
+
+  it('waits for the previous write on the same tab and transfers its draft from the committed Session', async () => {
+    const { pick, switchTab, controller, write, publish, drafts, count, connect, replaceTarget, service, owner } = await pendingSwitch()
+    publish('b')
+    controller.abort()
+    connect.mockResolvedValueOnce(sid('child'))
+    replaceTarget.mockImplementationOnce(async () => {
+      publish('child')
+      return { status: 'written' }
+    })
+    const later = pick(brandString<WorkspaceId>('second'), new AbortController().signal)
+    expect(connect).toHaveBeenCalledTimes(1)
+    write.resolve({ status: 'written' })
+    await Promise.all([switchTab, later])
+    expect([...service.sessionsOnCanvas.getSnapshot()]).toEqual(['child'])
+    expect([...drafts]).toEqual([['child', 'follow the tab']])
+    expect([count('a'), count('b'), count('child')]).toEqual([0, 0, 1])
+    const create = vi.fn(async () => sid('b'))
+    await owner.create({ workspaceId, cause: 'new', create })
+    expect(create).toHaveBeenCalledWith(['child'])
+    expect(service.sessionsOnCanvas.getSnapshot().size).toBe(2)
+  })
+
+  it.each(['refuse', 'throw'])('releases a workspace reservation before the next creation on %s', async (outcome) => {
+    const { switchTab, write, count, moveDraft, owner } = await pendingSwitch()
     expect([count('a'), count('b')]).toEqual([1, 1])
     expect(moveDraft).not.toHaveBeenCalled()
     const create = vi.fn(async (excluded: readonly SessionId[]) => {
@@ -167,8 +213,7 @@ describe('conversation card', () => {
       write.reject(failure)
       await expect(switchTab).rejects.toBe(failure)
     } else {
-      if (outcome === 'cancel') controller.abort()
-      write.resolve(outcome === 'cancel' ? { status: 'written' } : { status: 'rejected', reason: 'refused' })
+      write.resolve({ status: 'rejected', reason: 'refused' })
       await switchTab
     }
     expect(moveDraft).not.toHaveBeenCalled()

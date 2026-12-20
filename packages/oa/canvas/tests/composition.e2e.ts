@@ -1747,6 +1747,36 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
 })
 
+it('carries a draft through two workspace picks on one tab while the first write awaits confirmation', async () => {
+  const { page, sandbox } = await openCanvas()
+  const folder = 'Intermediate workspace'
+  const directory = join(sandbox.home, folder)
+  mkdirSync(directory)
+  await newChat(page)
+  const [original] = await blankSessions(page, 1)
+  await page.keyboard.insertText('follow both picks')
+  const reply = Promise.withResolvers<undefined>()
+  let waiting = false
+  await page.route('**/api/canvasStore/write', async (route) => {
+    if (waiting || !route.request().postData()?.includes('"component-state"')) return route.fallback()
+    const response = await route.fetch()
+    waiting = true
+    await reply.promise
+    await route.fulfill({ response })
+  })
+  try {
+    await chooseFolder(page, directory)
+    await expect.poll(() => waiting).toBe(true)
+    await page.locator(cards).getByText(folder, { exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Default workspace', exact: true }).click()
+    await page.locator(cards).getByText('Default workspace', { exact: true }).waitFor()
+  } finally {
+    reply.resolve(undefined)
+  }
+  await expect.poll(() => page.evaluate(() => window.__OA_PROBE__.sessions().map(([, id]) => id))).toEqual([original])
+  await expect.poll(() => page.locator(editor).innerText()).toBe('follow both picks')
+})
+
 it.each(['written', 'rejected'])('isolates concurrent workspace switches when the first write is %s', async (outcome) => {
   const { page, sandbox } = await openCanvas()
   const folder = 'Shared workspace'

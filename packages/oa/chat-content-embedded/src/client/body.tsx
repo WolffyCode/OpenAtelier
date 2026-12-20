@@ -61,12 +61,12 @@ export class EmbeddedSessions {
     })
   }
 
-  picker(info: ChatContentInfo, lifetime: AbortSignal): WorkspaceSelectedHandler {
+  picker(info: ChatContentInfo): WorkspaceSelectedHandler {
     let latest: AbortController | undefined
     return async (workspace, moveDraft) => {
       latest?.abort()
       latest = new AbortController()
-      const signal = AbortSignal.any([latest.signal, lifetime, info.component.signal])
+      const signal = AbortSignal.any([latest.signal, info.component.signal])
       await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, moveDraft })
     }
   }
@@ -87,7 +87,7 @@ interface Mount {
 
 interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
-  picker: (info: ChatContentInfo, lifetime: AbortSignal) => WorkspaceSelectedHandler
+  picker: (info: ChatContentInfo) => WorkspaceSelectedHandler
   focus: (reference: SessionReference, instance: string) => void
 }
 
@@ -99,9 +99,8 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
   // key, so a tab moved to another card has its input in the same task its old card went away in.
   useLayoutEffect(() => {
-    const lifetime = new AbortController()
     const reference = acquire(info)
-    const select = picker(info, lifetime.signal)
+    const select = picker(info)
     setMount({
       reference,
       select: async (workspace, moveDraft) => {
@@ -115,7 +114,6 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       },
     })
     return () => {
-      lifetime.abort()
       // Let go only after this commit: a tab moved to another card (its card merged, the tab dragged out) unmounts its
       // body here and mounts one in the new card in the same commit. Releasing at once dropped the last reference, so
       // DSH tore the session down and opened it again, and for that time no input took a key (owner 2026-12-17: a

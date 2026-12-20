@@ -44,7 +44,7 @@ async function setup() {
 
 it('cancels the previous selection and the current one when the tab closes', async () => {
   const { sessions, info, select, lifetime } = await setup()
-  const pick = sessions.picker(info, new AbortController().signal)
+  const pick = sessions.picker(info)
   const moveDraft = vi.fn()
   await pick(workspace, moveDraft)
   const first = select.mock.calls[0]![0]
