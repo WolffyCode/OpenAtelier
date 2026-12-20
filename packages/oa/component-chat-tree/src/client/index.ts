@@ -28,7 +28,10 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 /** Services required to offer the tree in the grid. */
-export const inject = ['canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace']
+export const inject = [
+  'canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus',
+  'hosts', 'hostStatus',
+]
 
 /**
  * The tab's own items at the top of 「页签特有」 (对话规格 3.9): the tree's menu for the tab, in its words.

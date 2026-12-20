@@ -1,0 +1,131 @@
+/**
+ * The gallery's scenes: the draft's sample tree (对话树目录.html common.js TREE_S — acme-api and web-app, the names are
+ * examples), placed where the draft's 1440 × 900 page puts its card, so a shot lays over the draft's at the same scale.
+ * Times count back from GALLERY_NOW, which the test fixes the page's clock to.
+ */
+import type { Catalog, Id, Project, ProjectId, Session, Status, TreeState } from '@openatelier/chat-tree-model'
+import { initialTreeState } from '@openatelier/chat-tree-model'
+
+/** 2026-12-20 12:00 local: the moment the page's clock is fixed at. */
+export const GALLERY_NOW = new Date(2026, 11, 20, 12, 0).getTime()
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+export interface GalleryScene {
+  readonly name: string
+  /** The card's place and size on the draft's page (01 measures x 60, y 60, 380 × 780). */
+  readonly at: { readonly x: number; readonly y: number }
+  readonly size: { readonly w: number; readonly h: number }
+  readonly catalog: Catalog
+  readonly state: TreeState
+}
+
+const IDLE: Status = { failed: false, running: false, unread: false }
+const STATUS = {
+  idle: IDLE,
+  running: { ...IDLE, running: true },
+  attention: { ...IDLE, pending: 'approval' },
+  failed: { ...IDLE, failed: true },
+  unread: { ...IDLE, unread: true },
+} as const satisfies Record<string, Status>
+
+const CLI = {
+  claude: { id: 'claude', name: 'Claude Code' },
+  codex: { id: 'codex', name: 'Codex' },
+  deepseek: { id: 'deepseek', name: 'DeepSeek' },
+} as const
+
+const ALL_ACTIONS = ['open', 'new', 'rename', 'read', 'unread', 'fork', 'stop', 'archive', 'restore', 'reveal'] as const
+
+// Test data names its own ids; the model's brands are only for ids it gives out.
+const projectId = (name: string) => `project:${name}` as ProjectId
+const sessionId = (name: string) => `session:${name}` as Id
+
+function project(name: string, path: string): Project {
+  return { id: projectId(name), path, title: name, createdAt: GALLERY_NOW - 30 * DAY_MS, availability: 'ok', can: ALL_ACTIONS }
+}
+
+function session(name: string, fields: {
+  readonly title: string | null
+  readonly project: ProjectId | null
+  readonly cli: keyof typeof CLI
+  readonly ago: number
+  readonly status?: Status
+}): Session {
+  const lastPromptAt = GALLERY_NOW - fields.ago
+  return {
+    id: sessionId(name), kind: 'ordinary', project: fields.project, title: fields.title, status: fields.status ?? IDLE,
+    can: ALL_ACTIONS, cli: CLI[fields.cli], model: 'Opus 5.5 · Medium', cwd: fields.project === null ? undefined : '~/code',
+    createdAt: lastPromptAt - HOUR_MS, lastPromptAt, lastActiveAt: lastPromptAt, archived: false,
+  }
+}
+
+const ACME = project('acme-api', '/Users/me/code/acme-api')
+const WEB = project('web-app', '/Users/me/code/web-app')
+
+/** The draft's main list (图 01): one pinned, acme-api open with nine (five shown), web-app folded, two loose. */
+const MAIN_SESSIONS: readonly Session[] = [
+  session('fix', { title: '修登录被踢出', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.unread }),
+  session('expiry', { title: '补会话过期的测试', project: ACME.id, cli: 'claude', ago: 2 * MINUTE_MS, status: STATUS.running }),
+  session('migrate', { title: '迁移会话表', project: ACME.id, cli: 'claude', ago: 7 * MINUTE_MS, status: STATUS.attention }),
+  session('redis', { title: '把 Redis 客户端换成连接池', project: ACME.id, cli: 'codex', ago: 39 * MINUTE_MS, status: STATUS.failed }),
+  session('notes', { title: '整理发版说明', project: ACME.id, cli: 'deepseek', ago: HOUR_MS, status: STATUS.unread }),
+  session('rate', { title: '查限流顺序', project: ACME.id, cli: 'claude', ago: 4 * HOUR_MS }),
+  session('bench', { title: '压测脚本', project: ACME.id, cli: 'deepseek', ago: DAY_MS + HOUR_MS }),
+  session('login', { title: '登录页改版', project: ACME.id, cli: 'claude', ago: 3 * DAY_MS }),
+  session('cache', { title: '缓存失效排查', project: ACME.id, cli: 'claude', ago: 4 * DAY_MS }),
+  session('docs', { title: '补接口文档', project: ACME.id, cli: 'codex', ago: 5 * DAY_MS }),
+  session('web', { title: '首页改版', project: WEB.id, cli: 'claude', ago: 3 * HOUR_MS, status: STATUS.unread }),
+  session('rust', { title: 'Rust 生命周期怎么理解', project: null, cli: 'deepseek', ago: 0 }),
+  session('ask', { title: '随便问问', project: null, cli: 'claude', ago: 2 * HOUR_MS }),
+]
+
+const ARCHIVED: readonly Session[] = ['old1', 'old2', 'old3'].map(name => ({
+  ...session(name, { title: name, project: ACME.id, cli: 'claude', ago: 10 * DAY_MS }),
+  archived: true,
+  archivedAt: GALLERY_NOW - 2 * DAY_MS,
+}))
+
+function catalogOf(sessions: readonly Session[], fields: Partial<Catalog> = {}): Catalog {
+  return {
+    sessions, edges: [], projects: [ACME, WEB], open: [], connection: { phase: 'ready' },
+    pinnedSessionIds: [], archiveOrder: [], searchLimit: 200, canPick: true, ...fields,
+  }
+}
+
+const TWO_PROJECTS: TreeState = { ...initialTreeState(), projects: [ACME.id, WEB.id] }
+
+/** The draft's card on its 1440 × 900 page (图 01). */
+const DRAFT_CARD = { at: { x: 60, y: 60 }, size: { w: 380, h: 780 } } as const
+
+export const GALLERY_SCENES: readonly GalleryScene[] = [
+  {
+    name: '01-主列表', ...DRAFT_CARD,
+    catalog: catalogOf([...MAIN_SESSIONS, ...ARCHIVED], {
+      pinnedSessionIds: [sessionId('fix')], archiveOrder: ARCHIVED.map(each => each.id),
+    }),
+    state: TWO_PROJECTS,
+  },
+  {
+    name: '02-新树', ...DRAFT_CARD,
+    catalog: catalogOf([]),
+    state: initialTreeState(),
+  },
+  {
+    name: '19-启动中', ...DRAFT_CARD,
+    catalog: catalogOf([], { connection: { phase: 'loading' } }),
+    state: TWO_PROJECTS,
+  },
+  {
+    name: '19-连不上', ...DRAFT_CARD,
+    catalog: catalogOf(MAIN_SESSIONS, { connection: { phase: 'offline', retryAt: GALLERY_NOW + 8000 } }),
+    state: TWO_PROJECTS,
+  },
+  {
+    name: '20-窄卡260', at: DRAFT_CARD.at, size: { w: 260, h: 520 },
+    catalog: catalogOf(MAIN_SESSIONS, { pinnedSessionIds: [sessionId('fix')] }),
+    state: TWO_PROJECTS,
+  },
+]
