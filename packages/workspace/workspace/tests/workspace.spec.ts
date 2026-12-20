@@ -1122,6 +1122,15 @@ describe('workspace mutation and status', () => {
 })
 
 describe('registry-global session archive', () => {
+  it('returns a receipt only to the caller that added the session to the archive', async () => {
+    const dir = await makeDir('archive-two-callers')
+    const { registry } = await harness({ sessions: [header('race', dir, 100)] })
+    const id = brandString<SessionId>('race')
+    const receipts = await Promise.all([registry.archiveSession(id), registry.archiveSession(id)])
+    expect(receipts).toEqual([true, false])
+    expect(registry.archivedSessionIds).toEqual([id])
+  })
+
   it('archives durably in order, idempotently skips repeats, and leaves accounting untouched', async () => {
     const dir = await makeDir('archive-home')
     const result = await harness({ sessions: [header('kept', dir, 100), header('gone', dir, 200)] })
@@ -1302,6 +1311,28 @@ describe('archiving one Workspace\'s sessions', () => {
     // Deleting the Workspace keeps the archive set.
     await result.registry.delete(workspace.id)
     expect(result.registry.archivedSessionIds).toEqual(['done', ...archived!])
+  })
+
+  it('guards the selected roots under the write lock; omission still archives the full account', async () => {
+    const dir = await makeDir('archive-confirmed')
+    const result = await harness({ sessions: [header('one', dir), header('draft', dir)] })
+    const workspace = result.registry.list()[0]!
+    const one = brandString<SessionId>('one')
+    const draft = brandString<SessionId>('draft')
+    const current = new Set([one])
+    result.ctx.on('workspace/archive-roots', async (members, next) => {
+      const eligible = await next()
+      return members.filter(id => current.has(id) && (!eligible || eligible.includes(id)))
+    })
+    await expect(result.registry.archiveAllSessions(workspace.id, [one, draft])).rejects.toMatchObject({
+      name: 'WorkspaceSelectionChangedError',
+    })
+    await expect(result.registry.archiveAllSessions(workspace.id, [one, one])).rejects.toMatchObject({
+      name: 'WorkspaceSelectionChangedError',
+    })
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(await result.registry.archiveAllSessions(workspace.id, [one])).toEqual([one])
+    expect(await result.registry.archiveAllSessions(workspace.id)).toEqual([draft])
   })
 
   it('refuses without writing while any member is active, naming every active member', async () => {

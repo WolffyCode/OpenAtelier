@@ -329,6 +329,21 @@ describe('ui-workspace apply', () => {
     expect(after.slots.entries('shell.overlay')).toHaveLength(3)
   })
 
+  it('owns the legacy menu list once in the shared Session factory and rejects another owner', async () => {
+    const b = await bench()
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    await b.ctx.plugin({ inject: [...inject], apply }, navigationConfig()).await()
+    expect(b.slots.entries('contextMenu.content').filter(item => item.options.key === 'session')).toHaveLength(1)
+    expect(b.slots.entries('contextMenu.content').some(item => item.children?.[MENU_ITEM])).toBe(false)
+    expect(b.slots.spec(MENU_ITEM)?.kind).toBe('list')
+    expect(() => b.slots.register({
+      name: 'contextMenu.content', key: 'image',
+      children: { [MENU_ITEM]: {
+        kind: 'list', scope: 'root', inject: { hooks: { menuOpenState: menuOpenStateFactory, shortcuts: b.ctx.shortcuts.catalog } },
+      } },
+    }, ({ renderSlot }) => { void renderSlot; return null })).toThrow(/already declared/u)
+  })
+
   it('declares the two Session row lists and registers the shipped actions and overlay surfaces into them', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')

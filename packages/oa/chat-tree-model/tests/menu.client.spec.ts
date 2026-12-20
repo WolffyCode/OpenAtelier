@@ -1,0 +1,100 @@
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { expect, it } from 'vitest'
+import { createTreeModel, initialTreeState } from '../src/index.ts'
+import type { Catalog, Effect, Id, Ports, ProjectId, Receipt, TreeSession } from '../src/types.ts'
+
+const project = brandString<ProjectId>('repo')
+const id = brandString<Id>('one')
+const peer = brandString<Id>('two')
+const idle = { unread: false, failed: false, running: false }
+const first: TreeSession = {
+  id, title: 'first', kind: 'ordinary', status: idle, project, cwd: '/repo', archived: false,
+  can: ['open', 'archive', 'pin', 'rename', 'unread', 'stop', 'restore'],
+}
+
+function fixture(sessions: TreeSession[]) {
+  let catalog: Catalog = {
+    sessions, projects: [{ id: project, title: 'repo', path: '/repo', availability: 'ok', createdAt: 0, can: ['archive', 'rename'] }],
+    edges: [], open: [], pinnedSessionIds: [], archiveOrder: [], searchLimit: 50, canPick: true, connection: { phase: 'ready' },
+  }
+  const effects: Effect[] = []
+  const observers = new Set<() => void>()
+  const replies: Receipt[] = []
+  const ports: Ports = {
+    catalog: { getSnapshot: () => catalog, subscribe(listener) { observers.add(listener); return () => observers.delete(listener) } },
+    state: { getSnapshot: () => ({ ...initialTreeState(), projects: [project] }), subscribe: () => () => {} },
+    save: async () => ({ ok: true }), shortcut: () => undefined, onFirstSend: () => () => {}, pluginActions: () => [],
+    run: async (effect) => {
+      effects.push(effect)
+      return replies.shift() ?? { ok: true }
+    },
+  }
+  const model = createTreeModel(ports)
+  const key = (type: 'node' | 'project') => {
+    const row = model.rows(0, model.getSnapshot().rowCount).find(item => item.type === type)
+    if (!row) throw new Error('Expected a visible ' + type)
+    return row.key
+  }
+  const update = (change: Partial<Catalog>) => {
+    catalog = { ...catalog, ...change }
+    for (const notify of observers) notify()
+  }
+  return { model, key, effects, update, replies, ports }
+}
+
+it('rechecks menu permission and hides the draft fork until first-send support lands', async () => {
+  const { model, key, effects, update } = fixture([{ ...first, can: [...first.can, 'fork'] }])
+  const node = key('node')
+  const items = model.menu(node).flatMap(group => group.type === 'actions' ? group.items : [])
+  expect(items.map(item => item.action)).toEqual(['open', 'openNew', 'pin', 'unread', 'copy', 'rename', 'archive'])
+  expect(items.find(item => item.action === 'copy')?.items?.map(item => item.value)).toEqual(['first', 'one', '/repo'])
+  update({ sessions: [{ ...first, can: [] }] })
+  expect(await model.dispatch({ type: 'invoke', action: 'pin', key: node })).toMatchObject({ ok: false })
+  expect(effects).toEqual([])
+})
+
+it('does not unarchive an id that another writer already archived', async () => {
+  const { model, key, replies } = fixture([first])
+  replies.push({ ok: true, changed: [] })
+  await model.dispatch({ type: 'invoke', action: 'archive', key: key('node') })
+  expect(model.getSnapshot().undo).toBeNull()
+})
+
+it('rejects the complete group on activity or a changed membership, including pinned roots', async () => {
+  const second = { ...first, id: peer }
+  const { model, key, effects, update } = fixture([first, second])
+  const command = { type: 'invoke', action: 'archiveProject', key: key('project') } as const
+  update({ pinnedSessionIds: [peer], sessions: [first, { ...second, status: { ...idle, running: true } }] })
+  await model.dispatch(command)
+  expect(model.getSnapshot().issue).toMatchObject({ code: 'busy', project, failed: [peer] })
+  update({ sessions: [first, second] })
+  await model.dispatch(command)
+  expect(model.getSnapshot().confirmation?.ids).toEqual([id, peer])
+  update({ sessions: [first] })
+  expect(await model.dispatch({ type: 'confirm' })).toMatchObject({ code: 'stale' })
+  expect(effects).toEqual([])
+})
+
+it('asks before stopping and restores only the mutation receipt without restarting work', async () => {
+  const { model, key, effects, update, replies } = fixture([{ ...first, status: { ...idle, running: true } }])
+  const command = { type: 'invoke', action: 'stopArchive', key: key('node') } as const
+  await model.dispatch(command)
+  expect(model.getSnapshot().confirmation?.titles).toEqual(['first'])
+  await model.dispatch({ type: 'cancel' })
+  expect(effects).toEqual([])
+  await model.dispatch(command)
+  replies.push({ ok: true, changed: [id] })
+  await model.dispatch({ type: 'confirm' })
+  update({ sessions: [{ ...first, archived: true }] })
+  await model.dispatch({ type: 'undo' })
+  expect(effects).toEqual([{ type: 'archive', ids: [id], stop: true }, { type: 'restore', ids: [id] }])
+})
+
+it('fixes an automatic conversation title but skips an unchanged project rename', async () => {
+  const { model, key, effects } = fixture([first])
+  for (const type of ['project', 'node'] as const) {
+    await model.dispatch({ type: 'invoke', action: 'rename', key: key(type) })
+    await model.dispatch({ type: 'confirm' })
+  }
+  expect(effects).toEqual([{ type: 'rename', id, title: 'first' }])
+})

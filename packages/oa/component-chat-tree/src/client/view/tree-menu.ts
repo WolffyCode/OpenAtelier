@@ -4,9 +4,10 @@
  * tree-menus.ts).
  * @module
  */
+import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
+import type { Id, Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
 type Translate = TranslateNS<'oaChatTree'>
@@ -21,6 +22,7 @@ export interface MenuLook {
   /** The effective keys of a command, written for display; undefined while it is not bound. */
   readonly keysOf: (commandId: ShortcutCommandId) => string | undefined
   readonly projects: readonly TreeProject[]
+  readonly legacy?: (id: Id) => ReactNode
 }
 
 /** The menu's entries, and the command each pickable entry sends. */
@@ -203,11 +205,14 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
   }
   const groupEntries = groups.map((group, groupIndex): readonly PopupMenuEntry[] => {
     if (group.type === 'plugins') {
-      return group.actions.map((action) => {
+      const plugins = group.actions.map((action): PopupMenuEntry => {
         const id = `plugin.${action.id}`
         commands.set(id, action.command)
         return { kind: 'item', id, label: action.label, isDisabled: action.disabled }
       })
+      const content = look.legacy?.(group.session)
+      if (content) plugins.push({ kind: 'legacy', id: 'legacy', content })
+      return plugins
     }
     return group.items.flatMap((item, itemIndex) => entryOf(item, `${groupIndex}.${itemIndex}`))
   })

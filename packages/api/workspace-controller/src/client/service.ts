@@ -82,10 +82,11 @@ export interface IWorkspaces {
    * Archive a Session from Workspace grouping surfaces.
    * @param sessionId - Session to archive.
    * @param options - `stopActivity` asks the Host to stop the Session's running work instead of refusing.
+   * @returns Whether this request added the Session to the archive.
    * @throws {WorkspaceArchiveError} when the Host refuses; without `stopActivity` a Session with
    *   running work fails as `workspace/session-active`, its details naming what runs.
    */
-  archiveSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<void>
+  archiveSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<boolean>
   /**
    * Unarchive a Session from the archived Session list.
    * @param sessionId - Session to unarchive.
@@ -94,11 +95,12 @@ export interface IWorkspaces {
   /**
    * Archive every unarchived Session of one Workspace, keeping the Workspace.
    * @param workspaceId - Workspace whose Sessions are archived.
+   * @param expectedSessionIds - Confirmed roots. Omit for the entire account.
    * @returns the Sessions this call archived, in Workspace order.
    * @throws {WorkspaceArchiveError} when the Host refuses; while any of those Sessions has running
    *   work the call fails as `workspace/sessions-active` without archiving any of them.
    */
-  archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]>
+  archiveAllSessions(workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[]): Promise<readonly SessionId[]>
   /**
    * Pin a Session ahead of unpinned Sessions on Workspace grouping surfaces.
    * @param sessionId - Session to pin.
@@ -164,9 +166,10 @@ export class WorkspaceController extends Service implements IWorkspaces {
     if (!result.ok) throw commandError('reorder', result.error)
   }
 
-  async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {
+  async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<boolean> {
     const result = await this.model.archiveSession(sessionId, options)
     if (!result.ok) throw new WorkspaceArchiveError(result.error)
+    return result.value.newlyArchived
   }
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
@@ -174,8 +177,8 @@ export class WorkspaceController extends Service implements IWorkspaces {
     if (!result.ok) throw commandError('session unarchive', result.error)
   }
 
-  async archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]> {
-    const result = await this.model.archiveAllSessions(workspaceId)
+  async archiveAllSessions(workspaceId: WorkspaceId, expectedSessionIds?: readonly SessionId[]): Promise<readonly SessionId[]> {
+    const result = await this.model.archiveAllSessions(workspaceId, expectedSessionIds)
     if (!result.ok) throw new WorkspaceArchiveError(result.error)
     return result.value.newlyArchivedSessionIds
   }

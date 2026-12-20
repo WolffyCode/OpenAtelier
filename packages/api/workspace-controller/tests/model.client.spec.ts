@@ -4,6 +4,7 @@ import {
 } from '../src/client/index.ts'
 import type {
   WorkspaceArchiveSessionRequest,
+  WorkspaceArchiveSessionValue,
   WorkspaceArchiveValue,
   WorkspaceArchiveAllSessionsRequest,
   WorkspaceArchiveAllSessionsValue,
@@ -90,8 +91,8 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   }))
   onArchiveSession: (
     request: WorkspaceArchiveSessionRequest,
-  ) => Promise<RemoteResult<WorkspaceArchiveValue>> = request =>
-    Promise.resolve(remoteOk({ archivedSessionIds: [request.sessionId] }))
+  ) => Promise<RemoteResult<WorkspaceArchiveSessionValue>> = request =>
+    Promise.resolve(remoteOk({ archivedSessionIds: [request.sessionId], newlyArchived: true }))
   onArchiveAllSessions: (
     request: WorkspaceArchiveAllSessionsRequest,
   ) => Promise<RemoteResult<WorkspaceArchiveAllSessionsValue>> = () =>
@@ -134,7 +135,7 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
     return this.onInsertSessionBefore(request)
   }
 
-  archiveSession(request: WorkspaceArchiveSessionRequest): Promise<RemoteResult<WorkspaceArchiveValue>> {
+  archiveSession(request: WorkspaceArchiveSessionRequest): Promise<RemoteResult<WorkspaceArchiveSessionValue>> {
     this.record('archiveSession', request)
     return this.onArchiveSession(request)
   }
@@ -372,7 +373,7 @@ describe('ClientWorkspaceModel', () => {
     ))
     await expect(model.archiveSession(sid('missing'))).resolves.toMatchObject({ ok: false })
     expect(model.getSnapshot().archivedSessionIds).toEqual(['archived'])
-    remote.onArchiveSession = request => Promise.resolve(remoteOk({ archivedSessionIds: [request.sessionId] }))
+    remote.onArchiveSession = request => Promise.resolve(remoteOk({ archivedSessionIds: [request.sessionId], newlyArchived: true }))
     await expect(model.archiveSession(sid('fresh'))).resolves.toMatchObject({ ok: true })
     expect(model.getSnapshot().archivedSessionIds).toEqual(['fresh'])
 
@@ -423,17 +424,17 @@ describe('ClientWorkspaceModel', () => {
   it('keeps the latest archive reply when overlapping requests settle out of order', async () => {
     const remote = new FakeWorkspaceRemote()
     const model = modelFor(remote)
-    const firstGate = deferred<RemoteResult<WorkspaceArchiveValue>>()
-    const secondGate = deferred<RemoteResult<WorkspaceArchiveValue>>()
+    const firstGate = deferred<RemoteResult<WorkspaceArchiveSessionValue>>()
+    const secondGate = deferred<RemoteResult<WorkspaceArchiveSessionValue>>()
     let request = 0
     remote.onArchiveSession = () => request++ === 0 ? firstGate.promise : secondGate.promise
 
     const first = model.archiveSession(sid('first'))
     const second = model.archiveSession(sid('second'))
-    secondGate.resolve(remoteOk({ archivedSessionIds: [sid('first'), sid('second')] }))
+    secondGate.resolve(remoteOk({ newlyArchived: true, archivedSessionIds: [sid('first'), sid('second')] }))
     await expect(second).resolves.toMatchObject({ ok: true })
     expect(model.getSnapshot().archivedSessionIds).toEqual(['first', 'second'])
-    firstGate.resolve(remoteOk({ archivedSessionIds: [sid('first')] }))
+    firstGate.resolve(remoteOk({ newlyArchived: true, archivedSessionIds: [sid('first')] }))
     await expect(first).resolves.toMatchObject({ ok: true })
     expect(model.getSnapshot().archivedSessionIds).toEqual(['first', 'second'])
   })
