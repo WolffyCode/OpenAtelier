@@ -20,10 +20,8 @@ const YESTERDAY_LIMIT_MS = DAY_MS + DAY_MS
  */
 export function timeLabel(at: number, now: number, t: TranslateNS<'oaChatTree'>, context: 'row' | 'archive' = 'row'): string {
   const elapsed = now - at
-  if (elapsed < MINUTE_MS || (elapsed >= DAY_MS && elapsed < YESTERDAY_LIMIT_MS)) {
-    const time = elapsed < MINUTE_MS ? t('time.now') : t('time.yesterday')
-    return context === 'archive' ? t('archive.time', { time }) : time
-  }
+  if (elapsed < MINUTE_MS) return context === 'archive' ? t('archive.now') : t('time.now')
+  if (elapsed >= DAY_MS && elapsed < YESTERDAY_LIMIT_MS) return context === 'archive' ? t('archive.yesterday') : t('time.yesterday')
   let time: string
   if (elapsed < HOUR_MS) time = t('time.minutes', { count: Math.floor(elapsed / MINUTE_MS) })
   else if (elapsed < DAY_MS) time = t('time.hours', { count: Math.floor(elapsed / HOUR_MS) })

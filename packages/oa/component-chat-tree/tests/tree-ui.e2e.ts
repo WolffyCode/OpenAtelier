@@ -548,6 +548,17 @@ it('opens archived conversations by project and restores them to the tree (图 1
   await chats.locator(editor).waitFor()
   expect(await chats.locator('[data-oa-status-strip="archived"]').count()).toBe(0)
   await card.getByText('没有归档的对话').waitFor()
+  await expect.poll(() => card.getByRole('button', { name: '撤销' }).count()).toBe(0)
+  await page.mouse.move(0, 0)
+  await card.evaluate(async (element) => {
+    let last = element.getBoundingClientRect()
+    for (let stable = 0; stable < 3;) {
+      await new Promise(requestAnimationFrame)
+      const next = element.getBoundingClientRect()
+      stable = last.x === next.x && last.y === next.y ? stable + 1 : 0
+      last = next
+    }
+  })
   await shoot(page, '16-空', card)
   await card.getByRole('button', { name: /已归档 0 个/ }).click()
   await row.waitFor()

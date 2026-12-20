@@ -281,8 +281,11 @@ describe('directory interactions with the tree model', () => {
     expect(await search.count()).toBe(1)
     await search.click()
     const input = page.getByRole('searchbox')
-    await input.fill('会话')
+    await input.fill('话')
     await page.getByText('结果太多，再打几个字缩小范围').waitFor()
+    await input.fill('会话')
+    await expect.poll(() => rowNamed(page, '🚀会话和会话').locator('mark').allTextContents()).toEqual(['会话'])
+    expect(await rowNamed(page, '🚀会话和会话').locator('mark').evaluate(el => el.previousSibling?.textContent)).toBe('🚀')
     await input.fill('会话和')
     await expect.poll(() => page.locator('mark').allTextContents()).toEqual(['会话和'])
     await input.fill('会和')
@@ -331,7 +334,7 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     await shoot(page, '30d-单独归档')
     await page.close()
   })
-  it('offers detachment without offering restore below an archived ancestor', async () => {
+  it('offers only open and copy below an archived ancestor', async () => {
     const page = await openScene('30e-父已归档')
     const separate = rowNamed(page, '找会话写入点')
     expect(await separate.textContent()).toContain('单独归档')
@@ -345,8 +348,9 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     await page.keyboard.press('Escape')
     const leaf = rowNamed(page, '审查员：看 diff')
     await leaf.click({ button: 'right', position: { x: 200, y: 24 } })
-    await page.getByText('变成独立对话…').hover({ timeout: 3000 })
-    expect(await page.getByRole('menuitem', { name: /恢复/ }).count()).toBe(0)
+    await page.getByRole('menuitem', { name: /在 agent对话框中打开/ }).waitFor({ timeout: 3000 })
+    expect(await page.getByRole('menuitem', { name: /恢复|变成独立/ }).count()).toBe(0)
+    expect(await page.getByRole('menuitem', { name: /拷贝/ }).getAttribute('aria-haspopup')).toBe('menu')
     await shoot(page, '30e-父已归档')
     await page.close()
   })
@@ -370,6 +374,7 @@ describe('directory pages (14, 16, 17, 17b)', () => {
       } else {
         await rowNamed(page, '迁移会话表').click({ button: 'right', position: { x: 160, y: 24 } })
         await page.getByRole('menu').first().waitFor()
+        expect(await page.getByRole('menuitem', { name: /拷贝/ }).getAttribute('aria-haspopup')).toBe('menu')
         expect(await page.getByRole('menuitem', { name: /选择|分叉/ }).count()).toBe(0)
       }
     }

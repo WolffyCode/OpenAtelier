@@ -254,6 +254,16 @@ function directoryScenes(): GalleryScene[] {
     }
   })
   const archived = catalogOf(history, { archiveOrder: history.map(item => item.id) })
+  const parent = { ...history[0]!, title: '补会话过期的测试' }
+  const children = ['找会话写入点', '审查员：看 diff', '复查并发锁', '补过期用例', '测试员：跑端到端'].map((title, i) => ({
+    ...session(title, { title, project: ACME.id, cli: i === 1 || i === 2 ? 'codex' : 'claude', ago: HOUR_MS }),
+    archived: i === 0,
+  }))
+  const family = catalogOf([parent, ...children, ...history.slice(1, 4)], {
+    edges: children.map((child, order) => ({
+      role: 'agent', parent: order === 2 ? sessionId('审查员：看 diff') : parent.id, child: child.id, order,
+    })),
+  })
   const orphan = session('orphan', { title: '核对旧日志', project: ACME.id, cli: 'codex', ago: HOUR_MS })
   const archivedOrphan = history[0]!
   const missing = catalogOf([orphan, archivedOrphan], {
@@ -266,7 +276,7 @@ function directoryScenes(): GalleryScene[] {
     ...session('page-' + String(i), { title: '记录 ' + String(i + 1), project: ACME.id, cli: 'claude', ago: i * DAY_MS }),
     archived: true, archivedAt: NOW - i * DAY_MS,
   }))
-  const searchable = ['🚀会话和会话', '再试会话', '会话草案'].map((title, index) =>
+  const searchable = ['🚀会话和会话', '再试会话', '对话草案'].map((title, index) =>
     session('search-' + String(index), { title, project: ACME.id, cli: 'codex', ago: index * HOUR_MS }))
   const matches = MAIN_SESSIONS.slice(1, 3)
   const withChild = catalogOf([
@@ -289,7 +299,8 @@ function directoryScenes(): GalleryScene[] {
       catalog: catalogOf([...searchable, ...ARCHIVED], { archiveOrder: ARCHIVED.map(item => item.id), searchLimit: 2 }) },
     { name: '16-归档祖先', page: 'family', at: { x: 440, y: 540 }, size: { w: 440, h: 340 }, catalog: archived, state: ONLY_ACME },
     { name: '30d-单独归档', page: 'ownArchive', ...at(920, 480, 340), catalog: archived, state: ONLY_ACME },
-    { name: '30e-父已归档', page: 'branchArchive', ...at(460, 440, 340), catalog: archived, state: ONLY_ACME },
+    { name: '30e-父已归档', page: 'branchArchive', ...at(460, 440, 340), catalog: family,
+      state: { ...ONLY_ACME, expandedNodes: [parent.id, sessionId('审查员：看 diff')] } },
     { name: '16-已归档', page: 'archive', ...at(40, 360, 560), catalog: archived, state: ONLY_ACME },
     { name: '16-只看项目', page: 'projectArchive', ...at(760, 340, 300), catalog: archived, state: ONLY_ACME },
     { name: '16-空', page: 'emptyArchive', ...at(1120, 300, 300), catalog: catalogOf([]), state: ONLY_ACME },

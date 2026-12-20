@@ -97,7 +97,7 @@ function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly mo
   return <div data-oa-card="" data-gallery-scene={scene.name} style={style}>{createElement(TreeView, props)}</div>
 }
 
-function start(): void {
+async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
   document.body.classList.add(V1_TOKENS_CLASS)
   writeAccent(document.body, 'purple')
@@ -105,7 +105,7 @@ function start(): void {
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')
   const catalog = changingCatalog(scene.catalog)
-  const model = directoryExample(createTreeModel(portsOf(catalog, scene.state)), scene)
+  const model = await directoryExample(createTreeModel(portsOf(catalog, scene.state)), scene)
   createRoot(root).render(<SceneCard scene={scene} model={model} />)
   requestAnimationFrame(() => {
     if (scene.then !== undefined) catalog.change(scene.then)
@@ -117,4 +117,4 @@ function start(): void {
   })
 }
 
-start()
+void start()
