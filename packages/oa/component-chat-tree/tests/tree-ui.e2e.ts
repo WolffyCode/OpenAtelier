@@ -436,7 +436,8 @@ it('finds a conversation by title, project and ID and keeps only the title hits 
   await input.press('Escape')
   await expect.poll(() => input.count()).toBe(0)
   await card.locator('[data-key]').first().click()
-  await page.keyboard.press('Meta+f')
+  // The web host maps desktop ⌘F to ⌥⌘F to leave the browser's Find available.
+  await page.keyboard.press('Meta+Alt+KeyF')
   await input.waitFor()
   await input.fill('script')
   await card.getByRole('button', { name: '退出搜索' }).click()
@@ -447,6 +448,7 @@ it('finds a conversation by title, project and ID and keeps only the title hits 
   await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
   expect(await card.getAttribute('data-focused')).toBe('')
   await input.press('Enter')
+  await expect.poll(() => input.count()).toBe(0)
   await expect.poll(() => chatCardsOf(page).getAttribute('data-focused')).toBe('')
 })
 

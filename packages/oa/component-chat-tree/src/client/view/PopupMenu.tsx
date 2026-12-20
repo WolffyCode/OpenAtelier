@@ -324,7 +324,12 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, 
   let minWidth = 230
   if (display) minWidth = 200
   else if (search) minWidth = 250
-  const panels: readonly Panel[] = [{ label, entries, anchor, minWidth }, ...submenus.map(open => open.panel)]
+  const panels: Panel[] = [{ label, entries, anchor, minWidth }]
+  for (const open of submenus) {
+    const item = panels.at(-1)?.entries.find(entry => entry.kind === 'item' && entry.id === open.item.id)
+    if (item?.kind !== 'item' || !item.submenu) break
+    panels.push({ ...open.panel, label: item.label, entries: item.submenu })
+  }
   const actionsAt = (depth: number): PanelActions => {
     const openAt = (item: PopupMenuItem, element: HTMLElement): boolean => {
       const submenu = submenuOf(item, element)
