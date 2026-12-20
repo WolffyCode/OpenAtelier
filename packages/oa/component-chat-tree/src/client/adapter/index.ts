@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { WorkspaceCreateError, type WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { CanvasComponentInfo, ComponentId } from '@openatelier/canvas/client/contract'
 import { createTreeModel, type Effect, type Ports, type ProjectId, type Receipt, type TreeModel } from '@openatelier/chat-tree-model'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
@@ -37,8 +37,10 @@ function builtin(ctx: Context): DirectorySource {
             const workspace = await ctx.workspaces.create({ path: effect.path })
             return { ok: true, project: brandString<ProjectId>(workspace.workspaceId) }
           } catch (error) {
-            if (!(error instanceof WorkspaceCreateError)) throw error
-            return { ok: false, code: 'actionFailed', reason: error.rpcError.message }
+            if (!(error instanceof Error) || !('rpcError' in error)) throw error
+            const failure = error.rpcError
+            if (!failure || typeof failure !== 'object' || !('message' in failure) || typeof failure.message !== 'string') throw error
+            return { ok: false, code: 'actionFailed', reason: failure.message }
           }
         }
         default:
