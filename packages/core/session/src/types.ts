@@ -19,6 +19,30 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
 export * from './surface.ts'
 
+/** Maximum number of Sessions on an ownership path, counting its root. */
+export const SESSION_TREE_DEPTH_LIMIT = 32
+
+/**
+ * Find the nearest explicit archive above a Session, excluding the Session itself.
+ * @param id - Session being presented.
+ * @param parentOf - Existing direct owner, absent at a root or a released link.
+ * @param archived - Whether the ancestor has its own archive mark.
+ * @returns The nearest marked ancestor within the Session ownership bound.
+ */
+export function nearestArchiveOwner<Key extends string>(
+  id: Key,
+  parentOf: (key: Key) => Key | undefined,
+  archived: (key: Key) => boolean,
+): Key | undefined {
+  let parent = parentOf(id)
+  for (let depth = 1; parent !== undefined && depth < SESSION_TREE_DEPTH_LIMIT; depth++) {
+    if (parent === id) break
+    if (archived(parent)) return parent
+    parent = parentOf(parent)
+  }
+  return undefined
+}
+
 /** Identifies one session in the store (and its persistence artifacts). */
 export type SessionId = Branded<'SessionId'>
 

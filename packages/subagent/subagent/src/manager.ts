@@ -552,7 +552,7 @@ export class SubagentManager {
     if (this.ctx.agents.get(caller.id) !== caller) {
       throw new SubagentError('subagent tree access requires the exact live caller', 'UNAUTHORIZED')
     }
-    if (this.released(caller.id)) return caller
+    if (this.ctx.get('workspaceRegistry')?.isDetached(caller.id)) return caller
     const identity = this.host.identityOf(caller.session)
     const delegated = caller.session.header.origin === 'subagent' || identity != null && caller.session.isOwnSeq(identity.seq)
     const activation = this.resident.get(caller.id)
@@ -562,10 +562,6 @@ export class SubagentManager {
       throw new SubagentError('agent has no active runtime owner', 'UNAUTHORIZED')
     }
     return caller
-  }
-
-  private released(id: SessionId): boolean {
-    return this.ctx.get('workspaceRegistry')?.detachedSessions?.some(item => item.sessionId === id) ?? false
   }
 
   /** Capture creation ancestry separately from the root that owns the new instance. */
@@ -640,7 +636,7 @@ export class SubagentManager {
     const pathFromRoot = (): string | undefined => names.reduce<string | undefined>(joinAgentPath, '')
     while (true) {
       signal.throwIfAborted()
-      if (this.released(header.id)) break
+      if (this.ctx.get('workspaceRegistry')?.isDetached(header.id)) break
       const parentId = header.parentSession
       const identity = projections?.values.subagent
       if (parentId === undefined || identity == null || identity.seq < inheritedEventCount) break
@@ -656,7 +652,8 @@ export class SubagentManager {
       if (parentId === root?.id) return { root, ancestors, path: pathFromRoot() }
       ;({ header, projections, inheritedEventCount } = parent)
     }
-    if (root === undefined && ancestors.length > 0 && (header.origin !== 'subagent' || this.released(header.id))) {
+    if (root === undefined && ancestors.length > 0
+      && (header.origin !== 'subagent' || this.ctx.get('workspaceRegistry')?.isDetached(header.id))) {
       const owner = this.ctx.agents.get(header.id)
       if (owner === undefined || this.rootOf(owner) !== owner) {
         throw new SubagentError('subagent tree root is not live', 'CONTINUATION_UNAVAILABLE')
@@ -1355,7 +1352,7 @@ export class SubagentManager {
   /** Deliver the captured execution result to the durable direct parent after cleanup. */
   private notifySettlement(activation: Activation, terminal: SubagentResult): void {
     if (!activation.accepted || activation.delivery === 'caller' || this.releasing.has(activation.childId)
-      || this.released(activation.childId)) return
+      || this.ctx.get('workspaceRegistry')?.isDetached(activation.childId)) return
     try {
       const parentId = activation.ancestors.at(-1) as SessionId
       const parent = this.ctx.agents.get(parentId)
@@ -1408,7 +1405,7 @@ export class SubagentManager {
       this.assertAdmitting(root)
       options.signal.throwIfAborted()
       const result = await this.locks.run(childId, async () => {
-        if (childId !== root.id && this.released(childId)) {
+        if (childId !== root.id && this.ctx.get('workspaceRegistry')?.isDetached(childId)) {
           throw new SubagentError('Child is now an independent conversation', 'UNAUTHORIZED')
         }
         if (childId === root.id) {

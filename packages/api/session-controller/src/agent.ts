@@ -99,7 +99,7 @@ export type ApiSessionAgentResult =
  */
 export function hasApiSessionSubagentOwner(ctx: Context, session: Pick<Session, 'header'>): boolean {
   return session.header.origin === 'subagent'
-    && !ctx.get('workspaceRegistry')?.detachedSessions?.some(record => record.sessionId === session.header.id)
+    && !ctx.get('workspaceRegistry')?.isDetached(session.header.id)
 }
 
 /**

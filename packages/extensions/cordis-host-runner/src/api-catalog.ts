@@ -6535,6 +6535,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the newly archived Session ids in Workspace order (empty when none remained), or `undefined` when no Workspace has that id.',
       },
       {
+        signature: 'detachedRecord(id: SessionId): NonNullable<WorkspaceDomainState[\'detached\']>[number] | undefined',
+        description: 'Look up a committed release without exposing the registry\'s storage to callers.',
+        parameters: [{ name: 'id', description: 'Conversation identity.' }],
+        returns: 'Its release record, or undefined while no release has committed.',
+      },
+      {
         signature: 'isDetached(id: SessionId): boolean',
         description: 'Check whether the original creator no longer governs this session.',
         parameters: [{ name: 'id', description: 'Conversation identity.' }],
@@ -14434,6 +14440,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceDirectoryListing',
     declaration: 'export interface WorkspaceDirectoryListing {\n    readonly path: string;\n    readonly entries: readonly WorkspaceDirectoryEntry[];\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDomainState',
+    declaration: 'export type WorkspaceDomainState = z.infer<typeof workspaceDomainState>;',
   },
   {
     name: 'WorkspaceFileBytes',

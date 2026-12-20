@@ -12,7 +12,7 @@ import type { WorkspaceFollowSink } from './model.ts'
 import { ClientWorkspaceModel } from './model.ts'
 import { WorkspaceController } from './service.ts'
 
-export { nearestArchiveOwner, workspaceArchiveOwner } from './archive-owner.ts'
+export { workspaceArchiveOwner } from './archive-owner.ts'
 export type { WorkspaceArchiveOwner } from './archive-owner.ts'
 export { ClientWorkspaceModel } from './model.ts'
 export type {

@@ -73,15 +73,12 @@ export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 
  */
 export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => {
-    const observed = new Set<SessionId>()
+    let previous: ReturnType<typeof ctx.workspaces.list.getSnapshot>['detached']
     const applyReleases = () => {
-      const ids: SessionId[] = []
-      for (const { sessionId } of ctx.workspaces.list.getSnapshot().detached ?? []) {
-        if (!observed.has(sessionId)) ids.push(sessionId)
-      }
-      if (ids.length === 0) return
-      ctx.sessions.applyDetachedSessions(ids)
-      for (const id of ids) observed.add(id)
+      const records = ctx.workspaces.list.getSnapshot().detached
+      if (records === previous) return
+      previous = records
+      if (records?.length) ctx.sessions.applyDetachedSessions(records.map(record => record.sessionId))
     }
     applyReleases()
     return ctx.workspaces.list.subscribe(applyReleases)

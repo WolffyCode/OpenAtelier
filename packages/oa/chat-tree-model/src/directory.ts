@@ -1,5 +1,5 @@
 /** TreeProject and session membership before viewport materialization. */
-import { nearestArchiveOwner } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { nearestArchiveOwner } from '@deepseek-ai/dsh-session/types'
 import { activityOf, aggregateForest, includeChild } from './aggregate.ts'
 import { buildForest } from './forest.ts'
 import { highlight } from './search.ts'

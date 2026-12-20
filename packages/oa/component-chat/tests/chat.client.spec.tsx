@@ -86,7 +86,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
 }
 
 describe('conversation card', () => {
-  it('replays committed releases at mount, forwards only unseen ids and unsubscribes on disposal', async () => {
+  it('replays releases at mount and on replacement, ignores unrelated updates and unsubscribes on disposal', async () => {
     const { runtime, plugin } = await bench(3000, undefined, sid('child'))
     const receive = runtime.sessions.applyDetachedSessions
     expect(receive).toHaveBeenCalledExactlyOnceWith([sid('child')])
@@ -95,7 +95,7 @@ describe('conversation card', () => {
     await runtime.workspaces.update((draft) => {
       draft.detached = [...(draft.detached ?? []), { sessionId: sid('b'), parentId: sid('a'), detachedAt: 2 }]
     })
-    expect(receive).toHaveBeenLastCalledWith([sid('b')])
+    expect(receive).toHaveBeenLastCalledWith([sid('child'), sid('b')])
     await plugin.dispose()
     await runtime.workspaces.update((draft) => {
       draft.detached = [...(draft.detached ?? []), { sessionId: sid('third'), parentId: sid('a'), detachedAt: 3 }]
