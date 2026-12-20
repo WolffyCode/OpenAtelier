@@ -42,9 +42,25 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const sessions: TreeSession[] = []
   const edges: Edge[] = []
   const listed = new Set(list.ids)
-  for (const summary of Object.values(list.byId)) {
-    if (summary.blank || summary.origin === 'side') continue
-    if (!listed.has(summary.id) && summary.origin !== 'subagent') continue
+  const summaries = Object.values(list.byId)
+  const children = new Map<string, string[]>()
+  const hidden = new Set<string>()
+  for (const summary of summaries) {
+    if (summary.blank || summary.origin === 'side' || (!listed.has(summary.id) && summary.origin !== 'subagent')) {
+      hidden.add(summary.id)
+    }
+    if (summary.origin === 'subagent' && summary.parentId) {
+      const ids = children.get(summary.parentId) ?? []
+      ids.push(summary.id)
+      children.set(summary.parentId, ids)
+    }
+  }
+  // A filtered parent still exists. Its descendants cannot be promoted as deleted-parent roots.
+  for (const parent of hidden) {
+    for (const id of children.get(parent) ?? []) hidden.add(id)
+  }
+  for (const summary of summaries) {
+    if (hidden.has(summary.id)) continue
     const id = toOaSessionId(summary.id)
     const archivedAt = workspaces.archivedAtById?.[summary.id]
     const flags = table.get(summary.id)
