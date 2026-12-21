@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
+import type { OrderableEntry } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { FilesInjected } from './face.ts'
@@ -14,6 +15,7 @@ import { NavigatorView, type NavigatorLook, type NavigatorRows } from './FileNav
 import type { TreeEntry, TreeEntryKind } from './FileTree.tsx'
 import type {} from './locales.ts'
 import type { createFilesStore } from './store.ts'
+import { treeRootOf } from './workspace-tree.ts'
 import css from './FilesBody.module.css'
 
 /** The tree as its owner's controls and menus show and move it. */
@@ -30,8 +32,24 @@ export interface FileBrowserControls {
   readonly refresh: () => void
   /** Collapse every directory. */
   readonly collapseAll: () => void
+  /** Clear the search and hide its bar, which shows the tree again. */
+  readonly endSearch: () => void
   /** @returns the selected entries, without those in a selected directory. */
   readonly selected: () => readonly FileBrowserEntry[]
+  /**
+   * Select entries and bring the last into sight; ones that are not listed yet count once they are.
+   * @param paths - their absolute paths.
+   * @param takesKeyboard - whether the keyboard goes to the last.
+   */
+  readonly select: (paths: readonly string[], takesKeyboard: boolean) => void
+  /** Open a directory whose row is there. @param path - its absolute path. */
+  readonly openDirectory: (path: string) => void
+  /**
+   * What a directory holds, as it was last listed.
+   * @param path - its absolute path.
+   * @returns the entries, hidden ones included, in the order they were listed in; undefined while it is not listed.
+   */
+  readonly listedIn: (path: string) => readonly OrderableEntry[] | undefined
 }
 
 /** What of a tree outlasts the application when its owner keeps it. */
@@ -66,6 +84,19 @@ export interface FileBrowserInput {
   readonly isCompact?: boolean | undefined
   /** Names the tree leaves out even while hidden entries are shown. Keep it stable between renders. */
   readonly leftOut?: ReadonlySet<string> | undefined
+  /**
+   * An entry being named, in a field of the owner's: `rename` puts it over the entry of that absolute path, `create` in a
+   * new row at the top of that directory. Keep it stable between renders.
+   */
+  readonly naming?: {
+    readonly type: 'rename' | 'create'
+    readonly path: string
+    readonly field: ReactNode
+  } | undefined
+  /** Absolute paths of the entries drawn subdued, such as those that were cut. Keep it stable between renders. */
+  readonly dimmed?: ReadonlySet<string> | undefined
+  /** Enter was pressed on an entry, to give it another name; Enter presses the row without it. Keep it stable. @param entry - the entry. */
+  readonly onRename?: ((entry: FileBrowserEntry) => void) | undefined
   /** Where the tree starts; read when the directory is first drawn. */
   readonly startAt?: FileBrowserPlace | undefined
   /** The place changed. Keep it stable between renders. @param place - where the tree is now. */
@@ -109,12 +140,15 @@ const NOTHING_TO_REVEAL = ''
  * @returns the header above the tree.
  */
 export function FileBrowser({
-  id, signal, directory, current, onOpen, header, order, isCompact, leftOut, startAt, onPlace, menuTarget,
+  id, signal, directory, current, onOpen, header, order, isCompact, leftOut, naming, dimmed, onRename, startAt, onPlace, menuTarget,
   focus, refresh, scrolled, useContextMenu,
   ...pane
 }: FactoryComponentPropsOf<'files.browser'>): ReactNode {
   const paneId = id as PaneId
-  const { actions, useStore, collapseAll, selectedEntries, setSearchPreferences, useSearchPreferences } = pane
+  const {
+    actions, useStore, collapseAll, selectedEntries, selectEntries, openDirectory, listedIn, setQuery,
+    setSearchPreferences, useSearchPreferences,
+  } = pane
   const { getTriggerProps } = useContextMenu()
   const isSearchOpen = useStore(store => store.byPane[paneId]?.searchBarOpen) === true
   const isShowingHidden = useSearchPreferences(directory)?.showHidden === true
@@ -129,21 +163,39 @@ export function FileBrowser({
     showHidden: (showHidden) => { setSearchPreferences(directory, { showHidden }) },
     refresh: () => { refresh(paneId) },
     collapseAll: () => { collapseAll(paneId) },
+    endSearch: () => {
+      setQuery(paneId, directory, '')
+      actions.searchBarShown(paneId, false)
+    },
     selected: () => selectedEntries(paneId).map(browserEntry),
-  }), [isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, paneId])
+    select: (paths, takesKeyboard) => { selectEntries(paneId, paths, takesKeyboard) },
+    openDirectory: (path) => { openDirectory(paneId, path) },
+    listedIn: path => listedIn(paneId, path),
+  }), [
+    isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, selectEntries,
+    openDirectory, listedIn, actions, setQuery, paneId,
+  ])
   const rows = useMemo((): NavigatorRows => ({
     onOpen: (_root, paths, how) => { onOpen?.(paths, how) },
     canOpen: () => onOpen !== undefined,
+    ...onRename === undefined ? {} : { onRename: (entry: TreeEntry) => { onRename(browserEntry(entry)) } },
     ...menuTarget === undefined ? {} : {
       triggerProps: (_path, _kind, entries) => getTriggerProps(() => menuTarget(entries().map(browserEntry))),
     },
-  }), [onOpen, menuTarget, getTriggerProps])
+  }), [onOpen, onRename, menuTarget, getTriggerProps])
   // The place is where a tree starts; what the owner keeps of it afterwards does not move the one drawn.
   const [start] = useState({ directory, place: startAt })
   const place = start.directory === directory ? start.place : undefined
+  const treeNaming = useMemo((): NavigatorLook['naming'] => {
+    if (naming === undefined) return undefined
+    const { type, path, field } = naming
+    if (type === 'rename') return { type, key: path, field }
+    // The tree knows its root without the separator a file system's own root ends with.
+    return { type, level: path === directory ? treeRootOf(path) : path, field }
+  }, [naming, directory])
   const look = useMemo((): NavigatorLook => ({
-    order, isCompact, leftOut, expanded: place?.expanded, scrollTop: place?.scrollTop,
-  }), [order, isCompact, leftOut, place])
+    order, isCompact, leftOut, dimmed, naming: treeNaming, expanded: place?.expanded, scrollTop: place?.scrollTop,
+  }), [order, isCompact, leftOut, dimmed, treeNaming, place])
   const markedIn = useCallback((root: string): string | undefined => relativeDirectoryUnder(root, current), [current])
 
   const expanded = useStore(store => store.byPane[paneId]?.tree?.root === directory ? store.byPane[paneId].tree.expanded : undefined)

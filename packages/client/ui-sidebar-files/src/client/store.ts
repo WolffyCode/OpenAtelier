@@ -14,6 +14,7 @@ import type { PaneId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { isAbsoluteWorkspacePath, parseFileAddress, relativePathUnder } from '@deepseek-ai/dsh-util-workspace-path'
+import type { TreeReveal } from './FileTree.tsx'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
 
 /** The navigator's width before a pane has a preference, in CSS pixels. */
@@ -158,6 +159,8 @@ export interface FilesPaneState {
   tree: FilesTreeState | undefined
   /** Which rows are selected, of the tree or of the search results in its place, and where the keyboard is. */
   selection: TreeSelection
+  /** The row last asked to be brought into sight. */
+  reveal: TreeReveal | undefined
   /** The search field's text, as typed; not persisted. */
   query: string
   /** Whether the files page draws its search bar; hiding it retains the query and results. */
@@ -263,7 +266,7 @@ export function relativeFileOf(address: string, sessionId: SessionId, root: stri
  */
 function pane(state: FilesState, paneId: PaneId): FilesPaneState {
   state.byPane[paneId] ??= {
-    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, query: '', searchBarOpen: false, search: undefined,
+    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, reveal: undefined, query: '', searchBarOpen: false, search: undefined,
   }
   return state.byPane[paneId]
 }
@@ -291,6 +294,7 @@ type FilesActions = {
   toggled: (draft: FilesState, paneId: PaneId, paths: readonly string[], isExpanding: boolean) => void
   collapsedAll: (draft: FilesState, paneId: PaneId) => void
   selected: (draft: FilesState, paneId: PaneId, selection: TreeSelection) => void
+  revealAsked: (draft: FilesState, paneId: PaneId, reveal: TreeReveal) => void
   shown: (draft: FilesState, paneId: PaneId, open: boolean) => void
   searchBarShown: (draft: FilesState, paneId: PaneId, open: boolean) => void
   resized: (draft: FilesState, paneId: PaneId, width: number) => void
@@ -324,6 +328,7 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
         const started = pane(d, paneId)
         started.tree = { root, levels: {}, expanded: [root, ...expanded], autoRefresh: true }
         started.selection = NO_SELECTION
+        started.reveal = undefined
       },
       /**
        * Mark one directory as being listed; a listed level keeps its entries and is marked refreshing.
@@ -411,6 +416,13 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param selection - the selection.
        */
       selected: (d, paneId: PaneId, selection: TreeSelection) => { pane(d, paneId).selection = selection },
+      /**
+       * Ask for a row to be brought into sight.
+       * @param d - store draft.
+       * @param paneId - pane holding the tree.
+       * @param reveal - the row.
+       */
+      revealAsked: (d, paneId: PaneId, reveal: TreeReveal) => { pane(d, paneId).reveal = reveal },
       /**
        * Show or hide one pane's navigator.
        * @param d - draft state.

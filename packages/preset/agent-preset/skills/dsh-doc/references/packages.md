@@ -424,7 +424,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/component-chat` | yes | OpenAtelier conversation component for canvas cards |
 | `@openatelier/component-chat-tree` | no | Project and conversation tree for OpenAtelier canvas tabs |
 | `@openatelier/component-editor` | no | File tabs for OpenAtelier canvas cards, with the ctx.editor service |
-| `@openatelier/component-files` | no | A tree of any local directory for OpenAtelier canvas cards, with the ctx.files service |
+| `@openatelier/component-files` | yes | A tree of any local directory for OpenAtelier canvas cards, with the ctx.files service |
 | `@openatelier/component-terminal` | no | Interactive shell terminals for OpenAtelier canvas tabs, and the terminal service other plugins call |
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |

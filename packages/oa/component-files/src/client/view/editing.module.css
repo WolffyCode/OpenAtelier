@@ -1,0 +1,242 @@
+/* The field a name is typed in stands where the name does, reaching into the space before it so that its words do not move. */
+.icon {
+  flex: none;
+}
+
+.field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.field > input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 0;
+  background: var(--v-field);
+  color: var(--v-fg);
+  font: inherit;
+  user-select: text;
+}
+
+.field > input::placeholder {
+  color: var(--v-fg-xmuted);
+}
+
+.field[data-level='error'] > input {
+  outline-color: var(--v-danger);
+}
+
+.field[data-level='warning'] > input {
+  outline-color: var(--v-warning);
+}
+
+.verdict {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--v-popover);
+  box-shadow: inset 0 0 0 0.5px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--v-fg-muted);
+  font-size: var(--v-text-sm);
+  white-space: normal;
+}
+
+.field[data-level='error'] > .verdict {
+  color: var(--v-danger-soft-fg);
+}
+
+.field[data-level='warning'] > .verdict {
+  color: var(--v-warning-soft-fg);
+}
+
+/* The question lies over the tree alone. */
+.veil {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: color-mix(in srgb, var(--v-island) 70%, transparent);
+}
+
+.question {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 320px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--v-popover);
+  box-shadow: inset 0 0 0 0.5px var(--oa-border-popup), var(--oa-shadow-dialog);
+}
+
+.question > h3 {
+  margin: 0;
+  font-size: var(--v-text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.question > p {
+  margin: 6px 0 0;
+  color: var(--v-fg-muted);
+  font-size: var(--v-text-sm);
+}
+
+.question > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: var(--v-text-sm);
+  cursor: pointer;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.answer,
+.main {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--v-hover);
+  color: var(--v-fg);
+  font: inherit;
+  font-size: var(--v-text-sm);
+  cursor: pointer;
+}
+
+.main {
+  background: var(--v-accent);
+  color: var(--v-on-accent);
+}
+
+/* The strip floats over the last rows. */
+.dock {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+}
+
+.strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--v-popover);
+  box-shadow: inset 0 0 0 0.5px var(--oa-border-popup), var(--oa-shadow-popup);
+  font-size: var(--v-text-sm);
+}
+
+/* Two lines, as what failed is said at the end. */
+.said {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.said > small {
+  margin-left: 6px;
+  color: var(--v-fg-xmuted);
+  font-size: inherit;
+}
+
+.bad > .said {
+  color: var(--v-danger-soft-fg);
+}
+
+.stripButton,
+.close {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--v-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.stripButton > kbd {
+  margin-left: 6px;
+  color: var(--v-fg-xmuted);
+  font: inherit;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+  color: var(--v-icon);
+}
+
+.share {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--v-accent);
+  transform-origin: left;
+  transition: transform 0.2s var(--v-ease);
+}
+
+.reasons {
+  box-sizing: border-box;
+  max-height: 160px;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  overflow: auto;
+  background: var(--v-popover);
+  box-shadow: inset 0 0 0 0.5px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--v-fg-muted);
+  font-size: var(--v-text-sm);
+  list-style: none;
+}
+
+.reasons b {
+  margin-right: 8px;
+  color: var(--v-fg);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .answer:hover,
+  .stripButton:hover,
+  .close:hover {
+    background: var(--v-hover-strong);
+  }
+
+  .main:hover {
+    background: var(--v-accent-bright);
+  }
+}

@@ -106,8 +106,9 @@
   }
 }
 
-/* The tree and what is left empty below it. */
+/* The tree and what is left empty below it; what asks and tells lies over it. */
 .tree {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

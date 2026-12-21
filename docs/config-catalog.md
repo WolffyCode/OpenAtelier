@@ -6855,6 +6855,25 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@openatelier/component-chat -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/component-files -->
+<a id="openateliercomponent-files"></a>
+
+## `@openatelier/component-files`
+
+- `source`: [`packages/oa/component-files/src/index.ts`](../packages/oa/component-files/src/index.ts)
+
+```ts config-catalog
+/** Settings of the file tree's Host half. */
+export interface Config {
+  /**
+   * A folder that stands for the computer's trash, on the same disk as the files; the real trash without it. Every
+   * suite that starts the application gives one, so that no test puts anything in the user's trash.
+   */
+  trashFolder?: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/component-files -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
 <a id="openatelierpaseo-runtime"></a>
 
@@ -7095,7 +7114,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/component-browser` | — | [`packages/oa/component-browser/src/index.ts`](../packages/oa/component-browser/src/index.ts) |
 | `@openatelier/component-chat-tree` | — | [`packages/oa/component-chat-tree/src/index.ts`](../packages/oa/component-chat-tree/src/index.ts) |
 | `@openatelier/component-editor` | — | [`packages/oa/component-editor/src/index.ts`](../packages/oa/component-editor/src/index.ts) |
-| `@openatelier/component-files` | — | [`packages/oa/component-files/src/index.ts`](../packages/oa/component-files/src/index.ts) |
 | `@openatelier/component-terminal` | — | [`packages/oa/component-terminal/src/index.ts`](../packages/oa/component-terminal/src/index.ts) |
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |

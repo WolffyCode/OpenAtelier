@@ -13,8 +13,10 @@ import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/c
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from './locales.ts'
 import { treeKeyAction, TypedName, type TreeKeyAction, type TreeOpening } from './tree-keys.ts'
-import { Entry, Note, StuckRow, type RowActions } from './tree-row-view.tsx'
-import { canExpand, lastRowUpTo, levelsOf, TreeRowBuilder, type EntryRow, type TreeLevel, type TreeRow } from './tree-rows.ts'
+import { Entry, Naming, Note, StuckRow, type RowActions } from './tree-row-view.tsx'
+import {
+  canExpand, lastRowUpTo, levelsOf, TreeRowBuilder, withNaming, type EntryRow, type TreeLevel, type TreeNaming, type TreeRow,
+} from './tree-rows.ts'
 import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 import css from './FileTree.module.css'
 
@@ -70,6 +72,13 @@ export interface TreeDirectoryState {
   readonly omitted?: 'hidden' | 'unmatched'
 }
 
+/** A row to bring into sight. */
+export interface TreeReveal {
+  readonly key: string
+  /** Whether the keyboard goes to it. */
+  readonly takesKeyboard: boolean
+}
+
 /** The `sidebar.files.tree` Factory's input: data and callbacks only. */
 export interface FileTreeInput {
   /** The root's key; the root itself has no row and its entries are always shown. */
@@ -114,6 +123,17 @@ export interface FileTreeInput {
    * @param run - for a row that stands for several directories, all of them from the first; `entry` is the last.
    */
   readonly onToggle: (entry: TreeEntry, expanded: boolean, run?: readonly TreeEntry[]) => void
+  /**
+   * An entry is being named, in a field of the caller's: over the entry's row, or in a new row at the top of a directory
+   * that is open. The caller puts the keyboard in the field, and takes the naming away once it ends.
+   */
+  readonly naming?: (TreeNaming & { readonly field: ReactNode }) | undefined
+  /** Keys of the entries drawn subdued. */
+  readonly dimmed?: ReadonlySet<string> | undefined
+  /** Bring a row into sight once it is there; another object asks again. */
+  readonly reveal?: TreeReveal | undefined
+  /** Enter was pressed on an entry, to give it another name; Enter presses the row without it. @param entry - the entry. */
+  readonly onRename?: ((entry: TreeEntry) => void) | undefined
   /** Every directory should be collapsed. */
   readonly onCollapseAll?: (() => void) | undefined
   /**
@@ -249,16 +269,19 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const levels = useMemo(() => grouped ?? levelsOf(entries ?? [], root), [grouped, entries, root])
   const expanded = useMemo(() => new Set(input.expanded), [input.expanded])
   const [builder] = useState(() => new TreeRowBuilder())
-  const rows = useMemo(
+  const entryRows = useMemo(
     () => builder.rows({ root, levels, expanded, directories, order, isCompact }),
     [builder, root, levels, expanded, directories, order, isCompact],
   )
+  const { naming, dimmed, reveal } = input
+  const rows = useMemo(() => naming === undefined ? entryRows : withNaming(entryRows, naming, root), [entryRows, naming, root])
   const [ownSelection, setOwnSelection] = useState(NO_SELECTION)
   const selection = input.selection ?? ownSelection
   const select = input.onSelect ?? setOwnSelection
   const picked = useMemo(() => new Set(selection.picked), [selection.picked])
   const focusAt = useMemo(() => rows.findIndex(row => row.key === selection.focus), [rows, selection.focus])
   const currentAt = useMemo(() => rows.findIndex(row => row.key === current), [rows, current])
+  const namingAt = useMemo(() => rows.findIndex(row => row.type === 'naming'), [rows])
   const lit = useMemo(() => litLevelOf(rows, focusAt), [rows, focusAt])
 
   const list = useRef<HTMLUListElement>(null)
@@ -276,18 +299,47 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     scrollMargin: offset,
     overscan: OVERSCAN,
     rangeExtractor: useCallback((range: Range) => {
-      // The row with the keyboard and the marked one stay in the document, or both would be lost to whoever holds them.
-      const kept = [focusAt, currentAt].filter(at => at >= 0 && at < range.count)
+      // The row with the keyboard, the marked one and the one being named stay in the document, or they would be lost to
+      // whoever holds them.
+      const kept = [focusAt, currentAt, namingAt].filter(at => at >= 0 && at < range.count)
       return [...new Set([...defaultRangeExtractor(range), ...kept])].sort((first, second) => first - second)
-    }, [focusAt, currentAt]),
+    }, [focusAt, currentAt, namingAt]),
   })
   // Another height makes every place kept from before wrong.
   useLayoutEffect(() => { virtualizer.measure() }, [virtualizer, rowHeight])
   const firstInSight = Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - offset) / rowHeight))
   const stuck = useMemo(() => isScrolled ? stuckRows(rows, firstInSight) : [], [isScrolled, rows, firstInSight])
 
+  const showRowAt = (at: number): void => {
+    if (scroller === null || scroller === undefined || at < 0) return
+    const covered = Math.min(rows[at]?.depth ?? 0, STUCK_MAX) * rowHeight
+    const top = offset + at * rowHeight
+    const bottom = top + rowHeight - scroller.clientHeight
+    if (top - covered < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - covered)
+    else if (bottom > scroller.scrollTop) scroller.scrollTop = bottom
+  }
+  const showRow = (key: string): void => { showRowAt(rows.findIndex(row => row.key === key)) }
+
+  // The naming row is brought into sight when it comes, and may be scrolled away from then.
+  const isNamingShown = useRef(false)
+  useLayoutEffect(() => {
+    if (scroller === undefined) return
+    if (namingAt >= 0 && !isNamingShown.current) showRowAt(namingAt)
+    isNamingShown.current = namingAt >= 0
+  })
+
   // The keyboard goes to a row once that row is drawn.
   const pendingFocus = useRef<string | undefined>(undefined)
+  // What is asked for may only be listed later.
+  const pendingReveal = useRef<TreeReveal | undefined>(undefined)
+  useLayoutEffect(() => { pendingReveal.current = reveal }, [reveal])
+  useLayoutEffect(() => {
+    const asked = pendingReveal.current
+    if (asked === undefined || scroller === undefined || !rows.some(row => row.key === asked.key)) return
+    pendingReveal.current = undefined
+    showRow(asked.key)
+    if (asked.takesKeyboard) pendingFocus.current = asked.key
+  })
   useLayoutEffect(() => {
     const key = pendingFocus.current
     if (key === undefined) return
@@ -297,15 +349,6 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     pendingFocus.current = undefined
     button.focus({ preventScroll: true })
   })
-  const showRow = (key: string): void => {
-    const at = rows.findIndex(row => row.key === key)
-    if (scroller === null || scroller === undefined || at < 0) return
-    const covered = Math.min(rows[at]?.depth ?? 0, STUCK_MAX) * rowHeight
-    const top = offset + at * rowHeight
-    const bottom = top + rowHeight - scroller.clientHeight
-    if (top - covered < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - covered)
-    else if (bottom > scroller.scrollTop) scroller.scrollTop = bottom
-  }
   const moveTo = (next: TreeSelection): void => {
     pendingFocus.current = next.focus
     select(next)
@@ -333,6 +376,9 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
         break
       case 'open':
         open(action.rows, action.how)
+        break
+      case 'rename':
+        input.onRename?.(action.row.entry)
         break
       case 'collapse-all':
         input.onCollapseAll?.()
@@ -385,7 +431,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
       return
     }
     const pageRows = Math.max(1, Math.floor((scroller?.clientHeight ?? 0) / rowHeight) - 1)
-    const action = treeKeyAction(event, { rows, selection, pageRows, isApple: isAppleKeyboard() })
+    const action = treeKeyAction(event, { rows, selection, pageRows, isApple: isAppleKeyboard(), canRename: input.onRename !== undefined })
     if (action === undefined) return
     event.preventDefault()
     perform(action)
@@ -405,11 +451,12 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     const row = rows[at]
     if (row === undefined) return null
     if (row.type === 'note') return <Note key={row.key} row={row} top={top} t={t} />
+    if (row.type === 'naming') return <Naming key={row.key} row={row} top={top} field={naming?.field} />
     const isPicked = isPickedAt(at)
     return (
       <Entry key={row.key} row={row} top={top} isOpenable={row.kind === 'file' && canOpen?.(row.entry) !== false}
-        isCurrent={at === currentAt} isPicked={isPicked} isJoinedAbove={isPicked && isPickedAt(at - 1)}
-        isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
+        isCurrent={at === currentAt} isPicked={isPicked} isDimmed={dimmed?.has(row.key) === true}
+        isJoinedAbove={isPicked && isPickedAt(at - 1)} isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
         litGuide={lit !== undefined && at >= lit.from && at < lit.to ? lit.guide : undefined}
         highlight={highlight} currentRef={at === currentAt ? currentRef : undefined} actions={actions} Accessory={Accessory} t={t} />
     )

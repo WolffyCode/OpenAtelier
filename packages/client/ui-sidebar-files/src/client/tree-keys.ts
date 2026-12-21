@@ -14,6 +14,7 @@ export type TreeKeyAction =
   | { readonly type: 'select'; readonly selection: TreeSelection }
   | { readonly type: 'toggle'; readonly row: EntryRow }
   | { readonly type: 'open'; readonly rows: readonly EntryRow[]; readonly how: TreeOpening }
+  | { readonly type: 'rename'; readonly row: EntryRow }
   | { readonly type: 'collapse-all' }
 
 /** The parts of a keyboard event the tree reads. */
@@ -27,6 +28,8 @@ export interface TreeKeyContext {
   readonly pageRows: number
   /** Whether Command does what Control does elsewhere. */
   readonly isApple: boolean
+  /** Whether Enter gives an entry another name, as in the Finder; it presses the row otherwise. */
+  readonly canRename: boolean
 }
 
 function nextEntry(rows: readonly TreeRow[], from: number, step: 1 | -1): EntryRow | undefined {
@@ -114,7 +117,9 @@ export function treeKeyAction(event: TreeKeyEvent, context: TreeKeyContext): Tre
     case 'ArrowRight': return right(row, at, event, context)
     case 'ArrowLeft': return left(row, at, event, context)
     case ' ': return row.kind === 'directory' ? { type: 'toggle', row } : { type: 'open', rows: filesToOpen(row, context), how: 'keep' }
-    case 'Enter': return event.shiftKey && row.kind === 'file' ? { type: 'open', rows: filesToOpen(row, context), how: 'beside' } : undefined
+    case 'Enter':
+      if (event.shiftKey) return row.kind === 'file' ? { type: 'open', rows: filesToOpen(row, context), how: 'beside' } : undefined
+      return context.canRename ? { type: 'rename', row } : undefined
     default: return undefined
   }
 }

@@ -180,6 +180,7 @@
     { "path": "./packages/oa/agent-codex" },
     { "path": "./packages/oa/paseo-runtime" },
     { "path": "./packages/oa/hosts/tsconfig.host.json" },
+    { "path": "./packages/oa/component-files/tsconfig.host.json" },
     { "path": "./packages/oa/canvas/tsconfig.host.json" },
     { "path": "./packages/oa/chat-content-embedded/tsconfig.ids.json" },
     { "path": "./packages/oa/component-chat/tsconfig.contract.json" },
