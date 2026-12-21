@@ -1,0 +1,198 @@
+/**
+ * Finding by name, the rules, Git's colors, files under others, the card that tells of an item and the settings, in the
+ * whole window (headless, a real Host, a real repository in a temporary folder).
+ */
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Locator, Page } from 'playwright'
+import { expect, it } from 'vitest'
+import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rowOf, shoot, type FilesWindow } from '../../component-editor/tests/support/files-window.ts'
+
+const TIMEOUT = 180_000
+const FIELD = '[data-files-search]'
+const SAID = '[data-files-search-status]'
+const LETTER = '[data-files-letter]'
+
+function git(cwd: string, ...args: string[]): void {
+  execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'ignore' })
+}
+
+/** A repository with one of everything: committed, changed, new, staged, renamed and ignored. */
+function makeRepository(project: string): void {
+  const write = (path: string, text = path): void => {
+    mkdirSync(join(project, path, '..'), { recursive: true })
+    writeFileSync(join(project, path), text)
+  }
+  write('.gitignore', 'dist/\nnode_modules/\n*.log\n')
+  for (const path of ['web/FilePickerMenu.tsx', 'web/FilePickerMenu.test.tsx', 'web/old.ts', 'web/app.ts', 'web/app.test.ts', '说明/登录流程.md', 'package.json', 'pnpm-lock.yaml']) write(path)
+  git(project, 'init', '-q')
+  git(project, 'add', '.')
+  git(project, 'commit', '-qm', 'first')
+  appendFileSync(join(project, 'web/app.ts'), 'changed')
+  git(project, 'mv', 'web/old.ts', 'web/new.ts')
+  write('web/staged.ts')
+  git(project, 'add', 'web/staged.ts')
+  write('web/untracked.ts')
+  write('dist/index.js')
+  write('node_modules/lodash/app.js')
+  write('web/run.log')
+}
+
+async function openRepository(): Promise<FilesWindow & { readonly card: Locator; readonly row: (path: string) => Locator }> {
+  const opened = await openFilesWindow()
+  makeRepository(opened.project)
+  const { cardId } = await opened.probe.openTree({ directory: opened.project })
+  const card = cardOf(opened.page, cardId)
+  // The whole line of an item, with what stands beside its button.
+  const row = (path: string): Locator => card.locator(`[data-files-path="${join(opened.project, path)}"]`)
+  await row('web').waitFor({ timeout: ANSWER_TIMEOUT })
+  return { ...opened, card, row }
+}
+
+async function find(card: Locator, text: string): Promise<void> {
+  if (await card.locator(FIELD).count() === 0) await card.locator('[data-oa-files-search]').click()
+  await card.locator(FIELD).fill(text)
+}
+
+/** Choose a row of a submenu of the directory's menu. */
+async function chooseView(page: Page, card: Locator, name: string): Promise<void> {
+  await card.locator('[data-oa-files-folder]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '显示选项' }).hover()
+  await page.getByRole('menuitem', { name }).or(page.getByRole('menuitemradio', { name })).click()
+}
+
+it('finds by humps, by pinyin and in several pieces, marks in the tree, and goes to what was chosen', { timeout: TIMEOUT }, async () => {
+  const { page, card, row } = await openRepository()
+  await find(card, 'fpm')
+  await row('web/FilePickerMenu.tsx').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(await card.locator(SAID).textContent()).toBe('2 个')
+  expect(await row('web/FilePickerMenu.tsx').locator('mark').allTextContents()).toEqual(['F', 'P', 'M'])
+  await shoot(page, '60-查找')
+  await find(card, 'dllc')
+  await row('说明/登录流程.md').waitFor({ timeout: ANSWER_TIMEOUT })
+  // What was installed is never looked into.
+  await find(card, 'app web')
+  await expect.poll(() => card.locator(SAID).textContent()).toBe('2 个')
+  await page.getByRole('radio', { name: '高亮' }).click()
+  await row('package.json').waitFor({ timeout: ANSWER_TIMEOUT })
+  await expect.poll(() => row('web').textContent()).toContain('2')
+  await page.keyboard.press('Tab')
+  await card.locator(FIELD).press('Enter')
+  await row('web/app.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(await card.locator(SAID).textContent()).toMatch(/^[12] \/ 2$/u)
+  await shoot(page, '61-高亮')
+  await card.locator(FIELD).press('Enter')
+  await card.locator(FIELD).press('Escape')
+  await expect.poll(() => card.locator(FIELD).count()).toBe(0)
+  await expect.poll(() => page.evaluate('document.activeElement?.closest("[data-files-path]")?.dataset.filesPath ?? ""')).toMatch(/app(\.test)?\.ts$/u)
+  await page.keyboard.type('dl')
+  // Typed on the tree itself: the folder is closed, so nothing of it is found.
+  await card.locator('[data-files-typed]').waitFor()
+  await shoot(page, '62-直接打字')
+})
+
+it('takes the rules for the tree and the search alike', { timeout: TIMEOUT }, async () => {
+  const { page, card, row } = await openRepository()
+  await chooseView(page, card, '排除规则…')
+  const field = page.getByPlaceholder('添加文件或目录')
+  await field.fill('web')
+  await field.press('Enter')
+  await shoot(page, '63-排除规则')
+  await field.press('Escape')
+  await expect.poll(() => row('web').count()).toBe(0)
+  await find(card, 'app')
+  await expect.poll(() => card.locator(SAID).textContent()).toBe('未找到结果')
+})
+
+it('colors names by Git and follows a change of a file and of the repository', { timeout: TIMEOUT }, async () => {
+  const { page, card, row, project } = await openRepository()
+  await row('web').getByRole('treeitem').click()
+  const letterOf = (path: string): Promise<string | null> => row(path).locator(LETTER).textContent({ timeout: ANSWER_TIMEOUT })
+  expect([await letterOf('web/app.ts'), await letterOf('web/new.ts'), await letterOf('web/staged.ts'), await letterOf('web/untracked.ts')]).toEqual(['M', 'R', 'A', 'U'])
+  expect(await row('dist').locator('[class*="faint"]').count()).toBe(1)
+  await shoot(page, '64-Git状态')
+  const startedAt = Date.now()
+  appendFileSync(join(project, 'package.json'), ' ')
+  expect(await letterOf('package.json')).toBe('M')
+  console.info(`a change shows after ${String(Date.now() - startedAt)} ms`)
+  git(project, 'add', '.')
+  git(project, 'commit', '-qm', 'second')
+  await expect.poll(() => card.locator(LETTER).count(), { timeout: ANSWER_TIMEOUT }).toBe(0)
+  await chooseView(page, card, '显示被忽略的文件')
+  await expect.poll(() => row('dist').count()).toBe(0)
+})
+
+it('lists files under others, tells of an item, and keeps what is chosen in the settings for every tree', { timeout: TIMEOUT }, async () => {
+  const { page, card, row, probe, project } = await openRepository()
+  await row('web').getByRole('treeitem').click()
+  await row('web/app.test.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  await chooseView(page, card, '文件嵌套')
+  await expect.poll(() => row('web/app.test.ts').count()).toBe(0)
+  await row('web/app.ts').locator('[data-files-arrow]').click()
+  await row('web/app.test.ts').waitFor()
+  await shoot(page, '65-文件嵌套')
+  await row('web').getByRole('treeitem').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '显示简介' }).click()
+  const about = page.locator('[data-oa-files-about]')
+  await about.getByRole('button', { name: '计算' }).click()
+  await about.getByText('个文件').waitFor()
+  await shoot(page, '66-显示简介')
+  await page.keyboard.press('Escape')
+  expect(await about.count()).toBe(0)
+  await chooseView(page, card, '目录树设置…')
+  const settings = page.locator('[data-oa-files-settings]')
+  await settings.getByRole('switch', { name: '显示隐藏文件' }).click()
+  await shoot(page, '67-设置')
+  await page.keyboard.press('Escape')
+  const second = await probe.openTree({ directory: project })
+  await rowOf(cardOf(page, second.cardId), join(project, 'web')).waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(await rowOf(cardOf(page, second.cardId), join(project, '.gitignore')).count()).toBe(0)
+  expect(await page.getByRole('tree').count()).toBe(2)
+  expect(await page.getByRole('treeitem', { name: /^\.gitignore/u }).count()).toBe(0)
+})
+
+it('throws away what was found one by one, and never the folder it is in', { timeout: TIMEOUT }, async () => {
+  const { page, card, row, project } = await openRepository()
+  const kept = readdirSync(join(project, 'web')).length
+  await find(card, 'app')
+  // A click on a file opens it, and the keyboard goes with it.
+  await row('web/app.ts').getByRole('treeitem').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '移到废纸篓' }).click()
+  await expect.poll(() => existsSync(join(project, 'web/app.ts')), { timeout: ANSWER_TIMEOUT }).toBe(false)
+  // The results follow, with the other one selected and the keyboard on it.
+  await expect.poll(() => row('web/app.ts').count(), { timeout: ANSWER_TIMEOUT }).toBe(0)
+  await expect.poll(() => page.evaluate('document.activeElement?.closest("[data-files-path]")?.dataset.filesPath ?? ""')).toBe(join(project, 'web/app.test.ts'))
+  await shoot(page, '68-筛选时删掉一个')
+  await page.keyboard.press('Meta+Backspace')
+  await expect.poll(() => existsSync(join(project, 'web/app.test.ts')), { timeout: ANSWER_TIMEOUT }).toBe(false)
+  await expect.poll(() => card.locator(SAID).textContent(), { timeout: ANSWER_TIMEOUT }).toBe('未找到结果')
+  // Nothing is left to go on to, so the key means nothing now.
+  await page.keyboard.press('Meta+Backspace')
+  await page.keyboard.press('Meta+Backspace')
+  await new Promise((resolve) => { setTimeout(resolve, 500) })
+  expect(readdirSync(join(project, 'web'))).toHaveLength(kept - 2)
+})
+
+it('is for the files put away under another too, and says how many', { timeout: TIMEOUT }, async () => {
+  const { page, card, row, project } = await openRepository()
+  await row('web').getByRole('treeitem').click()
+  await row('web/app.test.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  await chooseView(page, card, '文件嵌套')
+  await expect.poll(() => row('web/app.test.ts').count()).toBe(0)
+  await row('web/app.ts').getByRole('treeitem').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '剪切（2 项）' }).waitFor()
+  await shoot(page, '69-嵌套收着时的菜单')
+  await page.getByRole('menuitem', { name: '移到废纸篓（2 项）' }).click()
+  await card.getByText('已将 2 项移到废纸篓').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect([existsSync(join(project, 'web/app.ts')), existsSync(join(project, 'web/app.test.ts'))]).toEqual([false, false])
+  await shoot(page, '70-嵌套收着时删掉')
+  await page.keyboard.press('Meta+KeyZ')
+  await expect.poll(() => existsSync(join(project, 'web/app.test.ts')), { timeout: ANSWER_TIMEOUT }).toBe(true)
+  // Shown, each is for itself: the arrow selects its row alone.
+  await row('web/app.ts').locator('[data-files-arrow]').click()
+  await row('web/app.test.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  await page.keyboard.press('Meta+Backspace')
+  await card.getByText('已将「app.ts」移到废纸篓').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(existsSync(join(project, 'web/app.test.ts'))).toBe(true)
+})

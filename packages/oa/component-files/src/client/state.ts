@@ -5,12 +5,18 @@ import { z } from 'zod'
 import { DEFAULT_VIEW, EXPANDED_KEPT, type FilesTabState, type FilesView } from '../contract.ts'
 
 const absolutePath = z.string().refine(isAbsoluteWorkspacePath)
-const viewSchema: z.ZodType<Partial<FilesView>> = z.strictObject({
+/** The choices of a view, each of which may be left out. */
+export const viewSchema: z.ZodType<Partial<FilesView>> = z.strictObject({
   sortBy: z.enum(['name', 'type', 'modified']).exactOptional(),
   isReversed: z.boolean().exactOptional(),
   foldersFirst: z.boolean().exactOptional(),
   letterCase: z.enum(['mixed', 'upper', 'lower']).exactOptional(),
   isCompact: z.boolean().exactOptional(),
+  isNested: z.boolean().exactOptional(),
+  isGitShown: z.boolean().exactOptional(),
+  isIgnoredShown: z.boolean().exactOptional(),
+  findsBy: z.enum(['filter', 'mark']).exactOptional(),
+  isFindExact: z.boolean().exactOptional(),
 })
 
 /** A record with another key, or a path that is not absolute, is broken state; the canvas then says it cannot open it. */
@@ -24,10 +30,21 @@ export const filesStateSchema: z.ZodType<FilesTabState> = z.strictObject({
 /**
  * How a tab shows its folders.
  * @param state - the tab's state.
- * @returns the defaults with the tab's own choices over them.
+ * @param chosen - what the user chose for every tab.
+ * @returns the defaults with those choices over them, and the tab's own over both.
  */
-export function viewOf(state: FilesTabState): FilesView {
-  return { ...DEFAULT_VIEW, ...state.view }
+export function viewOf(state: FilesTabState, chosen: Partial<FilesView>): FilesView {
+  return { ...DEFAULT_VIEW, ...chosen, ...state.view }
+}
+
+/**
+ * The choices that differ from what is there without them.
+ * @param view - every choice.
+ * @param base - what is there without them.
+ * @returns the others left out.
+ */
+export function changedView(view: FilesView, base: FilesView): Partial<FilesView> {
+  return Object.fromEntries(Object.entries(view).filter(([key, value]) => value !== base[key as keyof FilesView]))
 }
 
 /**
@@ -35,7 +52,7 @@ export function viewOf(state: FilesTabState): FilesView {
  * @param view - how it shows them.
  * @returns the order, as the listing takes it.
  */
-export function orderOf({ sortBy, isReversed, foldersFirst, letterCase }: Omit<FilesView, 'isCompact'>): WorkspaceDirectoryOrder {
+export function orderOf({ sortBy, isReversed, foldersFirst, letterCase }: Pick<FilesView, 'sortBy' | 'isReversed' | 'foldersFirst' | 'letterCase'>): WorkspaceDirectoryOrder {
   return { by: sortBy, isReversed, directoriesFirst: foldersFirst, letterCase }
 }
 
@@ -43,12 +60,11 @@ export function orderOf({ sortBy, isReversed, foldersFirst, letterCase }: Omit<F
  * Change how a tab shows its folders.
  * @param state - the tab's state.
  * @param change - the choices made now.
- * @returns the state after it, which holds only what differs from the defaults.
+ * @param chosen - what the user chose for every tab.
+ * @returns the state after it, which holds only what differs from that.
  */
-export function withView(state: FilesTabState, change: Partial<FilesView>): FilesTabState {
-  const view = { ...viewOf(state), ...change }
-  const changed = Object.entries(view).filter(([key, value]) => value !== DEFAULT_VIEW[key as keyof FilesView])
-  const own = Object.fromEntries(changed) as Partial<FilesView>
+export function withView(state: FilesTabState, change: Partial<FilesView>, chosen: Partial<FilesView>): FilesTabState {
+  const own = changedView({ ...viewOf(state, chosen), ...change }, viewOf({}, chosen))
   const { view: _before, ...rest } = state
   return Object.keys(own).length === 0 ? rest : { ...rest, view: own }
 }

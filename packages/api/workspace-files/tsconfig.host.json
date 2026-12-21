@@ -11,10 +11,12 @@
     "src/types.ts",
     "src/changes.ts",
     "src/listing.ts",
+    "src/excluded-paths.ts",
     "src/never-listed.ts",
     "src/order.ts",
     "src/descent.ts",
-    "src/search.ts"
+    "src/search.ts",
+    "src/search-listing.ts"
   ],
   "references": [
     { "path": "../../util/native-command" },
@@ -53,6 +55,9 @@
     },
     {
       "path": "../../util/ripgrep"
+    },
+    {
+      "path": "../../util/text-search"
     },
     {
       "path": "../../subprocess/subprocess"

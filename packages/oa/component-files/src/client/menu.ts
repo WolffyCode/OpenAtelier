@@ -53,6 +53,14 @@ export interface MenuTree {
   readonly directory: string
   readonly view: FilesView
   readonly isShowingHidden: boolean
+  /** Whether the directory is in a Git repository, whose states the tree can show. */
+  readonly isInRepository: boolean
+  /** Tell of an entry, or of the directory. */
+  tellAbout(path: string): void
+  /** Show what the tree neither lists nor searches. */
+  showRules(): void
+  /** Open the settings of every tree; undefined while the application has none. */
+  readonly openSettings: (() => void) | undefined
   setView(change: Partial<FilesView>): void
   /** The application's file icon themes, one of them in force. */
   readonly iconThemes: readonly (FileIconThemeName & { readonly isInForce: boolean })[]
@@ -90,6 +98,21 @@ function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
 }
 
 /**
+ * What cutting, copying, moving and throwing away are for: the entries, each with the files that are put away under it, as
+ * in VS Code. Every other command is for the entries alone.
+ * @param entries - what the command was given on.
+ * @returns the items, each file after the one it is under.
+ */
+export function itemsOf(entries: readonly FileBrowserEntry[]): readonly TreeItem[] {
+  return entries.flatMap(entry => [entry, ...entry.putAway ?? []]).map(itemOf)
+}
+
+/** A command's words, with how many it is for when that is not the one row it was given on. */
+function counted(label: string, items: readonly TreeItem[], t: FilesTranslate): string {
+  return items.length === 1 ? label : t('menu.counted', { label, count: String(items.length) })
+}
+
+/**
  * The folder new and pasted entries go into, as in VS Code: the folder a command is for, or the one its file is in.
  * @param entries - what the command is for.
  * @param directory - the tree's directory, for a command that is for no entry.
@@ -113,7 +136,11 @@ function keyRow(key: EditingKey, id: string, label: string, run: () => void, rea
 }
 
 function readOnlyReason(entries: readonly FileBrowserEntry[], t: FilesTranslate): string | undefined {
-  return entries.some(entry => entry.isReadOnly) ? t('menu.readOnly') : undefined
+  return hasReadOnly(entries) ? t('menu.readOnly') : undefined
+}
+
+function hasReadOnly(entries: readonly FileBrowserEntry[]): boolean {
+  return entries.some(entry => entry.isReadOnly || entry.putAway?.some(each => each.isReadOnly) === true)
 }
 
 /** The rows that make something new in the folder a menu is for. */
@@ -148,24 +175,30 @@ function pasteRow(entries: readonly FileBrowserEntry[], tree: MenuTree, t: Files
 /** The rows that cut, copy, paste and duplicate entries. */
 function carryRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
   const { editing } = tree
-  const items = entries.map(itemOf)
+  const items = itemsOf(entries)
   return [
-    { ...keyRow('cut', 'cut', t('menu.cut'), () => { editing.hold('cut', items) }, readOnlyReason(entries, t)), separatorBefore: true },
-    keyRow('copy', 'copy', t('menu.copy'), () => { editing.hold('copy', items) }),
+    { ...keyRow('cut', 'cut', counted(t('menu.cut'), items, t), () => { editing.hold('cut', items) }, readOnlyReason(entries, t)), separatorBefore: true },
+    keyRow('copy', 'copy', counted(t('menu.copy'), items, t), () => { editing.hold('copy', items) }),
     ...entries.length === 1 ? [pasteRow(entries, tree, t)] : [],
-    { id: 'duplicate', label: t('menu.duplicate'), run: () => { void editing.duplicate(items) } },
+    { id: 'duplicate', label: counted(t('menu.duplicate'), items, t), run: () => { void editing.duplicate(items) } },
   ]
 }
 
 /** The rows that give an entry another name and throw entries away, last in their menu. */
 function endRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
-  const items = entries.map(itemOf)
+  const items = itemsOf(entries)
+  const [only] = entries
+  const renameRow: MenuAction[] = []
+  if (only !== undefined && entries.length === 1) {
+    // Only the entry itself gets another name, whatever is put away under it.
+    const whyNot = only.isReadOnly ? t('menu.readOnly') : undefined
+    renameRow.push({
+      id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(whyNot),
+      run: () => { tree.editing.startRenaming(itemOf(only)) },
+    })
+  }
   const reason = readOnlyReason(entries, t)
-  const [only] = items
-  const renameRow: MenuAction[] = only === undefined || items.length > 1
-    ? []
-    : [{ id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(reason), run: () => { tree.editing.startRenaming(only) } }]
-  const trashRow = keyRow('trash', 'trash', t('menu.trash'), () => { void tree.editing.trash(items) }, reason)
+  const trashRow = keyRow('trash', 'trash', counted(t('menu.trash'), items, t), () => { void tree.editing.trash(items) }, reason)
   return [...renameRow, { ...trashRow, icon: namedMenuIcon('general/delete'), ...renameRow.length === 0 ? { separatorBefore: true } : {} }]
 }
 
@@ -188,8 +221,8 @@ function historyRows({ editing }: MenuTree, t: FilesTranslate): MenuAction[] {
  */
 export function runEditingKey(key: EditingKey, entries: readonly FileBrowserEntry[], tree: MenuTree): void {
   const { editing, directory } = tree
-  const items = entries.map(itemOf)
-  const changeable = entries.some(entry => entry.isReadOnly) ? [] : items
+  const items = itemsOf(entries)
+  const changeable = hasReadOnly(entries) ? [] : items
   switch (key) {
     case 'cut': editing.hold('cut', changeable); break
     case 'copy': editing.hold('copy', items); break
@@ -235,7 +268,12 @@ function placeRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: File
       isOne ? t('said.copied', { what: relativePaths[0] ?? '' }) : saidPaths, tree, t),
     copyRow('copy-name', t('menu.copyName'), names.join('\n'), saidNames, tree, t),
     revealRow(first, tree, t),
+    ...isOne ? [aboutRow(first, tree, t)] : [],
   ]
+}
+
+function aboutRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction {
+  return { id: 'about', label: t('menu.about'), run: () => { tree.tellAbout(path) } }
 }
 
 function revealRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction {
@@ -329,9 +367,18 @@ function iconRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
   }]
 }
 
+/** What a repository's files are shown by. */
+function gitRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  const { isGitShown, isIgnoredShown } = tree.view
+  return [
+    { id: 'ignored', label: t('menu.showIgnored'), checked: isIgnoredShown, run: () => { tree.setView({ isIgnoredShown: !isIgnoredShown }) } },
+    { id: 'git', label: t('menu.showGit'), checked: isGitShown, run: () => { tree.setView({ isGitShown: !isGitShown }) } },
+  ]
+}
+
 /** How the directory is shown, for its menu and the tab's: side by side, as the menus open one level deep. */
 function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
-  const { view, isShowingHidden } = tree
+  const { view, isShowingHidden, openSettings } = tree
   return [
     { id: 'sort', label: t('menu.sort'), children: sortRows(tree, t), separatorBefore: true },
     ...iconRows(tree, t),
@@ -339,7 +386,14 @@ function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
       id: 'view', label: t('menu.view'), icon: namedMenuIcon('general/show'),
       children: [
         { id: 'hidden', label: t('menu.showHidden'), checked: isShowingHidden, run: () => { tree.showHidden(!isShowingHidden) } },
-        { id: 'compact', label: t('menu.compact'), checked: view.isCompact, run: () => { tree.setView({ isCompact: !view.isCompact }) } },
+        ...tree.isInRepository ? gitRows(tree, t) : [],
+        {
+          id: 'compact', label: t('menu.compact'), checked: view.isCompact, separatorBefore: true,
+          run: () => { tree.setView({ isCompact: !view.isCompact }) },
+        },
+        { id: 'nested', label: t('menu.nested'), checked: view.isNested, run: () => { tree.setView({ isNested: !view.isNested }) } },
+        { id: 'rules', label: t('menu.rules'), separatorBefore: true, run: () => { tree.showRules() } },
+        ...openSettings === undefined ? [] : [{ id: 'settings', label: t('menu.settings'), run: openSettings }],
       ],
     },
   ]
@@ -381,6 +435,7 @@ export function filesMenu(entries: readonly FileBrowserEntry[], tree: MenuTree, 
     ...find === undefined ? [] : [{ ...find, separatorBefore: true }], ...others,
     { ...copyRow('copy-path', t('menu.copyPath'), directory, t('said.copied', { what: directory }), tree, t), separatorBefore: true },
     revealRow(directory, tree, t),
+    aboutRow(directory, tree, t),
     { id: 'change', label: t('menu.change'), separatorBefore: true, commandId: FILES_COMMANDS.chooseFolder, run: () => { tree.chooseFolder() } },
   ]
 }

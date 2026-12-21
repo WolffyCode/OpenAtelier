@@ -7,9 +7,14 @@
  * - Clock: from the click to the second frame after the last row it brings is in the document, or the row it takes away
  *   is out of it. Work the page does after that frame shows up as a long task.
  * - Each number is the middle of {@link ROUNDS} rounds; the first opening of a folder has one round per folder.
+ * - With `OA_FILES_SPEED_GIT=1` the folders are in a Git repository with a changed file in each block, so that every row
+ *   is asked for its state.
+ * - A letter typed in the search counts to the second frame after what it found is said.
  * - Scrolling moves the tree by {@link SCROLL_STEP} each frame, over and back, and reports the gaps between frames.
  */
+import { execFile } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { promisify } from 'node:util'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
@@ -18,7 +23,8 @@ import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rowOf } from '../../component-
 
 /** Where the numbers go; without it the suite is skipped. */
 const REPORT = process.env.OA_FILES_SPEED
-const TIMEOUT = 150_000
+const IS_IN_GIT = process.env.OA_FILES_SPEED_GIT === '1'
+const TIMEOUT = 300_000
 const ROUNDS = 5
 const SCROLL_FRAMES = 180
 const SCROLL_STEP = 420
@@ -74,6 +80,19 @@ async function installClock(page: Page): Promise<void> {
         await this.frame()
         await this.frame()
       },
+      async type(text) {
+        const field = document.querySelector('[data-files-search]')
+        const said = document.querySelector('[data-files-search-status]')
+        const before = said.textContent
+        const started = performance.now()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, text)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+        const body = document.querySelector('[data-files-body]')
+        while (body.getAttribute('aria-busy') !== 'true' && performance.now() - started < 1000) await this.frame()
+        while (body.getAttribute('aria-busy') === 'true' || said.textContent === '') await this.frame()
+        await this.frame()
+        return performance.now() - started
+      },
       heap: () => Math.round(performance.memory.usedJSHeapSize / 1048576),
       drawn: () => document.querySelectorAll('[data-files-path]').length,
     }`)
@@ -94,6 +113,16 @@ function fill(folder: string, count: number): void {
   for (let index = 0; index < count; index += 1) writeFileSync(join(folder, `file-${String(index).padStart(5, '0')}.ts`), '')
 }
 
+/** Make a repository of the blocks, with one changed file in each. */
+async function commitAndChange(root: string, blocks: readonly string[]): Promise<void> {
+  const run = promisify(execFile)
+  const git = (...args: string[]) => run('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: root })
+  await git('init', '-q')
+  await git('add', '.')
+  await git('commit', '-qm', 'first')
+  for (const block of blocks) writeFileSync(join(block, 'file-00500.ts'), 'changed')
+}
+
 it.skipIf(REPORT === undefined)('measures the tree over real folders', { timeout: TIMEOUT }, async () => {
   const { page, probe, project, other } = await openFilesWindow()
   const thousands = Array.from({ length: ROUNDS }, (_, index) => join(project, `a${index}`))
@@ -102,6 +131,7 @@ it.skipIf(REPORT === undefined)('measures the tree over real folders', { timeout
   for (const folder of tenThousands) fill(folder, TEN_THOUSAND)
   const blocks = Array.from({ length: BLOCKS }, (_, index) => join(other, `block-${String(index).padStart(2, '0')}`))
   for (const folder of blocks) fill(folder, THOUSAND)
+  if (IS_IN_GIT) await commitAndChange(other, blocks)
   const lines: string[] = [`load ${loadavg().map(value => value.toFixed(1)).join(' ')}`]
 
   const { cardId } = await probe.openTree({ directory: project })
@@ -151,5 +181,11 @@ it.skipIf(REPORT === undefined)('measures the tree over real folders', { timeout
   }
   lines.push(told('among 50,000 rows, closing 1,000', middle(closing)), told('among 50,000 rows, opening again', middle(again)))
   lines.push(`rows in the document ${await page.evaluate<number>('window.__speed.drawn()')}, page heap ${await page.evaluate<number>('window.__speed.heap()')} MB`)
+  await page.locator('[data-oa-files-search]').first().click()
+  const typed: Step[] = []
+  for (const text of ['f', 'fi', 'fi0', 'fi04', 'fi042', 'blo 042']) {
+    typed.push({ ms: await page.evaluate<number>(`window.__speed.type(${JSON.stringify(text)})`), longest: 0 })
+  }
+  lines.push(`50,000 files, each letter of a search: ${typed.map(step => step.ms.toFixed(0)).join(', ')} ms`)
   writeFileSync(REPORT ?? '', `${lines.join('\n')}\n`)
 })

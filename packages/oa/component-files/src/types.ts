@@ -112,6 +112,49 @@ export type RestoreResult =
   | { readonly status: 'restored'; readonly mark: ItemMark }
   | { readonly status: 'failed'; readonly code: FileChangeErrorCode }
 
+/** How an item differs from the last commit; `ignored` ones are left out by a `.gitignore`, and `deleted` ones are gone from the disk. */
+export type GitState = 'conflict' | 'modified' | 'renamed' | 'added' | 'untracked' | 'deleted' | 'ignored'
+
+/** An item's path below the followed directory, and its state; a folder's counts for all that is in it. */
+export type GitEntry = readonly [path: string, state: GitState]
+
+/** One frame of a directory's Git states. */
+export type GitFrame =
+  /** The directory is in no repository, or the computer has no Git. */
+  | { readonly type: 'none' }
+  /** All of them, in place of whatever was told before. */
+  | {
+    readonly type: 'all'
+    readonly entries: readonly GitEntry[]
+    /** There are more than anybody can look through; these are the first. */
+    readonly isCut: boolean
+  }
+  /** What is known now of some paths and all below them, in place of what was told of those before. */
+  | { readonly type: 'some'; readonly paths: readonly string[]; readonly entries: readonly GitEntry[] }
+
+/** What an item is. */
+export interface ItemFacts {
+  /** What it is itself; a link is a link whatever it leads to. */
+  readonly kind: 'file' | 'folder' | 'link' | 'other'
+  /** In bytes; a folder has none of its own. */
+  readonly size?: number
+  readonly modifiedMs: number
+  readonly createdMs: number
+  /** Where a link leads, as it is written in it. */
+  readonly target?: string
+  /** Nothing is where the link leads. */
+  readonly isBroken?: true
+  readonly isReadOnly?: true
+}
+
+/** How much is in a folder, so far or in all. */
+export interface FolderSize {
+  readonly files: number
+  readonly bytes: number
+  /** All of it is counted. The last frame. */
+  readonly isDone: boolean
+}
+
 /** Why the Host did not do what was asked. */
 export type FileChangeErrorCode =
   /** The item, or the folder it is in, is not there. */

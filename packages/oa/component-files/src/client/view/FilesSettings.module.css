@@ -1,0 +1,160 @@
+/* The page beside DSH's own ones: their titles, cards and rows. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.page h2 {
+  margin: 0 0 -4px;
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 28px;
+}
+
+.page h3 {
+  margin: 0;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.page p {
+  margin: 0 0 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.card {
+  padding: 0 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.card > .row + .row,
+.card > .rule + .rule {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.row b {
+  display: block;
+  font-weight: 400;
+}
+
+.row small {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.names {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.names > span,
+.rule > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.names > span {
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.names > small {
+  flex-basis: 100%;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.page input {
+  flex: 1;
+  min-width: 130px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.page input::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.names button,
+.rule > span > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.rule {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.rule > input {
+  margin: 12px 0;
+}
+
+.rule > span {
+  flex: none;
+  width: 130px;
+}
+
+.restore {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .names button:hover,
+  .rule > span > button:hover,
+  .restore:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

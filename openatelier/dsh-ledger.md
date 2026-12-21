@@ -1243,6 +1243,106 @@
 | 0321-D1228 | `docs/subsystems/workspace.md` | 写文件服务的接口变了 |
 | 0321-D1228 | `docs/subsystems/workspace.zh.md` | 写文件服务的接口变了 |
 | 0321-D1228 | `scripts/gen-cordis-catalog.ts` | 写文件服务的新类型归目录树组件说明 |
+| 0321-D1229 | `packages/util/text-search/README.i18n.yaml` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/README.md` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/README.zh.md` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/package.json` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/src/file-names.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/src/pinyin.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/tests/file-names.spec.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/tests/pinyin.spec.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/api/workspace-files/README.i18n.yaml` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/README.md` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/README.zh.md` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/package.json` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/index.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/search-listing.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/search.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/types.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tests/search-listing.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tests/search.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tsconfig.host.json` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `tsconfig.base.json` | 新的子路径导出指到源码 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/README.md` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/README.zh.md` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/package.json` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FindBar.module.css` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/SearchSettings.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/face.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/index.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-preferences.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-workspace.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/store.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tsconfig.json` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1231 | `packages/deliverables/workspace-changes/package.json` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
+| 0321-D1231 | `packages/deliverables/workspace-changes/src/git.ts` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
+| 0321-D1231 | `packages/deliverables/workspace-changes/src/index.ts` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
+| 0321-D1232 | `scripts/gen-cordis-catalog.ts` | `ctx.fileFacts` 进能力目录和关系图，文件组件可以用 `resolveGit` |
+| 0321-D1232 | `scripts/gen-doc-graphs.ts` | `ctx.fileFacts` 进能力目录和关系图，文件组件可以用 `resolveGit` |
+| 0321-D1232 | `scripts/package-dependency-policy.ts` | `ctx.fileFacts` 进能力目录和关系图，文件组件可以用 `resolveGit` |
+| 0321-D1232 | `docs/capability-seams.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
+| 0321-D1232 | `docs/subsystems/workspace.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
+| 0321-D1232 | `docs/subsystems/workspace.zh.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
+| 0321-D1233 | `docs/capability-seams.i18n.yaml` | `ctx.fileFacts` 进中文的能力清单 |
+| 0321-D1233 | `docs/capability-seams.zh.md` | `ctx.fileFacts` 进中文的能力清单 |
+| 0321-D1234 | `packages/api/workspace-files/README.i18n.yaml` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/README.md` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/README.zh.md` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/package.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/excluded-paths.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/index.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/search-listing.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/search.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/types.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/tests/search-listing.spec.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/tsconfig.client.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/tsconfig.host.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/client/tsdown.client.ts` | `./excluded-paths` 跟 `./never-listed` 一样可以内联进插件 |
+| 0321-D1234 | `tsconfig.base.json` | 新的子路径导出指到源码 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/README.i18n.yaml` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/README.md` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/README.zh.md` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/SearchSettings.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/face.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/search-workspace.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/search-rules.client.spec.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1237 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | `isShownEntry` 的参数不用解构，JSDoc 能逐个说明 |
+| 0321-D1238 | `packages/deliverables/workspace-changes/src/git.ts` | `GitRunner` 不继承 GIT_DIR、GIT_WORK_TREE、GIT_INDEX_FILE、GIT_CEILING_DIRECTORIES、GIT_CONFIG_PARAMETERS，Host 从钩子里起来也读对仓库 |
+| 0321-D1238 | `packages/deliverables/workspace-changes/tests/git.spec.ts` | `GitRunner` 不继承 GIT_DIR、GIT_WORK_TREE、GIT_INDEX_FILE、GIT_CEILING_DIRECTORIES、GIT_CONFIG_PARAMETERS，Host 从钩子里起来也读对仓库 |
 
 ## 定制
 
@@ -2298,6 +2398,11 @@
 | 0321-D1225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1225 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1228 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的接口变了 |
+| 0321-D1232 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 文件的 Git 状态、简介和查找的新类型进目录，生成的 |
+| 0321-D1232 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 文件的 Git 状态、简介和查找的新类型进目录，生成的 |
+| 0321-D1232 | `pnpm-lock.yaml` | 拼音库挪到共用的文本搜索包，生成的 |
+| 0321-D1233 | `pnpm-lock.yaml` | 子进程包在文件组件里换成开发依赖，生成的 |
+| 0321-D1236 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | `isListedAnew` 进接口目录，生成的 |
 
 ## 迁走
 

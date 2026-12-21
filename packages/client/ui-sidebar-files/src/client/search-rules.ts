@@ -9,9 +9,12 @@
  * reader types, and reads the list back from a stored value; the Host's
  * workspace search applies the rules.
  *
+ * How a typed path is read is the Host search's, in `@deepseek-ai/dsh-api-workspace-files/excluded-paths`.
+ *
  * The list records no origin: a default path the reader removed and then
  * added again by hand counts as a default that is present.
  */
+import { normalizeRulePath, type RuleInvalidReason } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
 
 /** One exclusion rule as the settings list shows and stores it. */
 export interface ExclusionRule {
@@ -20,14 +23,6 @@ export interface ExclusionRule {
   /** Whether the search leaves this path out now. */
   readonly enabled: boolean
 }
-
-/** Why a typed rule path was refused; each reason has its own `settings.invalid.*` line. */
-export type RuleInvalidReason = 'empty' | 'nul' | 'absolute' | 'parent' | 'glob'
-
-/** A typed rule path after normalization, or why it was refused. */
-export type RulePathResult =
-  | { readonly kind: 'ok'; readonly path: string }
-  | { readonly kind: 'invalid'; readonly reason: RuleInvalidReason }
 
 /** The search panel's persisted choices. */
 export interface WorkspaceSearchPreferences {
@@ -50,42 +45,13 @@ const DEFAULT_EXCLUDED_PATHS: readonly string[] = [
   '.DS_Store', '.Spotlight-V100', '.Trashes', '.fseventsd', 'Thumbs.db', 'desktop.ini', '$RECYCLE.BIN', 'System Volume Information',
 ]
 
-/** Characters that would make a literal path read as a pattern. */
-const GLOB = /[*?[\]{}!]/
-
 /**
- * Normalize a typed rule path: trim it, turn `\` into `/`, merge repeated
- * `/`, and drop leading `./`, trailing `/`, and whitespace exposed at either
- * edge. Internal whitespace stays unchanged.
- *
- * Refuses an empty path, one containing NUL, an absolute one (leading `/`, a
- * drive letter such as `C:`, or `~`, including prefixes exposed by dropping
- * leading `./` and whitespace), one with a `.` or `..` segment, and one
- * containing a glob character (`* ? [ ] { } !`). Other characters, such as
- * `$` and spaces, are kept literally.
- * @param input - the text the reader typed.
- * @returns the normalized path, unchanged by normalization again, or why it was refused.
+ * A rule list with every rule enabled.
+ * @param paths - the rules' normalized paths; those a search leaves out by default without them.
+ * @returns a new list in their order.
  */
-export function normalizeRulePath(input: string): RulePathResult {
-  const slashed = input.trim().replace(/\\/g, '/')
-  if (slashed === '') return { kind: 'invalid', reason: 'empty' }
-  if (slashed.includes('\0')) return { kind: 'invalid', reason: 'nul' }
-  const relative = slashed.replace(/\/{2,}/g, '/').replace(/^(?:\s|\.\/)+/, '')
-  if (slashed.startsWith('/') || /^(?:\/|~|[A-Za-z]:)/.test(relative)) return { kind: 'invalid', reason: 'absolute' }
-  // Anchor the suffix scan at the start so long internal whitespace is not scanned repeatedly.
-  const path = relative.replace(/^(.*[^\s/])?[\s/]*$/s, '$1')
-  if (GLOB.test(path)) return { kind: 'invalid', reason: 'glob' }
-  if (path === '') return { kind: 'invalid', reason: 'empty' }
-  if (path.split('/').some(segment => segment === '.' || segment === '..')) return { kind: 'invalid', reason: 'parent' }
-  return { kind: 'ok', path }
-}
-
-/**
- * The default rule list, every rule enabled.
- * @returns a new list in default order.
- */
-export function defaultRules(): ExclusionRule[] {
-  return DEFAULT_EXCLUDED_PATHS.map(path => ({ path, enabled: true }))
+export function defaultRules(paths: readonly string[] = DEFAULT_EXCLUDED_PATHS): ExclusionRule[] {
+  return paths.map(path => ({ path, enabled: true }))
 }
 
 /**
@@ -146,14 +112,14 @@ export function enabledPaths(rules: readonly ExclusionRule[]): string[] {
 }
 
 /**
- * Whether a rule list equals the default list: the same paths in the same
- * order, every rule enabled.
+ * Whether two rule lists are the same: the same paths in the same order, and the same of them enabled.
  * @param rules - the current list.
- * @returns `true` when nothing differs from {@link defaultRules}.
+ * @param defaults - the list it is compared with, {@link defaultRules} without it.
+ * @returns `true` when nothing differs.
  */
-export function isDefaultRules(rules: readonly ExclusionRule[]): boolean {
-  return rules.length === DEFAULT_EXCLUDED_PATHS.length
-    && rules.every((rule, index) => rule.path === DEFAULT_EXCLUDED_PATHS[index] && rule.enabled)
+export function isDefaultRules(rules: readonly ExclusionRule[], defaults: readonly ExclusionRule[] = defaultRules()): boolean {
+  return rules.length === defaults.length
+    && rules.every((rule, index) => rule.path === defaults[index]?.path && rule.enabled === defaults[index].enabled)
 }
 
 /**
@@ -215,10 +181,24 @@ export function changedSearchPreferences(
   preferences: WorkspaceSearchPreferences, defaults = defaultSearchPreferences(),
 ): Partial<WorkspaceSearchPreferences> | undefined {
   const changed: { -readonly [K in keyof WorkspaceSearchPreferences]?: WorkspaceSearchPreferences[K] } = {}
-  if (!isDefaultRules(preferences.rules)) changed.rules = preferences.rules.map(rule => ({ path: rule.path, enabled: rule.enabled }))
+  if (!isDefaultRules(preferences.rules, defaults.rules)) {
+    changed.rules = preferences.rules.map(rule => ({ path: rule.path, enabled: rule.enabled }))
+  }
   if (preferences.showHidden !== defaults.showHidden) changed.showHidden = preferences.showHidden
   if (preferences.respectGitignore !== defaults.respectGitignore) changed.respectGitignore = preferences.respectGitignore
   return Object.keys(changed).length === 0 ? undefined : changed
+}
+
+/**
+ * Which entries a rule list leaves out.
+ * @param rules - the current list.
+ * @returns tells it of an entry, by its name and its `/`-joined path below the root.
+ */
+export function excludedBy(rules: readonly ExclusionRule[]): (name: string, relativePath: () => string) => boolean {
+  const paths = enabledPaths(rules)
+  const names = new Set(paths.filter(path => !path.includes('/')))
+  const places = new Set(paths.filter(path => path.includes('/')))
+  return (name, relativePath) => names.has(name) || (places.size > 0 && places.has(relativePath()))
 }
 
 /**

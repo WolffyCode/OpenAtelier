@@ -10,7 +10,7 @@
  * holds whatever an earlier build or the reader wrote: each entry is read
  * through {@link readSearchPreferences} rather than trusted.
  */
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   changedSearchPreferences, defaultSearchPreferences, readSearchPreferences, type WorkspaceSearchPreferences,
@@ -72,38 +72,52 @@ export interface WorkspaceSearchPreferenceBook {
    * @param patch - any of the exclusion rules, the hidden-entry choice, and the `.gitignore` choice.
    */
   readonly update: (cwd: string, patch: Partial<WorkspaceSearchPreferences>) => void
+  /** What a root the reader never changed gets. */
+  readonly defaults: HostObservable<WorkspaceSearchPreferences>
+  /** Give the roots the reader never changed something else. @param defaults - what they get. */
+  readonly setDefaults: (defaults: WorkspaceSearchPreferences) => void
 }
 
 /**
  * Keep the preferences of every workspace root in one persisted store.
  * @param store - the persisted store; its rehydrated value may be anything JSON can hold.
- * @param defaults - what a root the reader never changed gets.
+ * @param initial - what a root the reader never changed gets until it is given something else.
  * @returns the preferences by workspace root.
  */
 export function createSearchPreferenceBook(
-  store: SnapshotStore<unknown>, defaults: WorkspaceSearchPreferences = defaultSearchPreferences(),
+  store: SnapshotStore<unknown>, initial: WorkspaceSearchPreferences = defaultSearchPreferences(),
 ): WorkspaceSearchPreferenceBook {
+  const defaults = createSnapshotStore(initial)
   const sources = new Map<string, HostObservable<WorkspaceSearchPreferences>>()
   const source = (cwd: string): HostObservable<WorkspaceSearchPreferences> => {
     const key = workspaceKey(cwd)
     const known = sources.get(key)
     if (known !== undefined) return known
-    let seen: { readonly raw: unknown; readonly preferences: WorkspaceSearchPreferences } | undefined
+    let seen: { readonly raw: unknown; readonly base: WorkspaceSearchPreferences; readonly preferences: WorkspaceSearchPreferences }
+      | undefined
     const created: HostObservable<WorkspaceSearchPreferences> = {
       getSnapshot: () => {
         const raw = storedEntry(store.getSnapshot(), key)
-        if (seen === undefined || seen.raw !== raw) {
-          seen = { raw, preferences: raw === undefined ? defaults : readSearchPreferences(raw, defaults) }
+        const base = defaults.getSnapshot()
+        if (seen === undefined || seen.raw !== raw || seen.base !== base) {
+          seen = { raw, base, preferences: raw === undefined ? base : readSearchPreferences(raw, base) }
         }
         return seen.preferences
       },
-      subscribe: listener => store.subscribe(listener),
+      subscribe: (listener) => {
+        const releases = [store.subscribe(listener), defaults.subscribe(listener)]
+        return () => { for (const release of releases) release() }
+      },
     }
     sources.set(key, created)
     return created
   }
   return {
     source,
+    defaults,
+    setDefaults(next) {
+      if (JSON.stringify(next) !== JSON.stringify(defaults.getSnapshot())) defaults.set(next)
+    },
     update(cwd, patch) {
       const preferences = { ...source(cwd).getSnapshot(), ...patch }
       const key = workspaceKey(cwd)
@@ -111,7 +125,7 @@ export function createSearchPreferenceBook(
       const entries = typeof stored === 'object' && stored !== null && !Array.isArray(stored)
         ? Object.entries(stored).filter(([name]) => name !== key)
         : []
-      const changed = changedSearchPreferences(preferences, defaults)
+      const changed = changedSearchPreferences(preferences, defaults.getSnapshot())
       if (changed !== undefined) entries.push([key, changed])
       store.set(Object.fromEntries(entries))
     },

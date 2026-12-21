@@ -1,135 +1,87 @@
-/** Workspace-relative name and path discovery through packaged ripgrep. */
-import { readRipgrepLines, spawnRipgrep, type RipgrepLinesResult } from '@deepseek-ai/dsh-util-ripgrep'
+/** Workspace-relative name and path discovery over the files packaged ripgrep lists. */
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { VERSION_CONTROL_NAMES } from './never-listed.ts'
+import { FileNameQuery, type FileNameMatching } from '@deepseek-ai/dsh-util-text-search/file-names'
+import { listFiles, type KeptListings, type ListingFilters, type SearchLimits } from './search-listing.ts'
 import type { WorkspaceFileSearchMatch, WorkspaceFileSearchResult } from './types.ts'
 
-/** Deployment budgets on one search's results, listed files and process. */
-export interface SearchLimits {
-  /** Cap on returned matches; additional matches report truncation after the bounded scan. */
-  readonly maxResults: number
-  /**
-   * Cap on files considered from rg output. An extra file in the unsorted listing starts a path-sorted listing;
-   * an extra file there terminates rg and reports the search incomplete.
-   */
-  readonly maxEntries: number
-  /** Search process termination grace in milliseconds. */
-  readonly graceMs: number
-  /** Search deadline in milliseconds; expiry rejects rather than returning partial results. */
-  readonly timeoutMs: number
-  /** Byte cap on retained search-process stderr diagnostics. */
-  readonly stderrMaxBytes: number
-}
-
 /** Resolved inputs of one search; the caller validates the root and trims the query. */
-export interface SearchSpec extends SearchLimits {
-  /** Canonical workspace root in the subprocess execution world. */
-  readonly cwd: string
+export interface SearchSpec extends ListingFilters, SearchLimits {
   /** Non-empty query without surrounding whitespace. */
   readonly query: string
-  /** Literal names at any depth, or exact root-relative paths when containing `/`. */
-  readonly excludedPaths: readonly string[]
-  /** Whether hidden files and directories may participate. */
-  readonly includeHidden: boolean
-  /** Whether ripgrep's native ignore rules apply. */
-  readonly respectGitignore: boolean
+  /** How names are found; the query is one run of characters without it. */
+  readonly matching?: FileNameMatching | undefined
+  /** Whether the last listing of the root no longer does. */
+  readonly isListedAnew?: boolean | undefined
 }
 
-/** Quote names as literal rg glob components, not patterns. */
-function exclusion(path: string): string {
-  const literal = path.replace(/[\\*?\[\]{}!]/g, '\\$&')
-  return `--glob=!${path.includes('/') ? '/' : ''}${literal}`
+/** A match with its place among the others. */
+interface ScoredMatch extends WorkspaceFileSearchMatch {
+  readonly score: number
+  readonly depth: number
+}
+
+/** Puts one search's query to a path; undefined for one that does not match. */
+type MatchPath = (path: string) => Pick<ScoredMatch, 'score' | 'ranges'> | undefined
+
+function matcherOf({ query, matching }: Pick<SearchSpec, 'query' | 'matching'>): MatchPath {
+  if (matching !== undefined) {
+    const names = new FileNameQuery(query, matching)
+    return path => names.match(path)
+  }
+  const needle = query.toLowerCase()
+  const byPath = query.includes('/')
+  return (path) => {
+    const text = byPath ? path : path.slice(path.lastIndexOf('/') + 1)
+    return text.toLowerCase().includes(needle) ? { score: 0 } : undefined
+  }
+}
+
+function depthOf(path: string): number {
+  let depth = 0
+  for (let at = path.indexOf('/'); at !== -1; at = path.indexOf('/', at + 1)) depth += 1
+  return depth
+}
+
+/** The best first; those as good as each other by depth, then path. */
+function compareMatches(first: ScoredMatch, second: ScoredMatch): number {
+  return second.score - first.score || first.depth - second.depth || (first.path < second.path ? -1 : 1)
 }
 
 /**
- * Match names, or relative paths for queries containing `/`, without case.
+ * Match names, or relative paths for queries containing `/`, without case, or as `matching` finds a file by its name.
  * Directories derive only from listed files; empty directories and links are
- * absent. Results sort by depth, then path, after scanning the bounded file set.
- * rg first lists files in traversal order; when that listing exceeds
- * `maxEntries`, a path-sorted listing replaces it, so the scanned files are the
- * first `maxEntries` paths in path order. The deadline covers both listings.
- * Native ignore handling and read failures belong to rg: exit 2 reports partial
- * results; launch and other execution failures reject with a RemoteError.
+ * absent. Results sort by how well they match, then depth, then path, after scanning the bounded file set
+ * {@link listFiles} gives, whose failures reject here.
  * @param subprocess - the composed process spawner, co-located with the filesystem.
  * @param spec - validated root, query, filters and process budgets.
  * @param signal - cancellation; rejection preserves its exact reason.
- * @returns bounded shallow-first matches and independent truncation/incompleteness flags.
+ * @param listings - the last listings, for a query that is typed letter by letter; every search lists anew without them.
+ * @returns bounded matches, how many there are in all, and independent truncation/incompleteness flags.
  */
 export async function searchWorkspace(
   subprocess: Pick<SubprocessRuntime, 'spawn'>,
   spec: SearchSpec,
   signal: AbortSignal,
+  listings?: Pick<KeptListings, 'get' | 'forget'>,
 ): Promise<WorkspaceFileSearchResult> {
-  const timeout = new AbortController()
-  const timer = setTimeout(() => {
-    timeout.abort(new RemoteError('workspace-file/search-failed', 'Workspace file search timed out; narrow the workspace or increase search.timeoutMs', {}))
-  }, spec.timeoutMs)
-  const combined = AbortSignal.any([signal, timeout.signal])
-  const needle = spec.query.toLowerCase()
-  const byPath = spec.query.includes('/')
-  /** Collect matches from at most `spec.maxEntries` listed files; `stopped` reports that rg listed more. */
-  const scan = async (sorted: boolean) => {
-    const entries = new Map<string, WorkspaceFileSearchMatch>()
-    const admit = (path: string, type: WorkspaceFileSearchMatch['type']): void => {
-      const name = path.slice(path.lastIndexOf('/') + 1)
-      if ((byPath ? path : name).toLowerCase().includes(needle)) entries.set(path, { path, type })
+  if (spec.isListedAnew === true) listings?.forget(spec.cwd)
+  const list = (until: AbortSignal) => listFiles(subprocess, spec, until)
+  const { files, directories, isIncomplete } = await (listings === undefined ? list(signal) : listings.get(spec, list, signal))
+  const matchPath = matcherOf(spec)
+  const matches: ScoredMatch[] = []
+  const admitAll = (paths: readonly string[], type: WorkspaceFileSearchMatch['type']): void => {
+    for (const path of paths) {
+      const match = matchPath(path)
+      if (match !== undefined) matches.push({ path, type, depth: depthOf(path), ...match })
     }
-    let run: RipgrepLinesResult
-    let stderr = ''
-    try {
-      const handle = await spawnRipgrep(subprocess, {
-        argv: [
-          '--files', ...sorted ? ['--sort=path'] : [], '--null', '--path-separator=/',
-          ...spec.includeHidden ? ['--hidden'] : [],
-          ...spec.respectGitignore ? [] : ['--no-ignore'],
-          ...[...VERSION_CONTROL_NAMES, ...spec.excludedPaths].map(exclusion),
-        ],
-        cwd: spec.cwd,
-        stdio: { stdin: 'ignore', stdout: 'pipe', stderr: { maxBytes: spec.stderrMaxBytes } },
-        graceMs: spec.graceMs,
-        signal: combined,
-      })
-      let listed = 0
-      run = await readRipgrepLines(handle, '\0', (path) => {
-        if (listed === spec.maxEntries) return false
-        admit(path, 'file')
-        let end = path.lastIndexOf('/')
-        while (end !== -1) {
-          admit(path.slice(0, end), 'directory')
-          end = path.lastIndexOf('/', end - 1)
-        }
-        listed += 1
-        return true
-      })
-      stderr = handle.collected.stderr?.readFrom(0).text.trim() ?? ''
-    } catch (cause: unknown) {
-      signal.throwIfAborted()
-      timeout.signal.throwIfAborted()
-      throw new RemoteError('workspace-file/search-failed', `Could not launch or read workspace file search: ${String(cause)}; the subprocess provider must be able to execute the packaged ripgrep binary`, {}, { cause })
-    }
-    const { outcome, stopped } = run
-    combined.throwIfAborted()
-    if (!stopped && (outcome.signal !== null || (outcome.exitCode !== 0 && outcome.exitCode !== 1 && outcome.exitCode !== 2))) {
-      throw new RemoteError('workspace-file/search-failed', `Workspace file search exited with code ${outcome.exitCode} and signal ${outcome.signal}; check the subprocess provider${stderr.length > 0 ? `: ${stderr}` : ''}`, {})
-    }
-    return { outcome, stopped, entries }
   }
-  try {
-    combined.throwIfAborted()
-    // `--sort=path` forces single-threaded traversal; only a listing cut at the cap needs its deterministic prefix.
-    let listing = await scan(false)
-    if (listing.stopped) listing = await scan(true)
-    const matches = [...listing.entries.values()].sort((a, b) => {
-      const depth = a.path.split('/').length - b.path.split('/').length
-      return depth || (a.path < b.path ? -1 : 1)
-    })
-    return {
-      matches: matches.slice(0, spec.maxResults),
-      truncated: matches.length > spec.maxResults,
-      incomplete: listing.stopped || listing.outcome.exitCode === 2,
-    }
-  } finally {
-    clearTimeout(timer)
+  admitAll(directories, 'directory')
+  admitAll(files, 'file')
+  matches.sort(compareMatches)
+  return {
+    matches: matches.slice(0, spec.maxResults).map(({ score: _score, depth: _depth, ...match }) => match),
+    total: matches.length,
+    truncated: matches.length > spec.maxResults,
+    incomplete: isIncomplete,
   }
 }

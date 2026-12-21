@@ -2,7 +2,7 @@
  * Which rows of a tree are selected, and which one the keyboard is on. Rows are named by their keys, so a selection
  * outlasts listing again, ordering anew and rows out of sight.
  */
-import type { EntryRow, TreeRow } from './tree-rows.ts'
+import { rowAbove, type EntryRow, type TreeRow } from './tree-rows.ts'
 
 /** A tree's selection. */
 export interface TreeSelection {
@@ -86,7 +86,8 @@ export function pickFocusOnly(selection: TreeSelection): TreeSelection {
 
 /**
  * The entries a command on a row is for: the whole selection when the row is in it, else the row alone. An entry under
- * another one of them is left out, as its directory stands for it.
+ * another one of them is left out, as its directory stands for it. What is selected without a row, as in a closed
+ * directory or among what is not shown, is never meant: nobody sees it.
  * @param selection - the selection.
  * @param key - the row the command was given on; without one, the selection.
  * @param rows - the tree's rows.
@@ -102,4 +103,34 @@ export function commandRows(selection: TreeSelection, key: string | undefined, r
     above = row.key
     return true
   })
+}
+
+/** Whether one of some entries is a directory that a key is in. */
+function isInside(key: string, keys: ReadonlySet<string>): boolean {
+  for (let slash = key.lastIndexOf('/'); slash > 0; slash = key.lastIndexOf('/', slash - 1)) if (keys.has(key.slice(0, slash))) return true
+  return false
+}
+
+/**
+ * Where the keyboard goes once entries are gone: to the next row beside the last of them, else to the one before, else to
+ * the directory they were in. Among the results of a search it goes to the next entry that was found, else to the one
+ * before, and never to a directory that is only on the way to them: the same key again would throw away all of it.
+ * @param rows - the tree's rows while the entries are still there.
+ * @param gone - the entries' keys.
+ * @param found - the keys of what a search found, for a tree of its results.
+ * @returns the row; undefined when there is none to go to.
+ */
+export function rowAfter(rows: readonly TreeRow[], gone: ReadonlySet<string>, found?: ReadonlySet<string>): EntryRow | undefined {
+  const at = rows.findLastIndex(row => row.type === 'entry' && gone.has(row.key))
+  const last = rows[at]
+  if (last?.type !== 'entry') return undefined
+  const isOnTheWay = (key: string): boolean => [...gone].some(each => each.startsWith(`${key}/`))
+  const isNext = (row: TreeRow): row is EntryRow => {
+    if (row.type !== 'entry' || gone.has(row.key) || isInside(row.key, gone)) return false
+    if (found !== undefined) return found.has(row.key) && !isOnTheWay(row.key)
+    // What was listed under a file that is gone gets a row beside it.
+    return row.level === last.level || gone.has(row.level)
+  }
+  const beside = rows.slice(at + 1).find(isNext) ?? rows.slice(0, at).findLast(isNext)
+  return beside ?? (found === undefined ? rowAbove(rows, at) : undefined)
 }

@@ -15,6 +15,7 @@ import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder } from '@deepseek
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { isAbsoluteWorkspacePath, parseFileAddress, relativePathUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import type { TreeReveal } from './FileTree.tsx'
+import type { NameRanges } from './search-tree.ts'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
 
 /** The navigator's width before a pane has a preference, in CSS pixels. */
@@ -101,6 +102,8 @@ export interface FilesTreeState {
   levels: Record<string, LevelState>
   /** Expanded absolute directory paths, root included. */
   expanded: string[]
+  /** Absolute paths of the files whose own files are shown under them. */
+  openNests?: string[]
 }
 
 /**
@@ -116,6 +119,10 @@ export type FilesSearchResult =
     readonly tree: FilesTreeState
     /** How many entries the search returned. */
     readonly count: number
+    /** How many matched, those not returned included. */
+    readonly total: number
+    /** The entries it returned, the best first when it found them by name. */
+    readonly matches: readonly FoundEntry[]
     /** More entries matched than the Host returns, so only its first `count` are drawn. */
     readonly truncated: boolean
     /**
@@ -137,6 +144,14 @@ export type FilesSearchResult =
     /** Why the Host could not search. */
     readonly failure: RemoteFailure
   }
+
+/** One entry a search returned, by its key in the tree. */
+export interface FoundEntry {
+  readonly path: string
+  readonly type: WorkspaceDirectoryEntry['type']
+  /** What of its name matched, when the Host says so. */
+  readonly ranges?: NameRanges
+}
 
 /** One pane's search while its query is not blank. */
 export interface FilesSearchState {
@@ -165,6 +180,8 @@ export interface FilesPaneState {
   query: string
   /** Whether the files page draws its search bar; hiding it retains the query and results. */
   searchBarOpen: boolean
+  /** How often the exclusion rules were asked to be shown from outside the search bar. */
+  rulesAsked: number
   /** The pane's search, which the navigator draws instead of the tree; `undefined` while the query is blank. */
   search: FilesSearchState | undefined
 }
@@ -266,7 +283,8 @@ export function relativeFileOf(address: string, sessionId: SessionId, root: stri
  */
 function pane(state: FilesState, paneId: PaneId): FilesPaneState {
   state.byPane[paneId] ??= {
-    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, reveal: undefined, query: '', searchBarOpen: false, search: undefined,
+    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, reveal: undefined, query: '', searchBarOpen: false, rulesAsked: 0,
+    search: undefined,
   }
   return state.byPane[paneId]
 }
@@ -292,11 +310,13 @@ type FilesActions = {
   loaded: (draft: FilesState, paneId: PaneId, path: string, level: DirLevel) => void
   failed: (draft: FilesState, paneId: PaneId, path: string, failure: RemoteFailure) => void
   toggled: (draft: FilesState, paneId: PaneId, paths: readonly string[], isExpanding: boolean) => void
+  nestToggled: (draft: FilesState, paneId: PaneId, path: string, isOpening: boolean) => void
   collapsedAll: (draft: FilesState, paneId: PaneId) => void
   selected: (draft: FilesState, paneId: PaneId, selection: TreeSelection) => void
   revealAsked: (draft: FilesState, paneId: PaneId, reveal: TreeReveal) => void
   shown: (draft: FilesState, paneId: PaneId, open: boolean) => void
   searchBarShown: (draft: FilesState, paneId: PaneId, open: boolean) => void
+  rulesShown: (draft: FilesState, paneId: PaneId) => void
   resized: (draft: FilesState, paneId: PaneId, width: number) => void
   forget: (draft: FilesState, paneId: PaneId) => void
   queried: (draft: FilesState, paneId: PaneId, query: string) => void
@@ -401,6 +421,18 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
         state.expanded = isExpanding ? [...others, ...paths] : others
       },
       /**
+       * Show the files listed under a file, or put them away.
+       * @param d - draft state.
+       * @param paneId - the pane being drawn.
+       * @param path - the file's absolute path.
+       * @param isOpening - which.
+       */
+      nestToggled: (d, paneId: PaneId, path: string, isOpening: boolean) => {
+        const state = tree(d, paneId)
+        const others = (state.openNests ?? []).filter(each => each !== path)
+        state.openNests = isOpening ? [...others, path] : others
+      },
+      /**
        * Collapse every directory below the root.
        * @param d - draft state.
        * @param paneId - the pane being drawn.
@@ -408,6 +440,7 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
       collapsedAll: (d, paneId: PaneId) => {
         const state = tree(d, paneId)
         state.expanded = [state.root]
+        delete state.openNests
       },
       /**
        * Record which rows are selected and where the keyboard is.
@@ -437,6 +470,16 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param open - whether the search bar is shown.
        */
       searchBarShown: (d, paneId: PaneId, open: boolean) => { pane(d, paneId).searchBarOpen = open },
+      /**
+       * Show the search bar with the exclusion rules open.
+       * @param d - draft state.
+       * @param paneId - the pane being drawn.
+       */
+      rulesShown: (d, paneId: PaneId) => {
+        const state = pane(d, paneId)
+        state.searchBarOpen = true
+        state.rulesAsked += 1
+      },
       /**
        * Record one pane's navigator width preference.
        * @param d - draft state.

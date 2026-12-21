@@ -5,7 +5,7 @@ import { makeTranslate, RemoteError } from '@deepseek-ai/dsh-client-test-runtime
 import { zh } from '../src/client/locales.ts'
 import type { FilesTreeState } from '../src/client/store.ts'
 import { locateFile } from '../src/client/store.ts'
-import { parentOf, searchDirectories, selectedIn, treeRootOf, workspaceDirectories, workspaceLevels } from '../src/client/workspace-tree.ts'
+import { parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels } from '../src/client/workspace-tree.ts'
 
 const t = makeTranslate(zh)
 
@@ -154,25 +154,11 @@ describe('hidden entries', () => {
     const listed = (refreshing?: true) => ({ root: '/r', levels: { '/r': { kind: 'ready' as const, level, ...refreshing === undefined ? {} : { refreshing } } } })
     // The files page names none, so the reader who shows hidden entries finds .git there.
     expect(workspaceLevels(listed(), { showHidden: true }).get('/r')?.entries.map(entry => entry.name)).toEqual(['.git', '.env'])
-    const leftOut = new Set(['.git'])
-    const first = workspaceLevels(listed(), { showHidden: true, leftOut }).get('/r')
+    const isLeftOut = (name: string, path: string): boolean => name === '.git' && path === '/r/.git'
+    const first = workspaceLevels(listed(), { showHidden: true, isLeftOut }).get('/r')
     expect(first?.entries.map(entry => entry.name)).toEqual(['.env'])
     expect(first?.order).toBe(DEFAULT_DIRECTORY_ORDER)
-    expect(workspaceLevels(listed(true), { showHidden: true, leftOut }).get('/r')).toBe(first)
-  })
-
-  it('tells what is selected, without what is in a selected directory', () => {
-    const levels: FilesTreeState['levels'] = {
-      '/r': { kind: 'ready', level: { entries: [{ name: 'src', type: 'directory' }, { name: 'a.ts', type: 'file', isReadOnly: true }] } },
-      '/r/src': { kind: 'ready', level: { entries: [{ name: 'b.ts', type: 'file' }] } },
-    }
-    const tree = { root: '/r', levels, expanded: [], autoRefresh: true }
-    const kinds = (picked: readonly string[]) => selectedIn([tree], picked)
-      .map(entry => [entry.path, entry.meta?.kind, entry.meta?.isReadOnly])
-    expect(kinds(['/r/src/b.ts', '/r/a.ts'])).toEqual([['/r/src/b.ts', 'file', undefined], ['/r/a.ts', 'file', true]])
-    expect(kinds(['/r/src/b.ts', '/r/src'])).toEqual([['/r/src', 'directory', undefined]])
-    // The last of a run of only directories, which nothing has listed yet.
-    expect(kinds(['/r/src/com/acme'])).toEqual([['/r/src/com/acme', 'directory', undefined]])
+    expect(workspaceLevels(listed(true), { showHidden: true, isLeftOut }).get('/r')).toBe(first)
   })
 
   it('draws a search result directory without matches below it as a selection', () => {

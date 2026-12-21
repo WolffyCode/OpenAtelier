@@ -57,6 +57,8 @@ Build the index when the list changes and call `search` on every keystroke; a Re
 | `index.update(items, keys)` | Returns a new index over the complete new list; additions, removals, reorders, and changed keys are all expressed by that list. Key strings this index already prepared are reused, strings no item uses any more are dropped, and this index stays valid. |
 | `localizedValues(text)` | Every language of a `LocalizedText`; `[]` for `undefined`. |
 | `SearchKeys` | `{ fuzzy?, substring? }`; `undefined` and empty values never match. |
+| `./file-names`: `new FileNameQuery(text, matching).match(path)` | Finds a file by its name: each piece of the text as a run of characters, as pinyin first letters, or with `loose` by the humps of the name. Returns a score and the ranges of the name that matched. The Host's workspace search uses it. |
+| `./pinyin`: `pinyinInitials`, `pinyinInitialsRange`, `holdsChinese` | Chinese read by the first letters of its pinyin, every reading of a character counted (`pinyin-pro`). |
 
 Matching rules:
 

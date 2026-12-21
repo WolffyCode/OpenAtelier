@@ -339,6 +339,39 @@ The changes as the browser calls them.
 
 Source: [`packages/oa/component-files/src/index.ts`](../../packages/oa/component-files/src/index.ts)
 
+<a id="ctxfilefacts--filefactsservice"></a>
+
+### `ctx.fileFacts` — `FileFactsService`
+
+The facts as the browser asks for them.
+
+```ts cordis-catalog
+/**
+ * Tell of one item.
+ * @param place - the item.
+ * @returns what it is, how large, and when it was changed.
+ */
+@Remote async describe(place: TreePlace): Promise<ItemFacts>
+
+/**
+ * Count what is in a folder.
+ * @param place - the folder.
+ * @param signal - ends the counting.
+ * @returns how much there is so far, and at last in all.
+ */
+@Remote({ mode: 'stream' }) measure(place: TreePlace, signal: AbortSignal): AsyncIterable<FolderSize>
+
+/**
+ * Follow the Git states of what is in a directory.
+ * @param directory - its absolute path.
+ * @param signal - ends the following.
+ * @returns all of them, and then what changed.
+ */
+@Remote({ mode: 'stream' }) followGit(directory: string, signal: AbortSignal): AsyncIterable<GitFrame>
+```
+
+Source: [`packages/oa/component-files/src/file-facts.ts`](../../packages/oa/component-files/src/file-facts.ts)
+
 <a id="ctxterminalcontroller--terminalcontroller"></a>
 
 ### `ctx.terminalController` — `TerminalController`
@@ -712,11 +745,11 @@ scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope 
  * Search files and their inferred ancestor directories with packaged ripgrep.
  * Native ignore rules apply unless disabled; VCS metadata, symlinks and empty
  * directories are absent. Within the bounded set of listed files, matches
- * sort by depth, then workspace-relative path.
+ * sort by how well they match, then depth, then workspace-relative path.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param request - the query, literal exclusions, and hidden/ignore switches.
  * @param signal - caller cancellation, forwarded to the subprocess; rejection preserves its reason.
- * @returns matches capped by search.maxResults; incomplete marks excess rg files or exit 2.
+ * @returns matches capped by search.maxResults, and how many there are in all; incomplete marks excess rg files or exit 2.
  * @throws RemoteError `gateway/bad-request`: the query is blank.
  * @throws RemoteError `workspace-file/not-found`: the workspace root does not exist.
  * @throws RemoteError `workspace-file/not-directory`: the workspace root is not a directory.

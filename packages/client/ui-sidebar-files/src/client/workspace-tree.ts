@@ -64,9 +64,20 @@ export interface ShownEntries {
   /** Whether hidden entries are. */
   readonly showHidden: boolean
   /**
-   * Names left out even then. Keep it the same between draws.
+   * Whether an entry is left out even then, by its name and its key. Keep it the same between draws.
    */
-  readonly leftOut?: ReadonlySet<string> | undefined
+  readonly isLeftOut?: ((name: string, path: string) => boolean) | undefined
+}
+
+/**
+ * Whether an entry is drawn.
+ * @param shown - what of the tree is.
+ * @param name - the entry's name.
+ * @param path - its key.
+ * @returns `false` for one that is left out, or hidden while hidden entries are not drawn.
+ */
+export function isShownEntry(shown: ShownEntries, name: string, path: string): boolean {
+  return shown.isLeftOut?.(name, path) !== true && (shown.showHidden || !isHiddenEntry({ name }))
 }
 
 /** One listing's entries as the tree draws them, for one choice of what is shown. */
@@ -77,18 +88,19 @@ interface DrawnLevel extends ShownEntries {
 /** What each listing was last drawn as, given again while the choice is the same. */
 const drawnLevels = new WeakMap<DirLevel, DrawnLevel>()
 
-function levelShown(path: string, level: DirLevel, { showHidden, leftOut }: ShownEntries, asked: ReadonlySet<string>): TreeLevel {
+function levelShown(path: string, level: DirLevel, shown: ShownEntries, asked: ReadonlySet<string>): TreeLevel {
+  const { showHidden, isLeftOut } = shown
   const known = drawnLevels.get(level)
-  const isKnown = known !== undefined && known.showHidden === showHidden && known.leftOut === leftOut
+  const isKnown = known !== undefined && known.showHidden === showHidden && known.isLeftOut === isLeftOut
   if (isKnown && asked.size === 0) return known.level
   const entries: TreeEntry[] = []
   for (const { name, type, ...facts } of level.entries) {
-    if (leftOut?.has(name) === true) continue
     const entry: TreeEntry = { path: childPath(path, name), name, meta: { kind: type, ...facts } }
-    if (showHidden || !isHiddenEntry(entry) || asked.has(entry.path)) entries.push(entry)
+    const isAsked = asked.has(entry.path) && isLeftOut?.(name, entry.path) !== true
+    if (isAsked || isShownEntry(shown, name, entry.path)) entries.push(entry)
   }
   const drawn: TreeLevel = { entries, order: level.order }
-  if (asked.size === 0) drawnLevels.set(level, { showHidden, leftOut, level: drawn })
+  if (asked.size === 0) drawnLevels.set(level, { showHidden, isLeftOut, level: drawn })
   return drawn
 }
 
@@ -114,34 +126,6 @@ export function workspaceLevels(
     drawn.set(path === root ? treeRootOf(path) : path, levelShown(path, state.level, shown, revealed))
   }
   return drawn
-}
-
-/**
- * The entries behind selected rows.
- * @param trees - the trees the rows may be of, the first that knows one tells what it is.
- * @param picked - the rows' keys.
- * @returns the entries, without those in a directory that is selected too, as it stands for them.
- */
-export function selectedIn(trees: readonly FilesTreeState[], picked: readonly string[]): readonly TreeEntry[] {
-  const keys = new Set(picked)
-  const isUnderPicked = (path: string): boolean => {
-    for (let slash = path.lastIndexOf('/'); slash > 0; slash = path.lastIndexOf('/', slash - 1)) {
-      if (keys.has(path.slice(0, slash))) return true
-    }
-    return false
-  }
-  return picked.filter(path => !isUnderPicked(path)).map((path) => {
-    const name = path.slice(path.lastIndexOf('/') + 1)
-    for (const tree of trees) {
-      const state = tree.levels[parentOf(tree, path)]
-      const listed = state?.kind === 'ready' ? state.level.entries.find(entry => entry.name === name) : undefined
-      if (listed === undefined) continue
-      const { type, ...facts } = listed
-      return { path, name, meta: { kind: type, ...facts } }
-    }
-    // A row can stand for a directory that is not listed itself: the last of a run of only directories.
-    return { path, name, meta: { kind: 'directory' } }
-  })
 }
 
 const NOTHING_ASKED: ReadonlySet<string> = new Set()

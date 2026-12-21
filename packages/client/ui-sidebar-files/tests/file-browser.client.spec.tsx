@@ -168,7 +168,7 @@ it('selects what the owner asks for once it is listed, and tells what a director
   act(() => { h.controls().select([`${ROOT}/src/a.ts`], true) })
   await list(h, `${ROOT}/src`, SRC)
   await vi.waitFor(() => { expect(document.activeElement).toBe(h.row(`${ROOT}/src/a.ts`)) })
-  expect(h.controls().selected().map(entry => entry.path)).toEqual([`${ROOT}/src/a.ts`])
+  expect(h.controls().commandEntries().map(entry => entry.path)).toEqual([`${ROOT}/src/a.ts`])
   // One that is open stays open, and the root always is.
   act(() => { h.controls().openDirectory(`${ROOT}/src`); h.controls().openDirectory(ROOT) })
   expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('true')

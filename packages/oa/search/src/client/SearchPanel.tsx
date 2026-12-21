@@ -11,7 +11,7 @@ import { Icon, iconNamed } from '@openatelier/ui-brand/client/icons'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { SEARCH_OPENER_ATTRIBUTE, type SearchItem } from '../contract.ts'
-import type { MatchRange } from './matching.ts'
+import type { TextRange } from '@deepseek-ai/dsh-util-text-search/pinyin'
 import type { SearchChoiceView, SearchModel, SearchView } from './search-model.ts'
 import css from './SearchPanel.module.css'
 
@@ -35,7 +35,7 @@ export type SearchPanelInjected = {
  * @param props - the text and where it matched.
  * @returns the text.
  */
-function Highlighted({ text, ranges }: { readonly text: string; readonly ranges: readonly MatchRange[] }) {
+function Highlighted({ text, ranges }: { readonly text: string; readonly ranges: readonly TextRange[] }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const range of ranges) {
@@ -252,8 +252,8 @@ function ResultRow({ model, index, item, title, subtitle, isChild, isSelected }:
   readonly model: SearchModel
   readonly index: number
   readonly item: SearchItem
-  readonly title: readonly MatchRange[]
-  readonly subtitle: readonly MatchRange[]
+  readonly title: readonly TextRange[]
+  readonly subtitle: readonly TextRange[]
   readonly isChild: boolean
   readonly isSelected: boolean
 }) {

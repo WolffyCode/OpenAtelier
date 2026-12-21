@@ -4,6 +4,7 @@
  * @module
  */
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import type { CreateRequest, MarkedPlace, OnTaken, PictureRequest, TransferRequest, TrashReceipt, TreePlace } from '../types.ts'
 import { PICTURE_AT_MOST_BYTES } from '../picture-size.ts'
@@ -24,6 +25,8 @@ export const transferRequest: z.ZodType<TransferRequest> = z.strictObject({
 })
 /** The form of a request about one folder. */
 export const placeRequest: z.ZodType<TreePlace> = place
+/** The form of a directory's absolute path. */
+export const directoryRequest: z.ZodType<string> = z.string().refine(path => isAbsolute(path) && !path.includes('\0'))
 /** The form of a request to offer things to other programs. */
 export const offerRequest: z.ZodType<readonly TreePlace[]> = z.array(place)
 /** The form of a request to write a picture. */

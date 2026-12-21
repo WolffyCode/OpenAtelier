@@ -14,6 +14,8 @@ import type { CanvasComponentType, CanvasTabMenuItem } from '@openatelier/canvas
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@openatelier/settings/client'
 import type {} from '@openatelier/shell/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
@@ -25,15 +27,17 @@ import { FilesClipboard } from './clipboard.ts'
 import { filesCommands } from './commands.ts'
 import { Disk, type FileChangesRemote } from './disk.ts'
 import { TreeDrag } from './dragging.ts'
-import { KeptThings } from './kept.ts'
+import { GitStates, type FileFactsRemote } from './git-view.ts'
+import { KeptThings, type TreeSettings } from './kept.ts'
 import { dictionaries } from './locales.ts'
 import { TreeLifetime } from './lifetime.ts'
 import { commandRows, emptyMenu, FILES_MENU_ICON, FILES_MENU_TARGET, filesMenu, tabRows } from './menu.ts'
 import { OpenWith } from './open-with.ts'
 import { createFilesService, stateBeside } from './service.ts'
-import { filesStateSchema, orderOf, viewOf } from './state.ts'
+import { filesStateSchema } from './state.ts'
 import { TreeEditing } from './tree-editing.ts'
 import { FileTrees, reportFailedOpening } from './trees.ts'
+import { FilesSettings } from './view/FilesSettings.tsx'
 import { FilesTab, type FilesInjected } from './view/FilesTab.tsx'
 import { FilesMenuIcon } from './view/MenuIcon.tsx'
 
@@ -41,6 +45,8 @@ import { FilesMenuIcon } from './view/MenuIcon.tsx'
 const LOCALE = 'oaFiles'
 /** Where the kind sits in a grid: after the conversation tree (1000), before the terminal (1100). */
 const GRID_ORDER = 1050
+/** The trees' page of the application's settings. */
+const SETTINGS_SECTION = 'openatelier.files'
 const DEFAULT_SIZE = { w: 320, h: 480 }
 const MIN_SIZE = { w: 220, h: 180 }
 
@@ -70,15 +76,24 @@ function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[]
 }
 
 /**
- * Mount the Host half's changes on the window's connection.
+ * Mount the Host half on the window's connection.
  * @param ctx - browser plugin scope.
- * @param changes - holds them while they are there.
+ * @param changes - holds the changes while they are there.
+ * @param facts - holds what is told of files while it is there.
  * @returns the release.
  */
-function mountFileChanges(ctx: Context, changes: ValueSource<FileChangesRemote | undefined>): () => Promise<void> {
+function mountHostHalf(
+  ctx: Context, changes: ValueSource<FileChangesRemote | undefined>, facts: ValueSource<FileFactsRemote | undefined>,
+): () => Promise<void> {
   const mounting = ctx.remote.$mount(remote)
-  // Without them the tree still shows files; each change then says that it could not be made.
-  mounting.catch((error: unknown) => { console.error('files: the changes could not be mounted', error) })
+  // Without it the tree still shows files; each change then says that it could not be made.
+  mounting.catch((error: unknown) => { console.error('files: the Host half could not be mounted', error) })
+  ctx.inject(['remote.fileFacts'], (scope) => {
+    scope.effect(() => {
+      facts.set(scope.remote.fileFacts)
+      return () => { facts.set(undefined) }
+    }, 'component-files: file facts')
+  })
   ctx.inject(['remote.fileChanges'], (scope) => {
     scope.effect(() => {
       changes.set(scope.remote.fileChanges)
@@ -99,7 +114,8 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'component-files: locale')
   const t = ctx.locale.bind(LOCALE)
   const remoteChanges = new ValueSource<FileChangesRemote | undefined>(undefined)
-  ctx.effect(() => mountFileChanges(ctx, remoteChanges), 'component-files: file changes')
+  const facts = new ValueSource<FileFactsRemote | undefined>(undefined)
+  ctx.effect(() => mountHostHalf(ctx, remoteChanges, facts), 'component-files: host half')
   const clipboard = new FilesClipboard()
   const disk = new Disk(() => remoteChanges.getSnapshot())
   const kept = new KeptThings(window)
@@ -110,10 +126,10 @@ export function apply(ctx: Context): void {
     trash: ctx.canvases.trash,
     kind: FILES_KIND,
     create: ({ id }) => new TreeLifetime({
+      git: new GitStates(() => facts.getSnapshot()),
       edit: controls => new TreeEditing({
         controls, disk, clipboard, t,
         directory: () => tabs.stateOf(id)?.directory,
-        order: () => orderOf(viewOf(tabs.stateOf(id) ?? {})),
         onChanged: (changes) => { kept.follow(changes) },
         openFile: (path) => { tabs.open(id, [path], 'open').catch(reportFailedOpening) },
       }),
@@ -150,8 +166,19 @@ export function apply(ctx: Context): void {
       if (!result.ok) throw result.error
     },
   })
+  const settingsPanel = new ValueSource<Context['settingsPanel'] | undefined>(undefined)
+  ctx.inject(['settingsPanel'], (withSettings) => {
+    withSettings.effect(() => {
+      settingsPanel.set(withSettings.settingsPanel)
+      return () => { settingsPanel.set(undefined) }
+    }, 'component-files: settings panel')
+  })
   const tabs: FileTrees = new FileTrees({
     kept,
+    openSettings: () => {
+      const panel = settingsPanel.getSnapshot()
+      return panel === undefined ? undefined : () => { panel.open(SETTINGS_SECTION) }
+    },
     programs,
     canvas: ctx.canvas,
     trees,
@@ -214,8 +241,12 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-files: kind')
-  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag }
+  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,
   }, FilesTab)), 'component-files: body')
+  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: SETTINGS_SECTION, order: 40, locale: LOCALE, label: () => t('settings.title'),
+    inject: () => ({ change: (change: Partial<TreeSettings>) => { kept.changeSettings(change) }, hooks: { settings: kept.settings } }),
+  }, FilesSettings)), 'component-files: settings')
 }

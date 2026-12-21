@@ -93,7 +93,8 @@
   }
 }
 
-.tree:focus-within .picked {
+.tree:focus-within .picked,
+:global([data-files-finding]:focus-within) .picked {
   background: var(--files-row-picked-focused, var(--dsw-alias-interactive-bg-active));
 }
 
@@ -282,6 +283,82 @@
   opacity: 0.5;
 }
 
+/* The caller's color is for the name alone; its icon keeps its own. */
+.toned .name {
+  color: var(--files-tone);
+}
+
+.faint .name,
+.faint .art {
+  opacity: 0.5;
+}
+
+/* At the end of a row, in the color of its name. */
+.letter {
+  flex: none;
+  padding-left: 8px;
+  color: var(--files-tone);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 8px;
+  background: var(--files-tone);
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.badge {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  color: var(--files-match-ink, var(--dsw-alias-label-primary));
+  font: 600 11px / 18px system-ui, sans-serif;
+  text-align: center;
+  background: var(--files-match, var(--dsw-alias-interactive-bg-active));
+  border-radius: var(--dsw-radius-sm);
+}
+
+/* Over the rows, at the top of what is in sight. */
+.typed {
+  position: sticky;
+  z-index: 4;
+  top: 4px;
+  height: 0;
+  text-align: right;
+  pointer-events: none;
+}
+
+.typed > span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 26px;
+  margin-right: 8px;
+  padding: 0 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  background: var(--files-stuck, var(--dsw-alias-bg-layer-1));
+  border-radius: var(--dsw-radius-sm);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l3), var(--dsw-elevation-prominent);
+}
+
+.typed b {
+  color: var(--files-match-ink, var(--dsw-alias-label-primary));
+  font-weight: 600;
+}
+
+.typed .missed b {
+  color: var(--dsw-alias-state-error-primary);
+}
+
 /* Neither an openable file nor a directory: shown so the directory is
    reported whole, greyed so nobody tries to open it. */
 .other {
@@ -364,6 +441,7 @@
 
 /* The occurrences of the highlighted text in a name. */
 .match {
-  color: var(--dsw-alias-state-business-primary);
-  background: transparent;
+  color: var(--files-match-ink, var(--dsw-alias-state-business-primary));
+  background: var(--files-match, transparent);
+  border-radius: 2px;
 }

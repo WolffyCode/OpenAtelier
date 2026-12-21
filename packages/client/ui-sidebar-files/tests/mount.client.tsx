@@ -21,6 +21,7 @@ import { TreeFixture } from './tree-fixture.client.tsx'
 import type { FileTreeInput } from '../src/client/FileTree.tsx'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
+import type { WorkspaceSearchPreferences } from '../src/client/search-rules.ts'
 import { filesFace } from '../src/client/face.ts'
 import type { FilesInjected } from '../src/client/face.ts'
 import { FileBrowser } from '../src/client/FileBrowser.tsx'
@@ -184,6 +185,8 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
     },
     useCanOpen: <S,>(sel: (check: (address: string) => boolean) => S) =>
       sel(useSyncExternalStore(listener => hooks.canOpen.subscribe(listener), () => hooks.canOpen.getSnapshot())),
+    usePreferenceDefaults: <S,>(sel: (defaults: WorkspaceSearchPreferences) => S) =>
+      sel(useSyncExternalStore(listener => hooks.preferenceDefaults.subscribe(listener), () => hooks.preferenceDefaults.getSnapshot())),
     useSearchPreferences: (cwd: string) => {
       const source = keyedHooks.searchPreferences(cwd)
       return useSyncExternalStore(listener => source.subscribe(listener), () => source.getSnapshot())

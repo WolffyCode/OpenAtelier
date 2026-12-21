@@ -35,7 +35,7 @@ Where a Remote method takes a Session identity it also takes the key `directoryP
 | `read(path, { offset?, limit? })` | `WorkspaceFileText` = stat + `{ offset, text, lines, eof }` | One window of lines from a UTF-8 text file; `lines` counts them, so one empty line and a page past the end read differently |
 | `readBytes(path, { range?, baseFile? })` | `WorkspaceFileBytes` = stat + `{ offset, data, eof }` | Complete file or bounded byte range as `Uint8Array`; optionally resolve from another file's directory |
 | `list(path, order)` | a stream of `WorkspaceDirectoryPage { path, entries, total, isLast }` | Direct children of one directory, in the order asked for |
-| `search({ query, excludedPaths, includeHidden, respectGitignore })` | `WorkspaceFileSearchResult { matches, truncated, incomplete }` | Entries anywhere in the workspace whose name or relative path contains the query |
+| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | `WorkspaceFileSearchResult { matches, total, truncated, incomplete }` | Entries anywhere in the workspace whose name or relative path contains the query |
 | `changes(path)` | stream of `WorkspaceFileWatchFrame` | Subscription readiness, then invalidations of one file or a directory's direct entries |
 
 The Host’s `ctx.desktopFiles.hostDesktop()` reports desktop availability, name, and file-manager behavior. Clients check availability with `desktopFiles.canOpen()` and query registered handlers through `desktopFiles.applications({ path })`. `desktopFiles.open({ path, action: "reveal" })` delegates file-manager navigation to the native adapter; omitting `action` opens the file-type association, including HTML and SVG. Both operations require the composed filesystem to map the requested Host path to the same canonical process path; unmapped remote paths are refused before a native command runs.
@@ -61,7 +61,7 @@ Every path-taking operation first uses `lstat` to reject a missing path or the w
 <a id="search"></a>
 ### Search
 
-`search` trims `query` and refuses an empty result as `gateway/bad-request`. Queries without `/` match names; queries with `/` match `/`-joined workspace-relative paths. Both use case-insensitive substring matching. Matches include files and deduplicated ancestor directories inferred from those files; empty directories are absent. An `excludedPaths` value without `/` excludes that name at every depth; a value with `/` excludes the exact path rooted at the workspace. Glob metacharacters are literal. With `includeHidden` false, hidden files and directories are skipped; VCS metadata is always excluded.
+`search` trims `query` and refuses an empty result as `gateway/bad-request`. Queries without `/` match names; queries with `/` match `/`-joined workspace-relative paths. Both use case-insensitive substring matching. With `matching`, the query is split at its spaces and every piece must be found, at least one of them in the name: `words` finds runs of characters and the pinyin first letters of Chinese, and `loose` the humps of a name too (`fpm` for `FilePickerMenu`); the best matches come first, each with the `ranges` of its name that matched. Such queries are typed letter by letter, so the listing they are put to is kept for five seconds, and a listing nobody waits for any more ends after one; `isListedAnew` lists again for a caller that just changed files. Matches include files and deduplicated ancestor directories inferred from those files; empty directories are absent. An `excludedPaths` value without `/` excludes that name at every depth; a value with `/` excludes the exact path rooted at the workspace. Glob metacharacters are literal. With `includeHidden` false, hidden files and directories are skipped; VCS metadata is always excluded.
 
 `respectGitignore` uses native ripgrep ignore rules, including its repository detection, nested and parent `.gitignore`, `.git/info/exclude`, global Git excludes and `.ignore`. Disabling it passes `--no-ignore`. The service does not parse Git configuration or apply `core.ignorecase` to ignore matching. `maxFileBytes` does not bound ignore files; read failures follow rg exit semantics.
 
@@ -120,7 +120,8 @@ Complete-file reads delegate size enforcement to `fs.readBytes` and return raw b
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | `WorkspaceFiles`: the `workspaceFiles` service and Remote namespace, `Config`, the gates, the page cutter, `read`, `readBytes`, `stat`, `list`, `search` |
-| [`src/search.ts`](src/search.ts) | rg arguments, file-ancestor inference, sorting and bounded search |
+| [`src/search.ts`](src/search.ts) | Matching, sorting and the result cap |
+| [`src/search-listing.ts`](src/search-listing.ts) | rg arguments, file-ancestor inference, the bounded listing and the last listings kept |
 | [`src/changes.ts`](src/changes.ts) | `WorkspaceChangeFeed`: target watchers, matching `fs/observed` notifications, and one queue per generation |
 | [`src/descent.ts`](src/descent.ts) | `workspaceDescent`: whether the backend's spelling of a directory is the root's spelling followed by child names |
 | [`src/types.ts`](src/types.ts) | Wire types and the `RemoteErrorDetailsMap` codes, published as `./types` for Client packages |

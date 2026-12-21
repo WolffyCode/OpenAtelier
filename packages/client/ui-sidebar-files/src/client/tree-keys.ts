@@ -2,7 +2,8 @@
  * What a key does in the tree: where the keyboard goes, what is selected, and what is asked of the caller. The caller
  * of {@link treeKeyAction} carries the action out.
  */
-import { canExpand, lastRowUpTo, type EntryRow, type TreeRow } from './tree-rows.ts'
+import { rowAbove, type EntryRow, type TreeRow } from './tree-rows.ts'
+import { pinyinInitialsRange } from '@deepseek-ai/dsh-util-text-search/pinyin'
 import { pickAll, pickFocusOnly, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 
 /** How a file is opened: with the keyboard going to it, or staying in the tree, or beside what is open. */
@@ -32,7 +33,14 @@ export interface TreeKeyContext {
   readonly canRename: boolean
 }
 
-function nextEntry(rows: readonly TreeRow[], from: number, step: 1 | -1): EntryRow | undefined {
+/**
+ * The nearest row of an entry.
+ * @param rows - the tree's rows.
+ * @param from - where to look first.
+ * @param step - which way to go on.
+ * @returns the row; undefined past the last.
+ */
+export function nextEntry(rows: readonly TreeRow[], from: number, step: 1 | -1): EntryRow | undefined {
   for (let at = from; at >= 0 && at < rows.length; at += step) {
     const row = rows[at]
     if (row?.type === 'entry') return row
@@ -58,22 +66,15 @@ function movementTarget(event: TreeKeyEvent, at: number, { rows, pageRows }: Tre
   }
 }
 
-/** The directory a row is in. */
-function parentRow(rows: readonly TreeRow[], at: number): EntryRow | undefined {
-  const depth = rows[at]?.depth ?? 0
-  const above = rows[lastRowUpTo(rows, at, depth - 1)]
-  return above?.type === 'entry' ? above : undefined
-}
-
 function right(row: EntryRow, at: number, event: TreeKeyEvent, context: TreeKeyContext): TreeKeyAction | undefined {
-  if (row.kind !== 'directory' || !canExpand(row.entry)) return undefined
+  if (!row.isExpandable) return undefined
   if (!row.isExpanded) return { type: 'toggle', row }
   const first = context.rows[at + 1]
   return first?.type === 'entry' && first.depth > row.depth ? movedTo(first, event, context) : undefined
 }
 
 function left(row: EntryRow, at: number, event: TreeKeyEvent, context: TreeKeyContext): TreeKeyAction | undefined {
-  return row.isExpanded ? { type: 'toggle', row } : movedTo(parentRow(context.rows, at), event, context)
+  return row.isExpanded ? { type: 'toggle', row } : movedTo(rowAbove(context.rows, at), event, context)
 }
 
 /** The files a key opens: the selected ones when the keyboard is on one of them. */
@@ -125,7 +126,30 @@ export function treeKeyAction(event: TreeKeyEvent, context: TreeKeyContext): Tre
 }
 
 /** How long after a letter the next one still adds to it. */
-const TYPING_ENDS_MS = 1200
+export const TYPING_ENDS_MS = 1200
+
+/**
+ * Where the letters typed on the tree are in a name.
+ * @param name - the name.
+ * @param text - the letters, in lower case.
+ * @returns the piece of the name, by its characters or the pinyin first letters of Chinese; undefined when they are not in it.
+ */
+export function typedRange(name: string, text: string): readonly [number, number] | undefined {
+  const at = name.toLowerCase().indexOf(text)
+  if (at >= 0) return [at, at + text.length]
+  const spelled = pinyinInitialsRange(name, text)
+  return spelled === undefined ? undefined : [spelled.start, spelled.end]
+}
+
+/** What the letters typed so far came to. */
+export interface TypedFound {
+  /** The letters, in lower case. */
+  readonly text: string
+  /** The row they lead to; undefined when no name has them. */
+  readonly row: EntryRow | undefined
+  /** How many names have them. */
+  readonly count: number
+}
 
 /** Finds a row by the letters typed on the tree. */
 export class TypedName {
@@ -147,19 +171,27 @@ export class TypedName {
    * @param now - the time.
    * @param rows - the tree's rows.
    * @param focus - the row the keyboard is on.
-   * @returns the first row from the focus on whose name begins with the letters, going round at the end.
+   * @returns the first row from the focus on whose name begins with the letters, going round at the end, or else the first
+   *   whose name has them.
    */
-  type(letter: string, now: number, rows: readonly TreeRow[], focus: string | undefined): EntryRow | undefined {
+  type(letter: string, now: number, rows: readonly TreeRow[], focus: string | undefined): TypedFound {
     const isNew = !this.isTyping(now)
     this.text = isNew ? letter.toLowerCase() : this.text + letter.toLowerCase()
     this.lastAt = now
     const at = rows.findIndex(row => row.key === focus)
     // A first letter goes on to the next row; more letters may still mean the row the first one led to.
     const from = isNew ? at + 1 : Math.max(at, 0)
+    let beginsWith: EntryRow | undefined
+    let has: EntryRow | undefined
+    let count = 0
     for (let step = 0; step < rows.length; step += 1) {
       const row = rows[(from + step) % rows.length]
-      if (row?.type === 'entry' && row.entry.name.toLowerCase().startsWith(this.text)) return row
+      const range = row?.type === 'entry' ? typedRange(row.entry.name, this.text) : undefined
+      if (row?.type !== 'entry' || range === undefined) continue
+      count += 1
+      has ??= row
+      if (range[0] === 0) beginsWith ??= row
     }
-    return undefined
+    return { text: this.text, row: beginsWith ?? has, count }
   }
 }

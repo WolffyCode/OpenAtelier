@@ -1,0 +1,130 @@
+.bar {
+  flex: none;
+  padding: 6px 8px 2px;
+}
+
+.field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.field:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.field > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.field > input::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.field > input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.field > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  cursor: pointer;
+}
+
+/* What was found goes to a line of its own when the row has no room for it. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: center;
+  min-height: 30px;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.choices button {
+  flex: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.modes {
+  display: flex;
+  padding: 2px;
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.modes > button {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-xs);
+}
+
+.choices .modes > [aria-checked='true'],
+.choices .choice[aria-pressed='true'],
+.choices .choice[aria-expanded='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.choice {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-xs);
+}
+
+.rules {
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+}
+
+.count {
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cut {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.failed {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+@media (hover: hover) {
+  .field > button:hover,
+  .choices .choice:hover {
+    background: var(--files-row-hover, var(--dsw-alias-interactive-bg-hover));
+  }
+}

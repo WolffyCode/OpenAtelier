@@ -1737,6 +1737,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'fileFacts',
+    summary: 'The facts as the browser asks for them.',
+    description: 'The facts as the browser asks for them.',
+    methods: [
+      {
+        signature: '@Remote async describe(place: TreePlace): Promise<ItemFacts>',
+        description: 'Tell of one item.',
+        parameters: [{ name: 'place', description: 'the item.' }],
+        returns: 'what it is, how large, and when it was changed.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) measure(place: TreePlace, signal: AbortSignal): AsyncIterable<FolderSize>',
+        description: 'Count what is in a folder.',
+        parameters: [{ name: 'place', description: 'the folder.' }, { name: 'signal', description: 'ends the counting.' }],
+        returns: 'how much there is so far, and at last in all.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) followGit(directory: string, signal: AbortSignal): AsyncIterable<GitFrame>',
+        description: 'Follow the Git states of what is in a directory.',
+        parameters: [{ name: 'directory', description: 'its absolute path.' }, { name: 'signal', description: 'ends the following.' }],
+        returns: 'all of them, and then what changed.',
+      },
+    ],
+  },
+  {
     key: 'fileReferences',
     summary: 'Host capability for cancellable file-reference discovery.',
     description: 'Host capability for cancellable file-reference discovery. The seam owns the `fileReferences` Remote namespace, so every provider exports it.',
@@ -6569,9 +6594,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): Promise<WorkspaceFileSearchResult>',
-        description: 'Search files and their inferred ancestor directories with packaged ripgrep. Native ignore rules apply unless disabled; VCS metadata, symlinks and empty directories are absent. Within the bounded set of listed files, matches sort by depth, then workspace-relative path.',
+        description: 'Search files and their inferred ancestor directories with packaged ripgrep. Native ignore rules apply unless disabled; VCS metadata, symlinks and empty directories are absent. Within the bounded set of listed files, matches sort by how well they match, then depth, then workspace-relative path.',
         parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'request', description: 'the query, literal exclusions, and hidden/ignore switches.' }, { name: 'signal', description: 'caller cancellation, forwarded to the subprocess; rejection preserves its reason.' }],
-        returns: 'matches capped by search.maxResults; incomplete marks excess rg files or exit 2.',
+        returns: 'matches capped by search.maxResults, and how many there are in all; incomplete marks excess rg files or exit 2.',
         throws: ['RemoteError `gateway/bad-request`: the query is blank.', 'RemoteError `workspace-file/not-found`: the workspace root does not exist.', 'RemoteError `workspace-file/not-directory`: the workspace root is not a directory.', 'RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or the search times out.'],
       },
       {
@@ -9399,6 +9424,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FolderContents {\n    readonly names: readonly string[];\n    readonly emptyMark?: ItemMark;\n}',
   },
   {
+    name: 'FolderSize',
+    declaration: 'export interface FolderSize {\n    readonly files: number;\n    readonly bytes: number;\n    readonly isDone: boolean;\n}',
+  },
+  {
     name: 'ForgeActionFailure',
     declaration: 'export interface ForgeActionFailure {\n    readonly code: \'unauthenticated\' | \'stale\' | \'failed\' | \'unknown\';\n    readonly message: string;\n}',
   },
@@ -9881,6 +9910,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GenericResultView',
     declaration: 'export interface GenericResultView {\n    card: \'generic\';\n    title?: string;\n    content?: ContentBlock[];\n}',
+  },
+  {
+    name: 'GitEntry',
+    declaration: 'export type GitEntry = readonly [\n    path: string,\n    state: GitState\n];',
+  },
+  {
+    name: 'GitFrame',
+    declaration: 'export type GitFrame = {\n    readonly type: \'none\';\n} | {\n    readonly type: \'all\';\n    readonly entries: readonly GitEntry[];\n    readonly isCut: boolean;\n} | {\n    readonly type: \'some\';\n    readonly paths: readonly string[];\n    readonly entries: readonly GitEntry[];\n};',
+  },
+  {
+    name: 'GitState',
+    declaration: 'export type GitState = \'conflict\' | \'modified\' | \'renamed\' | \'added\' | \'untracked\' | \'deleted\' | \'ignored\';',
   },
   {
     name: 'GoalActivation',
@@ -10451,6 +10492,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InvokeRemoteRequest',
     declaration: 'export interface InvokeRemoteRequest {\n    readonly namespace: string;\n    readonly method: string;\n    readonly args: Readonly<Record<string, unknown>>;\n    readonly uplink?: AsyncIterable<unknown>;\n    readonly uplinkWindow?: RemoteUplinkWindow | undefined;\n    readonly peer: PeerScope;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'ItemFacts',
+    declaration: 'export interface ItemFacts {\n    readonly kind: \'file\' | \'folder\' | \'link\' | \'other\';\n    readonly size?: number;\n    readonly modifiedMs: number;\n    readonly createdMs: number;\n    readonly target?: string;\n    readonly isBroken?: true;\n    readonly isReadOnly?: true;\n}',
   },
   {
     name: 'ItemMark',
@@ -14740,15 +14785,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFileSearchMatch',
-    declaration: 'export interface WorkspaceFileSearchMatch {\n    readonly path: string;\n    readonly type: WorkspaceDirectoryEntry[\'type\'];\n}',
+    declaration: 'export interface WorkspaceFileSearchMatch {\n    readonly path: string;\n    readonly type: WorkspaceDirectoryEntry[\'type\'];\n    readonly ranges?: readonly (readonly [\n        number,\n        number\n    ])[];\n}',
   },
   {
     name: 'WorkspaceFileSearchRequest',
-    declaration: 'export interface WorkspaceFileSearchRequest {\n    readonly query: string;\n    readonly excludedPaths: readonly string[];\n    readonly includeHidden: boolean;\n    readonly respectGitignore: boolean;\n}',
+    declaration: 'export interface WorkspaceFileSearchRequest {\n    readonly query: string;\n    readonly excludedPaths: readonly string[];\n    readonly includeHidden: boolean;\n    readonly respectGitignore: boolean;\n    readonly matching?: \'words\' | \'loose\';\n    readonly isListedAnew?: boolean;\n}',
   },
   {
     name: 'WorkspaceFileSearchResult',
-    declaration: 'export interface WorkspaceFileSearchResult {\n    readonly matches: readonly WorkspaceFileSearchMatch[];\n    readonly truncated: boolean;\n    readonly incomplete: boolean;\n}',
+    declaration: 'export interface WorkspaceFileSearchResult {\n    readonly matches: readonly WorkspaceFileSearchMatch[];\n    readonly total: number;\n    readonly truncated: boolean;\n    readonly incomplete: boolean;\n}',
   },
   {
     name: 'WorkspaceFileStat',

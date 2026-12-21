@@ -1,6 +1,6 @@
 /**
- * The Host half of the file tree tab: `ctx.fileChanges`, the changes a tree makes on disk. The browser half registers
- * the tab (see `client/`).
+ * The Host half of the file tree tab: `ctx.fileChanges`, the changes a tree makes on disk, and `ctx.fileFacts`, what it
+ * tells of files (see `file-facts.ts`). The browser half registers the tab (see `client/`).
  *
  * Reading stays with DSH's `workspaceFiles`, whose reach is that of a Session. Changing is a service of its own, so that
  * it never widens with what may be read: no endpoint of it is named among those a shared Session's viewer may call, and
@@ -13,6 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { noClipboard, systemClipboard, type PutOnClipboard } from './host/clipboard.ts'
+import { FileFactsService } from './file-facts.ts'
 import { FileChanges } from './host/file-changes.ts'
 import { createRequest, offerRequest, pictureRequest, placeRequest, requestIn, restoreRequest, transferRequest, trashRequest } from './host/requests.ts'
 import { isTestRun } from './host/test-run.ts'
@@ -23,6 +24,7 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
+export type { FileFactsService } from './file-facts.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -84,6 +86,7 @@ export default class FileChangesService extends TypertRemoteService {
    */
   constructor(ctx: Context, config: Config) {
     super(ctx, 'fileChanges')
+    ctx.plugin(FileFactsService)
     const report = (error: unknown): void => { console.error('files: the trash could not be used', error) }
     this.changes = new FileChanges({
       moveToTrash: trashFor(config, report), putOnClipboard: clipboardFor(config), protectedFolders: protectedFolders(), report,

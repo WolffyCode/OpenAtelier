@@ -235,7 +235,7 @@ describe('the face\'s search', () => {
 describe('createSearch', () => {
   it('passes the session, the request, and the signal through, and returns the Host\'s answer or failure as it is', async () => {
     const search = vi.fn<WorkspaceFilesSearchRemote['workspaceFiles']['search']>()
-    const value = { matches: [{ path: 'src/a.ts', type: 'file' as const }], truncated: false, incomplete: true }
+    const value = { matches: [{ path: 'src/a.ts', type: 'file' as const }], total: 1, truncated: false, incomplete: true }
     search.mockResolvedValueOnce({ ok: true, value })
     const request = { query: 'a', excludedPaths: ['dist'], includeHidden: false, respectGitignore: true }
     const signal = new AbortController().signal

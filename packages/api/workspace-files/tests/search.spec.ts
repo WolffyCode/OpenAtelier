@@ -62,6 +62,7 @@ describe('workspaceFiles.search — matching', () => {
         { path: 'src/button-group', type: 'directory' },
         { path: 'src/deep/Button.tsx', type: 'file' },
       ],
+      total: 3,
       truncated: false,
       incomplete: false,
     })

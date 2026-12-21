@@ -1,5 +1,6 @@
 /** Git working-tree snapshots, tree diffs, and ignore checks through the subprocess capability. */
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { parseNumstat, type NumstatEntry } from './numstat.ts'
@@ -7,6 +8,14 @@ import { canonicalPath, isInside, toPosix } from './paths.ts'
 
 /** Milliseconds a git child gets to exit after termination starts; a fixed lifecycle constant. */
 const TERMINATE_GRACE_MS = 2_000
+/**
+ * What a parent may have set for a git of its own, as a hook does: left to the child, it would read another repository
+ * or index than the directory's. The scrub already removes ambient `GIT_CONFIG_KEY_n` entries.
+ */
+const INHERITED_GIT_ENV: NodeJS.ProcessEnv = {
+  GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, GIT_CEILING_DIRECTORIES: undefined,
+  GIT_CONFIG_PARAMETERS: undefined,
+}
 /** Retained stderr tail for diagnostics. */
 const STDERR_TAIL_BYTES = 16 * 1024
 
@@ -37,6 +46,30 @@ export interface GitLimits {
   outputMaxBytes: number
 }
 
+/**
+ * Find the git executable. On macOS the Xcode stub at `/usr/bin/git`
+ * opens an installer dialog instead of running, so it counts as absent until
+ * developer tools are selected.
+ * @param subprocess - finds and probes it.
+ * @param signal - cancellation.
+ * @returns the executable path, or null when git is unavailable.
+ */
+export async function resolveGit(subprocess: SubprocessRuntime, signal: AbortSignal): Promise<string | null> {
+  let executable: string
+  try {
+    executable = await subprocess.resolveExecutable('git', undefined, signal)
+  } catch {
+    return null
+  }
+  if (process.platform !== 'darwin' || executable !== '/usr/bin/git') return executable
+  const probe = subprocess.spawn({
+    argv: ['/usr/bin/xcode-select', '-p'], cwd: homedir(),
+    stdio: { stdin: 'ignore', stdout: { maxBytes: 4096 }, stderr: { maxBytes: 4096 } }, graceMs: 1_000, signal,
+  })
+  const outcome = await probe.done.catch(() => ({ exitCode: null }))
+  return outcome.exitCode === 0 ? executable : null
+}
+
 /** Runs one resolved git executable with scrubbed environment, timeout, and bounded output. */
 export class GitRunner {
   constructor(
@@ -65,8 +98,7 @@ export class GitRunner {
       },
       graceMs: TERMINATE_GRACE_MS,
       signal,
-      // The subprocess credential scrub removes ambient GIT_CONFIG_KEY_n entries.
-      env: { GIT_CONFIG_COUNT: '0', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', ...options.env },
+      env: { ...INHERITED_GIT_ENV, GIT_CONFIG_COUNT: '0', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', ...options.env },
     })
     const outcome = await handle.done
     if (signal.aborted) {

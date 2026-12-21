@@ -49,6 +49,23 @@ describe('GitRunner', () => {
     }
   })
 
+  it('reads the directory it runs in, whatever repository its parent pointed Git at', async () => {
+    const [cwd, other] = [await scratchDir('dsh-git-here-', cleanups), await scratchDir('dsh-git-there-', cleanups)]
+    git(cwd, 'init', '-q', '-b', 'main')
+    git(other, 'init', '-q', '-b', 'main')
+    const { git: command } = await runner()
+    vi.stubEnv('GIT_DIR', join(other, '.git'))
+    vi.stubEnv('GIT_WORK_TREE', other)
+    vi.stubEnv('GIT_CONFIG_PARAMETERS', "'core.bare'='true'")
+    try {
+      const result = await command.run(['rev-parse', '--show-toplevel', '--is-bare-repository'], { cwd, signal })
+      expect(result.exitCode, result.stderr).toBe(0)
+      expect(result.stdout.split('\n').slice(0, 2)).toEqual([await realpath(cwd), 'false'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('reports timeouts and external aborts as failures', async () => {
     const cwd = await scratchDir('dsh-git-runner-', cleanups)
     const { git: slow } = await runner({ timeoutMs: 1, outputMaxBytes: 1024 })

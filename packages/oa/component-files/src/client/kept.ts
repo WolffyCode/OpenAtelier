@@ -1,13 +1,18 @@
 /**
  * What the plugin keeps from one start to the next besides its tabs, for all of them: the folders the user gave a color,
- * and the directories opened last. It is kept in the browser's storage, and another window's changes come here too.
+ * the directories opened last, and what they chose for every tree. It is kept in the browser's storage, and another
+ * window's changes come here too.
  * @module
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ValueSource } from '@openatelier/canvas/client/observable'
+import { VERSION_CONTROL_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import { z } from 'zod'
+import type { FilesView } from '../contract.ts'
 import type { Change } from './history.ts'
+import { DEFAULT_NESTING, type NestingRule } from './nesting.ts'
 import { pathIn } from './paths.ts'
+import { viewSchema } from './state.ts'
 
 /** The colors a folder can have, in the order they are offered. */
 export const FOLDER_COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple'] as const
@@ -27,6 +32,27 @@ const RECENT_KEY = 'openatelier.files.recent-directories'
 /** How many directories opened before are offered (目录树规格 2.5). */
 const RECENT_KEPT = 5
 
+const SETTINGS_KEY = 'openatelier.files.settings'
+
+/** What the user chose for every tree. */
+export interface TreeSettings {
+  /** What of the defaults is changed. */
+  readonly view: Partial<FilesView>
+  readonly isShowingHidden: boolean
+  /** Names, and relative paths with a `/`, that a tree neither lists nor searches until the user chooses others for its directory. */
+  readonly excluded: readonly string[]
+  readonly nesting: readonly NestingRule[]
+}
+
+/** Version control's own folders, and what the operating system writes into every folder. */
+export const DEFAULT_SETTINGS: TreeSettings = {
+  view: {}, isShowingHidden: true, excluded: [...VERSION_CONTROL_NAMES, '.DS_Store', 'Thumbs.db'], nesting: DEFAULT_NESTING,
+}
+
+const settingsSchema: z.ZodType<TreeSettings> = z.strictObject({
+  view: viewSchema, isShowingHidden: z.boolean(), excluded: z.array(z.string()),
+  nesting: z.array(z.strictObject({ file: z.string(), under: z.array(z.string()) })),
+})
 const colorsSchema: z.ZodType<Readonly<Record<string, FolderColor>>> = z.record(z.string(), z.enum(FOLDER_COLORS))
 const recentSchema: z.ZodType<readonly RecentDirectory[]> = z.array(z.strictObject({ path: z.string(), openedAt: z.number() }))
 
@@ -78,15 +104,20 @@ class Kept<Value> {
 export class KeptThings {
   private readonly keptColors: Kept<Readonly<Record<string, FolderColor>>>
   private readonly keptRecent: Kept<readonly RecentDirectory[]>
+  private readonly keptSettings: Kept<TreeSettings>
   /** The color of each folder that has one, by its absolute path. */
   readonly colors: HostObservable<Readonly<Record<string, FolderColor>>>
   /** The directories opened last, the latest first. */
   readonly recent: HostObservable<readonly RecentDirectory[]>
+  /** What the user chose for every tree. */
+  readonly settings: HostObservable<TreeSettings>
 
   /** @param window - the browser's window. */
   constructor(window: KeepingWindow) {
     this.keptColors = new Kept(window, COLORS_KEY, colorsSchema, {})
     this.keptRecent = new Kept(window, RECENT_KEY, recentSchema, [])
+    this.keptSettings = new Kept(window, SETTINGS_KEY, settingsSchema, DEFAULT_SETTINGS)
+    this.settings = this.keptSettings.source
     this.colors = this.keptColors.source
     this.recent = this.keptRecent.source
   }
@@ -95,6 +126,12 @@ export class KeptThings {
   dispose(): void {
     this.keptColors.dispose()
     this.keptRecent.dispose()
+    this.keptSettings.dispose()
+  }
+
+  /** Choose for every tree. @param change - the choices. */
+  changeSettings(change: Partial<TreeSettings>): void {
+    this.keptSettings.set({ ...this.settings.getSnapshot(), ...change })
   }
 
   /**

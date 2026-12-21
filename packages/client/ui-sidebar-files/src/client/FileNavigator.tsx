@@ -18,23 +18,25 @@ import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type { FileTreeInput, TreeEntry } from './FileTree.tsx'
+import type { CommandEntry, FileTreeInput, TreeEntry, TreeHandle } from './FileTree.tsx'
 import type { FactoryComponentPropsOf, RenderFactorySlot, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button, IconCloseOutlineRegular, IconEyeOffOutlineRegular, IconEyeOutlineRegular, IconInfoOutlineRegular, IconSearchOutlineRegular,
   StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { fileAddressFor, relativeDirectoryUnder, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import type { FilesInjected } from './face.ts'
+import type { FilesInjected, HoldOptions } from './face.ts'
 import type {} from './FileBrowser.tsx'
 import type { SidebarFilesKey } from './locales.ts'
 import { SearchSettings } from './SearchSettings.tsx'
-import { defaultSearchPreferences, type ExclusionRule, type WorkspaceSearchPreferences } from './search-rules.ts'
+import { FindBar, type TreeFinding } from './FindBar.tsx'
+import { defaultSearchPreferences, excludedBy, type ExclusionRule, type WorkspaceSearchPreferences } from './search-rules.ts'
 import {
   DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type createFilesStore,
 } from './store.ts'
-import type { FilesSearchResult, FilesSearchState } from './store.ts'
+import type { FilesSearchResult, FilesSearchState, FoundEntry } from './store.ts'
 import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels, type ShownEntries } from './workspace-tree.ts'
+import { DEFAULT_DIRECTORY_ORDER, entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeOpening } from './tree-keys.ts'
 import { NO_SELECTION } from './tree-selection.ts'
@@ -67,6 +69,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     }
   }
 }
+
+/** The field and the choices of a tree that finds by name; the exclusion rules open below them. */
+const FIND_BAR_HEIGHT = 70
 
 /** One keyboard resize step. */
 const RESIZE_STEP = 20
@@ -175,7 +180,7 @@ function SearchFailure({ failure, onRetry, t }: {
 }
 
 /** One tree view the navigator hands the factory, before the occurrence's own entries and current row are known. */
-type TreeViewInput = Omit<FileTreeInput, 'levels' | 'directories' | 'highlight' | 'current' | 'currentRef'>
+type TreeViewInput = Omit<FileTreeInput, 'levels' | 'directories' | 'highlight' | 'marks' | 'markedInside' | 'current' | 'currentRef'>
 
 /**
  * What the navigator draws below its search bar: the tree, one search's matches, or that search's failure.
@@ -184,8 +189,13 @@ type TreeViewInput = Omit<FileTreeInput, 'levels' | 'directories' | 'highlight' 
  */
 function NavigatorBody({
   tree, levels, directories, current, search, result, found, resultView, resultLevels, resultDirectories,
-  resultCurrent, currentRef, onRetry, renderFactorySlot, t,
+  resultCurrent, currentRef, onRetry, renderFactorySlot, t, marks, markedInside, isFinding,
 }: {
+  /** Where the entries that were found matched, and how many are in each directory. */
+  readonly marks: FileTreeInput['marks']
+  readonly markedInside: FileTreeInput['markedInside']
+  /** The search bar says what came of the search. */
+  readonly isFinding: boolean
   readonly tree: TreeViewInput
   readonly levels: NonNullable<FileTreeInput['levels']>
   readonly directories: FileTreeInput['directories']
@@ -203,7 +213,7 @@ function NavigatorBody({
   readonly t: TranslateNS<'sidebarFiles'>
 }) {
   if (search === undefined) {
-    return renderFactorySlot('sidebar.files.tree', { ...tree, levels, directories, current, currentRef })
+    return renderFactorySlot('sidebar.files.tree', { ...tree, levels, directories, marks, markedInside, current, currentRef })
   }
   if (result?.kind === 'failed') return <SearchFailure failure={result.failure} onRetry={onRetry} t={t} />
   if (found === undefined) return false
@@ -211,10 +221,11 @@ function NavigatorBody({
     <>
       {resultView !== undefined && resultLevels !== undefined && resultDirectories !== undefined
         && renderFactorySlot('sidebar.files.tree', {
-          ...resultView, levels: resultLevels, directories: resultDirectories, highlight: found.query,
+          ...resultView, levels: resultLevels, directories: resultDirectories,
+          ...marks === undefined ? { highlight: found.query } : { marks },
           current: resultCurrent, currentRef,
         })}
-      <SearchNotes result={found} t={t} />
+      {!isFinding && <SearchNotes result={found} t={t} />}
     </>
   )
 }
@@ -222,6 +233,8 @@ function NavigatorBody({
 /**
  * The search settings one pane's navigator opens over its draft rules.
  * @param props.rules - the draft rules the panel edits.
+ * @param props.defaults - the rules a restore gives.
+ * @param props.isForTree - whether the rules also say what the tree lists.
  * @param props.trigger - the search-settings toggle the panel hands focus back to.
  * @param props.setDraft - replaces the draft rules.
  * @param props.respectGitignore - whether the pane's search skips ignored files.
@@ -231,8 +244,12 @@ function NavigatorBody({
  * @param props.t - namespace-bound translate.
  * @returns the settings panel.
  */
-function SearchSettingsPanel({ rules, trigger, setDraft, respectGitignore, cwd, setSearchPreferences, closeSettings, t }: {
+function SearchSettingsPanel({
+  rules, defaults, isForTree, trigger, setDraft, respectGitignore, cwd, setSearchPreferences, closeSettings, t,
+}: {
   readonly rules: readonly ExclusionRule[]
+  readonly defaults: readonly ExclusionRule[]
+  readonly isForTree: boolean
   readonly trigger: RefObject<HTMLElement | null>
   readonly setDraft: (rules: readonly ExclusionRule[]) => void
   readonly respectGitignore: boolean
@@ -246,7 +263,7 @@ function SearchSettingsPanel({ rules, trigger, setDraft, respectGitignore, cwd, 
   }, [cwd, setSearchPreferences])
   const close = useCallback((refocus: boolean): void => { closeSettings(rules, refocus) }, [closeSettings, rules])
   return (
-    <SearchSettings rules={rules} trigger={trigger} onChange={setDraft}
+    <SearchSettings rules={rules} defaults={defaults} isForTree={isForTree} trigger={trigger} onChange={setDraft}
       respectGitignore={respectGitignore}
       onRespectGitignore={changeGitignore} onClose={close} t={t} />
   )
@@ -286,8 +303,9 @@ export function FileNavigator({
       ? { kind, value: { sessionId, path } }
       : { kind, value: { sessionId, path, paneId } }),
   }), [sessionId, paneId, canOpen, onOpen, getTriggerProps])
+  const handle = useRef<TreeHandle | null>(null)
   return (
-    <NavigatorView {...pane} paneId={paneId} tabId={tab.id} signal={tab.signal} contentId={contentId}
+    <NavigatorView {...pane} handle={handle} paneId={paneId} tabId={tab.id} signal={tab.signal} contentId={contentId}
       page={page} directory={cwd} marks={page ? 'directory' : 'file'} markedIn={markedIn} rows={rows} />
   )
 }
@@ -316,11 +334,10 @@ export interface NavigatorRows {
    * A row's context menu handlers; rows have no menu of their own without it.
    * @param path - the entry's absolute path.
    * @param kind - what the row is.
-   * @param entries - what a command on the row is for, read when the menu opens: the selection when the row is in it,
-   *   else the row alone, which is then selected.
+   * @param entries - what a command on the row is for, read when the menu opens; as {@link TreeHandle.commandEntries} says.
    * @returns the handlers.
    */
-  readonly triggerProps?: (path: string, kind: 'file' | 'directory', entries: () => readonly TreeEntry[]) => ContextMenuTriggerProps
+  readonly triggerProps?: (path: string, kind: 'file' | 'directory', entries: () => readonly CommandEntry[]) => ContextMenuTriggerProps
 }
 
 /** How a navigator shows its tree. */
@@ -344,12 +361,78 @@ export interface NavigatorLook {
   /** Key of the directory something dragged would go into. */
   readonly dropInto?: string | undefined
   readonly isDraggable?: boolean | undefined
+  /** The search finds by name, in a bar that says how, and the exclusion rules say what the tree lists too. */
+  readonly finding?: TreeFinding | undefined
+  /** Whether an entry is left out, by its name and its absolute path. */
+  readonly isLeftOut?: ((name: string, path: string) => boolean) | undefined
+  /** What else to show of an entry. */
+  readonly decorate?: FileTreeInput['decorate']
+  /** Which files are listed under others. */
+  readonly nest?: FileTreeInput['nest']
+  /** The tree's name for a screen reader. */
+  readonly label?: string | undefined
+}
+
+/**
+ * What of a tree is drawn: hidden entries as its reader chose, and what its owner and, where they are the tree's too, the
+ * exclusion rules leave out.
+ * @param directory - the tree's root.
+ * @param preferences - the reader's choices.
+ * @param look - the owner's.
+ * @returns the choice, the same while nothing of it changes.
+ */
+export function useShownEntries(
+  directory: string | undefined, { showHidden, rules }: Pick<WorkspaceSearchPreferences, 'showHidden' | 'rules'>,
+  { leftOut, isLeftOut, finding }: Pick<NavigatorLook, 'leftOut' | 'isLeftOut' | 'finding'>,
+): ShownEntries {
+  const rulesOfTree = finding === undefined ? undefined : rules
+  return useMemo((): ShownEntries => {
+    if (leftOut === undefined && isLeftOut === undefined && rulesOfTree === undefined) return { showHidden }
+    const isExcluded = excludedBy(rulesOfTree ?? [])
+    const below = treeRootOf(directory ?? '').length + 1
+    const isLeftOutByOwner = (name: string, path: string): boolean => leftOut?.has(name) === true || isLeftOut?.(name, path) === true
+    return { showHidden, isLeftOut: (name, path) => isLeftOutByOwner(name, path) || isExcluded(name, () => path.slice(below)) }
+  }, [showHidden, leftOut, isLeftOut, rulesOfTree, directory])
+}
+
+/** The sizes the style sheet is told: a preview's width, and where the rules open below a bar that finds by name. */
+function measuresOf(width: number | undefined, isFinding: boolean): CSSProperties {
+  return {
+    ...width === undefined ? {} : { '--files-navigator-width': `${String(width)}px` },
+    ...isFinding ? { '--files-search-bar-height': `${String(FIND_BAR_HEIGHT)}px` } : {},
+  } as CSSProperties
+}
+
+/** How many entries that were found are in each directory below the root. */
+function countInside(matches: readonly FoundEntry[], rootKey: string): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>()
+  for (const { path } of matches) {
+    for (let end = path.lastIndexOf('/'); end > rootKey.length; end = path.lastIndexOf('/', end - 1)) {
+      const directory = path.slice(0, end)
+      counts.set(directory, (counts.get(directory) ?? 0) + 1)
+    }
+  }
+  return counts
+}
+
+/** The keys of the entries that were found, as the tree would list them from its top. */
+function inTreeOrder(matches: readonly FoundEntry[], order: WorkspaceDirectoryOrder): readonly string[] {
+  const compare = entryOrder(order)
+  const entries = matches.map(({ path, type }) => ({ path, type, names: path.split('/') }))
+  return entries.sort((first, second) => {
+    const shared = first.names.findIndex((name, at) => name !== second.names[at])
+    // One of them is a directory the other is in.
+    if (shared < 0 || shared >= second.names.length) return first.names.length - second.names.length
+    const at = ({ names, type }: typeof first) => ({ name: names[shared] ?? '', type: shared < names.length - 1 ? 'directory' as const : type })
+    return compare(at(first), at(second))
+  }).map(({ path }) => path)
 }
 
 /** The tree a navigator draws, and the pane records and face it draws it through. */
 interface NavigatorViewProps extends Pick<FactoryComponentPropsOf<'files.browser'>,
   | 'useStore' | 'actions' | 'useRowWidth' | 'useSearchPreferences' | 'attach' | 'hold' | 'toggle' | 'scrolled' | 'bodyDrawn'
   | 'currentDrawn' | 'navigatorDrawn' | 'settleScroll' | 'collapseAll' | 'setQuery' | 'toggleSearch' | 'retrySearch' | 'setSearchPreferences' | 'searchDrawn'
+  | 'leaveSearch' | 'showEntry' | 'usePreferenceDefaults'
   | 't' | 'renderFactorySlot'> {
   readonly paneId: PaneId
   /** The tab the pane's records last for, with its lifetime and content address. */
@@ -365,6 +448,8 @@ interface NavigatorViewProps extends Pick<FactoryComponentPropsOf<'files.browser
   /** The `/`-separated path to mark under the tree's root, or `undefined` for none. */
   readonly markedIn: (root: string) => string | undefined
   readonly rows: NavigatorRows
+  /** Set while the tree, or the results of its search, are drawn. */
+  readonly handle: RefObject<TreeHandle | null>
   /** Keep it stable between renders. */
   readonly look?: NavigatorLook | undefined
 }
@@ -377,9 +462,10 @@ const PLAIN_LOOK: NavigatorLook = {}
  * @returns the navigator, or nothing while hidden or without a directory.
  */
 export function NavigatorView({
-  paneId, tabId, signal, contentId, page, directory: cwd, marks, markedIn, rows, look = PLAIN_LOOK,
+  paneId, tabId, signal, contentId, page, directory: cwd, marks, markedIn, rows, handle, look = PLAIN_LOOK,
   useStore, actions, useRowWidth, useSearchPreferences, attach, hold, toggle, scrolled, bodyDrawn, currentDrawn, navigatorDrawn,
-  settleScroll, collapseAll, setQuery, toggleSearch, retrySearch, setSearchPreferences, searchDrawn, t, renderFactorySlot,
+  settleScroll, collapseAll, setQuery, toggleSearch, retrySearch, setSearchPreferences, searchDrawn, leaveSearch, showEntry,
+  usePreferenceDefaults, t, renderFactorySlot,
 }: NavigatorViewProps): ReactNode {
   const state = useStore(store => store.byPane[paneId])
   const rowWidth = useRowWidth(paneId)
@@ -390,16 +476,25 @@ export function NavigatorView({
   // The face resolves every key to a source, so the renderer never reports one unavailable.
   /* v8 ignore next -- the fallback only satisfies the keyed hook's optional snapshot type. */
   const preferences: WorkspaceSearchPreferences = useSearchPreferences(cwd ?? '') ?? defaultSearchPreferences()
-  const { showHidden } = preferences
+  const defaults = usePreferenceDefaults(value => value)
   const query = state?.query ?? ''
   const searchBarOpen = !page || state?.searchBarOpen === true
   const search = state?.search
+  const { finding } = look
+  const isMarking = finding?.shows === 'mark'
   const pending = search?.pending === true
   const result = search?.result
   const found = result?.kind === 'found' ? result : undefined
   const [dragging, setDragging] = useState(false)
   const [draft, setDraft] = useState<readonly ExclusionRule[] | undefined>(undefined)
   const settings = draft !== undefined
+  const rulesAsked = state?.rulesAsked ?? 0
+  const rulesShown = useRef(rulesAsked)
+  useEffect(() => {
+    if (rulesShown.current === rulesAsked) return
+    rulesShown.current = rulesAsked
+    setDraft(preferences.rules)
+  }, [rulesAsked, preferences.rules])
   const drag = useRef<{ readonly x: number; readonly width: number } | undefined>(undefined)
   const input = useRef<HTMLInputElement | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
@@ -410,10 +505,11 @@ export function NavigatorView({
   )
   // Also new when the container switches between the tree and the results, so
   // the face restores that view's scroll offset once its rows are drawn.
-  const resultsShown = search !== undefined
+  const shownSearch = isMarking ? undefined : search
+  const resultsShown = shownSearch !== undefined
   const bodyRef = useCallback(
-    (body: HTMLDivElement | null) => { bodyDrawn(paneId, contentId, body) },
-    [bodyDrawn, paneId, contentId, resultsShown],
+    (body: HTMLDivElement | null) => { bodyDrawn(paneId, contentId, body, isMarking) },
+    [bodyDrawn, paneId, contentId, resultsShown, isMarking],
   )
   const inputRef = useCallback((element: HTMLInputElement | null) => {
     input.current = element
@@ -425,7 +521,14 @@ export function NavigatorView({
   const currentRef = useCallback((row: HTMLElement | null) => { currentDrawn(paneId, row) }, [currentDrawn, paneId, resultsShown])
 
   useEffect(() => attach(paneId, tabId, signal), [attach, paneId, tabId, signal])
-  useEffect(() => cwd === undefined || !open ? undefined : hold(paneId, cwd, look), [cwd, open, paneId, hold, look])
+  const { order, expanded: expandedFirst, scrollTop } = look
+  const isExact = finding?.isExact
+  const skips = finding?.skips
+  const matching = isExact === true ? 'words' : 'loose'
+  const holdOptions = useMemo((): HoldOptions => ({
+    order, expanded: expandedFirst, scrollTop, ...skips === undefined ? {} : { finding: { matching, skips } },
+  }), [order, expandedFirst, scrollTop, matching, skips])
+  useEffect(() => cwd === undefined || !open ? undefined : hold(paneId, cwd, holdOptions), [cwd, open, paneId, hold, holdOptions])
 
   const relativePath = tree === undefined ? undefined : markedIn(tree.root)
   // A directory's mark ends at a directory; a file's names the file shown, and only a regular file is that.
@@ -444,8 +547,7 @@ export function NavigatorView({
     () => marks === 'directory' ? location?.ancestors.map(ancestor => ancestor.path) : undefined,
     [marks, location],
   )
-  const { leftOut } = look
-  const shownEntries = useMemo((): ShownEntries => ({ showHidden, leftOut }), [showHidden, leftOut])
+  const shownEntries = useShownEntries(cwd, preferences, look)
   const drawnLevels = useMemo(
     () => root === undefined || levels === undefined ? undefined : workspaceLevels({ root, levels }, shownEntries, asked),
     [root, levels, shownEntries, asked],
@@ -470,7 +572,7 @@ export function NavigatorView({
   const resultDirectories = useMemo(() => resultTree === undefined ? undefined : searchDirectories(resultTree), [resultTree])
   // Kept between renders, so the tree redraws only when what it shows changes,
   // not on every measure of the row or render of the host.
-  const { order, isCompact, naming, dimmed, colors, dropInto, isDraggable } = look
+  const { isCompact, naming, dimmed, colors, dropInto, isDraggable, decorate, nest, label } = look
   const { onRename, onExpandAll } = rows
   const reveal = state?.reveal
   const selection = state?.selection ?? NO_SELECTION
@@ -481,6 +583,9 @@ export function NavigatorView({
     const { triggerProps } = rows
     return triggerProps === undefined ? undefined : (entry, kind, entries) => triggerProps(entry.path, kind, entries)
   }, [rows])
+  const onToggleNest = useCallback<NonNullable<FileTreeInput['onToggleNest']>>(
+    (entry, isOpening) => { actions.nestToggled(paneId, entry.path, isOpening) }, [actions, paneId],
+  )
   const onCollapseAll = useCallback((): void => { collapseAll(paneId) }, [collapseAll, paneId])
   const canOpen = useCallback((entry: TreeEntry): boolean => root === undefined || rows.canOpen(root, entry.path), [rows, root])
   const onOpenTogether = useCallback<NonNullable<FileTreeInput['onOpenTogether']>>((entries, how) => {
@@ -502,6 +607,12 @@ export function NavigatorView({
     reveal,
     onRename,
     onExpandAll,
+    decorate,
+    nest,
+    openNests: tree.openNests,
+    onToggleNest,
+    label,
+    handle,
     onCollapseAll,
     onOpen,
     onOpenTogether,
@@ -513,22 +624,58 @@ export function NavigatorView({
     },
   }, [
     tree, order, isCompact, selection, naming, dimmed, colors, dropInto, isDraggable, reveal, onRename, onExpandAll,
+    decorate, nest, onToggleNest, label,
     onSelect, onCollapseAll, onOpen, onOpenTogether, canOpen,
-    rowTriggerProps, toggle, paneId,
+    rowTriggerProps, toggle, paneId, handle,
   ])
+  const foundEntries = found?.matches
+  const foundKeys = useMemo(() => foundEntries === undefined ? undefined : new Set(foundEntries.map(({ path }) => path)), [foundEntries])
   // The results keep their own expansion; every other gesture acts as on the tree.
   const resultView = useMemo(() => view === undefined || resultTree === undefined ? undefined : {
     ...view,
     expanded: resultTree.expanded,
     // Matches are few and stand where they are found.
-    isCompact: false,
+    isCompact: finding !== undefined && isCompact,
+    nest: undefined,
+    found: foundKeys,
     onToggle: (entry: TreeEntry) => { toggleSearch(paneId, entry.path) },
-  }, [view, resultTree, toggleSearch, paneId])
+  }, [view, resultTree, toggleSearch, paneId, finding, isCompact, foundKeys])
+  const matches = finding === undefined ? undefined : foundEntries
+  const foundMarks = useMemo(
+    () => matches === undefined ? undefined : new Map(matches.map(({ path, ranges }) => [path, ranges ?? []])), [matches],
+  )
+  const markedInside = useMemo(() => {
+    if (matches === undefined || !isMarking || cwd === undefined) return undefined
+    return countInside(matches, treeRootOf(cwd))
+  }, [matches, isMarking, cwd])
+  const markedInOrder = useMemo(
+    () => matches === undefined || !isMarking ? [] : inTreeOrder(matches, order ?? DEFAULT_DIRECTORY_ORDER), [matches, isMarking, order],
+  )
+  const markedAt = markedInOrder.findIndex(path => path === selection.focus)
+  const stepToMarked = useCallback((step: 1 | -1): void => {
+    const count = markedInOrder.length
+    // Nothing is selected yet: the first, or going back the last.
+    const from = markedAt < 0 && step === -1 ? 0 : markedAt
+    const next = markedInOrder[(from + step + count) % count]
+    if (next !== undefined) showEntry(paneId, next, false)
+  }, [markedInOrder, markedAt, showEntry, paneId])
+  const openFound = useCallback((): void => {
+    const entry = handle.current?.focused()
+    if (root === undefined || entry === undefined) return
+    if (entry.meta?.kind === 'file') rows.onOpen(root, [entry.path])
+    else leaveSearch(paneId, { takesKeyboard: true, to: entry.path })
+  }, [handle, root, rows, leaveSearch, paneId])
+  const leaveFinding = useCallback((): void => { leaveSearch(paneId, { takesKeyboard: true }) }, [leaveSearch, paneId])
+  const typeQuery = useCallback((text: string): void => { if (cwd !== undefined) setQuery(paneId, cwd, text) }, [setQuery, paneId, cwd])
   const closeSettings = useCallback((rules: readonly ExclusionRule[], refocus: boolean) => {
     setDraft(undefined)
     if (refocus) trigger.current?.focus()
     if (cwd !== undefined && rules !== preferences.rules) setSearchPreferences(cwd, { rules })
   }, [cwd, preferences.rules, setSearchPreferences])
+  const toggleRules = useCallback((): void => {
+    if (draft === undefined) setDraft(preferences.rules)
+    else closeSettings(draft, true)
+  }, [draft, preferences.rules, closeSettings])
   const retryFailedSearch = useCallback((): void => { retrySearch(paneId) }, [paneId, retrySearch])
 
   if (cwd === undefined || !open) return null
@@ -544,18 +691,24 @@ export function NavigatorView({
     <aside
       ref={navigatorRef}
       className={clsx(css.navigator, shown === undefined ? css.wholePage : css[shown], dragging && css.dragging)}
-      style={page ? undefined : { '--files-navigator-width': `${geometry.width}px` } as CSSProperties}
+      style={measuresOf(page ? undefined : geometry.width, finding !== undefined)}
       aria-label={t('guide.title')}
       data-files-navigator={paneId}
+      data-files-finding={finding === undefined ? undefined : true}
       data-files-navigator-mode={shown}
       data-files-state="tree"
       data-files-root={cwd}
       onKeyDown={(event) => {
         moveBetweenFieldAndRows(event)
         // A settings panel keeps its own Escape; a menu or anything else that prevented it keeps it too.
-        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || query === '') return
+        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+        if (finding === undefined ? query === '' : !searchBarOpen) return
         event.preventDefault()
         event.stopPropagation()
+        if (finding !== undefined) {
+          leaveFinding()
+          return
+        }
         if (!searchBarOpen) event.currentTarget.querySelector<HTMLElement>('[data-files-body]')?.focus()
         clear()
       }}
@@ -603,17 +756,19 @@ export function NavigatorView({
           }}
         />
       )}
-      {searchBarOpen && <div className={css.searchBar}>
+      {searchBarOpen && finding !== undefined && (
+        <FindBar query={query} result={result} isPending={pending} at={markedAt < 0 ? undefined : markedAt + 1} finding={finding}
+          inputRef={inputRef} rulesButton={trigger} isRulesOpen={settings} tree={handle} onQuery={typeQuery}
+          onRules={toggleRules} onStep={stepToMarked} onOpen={openFound} onLeave={leaveFinding} t={t} />
+      )}
+      {searchBarOpen && finding === undefined && <div className={css.searchBar}>
         <div className={css.searchField}>
           <Tooltip label={t('search.settings')} side="bottom" portal>
             <button ref={trigger} type="button" className={clsx(css.tool, css.searchTool)} aria-label={t('search.settings')}
               aria-haspopup="dialog" aria-expanded={settings} data-files-search-settings-toggle
               // Pressing it while the panel is open must not move focus out of the panel first, which would close it before the click.
               onMouseDown={(event) => { if (settings) event.preventDefault() }}
-              onClick={() => {
-                if (draft === undefined) setDraft(preferences.rules)
-                else closeSettings(draft, true)
-              }}>
+              onClick={toggleRules}>
               <IconSearchOutlineRegular />
             </button>
           </Tooltip>
@@ -647,10 +802,10 @@ export function NavigatorView({
         </div>
       </div>}
       {/* Always mounted, so a screen reader announces each new text; empty, it takes no room. */}
-      <p className={clsx(css.searchStatus, search === undefined && css.searchStatusIdle)} aria-live="polite" data-files-search-status>
+      {finding === undefined && <p className={clsx(css.searchStatus, search === undefined && css.searchStatusIdle)} aria-live="polite" data-files-search-status>
         {found !== undefined && <span className={css.searchStatusLine}>{t('search.results', { count: String(found.count) })}</span>}
         {pending && <StateDot state="ongoing" size={12} className={css.searchSpinner} />}
-      </p>
+      </p>}
       <div
         ref={bodyRef}
         className={css.body}
@@ -663,12 +818,13 @@ export function NavigatorView({
         {view === undefined || drawnLevels === undefined || directories === undefined
           ? <p className={css.note} data-files-row="loading">{t('loading')}</p>
           : <NavigatorBody tree={view} levels={drawnLevels} directories={directories} current={location?.current}
-            search={search} result={result} found={found} resultView={resultView} resultLevels={resultLevels}
+            marks={foundMarks} markedInside={markedInside} isFinding={finding !== undefined}
+            search={shownSearch} result={result} found={found} resultView={resultView} resultLevels={resultLevels}
             resultDirectories={resultDirectories} resultCurrent={resultCurrent} currentRef={currentRef}
             onRetry={retryFailedSearch} renderFactorySlot={renderFactorySlot} t={t} />}
       </div>
       {searchBarOpen && draft !== undefined && (
-        <SearchSettingsPanel rules={draft} trigger={trigger} setDraft={setDraft}
+        <SearchSettingsPanel rules={draft} defaults={defaults.rules} isForTree={finding !== undefined} trigger={trigger} setDraft={setDraft}
           respectGitignore={preferences.respectGitignore} cwd={cwd}
           setSearchPreferences={setSearchPreferences} closeSettings={closeSettings} t={t} />
       )}
