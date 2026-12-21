@@ -4,7 +4,7 @@ import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-
 import type { ConversationItem, ItemId, MessageId, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
-import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.ts'
+import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const address = { kind: 'session' as const, sessionId }
 

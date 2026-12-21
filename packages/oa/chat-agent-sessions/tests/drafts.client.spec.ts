@@ -8,7 +8,7 @@ import type { AgentId } from '@openatelier/agent-contracts/public'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { AgentDrafts } from '../src/client/directory/drafts.ts'
 import { AgentSessions } from '../src/client/source.ts'
-import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.ts'
+import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const draft = brandString<SessionId>('draft')
 const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }

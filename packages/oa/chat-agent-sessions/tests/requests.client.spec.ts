@@ -7,11 +7,11 @@ import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openat
 import { expect, it, vi } from 'vitest'
 import { problemOf, supplierProblemOf } from '../src/client/errors.ts'
 import { AgentRequests } from '../src/client/requests.ts'
-import { ref, scopeWith, sessionId, translate } from './support/directory.ts'
+import { ref, scopeWith, sessionId, translate } from './support/directory.client.ts'
 
 const requestId = brandString<RequestId>('request')
-const permission = (detail: Detail, changes: Partial<Extract<Pending, { kind: 'permission' }>> = {}): Pending => ({
-  kind: 'permission', requestId, detail,
+const permission = (detail: Detail, changes: Partial<Pick<Extract<Pending, { kind: 'permission' }>, 'unclear' | 'directoryUnknown'>> = {}): Pending => ({
+  kind: 'permission', requestId, toolCallId: 'call', detail,
   options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }], ...changes,
 })
 const question: Pending = {

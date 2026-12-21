@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId, Capability, ConversationFrame, HostId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentId, Capability, ConversationFrame, DirectoryQuery, HostId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
@@ -33,25 +33,30 @@ export function feed() {
   return {
     push: (frame: ConversationFrame) => { frames.push(frame); wake() },
     async* read(signal?: AbortSignal): AsyncGenerator<ConversationFrame> {
+      const hasLeft = (): boolean => signal?.aborted ?? false
       signal?.addEventListener('abort', () => { wake() })
-      while (signal?.aborted !== true) {
+      while (!hasLeft()) {
         yield* frames.splice(0)
-        if (signal?.aborted === true) return
+        if (hasLeft()) return
         await new Promise<void>((resolve) => { wake = resolve })
       }
     },
   }
 }
 
+/** A Remote call the spec answers itself. */
+const remoteCall = () => vi.fn<(...args: unknown[]) => unknown>()
+
 /** A plugin scope with the directory mounted and every other service given by the spec. */
 export function scopeWith(services: Readonly<Record<string, unknown>>) {
   const conversation = {
-    follow: vi.fn(), earlier: vi.fn(), send: vi.fn(), create: vi.fn(),
+    follow: vi.fn<(ref: unknown, from: unknown, signal: AbortSignal) => unknown>(),
+    earlier: remoteCall(), send: remoteCall(), create: remoteCall(),
     respond: vi.fn(() => succeeded(undefined)), cancel: vi.fn(() => succeeded(undefined)),
   }
   const done = () => vi.fn(() => succeeded(undefined))
   const index = { rename: done(), archive: done(), unarchive: done() }
-  const catalog = { trust: vi.fn(), trustDirectory: done() }
+  const catalog = { trust: remoteCall(), trustDirectory: vi.fn((_query: DirectoryQuery) => succeeded(undefined)) }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)
