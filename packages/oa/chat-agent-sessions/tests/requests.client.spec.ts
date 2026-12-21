@@ -3,9 +3,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, Detail, Pending, RequestId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
-import { problemOf } from '../src/client/errors.ts'
+import { problemOf, supplierProblemOf } from '../src/client/errors.ts'
 import { AgentRequests } from '../src/client/requests.ts'
 import { ref, scopeWith, sessionId, translate } from './support/directory.ts'
 
@@ -72,6 +72,12 @@ it('says why an agent cannot start, and nothing for one that can', () => {
   expect(problemOf({ ...ready, availability: 'not-connected' }, translate)).toBe('Not connected yet')
   expect(problemOf({ ...ready, availability: 'error', detail: 'broken' }, translate)).toBe('broken')
   expect(problemOf({ ...ready, login: 'required' }, translate)).toBe('This CLI is not signed in. Sign in from a terminal')
+})
+
+it('says what is wrong with a connection, and nothing for one that is fine', () => {
+  const supplier = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, models: [] }
+  expect(supplierProblemOf(supplier, translate)).toBeUndefined()
+  expect(supplierProblemOf({ ...supplier, problem: 'key-missing' }, translate)).toBe('No key set yet')
 })
 
 it('shows a request once while it is open, and withdraws the card when it is gone', () => {

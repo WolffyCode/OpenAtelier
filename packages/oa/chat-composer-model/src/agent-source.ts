@@ -19,7 +19,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
     read() {
       const entry = sessions.getSnapshot().get(binding.sessionId)
       const clis = agents.getSnapshot().filter(agent => agent.id === entry?.agentId)
-        .map(agent => agentCli(agent, ctx.agentSessions.problemOf(agent)))
+        .map(agent => agentCli(agent, ctx.agentSessions))
       return {
         ...surroundings.read(entry?.cwd), clis, current: entry === undefined ? null : pickedChoice(entry, clis[0]),
         error: null, loading: false, saving: false, canSwitch: false,

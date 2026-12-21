@@ -29,6 +29,12 @@ export interface AgentSessionsService {
    * @returns the reason in the interface's language, or undefined when it can.
    */
   problemOf(agent: AgentEntry): string | undefined
+  /**
+   * Say why a connection of an agent cannot be used now.
+   * @param supplier - one of the agent's connections.
+   * @returns the reason in the interface's language, or undefined when nothing is wrong with it.
+   */
+  supplierProblemOf(supplier: AgentEntry['suppliers'][number]): string | undefined
   /** The Sessions of agents DSH does not open itself, by the id they have in `ctx.sessions`. */
   readonly sessions: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */

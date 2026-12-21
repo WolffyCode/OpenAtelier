@@ -2,6 +2,8 @@
 export const NS = 'oaAgentSessions'
 
 const zh = {
+  'supplier.signedOut': '没有登录，请在终端里登录',
+  'supplier.keyMissing': '还没填密钥',
   'trust.title': '信任这个目录吗？',
   'trust.allow': '信任',
   'trust.directory': '目录：',
@@ -48,6 +50,8 @@ const zh = {
 export type AgentSessionsKey = keyof typeof zh
 
 const en: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'Not signed in. Sign in from a terminal',
+  'supplier.keyMissing': 'No key set yet',
   'trust.title': 'Trust this directory?',
   'trust.allow': 'Trust',
   'trust.directory': 'Directory:',
@@ -91,6 +95,8 @@ const en: Record<AgentSessionsKey, string> = {
 }
 
 const ja: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'ログインしていません。ターミナルでログインしてください',
+  'supplier.keyMissing': 'キーが未設定です',
   'trust.title': 'このディレクトリを信頼しますか？',
   'trust.allow': '信頼する',
   'trust.directory': 'ディレクトリ：',
@@ -134,6 +140,8 @@ const ja: Record<AgentSessionsKey, string> = {
 }
 
 const es: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'Sin iniciar sesión. Hazlo desde un terminal',
+  'supplier.keyMissing': 'Falta la clave',
   'trust.title': '¿Confiar en este directorio?',
   'trust.allow': 'Confiar',
   'trust.directory': 'Directorio:',
@@ -177,6 +185,8 @@ const es: Record<AgentSessionsKey, string> = {
 }
 
 const fr: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'Non connecté. Connectez-vous depuis un terminal',
+  'supplier.keyMissing': 'Clé manquante',
   'trust.title': 'Approuver ce répertoire ?',
   'trust.allow': 'Approuver',
   'trust.directory': 'Répertoire :',
@@ -220,6 +230,8 @@ const fr: Record<AgentSessionsKey, string> = {
 }
 
 const de: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'Nicht angemeldet. Melde dich in einem Terminal an',
+  'supplier.keyMissing': 'Kein Schlüssel hinterlegt',
   'trust.title': 'Diesem Verzeichnis vertrauen?',
   'trust.allow': 'Vertrauen',
   'trust.directory': 'Verzeichnis:',
@@ -263,6 +275,8 @@ const de: Record<AgentSessionsKey, string> = {
 }
 
 const ru: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'Вход не выполнен. Войдите через терминал',
+  'supplier.keyMissing': 'Ключ не указан',
   'trust.title': 'Доверять этому каталогу?',
   'trust.allow': 'Доверять',
   'trust.directory': 'Каталог:',
@@ -306,6 +320,8 @@ const ru: Record<AgentSessionsKey, string> = {
 }
 
 const pt: Record<AgentSessionsKey, string> = {
+  'supplier.signedOut': 'Sessão não iniciada. Entre por um terminal',
+  'supplier.keyMissing': 'Falta a chave',
   'trust.title': 'Confiar neste diretório?',
   'trust.allow': 'Confiar',
   'trust.directory': 'Diretório:',

@@ -12,7 +12,7 @@ import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contr
 import type {} from '@openatelier/hosts/client/contract'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
-import { problemOf } from './errors.ts'
+import { problemOf, supplierProblemOf } from './errors.ts'
 import { dictionaries, NS } from './locales.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import type { AgentSessionsService } from './service.ts'
@@ -72,7 +72,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
     }), 'agent-sessions: index')
     scope.provide('agentSessions', {
-      agents, problemOf: agent => problemOf(agent, translate), sessions: sessions.entries, choices: drafts.choices,
+      agents, problemOf: agent => problemOf(agent, translate),
+      supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
       setArchived: (session, archived) => sessions.setArchived(session, archived),

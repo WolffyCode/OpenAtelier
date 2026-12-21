@@ -48,3 +48,19 @@ export function problemOf({ availability, login, detail }: AgentEntry, translate
   if (availability !== 'ready') return detail ?? translate(UNAVAILABLE[availability])
   return login === 'required' ? translate('error.login') : undefined
 }
+
+type Supplier = AgentEntry['suppliers'][number]
+
+const SUPPLIER_PROBLEMS: Readonly<Record<NonNullable<Supplier['problem']>, AgentSessionsKey>> = {
+  'signed-out': 'supplier.signedOut', 'key-missing': 'supplier.keyMissing',
+}
+
+/**
+ * Say why a connection of an agent cannot be used.
+ * @param supplier - what the Host reports.
+ * @param translate - copy of this package.
+ * @returns the reason, or undefined when nothing is wrong with it.
+ */
+export function supplierProblemOf({ problem }: Supplier, translate: Translate): string | undefined {
+  return problem === undefined ? undefined : translate(SUPPLIER_PROBLEMS[problem])
+}

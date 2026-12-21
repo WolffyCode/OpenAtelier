@@ -68,7 +68,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       }
       const shared = surroundings.read()
       const own = embeddedCli(embedded(), refreshed ?? state, localized)
-      const offered = agents.getSnapshot().map(agent => agent.embedded === true ? own : agentCli(agent, ctx.agentSessions.problemOf(agent)))
+      const offered = agents.getSnapshot().map(agent => agent.embedded === true ? own : agentCli(agent, ctx.agentSessions))
       const clis = offered.length === 0 ? [own] : offered
       const chosen = shared.phase === 'draft' ? choices.getSnapshot().get(sessionId) : undefined
       const current = chosen === undefined
