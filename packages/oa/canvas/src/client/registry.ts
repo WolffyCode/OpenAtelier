@@ -65,6 +65,8 @@ export interface ErasedComponentType {
   start(context: ComponentCreateContext): unknown
   /** The live title of a component; undefined when the kind has none or the state does not parse. */
   title(place: ComponentPlace, state: unknown): HostObservable<string> | undefined
+  /** The path of the file whose type's icon stands for a tab; undefined when the kind's drawing does. */
+  iconFileOf(state: unknown): string | undefined
   /** The availability of a component; undefined when the kind does not report one or the state does not parse. */
   availability(place: ComponentPlace, state: unknown): HostObservable<Availability> | undefined
   /** What a component is doing; undefined when the kind does not report it or the state does not parse. */
@@ -143,6 +145,10 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     title: (place, state) => {
       const ref = refOf(place, state)
       return ref === undefined ? undefined : type.title?.(ref)
+    },
+    iconFileOf: (state) => {
+      const parsed = parse(state)
+      return parsed.success ? type.iconFile?.(parsed.data) : undefined
     },
     availability: (place, state) => {
       const ref = refOf(place, state)

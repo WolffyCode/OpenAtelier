@@ -211,6 +211,11 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    */
   readonly mergeSame?: (present: CanvasComponentStateMap[K], incoming: CanvasComponentStateMap[K]) => CanvasComponentStateMap[K] | undefined
   readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
+  /**
+   * The file a tab shows, for a kind whose tabs are files: the icon of its type stands for the tab in place of the
+   * kind's drawing, so that tabs of one kind are told apart as the file tree tells their files apart.
+   */
+  readonly iconFile?: (state: CanvasComponentStateMap[K]) => string
   /** Where the kind sits in a grid, smallest first (default 1000; equal ones by name). */
   readonly order?: number
   /** The registered shortcut that opens a card of this kind, if any. */

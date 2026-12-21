@@ -44,7 +44,7 @@ function source(canvases: ReturnType<typeof fakeCanvases>, unfinished: readonly 
     unfinishedOn: () => unfinished,
     tabNameOf: tabId => `tab ${tabId}`,
     cardNameOf: cardId => `card ${cardId}`,
-    typeOf: () => undefined,
+    iconOf: () => ({ type: undefined }),
     goTo: vi.fn(),
   }
 }

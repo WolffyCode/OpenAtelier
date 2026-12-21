@@ -12,8 +12,7 @@ import type { CardId, ComponentId, UnfinishedTab } from '../contract.ts'
 import type { CanvasId } from '../types.ts'
 import type { CanvasesModel } from './canvases-model.ts'
 import type { CanvasLocaleKey } from './locales.ts'
-import { KindGlyph } from './ui/KindGlyph.tsx'
-import type { ErasedComponentType } from './registry.ts'
+import { KindGlyph, type TabIcon } from './ui/KindGlyph.tsx'
 
 /** How long the hint that the default canvas stays (S13 八). */
 const DEFAULT_CANVAS_HINT_MS = 2200
@@ -29,7 +28,7 @@ export interface CanvasRemovalSource {
   readonly unfinishedOn: (canvasId: CanvasId) => readonly UnfinishedTab[]
   readonly tabNameOf: (tabId: ComponentId) => string
   readonly cardNameOf: (cardId: CardId) => string | undefined
-  readonly typeOf: (tabId: ComponentId) => ErasedComponentType | undefined
+  readonly iconOf: (tabId: ComponentId) => TabIcon
   /** Fly to a tab: shows its canvas and brings it into view (镜头过渡). */
   readonly goTo: (canvasId: CanvasId, tabId: ComponentId) => void
 }
@@ -105,7 +104,7 @@ function unfinishedItem(
 ): ConfirmItem {
   const isUnsaved = tab.work.kind === 'unsaved'
   const card = source.cardNameOf(tab.cardId)
-  const icon: ReactNode = createElement(KindGlyph, { type: source.typeOf(tab.componentId) })
+  const icon: ReactNode = createElement(KindGlyph, source.iconOf(tab.componentId))
   return {
     icon,
     label: source.tabNameOf(tab.componentId),

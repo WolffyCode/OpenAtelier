@@ -21,7 +21,7 @@ import { MAXIMIZE_COMMAND, MAXIMIZE_ICON } from './maximize-command.ts'
 import { NEW_CARD_COMMAND, NEW_CARD_ICON } from './new-card-command.ts'
 import type { StageController } from './stage.ts'
 import { statusWordOf } from './ui/CardStatus.tsx'
-import { KIND_HEADING_ICON } from './ui/KindGlyph.tsx'
+import { KIND_HEADING_ICON, TAB_FILE_ICON } from './ui/KindGlyph.tsx'
 
 const NEW_CARD_ORDER = 10
 // Last on the empty canvas, after a line: the shell's 「显示边栏 / 隐藏边栏」 and 「边栏图标设置…」 (S11 1.4 第 9 条).
@@ -226,7 +226,7 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
   const rows: MenuAction[] = tabs.map((tab, index) => ({
     id: tab.tabId,
     label: tab.name,
-    icon: { key: KIND_MENU_ICON, value: tab.kind },
+    icon: tab.file === undefined ? { key: KIND_MENU_ICON, value: tab.kind } : { key: TAB_FILE_ICON, value: tab.file },
     checked: tab.isShown,
     // A multi-tab card's header has no chip: each tab's state is written here (S7 四).
     ...statusNoteOf(statuses.get(tab.tabId), t),
