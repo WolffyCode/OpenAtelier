@@ -151,9 +151,9 @@ it('keeps a chat tab made while the Host is down being made, and makes it by its
   const cardId = await page.locator(cards).first().getAttribute('data-oa-card')
   await expect.poll(() => cardId === null ? undefined : storedRecord(sandbox.home, cardId)).toBeDefined()
   // 新会话 greys once the window has seen the Host go; it is on no bar by default.
-  await placeBarButtons(page, [['New session', 'Top']])
+  await placeBarButtons(page, [['Chat', 'Top']])
   await stopHost()
-  await page.locator('[data-oa-bar-unit="new-session"] [data-oa-offline]').waitFor({ timeout: HOST_DOWN_TIMEOUT_MS })
+  await page.locator('[data-oa-bar-unit="kind:openatelier.chat"] [data-oa-offline]').waitFor({ timeout: HOST_DOWN_TIMEOUT_MS })
   await page.getByText('Chat', { exact: true }).click()
   const card = page.locator(cards).first()
   await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_DOWN_TIMEOUT_MS }).toBe('creating')

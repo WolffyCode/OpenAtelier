@@ -1,6 +1,6 @@
 /**
  * Which bar buttons need the backend, and why they are grey while the window is not connected to it (S16 一): just
- * opened and not connected yet, every fixed button but settings; cut off while in use, only 新会话. A plugin's own
+ * opened and not connected yet, every fixed button but settings; cut off while in use, the card kinds. A plugin's own
  * button never greys. The bars and their 「⋯」 read this one rule. The window's link is `ctx.hostStatus`'s, read here
  * and nowhere else in the shell.
  * @module
@@ -9,7 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostLinkStatus } from '@openatelier/hosts/client/contract'
-import { BAR_BUTTON_IDS, BAR_CANVAS_SLOT } from '../contract.ts'
+import { BAR_BUTTON_IDS, BAR_CANVAS_SLOT, type BarButtonGroup } from '../contract.ts'
 import type { ShellLocaleKey } from './locales.ts'
 
 /** How the window reaches the backend: connected, not yet since it opened, or cut off while in use. */
@@ -17,7 +17,7 @@ export type HostReach = 'connected' | 'starting' | 'down'
 
 /** The fixed buttons that need the backend from the start: all but settings. */
 const NEEDS_BACKEND_AT_START: ReadonlySet<string> = new Set([
-  BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom,
+  BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.minimap, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom,
 ])
 
 /**
@@ -37,11 +37,15 @@ export function hostReachOf(status: HostLinkStatus): HostReach {
  * @param id - the button's id.
  * @param reach - how the window reaches the backend.
  * @param t - the shell's copy.
+ * @param group - the group supplied by the button.
  * @returns the reason, for its tip; undefined while it can be used.
  */
-export function offlineReasonOf(id: string, reach: HostReach, t: Translate<ShellLocaleKey>): string | undefined {
+export function offlineReasonOf(
+  id: string, reach: HostReach, t: Translate<ShellLocaleKey>, group: BarButtonGroup = 'plugins',
+): string | undefined {
+  if (reach === 'starting' && group === 'cards') return t('bar.startingCard')
   if (reach === 'starting' && NEEDS_BACKEND_AT_START.has(id)) return t('bar.offlineStarting')
-  if (reach === 'down' && id === BAR_BUTTON_IDS.newSession) return t('bar.offlineNewSession')
+  if (reach === 'down' && group === 'cards') return t('bar.offlineCard')
   return undefined
 }
 
