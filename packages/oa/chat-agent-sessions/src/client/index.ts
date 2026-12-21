@@ -222,7 +222,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
-      limits, choose: (draft, choice) => { drafts.choose(draft, choice) },
+      limits, settingsOf: session => sessions.settingsOf(session), choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
       showSessions: (bring) => {
         showSession = bring

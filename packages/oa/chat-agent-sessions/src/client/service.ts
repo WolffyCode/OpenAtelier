@@ -77,6 +77,12 @@ export interface AgentSessionsService {
    * runs on no account; rejects with the reason in the user's words.
    */
   limits(session: SessionId): Promise<readonly AccountLimit[] | undefined>
+  /**
+   * Read what a conversation runs with, to start another one the same way.
+   * @param session - one of {@link sessions}.
+   * @returns its agent and settings, undefined for any other conversation.
+   */
+  settingsOf(session: SessionId): AgentChoice | undefined
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**

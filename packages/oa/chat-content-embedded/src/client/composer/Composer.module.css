@@ -18,7 +18,7 @@
   outline-offset: 1px;
   border-radius: 5px;
 }
-.notice { padding: 2px 10px; color: var(--v-fg-muted); font-size: var(--v-text-sm); }
+.notice { padding: 2px 10px; overflow-wrap: anywhere; color: var(--v-fg-muted); font-size: var(--v-text-sm); }
 .notice[role='alert'] { color: var(--v-warning); cursor: pointer; }
 .surface {
   position: relative;

@@ -112,9 +112,10 @@ export function AgentDock({
   if (origin !== undefined) {
     const isTaken = canGoOnFrom(taker, source)
     const title = origin.title === '' ? t('origin.untitled') : origin.title
-    return <Strip text={isTaken ? t('origin.line', { title }) : t('origin.cannot', { agent: taker?.label ?? '', title })}
-      detail={isTaken ? t(origin.until === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) }) : t('origin.choose')} action={t('origin.leave')} isBusy={false} onAct={leaveOrigin}
-      isRemark={isTaken} />
+    const said = { action: t('origin.leave'), isBusy: false, onAct: leaveOrigin }
+    if (!isTaken) return <Strip text={t('origin.cannot', { agent: taker?.label ?? '', title })} detail={t('origin.choose')} {...said} />
+    const sends = t(origin.until === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) })
+    return <Strip text={t('origin.line', { title })} detail={sends} {...said} isRemark />
   }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {

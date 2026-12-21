@@ -173,6 +173,19 @@ export class AgentSessions implements SessionSource {
     return id
   }
 
+  /** See `AgentSessionsService.settingsOf`. */
+  settingsOf(session: SessionId): AgentChoice | undefined {
+    const entry = this.entries.getSnapshot().get(session)
+    if (entry === undefined) return undefined
+    const { agentId, supplierId, modelId, modeId } = entry
+    // Only an open conversation tells its strength.
+    const strength = this.states.current.getSnapshot().get(session)?.config?.find(option => option.category === 'thought_level')
+    return {
+      agentId, ...supplierId === undefined ? {} : { supplierId }, ...modelId === undefined ? {} : { modelId },
+      ...modeId === undefined ? {} : { modeId }, ...strength?.type === 'select' ? { strengthId: strength.currentValue } : {},
+    }
+  }
+
   /**
    * List a subagent's conversation so it can be shown.
    * @param owner - the conversation it belongs to.

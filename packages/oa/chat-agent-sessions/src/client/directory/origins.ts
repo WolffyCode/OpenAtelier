@@ -79,15 +79,13 @@ export class Continuations {
   async goOnFrom(source: SessionId, until?: MessageId): Promise<void> {
     const { sessions, drafts } = this.parts
     const entry = sessions.entries.getSnapshot().get(source)
-    if (entry === undefined) return
+    const settings = sessions.settingsOf(source)
+    if (entry === undefined || settings === undefined) return
     const draft = await this.openBlank?.(source)
     if (draft === undefined) return
-    const { ref, title, agentId, supplierId, modelId, modeId } = entry
+    const { ref, title } = entry
     drafts.origins.set(draft, { ref, title, ...until === undefined ? {} : { until } })
-    drafts.choose(draft, {
-      agentId, ...supplierId === undefined ? {} : { supplierId }, ...modelId === undefined ? {} : { modelId },
-      ...modeId === undefined ? {} : { modeId },
-    })
+    drafts.choose(draft, settings)
   }
 
   /** See `AgentSessionsService.importable`. */
