@@ -1102,6 +1102,7 @@
 | 0321-D1202 | `packages/client/ui-sidebar-files/README.zh.md` | 依赖和说明跟上 |
 | 0321-D1202 | `packages/client/ui-sidebar-files/package.json` | 依赖和说明跟上 |
 | 0321-D1203 | `tsconfig.base.json` | ui-brand 的 file-icons 入口的源码路径映射 |
+| 0321-D1205 | `packages/client/tsdown.client.ts` | workspace-files 的 order 是纯函数，放进可以内联的名单 |
 
 ## 定制
 
