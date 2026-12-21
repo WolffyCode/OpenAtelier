@@ -1135,6 +1135,8 @@
 | 0321-D1208 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
 | 0321-D1208 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
 | 0321-D1209 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 按键打开选中的几个文件时一次交给调用方 |
+| 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
+| 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
 
 ## 定制
 

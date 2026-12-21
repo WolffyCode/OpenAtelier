@@ -279,9 +279,10 @@
 }
 
 /* The directories held at the top; they take no room, so the rows below stay where they are. */
+/* The browser holds it below the scroller's own padding, where rows would show above it. */
 .stuck {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--files-scroller-top, 0px));
   z-index: 1;
   height: 0;
 }
