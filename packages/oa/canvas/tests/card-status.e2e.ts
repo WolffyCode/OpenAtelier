@@ -34,6 +34,8 @@ const ENTRY = join(import.meta.dirname, 'support/card-status-page.client.tsx')
 const VIEWPORT = { width: 1440, height: 900 }
 /** S7's grid card: 320 wide. */
 const GRID_CARD_W = 320
+/** Below this a card's buttons lie over its icon tabs while it is pointed at or focused. */
+const NARROW_CARD_W = 360
 /** The read-only strip at a card's foot (S7 cards.css .rbar). */
 const STRIP_H = 38
 const SHOTS = process.env.OA_STATUS_SHOTS
@@ -260,7 +262,7 @@ it('holds all six draft coordinates at 300, moving only add on hover and focus',
     return Math.abs(icon.left + icon.width / 2 - box.left - box.width / 2)
   }))
   for (const distance of await offCentre()) expect(distance).toBeLessThanOrEqual(0.5)
-  const expected = [6, 134.890625, 178.390625]
+  const expected = [6, 134.890625, 177.984375]
   await expect.poll(geometry).toMatchObject({ positions: expected, width: 126.890625, add: 216, close: 268 })
   const body = await card.boundingBox()
   if (!body) throw new Error('Missing card')
@@ -531,6 +533,59 @@ describe('tabs (K9 多页签)', () => {
     if (closeBox === null || markBox === null) throw new Error('no mark')
     expect(Math.abs(closeBox.x + closeBox.width / 2 - (markBox.x + markBox.width / 2))).toBeLessThanOrEqual(1)
     await shot('tabs-hover-off')
+  })
+
+  // 300: the narrow card, whose icon tabs keep the width of their names; 420: icon tabs of one width.
+  it.each([300, 420])('shows each state on an icon tab of a %ipx card as a dot at the icon\'s corner, and none without', async (width) => {
+    await fixture((canvas) => { canvas.pan(0, 1160) })
+    const card = await cardOf('multi')
+    await card.getByRole('tab').first().click()
+    await fixture((canvas, w) => canvas.resize('multi', w, 250), width)
+    const icons = card.locator('[role=tab][data-icon-only]')
+    await expect.poll(() => icons.count()).toBe(2)
+    // On a narrow card the focused or pointed card's buttons lie over the icon tabs: look at it as it rests.
+    await page.mouse.click(1200, 700)
+    await expect.poll(() => card.getAttribute('data-focused')).toBeNull()
+    const veil = () => card.locator('[class*="headActions"]').evaluate(actions => getComputedStyle(actions, '::before').opacity)
+    await expect.poll(veil).toBe('0')
+    /** Each icon tab's width and its dot: its color, its size, its place past the icon's corner, whether it is whole and uncovered. */
+    const read = () => icons.evaluateAll(tabs => tabs.map((tab) => {
+      const box = tab.getBoundingClientRect()
+      const icon = tab.querySelector('svg')?.getBoundingClientRect()
+      const mark = tab.querySelector('[data-oa-tab-mark]')
+      if (icon === undefined) throw new Error('no icon')
+      if (mark === null) return { width: box.width, dot: undefined }
+      const at = mark.getBoundingClientRect()
+      return {
+        width: box.width,
+        dot: {
+          color: getComputedStyle(mark).backgroundColor, size: [at.width, at.height],
+          above: icon.top - at.top, beyond: at.right - icon.right,
+          isWhole: at.left >= box.left && at.right <= box.right && at.top >= box.top && at.bottom <= box.bottom,
+          isUncovered: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === mark,
+        },
+      }
+    }))
+    const without = await read()
+    expect(without.map(tab => tab.dot)).toEqual([undefined, undefined])
+    const STATES = [
+      ['approval', 'rgb(209, 154, 102)'], ['error', 'rgb(224, 108, 117)'], ['replied', 'rgb(82, 139, 255)'], ['running', 'rgb(86, 182, 194)'],
+    ] as const
+    for (const [kind, color] of STATES) {
+      await fixture((canvas, state) => { for (const note of ['tabB', 'tabC']) canvas.setActivity(note, { kind: state, since: 0 }) }, kind)
+      const dot = { color, size: [7, 7], above: 3, beyond: 4, isWhole: true, isUncovered: true }
+      // The dot takes no room: the tab is as wide as without a state.
+      const marked = without.map(tab => ({ width: tab.width, dot }))
+      await expect.poll(read, { message: kind }).toEqual(marked)
+      await shot(`icon-tabs-${String(width)}-${kind}`)
+      if (width < NARROW_CARD_W) continue
+      // It stays under the pointer.
+      await icons.first().hover()
+      expect(await read(), `${kind} hovered`).toEqual(marked)
+      await page.mouse.move(1200, 700)
+    }
+    await fixture((canvas) => { for (const note of ['tabB', 'tabC']) canvas.setActivity(note, undefined) })
+    await expect.poll(read).toEqual(without)
   })
 })
 

@@ -6,7 +6,7 @@
  */
 import {
   useEffect, useLayoutEffect, useMemo, useRef, useState,
-  type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+  type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -236,25 +236,26 @@ function CardNameField({ cardId, shown, given, context }: {
 /**
  * A tab's kind glyph in its kind's color; the warning in its place for a kind whose plugin is gone or a tab that could
  * not be made (卡片实现规格 3.4).
- * @param props - the tab and the card context.
+ * @param props - the tab, the mark at the glyph's corner, if any, and the card context.
  * @returns the glyph.
  */
-function TabGlyph({ tab, context }: { readonly tab: DrawnTab; readonly context: CardContext }) {
+function TabGlyph({ tab, context, mark }: { readonly tab: DrawnTab; readonly context: CardContext; readonly mark?: ReactNode }) {
   const { stage } = context
   useObserved(stage.registry.revision)
   const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
-  return <KindGlyph type={stage.registry.effective(kind)} />
+  return <KindGlyph type={stage.registry.effective(kind)} mark={mark} />
 }
 
 /**
  * A tab's icon and title, in the header and on the merge chip.
- * @param props - the tab and the card context.
+ * @param props - the tab, the card context, whether the card shows it, and the mark at its icon's corner, if any.
  * @returns the label.
  */
-export function TabLabel({ tab, context, selected = true }: {
+export function TabLabel({ tab, context, selected = true, iconMark }: {
   readonly tab: DrawnTab
   readonly context: CardContext
   readonly selected?: boolean
+  readonly iconMark?: ReactNode
 }) {
   const { stage } = context
   useObserved(stage.registry.revision)
@@ -271,7 +272,7 @@ export function TabLabel({ tab, context, selected = true }: {
   const given = title ?? type?.label() ?? kind
   const shown = record?.alias ?? given
   return <>
-    <TabGlyph tab={tab} context={context} />
+    <TabGlyph tab={tab} context={context} mark={iconMark} />
     {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
     {!isRenaming && <span
       className={css.title}
@@ -585,6 +586,8 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   }
   const firstTab = visibleTabs[0]
   const firstSelected = firstTab !== undefined && tabIdOf(firstTab) === headerSelection
+  /** Whether a tab is drawn as its icon alone. */
+  const isIconOnly = (tab: DrawnTab): boolean => fit.compact && tabIdOf(tab) !== headerSelection
   const canFloatAdd = firstSelected && fit.compact && !isMaximized && keptActions === 1 && unseen === 0
   const unseenTabIds = tabs.filter((tab) => {
     if (fit.isCrowdedOut) return true
@@ -1016,7 +1019,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           className={tabIdOf(tab) === headerSelection ? `${css.tab} ${CARD_TAB_CLASS} ${SHOWN_CARD_TAB_CLASS}` : `${css.tab} ${CARD_TAB_CLASS}`}
           role='tab'
           aria-selected={tabIdOf(tab) === headerSelection}
-          data-icon-only={fit.compact && tabIdOf(tab) !== headerSelection ? '' : undefined}
+          data-icon-only={isIconOnly(tab) ? '' : undefined}
           data-tab={tabIdOf(tab)}
           data-menu-open={menuOpenOn(tab)}
           data-dragged={draggedTab === tabIdOf(tab) ? '' : undefined}
@@ -1034,8 +1037,13 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
             stage.clickTab(cardId, tabIdOf(tab))
           }}
         >
-          <TabLabel tab={tab} context={context} selected={tabIdOf(tab) === headerSelection} />
-          <TabStatusMark componentId={tabIdOf(tab)} context={context} selected={tabIdOf(tab) === headerSelection} />
+          <TabLabel
+            tab={tab}
+            context={context}
+            selected={tabIdOf(tab) === headerSelection}
+            iconMark={isIconOnly(tab) && <TabStatusMark componentId={tabIdOf(tab)} context={context} selected={false} isAtIcon />}
+          />
+          {!isIconOnly(tab) && <TabStatusMark componentId={tabIdOf(tab)} context={context} selected={tabIdOf(tab) === headerSelection} />}
           <CloseTab id={tabIdOf(tab)} context={context} />
         </div>)}
       </div>}
