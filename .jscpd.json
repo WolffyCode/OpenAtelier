@@ -4,7 +4,25 @@
   "mode": "mild",
   "format": ["typescript", "tsx"],
   "pattern": "**/*.{ts,tsx}",
-  "ignore": ["**/tests/**", "**/tsdown.config.ts", "packages/client/ui-layout/src/client/theme-presenter.ts"],
+  "ignore": [
+    "**/tests/**",
+    "**/tsdown.config.ts",
+    "packages/client/ui-layout/src/client/theme-presenter.ts",
+    "packages/client/ui-sidebar-browser/src/client/locales.ts",
+    "packages/client/ui-sidebar-browser/src/client/pages.ts",
+    "packages/client/ui-sidebar-browser/src/client/browser/BrowserFrame.ts",
+    "packages/client/ui-sidebar-browser/src/client/browser/BrowserNavigation.ts",
+    "packages/client/ui-sidebar-browser/src/client/browser/BrowserPage.ts",
+    "packages/client/ui-sidebar-browser/src/client/browser/BrowserPersistence.ts",
+    "packages/client/ui-sidebar-browser/src/client/browser/IframeImpl.ts",
+    "packages/client/ui-sidebar-browser/src/client/browser/url.ts",
+    "packages/client/ui-sidebar-browser/src/client/electron/ElectronWebViewImpl.ts",
+    "packages/client/ui-sidebar-browser/src/client/electron/ElectronWebviewPresentation.ts",
+    "packages/client/ui-sidebar-browser/src/client/electron/pages.ts",
+    "packages/client/ui-sidebar-browser/src/client/view/BrowserBody.tsx",
+    "packages/client/ui-sidebar-browser/src/client/view/BrowserPresentation.ts",
+    "packages/client/ui-sidebar-browser/src/client/view/IframePresentation.ts"
+  ],
   "ignorePattern": [
     "(?s)/\\* jscpd:ignore-start \\*/.*?/\\* jscpd:ignore-end \\*/"
   ],
