@@ -39,8 +39,20 @@ export interface NoteRow {
   readonly text?: string | undefined
 }
 
+/** Where an entry is being named: its own row while it gets another name, or the first of a directory for a new one. */
+export type TreeNaming =
+  | { readonly type: 'rename'; readonly key: string }
+  | { readonly type: 'create'; readonly level: string }
+
+/** The row an entry is being named in; the caller draws the field. */
+export interface NamingRow {
+  readonly type: 'naming'
+  readonly key: string
+  readonly depth: number
+}
+
 /** One row of the tree. */
-export type TreeRow = EntryRow | NoteRow
+export type TreeRow = EntryRow | NoteRow | NamingRow
 
 /** What the rows are made from. */
 export interface TreeRowsInput {
@@ -52,6 +64,8 @@ export interface TreeRowsInput {
   readonly order: WorkspaceDirectoryOrder | undefined
   /** Draw a directory whose only entry is a directory in one row with it. */
   readonly isCompact: boolean
+  /** Directories that keep a row of their own then; the same set while it does not change. */
+  readonly apart?: ReadonlySet<string> | undefined
 }
 
 /** A level put in order. */
@@ -162,6 +176,25 @@ export function lastRowUpTo(rows: readonly TreeRow[], before: number, depth: num
   return -1
 }
 
+const NAMING_KEY = '\0naming'
+
+/**
+ * The rows with the one an entry is being named in.
+ * @param rows - the tree's rows.
+ * @param naming - what is being named.
+ * @param root - the root's key.
+ * @returns the rows with the naming row; the same ones while its place is not drawn.
+ */
+export function withNaming(rows: readonly TreeRow[], naming: TreeNaming, root: string): readonly TreeRow[] {
+  if (naming.type === 'create' && naming.level === root) return [{ type: 'naming', key: NAMING_KEY, depth: 0 }, ...rows]
+  const key = naming.type === 'rename' ? naming.key : naming.level
+  const at = rows.findIndex(row => row.type === 'entry' && row.run.some(entry => entry.path === key))
+  const row = rows[at]
+  if (row === undefined) return rows
+  if (naming.type === 'rename') return rows.with(at, { type: 'naming', key: NAMING_KEY, depth: row.depth })
+  return rows.toSpliced(at + 1, 0, { type: 'naming', key: NAMING_KEY, depth: row.depth + 1 })
+}
+
 /** Makes the rows of one tree, keeping what it made between calls. */
 export class TreeRowBuilder {
   private readonly ordered = new Map<string, OrderedLevel>()
@@ -267,22 +300,23 @@ function onlyDirectoryOf({ entries }: TreeLevel): TreeEntry | undefined {
  * The run of only directories from one on: through the levels listed so far, then as the last of them was told when its
  * own level was listed.
  */
-function runFrom(first: TreeEntry, { levels, directories }: TreeRowsInput): readonly TreeEntry[] {
+function runFrom(first: TreeEntry, { levels, directories, apart }: TreeRowsInput): readonly TreeEntry[] {
   const run = [first]
-  if (first.meta?.link !== undefined) return run
+  if (first.meta?.link !== undefined || apart?.has(first.path) === true) return run
   let last = first
   for (;;) {
     const level = levels.get(last.path)
     if (level === undefined) break
     const state = directories?.[last.path]
     const next = state?.isPartial === true || state?.omitted !== undefined ? undefined : onlyDirectoryOf(level)
-    if (next === undefined) return run
+    if (next === undefined || apart?.has(next.path) === true) return run
     run.push(next)
     last = next
   }
   let { path } = last
   for (const name of last.meta?.onlyDirectories ?? []) {
     path = `${path}/${name}`
+    if (apart?.has(path) === true) return run
     run.push({ path, name, meta: { kind: 'directory' } })
   }
   return run

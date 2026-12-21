@@ -11,6 +11,8 @@
 flowchart LR
   pkg__openatelier_hosts["@openatelier/hosts"]
   svc_localHostIdentity["ctx.localHostIdentity<br/>Local Host identity"]
+  pkg__openatelier_component_files["@openatelier/component-files"]
+  svc_fileChanges["ctx.fileChanges<br/>File tree changes"]
   pkg_device_hub["device-hub"]
   svc_deviceHub["ctx.deviceHub<br/>Device directory"]
   pkg_remote_config["remote-config"]
@@ -394,6 +396,7 @@ flowchart LR
   pkg_experimental_liveshare["experimental-liveshare"]
   svc_liveshareShares["ctx.liveshareShares<br/>Owner share management Remote"]
   pkg__openatelier_canvas --> svc_canvasStore
+  pkg__openatelier_component_files --> svc_fileChanges
   pkg__openatelier_hosts --> svc_localHostIdentity
   pkg_action_cards --> svc_actionCards
   pkg_agent --> svc_agents
@@ -648,6 +651,7 @@ flowchart LR
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
   svc_execHostOption --> pkg_tool_exec_host
+  svc_fileChanges --> pkg__openatelier_component_files
   svc_fileUploads --> pkg_api_session_controller
   svc_forge --> pkg_experimental_client_ui_forge
   svc_forge --> pkg_experimental_forge_session
@@ -815,6 +819,7 @@ flowchart LR
 | ctx 键 | 角色 | 所属包 | 实现 | 直接消费方 | 配套插件 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `ctx.localHostIdentity` | `service` | `@openatelier/hosts` | - | `@openatelier/hosts` | - | 在每个应用数据目录中保存 UUID 和主机名，供已连接的浏览器显示主机列表。 |
+| `ctx.fileChanges` | `service` | `@openatelier/component-files` | - | `@openatelier/component-files` | - | 为所有者新建、移动、拷贝、扔掉和放回目录树页签里的项目。 |
 | `ctx.deviceHub` | `service` | [`device-hub`](../packages/host/device-hub) | - | - | - | 将已认证的 Peer 与设备身份绑定，统计各设备的在线浏览器流，供所有者查看设备列表。 |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | 在 Desktop 上默认获取并持久保存已校验的配置；消费者负责由此产生的产品行为。 |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | 管理二维码邀请、获批的配对申请、Remote 浏览器凭据和匿名登录文档；Client 提供审批控件及独立的 Token 链接入口。 |

@@ -33,6 +33,8 @@ export const DESKTOP_IPC = {
   fileDragCancel: 'dsh-desktop:file-drag-cancel',
   fileDragStart: 'dsh-desktop:file-drag-start',
   fileDragRelease: 'dsh-desktop:file-drag-release',
+  hostFilesDrag: 'dsh-desktop:host-files-drag',
+  hostFilesPaste: 'dsh-desktop:host-files-paste',
   deviceInfo: 'dsh-desktop:device-info',
   localeBootstrap: 'dsh-desktop:locale-bootstrap',
   localeChanged: 'dsh-desktop:locale-changed',
@@ -101,6 +103,13 @@ export interface DshDesktopProductApi {
   readonly protocolVersion: 1
   readonly browser: DesktopBrowserBridge
   readonly fileDrag: DesktopFileDrag
+  /** Files of the computer between a file tree and other programs. */
+  readonly hostFiles: {
+    /** Drag files out of the window, from within a `dragstart`. @param paths - absolute paths, all of them there. */
+    startDrag(paths: readonly string[]): void
+    /** Paste as the Edit menu does: whatever has the keyboard gets a `paste`. */
+    paste(): void
+  }
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi
   /**

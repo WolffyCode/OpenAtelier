@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, fireEvent } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
+import { provideFileIcons } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Availability, CanvasService, OpenResult, TabActivity } from '../src/contract.ts'
 import { ValueSource } from '../src/client/observable.ts'
@@ -621,6 +622,21 @@ describe('tabs that cannot open', () => {
     await act(async () => { await runtime.flush() })
     expect(restore).toHaveBeenCalledOnce()
   })
+})
+
+it('stands for a tab that shows a file with the icon of the file\'s type, on the strip and in 「⌄ n」', async () => {
+  const find = ({ name }: { readonly name: string }): string => `/icons/${name}.svg`
+  onTestFinished(provideFileIcons({ getSnapshot: () => find, subscribe: () => () => {} }))
+  const { canvas, stage, menus, store } = await mountWithNotes()
+  act(() => { canvas.registerType(testNoteType({ priority: 'extension', iconFile: state => state.note })) })
+  const note = await addNote(canvas, '/work/a.ts', false)
+  await opened(canvas.addComponent(note.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: '/work/b.md' } }, { userInitiated: false }))
+  const card = cardElement(stage.container, note.cardId)
+  const icons = [...card.querySelectorAll('[role="tab"] img[data-file-icon]')].map(image => image.getAttribute('src'))
+  expect(icons).toEqual(['/icons/a.ts.svg', '/icons/b.md.svg'])
+  const target = { kind: 'canvas-card-tabs', value: { canvasId: store.snapshot.canvases[0]?.id, cardId: note.cardId } }
+  const items = await menus.actions(target as never)
+  expect(items.slice(0, 2).map(item => item.icon)).toEqual(['/work/a.ts', '/work/b.md'].map(value => ({ key: 'openatelier.canvas.tab-file', value })))
 })
 
 describe('the card\'s state (K9, S16)', () => {

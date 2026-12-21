@@ -9,6 +9,9 @@
   --files-row-picked: var(--v-wash-4);
   --files-row-picked-focused: var(--v-selected-focus);
   --files-row-icon: var(--v-icon);
+  --files-row-drop: var(--v-selected-focus);
+  --files-row-drop-line: var(--v-focus-line);
+  --files-row-drop-inside: var(--v-hover);
   --files-guide: color-mix(in srgb, var(--v-fg) 13%, transparent);
   --files-guide-lit: color-mix(in srgb, var(--v-fg) 38%, transparent);
   --files-stuck: var(--dsw-alias-bg-layer-1);
@@ -106,13 +109,30 @@
   }
 }
 
-/* The tree and what is left empty below it. */
+/* The tree and what is left empty below it; what asks and tells lies over it. */
 .tree {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* Something dragged would go into the directory itself. */
+.tree[data-drop='all']::after {
+  position: absolute;
+  z-index: 2;
+  inset: 2px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
+  content: '';
+  pointer-events: none;
+}
+
+/* The strip at the bottom leaves the last rows in sight. */
+.tree[data-docked] [data-files-body] {
+  padding-bottom: 50px;
 }
 
 .hint,

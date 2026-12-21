@@ -10,7 +10,7 @@ import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/c
 import { FileTypeIcon, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TreeEntry } from './FileTree.tsx'
 import { matchRanges } from './search-tree.ts'
-import { canExpand, type EntryRow, type NoteRow } from './tree-rows.ts'
+import { canExpand, type EntryRow, type NamingRow, type NoteRow } from './tree-rows.ts'
 import css from './FileTree.module.css'
 
 /** Names up to this long are cut only at their end. */
@@ -55,11 +55,42 @@ const Name = memo(function Name({ name, highlight }: { readonly name: string; re
   )
 })
 
-/** The lines that show which directory a row is in, one per level above it. */
-function Guides({ depth, lit }: { readonly depth: number; readonly lit: number | undefined }): ReactNode {
-  return Array.from({ length: depth }, (_, level) => (
-    <i key={level} className={clsx(css.guide, level === lit && css.litGuide)} style={{ '--files-guide-level': level } as object} aria-hidden />
-  ))
+const NO_COLORS: readonly (string | undefined)[] = []
+
+/** The lines that show which directory a row is in, one per level above it, in that directory's color if it has one. */
+function Guides({ depth, lit, colors = NO_COLORS }: {
+  readonly depth: number
+  readonly lit: number | undefined
+  readonly colors?: readonly (string | undefined)[]
+}): ReactNode {
+  return Array.from({ length: depth }, (_, level) => {
+    const color = colors[level]
+    const own = color === undefined ? {} : { '--files-guide-color': color }
+    return (
+      <i key={level} className={clsx(css.guide, level === lit && css.litGuide, color !== undefined && css.coloredGuide)}
+        style={{ '--files-guide-level': level, ...own } as object} aria-hidden />
+    )
+  })
+}
+
+/** Where a row is while something is dragged over the directory it would go into. */
+export type DropPart = 'into' | 'inside' | undefined
+
+/** The colors of the lines before a row, joined so that rows can compare them; empty for none. */
+const LINE_COLORS_END = ';'
+
+
+/**
+ * Join the colors of a row's lines.
+ * @param colors - one per level, from the outermost.
+ * @returns text that is the same for the same colors.
+ */
+export function joinLineColors(colors: readonly (string | undefined)[]): string {
+  return colors.map(color => color ?? '').join(LINE_COLORS_END)
+}
+
+function splitLineColors(joined: string): readonly (string | undefined)[] {
+  return joined === '' ? NO_COLORS : joined.split(LINE_COLORS_END).map(color => color === '' ? undefined : color)
 }
 
 /** What the rows ask of the tree; one object for its lifetime, so that a row is never drawn for it. */
@@ -119,13 +150,22 @@ function LockGlyph(): ReactNode {
 
 /** One entry's row. */
 export const Entry = memo(function Entry({
-  row, top, isOpenable, isCurrent, isPicked, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef, actions, Accessory, t,
+  row, top, isOpenable, isCurrent, isPicked, isDimmed, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef,
+  actions, Accessory, t, color, lineColors, dropPart, isDraggable,
 }: RowLook & {
+  /** The CSS color of the bar before the row. */
+  readonly color: string | undefined
+  /** The CSS colors of the lines before the row, from {@link joinLineColors}. */
+  readonly lineColors: string
+  readonly dropPart: DropPart
+  readonly isDraggable: boolean
   /** Where the row is when only the rows in sight are drawn. */
   readonly top: number | undefined
   readonly isOpenable: boolean
   readonly isCurrent: boolean
   readonly isPicked: boolean
+  /** The caller wants it subdued, as an entry that is about to be moved away. */
+  readonly isDimmed: boolean
   readonly isJoinedAbove: boolean
   readonly isJoinedBelow: boolean
   /** The row takes the keyboard when it comes to the tree. */
@@ -139,7 +179,7 @@ export const Entry = memo(function Entry({
   const icon = <FileTypeIcon {...isDirectory ? { folder: (run[0] ?? entry).name, isOpen: isExpanded } : { path: entry.name }} size={16}
     className={isDirectory ? css.icon : css.fileIcon} />
   const content = <RowContent row={row} actions={actions} highlight={highlight} t={t} icon={kind === 'other' && entry.meta?.link === undefined ? null : icon} />
-  const isDimmed = entry.meta?.hidden === true && css.hidden
+  const subdued = clsx(entry.meta?.hidden === true && css.hidden, isDimmed && css.dimmed)
   const isPressable = isDirectory || isOpenable
   const openState = isDirectory ? isExpanded : undefined
   const menuKind = isDirectory ? 'directory' : 'file'
@@ -150,19 +190,20 @@ export const Entry = memo(function Entry({
       data-files-entry={kind} data-files-path={entry.path} aria-level={depth + 1}>
       <div className={clsx(
         css.row, isCurrent && css.current, isPicked && css.picked, isJoinedAbove && css.joinedAbove, isJoinedBelow && css.joinedBelow,
-        !isPressable && css.inactive,
-      )}>
+        !isPressable && css.inactive, dropPart === 'into' && css.dropInto, dropPart === 'inside' && css.dropInside,
+      )} draggable={isDraggable || undefined}>
+        {color !== undefined && <i className={css.colorBar} style={{ '--files-guide-color': color } as object} aria-hidden />}
         {isPressable
-          ? <button type="button" className={clsx(css.action, isDimmed)} aria-expanded={openState}
+          ? <button type="button" className={clsx(css.action, subdued)} aria-expanded={openState}
             aria-current={isCurrent || undefined} ref={ownRef}
             onClick={(event) => { actions.press(row, event) }}
             {...actions.triggerProps(entry, menuKind)} tabIndex={tabIndex}>
             {content}
           </button>
           // A file the caller refuses is listed like anything else that does not open.
-          : <span className={clsx(css.action, isDimmed, css.other)} aria-disabled="true" title={unopenableReason(row, t)}>{content}</span>}
+          : <span className={clsx(css.action, subdued, css.other)} aria-disabled="true" title={unopenableReason(row, t)}>{content}</span>}
         <div className={css.accessory}><Accessory entry={entry} /></div>
-        <Guides depth={depth} lit={litGuide} />
+        <Guides depth={depth} lit={litGuide} colors={splitLineColors(lineColors)} />
       </div>
     </li>
   )
@@ -183,6 +224,22 @@ function noteText(row: NoteRow, t: RowLook['t']): string | undefined {
     case 'rest': return t('loadingRest')
     case 'failed': return row.text
   }
+}
+
+/** The row an entry is being named in, with the caller's field where its icon and name would be. */
+export function Naming({ row, top, field }: {
+  readonly row: NamingRow
+  readonly top: number | undefined
+  readonly field: ReactNode
+}): ReactNode {
+  return (
+    <li className={clsx(css.item, top !== undefined && css.placed)} style={{ '--files-depth': row.depth, top } as object} data-files-naming>
+      <div className={css.row}>
+        <span className={css.action}><i className={css.arrow} aria-hidden />{field}</span>
+        <Guides depth={row.depth} lit={undefined} />
+      </div>
+    </li>
+  )
 }
 
 /** What a directory says in place of entries. */

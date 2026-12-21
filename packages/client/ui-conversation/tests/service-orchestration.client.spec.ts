@@ -97,6 +97,24 @@ describe('ConversationController', () => {
     }
   })
 
+  it('takes attachments over from another composer, and sends images along where the Host keeps no uploads', async () => {
+    const b = await bench()
+    b.runtime.ctx.provide('sessionSources', { isKeptElsewhere: () => true } as never)
+    const { sessionId } = b.runtime.sessions.binding('s1')!.session
+    const binding = b.runtime.sessions.binding('s1')!
+    const [image, file] = b.root.createDrafts(sessionId, [
+      new File([Uint8Array.of(1)], 'shot.png', { type: 'image/png' }), new File([Uint8Array.of(2)], 'notes.txt', { type: 'text/plain' }),
+    ], INLINE_IMAGES)
+    expect(b.root.stagesImages(sessionId)).toBe(false)
+    expect(b.root.takeAttachments(binding, [file!])).toBe(false)
+    expect(b.root.takeAttachments(binding, [image!])).toBe(true)
+    expect(b.shell.snapshot.attachmentIds).toEqual([image!.id])
+    b.shell.submit()
+    await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledOnce() })
+    expect(b.prompt.mock.calls[0]?.[0]).toEqual([{ type: 'image', mediaType: 'image/png', data: 'AQ==', name: 'shot.png' }])
+    await b.runtime.dispose()
+  })
+
   it('routes operations through the public Session binding', async () => {
     const b = await bench()
     await b.scoped.send('hello')
@@ -118,7 +136,7 @@ describe('ConversationController', () => {
     b.shell.setDraft('for another owner')
     b.shell.submit()
     await vi.waitFor(() => { expect(sender).toHaveBeenCalledOnce() })
-    expect(sender.mock.calls[0]?.[0]).toMatchObject({ text: 'for another owner', attachmentIds: [], mode: 'queue' })
+    expect(sender.mock.calls[0]?.[0]).toMatchObject({ text: 'for another owner', attachments: [], mode: 'queue' })
     await b.runtime.flush()
     expect(b.prompt).not.toHaveBeenCalled()
     expect(b.shell.draftSnapshot.text).toBe('for another owner')

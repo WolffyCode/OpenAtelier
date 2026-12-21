@@ -1,0 +1,28 @@
+/* What letting go would do, beside the pointer and over everything, as the pointer goes from card to card. */
+.words {
+  position: fixed;
+  z-index: 10000;
+  top: 0;
+  left: 0;
+  max-width: 320px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--v-popover);
+  box-shadow: inset 0 0 0 0.5px var(--oa-border-popup), var(--oa-shadow-popup);
+  color: var(--v-fg-muted);
+  font-size: var(--v-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.words > b {
+  margin-right: 8px;
+  color: var(--v-fg);
+  font-weight: 500;
+}
+
+.words[data-refused] {
+  color: var(--v-danger-soft-fg);
+}

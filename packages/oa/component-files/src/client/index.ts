@@ -17,17 +17,25 @@ import type { EditorService } from '@openatelier/component-editor/client/contrac
 import type {} from '@openatelier/shell/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
+import remote from '@openatelier/component-files/remote'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
+import { FilesClipboard } from './clipboard.ts'
 import { filesCommands } from './commands.ts'
+import { Disk, type FileChangesRemote } from './disk.ts'
+import { TreeDrag } from './dragging.ts'
+import { KeptThings } from './kept.ts'
 import { dictionaries } from './locales.ts'
 import { TreeLifetime } from './lifetime.ts'
-import { commandRows, FILES_MENU_TARGET, filesMenu, treeRows } from './menu.ts'
+import { commandRows, emptyMenu, FILES_MENU_ICON, FILES_MENU_TARGET, filesMenu, tabRows } from './menu.ts'
+import { OpenWith } from './open-with.ts'
 import { createFilesService, stateBeside } from './service.ts'
-import { filesStateSchema } from './state.ts'
-import { FileTrees } from './trees.ts'
+import { filesStateSchema, orderOf, viewOf } from './state.ts'
+import { TreeEditing } from './tree-editing.ts'
+import { FileTrees, reportFailedOpening } from './trees.ts'
 import { FilesTab, type FilesInjected } from './view/FilesTab.tsx'
+import { FilesMenuIcon } from './view/MenuIcon.tsx'
 
 /** The copy namespace of the file tree tab. */
 const LOCALE = 'oaFiles'
@@ -52,11 +60,35 @@ function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[]
     label: row.label,
     ...row.icon?.value === undefined ? {} : { icon: row.icon.value as IconName },
     ...row.separatorBefore === true ? { separatorBefore: true } : {},
+    ...row.disabled === true ? { enabled: () => row.disabledReason ?? '' } : {},
     ...row.commandId === undefined ? {} : { commandId: row.commandId },
+    ...row.note === undefined ? {} : { note: row.note },
     ...row.checked === undefined ? {} : { checked: row.checked },
     ...row.children === undefined ? {} : { children: tabMenuItems(row.children) },
     run: () => row.run?.(),
   }))
+}
+
+/**
+ * Mount the Host half's changes on the window's connection.
+ * @param ctx - browser plugin scope.
+ * @param changes - holds them while they are there.
+ * @returns the release.
+ */
+function mountFileChanges(ctx: Context, changes: ValueSource<FileChangesRemote | undefined>): () => Promise<void> {
+  const mounting = ctx.remote.$mount(remote)
+  // Without them the tree still shows files; each change then says that it could not be made.
+  mounting.catch((error: unknown) => { console.error('files: the changes could not be mounted', error) })
+  ctx.inject(['remote.fileChanges'], (scope) => {
+    scope.effect(() => {
+      changes.set(scope.remote.fileChanges)
+      return () => { changes.set(undefined) }
+    }, 'component-files: file changes')
+  })
+  return async () => {
+    const unmount = await mounting.catch(() => undefined)
+    await unmount?.()
+  }
 }
 
 /**
@@ -66,8 +98,26 @@ function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[]
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'component-files: locale')
   const t = ctx.locale.bind(LOCALE)
-  const trees = new TabSessions({
-    canvas: ctx.canvas, trash: ctx.canvases.trash, kind: FILES_KIND, create: () => new TreeLifetime(),
+  const remoteChanges = new ValueSource<FileChangesRemote | undefined>(undefined)
+  ctx.effect(() => mountFileChanges(ctx, remoteChanges), 'component-files: file changes')
+  const clipboard = new FilesClipboard()
+  const disk = new Disk(() => remoteChanges.getSnapshot())
+  const kept = new KeptThings(window)
+  ctx.effect(() => () => { kept.dispose() }, 'component-files: kept things')
+  const drag = new TreeDrag()
+  const trees: TabSessions<TreeLifetime> = new TabSessions({
+    canvas: ctx.canvas,
+    trash: ctx.canvases.trash,
+    kind: FILES_KIND,
+    create: ({ id }) => new TreeLifetime({
+      edit: controls => new TreeEditing({
+        controls, disk, clipboard, t,
+        directory: () => tabs.stateOf(id)?.directory,
+        order: () => orderOf(viewOf(tabs.stateOf(id) ?? {})),
+        onChanged: (changes) => { kept.follow(changes) },
+        openFile: (path) => { tabs.open(id, [path], 'open').catch(reportFailedOpening) },
+      }),
+    }),
   })
   ctx.effect(() => () => { trees.dispose() }, 'component-files: trees')
   const editor = new ValueSource<EditorService | undefined>(undefined)
@@ -93,7 +143,16 @@ export function apply(ctx: Context): void {
   })
   const closing = new AbortController()
   ctx.effect(() => () => { closing.abort() }, 'component-files: file manager calls')
-  const tabs = new FileTrees({
+  const programs = new OpenWith({
+    applications: path => ctx.remote.desktopFiles.applications({ path }, closing.signal),
+    open: async (path, application) => {
+      const result = await ctx.remote.desktopFiles.open({ path, application }, closing.signal)
+      if (!result.ok) throw result.error
+    },
+  })
+  const tabs: FileTrees = new FileTrees({
+    kept,
+    programs,
     canvas: ctx.canvas,
     trees,
     editor: () => editor.getSnapshot(),
@@ -112,15 +171,23 @@ export function apply(ctx: Context): void {
       align: 'start',
     }),
   })
-  const files = createFilesService(ctx.canvas)
+  const files = createFilesService(ctx.canvas, (directory) => { kept.opened(directory, Date.now()) })
   ctx.effect(() => ctx.reflect.provide(FILES_SERVICE, files), 'component-files: service')
   ctx.effect(() => ctx.contextMenus.register({
     id: FILES_MENU_TARGET, target: FILES_MENU_TARGET, order: 10,
     resolve: ({ tabId, entries }) => {
       const tree = tabs.menuTree(tabId)
-      return tree === undefined ? [] : filesMenu(entries, tree, t)
+      if (tree !== undefined) return filesMenu(entries, tree, t)
+      if (tabs.stateOf(tabId)?.directory !== undefined) return []
+      const open = (path: string): void => { void files.setDirectory(tabId, path) }
+      return emptyMenu(kept.recent.getSnapshot(), () => { trees.get(tabId)?.chooseFolder?.() }, open, t)
     },
+    // The programs for a file may only be known while the menu is open.
+    observe: () => [programs.answers],
   }), 'component-files: menus')
+  ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+    name: 'contextMenu.icon', key: FILES_MENU_ICON,
+  }, FilesMenuIcon)), 'component-files: menu icons')
   const commands = filesCommands({
     t,
     rows: () => {
@@ -143,11 +210,11 @@ export function apply(ctx: Context): void {
       : workspaceTitleOf(state.directory) || state.directory),
     tabMenu: ({ id }) => {
       const tree = tabs.menuTree(id)
-      return tree === undefined ? [] : tabMenuItems(treeRows(tree, t))
+      return tree === undefined ? [] : tabMenuItems(tabRows(tree, t))
     },
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-files: kind')
-  const injected: FilesInjected = { files, trees, tabs, editor, search }
+  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,
   }, FilesTab)), 'component-files: body')

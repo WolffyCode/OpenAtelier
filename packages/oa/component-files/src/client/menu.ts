@@ -6,18 +6,29 @@
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { FileBrowserEntry } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
+import type { NativeFileApplication } from '@deepseek-ai/dsh-api-remotes/client'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
+import { relativeDirectoryUnder, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
 import { FIND_IN_TAB_COMMAND } from '@openatelier/search/client/contract'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
 import type { FilesView } from '../contract.ts'
+import type { TreeItem } from './clipboard.ts'
 import { FILES_COMMANDS } from './commands.ts'
+import { KEYCAPS, type EditingKey } from './editing-keys.ts'
+import { folderColorVar } from './folder-colors.ts'
+import { askForPaste } from './host-files.ts'
+import { FOLDER_COLORS, type FolderColor, type RecentDirectory } from './kept.ts'
 import type { FilesLocaleKey } from './locales.ts'
+import { folderPathOf } from './paths.ts'
+import type { TreeEditing } from './tree-editing.ts'
 
 /** The target family of the tree's menus. */
 export const FILES_MENU_TARGET = 'openatelier.files'
+
+/** The key of the icons `FilesMenuIcon` draws. */
+export const FILES_MENU_ICON = 'openatelier.files.icon'
 
 /** What a menu of a tree was opened on. */
 export interface FilesMenuTarget {
@@ -51,6 +62,16 @@ export interface MenuTree {
   collapseAll(): void
   refresh(): void
   chooseFolder(): void
+  /** The tab's changes of files. */
+  readonly editing: TreeEditing
+  /** The directories with a color, by absolute path. */
+  readonly colors: Readonly<Record<string, FolderColor>>
+  setColor(paths: readonly string[], color: FolderColor | undefined): void
+  /** Open everything in a folder. */
+  expandAll(path: string): void
+  /** The computer's programs for a file; undefined until they are known. */
+  applicationsFor(path: string): readonly NativeFileApplication[] | undefined
+  openWith(path: string, application: string): Promise<void>
   /** Open files; undefined while nothing opens them. */
   readonly open: ((paths: readonly string[], isInNewCard: boolean) => void) | undefined
   /** Show an entry in the computer's file manager. */
@@ -62,6 +83,121 @@ export interface MenuTree {
 /** The command that does what a copying row does. */
 const COPY_COMMANDS: Readonly<Partial<Record<string, ShortcutCommandId>>> = {
   'copy-path': FILES_COMMANDS.copyPath, 'copy-relative-path': FILES_COMMANDS.copyRelativePath,
+}
+
+function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
+  return { path, name, isFolder: type === 'directory' }
+}
+
+/**
+ * The folder new and pasted entries go into, as in VS Code: the folder a command is for, or the one its file is in.
+ * @param entries - what the command is for.
+ * @param directory - the tree's directory, for a command that is for no entry.
+ * @returns the folder's absolute path.
+ */
+export function folderFor(entries: readonly FileBrowserEntry[], directory: string): string {
+  const [first] = entries
+  if (first === undefined) return directory
+  if (entries.length === 1 && first.type === 'directory') return first.path
+  return folderPathOf(first.path)
+}
+
+/** Why a row cannot be run, on its right. */
+function greyedFor(reason: string | undefined): Partial<MenuAction> {
+  return reason === undefined ? {} : { disabled: true, disabledReason: reason }
+}
+
+/** What the tab's own keys do, with the keys on the right, as they are not among the shortcuts a menu knows. */
+function keyRow(key: EditingKey, id: string, label: string, run: () => void, reason?: string): MenuAction {
+  return { id, label, note: KEYCAPS[key], ...greyedFor(reason), run }
+}
+
+function readOnlyReason(entries: readonly FileBrowserEntry[], t: FilesTranslate): string | undefined {
+  return entries.some(entry => entry.isReadOnly) ? t('menu.readOnly') : undefined
+}
+
+/** The rows that make something new in the folder a menu is for. */
+function newRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  const folder = folderFor(entries, tree.directory)
+  const [first] = entries
+  const greyed = greyedFor(first?.path === folder ? readOnlyReason(entries, t) : undefined)
+  return [
+    {
+      id: 'new-file', label: t('menu.newFile'), icon: namedMenuIcon('general/add'), commandId: FILES_COMMANDS.newFile, separatorBefore: true,
+      ...greyed, run: () => { tree.editing.startCreating(false, folder) },
+    },
+    {
+      id: 'new-folder', label: t('menu.newFolder'), icon: namedMenuIcon('lucide/folder-plus'), commandId: FILES_COMMANDS.newFolder,
+      ...greyed, run: () => { tree.editing.startCreating(true, folder) },
+    },
+  ]
+}
+
+/** Paste into a folder: the computer's clipboard where the page can ask for it, this window's files elsewhere. */
+function pasteInto(editing: TreeEditing, folder: string, isMoving = false): void {
+  const isAsked = askForPaste((incoming) => { void editing.pasteIncoming(incoming, folder, isMoving) })
+  if (!isAsked) void editing.paste(folder, isMoving)
+}
+
+/** Never greyed: what another program put on the clipboard is only known once it is pasted. */
+function pasteRow(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction {
+  const folder = folderFor(entries, tree.directory)
+  return { id: 'paste', label: t('menu.paste'), note: KEYCAPS.paste, run: () => { pasteInto(tree.editing, folder) } }
+}
+
+/** The rows that cut, copy, paste and duplicate entries. */
+function carryRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  const { editing } = tree
+  const items = entries.map(itemOf)
+  return [
+    { ...keyRow('cut', 'cut', t('menu.cut'), () => { editing.hold('cut', items) }, readOnlyReason(entries, t)), separatorBefore: true },
+    keyRow('copy', 'copy', t('menu.copy'), () => { editing.hold('copy', items) }),
+    ...entries.length === 1 ? [pasteRow(entries, tree, t)] : [],
+    { id: 'duplicate', label: t('menu.duplicate'), run: () => { void editing.duplicate(items) } },
+  ]
+}
+
+/** The rows that give an entry another name and throw entries away, last in their menu. */
+function endRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  const items = entries.map(itemOf)
+  const reason = readOnlyReason(entries, t)
+  const [only] = items
+  const renameRow: MenuAction[] = only === undefined || items.length > 1
+    ? []
+    : [{ id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(reason), run: () => { tree.editing.startRenaming(only) } }]
+  const trashRow = keyRow('trash', 'trash', t('menu.trash'), () => { void tree.editing.trash(items) }, reason)
+  return [...renameRow, { ...trashRow, icon: namedMenuIcon('general/delete'), ...renameRow.length === 0 ? { separatorBefore: true } : {} }]
+}
+
+/** The rows that take the tab's last step back, and do it again. */
+function historyRows({ editing }: MenuTree, t: FilesTranslate): MenuAction[] {
+  const { lastDone, lastUndone } = editing.history
+  const undoLabel = lastDone === undefined ? t('menu.undoNone') : t('menu.undo', { label: lastDone.label })
+  const redoLabel = lastUndone === undefined ? t('menu.redoNone') : t('menu.redo', { label: lastUndone.label })
+  return [
+    { id: 'undo', label: undoLabel, note: KEYCAPS.undo, separatorBefore: true, disabled: lastDone === undefined, run: () => { void editing.travel('undo') } },
+    { id: 'redo', label: redoLabel, note: KEYCAPS.redo, disabled: lastUndone === undefined, run: () => { void editing.travel('redo') } },
+  ]
+}
+
+/**
+ * Do what one of the tab's own keys asks for.
+ * @param key - the key.
+ * @param entries - the selected entries.
+ * @param tree - the tab.
+ */
+export function runEditingKey(key: EditingKey, entries: readonly FileBrowserEntry[], tree: MenuTree): void {
+  const { editing, directory } = tree
+  const items = entries.map(itemOf)
+  const changeable = entries.some(entry => entry.isReadOnly) ? [] : items
+  switch (key) {
+    case 'cut': editing.hold('cut', changeable); break
+    case 'copy': editing.hold('copy', items); break
+    case 'move-here': pasteInto(editing, folderFor(entries, directory), true); break
+    case 'undo': void editing.travel('undo'); break
+    case 'redo': void editing.travel('redo'); break
+    case 'trash': void editing.trash(changeable); break
+  }
 }
 
 /** A row that puts text on the clipboard and says so. */
@@ -109,6 +245,42 @@ function revealRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction 
   }
 }
 
+/** The programs of the computer that open a file. */
+function openWithRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction {
+  const programs = tree.applicationsFor(path)
+  const known = (programs ?? []).map(({ id, name, icon, default: isDefault }): MenuAction => ({
+    id: `open-with-${id}`, label: name, failureLabel: t('menu.openWithFailed'), ...isDefault ? { note: t('menu.default') } : {},
+    icon: { key: FILES_MENU_ICON, ...icon === null ? {} : { src: icon } }, run: () => tree.openWith(path, id),
+  }))
+  const hint: MenuAction = { id: 'open-with-none', label: t(programs === undefined ? 'menu.openWithReading' : 'menu.openWithNone'), hint: true }
+  return { id: 'open-with', label: t('menu.openWith'), children: known.length === 0 ? [hint] : known }
+}
+
+/** The color of folders: none, or one of seven. */
+function colorRow(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  if (entries.some(entry => entry.type !== 'directory')) return []
+  const paths = entries.map(entry => entry.path)
+  const [first, ...others] = paths.map(path => tree.colors[path])
+  const shared = others.every(color => color === first) ? first : 'mixed'
+  return [{
+    id: 'color', label: t('menu.color'),
+    children: [
+      { id: 'color-none', label: t('color.none'), checked: shared === undefined, run: () => { tree.setColor(paths, undefined) } },
+      ...FOLDER_COLORS.map((color, index): MenuAction => ({
+        id: `color-${color}`, label: t(`color.${color}`), checked: shared === color, icon: { key: FILES_MENU_ICON, value: folderColorVar(color) },
+        ...index === 0 ? { separatorBefore: true } : {}, run: () => { tree.setColor(paths, color) },
+      })),
+    ],
+  }]
+}
+
+/** The row that opens everything in a folder. */
+function expandRow(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  const [only] = entries
+  if (only?.type !== 'directory' || entries.length > 1) return []
+  return [{ id: 'expand-all', label: t('menu.expandAll'), note: t('menu.expandAllKey'), run: () => { tree.expandAll(only.path) } }]
+}
+
 /** The rows that open what is selected, when it is files alone. */
 function openRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
   if (entries.some(entry => entry.type !== 'file')) return []
@@ -119,6 +291,7 @@ function openRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: Files
   return [
     { id: 'open', label, icon: namedMenuIcon('general/openInToolWindow'), ...greyed, run: () => { open?.(paths, false) } },
     { id: 'open-beside', label: t('menu.openBeside'), icon: namedMenuIcon('general/splitVertically'), ...greyed, run: () => { open?.(paths, true) } },
+    ...paths.length === 1 ? [openWithRow(paths[0] ?? '', tree, t)] : [],
   ]
 }
 
@@ -195,10 +368,17 @@ export function treeRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
  * @returns the rows.
  */
 export function filesMenu(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): readonly MenuAction[] {
-  if (entries.length > 0) return [...openRows(entries, tree, t), ...placeRows(entries, tree, t)]
+  if (entries.length > 0) {
+    return [
+      ...openRows(entries, tree, t), ...entries.length === 1 ? newRows(entries, tree, t) : [], ...expandRow(entries, tree, t),
+      ...carryRows(entries, tree, t), ...placeRows(entries, tree, t), ...colorRow(entries, tree, t), ...endRows(entries, tree, t),
+    ]
+  }
   const { directory } = tree
+  const [find, ...others] = treeRows(tree, t)
   return [
-    ...treeRows(tree, t),
+    ...newRows([], tree, t), pasteRow([], tree, t),
+    ...find === undefined ? [] : [{ ...find, separatorBefore: true }], ...others,
     { ...copyRow('copy-path', t('menu.copyPath'), directory, t('said.copied', { what: directory }), tree, t), separatorBefore: true },
     revealRow(directory, tree, t),
     { id: 'change', label: t('menu.change'), separatorBefore: true, commandId: FILES_COMMANDS.chooseFolder, run: () => { tree.chooseFolder() } },
@@ -215,4 +395,40 @@ export function filesMenu(entries: readonly FileBrowserEntry[], tree: MenuTree, 
 export function commandRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): readonly MenuAction[] {
   const ofDirectory = filesMenu([], tree, t)
   return entries.length === 0 ? ofDirectory : [...filesMenu(entries, tree, t), ...ofDirectory]
+}
+
+/**
+ * The rows of the tab's own menu (目录树规格 3.4): the directory's, with the tab's last steps.
+ * @param tree - the tab.
+ * @param t - the dictionary.
+ * @returns the rows.
+ */
+export function tabRows(tree: MenuTree, t: FilesTranslate): readonly MenuAction[] {
+  const [find, ...others] = treeRows(tree, t)
+  const [collapse, ...rest] = others
+  const made = newRows([], tree, t).map(row => ({ ...row, separatorBefore: false }))
+  return [
+    ...find === undefined ? [] : [find], ...made, ...historyRows(tree, t),
+    ...collapse === undefined ? [] : [{ ...collapse, separatorBefore: true }], ...rest,
+  ]
+}
+
+/**
+ * The menu of a tab without a directory.
+ * @param recent - the directories opened last.
+ * @param choose - opens the folder picker.
+ * @param open - opens one of them.
+ * @param t - the dictionary.
+ * @returns the rows.
+ */
+export function emptyMenu(
+  recent: readonly RecentDirectory[], choose: () => void, open: (path: string) => void, t: FilesTranslate,
+): readonly MenuAction[] {
+  return [
+    { id: 'change', label: t('choose'), commandId: FILES_COMMANDS.chooseFolder, run: choose },
+    ...recent.map(({ path }, index): MenuAction => ({
+      id: `recent-${path}`, label: workspaceTitleOf(path) || path, icon: namedMenuIcon('nodes/folder'),
+      ...index === 0 ? { separatorBefore: true } : {}, run: () => { open(path) },
+    })),
+  ]
 }

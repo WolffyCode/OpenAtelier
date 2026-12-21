@@ -14,7 +14,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 // error, so scope resolution goes through the sessions service (scopeOf
 // method) instead of the standalone helper.
 import type {
-  ISessions, PendingSubmissionRetirement, SessionFace,
+  ISessions, PendingSubmissionRetirement, SessionBinding, SessionFace,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -72,6 +72,13 @@ export interface IConversation {
    * @returns completion of the page pull.
    */
   loadOlder(): Promise<void>
+  /**
+   * Put attachments that left another composer into a Session's draft, as when the Session takes over from it.
+   * @param binding - the Session that takes them.
+   * @param attachments - live draft attachments, in their order.
+   * @returns whether its composer took them.
+   */
+  takeAttachments(binding: SessionBinding, attachments: readonly ComposerAttachment[]): boolean
 }
 
 /** Create one browser-only image draft descriptor; only its id enters input state. */
@@ -335,7 +342,7 @@ export class ConversationController extends Service implements IConversation {
    * bytes with the prompt.
    * @param sessionId - target Agent-scope identity.
    * @param files - browser files to register.
-   * @param uploadImages - whether the Session accepts image uploads; a subagent continuation does not.
+   * @param uploadImages - whether the Session accepts image uploads, as {@link stagesImages} says.
    * @returns ordered draft descriptors.
    */
   createDrafts(sessionId: SessionId, files: readonly File[], uploadImages: boolean): readonly ComposerAttachment[] {
@@ -383,6 +390,36 @@ export class ConversationController extends Service implements IConversation {
       if (attachment.kind === 'image' && !uploadImages) this.dropUpload(id)
       else this.beginFileUpload(sessionId, attachment)
     }
+  }
+
+  /**
+   * Whether the Host stages image uploads for a Session. A subagent continuation, a Session kept elsewhere and one
+   * whose messages leave through a replacement sender have their images sent with the prompt.
+   * @param sessionId - Session being written to.
+   * @returns whether an image draft uploads when it is added.
+   */
+  stagesImages(sessionId: SessionId): boolean {
+    const isOrdinary = this.requireSessions().binding(sessionId)?.session.getSnapshot().subagent === null
+    return isOrdinary && this.takesFiles(sessionId)
+  }
+
+  /**
+   * Whether files can be uploaded for a Session: one kept elsewhere has no Agent here to take them, and neither have
+   * messages that leave through a replacement sender.
+   * @param sessionId - Session being written to.
+   * @returns whether a file that is known by its bytes alone can go with a message.
+   */
+  takesFiles(sessionId: SessionId): boolean {
+    return this.senders.of(sessionId) === undefined && this.ctx.get('sessionSources')?.isKeptElsewhere(sessionId) !== true
+  }
+
+  takeAttachments(binding: SessionBinding, attachments: readonly ComposerAttachment[]): boolean {
+    const { sessionId } = binding
+    if (!this.takesFiles(sessionId) && attachments.some(attachment => attachment.kind === 'file')) return false
+    const ids = attachments.map(attachment => attachment.id)
+    if (!this.input.for(binding.ctx).addAttachments(ids)) return false
+    this.rebindDraftFiles(sessionId, ids, this.stagesImages(sessionId))
+    return true
   }
 
   private beginFileUpload(sessionId: SessionId, attachment: ComposerAttachment): void {

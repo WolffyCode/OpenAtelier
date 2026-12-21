@@ -1,5 +1,6 @@
 /** The state of a file tree tab, checked before the canvas hands a record to the kind. */
 import { isAbsoluteWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { z } from 'zod'
 import { DEFAULT_VIEW, EXPANDED_KEPT, type FilesTabState, type FilesView } from '../contract.ts'
 
@@ -27,6 +28,15 @@ export const filesStateSchema: z.ZodType<FilesTabState> = z.strictObject({
  */
 export function viewOf(state: FilesTabState): FilesView {
   return { ...DEFAULT_VIEW, ...state.view }
+}
+
+/**
+ * The order a tab lists its folders in.
+ * @param view - how it shows them.
+ * @returns the order, as the listing takes it.
+ */
+export function orderOf({ sortBy, isReversed, foldersFirst, letterCase }: Omit<FilesView, 'isCompact'>): WorkspaceDirectoryOrder {
+  return { by: sortBy, isReversed, directoriesFirst: foldersFirst, letterCase }
 }
 
 /**

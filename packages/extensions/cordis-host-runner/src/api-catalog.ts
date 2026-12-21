@@ -1689,6 +1689,54 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'fileChanges',
+    summary: 'The changes as the browser calls them.',
+    description: 'The changes as the browser calls them.',
+    methods: [
+      {
+        signature: '@Remote async create(request: CreateRequest): Promise<CreatedEntry>',
+        description: 'Make an empty file or a folder, and the folders on the way to it. An item that is there stays as it is.',
+        parameters: [{ name: 'request', description: 'what, and where.' }],
+        returns: 'how much of the way was there.',
+      },
+      {
+        signature: '@Remote async contents(place: TreePlace): Promise<FolderContents>',
+        description: 'What is in a folder, for bringing two folders together.',
+        parameters: [{ name: 'place', description: 'the folder.' }],
+        returns: 'the names in it.',
+      },
+      {
+        signature: '@Remote async writePicture(request: PictureRequest): Promise<WrittenFile>',
+        description: 'Write a picture into a new file; nothing is written over.',
+        parameters: [{ name: 'request', description: 'the picture, and where it goes.' }],
+        returns: 'what the file is called.',
+      },
+      {
+        signature: '@Remote async offer(places: readonly TreePlace[]): Promise<void>',
+        description: 'Put items on the computer\'s clipboard, for other programs to paste.',
+        parameters: [{ name: 'places', description: 'the items.' }],
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) transfer(request: TransferRequest, signal: AbortSignal): AsyncIterable<TransferFrame>',
+        description: 'Move or copy one item, with all that is in it.',
+        parameters: [{ name: 'request', description: 'what, where to, and what to do when the name is taken.' }, { name: 'signal', description: 'stops a copy, which leaves nothing behind.' }],
+        returns: 'how far a copy is, and at last what the item is called there.',
+      },
+      {
+        signature: '@Remote async trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]>',
+        description: 'Move items to the trash.',
+        parameters: [{ name: 'places', description: 'the items; one with a mark goes only while it is what the mark says.' }],
+        returns: 'a receipt or a reason for each, in their order.',
+      },
+      {
+        signature: '@Remote async restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]>',
+        description: 'Put items back from the trash to where they were.',
+        parameters: [{ name: 'receipts', description: 'what {@link trash} or {@link transfer} gave for them since the application started.' }],
+        returns: 'what became of each, in their order.',
+      },
+    ],
+  },
+  {
     key: 'fileReferences',
     summary: 'Host capability for cancellable file-reference discovery.',
     description: 'Host capability for cancellable file-reference discovery. The seam owns the `fileReferences` Remote namespace, so every provider exports it.',
@@ -8679,6 +8727,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CreateAgentOptions {\n    readonly sessionId: SessionId;\n    readonly meta?: {\n        readonly cwd?: string;\n        readonly parentSession?: SessionId;\n        readonly isSeeded?: boolean;\n        readonly origin?: SessionOrigin;\n        readonly delegationDepth?: number;\n        readonly agentPreset?: string;\n    };\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly seed?: readonly SessionEvent[];\n    readonly parentSource?: {\n        readonly sessionId: SessionId;\n        readonly endSeq: SessionLogOffset;\n    };\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
   },
   {
+    name: 'CreatedEntry',
+    declaration: 'export interface CreatedEntry {\n    readonly existing: number;\n    readonly mark: ItemMark;\n}',
+  },
+  {
     name: 'CreatedShare',
     declaration: 'export interface CreatedShare {\n    readonly link: string;\n    readonly shareId: string;\n    readonly sessionId: string;\n    readonly sessionIds: readonly string[];\n    readonly sessionMode: \'view\' | \'write\';\n    readonly access: ShareAccess;\n}',
   },
@@ -8693,6 +8745,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CreateGoalResult',
     declaration: 'export interface CreateGoalResult {\n    readonly ref: GoalRef;\n}',
+  },
+  {
+    name: 'CreateRequest',
+    declaration: 'export interface CreateRequest {\n    readonly folder: TreePlace;\n    readonly path: string;\n    readonly isFolder: boolean;\n}',
   },
   {
     name: 'CreateShareRequest',
@@ -9303,6 +9359,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FileBlock {\n    type: \'file\';\n    attachment: FileAttachmentRef;\n}',
   },
   {
+    name: 'FileChangeErrorCode',
+    declaration: 'export type FileChangeErrorCode = \'file-change/not-found\' | \'file-change/not-a-folder\' | \'file-change/no-permission\' | \'file-change/name-taken\' | \'file-change/invalid-name\' | \'file-change/outside\' | \'file-change/into-itself\' | \'file-change/protected\' | \'file-change/unsupported\' | \'file-change/clipboard-unavailable\' | \'file-change/disk-full\' | \'file-change/trash-unavailable\' | \'file-change/trash-emptied\' | \'file-change/changed-since\' | \'file-change/source-left\' | \'file-change/failed\';',
+  },
+  {
     name: 'FileDiff',
     declaration: 'export interface FileDiff {\n    path: string;\n    oldText: string | null;\n    newText: string;\n}',
   },
@@ -9333,6 +9393,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FinishReasonMap',
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+  },
+  {
+    name: 'FolderContents',
+    declaration: 'export interface FolderContents {\n    readonly names: readonly string[];\n    readonly emptyMark?: ItemMark;\n}',
   },
   {
     name: 'ForgeActionFailure',
@@ -10389,6 +10453,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface InvokeRemoteRequest {\n    readonly namespace: string;\n    readonly method: string;\n    readonly args: Readonly<Record<string, unknown>>;\n    readonly uplink?: AsyncIterable<unknown>;\n    readonly uplinkWindow?: RemoteUplinkWindow | undefined;\n    readonly peer: PeerScope;\n    readonly signal?: AbortSignal;\n}',
   },
   {
+    name: 'ItemMark',
+    declaration: 'export type ItemMark = string;',
+  },
+  {
     name: 'JobAppendOptions',
     declaration: 'export interface JobAppendOptions {\n    channel?: JobChannel;\n    gapBefore?: true;\n}',
   },
@@ -10711,6 +10779,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ManualCompactAgentContext',
     declaration: 'export interface ManualCompactAgentContext extends CompactionAgentContext {\n    runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;\n}',
+  },
+  {
+    name: 'MarkedPlace',
+    declaration: 'export interface MarkedPlace extends TreePlace {\n    readonly expected?: ItemMark;\n}',
   },
   {
     name: 'MarketCompatibility',
@@ -11165,6 +11237,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type OneShotScheduleRecord = AfterScheduleRecord | AtScheduleRecord;',
   },
   {
+    name: 'OnTaken',
+    declaration: 'export type OnTaken = {\n    readonly type: \'fail\';\n} | {\n    readonly type: \'keep-both\';\n    readonly word?: string;\n} | {\n    readonly type: \'replace\';\n};',
+  },
+  {
     name: 'OptionalSessionSeq',
     declaration: 'export type OptionalSessionSeq = SessionSeq | null;',
   },
@@ -11331,6 +11407,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PiAiThinkingTokenBudgetField',
     declaration: 'export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat[\'thinkingTokenBudgetField\']>;',
+  },
+  {
+    name: 'PictureRequest',
+    declaration: 'export interface PictureRequest {\n    readonly folder: TreePlace;\n    readonly name: string;\n    readonly data: string;\n}',
   },
   {
     name: 'PinnedPlace',
@@ -11937,6 +12017,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RestoredWorktree',
     declaration: 'export interface RestoredWorktree {\n    path: string;\n    branchRecreated: boolean;\n}',
+  },
+  {
+    name: 'RestoreResult',
+    declaration: 'export type RestoreResult = {\n    readonly status: \'restored\';\n    readonly mark: ItemMark;\n} | {\n    readonly status: \'failed\';\n    readonly code: FileChangeErrorCode;\n};',
   },
   {
     name: 'RestoreWorktreeRequest',
@@ -14035,6 +14119,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TranscriptionRequest {\n    readonly audioBase64: string;\n    readonly providerId?: SpeechProviderId;\n    readonly language?: string;\n}',
   },
   {
+    name: 'TransferFrame',
+    declaration: 'export type TransferFrame = {\n    readonly type: \'progress\';\n    readonly done: number;\n    readonly total: number;\n} | {\n    readonly type: \'done\';\n    readonly name: string;\n    readonly mark: ItemMark;\n    readonly replaced?: TrashReceipt;\n};',
+  },
+  {
+    name: 'TransferRequest',
+    declaration: 'export interface TransferRequest {\n    readonly mode: \'move\' | \'copy\';\n    readonly source: MarkedPlace;\n    readonly folder: TreePlace;\n    readonly name: string;\n    readonly onTaken: OnTaken;\n}',
+  },
+  {
     name: 'TranslationProvider',
     declaration: 'export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider;',
   },
@@ -14049,6 +14141,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Transport',
     declaration: 'export type Transport = \'streamable-http\' | \'stdio\';',
+  },
+  {
+    name: 'TrashReceipt',
+    declaration: 'export type TrashReceipt = string;',
+  },
+  {
+    name: 'TrashResult',
+    declaration: 'export type TrashResult = {\n    readonly status: \'trashed\';\n    readonly receipt: TrashReceipt;\n} | {\n    readonly status: \'failed\';\n    readonly code: FileChangeErrorCode;\n};',
+  },
+  {
+    name: 'TreePlace',
+    declaration: 'export interface TreePlace {\n    readonly root: string;\n    readonly path: string;\n}',
   },
   {
     name: 'TurnBoundaryProjection',
@@ -14722,6 +14826,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     name: 'WriteTicket',
     declaration: 'export interface WriteTicket {\n    readonly writer: string;\n    readonly seq: number;\n    readonly answeredThrough: number;\n}',
   },
+  {
+    name: 'WrittenFile',
+    declaration: 'export interface WrittenFile {\n    readonly name: string;\n    readonly mark: ItemMark;\n}',
+  },
 ]
 
 /** The inherited `ctx` API (cordis core + loader/hmr/timer), in curated order. */
@@ -14753,6 +14861,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/connectorAccounts': { 'Failure': '' },
   'service/deepseekChatImport': { 'DeepseekChatImportLimits': 'packages/account/deepseek-chat-import/src/types.ts' },
   'service/execHostOption': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
+  'service/fileChanges': { 'CreateRequest': 'packages/oa/component-files/src/types.ts' },
   'service/forgePanel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/forgeSession': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/im': { 'Session': 'packages/core/session/src/session.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },

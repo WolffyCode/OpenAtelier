@@ -98,6 +98,7 @@
       "@openatelier/component-files": ["./packages/oa/component-files/src/index.ts"],
       "@openatelier/component-files/client": ["./packages/oa/component-files/src/client/index.ts"],
       "@openatelier/component-files/client/contract": ["./packages/oa/component-files/src/contract.ts"],
+      "@openatelier/component-files/types": ["./packages/oa/component-files/src/types.ts"],
       "@openatelier/component-editor": ["./packages/oa/component-editor/src/index.ts"],
       "@openatelier/component-editor/client": ["./packages/oa/component-editor/src/client/index.ts"],
       "@openatelier/component-editor/client/contract": ["./packages/oa/component-editor/src/contract.ts"],

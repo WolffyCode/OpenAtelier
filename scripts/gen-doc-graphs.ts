@@ -110,6 +110,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Persists a UUID and host name per application data directory for the connected browser’s host list.',
   },
   {
+    key: 'fileChanges',
+    pkg: '@openatelier/component-files',
+    title: 'File tree changes',
+    mode: 'service',
+    consumers: ['@openatelier/component-files'],
+    note: 'Makes, moves, copies, trashes and puts back the items of a file tree tab for its owner.',
+  },
+  {
     key: 'deviceHub',
     pkg: 'device-hub',
     title: 'Device directory',

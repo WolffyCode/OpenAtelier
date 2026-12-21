@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeEntry, TreeEntryMeta } from '../src/client/FileTree.tsx'
-import { levelsOf, TreeRowBuilder, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
+import { levelsOf, TreeRowBuilder, withNaming, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
 
 const directory = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'directory', ...meta } })
 const file = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'file', ...meta } })
@@ -16,13 +16,29 @@ function input(over: Partial<TreeRowsInput> & Pick<TreeRowsInput, 'levels'>): Tr
   return { root: '/r', expanded: new Set(), directories: undefined, order: undefined, isCompact: false, ...over }
 }
 
+function said(row: TreeRow): string {
+  switch (row.type) {
+    case 'note': return `(${row.note})`
+    case 'naming': return '[name]'
+    case 'entry': return row.run.map(entry => entry.name).join(' / ')
+  }
+}
+
 /** Each row as its depth and its names, or its note. */
 function drawn(rows: readonly TreeRow[]): string[] {
-  return rows.map((row) => {
-    const what = row.type === 'note' ? `(${row.note})` : row.run.map(entry => entry.name).join(' / ')
-    return `${'  '.repeat(row.depth)}${what}`
-  })
+  return rows.map(row => `${'  '.repeat(row.depth)}${said(row)}`)
 }
+
+it('gives a directory that keeps a row of its own one, in a run of only directories too', () => {
+  const run = levels({ '/r': [directory('/r/a', { onlyDirectories: ['b', 'c'] })], '/r/a': [directory('/r/a/b')], '/r/a/b': [directory('/r/a/b/c')] })
+  const expanded = new Set(['/r', '/r/a', '/r/a/b'])
+  const builder = new TreeRowBuilder()
+  expect(drawn(builder.rows(input({ levels: run, expanded, isCompact: true })))).toEqual(['a / b / c'])
+  expect(drawn(builder.rows(input({ levels: run, expanded, isCompact: true, apart: new Set(['/r/a/b']) })))).toEqual(['a', '  b', '    c'])
+  // Not listed yet, and only known by what the directory above was told.
+  const unlisted = levels({ '/r': [directory('/r/a', { onlyDirectories: ['b', 'c'] })] })
+  expect(drawn(new TreeRowBuilder().rows(input({ levels: unlisted, isCompact: true, apart: new Set(['/r/a/b']) })))).toEqual(['a'])
+})
 
 describe('TreeRowBuilder', () => {
   const tree = levels({
@@ -136,4 +152,23 @@ it('groups flat entries, adding the directories their paths imply', () => {
   expect([...grouped].map(([key, level]) => [key, level.entries.map(entry => entry.path)])).toEqual([
     ['/r/a/b', ['/r/a/b/c.ts']], ['/r', ['/r/x', '/r/a']], ['/r/a', ['/r/a/b']],
   ])
+})
+
+describe('withNaming', () => {
+  const tree = levels({ '/r': [directory('/r/src'), file('/r/a.ts')], '/r/src': [directory('/r/src/lib')], '/r/src/lib': [file('/r/src/lib/x.ts')] })
+  const rows = new TreeRowBuilder().rows(input({ levels: tree, expanded: new Set(['/r', '/r/src', '/r/src/lib']), isCompact: true }))
+
+  it('takes the place of the entry that gets another name', () => {
+    expect(drawn(rows)).toEqual(['src / lib', '  x.ts', 'a.ts'])
+    expect(drawn(withNaming(rows, { type: 'rename', key: '/r/src/lib/x.ts' }, '/r'))).toEqual(['src / lib', '  [name]', 'a.ts'])
+  })
+
+  it('comes first in the directory something new goes into, joined ones and the root too', () => {
+    expect(drawn(withNaming(rows, { type: 'create', level: '/r' }, '/r'))).toEqual(['[name]', 'src / lib', '  x.ts', 'a.ts'])
+    expect(drawn(withNaming(rows, { type: 'create', level: '/r/src/lib' }, '/r'))).toEqual(['src / lib', '  [name]', '  x.ts', 'a.ts'])
+  })
+
+  it('changes nothing for a place that is not drawn', () => {
+    expect(withNaming(rows, { type: 'rename', key: '/r/gone' }, '/r')).toBe(rows)
+  })
 })

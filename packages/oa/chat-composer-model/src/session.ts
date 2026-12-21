@@ -4,7 +4,7 @@ import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
-import type { Choice, Conversation, ComposerError, Phase, Snapshot } from './types.ts'
+import type { Allowance, Choice, Conversation, ComposerError, Phase, Snapshot } from './types.ts'
 
 /** Current provider data and editor facts. */
 export interface Facts {
@@ -29,6 +29,8 @@ export interface Source extends Pick<Conversation, 'configure'> {
   subscribe(listener: () => void): () => void
   refresh(): Promise<void>
   setDraft(text: string, instance: string): void
+  /** Absent for a conversation whose agent has no account to ask about. */
+  allowances?(): Promise<readonly Allowance[]>
 }
 
 function available(clis: readonly Cli[], choice: Choice | null) {

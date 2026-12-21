@@ -1,10 +1,11 @@
 /**
- * A component kind's glyph in its kind's color, the same in a tab, on 「⌄ n」 and in menus (卡片实现规格 4.2); the
- * warning in its place for a kind whose plugin is gone (3.4). Also the canvas's other menu icons: a kind's glyph in the
- * heading's own color (9.2 「页签特有」).
+ * What stands for a tab, the same in the strip, on 「⌄ n」 and in menus (卡片实现规格 4.2): its kind's glyph in the kind's
+ * color, or the icon of its file's type; the warning in its place for a kind whose plugin is gone (3.4). Also
+ * the canvas's other menu icons: a kind's glyph in the heading's own color (9.2 「页签特有」).
  * @module
  */
 import type { ReactNode } from 'react'
+import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
@@ -15,18 +16,38 @@ import css from './Canvas.module.css'
 /** The menu icon key for a kind's glyph in the color of the heading it stands before; `value` names the kind. */
 export const KIND_HEADING_ICON = 'openatelier.canvas.kind-heading'
 
+/** The menu icon key for the icon of a file's type, on the row of a tab that shows the file; `value` is its path. */
+export const TAB_FILE_ICON = 'openatelier.canvas.tab-file'
+
+/** What stands for a tab. */
+export interface TabIcon {
+  /** Its kind; undefined for one whose plugin is gone. */
+  readonly type: ErasedComponentType | undefined
+  /** The path of the file it shows, for a kind whose tabs are files. */
+  readonly file?: string | undefined
+}
+
 /**
- * @param props - the kind, none for one whose plugin is gone; its size: a tab's 16 unless the place says less; and the
- *   mark at its corner, if any.
+ * The drawing alone, for a place with a color and a mark of its own.
+ * @param props - what stands for the tab, and the size.
+ * @returns the drawing.
+ */
+export function TabDrawing({ type, file, size }: TabIcon & { readonly size: number }) {
+  if (type !== undefined && file !== undefined) return <FileTypeIcon path={file} size={size} />
+  return <Icon name={type?.glyph ?? 'status/warning'} size={size} />
+}
+
+/**
+ * @param props - what stands for the tab; its size: a tab's 16 unless the place says less; and the mark at its corner,
+ *   if any.
  * @returns the glyph.
  */
-export function KindGlyph({ type, size = TAB_ICON_SIZE.kind, mark }: {
-  readonly type: ErasedComponentType | undefined
+export function KindGlyph({ type, file, size = TAB_ICON_SIZE.kind, mark }: TabIcon & {
   readonly size?: number
   readonly mark?: ReactNode
 }) {
-  if (type === undefined) return <span className={css.icon}><Icon name='status/warning' size={size} />{mark}</span>
-  return <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={size} />{mark}</span>
+  const color = type === undefined ? {} : { style: { color: paletteVar(type.color) } }
+  return <span className={css.icon} {...color}><TabDrawing type={type} file={file} size={size} />{mark}</span>
 }
 
 /** What the canvas gives its menu icon: the kinds registered. */
@@ -39,6 +60,15 @@ export type KindMenuIconInjected = { readonly registry: TypeRegistry }
  */
 export function KindMenuIcon({ icon, registry }: Pick<PropsRuntime<'contextMenu.icon'>, 'icon'> & InjectFace<KindMenuIconInjected>) {
   return <KindGlyph type={icon.value === undefined ? undefined : registry.effective(icon.value)} />
+}
+
+/**
+ * The icon of a tab's file on its menu row.
+ * @param props - the captured icon, whose value is the file's path.
+ * @returns the icon.
+ */
+export function TabFileIcon({ icon }: Pick<PropsRuntime<'contextMenu.icon'>, 'icon'>) {
+  return <FileTypeIcon path={icon.value ?? ''} size={TAB_ICON_SIZE.kind} />
 }
 
 /**

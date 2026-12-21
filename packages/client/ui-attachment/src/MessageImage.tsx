@@ -49,7 +49,8 @@ function singleFit(
 
 /** Intrinsic dimensions of one gallery entry; a preview's stay unknown until its intake probe resolved. */
 function dimensionsOf(image: MessageImageSpec): { readonly width: number; readonly height: number } | undefined {
-  if ('attachment' in image) return image.attachment
+  // A reference kept elsewhere may not tell its size.
+  if ('attachment' in image) return image.attachment.width > 0 ? image.attachment : undefined
   return image.preview.width !== undefined && image.preview.height !== undefined
     ? { width: image.preview.width, height: image.preview.height }
     : undefined
@@ -87,7 +88,9 @@ export function MessageImage({ image, load, variant, labels, fileDrag, getTrigge
   const [attempt, setAttempt] = useState(0)
   const request = useCallback(() => { setAttempt(a => a + 1) }, [])
   const close = useCallback(() => { setOpen(false) }, [])
-  const dimensions = useMemo(() => dimensionsOf(image), [image])
+  const [measured, setMeasured] = useState<{ readonly width: number; readonly height: number }>()
+  const told = useMemo(() => dimensionsOf(image), [image])
+  const dimensions = told ?? measured
   const fit = useMemo(
     () => {
       if (variant !== 'single') return undefined
@@ -110,6 +113,14 @@ export function MessageImage({ image, load, variant, labels, fileDrag, getTrigge
   }, [attachment, load, attempt])
 
   const src = preview?.url ?? loaded
+  useEffect(() => {
+    if (told !== undefined || loaded === null) return
+    let live = true
+    const probe = new Image()
+    probe.onload = () => { if (live) setMeasured({ width: probe.naturalWidth, height: probe.naturalHeight }) }
+    probe.src = loaded
+    return () => { live = false }
+  }, [told, loaded])
   const label = ('attachment' in image ? image.label : undefined)
     ?? preview?.name ?? attachment?.name ?? labels.image
   const contextMenuProps = getTriggerProps(src === null ? undefined : { kind: 'image', value: {

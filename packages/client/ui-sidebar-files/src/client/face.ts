@@ -28,7 +28,7 @@ import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirecto
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DirectoryNode } from './directory-node.ts'
 import type { TreeEntry } from './FileTree.tsx'
-import { selectedIn } from './workspace-tree.ts'
+import { parentOf, selectedIn } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import type { WorkspaceSearchPreferenceBook } from './search-preferences.ts'
 import { enabledPaths, type WorkspaceSearchPreferences } from './search-rules.ts'
@@ -171,6 +171,38 @@ export interface FilesInjected {
    */
   readonly selectedEntries: (paneId: PaneId) => readonly TreeEntry[]
   /**
+   * Select entries, which may only be listed later, and bring the last into sight once it is.
+   * @param paneId - the pane.
+   * @param paths - their absolute paths.
+   * @param takesKeyboard - whether the keyboard goes to the last.
+   */
+  readonly selectEntries: (paneId: PaneId, paths: readonly string[], takesKeyboard: boolean) => void
+  /**
+   * Open a directory whose own row is there; one that is open stays so.
+   * @param paneId - the pane.
+   * @param path - its absolute path.
+   */
+  readonly openDirectory: (paneId: PaneId, path: string) => void
+  /**
+   * Open a directory and everything in it, some directories at a time and level by level, but for links; no more are
+   * opened once {@link EXPANDED_ROWS_AT_MOST} rows came.
+   * @param paneId - the pane.
+   * @param path - its absolute path.
+   * @param skips - whether to leave a directory closed, by its absolute path and its name.
+   * @param signal - stops it; what is open by then stays open.
+   * @returns how it ended.
+   */
+  readonly expandAll: (
+    paneId: PaneId, path: string, skips: (path: string, name: string) => boolean, signal: AbortSignal,
+  ) => Promise<ExpandingEnd>
+  /**
+   * What a directory holds, as it was last listed.
+   * @param paneId - the pane.
+   * @param path - its absolute path.
+   * @returns the entries; undefined while it is not listed.
+   */
+  readonly listedIn: (paneId: PaneId, path: string) => readonly WorkspaceDirectoryEntry[] | undefined
+  /**
    * Refresh the open directory tree, and run the pane's search again when it
    * has a query, since its results are a snapshot of one search.
    * @param paneId - owning pane.
@@ -311,6 +343,9 @@ export interface FilesInjected {
   }
 }
 
+/** How opening everything in a directory ended: with all of it open, short of what is too much, or stopped. */
+export type ExpandingEnd = 'whole' | 'cut' | 'stopped'
+
 /** How {@link FilesInjected.hold} lists a tree. */
 export interface HoldOptions {
   /** The order the pages of a listing come in, so that the first one is the top of what is drawn. */
@@ -441,6 +476,11 @@ function openBelow(root: DirectoryNode, parentPath: string, paths: readonly stri
     parent = child
   }
 }
+
+/** Opening everything in a directory stops after this many rows. */
+const EXPANDED_ROWS_AT_MOST = 1000
+/** So many directories open at once then, each with a listing and a watch of its own. */
+const EXPANDED_AT_ONCE = 50
 
 /** `focus` asked for the search field's keyboard focus. */
 const REQUESTED = { target: 'search' } as const
@@ -621,6 +661,26 @@ export function filesFace(
       reveal()
     }
     const resultsShown = (paneId: PaneId): boolean => store.getSnapshot().byPane[paneId]?.search !== undefined
+    /** Once directories that were opened are listed, or could not be. @returns false when the pane went away before, or it was stopped. */
+    const listed = (paneId: PaneId, paths: readonly string[], stopping: AbortSignal): Promise<boolean> => new Promise((resolve) => {
+      const lifetime = panes.get(paneId)?.lifetime?.signal
+      const signal = lifetime === undefined ? undefined : AbortSignal.any([lifetime, stopping])
+      const look = (): void => {
+        const levels = store.getSnapshot().byPane[paneId]?.tree?.levels
+        const isGone = signal?.aborted !== false || levels === undefined
+        const areListed = paths.every((path) => {
+          const level = levels?.[path]
+          return level !== undefined && level.kind !== 'loading' && !(level.kind === 'ready' && level.level.isPartial === true)
+        })
+        if (!isGone && !areListed) return
+        stop()
+        signal?.removeEventListener('abort', look)
+        resolve(!isGone)
+      }
+      const stop = store.subscribe(look)
+      signal?.addEventListener('abort', look)
+      look()
+    })
     const endSearch = (pane: PaneRecord): void => {
       pane.searchQuery = ''
       // The next search's results start at their top, even before its answer arrives.
@@ -912,6 +972,45 @@ export function filesFace(
         const result = pane?.search?.result
         const trees = [...result?.kind === 'found' ? [result.tree] : [], ...pane?.tree === undefined ? [] : [pane.tree]]
         return selectedIn(trees, pane?.selection.picked ?? [])
+      },
+      selectEntries: (paneId, paths, takesKeyboard) => {
+        const last = paths.at(-1)
+        if (last === undefined) return
+        actions.selected(paneId, { picked: paths, focus: last, anchor: paths[0] })
+        actions.revealAsked(paneId, { key: last, takesKeyboard })
+      },
+      openDirectory: (paneId, path) => {
+        const tree = store.getSnapshot().byPane[paneId]?.tree
+        if (tree === undefined || path === tree.root || tree.expanded.includes(path)) return
+        // A directory drawn in one row with those above it opens with them.
+        const closed = [path]
+        const isClosed = (directory: string): boolean => directory !== tree.root && !tree.expanded.includes(directory)
+        for (let above = parentOf(tree, path); isClosed(above); above = parentOf(tree, above)) closed.unshift(above)
+        const [first = path, ...below] = closed
+        expand(paneId, parentOf(tree, first), first, tree.expanded, false, below)
+      },
+      async expandAll(paneId, path, skips, signal) {
+        const waiting = [path]
+        let rowCount = 0
+        while (waiting.length > 0) {
+          if (signal.aborted) return 'stopped'
+          if (rowCount >= EXPANDED_ROWS_AT_MOST) return 'cut'
+          const opened = waiting.splice(0, EXPANDED_AT_ONCE)
+          for (const directory of opened) face.openDirectory(paneId, directory)
+          if (!await listed(paneId, opened, signal)) return 'stopped'
+          const found = opened.flatMap((directory) => {
+            const entries = face.listedIn(paneId, directory) ?? []
+            rowCount += entries.length
+            return entries.filter(entry => entry.type === 'directory' && entry.link === undefined)
+              .map(entry => ({ path: childPath(directory, entry.name), name: entry.name }))
+          }).filter(directory => !skips(directory.path, directory.name))
+          waiting.push(...found.map(directory => directory.path))
+        }
+        return 'whole'
+      },
+      listedIn: (paneId, path) => {
+        const level = store.getSnapshot().byPane[paneId]?.tree?.levels[path]
+        return level?.kind === 'ready' ? level.level.entries : undefined
       },
       settleScroll(paneId) {
         const pane = panes.get(paneId)

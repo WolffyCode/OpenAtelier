@@ -1,5 +1,5 @@
 /** The composer of a canvas conversation card: the 'conversation.composer.bar.view' entry. */
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
@@ -78,8 +78,8 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       data-oa-composer-ready={snapshot?.readiness}
       data-phase={snapshot?.phase}
     >
-      {bar.notice?.level === 'info' && <div role="status">{bar.notice.text}</div>}
-      {bar.toast && <div role="alert" onClick={bar.dismissToast}>{bar.toast.text}</div>}
+      {bar.notice?.level === 'info' && <div role="status" className={css.notice}>{bar.notice.text}</div>}
+      {bar.toast && <Alert key={bar.toast.seq} text={bar.toast.text} dismiss={bar.dismissToast} />}
       <div className={css.tray}>
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
@@ -107,6 +107,19 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   )
 }
 
+
+/** Long enough to read a sentence and look back at the draft. */
+const ALERT_MS = 6000
+
+/** What went wrong with the draft, in place above it, until it was read or clicked away. */
+function Alert({ text, dismiss }: { text: string; dismiss: () => void }) {
+  const done = useEffectEvent(dismiss)
+  useEffect(() => {
+    const timer = setTimeout(done, ALERT_MS)
+    return () => { clearTimeout(timer) }
+  }, [])
+  return <div role="alert" className={css.notice} onClick={dismiss}>{text}</div>
+}
 
 function SessionReferences({ bar, host }: { bar: ComposerBarViewProps; host: ComposerHost }) {
   const t = useWords()

@@ -9,8 +9,10 @@ import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import { FILES_KIND, type FilesTabState, type FilesView } from '../contract.ts'
+import type { KeptThings } from './kept.ts'
 import type { TreeLifetime } from './lifetime.ts'
 import type { MenuTree } from './menu.ts'
+import type { OpenWith } from './open-with.ts'
 import type { CanvasOfTrees } from './service.ts'
 import { filesStateSchema, viewOf, withPlace, withView } from './state.ts'
 
@@ -22,12 +24,20 @@ export interface TreePorts {
   readonly icons: () => FileIconsService | undefined
   readonly reveal: (path: string) => Promise<void>
   readonly say: (words: string) => void
+  readonly kept: Pick<KeptThings, 'colors' | 'setColor'>
+  readonly programs: Pick<OpenWith, 'applicationsFor' | 'open'>
   /** Ask whether so many files should open. */
   readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
 }
 
 /** Opening more files than this at once asks first (目录树规格 3.3). */
 const OPENS_UNASKED = 10
+
+/** Thousands of folders nobody means when they ask for everything. */
+const INSTALLED_FOLDER = 'node_modules'
+
+/** Opening a folder whole is told of once it takes longer. */
+const EXPANDING_SHOWN_AFTER_MS = 500
 
 /** How a file is opened from the tree. */
 export type FileOpening = 'open' | 'keep' | 'beside'
@@ -100,7 +110,7 @@ export class FileTrees {
     const state = this.stateOf(tabId)
     const lifetime = this.ports.trees.get(tabId)
     const controls = lifetime?.controls
-    if (state?.directory === undefined || controls === undefined) return undefined
+    if (state?.directory === undefined || lifetime === undefined || controls === undefined) return undefined
     const icons = this.ports.icons()
     const themeInForce = icons?.current.getSnapshot()
     return {
@@ -114,7 +124,13 @@ export class FileTrees {
       find: () => { this.find(tabId) },
       collapseAll: controls.collapseAll,
       refresh: controls.refresh,
-      chooseFolder: () => { lifetime?.chooseFolder?.() },
+      chooseFolder: () => { lifetime.chooseFolder?.() },
+      editing: lifetime.editing,
+      colors: this.ports.kept.colors.getSnapshot(),
+      setColor: (paths, color) => { this.ports.kept.setColor(paths, color) },
+      expandAll: (path) => { this.expandAll(tabId, path) },
+      applicationsFor: path => this.ports.programs.applicationsFor(path),
+      openWith: (path, application) => this.ports.programs.open(path, application),
       open: this.ports.editor() === undefined
         ? undefined
         : (paths, isInNewCard) => { this.open(tabId, paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
@@ -130,6 +146,34 @@ export class FileTrees {
    */
   selectedIn(tabId: ComponentId): readonly FileBrowserEntry[] {
     return this.ports.trees.get(tabId)?.controls?.selected() ?? []
+  }
+
+  /**
+   * Open everything in a folder, but for what is hidden or installed; a large folder is not opened to its end, and the tab
+   * says so. One folder at a time: asked for again, it goes on with the new one alone.
+   * @param tabId - the tab.
+   * @param path - the folder's absolute path.
+   */
+  expandAll(tabId: ComponentId, path: string): void {
+    const lifetime = this.ports.trees.get(tabId)
+    const controls = lifetime?.controls
+    if (lifetime === undefined || controls === undefined) return
+    const startedAt = performance.now()
+    const skips = (_path: string, name: string): boolean => name === INSTALLED_FOLDER || (!controls.isShowingHidden && name.startsWith('.'))
+    lifetime.stopExpanding?.()
+    const stopping = new AbortController()
+    const stop = (): void => { stopping.abort() }
+    lifetime.stopExpanding = stop
+    const telling = setTimeout(() => { lifetime.editing.say('expand.running') }, EXPANDING_SHOWN_AFTER_MS)
+    void controls.expandAll(path, skips, stopping.signal).then((outcome) => {
+      clearTimeout(telling)
+      // Another one has taken over, or the tab is gone.
+      if (lifetime.stopExpanding !== stop || lifetime.signal.aborted) return
+      lifetime.stopExpanding = undefined
+      if (outcome === 'cut') lifetime.editing.say('expand.cut')
+      else if (outcome === 'stopped') lifetime.editing.say('expand.stopped')
+      else if (performance.now() - startedAt >= EXPANDING_SHOWN_AFTER_MS) lifetime.editing.hush()
+    })
   }
 
   /**

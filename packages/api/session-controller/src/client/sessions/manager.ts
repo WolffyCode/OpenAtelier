@@ -128,8 +128,11 @@ export class SessionManager {
     this.listSnapshotCache = this.buildListSnapshot()
   })
 
-  /** @param remote - generated Remote namespaces used by catalog and history readers. */
-  constructor(private readonly remote: SessionRemotes) {
+  /**
+   * @param remote - generated Remote namespaces used by catalog and history readers.
+   * @param isKeptElsewhere - whether a Session is another source's, not in this Host's log.
+   */
+  constructor(private readonly remote: SessionRemotes, private readonly isKeptElsewhere: (id: SessionId) => boolean = () => false) {
     this.listSnapshotCache = this.buildListSnapshot()
   }
 
@@ -187,7 +190,8 @@ export class SessionManager {
       }
     }
     const summary = this.summaries.find(summary => summary.sessionId === sessionId)
-    if (summary?.origin !== 'subagent' || summary.parentSessionId === undefined) return undefined
+    // A subagent another source keeps is read from there, as its own Session.
+    if (summary?.origin !== 'subagent' || summary.parentSessionId === undefined || this.isKeptElsewhere(sessionId)) return undefined
     return {
       parentSessionId: summary.parentSessionId,
       childSessionId: sessionId,
@@ -715,10 +719,11 @@ export class SessionManager {
   /**
    * Apply one Session removal forwarded through `ctx.remote.$on`.
    * @param sessionId - removed Session identity.
+   * @param isInLog - whether this Host's log held it, which keeps a removed subagent readable.
    */
-  handleSessionRemoved(sessionId: SessionId): void {
-    const durableSubagent = this.subagentAddress(sessionId) !== undefined
-      || this.summaries.some(summary => summary.sessionId === sessionId && summary.origin === 'subagent')
+  handleSessionRemoved(sessionId: SessionId, isInLog = true): void {
+    const durableSubagent = isInLog && (this.subagentAddress(sessionId) !== undefined
+      || this.summaries.some(summary => summary.sessionId === sessionId && summary.origin === 'subagent'))
     this.recordMutation(durableSubagent
       ? { kind: 'status', sessionId, running: false, agentAvailable: false }
       : { kind: 'remove', sessionId })

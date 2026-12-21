@@ -3,6 +3,10 @@
  * The plugin as the application loads it, and its tab's body: the empty tab, choosing and changing the directory, the
  * search control, and files opened through whatever provides `ctx.editor`. The tree's drawing is DSH's, tested with it.
  */
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
@@ -15,7 +19,7 @@ import type { CanvasComponentType, CardId, ComponentId } from '@openatelier/canv
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { EditorService, EditorSnapshot } from '@openatelier/component-editor/client/contract'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../src/contract.ts'
 import { FILES_MENU_TARGET } from '../src/client/menu.ts'
@@ -23,6 +27,7 @@ import { apply, inject } from '../src/client/index.ts'
 import { dictionaries, type FilesLocaleKey } from '../src/client/locales.ts'
 import { FilesTab, type FilesInjected } from '../src/client/view/FilesTab.tsx'
 import { TreeCanvas } from './support/fake-canvas.client.ts'
+import { listed, realChanges } from './support/real-changes.client.ts'
 
 afterEach(() => {
   cleanup()
@@ -66,12 +71,20 @@ async function start() {
   // The system's file manager is never asked for in these suites.
   const reveal = vi.fn((_request: { readonly path: string }, _signal: AbortSignal) =>
     Promise.resolve({ ok: true, value: { opened: true } }))
-  ctx.provide('remote', { desktopFiles: { open: reveal } } as never)
+  const unmount = vi.fn(() => Promise.resolve())
+  const trash = join(tmpdir(), `oa-files-tab-trash-${randomUUID()}`)
+  onTestFinished(() => { rmSync(trash, { recursive: true, force: true }) })
+  const changes = realChanges(trash)
+  const mount = vi.fn(() => Promise.resolve(unmount))
+  ctx.provide('remote', { desktopFiles: { open: reveal }, fileChanges: changes, $mount: mount } as never)
   ctx.provide('remote.desktopFiles' as never, {} as never)
+  ctx.provide('remote.fileChanges' as never, {} as never)
   ctx.provide('locale', { register: () => () => {}, bind: () => t, getSnapshot: () => 0, subscribe: () => () => {} } as never)
   ctx.provide('slots', {
     inject: (_slot: string, registerBody: () => () => void) => registerBody(),
     register: (definition: (typeof bodies)[number]['definition'], component: unknown) => {
+      // The icons of the menus are drawn by the menus.
+      if (definition.key !== FILES_IMPLEMENTATION) return () => {}
       const body = { definition, component }
       bodies.push(body)
       return () => { bodies.splice(bodies.indexOf(body), 1) }
@@ -79,7 +92,7 @@ async function start() {
   } as never)
   const plugin = ctx.plugin({ inject, apply })
   await plugin.await()
-  return { ctx, plugin, canvas, kinds, bodies, menus, notify, reveal, commands, ask }
+  return { ctx, plugin, canvas, kinds, bodies, menus, notify, reveal, commands, ask, changes, unmount }
 }
 
 /** A tab's body over the started plugin, with stand-ins for DSH's file browser and directory picker. */
@@ -90,7 +103,8 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const browsers: FileBrowserInput[] = []
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    selected: vi.fn((): readonly FileBrowserEntry[] => []),
+    selected: vi.fn((): readonly FileBrowserEntry[] => []), select: vi.fn(), openDirectory: vi.fn(), endSearch: vi.fn(),
+    expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
   const renderFactorySlot = (name: string, props: never, options?: { readonly fallback?: ReactNode }): ReactNode => {
@@ -131,7 +145,7 @@ function fakeEditor() {
 }
 
 it('offers one kind in the grid, which begins empty, and takes everything back', async () => {
-  const { ctx, plugin, canvas, kinds, bodies, menus, commands } = await start()
+  const { ctx, plugin, canvas, kinds, bodies, menus, commands, unmount } = await start()
   const [kind] = kinds
   expect(kind).toMatchObject({ kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, glyph: 'g-folder', color: 'apricot-light', host: 'per-host', multiple: true })
   expect(kind?.inGrid).toBeUndefined()
@@ -147,6 +161,7 @@ it('offers one kind in the grid, which begins empty, and takes everything back',
   await plugin.dispose()
   expect(ctx.get(FILES_SERVICE)).toBeUndefined()
   expect([kinds, bodies, menus, commands]).toEqual([[], [], [], []])
+  expect(unmount).toHaveBeenCalledOnce()
 })
 
 it('asks for a directory first, with the search greyed', async () => {
@@ -398,7 +413,7 @@ it('stands for its directory on the first row and below the rows, and in the tab
   act(() => { void menu.get('change')?.run?.() })
   expect(drawn.pickers.at(-1)?.open).toBe(true)
   const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
-  expect(tabMenu?.map(item => item.id)).toEqual(['find', 'collapse-all', 'refresh', 'sort', 'view'])
+  expect(tabMenu?.map(item => item.id)).toEqual(['find', 'new-file', 'new-folder', 'undo', 'redo', 'collapse-all', 'refresh', 'sort', 'view'])
   expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true]])
   // Menus open one level deep, so nothing in a submenu may have one of its own.
   const inSubmenus = [...menu.values()].flatMap(row => row.children ?? [])
@@ -462,4 +477,113 @@ it('starts the tree where the tab left it, and records where it is once it rests
   } finally {
     vi.useRealTimers()
   }
+})
+
+/** A real directory for the tab to change, and a tab on it. */
+async function drawOnDisk() {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'oa-files-tab-')))
+  onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
+  const drawn = await draw({ directory })
+  drawn.controls.listedIn.mockImplementation(path => listed(path))
+  const tree = drawn.view.container.querySelector<HTMLElement>('[data-testid="tree"]')!
+  const press = (init: KeyboardEventInit): boolean => fireEvent.keyDown(tree, { metaKey: true, ...init })
+  const paste = (): void => { fireEvent.paste(tree) }
+  return { ...drawn, directory, press, paste, notice: () => drawn.view.container.querySelector('[data-oa-files-notice]')?.textContent }
+}
+
+it('opens everything in a folder until it is too much or Escape is pressed, and says so', async () => {
+  const { browsers, controls } = await draw({ directory: '/work' })
+  controls.expandAll.mockResolvedValueOnce('cut')
+  await act(async () => {
+    browsers.at(-1)?.onExpandAll?.('/work/src')
+    await Promise.resolve()
+  })
+  expect(screen.getByText(zh['expand.cut'])).toBeTruthy()
+  controls.expandAll.mockImplementationOnce((_path, _skips, signal) => new Promise((resolve) => {
+    signal.addEventListener('abort', () => { resolve('stopped') })
+  }))
+  act(() => { browsers.at(-1)?.onExpandAll?.('/work/src') })
+  await screen.findByText(zh['expand.running'])
+  await act(async () => {
+    fireEvent.keyDown(screen.getByTestId('tree'), { key: 'Escape' })
+    await Promise.resolve()
+  })
+  expect(screen.getByText(zh['expand.stopped'])).toBeTruthy()
+  // The key is the tree's again.
+  expect(fireEvent.keyDown(screen.getByTestId('tree'), { key: 'Escape' })).toBe(true)
+})
+
+it('hands the tree a field to name a new file in, and makes and opens the file', async () => {
+  const { ctx, directory, browsers, controls, menus, tabId, changes } = await drawOnDisk()
+  const editor = fakeEditor()
+  await act(async () => { ctx.provide('editor', editor.service); await Promise.resolve() })
+  const menu = byId(await menus[0]!.resolve({ tabId, entries: [] }, new AbortController().signal))
+  act(() => { void menu.get('new-file')?.run?.() })
+  expect(controls.endSearch).toHaveBeenCalledOnce()
+  expect(browsers.at(-1)?.naming).toMatchObject({ type: 'create', path: directory })
+  render(browsers.at(-1)?.naming?.field)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'new.ts' } })
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); await Promise.resolve() })
+  expect(browsers.at(-1)?.naming).toBeUndefined()
+  await vi.waitFor(() => { expect(editor.open).toHaveBeenCalledExactlyOnceWith({ path: join(directory, 'new.ts') }) })
+  expect(changes.create).toHaveBeenCalledExactlyOnceWith({ folder: { root: directory, path: '' }, path: 'new.ts', isFolder: false })
+})
+
+it('takes the keys for files while the keyboard is in the tree, for what is selected', async () => {
+  const drawn = await drawOnDisk()
+  const { directory, press, paste, controls, browsers, notice, changes } = drawn
+  writeFileSync(join(directory, 'a.ts'), '')
+  mkdirSync(join(directory, 'src'))
+  controls.selected.mockReturnValue([entry(join(directory, 'a.ts'))])
+  expect(press({ code: 'KeyX' })).toBe(false)
+  expect(notice()).toContain('已剪切「a.ts」')
+  expect(browsers.at(-1)?.dimmed).toEqual(new Set([join(directory, 'a.ts')]))
+  controls.selected.mockReturnValue([entry(join(directory, 'src'), 'directory')])
+  paste()
+  await vi.waitFor(() => { expect(notice()).toContain('已移动「a.ts」到「src」') })
+  expect(existsSync(join(directory, 'src/a.ts'))).toBe(true)
+  expect(browsers.at(-1)?.dimmed).toBeUndefined()
+  press({ code: 'KeyZ' })
+  await vi.waitFor(() => { expect(existsSync(join(directory, 'a.ts'))).toBe(true) })
+  // A key that is none of them, and one typed in a field, go on as they were.
+  expect(press({ code: 'KeyB' })).toBe(true)
+  const field = document.createElement('input')
+  drawn.view.container.querySelector('[data-testid="tree"]')!.append(field)
+  expect(fireEvent.keyDown(field, { code: 'Backspace', metaKey: true })).toBe(true)
+  expect(changes.trash).not.toHaveBeenCalled()
+})
+
+it('greys what a read-only entry does not allow, and does not do it from the keyboard either', async () => {
+  const drawn = await drawOnDisk()
+  const { directory, press, controls, browsers, changes } = drawn
+  const readOnly: FileBrowserEntry = { ...entry(join(directory, 'a.ts')), isReadOnly: true }
+  const menu = await menuOf(drawn, [readOnly])
+  const greyed = [...menu.values()].filter(row => row.disabledReason === zh['menu.readOnly']).map(row => row.id)
+  expect(greyed).toEqual(['cut', 'rename', 'trash'])
+  controls.selected.mockReturnValue([readOnly])
+  press({ code: 'Backspace' })
+  press({ code: 'KeyX' })
+  browsers.at(-1)?.onRename?.(readOnly)
+  await Promise.resolve()
+  expect(changes.trash).not.toHaveBeenCalled()
+  expect([browsers.at(-1)?.dimmed, browsers.at(-1)?.naming]).toEqual([undefined, undefined])
+})
+
+it('offers to paste what is held in any tree, and what can be taken back in the tab\'s menu', async () => {
+  const drawn = await drawOnDisk()
+  const { directory, kinds, tabId, press, controls, notice } = drawn
+  writeFileSync(join(directory, 'a.ts'), '')
+  // What another program put on the clipboard is not known yet.
+  expect((await menuOf(drawn, [])).get('paste')).toMatchObject({ note: '⌘V' })
+  const item = entry(join(directory, 'a.ts'))
+  act(() => { void menuOf(drawn, [item]).then(menu => menu.get('copy')?.run?.()) })
+  controls.selected.mockReturnValue([item])
+  press({ code: 'Backspace' })
+  await vi.waitFor(() => { expect(notice()).toContain('已将「a.ts」移到废纸篓') })
+  const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
+  expect(tabMenu?.find(row => row.id === 'undo')).toMatchObject({ label: '撤销：已将「a.ts」移到废纸篓', note: '⌘Z' })
+  expect(tabMenu?.find(row => row.id === 'redo')?.enabled?.()).toBe('')
+  await act(async () => { await tabMenu?.find(row => row.id === 'undo')?.run() })
+  await vi.waitFor(() => { expect(existsSync(join(directory, 'a.ts'))).toBe(true) })
 })

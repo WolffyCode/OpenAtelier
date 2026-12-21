@@ -44,10 +44,11 @@ function summary(sessionId: SessionId, over: SummaryOver = {}) {
 function makeManager(
   mock: RemoteMock,
   remote: ClientTestFixtures['remote'],
+  isKeptElsewhere?: (id: SessionId) => boolean,
 ): SessionManager {
   mock.load(sessionWorld)
   // Cases using this helper never open a Session, so they do not need the broader Client Remote's $stream member.
-  return new SessionManager(remote as unknown as SessionRemotes)
+  return new SessionManager(remote as unknown as SessionRemotes, isKeptElsewhere)
 }
 
 describe('SessionManager instances', () => {
@@ -191,6 +192,20 @@ describe('SessionManager instances', () => {
 
     expect(manager.getListSnapshot().items[0]?.blank).toBe(true)
     expect(manager.get(S1).getSnapshot().blank).toBe(true)
+  })
+
+  it('reads a subagent another source keeps as a Session of its own, and drops it with its row', ({ mock, remote }) => {
+    const kept = new Set([S2])
+    const manager = makeManager(mock, remote, id => kept.has(id))
+    onTestFinished(() => manager.dispose())
+    const child = summary(S2, { origin: 'subagent', parentSessionId: S1 })
+    manager.handleSessionAdded(summary(S1))
+    manager.handleSourceRow(child)
+    expect(manager.subagentAddress(S2)).toBeUndefined()
+    kept.clear()
+    expect(manager.subagentAddress(S2)).toMatchObject({ parentSessionId: S1 })
+    manager.handleSessionRemoved(S2, false)
+    expect(manager.getListSnapshot().items.map(item => item.sessionId)).toEqual([S1])
   })
 
   it('ignores running from a list response that predates removal, including after re-addition', async ({ mock, remote }) => {
