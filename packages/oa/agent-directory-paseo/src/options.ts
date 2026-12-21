@@ -1,25 +1,29 @@
-/** What can be changed about a Session: the mode, model and thinking level every agent has, and the agent's own switches. */
+/** What can be changed about a Session: the mode, connection, model and thinking level every agent has, and the agent's own switches. */
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import type { PaseoAgent } from './agent.ts'
+import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
-import { foreignAgent } from './sessions.ts'
-import { supplierEntries, supplierIdOf } from './suppliers.ts'
+import { foreignAgent, isBusy } from './sessions.ts'
+import { officialSupplier, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
 const modeOption = 'mode'
 const modelOption = 'model'
 const strengthOption = 'thought_level'
+const supplierOption = 'supplier'
+
+interface NamedValue { readonly id: string; readonly label: string; readonly description?: string | undefined }
 
 /** @param choices Values with their names.
  * @param current The value in use, listed even when it is no longer offered.
  * @returns The values as an option lists them.
  */
-function valuesOf(choices: readonly { readonly id: string; readonly label: string; readonly description?: string | undefined }[], current: string): ConfigValue[] {
+function valuesOf(choices: readonly NamedValue[], current: string): ConfigValue[] {
   const values = choices.map(({ id, label, description }) => ({ value: id, name: label, description: description ?? '' }))
   return values.some(({ value }) => value === current) ? values : [{ value: current, name: current, description: '' }, ...values]
 }
@@ -63,6 +67,9 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   }
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider, undefined, new Set()) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
+  if (supplier && suppliers.length > 1) {
+    select(supplierOption, 'Connection', supplier.id, valuesOf(suppliers, supplier.id))
+  }
   const modelId = snapshot.model ?? supplier?.defaultModelId
   if (modelId !== undefined) {
     select(modelOption, 'Model', modelId, valuesOf(supplier?.models ?? [], modelId))
@@ -137,6 +144,15 @@ export class PaseoOptions {
     }
   }
 
+  /** Has every reader of a Session read its options again.
+   * @param agentId Agent whose options changed.
+   */
+  announce(agentId: string): void {
+    for (const changed of this.watchers.get(agentId) ?? []) {
+      changed()
+    }
+  }
+
   /** @param guard The reading request.
    * @param snapshot Daemon agent as just read.
    * @returns Everything that can be changed about its Session.
@@ -157,20 +173,84 @@ export class PaseoOptions {
       throw foreign
     }
     return withLease(this.runtime, signal, async (guard) => {
-      checkChange(await this.current(guard, native.id), change)
-      const changing = guard.write(client => applied(client, native.id, change))
-      try {
-        await changing
-      } catch (error) {
-        throw delivered(error)
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) {
+        throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      checkChange(await this.read(guard, found.agent), change)
+      if (change.configId === supplierOption) {
+        await this.reconnect(guard, found.agent, String(change.value))
+      } else {
+        // The daemon starts a closed agent to change it.
+        const supplier = this.supplierWith(supplierIdOf(found.agent))
+        if (supplier) {
+          await supply(guard, supplier)
+        }
+        const changing = guard.write(client => applied(client, native.id, change))
+        try {
+          await changing
+        } catch (error) {
+          throw delivered(error)
+        }
       }
       return this.current(guard, native.id)
     }, ({ outcome }) => {
-      for (const changed of this.watchers.get(native.id) ?? []) {
-        changed()
-      }
+      this.announce(native.id)
       return valueOf(outcome)
     })
+  }
+
+  /** Moves a Session to another connection of the agent. Its process is started anew with the other environment, on the
+   * other connection's default model, and goes on from the same history.
+   * @param guard The changing request.
+   * @param agent Daemon agent as just read.
+   * @param supplierId The other connection.
+   */
+  private async reconnect(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string): Promise<void> {
+    if (isBusy(agent)) {
+      throw new ProviderFailure('busy', 'The connection can only be changed between turns')
+    }
+    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: agent.cwd }))).take()
+    const provider = entries.find(entry => entry.provider === this.agent.provider)
+    const target = provider && supplierEntries(this.agent, provider, undefined, new Set()).find(({ id }) => id === supplierId)
+    const model = target && (target.defaultModelId ?? target.models[0]?.id)
+    if (!target || model === undefined) {
+      throw new ProviderFailure('invalid', 'The connection has no model to go on with')
+    }
+    const supplier = this.supplierWith(target.id)
+    if (supplier) {
+      await supply(guard, supplier)
+    }
+    const earlierId = supplierIdOf(agent)
+    const mark = (id: string) => ({ [supplierMetadataKey]: id === officialSupplier ? null : id })
+    try {
+      const marking = guard.write(client => client.setAgentMetadata(agent.id, mark(target.id)))
+      await marking
+    } catch (error) {
+      throw delivered(error)
+    }
+    try {
+      const starting = guard.write(client => client.refreshAgent(agent.id))
+      await starting
+    } catch (error) {
+      // The process may still be the one of the earlier connection, and must not read as one of the new.
+      const restoring = guard.write(client => client.setAgentMetadata(agent.id, mark(earlierId)))
+      await restoring
+      throw new ProviderFailure('offline', 'The agent did not start on the other connection', { cause: error })
+    }
+    try {
+      const choosing = guard.write(client => client.setAgentModel(agent.id, model))
+      await choosing
+    } catch (error) {
+      throw delivered(error)
+    }
+  }
+
+  /** @param id A connection.
+   * @returns It, or undefined for the agent's own account.
+   */
+  private supplierWith(id: string): PaseoSupplier | undefined {
+    return this.agent.suppliers.find(supplier => supplier.id === id)
   }
 
   /** @param query Host, directory and model of a Session not created yet.

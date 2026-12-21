@@ -1,0 +1,109 @@
+/** What can be changed about a Session, and changing it. */
+import assert from 'node:assert/strict'
+import { test, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SupplierId } from '@openatelier/agent-contracts/public'
+import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
+import type { Controls } from '../src/client.ts'
+import { ProviderFailure } from '../src/failure.ts'
+import { configOptions, PaseoOptions } from '../src/options.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
+
+const instance = brandString<InstanceId>('installation-1')
+const native: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
+const signal = new AbortController().signal
+const controls: Controls = [
+  { type: 'toggle', key: 'quick', label: 'Quick', defaultValue: true },
+  { type: 'toggle', key: 'loud', label: 'Loud', description: 'Say more' },
+  { type: 'select', key: 'tone', label: 'Tone', choices: [{ value: 'dry', label: 'Dry' }] },
+] as unknown as Controls
+
+function setup() {
+  const paseo = fakePaseo()
+  const { runtime } = fakeRuntime(paseo.client)
+  paseo.state.agents = [agentSnapshot({ controls })]
+  return { ...paseo, options: new PaseoOptions(runtime, instance, scripted) }
+}
+
+const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
+const values = (options: readonly { id: string; currentValue: unknown }[]) => options.map(({ id, currentValue }) => [id, currentValue])
+
+test('a Session has its mode, model and thinking level, then the switches with a value', () => {
+  const strengths = [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High', isDefault: true }]
+  const provider = providerSnapshot({ models: [{ provider: 'scripted', id: 'opus', label: 'Opus', isDefault: true, thinkingOptions: strengths }] })
+  const options = configOptions(scripted, agentSnapshot({ controls, thinkingOptionId: 'low', options: { loud: true } }), provider)
+  assert.deepEqual(values(options), [['mode', 'default'], ['model', 'opus'], ['thought_level', 'low'], ['quick', true], ['loud', true]])
+  assert.deepEqual(options.map(({ category }) => category), ['mode', 'model', 'thought_level', 'speed', undefined])
+  // What is in use stays listed when the daemon no longer offers it.
+  const gone = configOptions(scripted, agentSnapshot({ currentModeId: 'old' }), providerSnapshot())[0]
+  assert.deepEqual(gone?.type === 'select' && gone.options.map(({ value }) => value), ['old', 'plan', 'default'])
+  assert.deepEqual(configOptions(scripted, agentSnapshot({ model: null, currentModeId: null }), undefined), [])
+})
+
+test('each change reaches the daemon by its own call, and answers with everything as it is then', async () => {
+  const { options, calls, state } = setup()
+  const heard = vi.fn()
+  const leave = options.watch('agent-1', heard)
+  assert.deepEqual(values(await options.configure(native, { configId: 'mode', value: 'plan' }, signal))[0], ['mode', 'plan'])
+  assert.deepEqual(values(await options.configure(native, { configId: 'model', value: 'sonnet' }, signal))[1], ['model', 'sonnet'])
+  assert.deepEqual(values(await options.configure(native, { configId: 'quick', value: false }, signal))[2], ['quick', false])
+  assert.deepEqual([calls.setAgentMode, calls.setAgentModel, calls.setAgentOptions].map(call => call.mock.calls), [
+    [['agent-1', 'plan']], [['agent-1', 'sonnet']], [['agent-1', { quick: false }]],
+  ])
+  assert.equal(heard.mock.calls.length, 3)
+  leave()
+  state.agents[0]!.currentModeId = 'default'
+  await options.configure(native, { configId: 'mode', value: 'plan' }, signal)
+  assert.equal(heard.mock.calls.length, 3)
+})
+
+test('only an offered value of an offered option is sent, and a lost answer is an unknown outcome', async () => {
+  const { options, calls, state } = setup()
+  for (const change of [{ configId: 'mode', value: 'root' }, { configId: 'quick', value: 'yes' }, { configId: 'none', value: true }]) {
+    await assert.rejects(options.configure(native, change, signal), failsWith('invalid'))
+  }
+  assert.equal(calls.setAgentMode.mock.calls.length + calls.setAgentOptions.mock.calls.length, 0)
+  calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
+  await assert.rejects(options.configure(native, { configId: 'mode', value: 'plan' }, signal), failsWith('unknown-result'))
+  await assert.rejects(options.configure({ ...native, instance: brandString<InstanceId>('other') }, { configId: 'mode', value: 'plan' }, signal), failsWith('not-found'))
+  state.agents = []
+  await assert.rejects(options.configure(native, { configId: 'mode', value: 'plan' }, signal), failsWith('not-found'))
+})
+
+test('a Session not created yet offers the switches of its model in its directory', async () => {
+  const { options, calls, state } = setup()
+  state.controls = controls
+  const query = { hostId, agentId: scripted.id }
+  assert.deepEqual(values(await options.draft({ ...query, cwd: '/work', modelId: 'opus' }, signal)), [['quick', true], ['loud', false]])
+  assert.deepEqual(calls.listProviderControls.mock.calls, [[{ provider: 'scripted', cwd: '/work', model: 'opus' }]])
+  await assert.rejects(options.draft(query, signal), failsWith('invalid'))
+  state.controlsError = 'no command'
+  await assert.rejects(options.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
+})
+
+test('a Session moves to another connection between turns, on that one\'s model, and goes back when the agent does not start', async () => {
+  const paseo = fakePaseo()
+  const { runtime } = fakeRuntime(paseo.client)
+  const relay = {
+    id: brandString<SupplierId>('relay'), label: 'Relay', models: [{ id: 'glm', label: 'GLM', description: '', strengths: [] }],
+    environment: () => Promise.resolve({ KEY: 'k' }),
+  }
+  const options = new PaseoOptions(runtime, instance, { ...scripted, suppliers: [relay] })
+  const { calls, state } = paseo
+  state.agents = [agentSnapshot()]
+  const moved = await options.configure(native, { configId: 'supplier', value: 'relay' }, signal)
+  assert.deepEqual(values(moved), [['mode', 'default'], ['supplier', 'relay'], ['model', 'glm']])
+  const steps = [calls.invokePluginRpc, calls.setAgentMetadata, calls.refreshAgent, calls.setAgentModel]
+  const order = steps.map(call => call.mock.invocationCallOrder[0]!)
+  assert.deepEqual(order, order.toSorted((a, b) => a - b))
+  // A key may have changed, and the daemon may start the agent for any change.
+  await options.configure(native, { configId: 'mode', value: 'plan' }, signal)
+  assert.equal(calls.invokePluginRpc.mock.calls.length, 2)
+  await options.configure(native, { configId: 'supplier', value: 'official' }, signal)
+  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  calls.refreshAgent.mockRejectedValueOnce(new Error('no process'))
+  await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('offline'))
+  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  state.agents = [agentSnapshot({ status: 'running' })]
+  await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('busy'))
+})

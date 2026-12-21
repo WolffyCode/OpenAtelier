@@ -115,7 +115,7 @@ test('startup freezes block an admitted waiter before publishing the lease', asy
   const lease = await runtime.acquire(signal)
   await runtime.freeze(signal)
   runtime.recordProbe('new', lease.generation, 'start')
-  assert.equal(await runtime.inspect(signal), 'active')
+  assert.deepEqual(await runtime.stop('quit', deadline(), signal), { kind: 'pending', reason: 'refresh' })
 })
 
 test('signal cancellation during ownership check cannot initiate a late stop', async (context) => {

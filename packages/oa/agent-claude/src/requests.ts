@@ -103,6 +103,8 @@ export function answerInput(answers: readonly QuestionAnswer[]): Record<string, 
   return { answers: Object.fromEntries(answers.map(({ question, values }) => [question.text, values.join(', ')])) }
 }
 
+/** A rule without content, or with one of these, matches every call of its tool. */
+const anyContent = new Set<unknown>([undefined, '', '*'])
 /** Where Claude Code saves a rule for the user, when it is not forgotten with the Session. */
 const savedPlaces = ['localSettings', 'projectSettings', 'userSettings']
 
@@ -121,9 +123,11 @@ export function lastingIn(request: PermissionRequest): LastingApproval[] {
   if (rules.length === 0 || texts.includes(undefined)) {
     return []
   }
-  const approval = (scope: LastingApproval['scope'], destination: string): LastingApproval => (
-    { scope, rule: texts.join('\n'), updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination }] }
-  )
+  const wholeTools = rules.filter(({ ruleContent }) => anyContent.has(ruleContent)).map(({ toolName }) => String(toolName))
+  const approval = (scope: LastingApproval['scope'], destination: string): LastingApproval => ({
+    scope, rule: texts.join('\n'), ...(wholeTools.length > 0 ? { wholeTools } : {}),
+    updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination }],
+  })
   const isSaved = suggestions.every(({ destination }) => savedPlaces.includes(String(destination)))
   return [approval('session', 'session'), ...isSaved ? [approval('project', 'localSettings')] : []]
 }

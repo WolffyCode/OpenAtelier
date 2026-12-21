@@ -111,3 +111,17 @@ it('does not spread trust from the home directory or the root', () => {
     expect(isTrusted('/Users/me/code-2', ['/Users/me/code'])).toBe(false)
   } finally { vi.unstubAllEnvs() }
 })
+
+it('lists commands only in a trusted directory, and gives the provider its real path', async () => {
+  const cwd = directory('repo')
+  const link = join(root, 'to-repo')
+  symlinkSync(cwd, link)
+  const commands = vi.fn(() => Promise.resolve([]))
+  await stop()
+  Object.assign(fake.adapter, { commands })
+  await start()
+  await expect(host.commands(asked(link), live)).rejects.toMatchObject({ code: 'oa/untrusted' })
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  await expect(host.commands(asked(link), live)).resolves.toEqual([])
+  expect(commands).toHaveBeenCalledExactlyOnceWith(asked(cwd), expect.anything())
+})

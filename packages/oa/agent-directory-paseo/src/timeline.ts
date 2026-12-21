@@ -2,8 +2,8 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Command, ConversationFrame, ConversationItem, Cursor, EarlierPage, FailureCode, ItemId, MessageId, PublicUpdate, Row, SearchInput, SearchPage,
-  QueuedMessage, SessionState, ToolOutput, TurnId, Usage,
+  Command, ConversationFrame, ConversationItem, Cursor, EarlierPage, FailureCode, ItemId, MessageId, PublicUpdate, Row, SearchInput,
+  SearchPage, QueuedMessage, SessionState, ToolOutput, TurnId, Usage,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
@@ -15,7 +15,7 @@ import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLeas
 import type { CallNote, CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
 import type { PaseoOptions } from './options.ts'
-import { foreignAgent, requireOwnAgent, stoppedTurns } from './sessions.ts'
+import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 type Item = TimelineEntry['item']
@@ -64,6 +64,19 @@ export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory'> {
   readonly notes: ReadonlyMap<string, CallNote>
   /** Whether a user message joined a turn already running. */
   readonly isSteered?: boolean
+  /** Whether its turn was stopped. */
+  readonly isStopped?: boolean
+}
+
+/** @param status How far the daemon saw a compaction get.
+ * @param isStopped Whether its turn was stopped, after which no end comes.
+ * @returns The status shown.
+ */
+function compactionStatus(status: 'loading' | 'completed', isStopped: boolean): 'in_progress' | 'completed' | 'cancelled' {
+  if (status === 'completed') {
+    return 'completed'
+  }
+  return isStopped ? 'cancelled' : 'in_progress'
 }
 
 /** What stands for an answer the user typed hidden. */
@@ -193,7 +206,8 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
         kind: 'update',
         update: {
           sessionUpdate: 'user_message_chunk', content: { type: 'text', text: item.text },
-          messageId: brandString<MessageId>(item.clientMessageId ?? item.messageId ?? rowId), ...(context.isSteered ? { steered: true } : {}),
+          messageId: brandString<MessageId>(item.clientMessageId ?? item.messageId ?? rowId),
+          ...(context.isSteered ? { steered: true } : {}),
         },
       }
     case 'assistant_message':
@@ -210,7 +224,7 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
       return {
         kind: 'update',
         update: {
-          sessionUpdate: 'compaction_update', compactionId: rowId, status: item.status === 'loading' ? 'in_progress' : 'completed',
+          sessionUpdate: 'compaction_update', compactionId: rowId, status: compactionStatus(item.status, context.isStopped === true),
           ...(item.trigger === undefined ? {} : { trigger: item.trigger }),
           ...(item.preTokens === undefined ? {} : { tokensBefore: item.preTokens }),
         },
@@ -292,6 +306,9 @@ export class TimelineRows {
     this.rows = []
     for (const { seqStart, seqEnd, turnId, timestamp, item } of entries) {
       const recordedAt = Date.parse(timestamp)
+      if (this.compacted(seqEnd, item, recordedAt)) {
+        continue
+      }
       // The daemon keeps the time of the last event it merged into a row.
       const isMerged = seqEnd > seqStart
       const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId === undefined || turnId !== runningTurn
@@ -334,6 +351,13 @@ export class TimelineRows {
     return this.stops().find(row => row.turn === id)
   }
 
+  /** @param turnId A turn that got another row.
+   * @returns The turn's end where it stands now, when the turn was stopped.
+   */
+  end(turnId: string | undefined): Row | undefined {
+    return this.stops().find(row => row.turn === turnId)
+  }
+
   /** @param callId Call something became known of.
    * @param note What is known of it now.
    * @returns Its row, when it is held.
@@ -354,6 +378,24 @@ export class TimelineRows {
     })
   }
 
+  /** The daemon records the start and the end of a compaction apart. They are one row, which the end completes.
+   * @param seq The event's place.
+   * @param item Its row.
+   * @param time When it was recorded.
+   * @returns The compaction that ended with it, or undefined when the event ends none that is held.
+   */
+  private compacted(seq: number, item: Item, time: number): HeldRow | undefined {
+    const running = item.type === 'compaction' && item.status === 'completed'
+      ? this.rows.findLast(row => row.item.type === 'compaction' && row.item.status === 'loading')
+      : undefined
+    if (running) {
+      running.item = { ...running.item, ...item }
+      running.seqEnd = Math.max(running.seqEnd, seq)
+      running.endedAt = time
+    }
+    return running
+  }
+
   /** @param seq The next source event.
    * @param item Its row.
    * @param turnId Its turn.
@@ -362,6 +404,10 @@ export class TimelineRows {
    */
   fold(seq: number, item: Item, turnId: string | undefined, time: number): HeldRow {
     this.endSeq = seq
+    const compacted = this.compacted(seq, item, time)
+    if (compacted) {
+      return compacted
+    }
     const call = item.type === 'tool_call' ? this.calls.get(item.callId) : undefined
     if (item.type === 'tool_call' && call?.item.type === 'tool_call' && call.turnId === turnId) {
       call.item = mergeToolCall(call.item, item)
@@ -378,7 +424,8 @@ export class TimelineRows {
       continued.seqEnd = Math.max(continued.seqEnd, seq)
       return continued
     }
-    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, startedAt: time, endedAt: undefined, isSteered: this.joins(item, turnId), item }
+    const isSteered = this.joins(item, turnId)
+    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, startedAt: time, endedAt: undefined, isSteered, item }
     this.rows.push(row)
     if (item.type === 'tool_call') {
       this.calls.set(item.callId, row)
@@ -437,9 +484,10 @@ export class TimelineRows {
  * @param row One of its rows.
  * @returns The public row, or undefined when it is not shown.
  */
-function publicRow({ namesCommandDirectory }: PaseoAgent, { epoch, notes }: TimelineRows, row: HeldRow): Row | undefined {
-  const id = `${epoch}:${String(row.anchor)}`
-  const item = conversationItem(row.item, id, { namesCommandDirectory, notes, isSteered: row.isSteered })
+function publicRow({ namesCommandDirectory }: PaseoAgent, rows: TimelineRows, row: HeldRow): Row | undefined {
+  const id = `${rows.epoch}:${String(row.anchor)}`
+  const isStopped = rows.end(row.turnId) !== undefined
+  const item = conversationItem(row.item, id, { namesCommandDirectory, notes: rows.notes, isSteered: row.isSteered, isStopped })
   return item && {
     id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor,
     ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
@@ -748,6 +796,20 @@ export class PaseoTimeline {
     }
   }
 
+  /** The history does not say that a turn was stopped, whoever stopped it, so a later reader is told by a mark.
+   * @param guard The reader's connection.
+   * @param agentId Followed agent.
+   * @param turnId Turn that was stopped.
+   */
+  private async keepEnd(guard: Guard<Client>, agentId: string, turnId: string): Promise<void> {
+    try {
+      const marking = guard.write(client => client.setAgentMetadata(agentId, stoppedTurn(turnId)))
+      await marking
+    } catch (error) {
+      this.parts.report(error)
+    }
+  }
+
   /** @yields Frames for each change, until the scope ends or the reader needs a fresh baseline. */
   private async *apply(
     changes: UpdateBuffer<Change>, view: OpenView, guard: Guard<Client>, scope: AbortSignal,
@@ -816,8 +878,9 @@ export class PaseoTimeline {
           return
         }
         const row = publicRow(this.agent, rows, rows.fold(seq, event.item, event.turnId, Date.parse(change.payload.timestamp)))
-        if (row) {
-          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
+        // What a stopped turn still wrote goes before its end, as it does in the history.
+        for (const upserted of [row, rows.end(event.turnId)].filter(candidate => candidate !== undefined)) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: upserted }))
         }
         continue
       }
@@ -845,6 +908,11 @@ export class PaseoTimeline {
       if (turnEnds.has(event.type)) {
         const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined
         if (stop) {
+          void this.keepEnd(guard, agentId, stop.turn)
+          const unfinished = rows.held().filter(({ item, turnId }) => turnId === stop.turn && item.type === 'compaction')
+          for (const row of unfinished.map(held => publicRow(this.agent, rows, held)).filter(shown => shown !== undefined)) {
+            yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
+          }
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: stop }))
         }
         // A turn that ended no longer waits for anything it asked.

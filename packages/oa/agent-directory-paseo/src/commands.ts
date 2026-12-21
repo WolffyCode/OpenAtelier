@@ -55,9 +55,19 @@ export class PaseoCommands {
     if (cwd === undefined) {
       throw new ProviderFailure('invalid', 'The commands depend on the directory')
     }
-    const draftConfig = { provider: this.agent.provider, cwd }
-    // The daemon looks for an agent of this id first, and a draft has none.
-    return withLease(this.runtime, signal, guard => this.ask(guard, { agentId: randomUUID(), draftConfig }), ({ outcome }) => valueOf(outcome))
+    const { provider } = this.agent
+    return withLease(this.runtime, signal, async (guard) => {
+      const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
+      const own = entries.find(entry => entry.provider === provider)?.models ?? []
+      const others = this.agent.suppliers.flatMap(({ models }) => models)
+      const model = (own.find(({ isDefault }) => isDefault) ?? own[0] ?? others[0])?.id
+      if (model === undefined) {
+        throw new ProviderFailure('offline', 'The agent has no model yet')
+      }
+      // Without a model the daemon answers with no commands at all (paseo 0.22.2 agent-manager listDraftCommands). Nothing
+      // is sent to the model. It looks for an agent of this id first, and a draft has none.
+      return this.ask(guard, { agentId: randomUUID(), draftConfig: { provider, cwd, model } })
+    }, ({ outcome }) => valueOf(outcome))
   }
 
   /** @param guard The asking request.

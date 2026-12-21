@@ -293,7 +293,7 @@ export interface DirectoryTrust {
   /**
    * Settings of the directory that let an agent do more without asking, or change what its commands run in, such as
    * network access, a further writable folder or an environment variable. `name` is the setting's full name, `value` what
-   * it is set to, as text.
+   * it is set to, as text. The value of an environment variable may be a key, so it is always masked.
    */
   readonly widens: readonly { readonly name: string; readonly value: string }[]
   /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
@@ -467,12 +467,13 @@ export interface ToolOutput {
 /**
  * One way to decide a request. Lasting approvals are ACP's `allow_always` with how far they reach: `session` is
  * forgotten with the Session; `project` and `user` are saved where the agent itself saves them, in the project's local
- * settings or the user's own. `rule` shows exactly what is approved from then on. With `modeId` the Session goes on in that
+ * settings or the user's own. `rule` shows exactly what is approved from then on, and `wholeTools` names the tools of which
+ * it lets every call through, whatever that call does. With `modeId` the Session goes on in that
  * mode: every way to approve a plan has one, and a call may offer one that lets the like of it through.
  */
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
   | { readonly kind: 'allow_once'; readonly modeId?: string }
-  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'project' | 'user'; readonly rule: string }
+  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'project' | 'user'; readonly rule: string; readonly wholeTools?: readonly string[] }
   | { readonly kind: 'reject_once' }
 )
 
@@ -697,7 +698,7 @@ export interface Conversation {
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
   addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>
-  /** `before` is the oldest row the reader holds. `stale` when the history was replaced since. */
+  /** `before` is the oldest row the reader holds, not counting `turn-end` rows. `stale` when the history was replaced since. */
   earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>
   search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>
   /** The conversation of one subagent, or the output of one command, as rows of its own. */

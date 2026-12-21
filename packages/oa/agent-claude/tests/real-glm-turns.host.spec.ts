@@ -1,0 +1,228 @@
+/**
+ * What happens to a Session on the real `claude` command while it works and between its turns: messages for a busy
+ * agent, settings changed on the way, approvals that outlast the call, a plan, and the commands it offers. Optional and
+ * local only, like `real-glm.host.spec.ts`.
+ */
+import assert from 'node:assert/strict'
+import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { test, type TestContext } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { MessageId, Pending } from '@openatelier/agent-contracts/public'
+import { relayEntry } from './support/glm-relay.ts'
+import {
+  agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
+} from './support/real-run.ts'
+
+const caseMs = 10 * 60_000
+const countSlowly = 'Count from 1 to 300, one number per line, with no other text.'
+
+/** One Session in a trusted directory, and what the cases below do with it. */
+async function open(context: TestContext) {
+  const entry = relayEntry()
+  assert.ok(entry, 'the relay entry exists')
+  const run = workspace(entry)
+  const signal = AbortSignal.timeout(caseMs)
+  let current = await start(run, entry)
+  context.onTestFinished(async () => {
+    run.record('stop', await current.stop().catch((error: unknown) => run.redact(String(error))))
+    run.keepLogs()
+    console.warn(`real GLM evidence: ${run.evidence}`)
+    rmSync(run.root, { recursive: true, force: true })
+  }, caseMs)
+  const { host } = current
+  await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
+  const conversation = follow(host, ref, run)
+  await until(() => conversation.state.frames > 0, replyMs, 'the conversation')
+  const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
+  const session = () => conversation.state.session
+  const send = async (text: string, whenBusy?: 'queue' | 'steer' | 'interrupt') => (
+    await host.send(ref, { ...prompt(text), ...(whenBusy ? { whenBusy } : {}) }, signal)
+  ).messageId
+  const settled = async (before: number) => {
+    await until(async () => conversation.users() > before && conversation.turn().length > 0 && (await status()) === 'idle', replyMs, 'the end of the turn')
+  }
+  const isApproval = (request: Pending) => request.kind === 'permission'
+  const asked = () => until(() => conversation.state.pending.find(isApproval), replyMs, 'an approval')
+  // As the remote calls them (agent-directory/src/remote.ts).
+  const configure = (configId: string, value: string) => (
+    host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
+  )
+  const withdraw = (id: MessageId) => host.act(ref, 'queue', signal, (channel, native, scope) => channel.withdraw?.(native, id, scope))
+  const promote = (id: MessageId) => (
+    host.act(ref, 'queue', signal, (channel, native, scope) => channel.promote?.(native, id, 'interrupt', scope))
+  )
+  /** The user quits in the middle of work, and starts the Host again. */
+  const restart = async (session: typeof ref) => {
+    await current.host.close()
+    await current.runtime.freeze(signal)
+    // Within the protection of a discovery the daemon would be left to a process this run does not start.
+    await new Promise(resolve => setTimeout(resolve, 66_000))
+    run.record('quit', await current.runtime.stop('quit', performance.now() + 15_000, signal))
+    current = await start(run, entry)
+    const again = follow(current.host, session, run)
+    await until(() => again.state.frames > 0, replyMs, 'the conversation after the restart')
+    return { host: current.host, conversation: again }
+  }
+  const optionOf = (configId: string) => session().config?.find(({ id }) => id === configId)?.currentValue
+  return { run, host, ref, signal, conversation, status, session, send, settled, asked, optionOf, configure, withdraw, promote, restart }
+}
+
+/** @param body One case.
+ * @returns It with every credential kept out of its failure.
+ */
+function real(body: (setup: Awaited<ReturnType<typeof open>>) => Promise<void>) {
+  return async (context: TestContext) => {
+    const setup = await open(context)
+    try {
+      await body(setup)
+    } catch (error) {
+      const failure = scrubbed(setup.run.redact, error)
+      setup.run.record('failure', { message: failure.message })
+      throw failure
+    }
+  }
+}
+
+test.skipIf(!isEnabled)('messages for a busy agent wait, are taken back, join the turn or replace it', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, status, withdraw, promote } = setup
+  const waiting = () => (session().queue ?? []).map(({ messageId }) => messageId)
+  await send(countSlowly)
+  await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
+  const taken = await send('Reply with the single word: WITHDRAWN', 'queue')
+  await until(() => waiting().includes(taken), replyMs, 'the message in the queue')
+  await withdraw(taken)
+  await until(() => waiting().length === 0, replyMs, 'the empty queue')
+  const queued = await send('Reply with the single word: QUEUED', 'queue')
+  const joined = await send('Stop counting now and reply with the single word: STEERED', 'steer')
+  await until(async () => conversation.text('agent_message_chunk').includes('QUEUED') && (await status()) === 'idle', replyMs, 'both replies')
+  const users = conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update] : []))
+  run.record('queue', { queued, joined, users, text: conversation.text('agent_message_chunk').slice(-200) })
+  assert.ok(!conversation.text('agent_message_chunk').includes('WITHDRAWN'))
+  assert.deepEqual(users.map(({ messageId }) => messageId).slice(1), [joined, queued])
+  assert.deepEqual(users.map(({ steered }) => steered === true), [false, true, false])
+  // Stopping holds what waits until one of it is sent on.
+  await send(countSlowly)
+  await until(() => conversation.reply().includes('\n5'), replyMs, 'the second count')
+  const held = await send('Reply with the single word: HELD', 'queue')
+  await until(() => waiting().includes(held), replyMs, 'the message in the queue again')
+  await host.cancel(ref, signal)
+  await until(() => session().queueHeld === true, replyMs, 'the queue to be held')
+  run.record('held', session().queue)
+  await promote(held)
+  await until(async () => conversation.reply().includes('HELD') && (await status()) === 'idle', replyMs, 'the held message to be answered')
+  await assert.rejects(withdraw(brandString<MessageId>('nowhere')))
+}))
+
+test.skipIf(!isEnabled)('mode, model and thinking level change between turns, and the commands are known', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, signal, conversation, session, send, settled, optionOf, configure } = setup
+  const commands = await until(() => session().commands, replyMs, 'the commands')
+  const drafted = await host.commands({ hostId, agentId, cwd: run.paths.work }, signal)
+  run.record('commands', { commands: commands.map(({ name, runner, kind }) => [name, runner, kind]), drafted: drafted.length })
+  assert.ok(commands.some(({ name, runner }) => name === 'compact' && runner === 'agent'))
+  assert.ok(commands.some(({ name, runner }) => name === 'model' && runner === 'app'))
+  assert.deepEqual(drafted.map(({ name }) => name), commands.map(({ name }) => name))
+  run.record('options', session().config)
+  const other = session().config?.find(option => option.id === 'model')
+  const nextModel = other?.type === 'select' ? other.options.find(({ value }) => value !== other.currentValue)?.value : undefined
+  assert.ok(nextModel, 'the relay offers a second model')
+  await configure('mode', 'acceptEdits')
+  await configure('model', nextModel)
+  await until(() => optionOf('mode') === 'acceptEdits' && optionOf('model') === nextModel, replyMs, 'the new settings')
+  const strength = session().config?.find(option => option.id === 'thought_level')
+  const nextStrength = strength?.type === 'select' ? strength.options.find(({ value }) => value !== strength.currentValue && value !== 'off')?.value : undefined
+  // The relay's configuration names `off`, which Paseo takes from none of its models.
+  if (nextStrength !== undefined) await configure('thought_level', nextStrength)
+  await configure('model', model.modelId)
+  const before = conversation.users()
+  await send('Use the Write tool to create the file accepted.txt containing exactly: ok')
+  await settled(before)
+  run.record('changed', { config: session().config, usage: session().usage, written: existsSync(join(run.paths.work, 'accepted.txt')) })
+  assert.ok(existsSync(join(run.paths.work, 'accepted.txt')), 'an edit was accepted without asking')
+  assert.ok(session().usage, 'the context in use is known')
+}))
+
+test.skipIf(!isEnabled)('an approval may outlast its call, a refusal says why, and a plan goes on in the mode chosen', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, asked, optionOf, configure } = setup
+  let before = conversation.users()
+  await send('Use the Bash tool to run: touch lasting-1.txt')
+  const first = await asked()
+  run.record('lasting-request', first)
+  const lasting = first.options.find(option => option.kind === 'allow_always' && option.scope === 'session')
+  assert.ok(lasting, 'the rule may be approved for the Session')
+  await host.respond(ref, first.requestId, { kind: 'permission', optionId: lasting.optionId }, signal)
+  await settled(before)
+  before = conversation.users()
+  await send('Use the Bash tool to run exactly the same kind of command again: touch lasting-1.txt')
+  await settled(before)
+  run.record('lasting', { pending: conversation.state.pending.length, rule: lasting })
+  await configure('mode', 'plan')
+  await until(() => optionOf('mode') === 'plan', replyMs, 'plan mode')
+  before = conversation.users()
+  await send('Plan to create the file planned.txt containing: ok. Keep the plan to one line and present it with the ExitPlanMode tool at once.')
+  const plan = await asked()
+  run.record('plan-request', plan)
+  assert.equal(plan.detail.kind, 'plan')
+  const refuse = plan.options.find(option => option.kind === 'reject_once')!
+  await host.respond(ref, plan.requestId, { kind: 'permission', optionId: refuse.optionId, note: 'Name the file planned-2.txt instead, then present the plan again.' }, signal)
+  const revised = await asked()
+  run.record('plan-revised', revised)
+  assert.ok(revised.detail.kind === 'plan' && revised.detail.markdown.includes('planned-2'), 'the agent read why the plan was refused')
+  const asking = revised.options.find(option => option.kind === 'allow_once' && option.modeId === 'default')!
+  const approvedAt = performance.now()
+  await host.respond(ref, revised.requestId, { kind: 'permission', optionId: asking.optionId }, signal)
+  const modeSetAt = performance.now()
+  const write = await asked()
+  run.record('plan-write', { modeSetMs: modeSetAt - approvedAt, nextCallMs: performance.now() - approvedAt, write, mode: optionOf('mode'), session: session().config?.[0] })
+  await until(() => optionOf('mode') === 'default', replyMs, 'the mode the user chose')
+  const permit = write.options.find(option => option.kind === 'allow_once')!
+  await host.respond(ref, write.requestId, { kind: 'permission', optionId: permit.optionId }, signal)
+  await settled(before)
+  assert.ok(existsSync(join(run.paths.work, 'planned-2.txt')), 'the plan was carried out')
+}))
+
+test.skipIf(!isEnabled)('a Session goes on from its history on another connection', { timeout: caseMs }, real(async (setup) => {
+  const { run, conversation, session, send, settled, optionOf, configure } = setup
+  let before = conversation.users()
+  await send('Remember the word ORCHID. Reply with the single word: ok')
+  await settled(before)
+  run.record('before', session().config)
+  await configure('supplier', otherSupplier)
+  await until(() => optionOf('supplier') === otherSupplier, replyMs, 'the other connection')
+  run.record('after', session().config)
+  before = conversation.users()
+  await send('Which word did I ask you to remember? Reply with that word only.')
+  await settled(before)
+  run.record('reply', { reply: conversation.reply(), users: conversation.users() })
+  assert.ok(conversation.reply().includes('ORCHID'), 'the Session kept its history')
+}))
+
+test.skipIf(!isEnabled)('a message that joins a turn waiting for an approval, and what waits when the daemon goes', { timeout: caseMs }, real(async (setup) => {
+  const { run, ref, signal, conversation, session, send, settled, asked, status, restart } = setup
+  let before = conversation.users()
+  await send('Use the Bash tool to run: touch waiting.txt')
+  const waiting = await asked()
+  const joined = await send('Do not run anything. Reply with the single word: JOINED', 'steer')
+  await until(() => conversation.state.pending.length === 0 || conversation.reply().includes('JOINED'), replyMs, 'the effect of the message')
+  await settled(before)
+  const steered = conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && 'messageId' in item.update && item.update.messageId === joined ? [item.update] : []))
+  const call = conversation.ordered().find(({ item }) => item.kind === 'update' && 'toolCallId' in item.update && item.update.toolCallId === waiting.toolCallId)
+  run.record('steered-into-approval', { call, steered, reply: conversation.reply(), ran: existsSync(join(run.paths.work, 'waiting.txt')) })
+  assert.ok(!existsSync(join(run.paths.work, 'waiting.txt')), 'the unanswered command did not run')
+  // The queue outlives the daemon.
+  before = conversation.users()
+  await send(countSlowly)
+  await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
+  const kept = await send('Reply with the single word: KEPT', 'queue')
+  await until(() => session().queue?.length === 1, replyMs, 'the message in the queue')
+  run.record('quitting', { status: await status(), queue: session().queue })
+  await conversation.close()
+  const { host: next, conversation: reopened } = await restart(ref)
+  const after = async () => (await next.listSessions({ hostId }, signal)).find(row => row.ref.id === ref.id)?.status
+  await new Promise(resolve => setTimeout(resolve, 15_000))
+  run.record('after-restart', { status: await after(), queue: reopened.state.session, tail: reopened.ordered().slice(-4) })
+  const isWaiting = reopened.state.session.queue?.some(({ messageId }) => messageId === kept) === true
+  assert.ok(isWaiting || reopened.text('agent_message_chunk').includes('KEPT'), 'the message was neither kept nor answered')
+  await reopened.close()
+}))

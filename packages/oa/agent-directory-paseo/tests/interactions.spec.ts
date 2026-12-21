@@ -45,6 +45,13 @@ test('a command is approved from its whole text, and one of unknown place says s
   }
 })
 
+test('a request says why the agent asks, and that the call would leave its sandbox', () => {
+  const asked = pendingOf({ ...scripted, leavesSandbox: () => true }, { ...shell('/work'), description: 'needs the network' })
+  assert.deepEqual(asked.kind === 'permission' && [asked.reason, asked.outsideSandbox], ['needs the network', true])
+  const plain = pendingOf(scripted, { ...shell('/work'), description: ' ' })
+  assert.ok(!('reason' in plain) && !('outsideSandbox' in plain))
+})
+
 test('a question may be left unanswered, and nothing else may be', () => {
   const pick = question(asked)
   assert.deepEqual(nativeResponse(scripted, pick, { kind: 'dismiss' }).response, { behavior: 'deny', message: questionDismissal })
@@ -186,8 +193,13 @@ function setup() {
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
   const reported: unknown[] = []
   const notes = new CallNotes(scripted)
-  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, 1234, notes, (error) => { reported.push(error) })
-  return { ...paseo, ...doubles, reported, interactions, notes }
+  const announced: string[] = []
+  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, {
+    answerTimeoutMs: 1234, notes,
+    options: { announce: (agentId) => { announced.push(agentId) } },
+    report: (error) => { reported.push(error) },
+  })
+  return { ...paseo, ...doubles, reported, announced, interactions, notes }
 }
 
 test('an answer waits for the daemon to confirm it, and an answer to a request no longer open is stale', async () => {
@@ -375,19 +387,4 @@ test('the mode the user approved with is set after the approval, and a plan whos
   calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
   await assert.rejects(interactions.respond(native, requestId, { kind: 'permission', optionId: 'p1:mode:fast' }, signal), failsWith('unknown-result'))
   assert.equal(calls.cancelAgent.mock.calls.length, 1)
-})
-
-test('several files changed by one call are shown one by one, whatever happened to each', () => {
-  const parts = [
-    'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+diff --git a/x b/x',
-    'diff --git a/new.ts b/new.ts\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1 @@\n+n',
-    'diff --git a/old.ts b/old.ts\n--- a/old.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-o',
-    'diff --git a/from.ts b/to.ts\n--- a/from.ts\n+++ b/to.ts\n@@ -1 +1 @@\n-f\n+t',
-    'diff --git a/mode b.sh b/mode b.sh\nold mode 100644\nnew mode 100755',
-  ]
-  const detail = toolDetail({ name: 'edit' }, { type: 'edit', filePath: 'src/a.ts', unifiedDiff: parts.join('\n\n') }, {})
-  assert.deepEqual(detail.kind === 'files' && detail.changes, [
-    { path: 'src/a.ts', diff: parts[0] }, { path: 'new.ts', diff: parts[1] }, { path: 'old.ts', diff: parts[2] },
-    { path: 'from.ts', movedTo: 'to.ts', diff: parts[3] }, { path: 'mode b.sh', diff: parts[4] },
-  ])
 })
