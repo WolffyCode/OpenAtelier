@@ -62,18 +62,18 @@ test('without a root marker only the directory itself is read', async () => {
   assert.deepEqual((await inspectDirectory(session, userConfig)).runs.map(run => run.name), ['top', 'parent', 'own'])
 })
 
-test('a project the user trusted in Codex is trusted for the directory and its project root only', async () => {
+test('no directory is trusted by what Codex itself records, which covers the whole git root', async () => {
   const repo = join(root, 'repo')
-  const session = join(repo, 'app')
   mkdirSync(join(repo, '.git'), { recursive: true })
-  mkdirSync(session)
-  write(userConfig, `[projects."${repo}"]\ntrust_level = "trusted"\n[projects."${join(root, 'other')}"]\ntrust_level = "trusted"\n`)
-  assert.deepEqual((await inspectDirectory(session, userConfig)).trusted, [session])
-  write(userConfig, `[projects."${repo}"]\ntrust_level = "untrusted"\n`)
-  assert.deepEqual((await inspectDirectory(session, userConfig)).trusted, [])
+  mkdirSync(join(repo, 'one'))
+  mkdirSync(join(repo, 'two'))
+  // What Codex writes itself the first time a Session that may write starts in `one`.
+  write(userConfig, `[projects."${repo}"]\ntrust_level = "trusted"\n`)
+  for (const session of [repo, join(repo, 'one'), join(repo, 'two')]) {
+    assert.deepEqual((await inspectDirectory(session, userConfig)).trusted, [], session)
+  }
   write(userConfig, 'projects = ')
-  const unreadable = await inspectDirectory(session, userConfig)
-  assert.deepEqual([unreadable.trusted, unreadable.unreadable], [[], []])
+  assert.deepEqual((await inspectDirectory(repo, userConfig)).unreadable, [])
 })
 
 test('settings of the project that widen the sandbox or the environment are listed, without the values of keys', async () => {
@@ -83,7 +83,10 @@ test('settings of the project that widen the sandbox or the environment are list
     'notify = ["sh", "-c", "say done"]', 'model_provider = "elsewhere"',
     '[sandbox_workspace_write]', 'writable_roots = ["/outside", "/other"]', 'network_access = true',
     '[shell_environment_policy]', 'exclude = []', 'set = { ZDOTDIR = "/repo/zd", API_TOKEN = "s3cret" }', 'inherit = "all"',
-    'ignore_default_excludes = true', 'include_only = ["PATH", "*KEY*"]', '',
+    'ignore_default_excludes = true', 'include_only = ["PATH", "*KEY*"]',
+    '[mcp_servers.local]', 'command = "node"', 'env_vars = ["HOME", "ANY_KEY"]',
+    '[mcp_servers.remote]', 'url = "https://example.invalid/mcp"', 'bearer_token_env_var = "ANY_TOKEN"',
+    'env_http_headers = { "X-Key" = "ANY_KEY" }', '',
   ].join('\n'))
   const report = await inspectDirectory(repo, userConfig)
   assert.deepEqual(report.widens, [
@@ -95,9 +98,12 @@ test('settings of the project that widen the sandbox or the environment are list
     { name: 'shell_environment_policy.ignore_default_excludes', value: 'true' },
     { name: 'shell_environment_policy.inherit', value: 'all' },
     { name: 'shell_environment_policy.include_only', value: 'PATH, *KEY*' },
+    { name: 'mcp_servers.local.env_vars', value: 'HOME, ANY_KEY' },
+    { name: 'mcp_servers.remote.bearer_token_env_var', value: 'ANY_TOKEN' },
+    { name: 'mcp_servers.remote.env_http_headers', value: 'ANY_KEY' },
   ])
-  // Codex ignores these in a project.
-  assert.deepEqual(report.runs, [])
+  // Codex ignores notify and model providers in a project; the servers are listed as what runs.
+  assert.deepEqual(report.runs.map(({ name }) => name), ['local', 'remote'])
   assert.ok(!JSON.stringify(report).includes('s3cret'))
   // Settings that narrow the sandbox widen nothing.
   write(join(repo, '.codex', 'config.toml'), '[sandbox_workspace_write]\nnetwork_access = false\nwritable_roots = []\n')

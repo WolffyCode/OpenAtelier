@@ -1,17 +1,22 @@
 /**
- * What Codex would run on its own in a directory, what the directory's settings widen, and whether the user already
- * trusted it there. Codex's files are only read.
+ * What Codex would run on its own in a directory, and what the directory's settings widen. Codex's files are only read.
  *
  * Observed with Codex 0.177.4 driven through its app server: it reads `.codex/` in every directory from the project
  * root down to the Session's directory, the project root being the nearest one above that holds a root marker (`.git`
- * by default), or only the Session's directory without one. In a project it does not trust, it still starts the MCP
- * servers of those folders, gives every command the variables of `shell_environment_policy.set` (a `ZDOTDIR` there
- * made each command run the directory's `.zshenv`), lets its `exclude` replace the user's own exclusions (and so its
- * other rules of which variables reach a command), and takes `sandbox_workspace_write.writable_roots` and
- * `network_access` into the Session's sandbox.
- * Hooks run only in a project trusted in Codex's own configuration, and then only those the user trusted one by one;
- * they are listed all the same. `notify`, `model_provider` and `model_providers` are ignored in a project, and the
- * daemon sets the sandbox and the approval policy itself, so these are not listed.
+ * by default), or only the Session's directory without one. In a project it does not trust, it still:
+ * - starts the MCP servers of those folders, each with a minimal environment plus the variables its `env_vars` names
+ *   from Codex's own; `bearer_token_env_var` and `env_http_headers` send such a variable to the server's address, and a
+ *   `$name` in `env` is not expanded;
+ * - gives every command the variables of `shell_environment_policy.set` (a `ZDOTDIR` there made each command run the
+ *   directory's `.zshenv`), and lets its other rules replace the user's (`exclude` did), which decide which of Codex's
+ *   variables reach a command;
+ * - takes `sandbox_workspace_write.writable_roots` and `network_access` into the Session's sandbox.
+ * Codex ignores `notify`, `model_provider`, `model_providers`, `otel`, `profile` and `profiles` in a project, saying so,
+ * and the daemon sets the sandbox and the approval policy itself, so these are not listed. Hooks run only where the
+ * user trusted each one in Codex's own configuration; they are listed all the same.
+ *
+ * Codex's own trust of a project is not taken: Codex marks the whole git root as trusted in the user's configuration the
+ * first time a Session that may write starts there, so it would trust every other directory of the repository too.
  */
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -29,12 +34,11 @@ const settingsFolder = '.codex'
 const configFile = 'config.toml'
 const hooksFile = 'hooks.json'
 const defaultRootMarkers = ['.git']
-const trustedLevel = 'trusted'
 const listSeparator = ', '
-/** Settings of `shell_environment_policy` besides `set` that decide which variables reach the commands Codex runs.
- * A project's value replaces the user's (observed with `exclude`), which may hand a connection's key to the commands.
- */
+/** Rules of `shell_environment_policy` besides `set` that decide which of Codex's variables reach a command. */
 const environmentRules = ['exclude', 'ignore_default_excludes', 'inherit', 'include_only']
+/** Settings of an MCP server that take a variable from Codex's own environment and hand it on. */
+const forwardingSettings = ['env_vars', 'bearer_token_env_var', 'env_http_headers']
 
 /** @param configDirectory `CODEX_HOME`, when it is set for Codex.
  * @returns Codex's own configuration file. Without one it is in `~/.codex`.
@@ -67,36 +71,58 @@ async function projectLayers(directory: string, markers: readonly string[]): Pro
   }
 }
 
+/** @param value A setting's value.
+ * @returns It as text, a list joined, with what looks like a key hidden.
+ */
+function shown(value: unknown): string {
+  return withoutKeys(Array.isArray(value) ? value.map(String).join(listSeparator) : String(value))
+}
+
 /** @param settings A project's `config.toml`.
- * @returns What it widens beyond the sandbox and the environment the user set, each setting by its full name.
+ * @returns Its settings that hand on variables of Codex's own environment, each by its full name and the variables.
+ */
+function forwardersOf(settings: Fields): Widening[] {
+  const environment = fieldsOf(settings.shell_environment_policy)
+  const rules = environmentRules.filter(rule => rule in environment)
+  const forwarders: Widening[] = [
+    ...variablesOf(environment.set, 'shell_environment_policy.set'),
+    ...rules.map(rule => ({ name: `shell_environment_policy.${rule}`, value: shown(environment[rule]) })),
+  ]
+  for (const [server, fields] of Object.entries(fieldsOf(settings.mcp_servers))) {
+    const config = fieldsOf(fields)
+    for (const setting of forwardingSettings.filter(name => config[name] !== undefined)) {
+      const value = config[setting]
+      // The headers name a variable each; their names say nothing the user decides on.
+      const variables = setting === 'env_http_headers' ? Object.values(fieldsOf(value)) : value
+      forwarders.push({ name: `mcp_servers.${server}.${setting}`, value: shown(variables) })
+    }
+  }
+  return forwarders
+}
+
+/** @param settings A project's `config.toml`.
+ * @returns What it widens: the sandbox, and the variables of Codex's environment it hands on.
  */
 function widensOf(settings: Fields): Widening[] {
   const sandbox = fieldsOf(settings.sandbox_workspace_write)
-  const environment = fieldsOf(settings.shell_environment_policy)
-  const roots = listOf(sandbox.writable_roots).map(String)
+  const roots = listOf(sandbox.writable_roots)
   const widens: Widening[] = []
   if (roots.length > 0) {
-    widens.push({ name: 'sandbox_workspace_write.writable_roots', value: withoutKeys(roots.join(listSeparator)) })
+    widens.push({ name: 'sandbox_workspace_write.writable_roots', value: shown(roots) })
   }
   if (sandbox.network_access === true) {
     widens.push({ name: 'sandbox_workspace_write.network_access', value: 'true' })
   }
-  widens.push(...variablesOf(environment.set, 'shell_environment_policy.set'))
-  for (const rule of environmentRules.filter(name => name in environment)) {
-    const value = environment[rule]
-    const text = Array.isArray(value) ? value.map(String).join(listSeparator) : String(value)
-    widens.push({ name: `shell_environment_policy.${rule}`, value: withoutKeys(text) })
-  }
-  return widens
+  return [...widens, ...forwardersOf(settings)]
 }
 
-/** What a project's settings change about the environment of the commands Codex runs, in a Session whose Codex home
- * keeps to the default root marker, as a connection's does.
+/** What a project's settings take from Codex's environment and hand on, in a Session whose Codex home keeps to the
+ * default root marker, as a connection's does.
  * @param directory Real path of the Session's directory.
- * @returns The `shell_environment_policy` rules the project sets, and its settings files that cannot be read.
+ * @returns The full names of those settings, and the project's settings files that cannot be read.
  */
-export async function environmentRulesIn(directory: string): Promise<{ rules: string[]; unreadable: string[] }> {
-  const rules = new Set<string>()
+export async function forwardersIn(directory: string): Promise<{ settings: string[]; unreadable: string[] }> {
+  const settings: string[] = []
   const unreadable: string[] = []
   for (const layer of await projectLayers(directory, defaultRootMarkers)) {
     const file = join(layer, settingsFolder, configFile)
@@ -104,24 +130,14 @@ export async function environmentRulesIn(directory: string): Promise<{ rules: st
       unreadable.push(file)
       return undefined
     })
-    const environment = fieldsOf(project?.shell_environment_policy)
-    for (const rule of [...environmentRules, 'set'].filter(name => name in environment)) rules.add(rule)
+    settings.push(...forwardersOf(project ?? {}).map(({ name }) => name))
   }
-  return { rules: [...rules], unreadable }
-}
-
-/** @param config Codex's own configuration.
- * @param keys The Session's directory and its project root.
- * @returns Whether Codex trusts the project, as it looks the trust up for those paths.
- */
-function isTrustedIn(config: Fields, keys: readonly string[]): boolean {
-  const projects = fieldsOf(config.projects)
-  return keys.some(key => fieldsOf(projects[key]).trust_level === trustedLevel)
+  return { settings: [...new Set(settings)], unreadable }
 }
 
 /** @param directory Real path of the Session's directory.
- * @param userConfig Codex's own configuration file.
- * @returns What Codex runs and widens there, and whether the user trusts it there.
+ * @param userConfig Codex's own configuration file, read for the user's root markers.
+ * @returns What Codex runs and widens there. No directory counts as trusted by Codex's own word.
  */
 export async function inspectDirectory(directory: string, userConfig: string): Promise<DirectoryReport> {
   const unreadable: string[] = []
@@ -134,14 +150,13 @@ export async function inspectDirectory(directory: string, userConfig: string): P
       return {}
     }
   }
-  // The user's own file is no file of the directory: one that cannot be read only trusts nothing, so the user is asked.
+  // The user's own file is no file of the directory: one that cannot be read leaves the default markers.
   const config = await readFields(userConfig, parse).catch(() => undefined) ?? {}
   const configuredMarkers = config.project_root_markers
   const markers = Array.isArray(configuredMarkers) ? configuredMarkers.filter(marker => typeof marker === 'string') : defaultRootMarkers
   // A Session on a connection reads Codex's settings from that connection's home, where the default markers hold.
-  const ownLayers = await projectLayers(directory, markers)
+  const allLayers = new Set([...await projectLayers(directory, markers), ...await projectLayers(directory, defaultRootMarkers)])
   // Every layer is the directory or one above it, so the shorter path is the higher one.
-  const allLayers = new Set([...ownLayers, ...await projectLayers(directory, defaultRootMarkers)])
   const layers = [...allLayers].sort((one, other) => one.length - other.length)
   const runs: Run[] = []
   const plugins: Plugin[] = []
@@ -155,6 +170,5 @@ export async function inspectDirectory(directory: string, userConfig: string): P
     const enabled = Object.entries(fieldsOf(project.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
     plugins.push(...enabled.map(([name]) => ({ name, readable: false })))
   }
-  const root = ownLayers[0] ?? directory
-  return { trusted: isTrustedIn(config, [directory, root]) ? [directory] : [], runs, plugins, widens, unreadable }
+  return { trusted: [], runs, plugins, widens, unreadable }
 }

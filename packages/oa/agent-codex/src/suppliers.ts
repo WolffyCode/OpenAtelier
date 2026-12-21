@@ -14,7 +14,7 @@ import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { stringify } from 'smol-toml'
-import { environmentRulesIn } from './directory-report.ts'
+import { forwardersIn } from './directory-report.ts'
 
 /** A reasoning effort of a model. */
 export interface SupplierStrength {
@@ -63,22 +63,22 @@ const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const directoryMode = 0o700
 const fileMode = 0o600
 
-/** The key is in the environment of Codex's process, and Codex hands its environment to the commands it runs as
- * `shell_environment_policy` says. The connection's home keeps the key out, but a project's rules replace the home's
- * (observed with `exclude` in 0.177.4), so a Session on a connection is refused in a project that sets any of them.
- * Codex's own way to read a token from a command (`model_providers.<id>.auth`) does not help: that command needs the
- * key from somewhere the commands Codex runs can reach as well.
+/** The key is in the environment of Codex's process. The connection's home keeps it from the commands Codex runs, but
+ * a project's settings may hand Codex's variables on: to the commands (`shell_environment_policy`, whose rules replace
+ * the home's), or to an MCP server and its address (`env_vars`, `bearer_token_env_var`, `env_http_headers`). So a
+ * Session on a connection is refused in a project with any of them, whatever variable they name. Codex's own way to
+ * read a token from a command (`model_providers.<id>.auth`) does not help: that command needs the key from somewhere
+ * the commands Codex runs can reach as well.
  * @param directory Real path of the Session's directory.
  * @returns Why the key may not be handed over there, or undefined when it may.
  */
 async function refusalIn(directory: string): Promise<string | undefined> {
-  const { rules, unreadable } = await environmentRulesIn(directory)
+  const { settings, unreadable } = await forwardersIn(directory)
   if (unreadable.length > 0) {
-    return `Codex settings of this project cannot be read, so it is not known whether the commands Codex runs would see this connection's key: ${unreadable.join(', ')}`
+    return `Codex settings of this project cannot be read, so it is not known whether they would hand this connection's key on: ${unreadable.join(', ')}`
   }
-  if (rules.length > 0) {
-    const names = rules.map(rule => `shell_environment_policy.${rule}`).join(', ')
-    return `Codex settings of this project (${names}) decide which environment variables reach the commands Codex runs, so they could see this connection's key. Use your own account here, or remove these settings.`
+  if (settings.length > 0) {
+    return `Codex settings of this project (${settings.join(', ')}) hand environment variables of Codex on to commands or MCP servers, so they could pass on this connection's key. Use your own account here, or remove these settings.`
   }
   return undefined
 }

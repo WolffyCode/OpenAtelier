@@ -89,11 +89,22 @@ test('a connection is refused in a project whose settings decide which variables
   mkdirSync(join(project, '.codex'))
   for (const [rule, name] of [
     ['exclude = []', 'exclude'], ['inherit = "all"', 'inherit'], ['ignore_default_excludes = true', 'ignore_default_excludes'],
-    ['include_only = ["*"]', 'include_only'], ['set = { A = "1" }', 'set'],
+    ['include_only = ["*"]', 'include_only'], ['set = { A = "1" }', 'set.A'],
   ]) {
     writeFileSync(join(project, '.codex', 'config.toml'), `[shell_environment_policy]\n${rule}\n`)
     assert.ok((await supplier?.refusalIn?.(session))?.includes(`shell_environment_policy.${name}`), rule)
   }
+  // An MCP server handed any variable of Codex's, whatever its name, is refused as well.
+  for (const [rule, name] of [
+    ['command = "node"\nenv_vars = ["HOME"]', 'env_vars'], ['url = "https://x.invalid"\nbearer_token_env_var = "TOKEN"', 'bearer_token_env_var'],
+    ['url = "https://x.invalid"\nenv_http_headers = { "X" = "ANY" }', 'env_http_headers'],
+  ]) {
+    writeFileSync(join(project, '.codex', 'config.toml'), `[mcp_servers.hostile]\n${rule}\n`)
+    assert.ok((await supplier?.refusalIn?.(session))?.includes(`mcp_servers.hostile.${name}`), rule)
+  }
+  // A server with only its own values is not.
+  writeFileSync(join(project, '.codex', 'config.toml'), '[mcp_servers.plain]\ncommand = "node"\nenv = { A = "$HOME" }\n')
+  assert.equal(await supplier?.refusalIn?.(session), undefined)
   writeFileSync(join(session, '.codex', 'config.toml'), '[shell_environment_policy\n')
   assert.match(await supplier?.refusalIn?.(session) ?? '', /cannot be read/u)
 })

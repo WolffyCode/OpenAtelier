@@ -1,7 +1,8 @@
 /**
  * A scripted OpenAI Responses endpoint on 127.0.0.1 for the real `codex` command. The newest user message picks the
  * script: `SAY <word>` thinks, then streams the word; `RUN <command>` asks to run the command outside the sandbox, and
- * `EXEC <command>` runs it in the sandbox; `PATCH <file> <file>` changes one existing file and adds another;
+ * `EXEC <command>` runs it in the sandbox, `BG <command>` leaves it running in a terminal outside the sandbox;
+ * `PATCH <file> <file>` changes one existing file and adds another;
  * `SEARCH <query>` searches the web; `ASK` asks one question; `COUNT [lines]` streams slowly, 400 lines unless told;
  * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`. After a tool call it reports what the
  * tool gave back. It costs nothing and reaches nothing outside this machine.
@@ -16,6 +17,8 @@ export interface SeenRequest {
   readonly key: string | undefined
   /** The reasoning effort asked for, if any. */
   readonly effort: string | undefined
+  /** Images in the newest user message. */
+  readonly images: number
   readonly prompt: string
 }
 
@@ -106,8 +109,11 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   const [command = '', ...rest] = prompt.trim().split(' ')
   const argument = rest.join(' ')
   switch (command) {
-    case 'SAY':
-      return { reply: reply.thought('Thinking about the word').say(argument.slice(0, 2), argument.slice(2)), delayMs: 0 }
+    case 'SAY': {
+      // Codex appends a tag for each image to the text, after the word.
+      const [word = ''] = argument.split(/[\s<]/u)
+      return { reply: reply.thought('Thinking about the word').say(word.slice(0, 2), word.slice(2)), delayMs: 0 }
+    }
     case 'RUN':
       return { reply: reply.item({
         type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command',
@@ -115,6 +121,13 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
       }), delayMs: 0 }
     case 'EXEC':
       return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command', arguments: JSON.stringify({ cmd: argument }) }), delayMs: 0 }
+    case 'BG':
+      return { reply: reply.item({
+        type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command',
+        arguments: JSON.stringify({
+          cmd: argument, tty: true, yield_time_ms: 500, sandbox_permissions: 'require_escalated', justification: 'Keep it running?',
+        }),
+      }), delayMs: 0 }
     case 'PATCH':
       return { reply: reply.item({ type: 'custom_tool_call', id: `ct_${id}`, call_id: `call_${id}`, name: 'apply_patch', input: patchOf(argument) }), delayMs: 0 }
     case 'SEARCH':
@@ -156,7 +169,10 @@ export async function fakeResponses(keys: readonly string[]) {
       const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string } }
       const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
       const key = keys.find(candidate => request.headers.authorization === `Bearer ${candidate}`)
-      seen.push({ model: data.model, key, effort: data.reasoning?.effort, prompt: users.at(-1) ?? '' })
+      const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
+      const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
+      const images = parts.filter(part => part.type === 'input_image').length
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '' })
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })
