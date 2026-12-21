@@ -13,17 +13,6 @@ export type SupplierEntry = Item & {
   readonly defaultModelId?: string
 }
 
-/** A configured runtime, independent of the names it displays. */
-export type CliConfig = Item & {
-  readonly enabled: boolean
-  readonly order: number
-  readonly backend: { readonly kind: 'dsh' } | { readonly kind: 'paseo'; readonly type: string }
-  readonly suppliers?: readonly SupplierEntry[]
-}
-
-/** Deployment list in configuration order. */
-export type ComposerConfig = { readonly clis: readonly CliConfig[] }
-
 /** Ordered model selector columns. */
 export type Column = 'cli' | 'supplier' | 'model' | 'strength'
 

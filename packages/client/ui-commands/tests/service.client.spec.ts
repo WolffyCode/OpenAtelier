@@ -11,7 +11,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CommandDefinitionId, CommandResult } from '@deepseek-ai/dsh-commands/types'
-import { scopeOf } from '@deepseek-ai/dsh-api-session-controller/client'
+import { scopeOf, type SessionSourceCommands } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionFixture } from '@deepseek-ai/dsh-client-test-runtime'
@@ -114,6 +114,8 @@ async function bench(opts: BenchOptions = {}) {
     await ctx.fiber.dispose()
   })
   const removeSessions = ctx.provide('sessions', sessions)
+  const owned = new Map<SessionId, SessionSourceCommands>()
+  ctx.provide('sessionSources', { register: () => () => {}, commandsOf: id => owned.get(id) })
   for (const id of new Set(['s1', 's2', 'other', 'ghost', ...opts.addressed === undefined ? [] : [opts.addressed]])) {
     await sessions.add({
       id,
@@ -162,7 +164,7 @@ async function bench(opts: BenchOptions = {}) {
     await source.candidates(session, { query: '', position: 'leading', drilled: false, signal: new AbortController().signal })
   }
   return {
-    ctx, fiber, command, source, mint, warm, listCalls, executeCalls, executions, registered, notices, focuses, remote,
+    ctx, owned, fiber, command, source, mint, warm, listCalls, executeCalls, executions, registered, notices, focuses, remote,
     removeSessions, removeConversation, sessions,
   }
 }
@@ -228,6 +230,17 @@ describe('registration', () => {
 })
 
 describe('candidates', () => {
+  it('asks the owner of a Session kept beside the Host, and leaves a line it does not know to the message', async () => {
+    const { source, owned, listCalls } = await bench()
+    const list = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
+    owned.set(sid('s1'), { list, execute: () => Promise.reject(new Error('nothing to execute')) })
+    expect(await source.candidates(proj('s1'), req(''))).toEqual([])
+    expect(list).toHaveBeenCalledWith(sid('s1'))
+    expect(listCalls).toEqual([])
+    const signal = new AbortController().signal
+    expect(await source.matchEnter!(proj('s1'), '/context', signal, { attachments: 0 })).toBeUndefined()
+  })
+
   it('waits for initial history and retains the Session until the catalog RPC settles', async () => {
     const opened = Promise.withResolvers<undefined>()
     const response = Promise.withResolvers<{ commands: CommandDescriptor[] }>()

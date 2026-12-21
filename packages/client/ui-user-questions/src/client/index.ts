@@ -25,7 +25,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { UserQuestionPanels, UserQuestionRecord } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createWaterfallRequest, PendingQuestion, type QuestionRpcChannel } from './contract/slots.ts'
+import { createWaterfallRequest, PendingQuestion, type QuestionAnswer, type QuestionRpcChannel } from './contract/slots.ts'
 import { createQuestionDraftStore } from './draft-store.ts'
 import { QuestionComposer } from './QuestionComposer.tsx'
 import { answeredQuestionDefinition, questionReplyDefinition } from './question-reply.ts'
@@ -201,6 +201,53 @@ class QuestionCards {
       card.pending.delegate()
       card.remove()
     }
+  }
+}
+
+/** One question batch asked by something other than this Host's Agent. */
+export interface QuestionRequest {
+  readonly questions: readonly AskUserQuestionItem[]
+  /** Tool call whose row shows the panel again after it was closed; closing it without one gives the question up. */
+  readonly callId?: ToolCallId
+  /** Withdraws the panel. */
+  readonly signal: AbortSignal
+}
+
+/** `ctx.questionRequests`: the question panel for a question that does not come from this Host's Agent. */
+export interface QuestionRequests {
+  /**
+   * Ask in the Session's composer place, as an Agent's own question does.
+   * @param sessionId - Session whose user answers.
+   * @param request - what is asked.
+   * @returns the whole answer batch; rejects with code `ASK_CANCELLED` when given up and `ASK_ABORTED` when withdrawn.
+   */
+  ask(sessionId: SessionId, request: QuestionRequest): Promise<QuestionAnswer>
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The question panel for questions that do not come from this Host's Agent. */
+    questionRequests: QuestionRequests
+  }
+}
+
+/** Present one batch on a card of its own until it is answered, given up or withdrawn. */
+async function askQuestion(
+  cards: QuestionCards, sessionId: SessionId, { questions, callId, signal }: QuestionRequest,
+): Promise<QuestionAnswer> {
+  const card = cards.ensure(sessionId, questions, callId)
+  const completed = Promise.withResolvers<void>()
+  const finishRequest = card.trackRequest(completed.promise)
+  const { channel, result } = createWaterfallRequest(undefined, signal, (settled, withdrawn) => {
+    card.pending.detachWaterfall(settled, withdrawn)
+  })
+  try {
+    if (!signal.aborted) card.pending.attachWaterfall(channel)
+    return await result
+  } finally {
+    card.remove()
+    completed.resolve()
+    finishRequest()
   }
 }
 
@@ -380,6 +427,7 @@ export function apply(ctx: ClientContext): void {
     review: (sessionId, callId, record) => cards.review(sessionId, callId, record),
   } satisfies UserQuestionPanels)
   ctx.effect(() => disposePanels, 'ui-user-questions: answer panels')
+  ctx.provide('questionRequests', { ask: (sessionId, request) => askQuestion(cards, sessionId, request) } satisfies QuestionRequests)
   ctx.effect(() => publishContinuedQuestions(ctx, cards), 'ui-user-questions: continued questions')
   ctx.slots.inject('conversation.composer', () => ctx.slots.register(
     {

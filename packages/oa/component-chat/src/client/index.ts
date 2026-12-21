@@ -4,6 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -62,7 +63,7 @@ function commandKeys(ctx: Context, id: string): CommandKeys {
 const IDLE: HostObservable<TabActivity | undefined> = { getSnapshot: () => undefined, subscribe: () => () => {} }
 
 /** Services required to present conversations and handle workspace navigation. */
-export const inject = ['canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
+export const inject = ['agentSessions', 'canvas', 'contextMenus', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'hosts', 'hostStatus', 'shortcuts', 'uiSession', 'uiSession.sessionStatus', 'remote', 'search']
 
 /**
  * @param ctx - browser plugin scope.
@@ -149,7 +150,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       const owner = target.type === 'session'
         ? workspaceArchiveOwner(ctx.workspaces.list, ctx.sessions.list, toDshSessionId(target.session))
         : undefined
-      const sources = [ctx.sessions.list, ctx.workspaces.list, targets.revision, ...owner ? [owner] : []]
+      const sources = [ctx.sessions.list, ctx.workspaces.list, ctx.agentSessions.sessions, targets.revision, ...owner ? [owner] : []]
       return observe<Availability>(sources, () => {
         if (!targets.has(target.type)) return { kind: 'needs-plugin', label: () => target.type }
         // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
@@ -157,6 +158,9 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         const id = toDshSessionId(target.session)
         const ancestor = owner?.getSnapshot()
         if (ancestor) return { kind: 'archived', ownerTitle: ancestor.ownerTitle }
+        if (ctx.agentSessions.sessions.getSnapshot().get(id)?.archived === true) {
+          return { kind: 'archived', restore: () => ctx.agentSessions.setArchived(id, false) }
+        }
         if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)) {
           return { kind: 'archived', restore: () => ctx.uiWorkspace.unarchiveSession(id) }
         }
@@ -189,6 +193,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   })
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat: kind')
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
+  ctx.effect(() => ctx.agentSessions.showStarted((draft, session) => sessions.showSession(draft, session)), 'component-chat: started drafts')
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')
   const timeout = () => {
     const limit = config.contentResolveTimeoutMs.get()

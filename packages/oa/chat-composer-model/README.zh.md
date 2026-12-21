@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-嵌入对话插件管理输入框模型。默认配置依次列出 DeepSeek、Claude 和 Codex。当前只有 DSH 后端能发送消息，两个本地 CLI 暂不可用。
+嵌入对话插件管理输入框模型。可选的 agent 来自 `ctx.agentSessions`，顺序由目录决定；自带对话的那个由 DSH 提供服务，其他的都经过目录。
 
 ## 目录
 
@@ -22,12 +22,12 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-插件调用一次 `createComposerRegistry(ctx, config)`，每个会话视图调用 `open(binding, instance)`。通过 `getSnapshot` 读取快照并订阅变化，视图卸载时释放实例。插件卸载时释放整个注册表。
+插件调用一次 `createComposerRegistry(ctx)`，每个会话视图调用 `open(binding, instance)`。通过 `getSnapshot` 读取快照并订阅变化，视图卸载时释放实例。插件卸载时释放整个注册表。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-每个视图独立浏览模型。选定模型或强度后，模型目录更新共享的会话选择。注册表按主机、运行环境和连接在内存中记住成功的选择，直到插件卸载。编辑器负责发送和键盘事件。模型提供按键提示并处理选择器导航。
+每个视图独立浏览模型。选定模型或强度后，模型目录更新共享的会话选择；选的是目录里的 agent 时，选择随草稿保存，直到发出第一条消息。已经开始的对话不换 agent。注册表按主机、运行环境和连接在内存中记住成功的选择，直到插件卸载。编辑器负责发送和键盘事件。模型提供按键提示并处理选择器导航。
 
 <a id="model-experience"></a>
 ## 模型体验

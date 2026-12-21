@@ -5,7 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { AgentProvider, NativeId, NativeRef, ProviderRegistry } from '@openatelier/agent-contracts/host'
 import type { MessageId, OperationId, RequestId } from '@openatelier/agent-contracts/public'
-import { agentProvider, apply, inject, name, type PaseoAgents } from '../src/index.ts'
+import { apply, inject, name, type PaseoAgents } from '../src/index.ts'
+import { agentProvider } from '../src/provider.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted, scriptedKey } from './fake-paseo.ts'
 
 const signal = new AbortController().signal

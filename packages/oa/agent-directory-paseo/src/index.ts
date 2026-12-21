@@ -2,19 +2,12 @@
  * Command-line agents in the private Paseo daemon, each registered with the agent directory as one provider.
  * @module @openatelier/agent-directory-paseo
  */
-import { brandString } from '@deepseek-ai/dsh-brand'
 import z from '@deepseek-ai/schemastery'
 import type { createHostClient } from '@getpaseo/client/node'
-import type { AgentProvider, InstanceId, ProviderRegistry } from '@openatelier/agent-contracts/host'
+import type { ProviderRegistry } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import { PaseoAccount } from './account.ts'
-import { type PaseoAgent, providerKey } from './agent.ts'
-import { CallNotes } from './call-notes.ts'
-import { PaseoCatalog } from './catalog.ts'
-import type { PaseoClient } from './client.ts'
-import { PaseoInteractions } from './interactions.ts'
-import { PaseoSessions } from './sessions.ts'
-import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
+import type { PaseoAgent } from './agent.ts'
+import { agentProvider } from './provider.ts'
 
 export type { AccountLogin, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 
@@ -40,11 +33,6 @@ export const Config: z<Config> = z.object({
   answerTimeoutMs: z.natural().min(1).default(15_000),
 })
 
-/** What a provider is built from, so tests can build it without Cordis. */
-export interface ProviderOptions extends TimelineLimits {
-  readonly answerTimeoutMs: number
-}
-
 /** Takes one agent at a time, so each agent module is loaded and turned off on its own. */
 export interface PaseoAgents {
   /** @returns Ends the registration. */
@@ -55,47 +43,6 @@ interface Host {
   oaPaseoRuntime: Runtime<ReturnType<typeof createHostClient>>
   oaProviderRegistry: ProviderRegistry
   provide(key: typeof name, service: PaseoAgents): void
-}
-
-/** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
- * runtime and one account read.
- * @param agent The agent served.
- * @param runtime Shared private daemon.
- * @param options Conversation sizes and waits.
- * @param report Host warning for a check that failed on a live connection.
- * @returns The agent as one directory provider of this installation.
- */
-export function agentProvider(
-  agent: PaseoAgent, runtime: Runtime<PaseoClient>, options: ProviderOptions, report: (error: unknown) => void,
-): AgentProvider {
-  const instance = brandString<InstanceId>(runtime.installationId)
-  const account = new PaseoAccount(runtime, agent, report)
-  const catalog = new PaseoCatalog(runtime, agent, account, report)
-  const sessions = new PaseoSessions(runtime, instance, agent, account)
-  const notes = new CallNotes(agent)
-  const timeline = new PaseoTimeline(runtime, instance, agent, options, notes)
-  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, notes, report)
-  return {
-    key: providerKey(agent),
-    instance,
-    agentIds: [agent.id],
-    presentation: 'public',
-    channel: {
-      follow: (native, from, signal) => timeline.follow(native, from, signal),
-      send: (native, input, id, signal) => sessions.send(native, input, id, signal),
-      reconcile: (native, id, signal) => sessions.reconcile(native, id, signal),
-      earlier: (native, before, signal) => timeline.earlier(native, before, signal),
-      search: (native, input, signal) => timeline.search(native, input, signal),
-      respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),
-      cancel: (native, signal) => interactions.cancel(native, signal),
-    },
-    catalog: (query, signal) => catalog.follow(query, signal),
-    refresh: (query, signal) => catalog.refresh(query, signal),
-    sessions: signal => sessions.follow(signal),
-    ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
-    create: (request, signal) => sessions.create(request, signal),
-    mutate: (native, change, signal) => interactions.mutate(native, change, signal),
-  }
 }
 
 /** @param ctx Host plugin context.

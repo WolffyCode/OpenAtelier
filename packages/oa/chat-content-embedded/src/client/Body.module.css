@@ -3,6 +3,9 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* A card can be shorter than a question to the user: its text scrolls, so its title and its answers stay in sight. */
+  container-type: size;
+  --dsh-composer-text-room: max(96px, 100cqh - 160px);
   min-height: 0;
 }
 

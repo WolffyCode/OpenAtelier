@@ -13,6 +13,8 @@ import type {
   BeginSubmissionInput, PendingSubmissionRetirement,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ComposerMessage } from '../src/client/contract/composer-senders.ts'
+import type { SubmitOutcome } from '../src/client/contract/input.ts'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 import { InputHub } from '../src/client/input/hub.ts'
 import { reportMessageSubmission } from '../src/client/input/submission-analytics.ts'
@@ -105,6 +107,24 @@ describe('ConversationController', () => {
     expect(b.updateQueue).toHaveBeenCalledWith('item-1', { kind: 'remove' })
     expect(b.cancel).toHaveBeenCalledOnce()
     expect(b.loadOlder).toHaveBeenCalledOnce()
+    await b.runtime.dispose()
+  })
+
+  it('hands a composer\'s message to its replacement sender and keeps the draft it refuses', async () => {
+    const b = await bench()
+    const id = b.runtime.sessions.binding('s1')!.session.sessionId
+    const sender = vi.fn((_message: ComposerMessage) => Promise.resolve<SubmitOutcome>({ kind: 'error', text: 'not now' }))
+    b.root.senders.set(id, sender)
+    b.shell.setDraft('for another owner')
+    b.shell.submit()
+    await vi.waitFor(() => { expect(sender).toHaveBeenCalledOnce() })
+    expect(sender.mock.calls[0]?.[0]).toMatchObject({ text: 'for another owner', attachmentIds: [], mode: 'queue' })
+    await b.runtime.flush()
+    expect(b.prompt).not.toHaveBeenCalled()
+    expect(b.shell.draftSnapshot.text).toBe('for another owner')
+    b.root.senders.set(id, undefined)
+    b.shell.submit()
+    await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledOnce() })
     await b.runtime.dispose()
   })
 

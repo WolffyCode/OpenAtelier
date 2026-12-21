@@ -147,13 +147,17 @@ export const InputBar = memo(function InputBar({
   // an unresolved promptError deliberately re-announces it once — the failure
   // is still pending, and a transient banner is its only surface. Attachment
   // rejections show product copy keyed by the wire reason — whichever domain
-  // refused them. Writer contention has localized recovery guidance; other
-  // failures retain the diagnostic message and code.
+  // refused them. Writer contention has localized recovery guidance, and
+  // a Session source words its own; other failures retain the diagnostic message and code.
   useEffect(() => {
     if (promptError === null) return
     const { error } = promptError
     if (error.code === 'session/writer-held') {
       showToast(t('error.sessionInUse'))
+      return
+    }
+    if (error.code === 'session/source-refused') {
+      if (error.message !== '') showToast(error.message)
       return
     }
     showToast(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'

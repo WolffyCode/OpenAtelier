@@ -26,6 +26,7 @@ function catalog() {
   const ctx = {
     sessions: { list: createSnapshotStore({ ids: [sid('a'), sid('b'), sid('c')], byId: Object.fromEntries(['a', 'b', 'c'].map(id => [id, summary(id)])) }) },
     workspaces: { list: workspaces },
+    agentSessions: { sessions: createSnapshotStore(new Map()) },
     uiSession: { sessionStatus: statuses, surfaces: { commandTarget: createSnapshotStore(undefined) } },
     remote: { $host: { home: '/home/test' } },
     hostStatus: { local: { status: link, reconnect: () => {} } },

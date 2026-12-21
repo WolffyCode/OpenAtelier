@@ -341,6 +341,18 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     }
   }
 
+  /** Have every tab on one conversation show another, which this holds until the tabs took it over. */
+  async showSession(from: SessionId, to: SessionId): Promise<void> {
+    const cancel = this.reserve(to)
+    try {
+      const state: ChatState = { target: conversationTargetOf(to) }
+      const tabs = [...this.entries()].filter(({ target }) => target.session === toOaSessionId(from))
+      await Promise.all(tabs.map(({ item }) => this.ctx.canvas.setState(item.id, state)))
+    } finally {
+      cancel()
+    }
+  }
+
   private blank(workspaceId: WorkspaceId): WorkspaceCreateRequest {
     return { cause: 'new', workspaceId, create: exclude => this.ctx.uiWorkspace.connectWorkspace(workspaceId, { exclude }) }
   }

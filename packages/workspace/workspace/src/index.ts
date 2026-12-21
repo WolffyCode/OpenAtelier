@@ -28,8 +28,7 @@ export type {
   Activity, ActivityRegistry, ActivitySource, SessionActivity, SessionActivityItem, SessionActivityKind,
   SessionActivityKindMap, ShutdownReason, StopResult, Workspace,
 } from './types.ts'
-export { InterruptibleActivityRegistry } from './interruptible-activity.ts'
-export type { InterruptibleActivityLogger } from './interruptible-activity.ts'
+export type { InterruptibleActivityLogger, InterruptibleActivityRegistry } from './interruptible-activity.ts'
 export { workspaceDomainState, workspaceRecord, workspaceDomainSpec } from './spec.ts'
 export type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 export { realpathNormalize } from './paths.ts'

@@ -41,6 +41,4 @@ Prompt content and cache keys stay unchanged.
 
 ### Dev Note
 
-In 0312, the embedded client will retire its own Session id conversions and use the exports of this package.
-
-The Host exports `toOaSessionId` and `toDshSessionId`. Run `pnpm exec vitest run packages/oa/agent-directory-builtin` after building the Desktop Host. The integration test uses an isolated profile and a local model adapter.
+Run `pnpm exec vitest run packages/oa/agent-directory-builtin` for the unit tests. `tests/builtin.e2e.ts` and `tests/shutdown.e2e.ts` start the built Desktop Host with an isolated profile and a local model adapter, so they belong to `pnpm run test:e2e`. Run `pnpm run build` first, then `pnpm run test:e2e packages/oa/agent-directory-builtin/`.

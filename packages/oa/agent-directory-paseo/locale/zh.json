@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "命令行 agent",
+    "description": "把经 Paseo 运行的本机命令行 agent 接进 OpenAtelier 的 agent 目录。"
+  }
+}

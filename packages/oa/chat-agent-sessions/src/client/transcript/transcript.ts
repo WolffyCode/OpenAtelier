@@ -1,0 +1,472 @@
+/**
+ * The rows of one conversation as DSH Session events. DSH appends to a log, while a row can grow or settle in place, so
+ * every change is either told as further events or, when that is not possible, asks for the whole window again.
+ */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type {
+  SessionAssistantStreamBaseline, SessionAssistantStreamFrame, SessionFollowFrame, SessionRequestId,
+  SessionWireEvent,
+} from '@deepseek-ai/dsh-api-session-controller/types'
+import type { CommandId } from '@deepseek-ai/dsh-commands/types'
+import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
+import { SessionSeq, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
+import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
+import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
+import { NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
+import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
+
+/** What a live change adds to the window; undefined asks for the whole window again. */
+export type TranscriptChange = readonly Exclude<SessionFollowFrame, { type: 'snapshot' }>[] | undefined
+
+/** The whole window as a follow opening carries it. */
+export interface TranscriptWindow {
+  readonly events: readonly SessionWireEvent[]
+  /** Seq of the last event; the seq before the first one while there is none. */
+  readonly cursor: number
+  readonly assistantStream: SessionAssistantStreamBaseline
+}
+
+/** Facts of the conversation the rows do not carry. */
+export interface TranscriptContext {
+  /** Model shown with a reply. */
+  readonly model: { readonly provider: string; readonly model: string }
+  /** The prompt request a message was sent with, so the composer's own echo of it goes when the row arrives. */
+  requestOf(message: MessageId): SessionRequestId | undefined
+  now(): number
+  readonly words: ToolWords
+}
+
+/** First seq and first turn number of a window. */
+export interface TranscriptStart { readonly seq: number; readonly turn: number }
+
+/** Where a conversation's first window with rows begins, with room below it for the history loaded later. */
+export const FIRST_WINDOW: TranscriptStart = { seq: 1_000_000_000, turn: 1_000_000 }
+
+type TextUpdate = Extract<PublicUpdate, { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' }>
+type CommandRun = Extract<PublicUpdate, { sessionUpdate: 'command_run' }>
+type SurfacePlacement = { readonly surfaceOp: 'append' }
+
+interface ReplyAttempt {
+  readonly row: ItemId
+  readonly step: number
+  readonly attemptId: LlmAttemptId
+  readonly startedAfterSeq: number
+  readonly kind: 'text' | 'reasoning'
+  text: string
+  chunks: number
+}
+
+interface OpenTurn {
+  id: TurnId
+  readonly number: number
+  steps: number
+  /** Opened for a user message and not used by a reply yet. */
+  unusedStep: number | undefined
+  /** Steps left open because a tool in them still runs. */
+  readonly toolSteps: Map<number, Set<string>>
+  hasReply: boolean
+}
+
+/** Stands for a command whose answer has not come yet. */
+const RUNNING = 'running'
+const COMPLETED: TurnEndReason = { kind: 'completed' }
+const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
+
+/** Text a prompt block puts into the user's message. */
+function promptText(block: PromptBlock): string {
+  switch (block.type) {
+    case 'text': return block.text
+    case 'resource_link': return `@${block.name}`
+    case 'resource': return block.resource.text
+    case 'image': return ''
+    default: return assertNever(block, 'prompt block')
+  }
+}
+
+/** The value as the wire carries it, without the fields that are undefined. */
+function jsonOf(value: object): JsonValue {
+  return JSON.parse(JSON.stringify(value)) as JsonValue
+}
+
+/** The text a reply row shows; a file the agent made reads as a link to it. */
+function replyText({ content }: TextUpdate): string {
+  return content.type === 'text' ? content.text : `[${content.name}](${content.uri})`
+}
+
+/** Incremental translation of one followed conversation. */
+export class RowTranscript {
+  private frames: Exclude<SessionFollowFrame, { type: 'snapshot' }>[] = []
+  private readonly settled = new Map<ItemId, string>()
+  private readonly callSteps = new Map<string, number>()
+  private turn: OpenTurn | undefined
+  private closedTurn: TurnId | undefined
+  /** The turn the agent is in, as the Session's state says. */
+  private running: TurnId | undefined
+  private attempt: ReplyAttempt | undefined
+  private turns: number
+  private revision = 0
+  private nextSeq: number
+  private time = 0
+
+  /**
+   * @param context - facts the rows do not carry.
+   * @param start - where the window begins. A reopened one starts after the one it replaces, as a log never goes back.
+   */
+  constructor(private readonly context: TranscriptContext, start: TranscriptStart) {
+    this.nextSeq = start.seq
+    this.turns = start.turn - 1
+  }
+
+  /** Number the next turn gets. */
+  get nextTurn(): number {
+    return this.turns + 1
+  }
+
+  /**
+   * Translate the window a conversation opens with.
+   * @param page - its rows and the turn in progress.
+   * @returns every event of the window, and the reply still being written.
+   */
+  open(page: Pick<Page, 'rows' | 'state'>): TranscriptWindow {
+    for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
+    this.running = page.state.turn?.id
+    if (this.running === undefined) this.endTurn(COMPLETED)
+    const events = this.take().flatMap(frame => frame.type === 'event' ? [frame.event] : [])
+    const { attempt } = this
+    const active = attempt === undefined || this.turn === undefined ? {} : {
+      activeAttempt: {
+        attemptId: attempt.attemptId, startedAfterSeq: SessionSeq(attempt.startedAfterSeq), turn: this.turn.number, step: attempt.step,
+        nextIndex: 1, stream: [{ type: 'chunk', time: this.time, chunk: this.wholeText(attempt) }],
+      },
+    }
+    if (attempt !== undefined) attempt.chunks = 1
+    return { events, cursor: this.nextSeq - 1, assistantStream: { revision: this.revision, ...active } }
+  }
+
+  /**
+   * Take in a new or changed row.
+   * @param row - the row as it stands now.
+   * @returns the events that say what changed.
+   */
+  upsert(row: Row): TranscriptChange {
+    return this.apply(row) ? this.take() : undefined
+  }
+
+  /**
+   * Take in what now holds for the Session; a turn that is over takes no more rows.
+   * @param state - the changed fields.
+   * @returns the closing events when the turn in progress ended, none otherwise.
+   */
+  state(state: SessionState): TranscriptChange {
+    if (state.turn === undefined) return []
+    const hasEnded = this.running !== undefined && state.turn?.id !== this.running
+    this.running = state.turn?.id
+    if (hasEnded) this.endTurn(COMPLETED)
+    return this.take()
+  }
+
+  private take(): Exclude<SessionFollowFrame, { type: 'snapshot' }>[] {
+    const { frames } = this
+    this.frames = []
+    return frames
+  }
+
+  /** @returns whether the row could be told as further events. */
+  private apply(row: Row): boolean {
+    const { item } = row
+    this.time = row.startedAt ?? this.context.now()
+    switch (item.kind) {
+      case 'update':
+        return this.applyUpdate(row, item.update)
+      case 'turn-end':
+        if (this.turn !== undefined) this.endTurn(item.reason === 'cancelled' ? STOPPED : COMPLETED)
+        return true
+      case 'error':
+        if (this.settled.has(row.id)) return true
+        this.settled.set(row.id, item.message)
+        this.enterTurn(row)
+        this.endTurn({ kind: 'error', error: { message: item.message, code: item.code } })
+        return true
+      case 'permission':
+      case 'question':
+        // Requests are answered in the composer's place, not in the flow.
+        return true
+      default:
+        return assertNever(item, 'conversation item')
+    }
+  }
+
+  private applyUpdate(row: Row, update: PublicUpdate): boolean {
+    switch (update.sessionUpdate) {
+      case 'user_message_chunk':
+        return this.applyUserMessage(row, update.content, update.messageId)
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk':
+        return this.applyReply(row, update)
+      case 'tool_call':
+      case 'tool_call_update':
+        return this.applyTool(row, update)
+      case 'command_run':
+        return this.applyCommand(row, update)
+      case 'notice':
+        return this.applyNotice(row, { severity: update.severity, title: update.title, description: update.description ?? '' })
+      case 'model_retry':
+        return this.applyNotice(row, { severity: 'warning', title: update.reason, description: '' })
+      case 'plan':
+      case 'compaction_update':
+        // The plan reaches the interface as Session state; compactions are not told yet.
+        return true
+    }
+  }
+
+  private applyUserMessage(row: Row, content: PromptBlock, messageId: MessageId): boolean {
+    const text = promptText(content)
+    const known = this.settled.get(row.id)
+    if (known !== undefined) return known === text
+    this.settled.set(row.id, text)
+    const isSteer = this.turn?.id === row.turn
+    if (!isSteer && this.turn !== undefined) this.endTurn(COMPLETED)
+    this.enterTurn(row)
+    this.settleReply()
+    const step = this.openStep()
+    const rpcId = this.context.requestOf(messageId)
+    this.append('user/message', {
+      id: brandString<DshMessageId>(messageId), role: 'user', content: [{ type: 'text', text }],
+      source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
+    }, { surfaceOp: 'append' })
+    if (this.turn !== undefined) this.turn.unusedStep = step
+    return true
+  }
+
+  private applyReply(row: Row, update: TextUpdate): boolean {
+    const text = replyText(update)
+    const known = this.settled.get(row.id)
+    if (known !== undefined) return known === text
+    const kind = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'text'
+    let { attempt } = this
+    if (attempt?.row !== row.id) {
+      if (!this.enterTurn(row)) return false
+      this.settleReply()
+      this.closeToolSteps()
+      attempt = this.startReply(row.id, kind)
+    }
+    this.growReply(attempt, text)
+    return true
+  }
+
+  /** A command that starts no turn is told as DSH tells its own: what was run, then what came of it. */
+  private applyCommand(row: Row, { name, input, status, output }: CommandRun): boolean {
+    const known = this.settled.get(row.id)
+    if (known !== undefined && known !== RUNNING) return known === `${status} ${output ?? ''}`
+    // The command starts no turn, so its answer is not folded away with the work of the one its line seemed to open.
+    if (this.turn?.hasReply === false) this.endTurn(COMPLETED)
+    const commandId = brandString<CommandId>(row.id)
+    if (known === undefined) this.append('command/run', { commandId, name, source: { kind: 'user' }, ...input === '' ? {} : { args: input } })
+    if (status === 'in_progress') {
+      this.settled.set(row.id, RUNNING)
+      return true
+    }
+    this.settled.set(row.id, `${status} ${output ?? ''}`)
+    this.append('command/done', {
+      commandId, kind: status === 'completed' ? 'success' : 'error', ...output === undefined ? {} : { text: output },
+    })
+    return true
+  }
+
+  private applyNotice(row: Row, notice: Omit<AgentNotice, 'id'>): boolean {
+    const material = JSON.stringify(notice)
+    const known = this.settled.get(row.id)
+    if (known !== undefined) return known === material
+    this.settled.set(row.id, material)
+    const told: AgentNotice = { id: row.id, ...notice }
+    this.push(NOTICE_EVENT, told, { ignorable: true })
+    return true
+  }
+
+  private applyTool(row: Row, update: ToolRow): boolean {
+    const call = translateTool(update, this.context.words)
+    const material = JSON.stringify(call)
+    const known = this.settled.get(row.id)
+    if (known === material) return true
+    if (known === undefined && !this.enterTurn(row)) return false
+    const callId = brandString<ToolCallId>(update.toolCallId)
+    let step = this.callSteps.get(update.toolCallId)
+    const turn = this.turn
+    // A result already told cannot be told again, and a turn already closed takes no more of its rows.
+    if (turn === undefined || (step !== undefined && turn.toolSteps.get(step)?.has(update.toolCallId) !== true)) return false
+    if (step === undefined) {
+      this.settleReply()
+      step = this.toolStep(turn)
+      this.callSteps.set(update.toolCallId, step)
+      turn.toolSteps.get(step)?.add(update.toolCallId)
+    }
+    this.settled.set(row.id, material)
+    const position = { turn: turn.number, step }
+    this.append('tool/call', { ...position, callId, name: call.name, arguments: JSON.stringify(call.args) })
+    const { result } = call
+    if (result === undefined) return true
+    this.time = row.endedAt ?? this.time
+    this.append('tool/result', {
+      ...position,
+      message: {
+        id: brandString<DshMessageId>(`${row.id}/result`), role: 'tool', toolCallId: callId, source: { kind: 'tool', callId },
+        content: result.text === '' ? [] : [{ type: 'text', text: result.text }], ...result.isError ? { isError: true } : {},
+      },
+      meta: jsonOf(result.meta),
+      ...result.error === undefined ? {} : { error: result.error },
+    }, { surfaceOp: 'append' })
+    turn.toolSteps.get(step)?.delete(update.toolCallId)
+    return true
+  }
+
+  /**
+   * Continue or open the turn a row belongs to.
+   * @returns false when the row's turn was already closed.
+   */
+  private enterTurn(row: Row): boolean {
+    const { turn } = this
+    if (turn !== undefined && (turn.id === row.turn || !turn.hasReply)) {
+      // A message can arrive under a turn id of its own before the agent opens the turn that answers it.
+      turn.id = row.turn
+      return true
+    }
+    if (turn === undefined && this.closedTurn === row.turn) return false
+    if (turn !== undefined) this.endTurn(COMPLETED)
+    this.turns += 1
+    this.turn = { id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false }
+    this.append('turn/start', { turn: this.turns })
+    return true
+  }
+
+  private endTurn(reason: TurnEndReason): void {
+    const { turn } = this
+    if (turn === undefined) return
+    this.settleReply()
+    if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
+    for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
+    this.append('turn/end', { turn: turn.number, reason })
+    this.closedTurn = turn.id
+    this.turn = undefined
+  }
+
+  private openStep(): number {
+    const { turn } = this
+    if (turn === undefined) throw /* plain-error: Every caller opens the turn first. */ new Error('A step needs an open turn')
+    const { unusedStep } = turn
+    if (unusedStep !== undefined) {
+      turn.unusedStep = undefined
+      return unusedStep
+    }
+    turn.steps += 1
+    this.append('step/start', { turn: turn.number, step: turn.steps })
+    return turn.steps
+  }
+
+  /** The step the tools running now share, which stays open while the reply goes on in later steps. */
+  private toolStep(turn: OpenTurn): number {
+    turn.hasReply = true
+    const last = [...turn.toolSteps.keys()].at(-1)
+    if (last !== undefined && last === turn.steps) return last
+    const step = this.openStep()
+    turn.toolSteps.set(step, new Set())
+    return step
+  }
+
+  private closeToolSteps(): void {
+    const { turn } = this
+    if (turn === undefined) return
+    for (const [step, running] of turn.toolSteps) {
+      if (running.size > 0) continue
+      this.append('step/end', { turn: turn.number, step })
+      turn.toolSteps.delete(step)
+    }
+  }
+
+  private startReply(row: ItemId, kind: ReplyAttempt['kind']): ReplyAttempt {
+    const step = this.openStep()
+    const { turn } = this
+    if (turn === undefined) throw /* plain-error: Every caller opens the turn first. */ new Error('A reply needs an open turn')
+    turn.hasReply = true
+    const attempt: ReplyAttempt = {
+      row, step, kind, attemptId: brandString<LlmAttemptId>(`${row}/reply`), startedAfterSeq: this.nextSeq - 1, text: '', chunks: 0,
+    }
+    this.attempt = attempt
+    this.revise(revision => ({
+      type: 'start', attemptId: attempt.attemptId, revision, startedAfterSeq: SessionSeq(attempt.startedAfterSeq), turn: turn.number, step,
+    }))
+    return attempt
+  }
+
+  private growReply(attempt: ReplyAttempt, text: string): void {
+    if (text === attempt.text) return
+    const isContinuation = text.startsWith(attempt.text)
+    const added = text.slice(attempt.text.length)
+    attempt.text = text
+    const delta = attempt.kind === 'text' ? { type: 'text-delta', index: 0, text: added } : { type: 'reasoning-delta', index: 0, text: added }
+    this.revise(revision => ({
+      type: 'chunk', attemptId: attempt.attemptId, revision, index: attempt.chunks, time: this.time,
+      chunk: isContinuation ? delta : this.wholeText(attempt),
+    }))
+    attempt.chunks += 1
+  }
+
+  /** The chunk that sets a reply's whole text at once. */
+  private wholeText({ kind, text }: ReplyAttempt) {
+    return { type: 'block-end', index: 0, block: { type: kind, text } }
+  }
+
+  /** Tell the reply being written as a finished message and close its step. */
+  private settleReply(): void {
+    const { attempt, turn } = this
+    if (attempt === undefined || turn === undefined) return
+    const { step, attemptId, kind, text } = attempt
+    const position = { turn: turn.number, step }
+    const { seq } = this.append('assistant/message', {
+      ...position, stream: [],
+      message: {
+        id: brandString<DshMessageId>(attempt.row), role: 'assistant', content: [{ type: kind, text }],
+        source: { kind: 'model', ...this.context.model },
+      },
+    }, { surfaceOp: 'append' })
+    this.revise(revision => ({
+      type: 'end', attemptId, revision, index: attempt.chunks, outcome: { kind: 'committed', eventType: 'assistant/message', seq },
+    }))
+    this.append('step/end', position)
+    this.settled.set(attempt.row, text)
+    this.attempt = undefined
+  }
+
+  private revise(frame: (revision: number) => SessionAssistantStreamFrame): void {
+    this.revision += 1
+    this.frames.push({ type: 'assistant-stream', frame: frame(this.revision) })
+  }
+
+  private append<T extends SessionEventType>(type: T, data: SessionEventMap[T], placement?: SurfacePlacement): { readonly seq: number } {
+    return this.push(type, data, placement)
+  }
+
+  private push(type: string, data: object, marks?: SurfacePlacement | { readonly ignorable: true }): { readonly seq: number } {
+    const seq = SessionSeq(this.nextSeq)
+    this.nextSeq += 1
+    this.frames.push({ type: 'event', event: { type, seq, time: this.time, data: jsonOf(data), ...marks } })
+    return { seq }
+  }
+}
+
+/**
+ * Translate whole turns that come before a window.
+ * @param context - facts the rows do not carry.
+ * @param rows - the turns, none of them still running.
+ * @param window - where the window after them begins.
+ * @returns their events, which end right before the window, and where they begin themselves.
+ */
+export function earlierTurns(
+  context: TranscriptContext, rows: readonly Row[], window: TranscriptStart,
+): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart } {
+  const page = { rows, state: { turn: null } }
+  // A log is numbered forwards, so how far back these turns reach is known only once they were translated.
+  const measured = new RowTranscript(context, { seq: 0, turn: 0 })
+  const { length } = measured.open(page).events
+  const start = { seq: window.seq - length, turn: window.turn - measured.nextTurn }
+  return { events: new RowTranscript(context, start).open(page).events, start }
+}

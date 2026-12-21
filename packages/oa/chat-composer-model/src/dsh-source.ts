@@ -1,0 +1,164 @@
+/** The composer of a conversation that is DSH's, or nobody's yet. */
+import { HarnessError, errorMessage } from '@deepseek-ai/dsh-error'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { PermissionCatalog, PermissionSelection } from '@deepseek-ai/dsh-permission-presets/client'
+import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-ui-permission-presets/client'
+import type {} from '@openatelier/chat-agent-sessions/client/service'
+import { agentChoiceOf, agentCli, pickedChoice } from './agent-catalog.ts'
+import { activeChoice, embeddedCli, type Routes } from './dsh-catalog.ts'
+import type { Meter } from './projections.ts'
+import type { Source } from './session.ts'
+import { surroundingsOf } from './surroundings.ts'
+
+function presetErrorOf(message: string | null) {
+  return message ? { kind: 'mode' as const, message } : null
+}
+
+/** The one row there is while the Host has no agent directory. */
+const DIRECTORY_ABSENT = { id: 'dsh', label: 'DSH', icon: 'bot' }
+
+/**
+ * Drive a conversation DSH runs itself, and a blank one until its first message: that one may still go to any agent.
+ * @param ctx - embedded chat plugin scope.
+ * @param binding - retained Session.
+ * @returns the source of its composer.
+ */
+export function dshSource(ctx: Context, binding: SessionBinding): Source {
+  const { sessionId, session } = binding
+  const surroundings = surroundingsOf(ctx, binding)
+  const { agents, choices } = ctx.agentSessions
+  const blocks = ctx.conversation.blocks
+  const block = blocks.storeFor(sessionId)
+  const selecting = { reason: '正在切换模型…' }
+  let disposed = false
+  function releaseSelection() {
+    // Another feature may have replaced our reason while the Host was saving.
+    if (block.getSnapshot() === selecting) blocks.set(sessionId, undefined)
+  }
+  const directory = ctx.modelDirectories.directoryFor(sessionId)
+  const permissions = session.projections.faceOf('permissions')
+  const pressure = session.projections.faceOf('contextPressure')
+  const breakdown = session.projections.faceOf('contextBreakdown')
+  const usage = session.projections.faceOf('tokenUsage')
+  const stats = session.projections.faceOf('sessionStats')
+  const embedded = () => agents.getSnapshot().find(agent => agent.embedded === true) ?? DIRECTORY_ABSENT
+  let presets: PermissionCatalog | undefined
+  let presetError: string | null = null
+  let refreshed: Routes | undefined
+  let generation = 0
+  let latestPresets = 0
+
+  return {
+    read() {
+      const state = directory.store.getSnapshot()
+      const selection = permissions.getSnapshot() as PermissionSelection | undefined
+      let localized: PermissionCatalog | undefined
+      if (selection && presets) {
+        const modes = ctx.permissionOptions.read(presets, selection.currentValue)
+        const options = presets.options.map((option) => {
+          const mode = modes.find(entry => entry.id === option.value)
+          if (!mode) return option
+          const description = mode.confirmation?.description ?? mode.detail
+          return { ...option, name: mode.label, ...description ? { description } : {} }
+        })
+        localized = { ...presets, options }
+      }
+      const shared = surroundings.read()
+      const own = embeddedCli(embedded(), refreshed ?? state, localized)
+      const offered = agents.getSnapshot().map(agent => agent.embedded === true ? own : agentCli(agent, ctx.agentSessions))
+      const clis = offered.length === 0 ? [own] : offered
+      const chosen = shared.phase === 'draft' ? choices.getSnapshot().get(sessionId) : undefined
+      const current = chosen === undefined
+        ? activeChoice(own, state.current, selection?.currentValue)
+        : pickedChoice(chosen, clis.find(cli => cli.id === chosen.agentId))
+      return {
+        ...shared, current, clis, canSwitch: false,
+        error: state.error ? { kind: 'model', message: state.error } : presetErrorOf(presetError),
+        loading: chosen === undefined && (state.status === 'idle' || state.status === 'loading'), saving: state.status === 'selecting',
+        meter: {
+          pressure: pressure.getSnapshot() as Meter['pressure'],
+          breakdown: breakdown.getSnapshot() as Meter['breakdown'],
+          usage: usage.getSnapshot() as Meter['usage'],
+          stats: stats.getSnapshot() as Meter['stats'],
+        },
+      }
+    },
+    subscribe(listener) {
+      const reloadModes = async () => {
+        const request = ++latestPresets
+        try {
+          const result = await ctx.remote.permissionPresets.catalog()
+          if (request !== latestPresets) return
+          if (!result.ok) throw result.error
+          presets = result.value
+          presetError = null
+        } catch (error) {
+          if (request !== latestPresets) return
+          presets = undefined
+          presetError = errorMessage(error)
+        }
+        listener()
+      }
+      const disposers = [
+        surroundings.subscribe(listener),
+        ...[agents, choices, permissions, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
+        directory.store.subscribe(() => {
+          generation++
+          refreshed = undefined
+          listener()
+        }),
+        ctx.remote.$on('permission-presets/catalog-changed', () => { void reloadModes() }),
+        ctx.permissionOptions.subscribe(listener),
+        ctx.on('connection/reset', () => { void reloadModes() }),
+      ]
+      void reloadModes()
+      return () => {
+        generation++
+        disposed = true
+        releaseSelection()
+        latestPresets++
+        for (const stop of disposers) stop()
+      }
+    },
+    async refresh() {
+      const request = ++generation
+      const looking = agents.getSnapshot().length === 0 ? undefined : ctx.agentSessions.refresh()
+      const response = await ctx.remote.models.catalog()
+      if (request !== generation) return
+      if (!response.ok) throw response.error
+      refreshed = response.value
+      await looking
+    },
+    async configure(choice) {
+      if (choice.cliId !== embedded().id) {
+        ctx.agentSessions.choose(sessionId, agentChoiceOf(choice))
+        return
+      }
+      ctx.agentSessions.choose(sessionId, undefined)
+      if (!choice.modelId) throw new HarnessError('模型不可用', 'OA_COMPOSER_MODEL_UNAVAILABLE')
+      if (!block.getSnapshot()) blocks.set(sessionId, selecting)
+      try {
+        const current = directory.store.getSnapshot().current
+        const mode = permissions.getSnapshot() as PermissionSelection | undefined
+        if (current?.provider !== choice.supplierId || current.model !== choice.modelId || current.reasoningEffort !== choice.strengthId) {
+          const result = await directory.select({
+            provider: choice.supplierId, model: choice.modelId,
+            ...choice.strengthId ? { reasoningEffort: choice.strengthId } : {},
+          })
+          if (!result.ok) throw result.error
+        }
+        if (!disposed && choice.modeId && mode?.currentValue !== choice.modeId) {
+          const result = await session.command('/permission ' + choice.modeId)
+          if (!result.ok) throw result.error
+          if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
+        }
+      } finally {
+        releaseSelection()
+      }
+    },
+    setDraft: surroundings.setDraft.bind(surroundings),
+  }
+}

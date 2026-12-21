@@ -111,6 +111,11 @@ async function archive(ctx: Context, effect: Extract<Effect, { type: 'archive' }
       return { ok: true, changed: receipt.map(toOaSessionId) }
     }
     for (const id of ids) {
+      if (ctx.agentSessions.sessions.getSnapshot().has(id)) {
+        await ctx.agentSessions.setArchived(id, true)
+        changed.push(toOaSessionId(id))
+        continue
+      }
       const added = await ctx.workspaces.archiveSession(id, { stopActivity: effect.stop })
       if (added) changed.push(toOaSessionId(id))
     }
@@ -165,7 +170,8 @@ async function changeEach(ctx: Context, effect: Extract<Effect, { type: 'unpin' 
   for (const id of effect.ids) {
     const session = toDshSessionId(id)
     try {
-      if (effect.type === 'restore') await ctx.workspaces.unarchiveSession(session)
+      if (effect.type === 'restore' && ctx.agentSessions.sessions.getSnapshot().has(session)) await ctx.agentSessions.setArchived(session, false)
+      else if (effect.type === 'restore') await ctx.workspaces.unarchiveSession(session)
       else if (effect.type === 'unpin') await ctx.workspaces.unpinSession(session)
       else await ctx.uiSession.sessionStatus.mark(session, effect.unread)
       changed.push(id)

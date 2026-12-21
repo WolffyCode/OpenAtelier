@@ -76,7 +76,7 @@ interface LiveState {
 
 /** Command surface: session-keyed directory + '/' source + contribution registry + per-session popups. */
 export class CommandUiRuntime extends Service implements CommandUiContract {
-  static inject = ['inputTriggers', 'sessions', 'remote', 'remote.commands']
+  static inject = ['inputTriggers', 'sessions', 'sessionSources', 'remote', 'remote.commands']
 
   private readonly directory: CommandDirectory
   private readonly live: LiveState = {
@@ -107,7 +107,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         if (state.openState !== 'open') {
           throw state.openError ?? new Error(`session "${sessionId}" is not open`)
         }
-        const result = await ctx.remote.commands.list(sessionId)
+        const result = await this.commandsOf(sessionId).list(sessionId)
         if (!result.ok) throw new Error(`command.list failed: ${result.error.code}: ${result.error.message}`)
         return result.value
       })
@@ -130,6 +130,11 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     // prewarming so a newly opened menu waits for the replacement catalog.
     ctx.remote.$on('agent-preset/selected', (sessionId) => { this.directory.resetSession(sessionId) })
     ctx.on('connection/reset', () => { this.directory.resetConnected() })
+  }
+
+  /** A Session kept beside the Host answers for its own commands. */
+  private commandsOf(sessionId: SessionId): Pick<Context['remote']['commands'], 'list' | 'execute'> {
+    return this.ctx.sessionSources.commandsOf(sessionId) ?? this.ctx.remote.commands
   }
 
   /**
@@ -422,7 +427,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     line: string,
     attachments: readonly SubmitAttachment[] = [],
   ): Promise<SubmitOutcome> {
-    const result = await this.ctx.remote.commands.execute(session.sessionId, line, attachments)
+    const result = await this.commandsOf(session.sessionId).execute(session.sessionId, line, attachments)
     if (!result.ok) throw new Error(`command.execute failed: ${result.error.code}: ${result.error.message}`)
     if (result.value === undefined) return { kind: 'error', text: `unknown or malformed command: ${line}` }
     this.notifyExecuted(session.sessionId, submittedCommandName(line), result.value.result)

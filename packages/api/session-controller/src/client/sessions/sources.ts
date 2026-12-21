@@ -1,0 +1,152 @@
+/**
+ * Sessions kept somewhere other than this Host's Session log. A source supplies their catalog rows and answers the
+ * Remote calls the Client object layer makes for them, so one Session implementation serves every conversation.
+ *
+ * @module @deepseek-ai/dsh-api-session-controller/client/sessions/sources
+ */
+
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { CommandDescriptor, CommandExecution, CommandSubmitAttachment } from '@deepseek-ai/dsh-commands/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { SessionAddress, SessionSummary } from '../../types.ts'
+import type { SessionCallsRemote, SessionCommandsRemote, SessionRemotes } from './remotes.ts'
+
+/** Session calls that address one existing Session; a source answers them for the Sessions it owns. */
+export type SessionSourceCalls = Pick<
+  SessionCallsRemote,
+  'follow' | 'page' | 'prompt' | 'attachment' | 'updateQueue' | 'cancel' | 'rename' | 'projections'
+>
+
+/** What a source answers about the slash commands of a Session it owns. */
+export interface SessionSourceCommands extends SessionCommandsRemote {
+  /**
+   * List what the Session offers after `/`. A line naming none of them is sent as a message.
+   * @param sessionId - one of the source's Sessions.
+   */
+  list(sessionId: SessionId): Promise<RemoteResult<readonly CommandDescriptor[]>>
+  execute(
+    sessionId: SessionId, line: string, attachments: readonly CommandSubmitAttachment[], signal?: AbortSignal,
+  ): Promise<RemoteResult<CommandExecution | undefined>>
+}
+
+/** Owner of Sessions that this Host's Session log does not contain. */
+export interface SessionSource {
+  /** Catalog rows of every Session the source owns, in its own order. */
+  readonly rows: ObservableSnapshot<readonly SessionSummary[]>
+  /**
+   * Whether the source answers for a Session. A Session just created may be owned before its row arrives.
+   * @param sessionId - Session identity from any caller.
+   * @returns whether calls for it go to this source instead of the Host's Session log.
+   */
+  owns(sessionId: SessionId): boolean
+  /** The calls for one owned Session, with the Host's request and result types. */
+  readonly session: SessionSourceCalls
+  /** The slash commands of an owned Session. */
+  readonly commands: SessionSourceCommands
+}
+
+/** The service `ctx.sessionSources`, which adds Sessions this Host's Session log does not contain. */
+export interface SessionSourceRegistry {
+  /**
+   * Add a source: its rows join the catalog of `ctx.sessions`, and retaining one opens it through the source.
+   * @param source - rows, ownership and the calls answered for them.
+   * @returns removal of the source and its rows; an open Session of it stays retained but answers nothing more.
+   */
+  register(source: SessionSource): () => void
+  /**
+   * Find who answers about a Session's slash commands.
+   * @param sessionId - Session the commands are for.
+   * @returns the commands of the source that owns it, or undefined for a Session of the Host.
+   */
+  commandsOf(sessionId: SessionId): SessionSourceCommands | undefined
+}
+
+/** Registered sources and the Remote surface that routes each call to the owner of its Session. */
+export class SessionSources {
+  private readonly sources = new Set<SessionSource>()
+  /** The Host's Remote surface with Session-addressed calls routed by ownership. */
+  readonly remotes: SessionRemotes
+
+  /** @param host - generated Remote namespaces of the connected Host. */
+  constructor(private readonly host: SessionRemotes) {
+    this.remotes = {
+      // The Host surface is a traced service member; reading it per call keeps the caller's connection.
+      $stream: options => host.$stream(options),
+      subagents: host.subagents,
+      commands: {
+        execute: (sessionId, ...rest) => (this.commandsOf(sessionId) ?? host.commands).execute(sessionId, ...rest),
+      },
+      session: this.routedCalls(),
+    }
+  }
+
+  /**
+   * Add one owner of Sessions.
+   * @param source - rows, ownership and calls.
+   * @returns removal of exactly this registration.
+   */
+  add(source: SessionSource): () => void {
+    this.sources.add(source)
+    return () => { this.sources.delete(source) }
+  }
+
+  /**
+   * Find who answers about a Session's slash commands.
+   * @param sessionId - Session the commands are for.
+   * @returns the owning source's commands, or undefined for a Session of the Host.
+   */
+  commandsOf(sessionId: SessionId): SessionSourceCommands | undefined {
+    return this.ownerOf(sessionId)?.commands
+  }
+
+  /**
+   * Read the Sessions every registered source lists now.
+   * @returns their catalog rows.
+   */
+  rows(): readonly SessionSummary[] {
+    return [...this.sources].flatMap(source => source.rows.getSnapshot())
+  }
+
+  /**
+   * Find the source answering for a Session.
+   * @param sessionId - Session identity.
+   * @returns the source, or undefined for a Session of this Host's log.
+   */
+  ownerOf(sessionId: SessionId): SessionSource | undefined {
+    for (const source of this.sources) if (source.owns(sessionId)) return source
+    return undefined
+  }
+
+  private callsFor(sessionId: SessionId): SessionSourceCalls {
+    return this.ownerOf(sessionId)?.session ?? this.host.session
+  }
+
+  /** A subagent's conversation belongs to its parent's log, which is always the Host's. */
+  private callsAt(address: SessionAddress): SessionSourceCalls {
+    return address.kind === 'session' ? this.callsFor(address.sessionId) : this.host.session
+  }
+
+  /** The generated Remote methods count their arguments, so each call passes on exactly what it was given. */
+  private routedCalls(): SessionCallsRemote {
+    const { host } = this
+    return {
+      control: signal => host.session.control(signal),
+      create: request => host.session.create(request),
+      fork: request => host.session.fork(request),
+      search: (...call) => host.session.search(...call),
+      list: async (...call) => {
+        const result = await host.session.list(...call)
+        return result.ok ? { ok: true, value: { items: [...this.rows(), ...result.value.items] } } : result
+      },
+      follow: (request, ...rest) => this.callsAt(request.address).follow(request, ...rest),
+      page: (request, ...rest) => this.callsAt(request.address).page(request, ...rest),
+      prompt: (request, ...rest) => this.callsFor(request.sessionId).prompt(request, ...rest),
+      attachment: request => this.callsFor(request.sessionId).attachment(request),
+      updateQueue: request => this.callsFor(request.sessionId).updateQueue(request),
+      cancel: request => this.callsFor(request.sessionId).cancel(request),
+      rename: request => this.callsFor(request.sessionId).rename(request),
+      projections: (request, ...rest) => this.callsFor(request.sessionId).projections(request, ...rest),
+    }
+  }
+}

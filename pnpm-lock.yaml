@@ -1067,6 +1067,9 @@ importers:
       '@openatelier/canvas':
         specifier: workspace:*
         version: link:../../packages/oa/canvas
+      '@openatelier/chat-agent-sessions':
+        specifier: workspace:*
+        version: link:../../packages/oa/chat-agent-sessions
       '@openatelier/chat-content-embedded':
         specifier: workspace:*
         version: link:../../packages/oa/chat-content-embedded
@@ -19576,8 +19579,110 @@ importers:
         specifier: ^6.1.1
         version: 6.1.1(supports-color@9.4.0)(typescript@6.0.3)(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
 
+  packages/oa/chat-agent-sessions:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-api-gateway':
+        specifier: workspace:*
+        version: link:../../api/gateway
+      '@deepseek-ai/dsh-api-remote-access':
+        specifier: workspace:*
+        version: link:../../api/remote-access
+      '@deepseek-ai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@deepseek-ai/dsh-api-session-controller':
+        specifier: workspace:*
+        version: link:../../api/session-controller
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@deepseek-ai/dsh-client-store':
+        specifier: workspace:*
+        version: link:../../client/store
+      '@deepseek-ai/dsh-client-ui-approval':
+        specifier: workspace:*
+        version: link:../../client/ui-approval
+      '@deepseek-ai/dsh-client-ui-chat':
+        specifier: workspace:*
+        version: link:../../client/ui-chat
+      '@deepseek-ai/dsh-client-ui-conversation':
+        specifier: workspace:*
+        version: link:../../client/ui-conversation
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@deepseek-ai/dsh-client-ui-user-questions':
+        specifier: workspace:*
+        version: link:../../client/ui-user-questions
+      '@deepseek-ai/dsh-commands':
+        specifier: workspace:*
+        version: link:../../interaction/commands
+      '@deepseek-ai/dsh-error':
+        specifier: workspace:*
+        version: link:../../util/error
+      '@deepseek-ai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@deepseek-ai/dsh-tool-todo':
+        specifier: workspace:*
+        version: link:../../todo/tool-todo
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@deepseek-ai/dsh-user-questions':
+        specifier: workspace:*
+        version: link:../../interaction/user-questions
+      '@deepseek-ai/dsh-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
+      '@deepseek-ai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@openatelier/agent-contracts':
+        specifier: workspace:~
+        version: link:../agent-contracts
+      '@openatelier/agent-directory':
+        specifier: workspace:~
+        version: link:../agent-directory
+      '@openatelier/chat-content-embedded':
+        specifier: workspace:~
+        version: link:../chat-content-embedded
+      '@openatelier/hosts':
+        specifier: workspace:~
+        version: link:../hosts
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      vite:
+        specifier: 8.2.2
+        version: 8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0)
+      vite-tsconfig-paths:
+        specifier: ^6.1.1
+        version: 6.1.1(supports-color@9.4.0)(typescript@5.9.3)(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
+
   packages/oa/chat-composer-model:
     dependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
         version: link:../../util/error
@@ -19624,6 +19729,12 @@ importers:
       '@deepseek-ai/dsh-token-meter':
         specifier: workspace:*
         version: link:../../llm/token-meter
+      '@openatelier/agent-contracts':
+        specifier: workspace:~
+        version: link:../agent-contracts
+      '@openatelier/chat-agent-sessions':
+        specifier: workspace:~
+        version: link:../chat-agent-sessions
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
@@ -19700,6 +19811,9 @@ importers:
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
+      '@openatelier/chat-agent-sessions':
+        specifier: workspace:~
+        version: link:../chat-agent-sessions
       '@openatelier/chat-composer-model':
         specifier: workspace:~
         version: link:../chat-composer-model
@@ -19900,6 +20014,9 @@ importers:
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
+      '@openatelier/chat-agent-sessions':
+        specifier: workspace:~
+        version: link:../chat-agent-sessions
       '@openatelier/chat-content-embedded':
         specifier: workspace:~
         version: link:../chat-content-embedded
@@ -19978,6 +20095,9 @@ importers:
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
+      '@openatelier/chat-agent-sessions':
+        specifier: workspace:~
+        version: link:../chat-agent-sessions
       '@openatelier/chat-content-embedded':
         specifier: workspace:~
         version: link:../chat-content-embedded
@@ -20307,10 +20427,10 @@ importers:
         specifier: workspace:*
         version: link:../../util/error
       '@openatelier/agent-contracts':
-        specifier: workspace:*
+        specifier: workspace:~
         version: link:../agent-contracts
       '@openatelier/agent-directory':
-        specifier: workspace:*
+        specifier: workspace:~
         version: link:../agent-directory
 
   packages/oa/identity: {}
@@ -20393,6 +20513,15 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
+      '@getpaseo/plugin':
+        specifier: 0.22.2
+        version: 0.22.2(@getpaseo/client@0.22.2)(@getpaseo/protocol@0.22.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/oa/search:
     devDependencies:
@@ -44335,6 +44464,10 @@ snapshots:
 
   ts-dedent@2.3.0: {}
 
+  tsconfck@3.1.6(typescript@5.9.3):
+    optionalDependencies:
+      typescript: 5.9.3
+
   tsconfck@3.1.6(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
@@ -44603,6 +44736,16 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
+
+  vite-tsconfig-paths@6.1.1(supports-color@9.4.0)(typescript@5.9.3)(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0)):
+    dependencies:
+      debug: 4.4.3(supports-color@9.4.0)
+      globrex: 0.1.2
+      tsconfck: 3.1.6(typescript@5.9.3)
+      vite: 8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0)
+    transitivePeerDependencies:
+      - supports-color
+      - typescript
 
   vite-tsconfig-paths@6.1.1(supports-color@9.4.0)(typescript@6.0.3)(vite@8.2.2(@types/node@22.20.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0)):
     dependencies:

@@ -357,6 +357,34 @@ describe('remote-access whenAccess', () => {
     await access.dispose()
   })
 
+  it('answers for a resource the Host does not hold from its owner, to the owning Peer too, until that plugin goes', async () => {
+    const access = await mounted({ type: 'baseline', owner: true })
+    let answers: ReadonlyMap<string, ReadonlySet<string>> = new Map([['s1', new Set(['test/guarded'])]])
+    let changed = (): void => {}
+    const grants = {
+      getSnapshot: () => answers,
+      subscribe: (told: () => void) => { changed = told; return () => { changed = () => {} } },
+    }
+    const answer = (actions: readonly string[]): void => { answers = new Map([['s1', new Set(actions)]]); changed() }
+    const listener = vi.fn()
+    const fork = access.ctx.remoteAccess.source('test-shelf', 's1', 'session/fork')
+    fork.subscribe(listener)
+    const owner = access.ctx.plugin({ inject: ['remoteAccess'], apply: (ctx: Context) => { ctx.remoteAccess.grant('test-shelf', grants) } })
+    await owner.await()
+    expect(listener).toHaveBeenCalledOnce()
+    expect(fork.getSnapshot()).toBe(false)
+    expect(access.ctx.remoteAccess.source('test-shelf', 's1', 'test/guarded').getSnapshot()).toBe(true)
+    // Any other resource stays with the Peer's own grants.
+    expect(access.ctx.remoteAccess.source('test-shelf', 's2', 'session/fork').getSnapshot()).toBe(true)
+    answer(['session/fork'])
+    expect(fork.getSnapshot()).toBe(true)
+    answer([])
+    expect(fork.getSnapshot()).toBe(false)
+    await owner.dispose()
+    expect(fork.getSnapshot()).toBe(true)
+    await access.dispose()
+  })
+
   it('disposes a non-owner\'s effects once its stream fails terminally', async () => {
     const access = await mounted(followOn({ kind: 'global' }))
     vi.spyOn(access.ctx.logger, 'error').mockImplementation(() => undefined)

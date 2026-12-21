@@ -74,6 +74,12 @@
 | 0311-D27 | `packages/util/atomic-write/README.md` | 写明上一条的用法 |
 | 0311-D27 | `packages/util/atomic-write/README.zh.md` | 写明上一条的用法 |
 | 0311-D27 | `packages/util/atomic-write/README.i18n.yaml` | 中英说明的配对记录 |
+| 0311-D28 | `packages/workspace/workspace/src/index.ts` | 插件入口只留加载器要读的导出，可中断活动登记表改从子路径取，入口只导出它的类型 |
+| 0311-D28 | `packages/workspace/workspace/package.json` | 加 `./interruptible-activity` 子路径 |
+| 0311-D28 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
+| 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |
@@ -1198,6 +1204,100 @@
 | 0311-D22 | `pnpm-workspace.yaml` | 私有守护进程换到 Paseo 0.22.2，六个包按确切版本放行 |
 | 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
 | 0311-D20 | `tsconfig.base.json` | 登记协议的 agent 插件、MCP 和全局说明子路径 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源的登记，按会话归属把调用分给来源或 Host |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/service.ts` | 提供 ctx.sessionSources，来源的行进会话目录 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/manager.ts` | 收下来源给的一行 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/remotes.ts` | 会话对象用到的调用单列成一个类型 |
+| 0311-D80 | `packages/api/session-controller/src/client/index.ts` | 导出来源类型，声明 ctx.sessionSources |
+| 0311-D80 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对来源会话的列表、打开、调用分派和撤掉 |
+| 0311-D80 | `packages/api/session-controller/README.md` | 说明会话来源 |
+| 0311-D80 | `packages/api/session-controller/README.zh.md` | 说明会话来源 |
+| 0311-D80 | `packages/api/session-controller/README.i18n.yaml` | 同步会话来源说明的翻译记录 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/contract/composer-senders.ts` | 定下输入框消息交给别的归属方的契约 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/input/senders.ts` | 按会话登记替代的发送方 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/input/hub.ts` | 普通消息先交给登记的发送方 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/service.ts` | 提供 ctx.conversation.senders |
+| 0311-D81 | `packages/client/ui-conversation/src/client/index.ts` | 导出发送方类型 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 矮卡片可以给出输入区文字的可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 核对消息转交、拒收留草稿和撤掉后恢复 |
+| 0311-D81 | `packages/client/ui-conversation/README.md` | 说明发送方和可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/README.zh.md` | 说明发送方和可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/README.i18n.yaml` | 同步发送方说明的翻译记录 |
+| 0311-D82 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可带命令、说明和只能拒绝，定下 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/src/client/index.ts` | 提供 ctx.approvalRequests，与 Agent 的批准共用一套呈现 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 把请求自带的命令和说明交给卡片 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画请求自带的命令，只能拒绝时去掉允许 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 长命令自己滚动，长路径换行 |
+| 0311-D82 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对别的来源的批准、撤回、命令原文和只能拒绝 |
+| 0311-D82 | `packages/client/ui-approval/README.md` | 说明 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/README.zh.md` | 说明 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/README.i18n.yaml` | 同步批准请求说明的翻译记录 |
+| 0311-D83 | `packages/client/ui-user-questions/src/client/index.ts` | 提供 ctx.questionRequests，别的来源也用同一个提问面板 |
+| 0311-D83 | `packages/client/ui-user-questions/tests/browser-plugin.client.spec.ts` | 核对别的来源提问的回答、放弃和撤回 |
+| 0311-D83 | `packages/client/ui-user-questions/README.md` | 说明 ctx.questionRequests |
+| 0311-D83 | `packages/client/ui-user-questions/README.zh.md` | 说明 ctx.questionRequests |
+| 0311-D83 | `packages/client/ui-user-questions/README.i18n.yaml` | 同步提问请求说明的翻译记录 |
+| 0311-D84 | `packages/api/remote-access/src/client/state.ts` | Host 不持有的资源由归属方回答能做什么 |
+| 0311-D84 | `packages/api/remote-access/src/client/mount.ts` | 提供 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/tests/client-access.client.spec.ts` | 核对归属方的回答、更新和撤掉 |
+| 0311-D84 | `packages/api/remote-access/README.md` | 说明 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/README.zh.md` | 说明 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/README.i18n.yaml` | 同步访问回答说明的翻译记录 |
+| 0311-D84 | `packages/test-support/client-runtime/src/access.ts` | 测试用的访问服务补上 grant |
+| 0311-D85 | `packages/client/ui-approval/src/client/index.ts` | 撤回批准卡时用内置错误的理由 |
+| 0311-D85 | `packages/api/session-controller/src/client/sessions/sources.ts` | 补上取全部来源行的说明 |
+| 0311-D85 | `scripts/gen-cordis-catalog.ts` | 登记四个客户端服务的文档归属 |
+| 0311-D86 | `scripts/verify-package-readme-model-experience.ts` | 登记本地 CLI 对话包的模型体验 |
+| 0311-D86 | `tsconfig.base.json` | 登记本地 CLI 对话包的源码入口 |
+| 0311-D86 | `tsconfig.client.json` | 把本地 CLI 对话包纳入客户端编译 |
+| 0311-D86 | `apps/desktop/scripts/prepare-package-set.ts` | 本地 CLI 对话包随桌面打包 |
+| 0311-D86 | `apps/desktop-host/package.json` | 桌面宿主依赖本地 CLI 对话包 |
+| 0311-D87 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可以给允许按钮起名 |
+| 0311-D87 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对允许按钮用请求给的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.md` | 说明允许按钮的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.zh.md` | 说明允许按钮的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.i18n.yaml` | 说明允许按钮的名字 |
+| 0311-D88 | `packages/api/session-controller/src/client/sessions/sources.ts` | 来源会话自己给出斜杠命令清单 |
+| 0311-D88 | `packages/api/session-controller/src/client/sessions/service.ts` | 提供 ctx.sessionSources.commandsOf |
+| 0311-D88 | `packages/api/session-controller/src/client/index.ts` | 导出来源的命令类型 |
+| 0311-D88 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 来源会话的命令替身补上清单和执行结果 |
+| 0311-D88 | `packages/api/session-controller/README.md` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/api/session-controller/README.zh.md` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/api/session-controller/README.i18n.yaml` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/client/ui-commands/src/client/service.ts` | 命令清单和执行走会话所属的来源 |
+| 0311-D88 | `packages/client/ui-commands/src/client/index.ts` | 依赖会话来源服务 |
+| 0311-D88 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对来源会话问自己的来源，不认识的命令当消息 |
+| 0311-D88 | `packages/client/ui-commands/tests/browser-plugin.client.spec.ts` | 补上会话来源服务的替身 |
+| 0311-D89 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可以单独给出目录 |
+| 0311-D89 | `packages/client/ui-approval/src/client/index.ts` | 导出批准卡的目录类型 |
+| 0311-D89 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 目录单独一行，省略中间，指着看全 |
+| 0311-D89 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 命令让出高度自己滚，矮卡里决定所需的内容不滚动就能看到 |
+| 0311-D89 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对目录行的全文和最后一段 |
+| 0311-D89 | `packages/client/ui-approval/README.md` | 说明批准卡的目录行 |
+| 0311-D89 | `packages/client/ui-approval/README.zh.md` | 说明批准卡的目录行 |
+| 0311-D89 | `packages/client/ui-approval/README.i18n.yaml` | 说明批准卡的目录行 |
+| 0311-D90 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标出只介绍命令的标题 |
+| 0311-D90 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮卡按标记收起标题，过样式选择器规则 |
+| 0311-D92 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 加 compact：只画改动的行，单个文件不重复路径 |
+| 0311-D92 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | compact 的边距 |
+| 0311-D92 | `packages/client/ui-primitives/tests/diff-block.client.spec.tsx` | 核对 compact 画什么 |
+| 0311-D92 | `packages/client/ui-primitives/README.md` | 说明 compact |
+| 0311-D92 | `packages/client/ui-primitives/README.zh.md` | 说明 compact |
+| 0311-D92 | `packages/client/ui-primitives/README.i18n.yaml` | 同步 compact 说明的翻译记录 |
+| 0311-D93 | `packages/client/ui-approval/src/client/contract/slots.ts` | 目录改叫 location（文件或目录），批准请求可带文件改动 changes |
+| 0311-D93 | `packages/client/ui-approval/src/client/index.ts` | 导出改名后的类型 |
+| 0311-D93 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画要写的内容，自己滚动 |
+| 0311-D93 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 改动内容让位滚动，矮卡里也看得到 |
+| 0311-D93 | `packages/client/ui-approval/src/client/locales.ts` | 展开和收起改动的八种语言文案 |
+| 0311-D93 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对改动内容和文件名都在卡里 |
+| 0311-D93 | `packages/client/ui-approval/README.md` | 说明 location 和 changes |
+| 0311-D93 | `packages/client/ui-approval/README.zh.md` | 说明 location 和 changes |
+| 0311-D93 | `packages/client/ui-approval/README.i18n.yaml` | 同步 location 和 changes 说明的翻译记录 |
+| 0311-D94 | `packages/api/session-controller/src/types.ts` | 会话来源拒绝调用的错误码 session/source-refused |
+| 0311-D94 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 来源写给用户的话原样显示，不带错误码 |
+| 0311-D94 | `packages/api/session-controller/README.md` | 说明 session/source-refused |
+| 0311-D94 | `packages/api/session-controller/README.zh.md` | 说明 session/source-refused |
+| 0311-D94 | `packages/api/session-controller/README.i18n.yaml` | 同步 session/source-refused 说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -1253,6 +1353,7 @@
 | 0313-D202 | `tsconfig.base.json` | 加通知插件根入口 `@openatelier/notices` 的源码路径：开发时宿主（CLI、整窗用例）按它找到插件（E6） |
 | 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
+| 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
 | 0313-D48 | `packages/client/ui-workspace/README.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
@@ -1885,7 +1986,17 @@
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
 | 0311-D140 | `pnpm-lock.yaml` | Codex 模块的导入项；smol-toml 仓库里已有，第三方依赖不变 |
 | 0311-D141 | `pnpm-lock.yaml` | Codex 模块依赖凭据库，第三方依赖不变 |
+| 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
+| 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
+| 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
+| 0311-D86 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
+| 0311-D86 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：本地 CLI 对话包 |
+| 0311-D89 | `pnpm-lock.yaml` | 本地 CLI 对话包使用错误消息工具 |
+| 0311-P87 | `pnpm-lock.yaml` | 本地 CLI 对话包画提示行要用的界面依赖 |
+| 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
+| 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
+| 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
 
 ## 迁走
 

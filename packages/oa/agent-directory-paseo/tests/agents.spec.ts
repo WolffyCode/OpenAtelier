@@ -8,7 +8,7 @@ import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
 import type { PaseoAgent } from '../src/agent.ts'
-import { agentProvider } from '../src/index.ts'
+import { agentProvider } from '../src/provider.ts'
 import { fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
