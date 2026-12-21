@@ -6,6 +6,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CanvasComponentType, CanvasId, CardId, ComponentId, ComponentRef } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { describe, expect, it, vi } from 'vitest'
@@ -21,6 +22,7 @@ const implementation = '@openatelier/component-terminal#terminal'
 const localHost = brandString<HostId>('this-computer')
 const otherHost = brandString<HostId>('that-computer')
 const canvasId = brandString<CanvasId>('canvas-a')
+const homePlace = brandString<SessionId>('directory:~')
 const cardId = brandString<CardId>('card-being-made')
 const componentId = brandString<ComponentId>('tab-being-made')
 
@@ -127,7 +129,7 @@ describe('component-terminal', () => {
     const started = start()
     await started.plugin.await()
     const type = kindOf(started.registeredKinds)
-    const title = type.title?.(refOf({ terminalId: 'not-known-here' as WebTerminalId, place: 'directory:~' }))
+    const title = type.title?.(refOf({ terminalId: 'not-known-here' as WebTerminalId, place: homePlace }))
     if (title === undefined) throw new Error('The kind names no tab')
     expect(title.getSnapshot()).toBe('终端')
     started.locale.speak('en')
@@ -140,7 +142,7 @@ describe('component-terminal', () => {
     const type = kindOf(started.registeredKinds)
     const opened = await started.ctx.terminal.open()
     if (opened.status !== 'opened') throw new Error('The terminal was not opened')
-    const state = { terminalId: opened.id, place: 'directory:~' }
+    const state = { terminalId: opened.id, place: homePlace }
     const unfinished = type.unfinished?.(refOf(state))
     if (unfinished === undefined) throw new Error('The kind tells of no work')
     expect(unfinished.getSnapshot()).toBeUndefined()

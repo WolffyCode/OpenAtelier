@@ -5,7 +5,7 @@
  * reads snapshots off them and tells when each one changes.
  * @module
  */
-import { directoryOfPlace } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { ClientTerminals, TerminalView, TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -133,7 +133,7 @@ export class TerminalSessions {
    * @returns the terminal.
    */
   start(place: SessionId, launch: TerminalLaunch): TerminalSession {
-    const id = randomUUID() as TerminalId
+    const id = brandString<TerminalId>(randomUUID())
     const view = this.terminals.start(place, id, launch)
     const session: TerminalSession = { id, place, view, canvasId: undefined, isAwaitingTab: true, componentId: undefined }
     this.remember(session)
@@ -155,25 +155,6 @@ export class TerminalSessions {
     const session: TerminalSession = { id, place, view, canvasId: undefined, isAwaitingTab: false, componentId: undefined }
     this.remember(session)
     return session
-  }
-
-  /**
-   * Know the terminal a tab's state names, whether it was started here or not.
-   * @param place - where the Host keeps it, as the tab's record has it.
-   * @param id - the terminal.
-   * @returns the terminal.
-   */
-  at(place: string, id: TerminalId): TerminalSession {
-    return this.adopt(place as SessionId, id)
-  }
-
-  /**
-   * The directory a tab's record was opened in.
-   * @param place - the place the record names.
-   * @returns the directory as it was given, or undefined for a record that names none.
-   */
-  directoryOf(place: string): string | undefined {
-    return directoryOfPlace(place as SessionId)
   }
 
   /**

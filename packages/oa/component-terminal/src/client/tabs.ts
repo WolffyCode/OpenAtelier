@@ -5,9 +5,10 @@
  * tab titles it hands out.
  * @module
  */
-import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { directoryOfPlace, directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   CanvasService, CardId, ComponentCreateContext, ComponentId, ComponentSummary, ComponentWriteResult, UnfinishedWork,
 } from '@openatelier/canvas/client/contract'
@@ -125,7 +126,7 @@ export class TerminalTabs {
    * @returns the terminal.
    */
   sessionOf(state: TerminalState): TerminalSession {
-    return this.sessions.at(state.place, state.terminalId)
+    return this.sessions.adopt(state.place, state.terminalId)
   }
 
   /**
@@ -351,8 +352,8 @@ export class TerminalTabs {
    * @returns the directory; undefined for the home directory and for a record that names none, as a terminal goes to
    *   the home directory without one.
    */
-  private directoryOfTab(place: string): string | undefined {
-    const directory = this.sessions.directoryOf(place)
+  private directoryOfTab(place: SessionId): string | undefined {
+    const directory = directoryOfPlace(place)
     const isNone = directory === undefined || directory === '' || directory === HOME_DIRECTORY
     return isNone ? undefined : directory
   }
@@ -365,7 +366,7 @@ export class TerminalTabs {
       const parsed = terminalStateSchema.safeParse(component.state)
       if (!parsed.success) continue
       // A tab that appeared is known from now on: read back from the records, or opened in another window.
-      this.sessions.at(parsed.data.place, parsed.data.terminalId)
+      this.sessions.adopt(parsed.data.place, parsed.data.terminalId)
       shown.set(parsed.data.terminalId, component)
     }
     return shown

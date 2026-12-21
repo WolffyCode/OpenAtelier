@@ -4,6 +4,7 @@
  * plugin.
  * @module @openatelier/component-terminal/client/contract
  */
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { CardId, ComponentId } from '@openatelier/canvas/client/contract'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 
@@ -26,7 +27,7 @@ export interface TerminalState {
    * Where the Host keeps that terminal: the key `directoryPlace` makes for the directory the terminal was opened in
    * (`directory:~` for the user's home directory).
    */
-  readonly place: string
+  readonly place: SessionId
 }
 
 /** How to open a terminal. Every field is optional. */

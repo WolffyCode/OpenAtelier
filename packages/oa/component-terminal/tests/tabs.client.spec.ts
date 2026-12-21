@@ -277,7 +277,7 @@ describe('TerminalTabs.replace', () => {
 
   it.each([
     { name: 'was opened in the home directory', place: home, directory: home },
-    { name: 'names no directory of the Host', place: 'directory:', directory: home },
+    { name: 'names no directory of the Host', place: brandString<SessionId>('directory:'), directory: home },
   ])('puts the new terminal in the home directory when the tab $name', async ({ place }) => {
     const { models, tabs } = rig()
     const write = vi.fn(async () => ({ status: 'written' as const }))
