@@ -532,6 +532,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       stage.letGo(cardId)
     }
   }, [stage, cardId, pinned])
+  const linkPanelOpen = useObserved(stage.model.links.panel, panel => panel?.cardId === cardId)
   const menuOpener = useObserved(stage.menuOpener, opener => isOpenerOf(opener, tabs) ? opener : undefined)
   const menuOpenOn = (tab: DrawnTab): '' | undefined => menuOpener === tabMenuOpenerOf(tabIdOf(tab)) ? '' : undefined
   // A folded strip keeps the tab shown and 「⌄ n」 (卡片实现规格 21); the field naming the card covers it (S7).
@@ -553,6 +554,10 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   if (isStripCollapsed) unseen = fit.isCrowdedOut ? tabs.length : tabs.length - 1
   // The tabs 「⌄ n」 stands for, whose most urgent state its dot shows (S7 四): all of them once the shown one is crowded
   // out, else the others (the strip does not say which of those are scrolled out of sight).
+  const firstTab = stripTabs[0]
+  const lastTab = stripTabs.at(-1)
+  const firstSelected = firstTab !== undefined && tabIdOf(firstTab) === headerSelection
+  const canFloatAdd = firstSelected && fit.compact && !isMaximized && pinned === undefined && unseen === 0
   const unseenTabIds = tabs.map(tabIdOf).filter(tabId => fit.isCrowdedOut || tabId !== selected)
   // A vertical wheel over the strip scrolls it sideways (卡片实现规格 4.3); not passive, to keep it from the content.
   useEffect(() => {
@@ -940,7 +945,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       className={`${css.head} ${V1_METRICS_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
       data-title-line={hasTabStrip ? undefined : ''}
-      data-menu-open={menuOpener ? '' : undefined}
+      data-menu-open={menuOpener || linkPanelOpen ? '' : undefined}
       onPointerDown={onHeadPointerDown}
       onClick={onHeadClick}
       onDoubleClick={onHeadDoubleClick}
@@ -955,8 +960,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       {hasTabStrip && !isRenamingCard && <div
         ref={strip}
         className={css.tabs}
+        data-last-selected={lastTab && tabIdOf(lastTab) === headerSelection ? '' : undefined}
         data-compact={fit.compact ? '' : undefined}
-        data-float={fit.compact && !isMaximized && pinned === undefined && stripTabs[0] && headerSelection === tabIdOf(stripTabs[0]) && unseen === 0 ? '' : undefined}
+        data-float={canFloatAdd ? '' : undefined}
         style={{ '--icon-tab-width': `${String(ICON_TAB_WIDTH)}px`, '--selected-tab-least': `${String(SELECTED_TAB_LEAST_WIDTH)}px` } as CSSProperties}
         role='tablist'
         data-fade={fadeAttributeOf(fit.fades)}

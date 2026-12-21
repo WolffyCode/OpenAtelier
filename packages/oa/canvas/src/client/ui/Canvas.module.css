@@ -414,7 +414,7 @@
 }
 
 /* A corner outside the last tab would add eight pixels to scrollWidth. */
-.tabs:has(> [aria-selected='true']:last-child) + [data-oa-add-tab]::before {
+.tabs[data-last-selected] + [data-oa-add-tab]::before {
   content: '';
   position: absolute;
   bottom: -3px;
@@ -1033,7 +1033,7 @@
 
 @media (hover: hover) {
   .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
-  .head:not([data-menu-open]):not(:has([aria-expanded='true'])) .headActions
+  .head:not([data-menu-open]) .headActions
   .headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
     opacity: 0;
     pointer-events: none;
