@@ -51,6 +51,7 @@
       "@openatelier/agent-directory/types": ["./packages/oa/agent-directory/src/types.ts"],
       "@openatelier/agent-directory-builtin": ["./packages/oa/agent-directory-builtin/src/index.ts"],
       "@openatelier/agent-claude": ["./packages/oa/agent-claude/src/index.ts"],
+      "@openatelier/agent-directory-paseo/parsing": ["./packages/oa/agent-directory-paseo/src/parsing.ts"],
       "@openatelier/agent-directory-paseo": ["./packages/oa/agent-directory-paseo/src/index.ts"],
       "@openatelier/paseo-runtime/supplier-names": ["./packages/oa/paseo-runtime/src/supplier-names.ts"],
       "@openatelier/paseo-runtime": ["./packages/oa/paseo-runtime/src/index.ts"],
