@@ -18,15 +18,15 @@
   position: absolute;
   top: 0;
   right: -1px;
-  min-width: 14px;
-  height: 14px;
+  min-width: 13px;
+  height: 13px;
   padding: 0 3px;
   border-radius: 7px;
   background: var(--oa-badge-bg);
   color: var(--oa-badge-fg);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 14px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
   text-align: center;
   pointer-events: none;
 }
