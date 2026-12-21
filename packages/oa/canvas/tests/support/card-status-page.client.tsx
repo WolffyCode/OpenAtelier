@@ -172,6 +172,19 @@ async function start(): Promise<void> {
   }, recordingShell().services)
   window.oaStatusFixture = {
     cards: Object.fromEntries(cards),
+    arrangeHeader: async (width: number, several: boolean, linked: boolean) => {
+      const card = model.drawn.getSnapshot().find(item => item.record.id === cards.get('running'))
+      if (!card?.selected) throw new Error('No running card')
+      await model.moveCard(card.record.id, { x: 40, y: 1200, w: width })
+      await model.moveCard(multi.cardId, { x: 40, y: 1700 })
+      if (several) {
+        await model.addComponent(card.record.id, note('other A'), { userInitiated: false })
+        await model.addComponent(card.record.id, note('other B'), { userInitiated: false })
+        stage.clickTab(card.record.id, card.selected)
+      }
+      if (linked) await model.links.pickCard({ componentId: card.selected, scene: CHAT_SCENES.code }, multi.cardId)
+      camera.set({ x: 0, y: 1160, zoom: 1 })
+    },
     shareHeaders: async () => {
       for (const [index, text] of ['focusRun', 'running'].entries()) {
         const copy = await model.open({ scene: CHAT_SCENES.code, target: { address: text } }, { userInitiated: false, alwaysNew: true })

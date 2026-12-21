@@ -1041,20 +1041,24 @@
 
 .headActions > .headButton {
   pointer-events: auto;
-  transition: opacity var(--v-head-reveal) var(--v-ease);
+  transition: opacity var(--v-head-reveal) var(--v-ease), display var(--v-head-reveal) allow-discrete;
 }
 
 @media (hover: hover) {
-  .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
-  .head:not([data-menu-open]) .headButton[data-linked] {
-    translate: calc(var(--v-head-button) + var(--v-head-gap)) 0;
-    transition: translate 0s var(--v-head-reveal);
+  @starting-style {
+    .headActions > .headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) { opacity: 0; }
   }
+
   .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
-  .head:not([data-menu-open]) .headActions::before,
+  .head:not([data-menu-open]) .headActions::before {
+    opacity: 0;
+  }
+
+  /* Keep the flex cells through the last visible frame, then let the remaining buttons pack to the right. */
   .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
   .head:not([data-menu-open]) .headActions
   .headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
+    display: none;
     opacity: 0;
     pointer-events: none;
   }
@@ -1088,9 +1092,6 @@
   }
   .head > .tabs[data-float] + [data-oa-add-tab] {
     z-index: 2;
-  }
-  .head > .tabs[data-float] ~ .grow {
-    min-width: calc(var(--v-head-blank) + var(--v-head-button) + var(--v-head-gap));
   }
   .tabs[data-float] .tab[aria-selected='true'] {
     max-width: min(60cqi, calc(100cqi - var(--actions-width) - var(--v-head-button) - var(--v-head-add-gap)));
@@ -1127,10 +1128,11 @@
   .head[data-title-line] > [data-oa-add-tab] {
     z-index: 3;
   }
-  .head[data-title-line] > .grow {
-    min-width: calc(var(--v-head-blank) + var(--v-head-button) + var(--v-head-gap));
+  .head[data-title-line] > .grow,
+  .head > .tabs[data-float] ~ .grow {
+    min-width: calc(var(--v-head-blank) + var(--kept-actions) * (var(--v-head-button) + var(--v-head-gap)));
   }
-  .card:is([data-focused], :focus-within, [data-pinned]) .head[data-title-line] > .grow,
+  .card:is([data-focused], :focus-within) .head[data-title-line] > .grow,
   .head[data-title-line][data-menu-open] > .grow {
     min-width: var(--actions-width);
   }

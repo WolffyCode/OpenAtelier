@@ -275,7 +275,7 @@ it('keeps three tabs fixed at 300 when the body reveals controls and the top dra
   const { page } = await openCanvas()
   const { card, strip, more } = await prepare(page, 300, ['session.ts', 'middleware.ts', 'terminal'], ['terminal'], false)
   const header = card.locator('[data-oa-card-head]')
-  const pin = header.getByRole('button', { name: 'Pin to screen' })
+  const pin = header.locator('button[aria-pressed]')
   const latinTitle = strip.locator('[aria-selected="true"] [class*="title"]')
   expect(await latinTitle.innerText()).toMatch(/[A-Za-z]/u)
   expect(await latinTitle.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/^["']?Inter/u)

@@ -82,10 +82,10 @@ function measure(
     if (active) header.style.setProperty('--add-offset', `${String(active.offsetWidth - strip.offsetWidth)}px`)
   }
   // The collapsed action group yields space to the following tabs, not to the overflow decision.
-  const actionsWidth = header?.querySelector<HTMLElement>('[data-oa-card-close]')?.offsetWidth ?? 0
-  const fullWidth = header?.querySelector<HTMLElement>('[data-oa-head-actions]')?.offsetWidth ?? 0
-  const fade = Number.parseFloat(getComputedStyle(strip).getPropertyValue('--v-head-fade'))
-  const floatingGain = floating && actionsWidth > 0 ? fullWidth - fade - growLeast : 0
+  const buttonWidth = add?.offsetWidth ?? 0
+  const gap = Number.parseFloat(getComputedStyle(strip).columnGap)
+  const expandedWidth = 4 * buttonWidth + 3 * gap
+  const floatingGain = floating ? expandedWidth - growLeast : 0
   const room = strip.offsetWidth + grow.offsetWidth - growLeast - floatingGain
   const available = room + roomTakenBy(tabsMore)
   const { compact, overflow } = stripLayout(available, tabCount, previous)

@@ -15,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 /** What the page publishes on `window.oaStatusFixture`. */
 interface StatusFixture {
   readonly cards: Readonly<Record<string, string>>
+  readonly arrangeHeader: (width: number, several: boolean, linked: boolean) => Promise<void>
   readonly shareHeaders: () => Promise<void>
   readonly setActivity: (note: string, activity: unknown) => void
   readonly setAvailability: (note: string, availability: unknown) => void
@@ -354,15 +355,17 @@ it('fades the three controls at their own positions while the card close stays c
   expect(before).toHaveLength(4)
   await page.mouse.move(20, 20)
   const transitions = await group.evaluateHandle(el => el.getAnimations({ subtree: true }).filter((motion) => {
-    if (!(motion instanceof CSSTransition) || motion.transitionProperty !== 'opacity') return false
+    if (!(motion instanceof CSSTransition)) return false
     motion.pause()
     return true
   }))
-  expect(await transitions.evaluate(list => list.map(motion => motion.effect?.getTiming().duration))).toEqual([120, 120, 120, 120])
+  const durations = await transitions.evaluate(list => list.filter(motion =>
+    motion instanceof CSSTransition && motion.transitionProperty === 'opacity').map(motion => motion.effect?.getTiming().duration))
+  expect(durations).toEqual([120, 120, 120, 120])
   let previous = 1
   for (const ms of [0, 30, 60, 90, 120]) {
     await transitions.evaluate((list, elapsed) => { for (const motion of list) motion.currentTime = elapsed }, ms)
-    expect(await positions()).toEqual(before)
+    if (ms < 120) expect(await positions()).toEqual(before)
     const values = await controls.evaluateAll(all => all.map(button => Number(getComputedStyle(button).opacity)))
     expect(values[3]).toBe(1)
     const fading = values[0] ?? -1
@@ -392,4 +395,53 @@ it('keeps pinned and counted actions in sight away from the unfocused card', asy
   expect(await linked.locator('[data-oa-link-button]').evaluate(el => getComputedStyle(el).color)).toBe('rgb(140, 143, 149)')
   await expect.poll(() => actions(pinned)).toEqual(['1', '0', '0', '1'])
   await expect.poll(() => actions(linked)).toEqual(['0', '1', '0', '1'])
+})
+
+it.each([
+  { width: 300, several: false }, { width: 560, several: false },
+  { width: 300, several: true }, { width: 560, several: true },
+])('packs idle controls against close at $width, multiple tabs=$several', async ({ width, several }) => {
+  const card = await cardOf('running')
+  const header = card.locator('[data-oa-card-head]')
+  const coordinates = () => header.evaluate((head) => {
+    const left = head.getBoundingClientRect().left
+    return [...head.querySelectorAll('[data-oa-head-actions] button')].map((button) => {
+      const rect = button.getBoundingClientRect()
+      return rect.width ? rect.left - left : null
+    })
+  })
+  const close = width - 32
+  const reveal = [close - 84, close - 56, close - 28, close]
+  const pin = header.locator('button[aria-pressed]')
+  const check = async (expected: (number | null)[], label: string) => {
+    await card.hover()
+    await expect.poll(coordinates).toEqual(reveal)
+    await page.mouse.click(1200, 740)
+    await expect.poll(() => card.getAttribute('data-focused')).toBeNull()
+    await expect.poll(coordinates).toEqual(expected)
+    if (!await header.getByRole('tablist').count()) {
+      const add = await header.locator('[data-oa-add-tab]').boundingBox()
+      const box = await header.boundingBox()
+      const first = expected.find(value => value !== null)
+      if (!add || !box || !first) throw new Error('No visible action')
+      expect(first - (add.x + add.width - box.x)).toBeGreaterThanOrEqual(24)
+    }
+    if (SHOTS) await header.screenshot({ path: join(SHOTS, `actions-${width}-${label}.png`) })
+  }
+  const name = several ? 'multi' : 'single'
+  await page.evaluate(async ([w, multi]) => {
+    const scene = window.oaStatusFixture as StatusFixture
+    await scene.arrangeHeader(w, multi, false)
+  }, [width, several] as const)
+  await card.hover()
+  await pin.click()
+  await check([close - 28, null, null, close], name + '-pin')
+  await page.evaluate(async (w) => {
+    const scene = window.oaStatusFixture as StatusFixture
+    await scene.arrangeHeader(w, false, true)
+  }, width)
+  await check([close - 56, close - 28, null, close], name + '-both')
+  await card.hover()
+  await pin.click()
+  await check([null, close - 28, null, close], name + '-link')
 })

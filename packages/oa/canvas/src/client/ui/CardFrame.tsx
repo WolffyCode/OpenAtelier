@@ -532,6 +532,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       stage.letGo(cardId)
     }
   }, [stage, cardId, pinned])
+  const linkCount = useMemo(() => stage.model.links.linkedCardCount(cardId), [stage, cardId])
+  const linked = useObserved(linkCount, count => count > 0)
+  const keptActions = 1 + Number(pinned !== undefined) + Number(linked)
   const linkPanelOpen = useObserved(stage.model.links.panel, panel => panel?.cardId === cardId)
   const menuOpener = useObserved(stage.menuOpener, opener => isOpenerOf(opener, tabs) ? opener : undefined)
   const menuOpenOn = (tab: DrawnTab): '' | undefined => menuOpener === tabMenuOpenerOf(tabIdOf(tab)) ? '' : undefined
@@ -944,6 +947,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       ref={head}
       className={`${css.head} ${V1_METRICS_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
+      style={{ '--kept-actions': keptActions } as CSSProperties}
       data-title-line={hasTabStrip ? undefined : ''}
       data-menu-open={menuOpener !== undefined || linkPanelOpen ? '' : undefined}
       onPointerDown={onHeadPointerDown}
