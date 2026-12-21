@@ -87,12 +87,12 @@ function rootMarkersOf(userConfig: string): readonly string[] {
 }
 
 /** The directories whose `.codex` a Session's Codex reads, whichever home it has: a connection's keeps to the default
- * root markers, the user's own may name others.
+ * root markers, the user's own may name others. Used only for the report, where the Host keeps what the user saw.
  * @param directory Real path of the Session's directory.
  * @param userConfig Codex's own configuration file.
  * @returns Them, from the highest down.
  */
-export function layersIn(directory: string, userConfig: string): string[] {
+function layersIn(directory: string, userConfig: string): string[] {
   const layers = new Set([...projectLayers(directory, rootMarkersOf(userConfig)), ...projectLayers(directory, defaultRootMarkers)])
   // Every layer is the directory or one above it, so the shorter path is the higher one.
   return [...layers].sort((one, other) => one.length - other.length)
@@ -245,5 +245,7 @@ export async function inspectDirectory(directory: string, userConfig: string): P
     const enabled = Object.entries(fieldsOf(project.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
     plugins.push(...enabled.map(([name]) => ({ name, readable: false })))
   }
-  return { trusted: [], runs, plugins, widens, unreadable, layers }
+  // Only a folder with a `.codex` brings anything; one without is shown nothing, and its `.codex` appearing later is new.
+  const brought = layers.filter(layer => existsSync(join(layer, settingsFolder)))
+  return { trusted: [], runs, plugins, widens, unreadable, layers: brought }
 }

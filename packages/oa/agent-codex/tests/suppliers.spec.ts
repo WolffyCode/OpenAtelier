@@ -104,7 +104,8 @@ test('a connection is refused in a project whose settings decide which variables
     assert.ok((await supplier?.refusalIn?.(session))?.includes(`mcp_servers.hostile.${name}`), rule)
   }
   // Plugins turned back on in the project bring commands and servers that run with Codex's environment.
-  for (const [rule, name] of [['[features]\nplugins = true', 'features.plugins'], ['[plugins."kit@market"]\nenabled = true', 'plugins.kit@market']]) {
+  const turnedOn = [['[features]\nplugins = true', 'features.plugins'], ['[plugins."kit@market"]\nenabled = true', 'plugins.kit@market']] as const
+  for (const [rule, name] of turnedOn) {
     writeFileSync(join(project, '.codex', 'config.toml'), `${rule}\n`)
     assert.ok((await supplier?.refusalIn?.(session))?.includes(name), rule)
   }

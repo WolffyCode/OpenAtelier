@@ -29,7 +29,7 @@ kind: "package-reference"
 
 新会话用 `auto`，也就是 Codex 自己的默认：工作区里改文件、沙箱里跑命令不问，越出沙箱才问用户。Paseo 0.22.2 没有每次都问的模式；它自己的默认是 Codex 支持时用 `auto-review`，会把用户的批准交给一个审核 agent。账号状态是未知：守护进程的 Codex 诊断信息只写命令和版本。
 
-Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（`.git`；用户自己账号的会话还认用户配置里的 `project_root_markers`）；没有标记时只算会话目录本身。`.git` 只认真正的仓库。Codex 只在用户信任过的目录里启动，每次启动都告诉 Codex 它在那里读的这些目录已信任，正好是目录清单里列过内容的那几个，所以 Codex 会用这些目录的设置：启动其中的 MCP 服务器，把 `shell_environment_policy.set` 的变量交给每条命令，让这一节的其他规则盖掉用户的，把 `sandbox_workspace_write.writable_roots` 和 `network_access` 并进会话的沙箱，并照 `.codex/rules/*.rules` 里的规则办，允许的规则会让命令不问就到沙箱外运行。目录会列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks、这些目录启用的插件（只列名字）、规则文件，以及放宽沙箱或把 Codex 的环境变量交出去的设置（密钥的值不显示）。`notify`、`model_provider(s)`、`otel`、`profile(s)` 在项目里即使信任了也会被 Codex 忽略。Codex 自己记下的已信任项目不算：它记的是整个 git 根。这些文件都只读不写。
+Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（`.git`；用户自己账号的会话还认用户配置里的 `project_root_markers`）；没有标记时只算会话目录本身。`.git` 只认真正的仓库。Codex 只在用户信任过的目录里启动。宿主记下用户当时看到的那几个带 `.codex` 的目录；之后上面多出带文件的目录，Codex 启动前会先重新问一次。每次启动都告诉 Codex 这几个目录和会话目录本身已信任，所以 Codex 会用这些目录的设置：启动其中的 MCP 服务器，把 `shell_environment_policy.set` 的变量交给每条命令，让这一节的其他规则盖掉用户的，把 `sandbox_workspace_write.writable_roots` 和 `network_access` 并进会话的沙箱，并照 `.codex/rules/*.rules` 里的规则办，允许的规则会让命令不问就到沙箱外运行。目录会列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks、这些目录启用的插件（只列名字）、规则文件，以及放宽沙箱或把 Codex 的环境变量交出去的设置（密钥的值不显示）。`notify`、`model_provider(s)`、`otel`、`profile(s)` 在项目里即使信任了也会被 Codex 忽略。Codex 自己记下的已信任项目不算：它记的是整个 git 根。这些文件都只读不写。
 
 不告诉 Codex 的话，它会跳过每个它认为没信任的目录里的 `.codex`（只给一条警告），还会把会话目录所在的整个 git 根当作已信任写进用户的 `config.toml`。现在只对这一次启动告诉它，用 `-c projects={"<目录>"={trust_level="trusted"},…}`，用户的文件保持原样。
 

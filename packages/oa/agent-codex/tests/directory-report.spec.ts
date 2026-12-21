@@ -122,3 +122,12 @@ test('rules files of the project are listed, since an allowing rule lets a comma
     { name: join(repo, '.codex', 'rules', 'default.rules'), value: allow.trim() },
   ])
 })
+
+test('only folders with a .codex are the layers the user is shown', async () => {
+  const repo = join(root, 'repo')
+  const session = join(repo, 'app')
+  mkdirSync(join(repo, '.git'), { recursive: true })
+  mkdirSync(session)
+  write(join(repo, '.codex', 'config.toml'), server('top'))
+  assert.deepEqual((await inspectDirectory(session, userConfig)).layers, [repo])
+})

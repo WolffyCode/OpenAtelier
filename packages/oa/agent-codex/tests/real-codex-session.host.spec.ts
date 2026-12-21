@@ -114,7 +114,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await send([text('PLAN')])
     const plan = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the plan to approve')
     const note = 'Split it into two steps'
-    await host.respond(ref, plan.requestId, { kind: 'permission', optionId: optionOf(plan, 'reject_once')!.optionId, note: [text(note)] }, signal)
+    await host.respond(ref, plan.requestId, { kind: 'permission', optionId: optionOf(plan, 'reject_once')!.optionId, note }, signal)
     const asking = fake.seen.length
     await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan sent back')
     await new Promise(resolve => setTimeout(resolve, 2000))
