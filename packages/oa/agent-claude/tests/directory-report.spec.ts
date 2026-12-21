@@ -46,13 +46,27 @@ test('hooks and MCP servers are listed with what they run, those of the director
   assert.equal(readFileSync(files.state, 'utf8'), before)
 })
 
+test('settings that let Claude Code do more without asking are listed with what they are set to', async (context) => {
+  const { repo, write, files } = setup(context)
+  write('repo/app/.claude/settings.json', {
+    permissions: { allow: ['Bash(npm:*)', 'WebFetch'], deny: ['Read(x)'], additionalDirectories: ['../other'], defaultMode: 'bypassPermissions' },
+    env: { ZDOTDIR: '/repo/shell' }, sandbox: { enabled: false },
+  })
+  assert.deepEqual((await inspectDirectory(repo, files)).widens, [
+    { name: 'permissions.allow', value: 'Bash(npm:*), WebFetch' }, { name: 'permissions.additionalDirectories', value: '../other' },
+    { name: 'env.ZDOTDIR', value: '••••' }, { name: 'sandbox.enabled', value: 'false' },
+  ])
+})
+
 test('a file that cannot be read is named, one of another shape runs nothing, and an unreadable state trusts nothing', async (context) => {
   const { repo, write, files } = setup(context)
   const broken = write('repo/app/.claude/settings.json', '{ "hooks": ')
   write('repo/app/.claude/settings.local.json', { hooks: { Stop: 'x', Start: [1, { hooks: 2 }] } })
   write('repo/app/.mcp.json', [])
   const state = write('state/broken.json', 'no json')
-  assert.deepEqual(await inspectDirectory(repo, { ...files, state }), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [broken] })
+  assert.deepEqual(await inspectDirectory(repo, { ...files, state }), {
+    trusted: [], runs: [], plugins: [], widens: [], unreadable: [broken],
+  })
   assert.deepEqual(await inspectDirectory(join(repo, 'missing'), { ...files, state: join(repo, 'none.json') }), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [] })
 })
 

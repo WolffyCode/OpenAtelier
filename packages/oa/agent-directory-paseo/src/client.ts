@@ -126,12 +126,17 @@ export interface PaseoClient {
   listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[] }>
   withdrawAgentQueueItem(agentId: string, messageId: string): Promise<{ readonly withdrawn: boolean }>
   promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
+  /** Closes the agent's process and opens it again from its history. */
+  refreshAgent(agentId: string): Promise<unknown>
   setAgentMode(agentId: string, modeId: string): Promise<unknown>
   setAgentModel(agentId: string, modelId: string): Promise<void>
   setAgentThinkingOption(agentId: string, thinkingOptionId: string): Promise<unknown>
   setAgentOptions(agentId: string, patch: Record<string, string | boolean>): Promise<unknown>
   listProviderControls(draft: Draft): Promise<Pick<Result<'listProviderControls'>, 'controls' | 'options' | 'error'>>
-  listCommands(options: { agentId: string; draftConfig?: Draft }): Promise<{ readonly commands: readonly SlashCommand[]; readonly error: string | null }>
+  listCommands(options: { agentId: string; draftConfig?: Draft }): Promise<{
+    readonly commands: readonly SlashCommand[]
+    readonly error: string | null
+  }>
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
@@ -139,5 +144,6 @@ export interface PaseoClient {
   archiveAgent(agentId: string): Promise<unknown>
   unarchiveAgent(agentId: string): Promise<void>
   clearAgentAttention(agentId: string): Promise<void>
+  /** `null` removes a key. */
   setAgentMetadata(agentId: string, patch: Record<string, JsonValue>): Promise<unknown>
 }

@@ -18,7 +18,7 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
  * questions and answers have the public shape already.
  */
 export const scripted: PaseoAgent = {
-  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', suppliers: [],
+  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', planningModeId: 'plan', suppliers: [],
   switchCategories: { quick: 'speed' }, commands: [], hiddenCommands: [],
   namesCommandDirectory: true,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
@@ -176,14 +176,13 @@ export function fakePaseo() {
     openProject: vi.fn(async (_cwd: string) => ({
       workspace: state.workspace, error: state.openError?.error ?? null, errorCode: state.openError?.errorCode ?? null,
     })),
-    // A one-row tail is the delivery check of the newest turn. A longer one is a reader's window.
+    // Without a page of its own the history is the newest turn, which delivery checks look at.
     fetchAgentTimeline: vi.fn(async (agentId: string, options: TimelineQuery) => {
       const page = state.pages.get(agentId)
-      const isTurnCheck = options.limit === 1 && page === undefined
       return {
         epoch: page?.epoch ?? 'epoch-1',
         agent: state.agents.find(candidate => candidate.id === agentId) ?? null,
-        entries: isTurnCheck ? turnPage(state.turns.get(agentId) ?? []).entries : (page?.entries ?? []),
+        entries: page?.entries ?? turnPage(state.turns.get(agentId) ?? []).entries,
         endCursor: page && page.endSeq >= 0 ? { seq: page.endSeq } : null,
         hasOlder: page?.hasOlder ?? false,
         staleCursor: options.direction === 'before' && options.cursor.epoch !== (page?.epoch ?? 'epoch-1'),
@@ -247,7 +246,11 @@ export function fakePaseo() {
     }),
   }
   const queueListeners = new Set<() => void>()
-  const queueState = () => ({ items: state.queue.items, byId: new Map(state.queue.items.map(item => [item.id, item])), meta: { held: state.queue.held } })
+  const queueState = () => {
+    const { items, held } = state.queue
+    return { items, byId: new Map(items.map(item => [item.id, item])), meta: { held } }
+  }
+  const isWaiting = (messageId: string) => state.queue.items.some(({ id }) => id === messageId)
   const agentCalls = {
     agentQueue: vi.fn((_agentId: string) => ({
       read: async () => queueState(),
@@ -258,10 +261,11 @@ export function fakePaseo() {
       },
     })),
     listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items })),
-    withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: state.queue.items.some(({ id }) => id === messageId) })),
+    withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: isWaiting(messageId) })),
     promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
-      promoted: state.queue.items.some(({ id }) => id === messageId),
+      promoted: isWaiting(messageId),
     })),
+    refreshAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     setAgentMode: vi.fn(async (agentId: string, modeId: string) => { change(agentId, { currentModeId: modeId }) }),
     setAgentModel: vi.fn(async (agentId: string, modelId: string) => { change(agentId, { model: modelId }) }),
     setAgentThinkingOption: vi.fn(async (agentId: string, id: string) => { change(agentId, { effectiveThinkingOptionId: id }) }),
@@ -269,7 +273,9 @@ export function fakePaseo() {
       change(agentId, { options: { ...state.agents.find(agent => agent.id === agentId)?.options, ...patch } })
     }),
     listProviderControls: vi.fn(async (_draft: Draft) => ({ controls: state.controls, options: {}, error: state.controlsError })),
-    listCommands: vi.fn(async (_options: { agentId: string; draftConfig?: Draft }) => ({ commands: state.commands, error: state.commandsError })),
+    listCommands: vi.fn(async (_options: { agentId: string; draftConfig?: Draft }) => (
+      { commands: state.commands, error: state.commandsError }
+    )),
   }
   const change = (agentId: string, patch: Partial<AgentSnapshot>) => {
     Object.assign(state.agents.find(agent => agent.id === agentId) ?? {}, patch)
@@ -303,7 +309,8 @@ export function fakePaseo() {
     for (const observer of timelineObservers) observer.error(error)
   }
   return {
-    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, queue, queueListeners, state, push, listeners, released, observers, releasedAgents, publish, now,
+    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, queue, queueListeners, state, push, listeners, released, observers,
+    releasedAgents, publish, now,
     timelineObservers, releasedTimeline, stream, failTimeline,
   }
 }

@@ -76,7 +76,7 @@ type Attempt = 'not-sent' | 'answered' | 'unsettled'
 /** @param agent Daemon agent.
  * @returns Whether a turn runs or waits for the user.
  */
-function isBusy({ status, pendingPermissions }: AgentSnapshot): boolean {
+export function isBusy({ status, pendingPermissions }: AgentSnapshot): boolean {
   return status === 'running' || status === 'initializing' || pendingPermissions.length > 0
 }
 
@@ -386,7 +386,8 @@ export class PaseoSessions {
    * @param signal Caller cancellation before the request is sent.
    */
   withdraw(native: NativeRef, messageId: MessageId, signal: AbortSignal): Promise<void> {
-    return this.unqueue(native, signal, async client => (await client.withdrawAgentQueueItem(native.id, messageId)).withdrawn)
+    const call = async (client: Client) => (await client.withdrawAgentQueueItem(native.id, messageId)).withdrawn
+    return this.unqueue(native, signal, guard => Promise.resolve(this.account.bypass(guard, call)))
   }
 
   /** @param native Agent whose queue holds the message.
@@ -395,23 +396,34 @@ export class PaseoSessions {
    * @param signal Caller cancellation before the request is sent.
    */
   promote(native: NativeRef, messageId: MessageId, how: 'steer' | 'interrupt', signal: AbortSignal): Promise<void> {
-    return this.unqueue(native, signal, async client => (await client.promoteAgentQueueItem(native.id, messageId, how)).promoted)
+    const call = async (client: Client) => (await client.promoteAgentQueueItem(native.id, messageId, how)).promoted
+    return this.unqueue(native, signal, async (guard) => {
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) {
+        throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      const supplier = this.supplierOf(found.agent)
+      await this.admit(guard, supplier)
+      return supplier ? this.account.bypass(guard, call) : this.account.permit(guard, call)
+    })
   }
 
   /** @param native Agent whose queue holds the message.
    * @param signal Caller cancellation before the request is sent.
-   * @param call Asks the daemon, and answers whether the message was still waiting.
+   * @param ask Sends the request, whose answer says whether the message was still waiting.
    */
-  private async unqueue(native: NativeRef, signal: AbortSignal, call: (client: Client) => Promise<boolean>): Promise<void> {
+  private async unqueue(
+    native: NativeRef, signal: AbortSignal, ask: (guard: Guard<Client>) => Promise<{ readonly sent: Promise<boolean> }>,
+  ): Promise<void> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       throw foreign
     }
     await withLease(this.runtime, signal, async (guard) => {
-      const asking = guard.write(call)
+      const { sent } = await ask(guard)
       let wasWaiting: boolean
       try {
-        wasWaiting = await asking
+        wasWaiting = await sent
       } catch (error) {
         throw delivered(error)
       }

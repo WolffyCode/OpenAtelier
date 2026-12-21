@@ -29,6 +29,39 @@ export function textOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined
 }
 
+/** What stands for a value nobody may read off the screen. */
+export const masked = '••••'
+
+/** A value a shell takes as it is. One with a command, a variable or a path in it stays visible, since it says what runs. */
+const plainValue = String.raw`(?![./~])[\w+=.:@%-][\w+/=.:@%-]*`
+const secretName = String.raw`[\w-]*(?:api[_-]?key|access[_-]?key|token|secret|password|passwd|credential|signature)(?:[_-][\w-]*)?`
+const secrets: readonly RegExp[] = [
+  // `--token=x`, `API_KEY=x`, `?token=x`, `X-Api-Key: x`
+  new RegExp(String.raw`(\b${secretName}["']?\s*[=:]\s*["']?)${plainValue}`, 'giu'),
+  // `--token x`. Without the dashes the next word may be a command of its own.
+  new RegExp(String.raw`(\s--?${secretName}\s+["']?)${plainValue}`, 'giu'),
+  new RegExp(String.raw`([?&](?:key|auth|sig)=)${plainValue}`, 'giu'),
+  new RegExp(String.raw`(\b(?:bearer|basic)\s+)${plainValue}`, 'giu'),
+  // Keys known by how they start.
+  /()\b(?:sk|pk|rk|ghp|gho|ghs|glpat|xox[abps]|AKIA)[-_]?[\w-]{12,}/gu,
+]
+
+/** @param text A command or an address from a directory's settings.
+ * @returns It with what looks like a password or a key hidden. What it runs or reaches stays readable.
+ */
+export function withoutKeys(text: string): string {
+  const shown = secrets.reduce((current, pattern) => current.replace(pattern, `$1${masked}`), text)
+  return shown.replace(/(\/\/)[^\s/@]+@/gu, `$1${masked}@`)
+}
+
+/** @param variables Environment variables by name.
+ * @param prefix What the setting is called that holds them.
+ * @returns Each as a setting that widens what an agent does. Any value may be a key, so none is shown.
+ */
+export function variablesOf(variables: unknown, prefix: string): DirectoryTrust['widens'][number][] {
+  return Object.keys(fieldsOf(variables)).map(name => ({ name: `${prefix}.${name}`, value: masked }))
+}
+
 /** @param path A settings file, which may be absent.
  * @param parse Reads its text, JSON unless given.
  * @returns Its fields, or undefined when there is no such file.
@@ -56,7 +89,7 @@ export function hooksOf(hooks: unknown): Run[] {
       const matcher = textOf(group.matcher)
       const name = matcher === undefined ? event : `${event} (${matcher})`
       for (const { command, url, type } of listOf(group.hooks).map(fieldsOf)) {
-        runs.push({ kind: 'hook', name, command: String(command ?? url ?? type) })
+        runs.push({ kind: 'hook', name, command: withoutKeys(String(command ?? url ?? type)) })
       }
     }
   }
@@ -69,7 +102,8 @@ export function hooksOf(hooks: unknown): Run[] {
 export function serversOf(servers: unknown): Run[] {
   return Object.entries(fieldsOf(servers)).map(([name, server]) => {
     const { command, args, url } = fieldsOf(server)
-    return { kind: 'mcp-server', name, command: command === undefined ? String(url) : [command, ...listOf(args)].join(' ') }
+    const reached = command === undefined ? String(url) : [command, ...listOf(args)].join(' ')
+    return { kind: 'mcp-server', name, command: withoutKeys(reached) }
   })
 }
 

@@ -10,6 +10,7 @@ import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
+import type { PaseoOptions } from './options.ts'
 import { fieldsOf, textOf } from './parsing.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
@@ -200,8 +201,8 @@ function approvalsOf(agent: PaseoAgent, request: PermissionRequest): Approval[] 
   if (request.kind === 'plan') {
     return inMode
   }
-  const lasting = agent.lastingIn(request).map(({ scope, rule, updatedPermissions }): Approval => (
-    { option: { optionId: `${id}:always:${scope}`, name: 'Allow from now on', kind: 'allow_always', scope, rule }, updatedPermissions }
+  const lasting = agent.lastingIn(request).map(({ updatedPermissions, ...approval }): Approval => (
+    { option: { optionId: `${id}:always:${approval.scope}`, name: 'Allow from now on', kind: 'allow_always', ...approval }, updatedPermissions }
   ))
   return [{ option: { optionId: `${id}:allow`, name: 'Allow once', kind: 'allow_once' } }, ...inMode, ...lasting]
 }
@@ -300,6 +301,18 @@ function applied(client: Client, agentId: string, change: Mutation): Promise<unk
   }
 }
 
+/** What an answer touches besides the request. */
+export interface InteractionParts {
+  /** Milliseconds to wait for the daemon to confirm an answer. */
+  readonly answerTimeoutMs: number
+  /** What is remembered of answered calls. */
+  readonly notes: CallNotes
+  /** Told when an approval changed the mode. */
+  readonly options: Pick<PaseoOptions, 'announce'>
+  /** Host warning for a stop or a note that could not be kept. */
+  readonly report: (error: unknown) => void
+}
+
 /** Answers, stops and other changes for one installation's agents. */
 export class PaseoInteractions {
   /** The latest answer per request; the next one for the same request waits for it. */
@@ -308,17 +321,13 @@ export class PaseoInteractions {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
-   * @param answerTimeoutMs How long to wait for the daemon to confirm an answer.
-   * @param notes What is remembered of answered calls.
-   * @param report Host warning for a stop or a note that could not be kept.
+   * @param parts What an answer touches besides the request.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
-    private readonly answerTimeoutMs: number,
-    private readonly notes: CallNotes,
-    private readonly report: (error: unknown) => void,
+    private readonly parts: InteractionParts,
   ) {}
 
   /** Two answers to one request are handled in turn: the first waits for the daemon's confirmation, and the later one
@@ -380,7 +389,7 @@ export class PaseoInteractions {
         await marking
       } catch (error) {
         // The turn is stopped all the same. Only a later reader would take it for a finished one.
-        this.report(error)
+        this.parts.report(error)
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }
@@ -414,7 +423,7 @@ export class PaseoInteractions {
       const stopping = guard.write(client => client.cancelAgent(agentId))
       await stopping
     } catch (error) {
-      this.report(error)
+      this.parts.report(error)
     }
   }
 
@@ -433,9 +442,9 @@ export class PaseoInteractions {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const { response, modeId } = nativeResponse(this.agent, request, answer)
-    const notedCall = this.notes.add(native.id, request, response.behavior === 'deny')
+    const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
-    const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.answerTimeoutMs))
+    const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))
     try {
       await answering
     } catch (error) {
@@ -456,11 +465,11 @@ export class PaseoInteractions {
    */
   private async keepNote(guard: Guard<Client>, agentId: string, callId: string): Promise<void> {
     try {
-      const keeping = guard.write(client => this.notes.keep(client, agentId, callId))
+      const keeping = guard.write(client => this.parts.notes.keep(client, agentId, callId))
       await keeping
     } catch (error) {
       // The answer stands all the same. Only after a restart would the call read as one that failed, or say no place.
-      this.report(error)
+      this.parts.report(error)
     }
   }
 
@@ -474,6 +483,7 @@ export class PaseoInteractions {
     try {
       const setting = guard.write(client => client.setAgentMode(agentId, modeId))
       await setting
+      this.parts.options.announce(agentId)
     } catch (error) {
       if (isPlan) {
         await this.halt(guard, agentId)

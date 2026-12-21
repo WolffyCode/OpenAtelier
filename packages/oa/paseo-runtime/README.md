@@ -42,9 +42,9 @@ The checks do not change prompts or cache keys.
 ## Known Limitations and Deferred Work
 
 - The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A discovery that has not finished 65 seconds after it started is reported once as a Host warning. A pending shutdown blocks replacement.
-- A stop asked while a discovery is still protected returns pending for the refresh. The Host may leave: a detached process, `scripts/stop-later.mjs`, stops the daemon when the protection ends, unless another Host has taken it over by then. Any later stop by the same runtime reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop now waits until inspection reports idle first.
+- A stop asked while a discovery is still protected returns pending for the refresh. The Host may leave: a detached process, `scripts/stop-later.mjs`, stops the daemon when the protection ends, unless another Host has taken it over by then. Any later stop by the same runtime reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop at once waits out the protection first.
 - The desktop package leaves out Paseo's own plugins, and Paseo has no setting that turns them off. It writes 21 `Failed to start built-in plugin` errors to the daemon's log at every start and goes on without them.
-- Within that protection inspection reports the runtime as active although no agent works, so a quit in the first minute after a launch can warn about running work.
+- A protected discovery is no work of the user's, so inspection reports idle and a quit goes through without a warning. An update asked within the protection is still refused, because it needs the daemon gone.
 
 ### Dev Note
 

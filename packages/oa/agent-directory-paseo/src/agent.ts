@@ -20,7 +20,7 @@ export interface QuestionAnswer { readonly question: Question; readonly values: 
 export type AppCommand = Extract<Command, { runner: 'app' }>
 
 /** An approval that outlasts the call: what it covers from then on and how the agent is told. */
-export interface LastingApproval extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule'> {
+export interface LastingApproval extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule' | 'wholeTools'> {
   readonly updatedPermissions: NonNullable<Extract<AgentPermissionResponse, { behavior: 'allow' }>['updatedPermissions']>
 }
 

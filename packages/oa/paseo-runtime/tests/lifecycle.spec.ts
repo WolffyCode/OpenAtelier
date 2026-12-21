@@ -110,7 +110,6 @@ test('disconnect aborts old leases and reconnects without a second supervisor', 
   listeners[0]!({ status: 'disposed' })
   runtime.recordProbe('stale', first.generation, 'finish')
   assert.equal(next.lost.aborted, false)
-  assert.equal(await runtime.inspect(signal), 'active')
   assert.deepEqual(await runtime.stop('quit', deadline(), signal), pending('refresh'))
   // Nothing was seen to finish, so the whole protection still lies ahead.
   assert.equal(stopLater.mock.calls[0]?.[2], 65_000)
@@ -125,7 +124,8 @@ for (const elapsed of [60_000, 64_000, 65_000]) {
     runtime.recordProbe('B', lease.generation, 'start')
     runtime.recordProbe('A', lease.generation, 'finish')
     vi.advanceTimersByTime(70_000)
-    assert.equal(await runtime.inspect(signal), 'active')
+    // The discovery is no work of the user's, so it never holds up an exit.
+    assert.equal(await runtime.inspect(signal), 'idle')
     runtime.recordProbe('B', lease.generation, 'finish')
     vi.advanceTimersByTime(elapsed)
     runtime.recordProbe('B', lease.generation, 'finish')

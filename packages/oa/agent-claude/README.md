@@ -25,11 +25,15 @@ Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` a
 
 ## Understand the implementation
 
-New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. Plan mode is left out until plans can be approved.
+New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. A plan is approved together with the mode it is carried out in: with edits allowed, or asking each time.
+
+Claude Code suggests permission rules with a request. They are offered for the Session, and for the project when Claude Code would save them itself, in the project's local settings. A rule without content covers every call of its tool, and names that tool in `wholeTools`. Commands that only exist in Claude Code's own terminal interface are carried out by OpenAtelier or left out.
 
 The account comes from the Auth row of the daemon's diagnostic, which runs up to the rows the daemon appends. Only one Auth row whose whole value is JSON with a boolean `loggedIn` counts. Any other output reads as unknown.
 
-When a program drives Claude Code it skips its own trust question and runs the hooks, MCP servers and plugins of the directory, and the commands its settings name, such as `apiKeyHelper`. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files. Each plugin the project turns on is named, with its hooks and MCP servers when a copy is on this machine: the installed one, or the one in its marketplace. The others are marked as not readable.
+When a program drives Claude Code it skips its own trust question and runs the hooks, MCP servers and plugins of the directory, and the commands its settings name, such as `apiKeyHelper`. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files. Each plugin the project turns on is named, with its hooks and MCP servers when a copy is on this machine: the installed one, or the one in its marketplace. The others are marked as not readable. Permission rules, further directories, environment variables and sandbox settings of the project are listed as what widens its permissions. Values of environment variables are masked, and so is what looks like a password or key in a command or address.
+
+Claude Code skips a settings file it cannot read without a word when a program drives it. The module checks the user's and the project's files itself, and names each one that is no JSON or has a part of the wrong shape.
 
 A question is keyed by its full text, as Claude Code reads the answers. Several answers to one question are joined into one text.
 

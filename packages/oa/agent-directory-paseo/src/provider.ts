@@ -37,7 +37,9 @@ export function agentProvider(
   const notes = new CallNotes(agent)
   const sessions = new PaseoSessions(runtime, instance, agent, account, settings)
   const timeline = new PaseoTimeline(runtime, instance, agent, { limits: options, options: settings, commands, notes, report })
-  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, notes, report)
+  const interactions = new PaseoInteractions(runtime, instance, agent, {
+    answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
+  })
   return {
     key: providerKey(agent),
     instance,

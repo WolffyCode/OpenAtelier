@@ -2,7 +2,7 @@
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
-import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf } from '@openatelier/agent-directory-paseo/parsing'
+import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys } from '@openatelier/agent-directory-paseo/parsing'
 import { inspectPlugins } from './directory-plugins.ts'
 import { mcpSettings, projectSettings } from './settings-files.ts'
 
@@ -35,7 +35,7 @@ export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
 function commandsOf(settings: Fields): Run[] {
   return commandSettings.flatMap((name) => {
     const command = settings[name]
-    return typeof command === 'string' ? [{ kind: 'command' as const, name, command }] : []
+    return typeof command === 'string' ? [{ kind: 'command' as const, name, command: withoutKeys(command) }] : []
   })
 }
 
@@ -48,8 +48,8 @@ function widensOf(settings: Fields): Widening[] {
   const lists = ['allow', 'additionalDirectories'].filter(name => listOf(permissions[name]).length > 0)
   return [
     ...lists.map(name => ({ name: `permissions.${name}`, value: listOf(permissions[name]).join(', ') })),
-    ...Object.entries(fieldsOf(settings.env)).map(([name, value]) => ({ name: `env.${name}`, value: String(value) })),
-    ...Object.entries(fieldsOf(settings.sandbox)).map(([name, value]) => ({ name: `sandbox.${name}`, value: JSON.stringify(value) })),
+    ...variablesOf(settings.env, 'env'),
+    ...Object.entries(fieldsOf(settings.sandbox)).map(([name, value]) => ({ name: `sandbox.${name}`, value: withoutKeys(JSON.stringify(value)) })),
   ]
 }
 

@@ -1,0 +1,40 @@
+/** The commands offered after `/`. */
+import assert from 'node:assert/strict'
+import { test } from 'vitest'
+import type { AppCommand, PaseoAgent } from '../src/agent.ts'
+import { commandList, PaseoCommands } from '../src/commands.ts'
+import { ProviderFailure } from '../src/failure.ts'
+import { fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted } from './fake-paseo.ts'
+
+const action = (name: string, does: AppCommand['action'], aliases: string[] = []): AppCommand => (
+  { name, aliases, description: name, kind: 'command', runner: 'app', action: does }
+)
+const agent: PaseoAgent = {
+  ...scripted, hiddenCommands: ['color'], commands: [action('model', 'model'), action('branch', 'fork', ['fork']), action('exit', 'close')],
+}
+const reported = ['color', 'fork', 'model', 'compact'].map(name => ({ name, description: name, argumentHint: '' }))
+const signal = new AbortController().signal
+const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
+
+test('a command OpenAtelier has an action for is never sent to the agent, not even while the action is missing', () => {
+  assert.deepEqual(commandList(agent, reported, []).map(({ name, runner }) => [name, runner]), [['compact', 'agent'], ['exit', 'app']])
+  assert.deepEqual(commandList(agent, reported, ['configure', 'fork']).map(({ name, runner }) => [name, runner]), [
+    ['branch', 'app'], ['compact', 'agent'], ['exit', 'app'], ['model', 'app'],
+  ])
+})
+
+test('a directory without a Session is asked through a draft, and a failure is no empty list', async () => {
+  const { client, calls, state } = fakePaseo()
+  const { runtime } = fakeRuntime(client)
+  const commands = new PaseoCommands(runtime, scripted, [])
+  state.commands = [{ name: 'compact', description: 'Compact', argumentHint: '' }]
+  const query = { hostId, agentId: scripted.id }
+  assert.deepEqual((await commands.draft({ ...query, cwd: '/work' }, signal)).map(({ name }) => name), ['compact'])
+  assert.deepEqual(calls.listCommands.mock.calls[0]?.[0].draftConfig, { provider: 'scripted', cwd: '/work', model: 'opus' })
+  await assert.rejects(commands.draft(query, signal), failsWith('invalid'))
+  state.entries = []
+  await assert.rejects(commands.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
+  state.entries = [providerSnapshot()]
+  state.commandsError = 'no command'
+  await assert.rejects(commands.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
+})
