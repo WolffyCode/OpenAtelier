@@ -2399,6 +2399,7 @@
 | 0321-D1232 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 文件的 Git 状态、简介和查找的新类型进目录，生成的 |
 | 0321-D1232 | `pnpm-lock.yaml` | 拼音库挪到共用的文本搜索包，生成的 |
 | 0321-D1233 | `pnpm-lock.yaml` | 子进程包在文件组件里换成开发依赖，生成的 |
+| 0321-D1236 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | `isListedAnew` 进接口目录，生成的 |
 
 ## 迁走
 

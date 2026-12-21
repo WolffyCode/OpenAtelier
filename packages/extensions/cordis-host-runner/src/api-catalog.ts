@@ -14789,7 +14789,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFileSearchRequest',
-    declaration: 'export interface WorkspaceFileSearchRequest {\n    readonly query: string;\n    readonly excludedPaths: readonly string[];\n    readonly includeHidden: boolean;\n    readonly respectGitignore: boolean;\n    readonly matching?: \'words\' | \'loose\';\n}',
+    declaration: 'export interface WorkspaceFileSearchRequest {\n    readonly query: string;\n    readonly excludedPaths: readonly string[];\n    readonly includeHidden: boolean;\n    readonly respectGitignore: boolean;\n    readonly matching?: \'words\' | \'loose\';\n    readonly isListedAnew?: boolean;\n}',
   },
   {
     name: 'WorkspaceFileSearchResult',
