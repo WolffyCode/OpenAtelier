@@ -395,12 +395,14 @@ export async function openAnotherWindow(
 
 export async function openCanvas(
   mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark', plugins: readonly PluginRow[] = [],
+  prepare: (sandbox: ReturnType<typeof isolatedEnvironment>) => readonly string[] = () => [],
 ) {
   const sandbox = isolatedEnvironment()
+  const overlays = prepare(sandbox)
   const probe = overlay(sandbox.home, mode === 'script', plugins)
   const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
   if (model) onTestFinished(model.stop)
-  const options = model ? { probe, model } : { probe, scripted: mode === 'script' }
+  const options = model ? { probe, overlays, model } : { probe, overlays, scripted: mode === 'script' }
   let web = await startCanvasWeb(sandbox, options)
   onTestFinished(() => web.stop())
   const browser = await chromium.launch({ headless: true })
