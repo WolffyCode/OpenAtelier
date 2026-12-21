@@ -19,8 +19,8 @@ import type { CardContext } from './CardContent.tsx'
 import { useObserved } from './use-observed.ts'
 
 /**
- * The light a state puts on its card (S7 甲 · 光边): `glow` lights the ring and adds an outer glow (it wants the user's
- * hands), `flow` lights it with a run of light going round (running), `lit` only lights it, `quiet` leaves it grey.
+ * How loud a state is on its card and its tabs (S7): `glow` wants the user's hands, `flow` is running, `lit` is worth a
+ * look, `quiet` stays grey.
  */
 type StatusLight = 'glow' | 'flow' | 'lit' | 'quiet'
 
@@ -56,8 +56,8 @@ export function statusWordOf(status: TabStatus | undefined, t: CardContext['t'])
   return t(LOOKS[status.kind].word)
 }
 
-/** The run of light goes round once in this long (S7 二). */
-const FLOW_ROUND_MS = 4800
+/** The parts of a round the line of light can start from. */
+const FLOW_STARTS = 1000
 /** Content still loading shows its skeleton only once it has taken this long (S7, 主人 12-17: 快的一闪都不出). */
 const LOADING_SKELETON_AFTER_MS = 300
 const SECOND_MS = 1000
@@ -98,26 +98,66 @@ export function frameStatusAttributes(status: CardStatus | undefined): Record<st
 }
 
 /**
- * Where in its round the frame's run of light starts, by the card: cards running side by side do not go round together.
+ * Where in its round a card's line of light starts, by the card: lines side by side do not go round together.
  * @param cardId - the card.
- * @returns the delay, negative, in milliseconds.
+ * @returns the share of the round, 0 to 1.
  */
-function flowDelayOf(cardId: CardId): number {
+function flowStartOf(cardId: CardId): number {
   let hash = 0
-  for (const character of cardId) hash = (hash * 31 + character.charCodeAt(0)) % FLOW_ROUND_MS
-  return -hash
+  for (const character of cardId) hash = (hash * 31 + character.charCodeAt(0)) % FLOW_STARTS
+  return hash / FLOW_STARTS
 }
 
 /**
- * The run of light going round a running card's edge (S7 二, 4.8 s a round); still with reduced motion.
- * @param props - the card and its state.
- * @returns the light, or nothing while the card is not running.
+ * The line of light on a card's edge, as the stylesheet draws it: `focused` in the canvas's color, `waiting` for the user
+ * and `running` in the state's, `still` in the state's at the top of the card.
  */
-export function StatusFlow({ cardId, status }: { readonly cardId: CardId; readonly status: CardStatus | undefined }) {
+type FlowLine = 'focused' | 'waiting' | 'running' | 'still'
+
+/** The line each state draws; a state here goes before the focus, which the shown tab says too. */
+const STATUS_LINES: Readonly<Record<ShownKind, FlowLine | undefined>> = {
+  error: 'still',
+  failed: 'still',
+  approval: 'waiting',
+  replied: 'still',
+  running: 'running',
+  creating: 'running',
+  offline: undefined,
+  archived: undefined,
+  'cannot-open': undefined,
+}
+
+function flowLineOf(status: CardStatus | undefined, isFocused: boolean): FlowLine | undefined {
   const kind = status?.status.kind
-  if (kind === undefined || !isMarkedKind(kind) || LOOKS[kind].light !== 'flow') return null
-  const delay = { '--oa-flow-delay': `${String(flowDelayOf(cardId))}ms` } as CSSProperties
-  return <span className={css.statusFlow} data-oa-status-flow='' style={delay} />
+  const statusLine = kind !== undefined && isMarkedKind(kind) ? STATUS_LINES[kind] : undefined
+  if (statusLine !== undefined) return statusLine
+  return isFocused ? 'focused' : undefined
+}
+
+/**
+ * The line of light on the edge of the focused card and of a card with a state to show (owner 12-21). It goes round only
+ * while it can be seen: with the window out of front or the card out of the viewport it stops where it is, so an idle
+ * window draws nothing; with reduced motion the stylesheet keeps it still.
+ * @param props - the card, its state, whether it is focused, and the stage.
+ * @returns the line, or nothing for a card with neither.
+ */
+export function StatusFlow({ cardId, status, isFocused, stage }: {
+  readonly cardId: CardId
+  readonly status: CardStatus | undefined
+  readonly isFocused: boolean
+  readonly stage: StageController
+}) {
+  const isWindowInFront = useObserved(stage.foreground)
+  const isInView = useObserved(stage.model.view.visible, visible => visible.has(cardId))
+  const line = flowLineOf(status, isFocused)
+  if (line === undefined) return null
+  const isPaused = !isWindowInFront || !isInView
+  return <span
+    className={css.statusFlow}
+    data-oa-status-flow={line}
+    data-oa-flow-paused={isPaused ? '' : undefined}
+    style={{ '--oa-flow-start': flowStartOf(cardId) } as CSSProperties}
+  />
 }
 
 /**

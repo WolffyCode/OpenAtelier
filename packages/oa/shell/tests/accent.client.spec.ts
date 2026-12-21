@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// The accent follows the color the canvas provides: written on the element the theme's tokens are on, four variables
-// and nothing else, the newest source winning (主人 12-19).
+// The color the canvas provides is written on the element the theme's tokens are on, as one variable and nothing else, the
+// newest source winning (主人 12-21: the interface's accent is fixed).
 import { expect, it } from 'vitest'
-import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
-import { ACCENT_TOKENS, AccentPresenter, accentPropertiesOf } from '../src/client/accent.ts'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import { AccentPresenter, CANVAS_TONE_TOKEN } from '../src/client/accent.ts'
 import type { AccentColorSource } from '../src/contract.ts'
 
 /** A source the test sets, as the canvas's shown color is. */
@@ -24,29 +24,29 @@ function colorSource(initial: ProjectColorName | undefined) {
   return { source, set, listeners }
 }
 
-function written(element: HTMLElement): Record<string, string> {
-  return Object.fromEntries(Object.values(ACCENT_TOKENS).map(token => [token, element.style.getPropertyValue(token)]))
+function written(element: HTMLElement): string {
+  return element.style.getPropertyValue(CANVAS_TONE_TOKEN)
 }
 
-it('writes the default canvas color\'s family before any source, and the provided color\'s once there is one', () => {
+it('writes the default canvas color before any source, and the provided color once there is one', () => {
   const element = document.createElement('div')
   const presenter = new AccentPresenter(element)
-  expect(written(element)).toEqual(accentPropertiesOf('purple'))
+  expect(written(element)).toBe(projectColorVar('purple'))
   const shown = colorSource('teal')
   presenter.provide(shown.source)
-  expect(written(element)).toEqual(accentPropertiesOf('teal'))
+  expect(written(element)).toBe(projectColorVar('teal'))
   shown.set('gold')
-  expect(written(element)).toEqual(accentPropertiesOf('gold'))
-  // No canvas shown: the default color's family.
+  expect(written(element)).toBe(projectColorVar('gold'))
+  // No canvas shown: the default color.
   shown.set(undefined)
-  expect(written(element)).toEqual(accentPropertiesOf('purple'))
+  expect(written(element)).toBe(projectColorVar('purple'))
 })
 
-it('writes only the four variables of the family', () => {
+it('writes only the canvas tone: buttons, checks and focus rings keep the theme\'s blue', () => {
   const element = document.createElement('div')
   const presenter = new AccentPresenter(element)
   presenter.provide(colorSource('blue').source)
-  expect([...element.style].sort()).toEqual(Object.values(ACCENT_TOKENS).sort())
+  expect([...element.style]).toEqual([CANVAS_TONE_TOKEN])
 })
 
 it('follows the newest source; an older one let go changes nothing, releasing the newest restores the default', () => {
@@ -58,15 +58,15 @@ it('follows the newest source; an older one let go changes nothing, releasing th
   const releaseNewer = presenter.provide(newer.source)
   expect(older.listeners.size).toBe(0)
   older.set('olive')
-  expect(written(element)).toEqual(accentPropertiesOf('green'))
+  expect(written(element)).toBe(projectColorVar('green'))
   releaseOlder()
-  expect(written(element)).toEqual(accentPropertiesOf('green'))
+  expect(written(element)).toBe(projectColorVar('green'))
   releaseNewer()
   expect(newer.listeners.size).toBe(0)
-  expect(written(element)).toEqual(accentPropertiesOf('purple'))
+  expect(written(element)).toBe(projectColorVar('purple'))
 })
 
-it('takes the family off the element when disposed', () => {
+it('takes the color off the element when disposed', () => {
   const element = document.createElement('div')
   const presenter = new AccentPresenter(element)
   presenter.provide(colorSource('lake').source)

@@ -23,7 +23,7 @@
   --v-wash-1: var(--oa-bg-ghost);
   --v-wash-2: var(--dsw-alias-interactive-bg-hover);
   --v-wash-3: var(--dsw-alias-interactive-bg-active);
-  --v-wash-4: var(--dsw-alias-scrollbar-bg-l1);
+  --v-wash-4: var(--dsw-alias-bg-overlay);
   --v-hover: var(--dsw-alias-interactive-bg-hover);
   --v-hover-strong: var(--dsw-alias-interactive-bg-active);
   --v-island: var(--oa-bg-elev);
@@ -33,7 +33,6 @@
   --v-card-border: var(--oa-border-field);
   --v-outline: var(--oa-border-strong);
   --v-ring: var(--oa-focus-ring);
-  /* The accent follows the shown canvas (shell accent.ts). */
   --v-accent: var(--oa-accent-fill);
   --v-accent-bright: var(--oa-tone-primary);
   --v-on-accent: var(--oa-fg-on-accent);
@@ -42,7 +41,7 @@
   --v-danger-soft-fg: var(--oa-danger-soft-fg);
   --v-warning: var(--dsw-alias-state-warn-primary);
   --v-info: var(--dsw-alias-link);
-  /* v1's decorative light ran green → blue → purple (0149); 2.0 runs the canvas's secondary tone into its primary. */
+  /* v1's decorative light ran green → blue → purple (0149); 2.0 runs the secondary tone into the accent. */
   --v-glow-1: var(--oa-tone-secondary);
   --v-glow-2: color-mix(in srgb, var(--oa-tone-secondary) 45%, var(--oa-tone-primary));
   --v-glow-3: var(--oa-tone-primary);
@@ -90,21 +89,20 @@
   --v-bar-shadow: var(--oa-shadow-dialog);
   --v-bar-line: var(--oa-border);
   --v-bar-world: var(--dsw-alias-bg-base);
+  --v-scrollbar: var(--dsw-alias-scrollbar-bg-l1);
   --v-bar-light: var(--dsw-alias-label-on-color);
 }
 
-/* Card header only: the strip sits seven sRGB steps below the card surface. */
+/* Card header only. */
 .metrics {
   --v-head-tab-hover: color-mix(in srgb, var(--dsw-alias-label-on-color) 4.5%, transparent);
   --v-head-muted: var(--dsw-alias-label-tertiary);
   --v-head-body: var(--dsw-alias-bg-layer-1);
   --v-head-strip: var(--oa-card-strip);
-  --v-head-tab: 32px;
-  --v-head-flare: 8px;
+  --v-head-tab: 28px;
   --v-head-gap: 2px;
   --v-head-button: 26px;
   --v-head-add-gap: 6px;
-  --v-head-add-bottom: 3px;
   --v-head-selected-max: 150px;
   --v-head-tight-inset: 5px;
   --v-head-tight-gap: 3px;
@@ -112,6 +110,47 @@
   --v-head-inset: 6px;
   --v-head-fade: 20px;
   --v-head-reveal: 120ms;
+}
+
+/*
+ * A card's header and its tabs, drawn once for the cards, a maximized card's window bar and the bar editor's preview
+ * (owner 12-21: OpenIDEA's tabs): the header in the card's own surface with a line at its foot, over the buttons so
+ * nothing breaks it; a tab a rounded block in the middle, the shown one filled and outlined, in blue on the focused card
+ * (an ancestor with data-focused). Put .cardHead on the header, .cardTab on each tab and .shownCardTab on the shown one,
+ * all under .metrics.
+ */
+.cardHead {
+  position: relative;
+  background: var(--v-head-strip);
+}
+
+.cardHead::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  height: 1px;
+  background: var(--oa-card-head-line);
+  pointer-events: none;
+}
+
+.cardTab {
+  align-self: center;
+  height: var(--v-head-tab);
+  border-radius: 6px;
+}
+
+.shownCardTab {
+  background: var(--oa-tab-inactive-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-tab-inactive-stroke);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+[data-focused] .shownCardTab {
+  background: var(--oa-tab-selected-fill);
+  box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);
+  color: var(--oa-fg-on-selected);
 }
 
 /* Maximized card window bar only. */

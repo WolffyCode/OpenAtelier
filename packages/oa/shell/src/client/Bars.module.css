@@ -10,6 +10,8 @@
  */
 :global(html) {
   --oa-top-row-start: 84px;
+  /* The middle of the canvas button's icon, 4 into the button and 20 wide: the canvas's glow is around it. */
+  --oa-canvas-icon-x: calc(var(--oa-top-row-start) + 14px);
 }
 
 :global(html[data-fullscreen]) {

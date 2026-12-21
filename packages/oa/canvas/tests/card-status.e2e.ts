@@ -6,7 +6,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expectedAccent } from './support/expected-accent.ts'
+import { CANVAS_COLOR, lineColorOf } from './support/theme-probe.ts'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
@@ -21,6 +21,7 @@ interface StatusFixture {
   readonly setAvailability: (note: string, availability: unknown) => void
   readonly setLink: (which: 'local' | 'second', status: unknown) => void
   readonly focus: (cardId: string) => void
+  readonly setForeground: (isInFront: boolean) => void
   readonly pan: (x: number, y: number) => void
   readonly sends: () => { readonly enter: number; readonly click: number; readonly approve: number }
   readonly reconnects: () => readonly string[]
@@ -58,7 +59,7 @@ async function buildPage(): Promise<string> {
     return [typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)]
   }).join('\n')
   return `<!doctype html><html lang="zh"><head><style>${css}</style></head>`
-    + `<body style="margin:0;background:#26282c"><div id="root" style="position:fixed;inset:0"></div><script>${script}</script></body></html>`
+    + `<body style="margin:0;background:#21252b"><div id="root" style="position:fixed;inset:0"></div><script>${script}</script></body></html>`
 }
 
 function fixture<T, Args extends unknown[]>(read: (canvas: StatusFixture, ...args: Args) => T, ...args: Args): Promise<T> {
@@ -137,7 +138,7 @@ async function stateTheGrid(): Promise<void> {
 }
 
 describe('the frame and the chip (K9, G6)', () => {
-  it('lights every card by its state as S7 draws them, the focused one keeping its own ring', async () => {
+  it('lights every card by its state as S7 draws them, with a line round the ones to look at', async () => {
     await stateTheGrid()
     const expected: readonly (readonly [string, string | null, string | null, string | null])[] = [
       ['focusRun', 'running', 'flow', '执行中'],
@@ -158,7 +159,7 @@ describe('the frame and the chip (K9, G6)', () => {
       const chip = card.locator('[data-oa-status-chip] [class*="statusWord"]')
       expect(word === null ? await chip.count() : await chip.textContent(), note).toBe(word ?? 0)
     }
-    // A running card's chip counts its time; its light goes round its edge.
+    // A running card's chip counts its time; its line of light goes round its edge.
     expect(await (await cardOf('focusRun')).locator('[data-oa-status-time]').textContent()).toMatch(/^1:0[5-7]$/u)
     expect(await (await cardOf('running')).locator('[data-oa-status-flow]').count()).toBe(1)
     // It turns by transform on a layer of its own, the ring masked once and still: nothing animates what must be painted
@@ -172,13 +173,31 @@ describe('the frame and the chip (K9, G6)', () => {
     const first = await turning()
     expect([first.ring, first.light, first.willChange]).toEqual(['none', true, 'transform'])
     await expect.poll(async () => (await turning()).transform).not.toBe(first.transform)
-    // The focused card keeps its outer ring and glow (主色 42%); the state lights only its inner ring.
-    const focusShadow = await (await cardOf('focusRun')).evaluate(element => getComputedStyle(element).boxShadow)
-    expect(focusShadow).toContain((await expectedAccent(page, 'purple')).glow)
-    // What wants the user's hands glows outside in its color; a reply only lights its ring.
-    const approvalShadow = await (await cardOf('approval')).evaluate(element => getComputedStyle(element).boxShadow)
-    const repliedShadow = await (await cardOf('replied')).evaluate(element => getComputedStyle(element).boxShadow)
-    expect(approvalShadow.split('px, ').length).toBeGreaterThan(repliedShadow.split('px, ').length)
+    // Each line's kind, color and pace: running goes round in the running tone, what waits for the user in amber and
+    // slower, an error and a reply stand still at the top; a grey state has none.
+    const lineOf = async (note: string) => {
+      const line = (await cardOf(note)).locator('[data-oa-status-flow]')
+      if (await line.count() === 0) return undefined
+      const light = await line.evaluate((element) => {
+        const style = getComputedStyle(element, '::before')
+        return style.animationName === 'none' ? 'none' : style.animationDuration
+      })
+      return [await line.getAttribute('data-oa-status-flow'), await lineColorOf(await cardOf(note)), light]
+    }
+    expect(await lineOf('focusRun')).toEqual(['running', '#56b6c2', '4.8s'])
+    expect(await lineOf('running')).toEqual(['running', '#56b6c2', '4.8s'])
+    expect(await lineOf('approval')).toEqual(['waiting', '#d19a66', '8s'])
+    expect(await lineOf('replied')).toEqual(['still', '#528bff', 'none'])
+    expect(await lineOf('error')).toEqual(['still', '#e06c75', 'none'])
+    for (const quiet of ['viewing', 'archived', 'plugin', 'offline', 'missing']) expect(await lineOf(quiet), quiet).toBeUndefined()
+    // A grey edge under the line, no ring in the state's color and no glow: the shadow has the edge and the card's two layers.
+    const edgeOf = async (note: string) => (await cardOf(note)).evaluate(element => getComputedStyle(element).boxShadow)
+    for (const note of ['running', 'approval', 'replied', 'error']) {
+      expect(await edgeOf(note), note).toContain('rgb(52, 58, 69) 0px 0px 0px 1px')
+      expect((await edgeOf(note)).split('px, '), note).toHaveLength(3)
+    }
+    expect(await edgeOf('focusRun')).toContain('rgb(58, 64, 75) 0px 0px 0px 1px')
+    expect(await edgeOf('viewing')).toContain('rgb(24, 26, 31) 0px 0px 0px 1px')
     // The made cards: a sweeping skeleton while making, the failure line once it failed.
     expect(await page.locator('[data-oa-skeleton="creating"]').count()).toBe(1)
     expect(await page.locator('[data-oa-start-failed]').count()).toBe(1)
@@ -245,6 +264,66 @@ it('holds all six draft coordinates at 300, moving only add on hover and focus',
   await page.mouse.move(1200, 700)
   await expect.poll(() => card.getAttribute('data-focused')).toBe('')
   expect(await geometry()).toEqual(hover)
+})
+
+describe('the line of light on a card\'s edge (主人 12-21)', () => {
+  /** How far round the line is, read from its turn, and whether it is playing. */
+  const lineState = async (note: string) => (await cardOf(note)).locator('[data-oa-status-flow]').evaluate((element) => {
+    const [light] = element.getAnimations({ subtree: true })
+    return { transform: getComputedStyle(element, '::before').transform, playState: light?.playState ?? 'none' }
+  })
+  /** The line's turn twice, some frames apart. */
+  const isTurning = async (note: string) => {
+    const before = await lineState(note)
+    await page.waitForTimeout(200)
+    return (await lineState(note)).transform !== before.transform
+  }
+
+  it('goes round the focused card in the canvas\'s color, in the state\'s once it has one, and leaves the card let go', async () => {
+    const card = await cardOf('viewing')
+    await fixture((canvas) => { canvas.focus(canvas.cards.viewing ?? '') })
+    const line = card.locator('[data-oa-status-flow]')
+    await expect.poll(() => line.getAttribute('data-oa-status-flow')).toBe('focused')
+    expect(await lineColorOf(card)).toBe(CANVAS_COLOR.purple)
+    expect(await isTurning('viewing')).toBe(true)
+    await fixture((canvas) => { canvas.setActivity('viewing', { kind: 'approval' }) })
+    await expect.poll(() => lineColorOf(card)).toBe('#d19a66')
+    await fixture((canvas) => { canvas.setActivity('viewing', undefined) })
+    await expect.poll(() => lineColorOf(card)).toBe(CANVAS_COLOR.purple)
+    await fixture((canvas) => { canvas.focus(canvas.cards.running ?? '') })
+    await expect.poll(() => line.count()).toBe(0)
+  })
+
+  it('stops while the window is out of front and goes on from there', async () => {
+    await fixture((canvas) => { canvas.focus(canvas.cards.viewing ?? '') })
+    await expect.poll(async () => (await lineState('viewing')).playState).toBe('running')
+    await fixture((canvas) => { canvas.setForeground(false) })
+    await expect.poll(async () => (await lineState('viewing')).playState).toBe('paused')
+    expect(await isTurning('viewing')).toBe(false)
+    await fixture((canvas) => { canvas.setForeground(true) })
+    await expect.poll(async () => (await lineState('viewing')).playState).toBe('running')
+    expect(await isTurning('viewing')).toBe(true)
+  })
+
+  it('stops while the card is out of the viewport though it is still drawn', async () => {
+    await fixture((canvas) => { canvas.focus(canvas.cards.viewing ?? '') })
+    await expect.poll(async () => (await lineState('viewing')).playState).toBe('running')
+    await fixture((canvas) => { canvas.pan(-5000, 0) })
+    await expect.poll(async () => (await lineState('viewing')).playState).toBe('paused')
+    await fixture((canvas) => { canvas.pan(0, 0) })
+    await expect.poll(async () => (await lineState('viewing')).playState).toBe('running')
+  })
+
+  it('stands still at the top with reduced motion', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await fixture((canvas) => { canvas.focus(canvas.cards.viewing ?? '') })
+    const line = (await cardOf('viewing')).locator('[data-oa-status-flow]')
+    await line.waitFor({ state: 'attached' })
+    expect((await lineState('viewing')).playState).toBe('none')
+    // No turn: the square is only centred, its bright half over the card's top edge.
+    const turn = (await lineState('viewing')).transform
+    expect(turn.startsWith('matrix(1, 0, 0, 1,')).toBe(true)
+  })
 })
 
 describe('tabs (K9 多页签)', () => {
@@ -393,8 +472,8 @@ it('keeps pinned and counted actions in sight away from the unfocused card', asy
   }
   const count = linked.locator('[data-oa-link-count]')
   expect(await count.textContent()).toBe('1')
-  expect(await count.evaluate(el => getComputedStyle(el).boxShadow)).toBe('rgb(36, 37, 42) 0px 0px 0px 1.5px')
-  expect(await linked.locator('[data-oa-link-button]').evaluate(el => getComputedStyle(el).color)).toBe('rgb(140, 143, 149)')
+  expect(await count.evaluate(el => getComputedStyle(el).boxShadow)).toBe('rgb(40, 44, 52) 0px 0px 0px 1.5px')
+  expect(await linked.locator('[data-oa-link-button]').evaluate(el => getComputedStyle(el).color)).toBe('rgb(142, 147, 157)')
   await expect.poll(() => actions(pinned)).toEqual(['1', '0', '0', '1'])
   await expect.poll(() => actions(linked)).toEqual(['0', '1', '0', '1'])
 })
@@ -493,7 +572,7 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
     await motions.evaluate((all, elapsed) => { for (const animation of all) animation.currentTime = elapsed }, ms)
     const frame = await read()
     expect(frame.clear).toBe(true)
-    if (several && ms < 120) expect(frame.background).toEqual([18, 19, 21, 255])
+    if (several && ms < 120) expect(frame.background).toEqual([40, 44, 52, 255])
     expect(frame.x).toBe(ms < 120 ? over.x : idle)
     if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${kind}-${ms}.png`) })
   }
@@ -506,6 +585,8 @@ describe.each(['running', 'approval', 'offline'])('maximized %s chip', (note) =>
       await canvas.arrangeHeader(640, multiple, false, name)
       if (name === 'offline') canvas.setLink('second', { state: 'reconnecting', since: 0 })
       else canvas.setActivity(name, { kind: name, since: Date.now() - 72_000 })
+      // A maximized card is focused; its shown tab is compared with the focused card's.
+      canvas.focus(canvas.cards[name] ?? '')
     }, note, several)
     const card = await cardOf(note)
     const head = card.locator('[data-oa-card-head]')
@@ -521,7 +602,7 @@ describe.each(['running', 'approval', 'offline'])('maximized %s chip', (note) =>
     const title = await titleColor()
     expect(normal.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
     expect(normal.boxShadow).not.toBe('none')
-    if (note === 'offline' && !several) expect(title).toBe('rgb(159, 162, 168)')
+    if (note === 'offline' && !several) expect(title).toBe('rgb(150, 154, 164)')
     const blank = head.locator('[data-oa-head-blank]')
     await blank.dblclick()
     await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
@@ -534,7 +615,8 @@ describe.each(['running', 'approval', 'offline'])('maximized %s chip', (note) =>
     if (SHOTS) await head.screenshot({ path: join(SHOTS, 'F1-' + note + (several ? '-multi.png' : '-single.png')) })
     await blank.dblclick()
     await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
-    if (note !== 'offline') expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+    // The header stays the card's plain surface whatever the state.
+    expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
     if (note === 'running') await expect.poll(() => card.locator('[data-oa-status-flow]').count()).toBe(1)
   })
 })

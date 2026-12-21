@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import type { Locator } from 'playwright'
 import { expect, it } from 'vitest'
 import { openCanvas, openAnotherWindow } from './support/composition-window.ts'
+import { FIXED_ACCENT } from './support/theme-probe.ts'
 
 const OUTPUT = process.env.OA_BAR_SHOTS?.trim()
 const VIEWPORT = { width: 1440, height: 900 }
@@ -24,9 +25,8 @@ async function editorTabs(preview: Locator) {
     const selected = file.previousElementSibling
     const terminal = file.nextElementSibling
     const add = terminal?.nextElementSibling
-    const card = head.parentElement
     const sync = document.querySelector('[data-preview] [data-oa-icon="sync-cards"]')?.parentElement
-    if (!selected || !terminal || !add || !card || !sync) throw new Error('Incomplete preview header')
+    if (!selected || !terminal || !add || !sync) throw new Error('Incomplete preview header')
     return {
       x: box.x, y: box.y, width: box.width,
       file: at('[data-preview-file] [data-oa-icon="g-code"]'),
@@ -34,9 +34,10 @@ async function editorTabs(preview: Locator) {
       divider: { width: divider.width, height: divider.height },
       terminal: at('[data-preview-terminal] > span:last-of-type'),
       gap: add.getBoundingClientRect().left - terminal.getBoundingClientRect().right,
-      body: getComputedStyle(card).backgroundColor,
-      tab: getComputedStyle(selected).backgroundColor,
-      seam: box.bottom - selected.getBoundingClientRect().bottom,
+      shownTab: [getComputedStyle(selected).backgroundColor, getComputedStyle(selected).boxShadow],
+      tabTop: selected.getBoundingClientRect().top - box.top,
+      tabHeight: selected.getBoundingClientRect().height,
+      headLine: getComputedStyle(head, '::after').backgroundColor,
       sync: getComputedStyle(sync).boxShadow,
       link: at('[data-oa-icon="link-chain"]'),
       running: getComputedStyle(terminal.querySelector('i') ?? terminal).backgroundImage,
@@ -90,12 +91,15 @@ it('previews a chat button and places it on the left bar at the indicated insert
     expect(tabs.close.width).toBeCloseTo(14 * previewScale, 1)
     expect(Number.parseFloat(tabs.divider.width)).toBeCloseTo(1, 1)
     expect(Number.parseFloat(tabs.divider.height)).toBeCloseTo(14, 1)
-    expect(tabs.tab).toBe(tabs.body)
-    expect(tabs.seam).toBeCloseTo(0, 1)
+    // The same tabs as a focused card's: a blue block in the middle of the header, a line at the header's foot.
+    expect(tabs.shownTab).toEqual(FIXED_ACCENT.shownTab)
+    expect(tabs.tabTop).toBeCloseTo(5 * previewScale, 1)
+    expect(tabs.tabHeight).toBeCloseTo(28 * previewScale, 1)
+    expect(tabs.headLine).toBe('rgb(52, 58, 69)')
     expect(tabs.gap).toBeCloseTo(6 * previewScale, 1)
     expect(tabs.sync).toContain('inset')
-    expect(tabs.file.color).toBe('rgb(171, 183, 79)')
-    expect(tabs.add.color).toBe('rgb(140, 143, 149)')
+    expect(tabs.file.color).toBe('rgb(152, 195, 121)')
+    expect(tabs.add.color).toBe('rgb(142, 147, 157)')
     expect(tabs.link.color).toBe(tabs.add.color)
     expect(tabs.running).toContain('conic-gradient')
     // Compare from the reserved close slot so the Latin filenames' font metrics cancel out.

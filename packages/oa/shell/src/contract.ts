@@ -63,7 +63,7 @@ export interface BarArrangementSource extends HostObservable<BarArrangement> {
 /** The color currently shown, including a preview, or undefined while the canvas loads. */
 export type AccentColorSource = HostObservable<ProjectColorName | undefined>
 
-/** The shell owns the accent derived from the shown canvas. */
+/** The shell draws the focused card's line and edge in the shown canvas's color. */
 export interface AccentColorService {
   /**
    * Replace the previous color source.

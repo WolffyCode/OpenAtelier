@@ -3,7 +3,7 @@ import '../../../../client/ui-theme/src/styles/base.css'
 import { createRoot } from 'react-dom/client'
 import { composerLayout, type ComposerModel, type Row, type Snapshot } from '@openatelier/chat-composer-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
-import { writeAccent } from '../../../shell/src/client/accent.ts'
+import { writeCanvasTone } from '../../../shell/src/client/accent.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { Tools } from '../../src/client/composer/Tools.tsx'
 import css from '../../src/client/composer/Composer.module.css'
@@ -68,7 +68,7 @@ function Sample({ width }: { width: number }) {
 }
 
 for (const [token, modesOfToken] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modesOfToken.dark)
-writeAccent(document.body, 'purple')
+writeCanvasTone(document.body, 'purple')
 const widths = scene === '17' ? [660, 600, 545, 460, 405, 350, 300, 260] : [660]
 const root = document.getElementById('root')
 if (root) createRoot(root).render(<div style={{ paddingTop: scene === '17' ? 50 : 500 }}>
