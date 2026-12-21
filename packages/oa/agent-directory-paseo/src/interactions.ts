@@ -3,6 +3,7 @@ import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contrac
 import type { Answer, DecisionOption, Detail, FileChange, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { PaseoClient as Client, TimelineEntry } from './client.ts'
@@ -11,7 +12,6 @@ import { changesIn } from './file-changes.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoOptions } from './options.ts'
-import { fieldsOf, textOf } from './parsing.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -442,6 +442,10 @@ export class PaseoInteractions {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const { response, modeId } = nativeResponse(this.agent, request, answer)
+    const mode = found.agent.availableModes.find(({ id }) => id === modeId)
+    if (request.kind === 'plan' && mode?.isUnattended) {
+      throw new ProviderFailure('invalid', 'A plan is not approved into a mode that acts without asking')
+    }
     const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))

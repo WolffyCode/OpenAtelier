@@ -8,7 +8,9 @@ import type { AgentId, Question } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
 import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type { AgentSnapshot, AgentsPage, AgentsQuery, Controls, CreateRequest, Draft, PaseoClient, ProviderSnapshot, QueuedItem, SlashCommand, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
+import { PaseoLaunches } from '../src/launches.ts'
 import { Guard } from '../src/leases.ts'
+import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
 type Listener = Parameters<PaseoClient['subscribe']>[0]
@@ -19,7 +21,7 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
  */
 export const scripted: PaseoAgent = {
   id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', planningModeId: 'plan', suppliers: [],
-  switchCategories: { quick: 'speed' }, commands: [], hiddenCommands: [],
+  switchCategories: { quick: 'speed' }, pluginParts: [], mcpTransports: {}, commands: [], hiddenCommands: [],
   namesCommandDirectory: true, opensMentionsInLastTextOnly: false,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
   leavesSandbox: () => false,
@@ -29,9 +31,11 @@ export const scripted: PaseoAgent = {
   unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
   lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
-  modesAfter: ({ kind, input }) => (kind === 'plan' ? ['fast', 'default'] : (input?.modes ?? []) as string[]),
+  modesAfter: ({ kind, input }) => (kind === 'plan' ? ['default', 'fast'] : (input?.modes ?? []) as string[]),
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
+/** Launches of Sessions that bring nothing. */
+export const noLaunches = new PaseoLaunches(scripted, noResources)
 /** The key its provider registers under. */
 export const scriptedKey = providerKey(scripted)
 

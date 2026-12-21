@@ -1,5 +1,6 @@
 /** What sets Claude Code apart from other agents in the private daemon. */
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
@@ -10,6 +11,11 @@ import { settingsProblems } from './settings-problems.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
+
+/** Claude Code loads a plugin as a whole. */
+const pluginParts: readonly PartSupport[] = ([
+  'skills', 'commands', 'agents', 'hooks', 'mcp-servers', 'lsp-servers', 'output-styles', 'programs',
+] as const).map(part => ({ part, support: 'native' }))
 
 /** @param files Claude Code's own files, read for what a directory runs and where the user already trusted it.
  * @param suppliers Connections besides the user's own account.
@@ -27,6 +33,12 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     commands: appCommands,
     hiddenCommands,
     suppliers,
+    pluginParts,
+    mcpTransports: { stdio: true, http: true, sse: true },
+    launchArguments: ({ plugins, directories }) => [
+      ...plugins.map(path => `--plugin-dir=${path}`), ...directories.map(path => `--add-dir=${path}`),
+    ],
+    pluginCommandName: (plugin, name) => `${plugin}:${name}`,
     // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.
     namesCommandDirectory: false,
     commandDirectoryIn: () => undefined,

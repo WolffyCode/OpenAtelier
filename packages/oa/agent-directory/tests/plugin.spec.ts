@@ -8,6 +8,7 @@ import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { IndexStore } from '../src/index-store.ts'
 import * as directory from '../src/index.ts'
 import { provider, hostId } from './provider.ts'
+import { memorySecrets } from './support/extensions.ts'
 
 it('binds directory ports and activity registration to the Cordis owner', async (context) => {
   const ctx = new Context()
@@ -18,6 +19,7 @@ it('binds directory ports and activity registration to the Cordis owner', async 
   vi.stubEnv('OA_DATA_ROOT', env.OA_DATA_ROOT)
   try {
     ctx.provide('workspaceRegistry', { activities } as never)
+    ctx.provide('credentials', memorySecrets() as never)
     ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'test', isLocal: true, online: true }) })
     await ctx.plugin(TypertRegistry)
     const open = vi.spyOn(IndexStore, 'open')

@@ -22,13 +22,13 @@ Host 列出配置里的 agent，分配会话引用，把会话操作交给拥有
 <a id="use-this-package"></a>
 ## 使用本包
 
-部署时通过 `ctx.oaHostSource` 提供本地主机身份，同时注入工作区注册表和 Typert。用 `OA_DATA_ROOT` 指定桌面应用的私有数据根目录。
+部署时通过 `ctx.oaHostSource` 提供本地主机身份，同时注入工作区注册表、凭据库和 Typert。用 `OA_DATA_ROOT` 指定桌面应用的私有数据根目录。
 
 配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，`enabled: false` 的不列出，配置里没有的登记不生效。agent 关掉或没有提供方时，它的会话仍留在索引里，可以看到但没有可用操作，`problem` 写明原因。
 
 Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
 
-客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。
+客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。`ctx.oaAgentExtensions` 管理会话带的 agent 插件、MCP 服务器和全局说明。提供方经 `ctx.oaSessionResources` 查会话带了什么。`@openatelier/agent-directory/parsing` 读形状不定的设置文件，`@openatelier/agent-directory/plugin-package` 读插件包。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -42,6 +42,10 @@ Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRe
 有的 agent 由程序驱动时，不问就运行目录自带的 hooks 和 MCP 服务器。这类 agent 的提供方报出会运行什么。用户信任目录之前，在那里建会话以 `oa/untrusted` 失败，提供方什么都不会启动。决定和索引存在一起，按目录的真实路径记录，对下级目录也有效，主目录和根目录除外。用户在 agent 自己的界面里信任过的目录同样有效。会话就在这个真实路径里启动。
 
 `image` 给出对话里出现过的图片的内容，消息、回复和队列里的都算。目录在转发帧时记下它们的地址，只读这些地址，而且内容确实是图片才给。队列给出的图片链接可以原样再发一次。
+
+agent 插件留在用户放它的目录里，每次用时重新读。添加之前先读给用户看，列出 agent 会自己运行的所有东西：hooks（含写在技能里的）、MCP 服务器、语言服务器和监视命令。添加时要交回所见内容的指纹，它涵盖这些声明和声明里点名的包内文件。之后这些变了，插件的状态就是 `changed`，用户重新同意之前不带进任何会话。读不全的包不收，因为那样会有东西运行却没列出来。命令只往里写的文件（如日志）不算。脚本再去运行的东西和包以外的文件不在指纹里。
+
+这些设置存在 `oa/contract/extensions.json`，MCP 服务器的密钥只存在凭据库。新会话定下自己带的标识：用户选的，或者启用着而且这家 agent 收得了的全部。提供方保存标识，每次起 agent 之前再问它们现在代表什么。
 
 重试尚未确认的创建时，Host 向原安装实例重新请求会话基线。之后收到匹配预留号的会话时，实际绑定取代先前的创建失败。取消操作表示结果尚未确认。处理拒绝原因后，先用同一操作号和相同输入重试。若目录原样重放确定失败，再换新操作号。正文和标题保留原文的空白，拒绝纯空白与空字符。
 
@@ -61,7 +65,7 @@ Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRe
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 协议先于实现。没有对应能力的方法和字段返回 `oa/unsupported`，比如导入会话、新建时带上插件、MCP 服务器或前面的对话。
+- 协议先于实现。没有对应能力的方法和字段返回 `oa/unsupported`，比如导入会话、接着前面的对话新建。
 - 内嵌正文由对应的提供方持有。对这些会话调用公共正文操作时返回 `oa/unsupported`。
 - Host 用 `writerWaitMs` 限制等待旧写者释放锁的时间，默认 8 秒。异常退出留下的锁会被接管，即使那个 PID 已经属于别的进程。索引损坏时目录无法启动，原件保留，待补只读恢复流程。
 - 操作记录尚未设置清理期限。索引只存提示词的 SHA-256 摘要，能读到私有文件的人仍可以通过比对摘要猜测短提示词。

@@ -9,6 +9,7 @@ import { IndexStore } from '../src/index-store.ts'
 import { Catalog, Conversations, Index } from '../src/remote.ts'
 import { Roster, type AgentConfig } from '../src/roster.ts'
 import { hostId, prompt, provider, query } from './provider.ts'
+import { memoryExtensions } from './support/extensions.ts'
 
 const live = new AbortController().signal
 let root: string
@@ -23,7 +24,7 @@ let chat: Conversations
 async function start(agents: AgentConfig[]) {
   ctx = new Context()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, new Roster(agents), 500, vi.fn())
+  host = new DirectoryHost(store, new Roster(agents), 500, vi.fn(), memoryExtensions().extensions)
   catalog = new Catalog(ctx, host)
   index = new Index(ctx, host)
   chat = new Conversations(ctx, host)

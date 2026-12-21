@@ -7,6 +7,7 @@ import type { AgentProvider, NativeId, NativeRef, ProviderRegistry } from '@open
 import type { MessageId, OperationId, RequestId } from '@openatelier/agent-contracts/public'
 import { apply, inject, name, type PaseoAgents } from '../src/index.ts'
 import { agentProvider } from '../src/provider.ts'
+import { carriesNothing, noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted, scriptedKey } from './fake-paseo.ts'
 
 const signal = new AbortController().signal
@@ -28,15 +29,18 @@ function service(runtime: ReturnType<typeof setup>['runtime'], registry: Provide
     provided.push(value)
   }
   const limits = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
-  apply({ oaPaseoRuntime: runtime as never, oaProviderRegistry: registry, provide }, limits)
+  const host = { oaPaseoRuntime: runtime as never, oaProviderRegistry: registry, oaSessionResources: noResources, provide }
+  apply(host, limits)
   return provided[0]!
 }
 
 test('the provider is one agent of this installation, with every Session action going to the daemon', async () => {
   const { runtime, calls, state } = setup()
-  const provider = agentProvider(scripted, runtime, { windowRows: 7, backlogLimit: 9, answerTimeoutMs: 11 }, vi.fn())
-  assert.deepEqual([provider.key, provider.instance, provider.agentIds, provider.presentation], [scriptedKey, 'installation-1', [scripted.id], 'public'])
-  const created = await provider.create({ resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: scripted.id, cwd: '/work/project', modeId: 'default' } }, signal)
+  const limits = { windowRows: 7, backlogLimit: 9, answerTimeoutMs: 11 }
+  const provider = agentProvider(scripted, runtime, { ...limits, resources: noResources }, vi.fn())
+  const { key, instance, agentIds, presentation } = provider
+  assert.deepEqual([key, instance, agentIds, presentation], [scriptedKey, 'installation-1', [scripted.id], 'public'])
+  const created = await provider.create({ resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: scripted.id, cwd: '/work/project', modeId: 'default' } }, signal)
   assert.equal(created.claimedId, 'oa-1')
   const native: NativeRef = created.native
   state.agents[0]!.status = 'idle'
@@ -65,7 +69,7 @@ test('the provider is one agent of this installation, with every Session action 
 
 test('an agent is registered until its module ends the registration, with the default sizes and waits', async () => {
   const { runtime, calls, state } = setup()
-  assert.deepEqual([name, inject], ['oaPaseoAgents', ['oaPaseoRuntime', 'oaProviderRegistry']])
+  assert.deepEqual([name, inject], ['oaPaseoAgents', ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources']])
   const registered: AgentProvider[] = []
   const unregister = vi.fn()
   const registry: ProviderRegistry = { register: (provider) => { registered.push(provider); return unregister } }

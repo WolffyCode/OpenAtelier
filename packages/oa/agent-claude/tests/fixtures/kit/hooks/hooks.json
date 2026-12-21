@@ -1,0 +1,1 @@
+{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "echo UserPromptSubmit >> \"${CLAUDE_PLUGIN_ROOT}/hook.log\"" }] }] } }

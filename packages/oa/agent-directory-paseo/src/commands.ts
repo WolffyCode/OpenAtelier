@@ -1,10 +1,12 @@
 /** What an agent offers after `/`: the commands it reports, and those OpenAtelier carries out itself. */
 import { randomUUID } from 'node:crypto'
+import type { PluginId } from '@openatelier/agent-contracts/extensions'
 import type { Capability, Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import type { PaseoClient as Client, SlashCommand } from './client.ts'
 import { ProviderFailure } from './failure.ts'
+import type { PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 
 /** What the provider must be able to do for an action. The interface has the others to itself. */
@@ -17,10 +19,13 @@ const needed: Partial<Record<CommandAction, Capability>> = {
 /** @param agent The agent described.
  * @param reported Commands it reports.
  * @param offered What the provider can do.
+ * @param plugins Commands the Session's plugins bring, reported or not.
  * @returns Every command the user can run, by name. One OpenAtelier has an action for is never sent as text, not even
  * while the action is missing.
  */
-export function commandList(agent: PaseoAgent, reported: readonly SlashCommand[], offered: readonly Capability[]): Command[] {
+export function commandList(
+  agent: PaseoAgent, reported: readonly SlashCommand[], offered: readonly Capability[], plugins: readonly Command[] = [],
+): Command[] {
   const actions = agent.commands.filter((command) => {
     const capability = needed[command.action]
     return capability === undefined || offered.includes(capability)
@@ -30,7 +35,12 @@ export function commandList(agent: PaseoAgent, reported: readonly SlashCommand[]
     name, aliases: [], description, ...(argumentHint === '' ? {} : { input: { hint: argumentHint } }),
     kind: kind ?? 'command', runner: 'agent',
   }))
-  return [...actions, ...own].sort((a, b) => a.name.localeCompare(b.name))
+  const listed = own.map((command): Command => {
+    const { kind, pluginId } = plugins.find(({ name }) => name === command.name) ?? command
+    return { ...command, kind, ...(pluginId === undefined ? {} : { pluginId }) }
+  })
+  const missing = plugins.filter(({ name }) => !own.some(command => command.name === name))
+  return [...actions, ...listed, ...missing].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** Asks one agent for its commands. */
@@ -38,11 +48,13 @@ export class PaseoCommands {
   /** @param runtime Shared private daemon.
    * @param agent The agent served.
    * @param offered What the provider can do.
+   * @param launches What a Session brings.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly agent: PaseoAgent,
     private readonly offered: readonly Capability[],
+    private readonly launches: PaseoLaunches,
   ) {}
 
   /** Starts the agent in the directory for as long as it takes to answer, so the caller has checked the user's trust.
@@ -51,7 +63,7 @@ export class PaseoCommands {
    * @returns The agent's commands there.
    */
   async draft(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
-    const { cwd } = query
+    const { cwd, pluginIds = [] } = query
     if (cwd === undefined) {
       throw new ProviderFailure('invalid', 'The commands depend on the directory')
     }
@@ -66,19 +78,20 @@ export class PaseoCommands {
       }
       // Without a model the daemon answers with no commands at all (paseo 0.22.2 agent-manager listDraftCommands). Nothing
       // is sent to the model. It looks for an agent of this id first, and a draft has none.
-      return this.ask(guard, { agentId: randomUUID(), draftConfig: { provider, cwd, model } })
+      return this.ask(guard, { agentId: randomUUID(), draftConfig: { provider, cwd, model } }, pluginIds)
     }, ({ outcome }) => valueOf(outcome))
   }
 
   /** @param guard The asking request.
    * @param options The agent asked, or a draft.
+   * @param pluginIds Plugins of its Session.
    * @returns Its commands.
    */
-  async ask(guard: Guard<Client>, options: Parameters<Client['listCommands']>[0]): Promise<Command[]> {
+  async ask(guard: Guard<Client>, options: Parameters<Client['listCommands']>[0], pluginIds: readonly PluginId[]): Promise<Command[]> {
     const { commands, error } = (await guard.run(client => client.listCommands(options))).take()
     if (error !== null) {
       throw new ProviderFailure('offline', error)
     }
-    return commandList(this.agent, commands, this.offered)
+    return commandList(this.agent, commands, this.offered, await this.launches.pluginCommands(pluginIds))
   }
 }

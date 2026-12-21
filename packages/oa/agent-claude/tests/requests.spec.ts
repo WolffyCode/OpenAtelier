@@ -117,7 +117,7 @@ test('the rules Claude Code suggests can be approved from then on, for good only
 })
 
 test('a plan goes on with edits allowed or asking each time, and an edit may let the next ones through', () => {
-  assert.deepEqual(modesAfter(request({ name: 'ExitPlanMode', kind: 'plan' })), ['acceptEdits', 'default'])
+  assert.deepEqual(modesAfter(request({ name: 'ExitPlanMode', kind: 'plan' })), ['default', 'acceptEdits'])
   const edit = request({ name: 'Edit', suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] })
   assert.deepEqual([modesAfter(edit), modesAfter({ ...edit, suggestions: [] })], [['acceptEdits'], []])
 })
