@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { test, type TestContext } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { claudeCode } from '../src/agent.ts'
@@ -36,7 +36,7 @@ test('hooks and MCP servers are listed with what they run, those of the director
   write('repo/app/.mcp.json', { mcpServers: { docs: { command: 'npx', args: ['-y', 'docs'] } } })
   write('repo/.mcp.json', { mcpServers: { web: { type: 'http', url: 'https://mcp.example.invalid' } } })
   assert.deepEqual(await inspectDirectory(repo, files), {
-    trusted: ['/yes'], plugins: [], widens: [], unreadable: [],
+    trusted: ['/yes'], plugins: [], widens: [], unreadable: [], layers: [repo, dirname(repo)],
     runs: [
       { kind: 'hook', name: 'SessionStart', command: './setup.sh' },
       { kind: 'hook', name: 'PreToolUse (Bash)', command: 'http://127.0.0.1:1/' },
@@ -64,15 +64,17 @@ test('settings that let Claude Code do more without asking are listed with what 
 })
 
 test('a file that cannot be read is named, one of another shape runs nothing, and an unreadable state trusts nothing', async (context) => {
-  const { repo, write, files } = setup(context)
+  const { root, repo, write, files } = setup(context)
   const broken = write('repo/app/.claude/settings.json', '{ "hooks": ')
   write('repo/app/.claude/settings.local.json', { hooks: { Stop: 'x', Start: [1, { hooks: 2 }] } })
   write('repo/app/.mcp.json', [])
   const state = write('state/broken.json', 'no json')
   assert.deepEqual(await inspectDirectory(repo, { ...files, state }), {
-    trusted: [], runs: [], plugins: [], widens: [], unreadable: [broken],
+    trusted: [], runs: [], plugins: [], widens: [], unreadable: [broken], layers: [repo],
   })
-  assert.deepEqual(await inspectDirectory(join(repo, 'missing'), { ...files, state: join(repo, 'none.json') }), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [] })
+  assert.deepEqual(await inspectDirectory(join(root, 'missing'), { ...files, state: join(repo, 'none.json') }), {
+    trusted: [], runs: [], plugins: [], widens: [], unreadable: [], layers: [],
+  })
 })
 
 /** A plugin directory with the standard hook file and server file. */
@@ -103,7 +105,7 @@ test('plugins the project turns on are named, with what they run from the projec
     { scope: 'user', installPath: join(root, 'installed/review') },
   ] } })
   assert.deepEqual(await inspectDirectory(repo, files), {
-    trusted: ['/yes'], widens: [], unreadable: [],
+    trusted: ['/yes'], widens: [], unreadable: [], layers: [repo],
     plugins: [{ name: 'lint@team', readable: true }, { name: 'review@shop', readable: true }],
     runs: [...brought('lint@team', 'lint'), ...brought('review@shop', 'review')],
   })
@@ -139,7 +141,7 @@ test('a plugin that is not on this machine, or whose files cannot be read, is st
   } })
   const unread = (name: string) => ({ name, readable: false })
   assert.deepEqual(await inspectDirectory(repo, files), {
-    trusted: ['/yes'], runs: [], widens: [], unreadable: [], plugins: ['far@remote', 'broken@shop', 'partial@shop', 'nowhere'].map(unread),
+    trusted: ['/yes'], runs: [], widens: [], unreadable: [], layers: [repo], plugins: ['far@remote', 'broken@shop', 'partial@shop', 'nowhere'].map(unread),
   })
 })
 
@@ -174,9 +176,24 @@ test('a Session can start as an agent of the user or the project, and what the p
     { name: 'agent near: permissionMode', value: 'plan' }, { name: 'agent both: permissionMode', value: 'bypassPermissions', mayActUnasked: true },
   ])
   const claude = claudeCode({ ...files, agents: own })
-  const start = { cwd: repo, plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
+  const start = { cwd: repo, layers: [], plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
   assert.deepEqual(claude.launchArguments?.(start), ['--agent=both', '--fallback-model=a,b'])
   assert.deepEqual((await claude.personasIn?.(undefined))?.length, 2)
+})
+
+test('the directories it takes files from are those above that hold any, its MCP servers beyond the repository as well', async (context) => {
+  const { root, repo, write, files } = setup(context)
+  const layers = async () => (await inspectDirectory(repo, files)).layers.map(path => relative(root, path))
+  mkdirSync(repo, { recursive: true })
+  mkdirSync(join(root, 'repo/.git'))
+  assert.deepEqual(await layers(), [])
+  write('repo/app/.claude/settings.json', {})
+  write('.claude/settings.json', {})
+  assert.deepEqual(await layers(), ['repo/app'])
+  write('repo/.claude/agents/one.md', 'Hello')
+  assert.deepEqual(await layers(), ['repo/app', 'repo'])
+  write('.mcp.json', {})
+  assert.deepEqual(await layers(), ['repo/app', 'repo', ''])
 })
 
 test('Claude Code keeps its state beside its directory, or inside one set for it', () => {

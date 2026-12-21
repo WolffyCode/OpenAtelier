@@ -1,4 +1,5 @@
 /** What Claude Code would run on its own in a directory, and where the user already trusted it. Its files are only read. */
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
@@ -6,8 +7,8 @@ import {
   type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys,
 } from '@openatelier/agent-directory/parsing'
 import { inspectPlugins } from './directory-plugins.ts'
-import { modeOf, projectPersonas } from './personas.ts'
-import { mcpSettings, projectSettings, upward } from './settings-files.ts'
+import { modeOf, projectOf, projectPersonas } from './personas.ts'
+import { mcpSettings, projectFolder, projectSettings, upward } from './settings-files.ts'
 
 /** Settings that hold a command Claude Code runs without asking once the directory is trusted (2.1.353). */
 const commandSettings = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']
@@ -70,6 +71,18 @@ function inlineServers(given: unknown): readonly Fields[] {
   return Array.isArray(given) ? listOf(given).map(fieldsOf) : [fieldsOf(given)]
 }
 
+/** Claude Code 2.1.353 takes the MCP servers of every directory above, also beyond the repository's root, and what is in
+ * `.claude` up to that root.
+ * @param directory Real path of the directory.
+ * @returns It and those above that hold any of it.
+ */
+async function layersOf(directory: string): Promise<string[]> {
+  const project = await projectOf(directory)
+  return upward(directory).filter(path => (
+    existsSync(join(path, mcpSettings)) || (project.includes(path) && existsSync(join(path, projectFolder)))
+  ))
+}
+
 /** @param stateFile Claude Code's own state file.
  * @returns The directories trusted there. A file that cannot be read trusts nothing, so the user is asked.
  */
@@ -119,5 +132,8 @@ export async function inspectDirectory(directory: string, files: ClaudeFiles): P
     }
   }
   const found = await inspectPlugins(directory, settings, files.plugins)
-  return { trusted: await trustedIn(files.state), runs: [...runs, ...found.runs], plugins: found.plugins, widens, unreadable }
+  return {
+    trusted: await trustedIn(files.state), runs: [...runs, ...found.runs], plugins: found.plugins, widens, unreadable,
+    layers: await layersOf(directory),
+  }
 }

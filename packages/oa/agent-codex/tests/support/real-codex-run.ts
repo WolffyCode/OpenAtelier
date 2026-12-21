@@ -20,6 +20,7 @@ import { PluginCopies } from '../../../agent-directory/src/plugin-copies.ts'
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
+import { Trust } from '../../../agent-directory/src/trust.ts'
 import { agentProvider } from '../../../agent-directory-paseo/src/provider.ts'
 import type { PaseoClient } from '../../../agent-directory-paseo/src/client.ts'
 import { protectionMs } from '../../../paseo-runtime/src/activity.ts'
@@ -90,8 +91,11 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
     providers: { codex: { env: { CODEX_HOME: paths.codex, [keyName]: key, NO_PROXY: local, no_proxy: local } } },
   })
+  const store = await IndexStore.open(paths.index, hostId)
   const earlier = new EarlierTexts(join(paths.index, 'earlier'))
-  const extensions = new Extensions(await ExtensionStore.open(paths.index), memorySecrets(), new PluginCopies(join(paths.index, 'plugins')), earlier)
+  const extensionStore = await ExtensionStore.open(paths.index)
+  const copies = new PluginCopies(join(paths.index, 'plugins'))
+  const extensions = new Extensions(extensionStore, memorySecrets(), copies, earlier, new Trust(store))
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const relay = {
     id: supplierId, label: 'Relay', baseUrl: `http://127.0.0.1:${port}/v1`, credential: 'RELAY_KEY',
@@ -99,7 +103,6 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
   }
   const suppliers = suppliersOf([relay], paths.homes, { resolve: () => Promise.resolve({ value: relayKey }) })
   const provider = agentProvider(codex(codexConfigFile(paths.codex), suppliers), runtime, options, report)
-  const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Codex', enabled: true }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   const stop = async () => {

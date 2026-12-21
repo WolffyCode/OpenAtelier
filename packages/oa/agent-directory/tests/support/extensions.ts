@@ -1,7 +1,7 @@
 /** Extensions kept in memory, for a directory whose test is about something else, and to look at what was stored. */
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ResourceSource } from '@openatelier/agent-contracts/host'
+import type { ResourceSource, TrustedDirectories } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { EarlierStore } from '../../src/earlier-texts.ts'
 import type { StoredExtensions } from '../../src/extension-store.ts'
@@ -30,9 +30,12 @@ export function memoryEarlier(texts = new Map<string, string>()): EarlierStore {
   }
 }
 
+/** Trust for a test that is about something else. */
+const trustsAll: TrustedDirectories = { covers: () => true }
+
 /** Resolves nothing, for a provider whose Sessions carry nothing. */
 export const noResources: ResourceSource = {
-  resolve: () => Promise.resolve({ plugins: [], mcpServers: [], instructions: '' }), earlier: memoryEarlier(),
+  resolve: () => Promise.resolve({ plugins: [], mcpServers: [], instructions: '' }), earlier: memoryEarlier(), trust: trustsAll,
 }
 
 export function memorySecrets(records = new Map<string, CredentialRecord>()): SecretStore {
@@ -64,5 +67,5 @@ export function memoryExtensions(copies = '/nowhere') {
       return Promise.resolve(result)
     },
   }
-  return { extensions: new Extensions(store, secrets, new PluginCopies(copies), memoryEarlier()), store, records }
+  return { extensions: new Extensions(store, secrets, new PluginCopies(copies), memoryEarlier(), trustsAll), store, records }
 }

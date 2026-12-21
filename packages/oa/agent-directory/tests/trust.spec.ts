@@ -1,5 +1,5 @@
 /** No agent that runs what a directory brings starts there before the user trusts it. */
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -25,12 +25,15 @@ let ctx: Context
 let catalog: Catalog
 let fake: ReturnType<typeof provider>
 let own: string[]
+/** Directories the agent takes files from. */
+let layers: string[]
+const reported = (): DirectoryReport => ({ trusted: own, runs, plugins, widens: [], unreadable: [], layers })
 
 async function start() {
   host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn(), memoryExtensions().extensions)
   ctx = new Context()
   catalog = new Catalog(ctx, host)
-  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, plugins, widens: [], unreadable: [] }) })
+  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve(reported()) })
 }
 async function stop() {
   await host.close()
@@ -48,6 +51,7 @@ beforeEach(async (context) => {
   ({ root } = isolation(context))
   work = realpathSync(root)
   own = []
+  layers = []
   fake = provider()
   fake.adapter.create.mockImplementation(({ input, proposedId }) => Promise.resolve({ ...fake.session(proposedId), cwd: input.cwd }))
   await start()
@@ -95,11 +99,76 @@ it('asks the same trust for further directories, and never gives away the home d
   for (const path of ['/', homedir(), 'relative']) await expect(withMore(path, `refused ${path}`)).rejects.toMatchObject({ code: 'oa/invalid' })
 })
 
+it('asks again once the agent would take files from another directory above, and not when it takes fewer', async () => {
+  const above = directory('team')
+  const cwd = directory('team/repo')
+  const inside = directory('team/repo/app')
+  const trusted = async (path: string) => (await catalog.trust(asked(path), live)).trusted
+  layers = [cwd]
+  expect(await trusted(cwd)).toBe(false)
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  layers = [cwd, inside]
+  expect(await Promise.all([cwd, inside].map(trusted))).toEqual([true, true])
+  // The directory above became a repository with settings of its own.
+  layers = [above, cwd]
+  await expect(create(cwd, 'first')).rejects.toMatchObject({ code: 'oa/untrusted' })
+  expect(await Promise.all([cwd, inside].map(trusted))).toEqual([false, false])
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  await expect(create(cwd, 'first')).resolves.toMatchObject({ hostId })
+  for (const now of [[cwd], [], [above, cwd]]) {
+    layers = now
+    expect(await trusted(cwd)).toBe(true)
+  }
+  await stop()
+  await start()
+  expect(await trusted(cwd)).toBe(true)
+})
+
+it('keeps what the user was shown, not what came up before the answer', async () => {
+  const above = directory('team')
+  const cwd = directory('team/repo')
+  layers = [cwd]
+  await catalog.trust(asked(cwd), live)
+  layers = [above, cwd]
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
+})
+
+it('keeps the directories of every agent, and asks for one that could not tell or came later', async () => {
+  const above = directory('team')
+  const cwd = directory('team/repo')
+  const other = provider('other')
+  const broken = provider('extra')
+  const own = (one: ReturnType<typeof provider>) => ({ ...asked(cwd), agentId: one.input.agentId })
+  const inspectOther = vi.fn(() => Promise.resolve({ ...reported(), layers: [above] }))
+  const inspectBroken = vi.fn<() => Promise<DirectoryReport>>().mockRejectedValueOnce(new Error('broken')).mockResolvedValue(reported())
+  host.register({ ...other.adapter, inspectDirectory: inspectOther })
+  host.register({ ...broken.adapter, inspectDirectory: inspectBroken })
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  expect(await catalog.trust(own(other), live)).toMatchObject({ trusted: true })
+  expect(await catalog.trust(own(broken), live)).toMatchObject({ trusted: false })
+})
+
+it('asks again for a directory trusted before the ones above it were kept', async () => {
+  const cwd = directory('repo')
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  await stop()
+  const index = join(root, 'desktop/oa/contract/index.json')
+  const { trustedLayers, ...before } = JSON.parse(readFileSync(index, 'utf8')) as { trustedLayers: unknown[]; trusted: string[] }
+  expect([before.trusted, trustedLayers]).toEqual([[cwd], [{ directory: cwd, agentId: fake.input.agentId, layers: [] }]])
+  writeFileSync(index, JSON.stringify(before))
+  await start()
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
+})
+
 it('takes over what the user trusted in the agent itself', async () => {
   const cwd = directory('repo')
   own = [cwd]
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: true })
   await expect(create(cwd, 'own')).resolves.toMatchObject({ hostId })
+  // It does not tell what it knew of the directories above.
+  layers = [work, cwd]
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
 })
 
 it('needs no trust for an agent that runs nothing a directory brings', async () => {
@@ -123,10 +192,11 @@ it('refuses what is no directory of this Host, and agents it does not offer', as
 it('does not spread trust from the home directory or the root', () => {
   vi.stubEnv('HOME', '/Users/me')
   try {
-    expect(isTrusted('/Users/me', ['/Users/me'])).toBe(true)
-    expect(isTrusted('/Users/me/Downloads/repo', ['/Users/me', '/'])).toBe(false)
-    expect(isTrusted('/Users/me/code/repo', ['/Users/me/code'])).toBe(true)
-    expect(isTrusted('/Users/me/code-2', ['/Users/me/code'])).toBe(false)
+    const trusts = (path: string, ...trusted: string[]) => isTrusted(path, [], trusted.map(known => ({ directory: known, layers: [] })))
+    expect(trusts('/Users/me', '/Users/me')).toBe(true)
+    expect(trusts('/Users/me/Downloads/repo', '/Users/me', '/')).toBe(false)
+    expect(trusts('/Users/me/code/repo', '/Users/me/code')).toBe(true)
+    expect(trusts('/Users/me/code-2', '/Users/me/code')).toBe(false)
   } finally { vi.unstubAllEnvs() }
 })
 

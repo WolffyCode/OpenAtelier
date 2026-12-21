@@ -358,7 +358,7 @@ export function apply(ctx, config) {
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'],
+      trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'], layers: [],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
         { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },

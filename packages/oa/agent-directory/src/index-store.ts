@@ -56,6 +56,8 @@ const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   /** Directories the user trusts, by their real path. */
   trusted: z.array(cwd).default([]),
+  /** The directories each agent took files from there when the user trusted one. */
+  trustedLayers: z.array(z.strictObject({ directory: cwd, agentId, layers: z.array(cwd) })).default([]),
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
     ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
@@ -160,7 +162,8 @@ export class IndexStore {
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
     const path = join(directory, 'index.json')
-    const store = new IndexStore(path, { formatVersion, hostId: owner, trusted: [], bindings: [], creates: [], sends: [] })
+    const empty = { trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
+    const store = new IndexStore(path, { formatVersion, hostId: owner, ...empty })
     const acquired = Promise.withResolvers<undefined>()
     store.writer = withFileLock(path, async () => {
       acquired.resolve(undefined)
