@@ -21,12 +21,25 @@ async function editorTabs(preview: Locator) {
       return { x: rect.x - box.x, y: rect.y - box.y, width: rect.width, color: style.color, visibility: style.visibility }
     }
     const divider = getComputedStyle(file, '::after')
+    const selected = file.previousElementSibling
+    const terminal = file.nextElementSibling
+    const add = terminal?.nextElementSibling
+    const card = head.parentElement
+    const sync = document.querySelector('[data-preview] [data-oa-icon="sync-cards"]')?.parentElement
+    if (!selected || !terminal || !add || !card || !sync) throw new Error('Incomplete preview header')
     return {
       x: box.x, y: box.y, width: box.width,
       file: at('[data-preview-file] [data-oa-icon="g-code"]'),
       close: at('[data-preview-file] [data-oa-icon="general/close"]'),
       divider: { width: divider.width, height: divider.height },
-      terminal: at('[data-preview-terminal] > span'),
+      terminal: at('[data-preview-terminal] > span:last-of-type'),
+      gap: add.getBoundingClientRect().left - terminal.getBoundingClientRect().right,
+      body: getComputedStyle(card).backgroundColor,
+      tab: getComputedStyle(selected).backgroundColor,
+      seam: box.bottom - selected.getBoundingClientRect().bottom,
+      sync: getComputedStyle(sync).boxShadow,
+      link: at('[data-oa-icon="link-chain"]'),
+      running: getComputedStyle(terminal.querySelector('i') ?? terminal).backgroundImage,
       add: at('[data-oa-icon="general/add"]'),
     }
   })
@@ -69,16 +82,27 @@ it('previews a chat button and places it on the left bar at the indicated insert
   await shoot('1c')
   const placedTabs = await editorTabs(preview)
   if (OUTPUT) writeFileSync(join(OUTPUT, 'tabs.json'), JSON.stringify({ '1b': draggingTabs, '1c': placedTabs }))
-  const scale = (await preview.boundingBox())?.width
-  if (!scale) throw new Error('Missing preview')
-  const previewScale = scale / VIEWPORT.width
+  const previewWidth = (await preview.boundingBox())?.width
+  if (!previewWidth) throw new Error('Missing preview')
+  const previewScale = previewWidth / VIEWPORT.width
   for (const tabs of [draggingTabs, placedTabs]) {
     expect(tabs.close.visibility).toBe('hidden')
     expect(tabs.close.width).toBeCloseTo(14 * previewScale, 1)
     expect(Number.parseFloat(tabs.divider.width)).toBeCloseTo(1, 1)
     expect(Number.parseFloat(tabs.divider.height)).toBeCloseTo(14, 1)
-    expect(tabs.terminal.x - tabs.close.x).toBeGreaterThan(32)
-    expect(tabs.add.x).toBeGreaterThan(tabs.terminal.x + tabs.terminal.width)
+    expect(tabs.tab).toBe(tabs.body)
+    expect(tabs.seam).toBeCloseTo(0, 1)
+    expect(tabs.gap).toBeCloseTo(6 * previewScale, 1)
+    expect(tabs.sync).toContain('inset')
+    expect(tabs.file.color).toBe('rgb(171, 183, 79)')
+    expect(tabs.add.color).toBe('rgb(140, 143, 149)')
+    expect(tabs.link.color).toBe(tabs.add.color)
+    expect(tabs.running).toContain('conic-gradient')
+    // Compare from the reserved close slot so the Latin filenames' font metrics cancel out.
+    const closeToLabel = 14 + 10 + 2 + 11 + 16 + 7
+    const labelEndToPlus = 7 + 10 + 10 + 6 + (26 - 16) / 2
+    expect(tabs.terminal.x - tabs.close.x).toBeCloseTo(closeToLabel * previewScale, 1)
+    expect(tabs.add.x - tabs.terminal.x - tabs.terminal.width).toBeCloseTo(labelEndToPlus * previewScale, 1)
   }
   const metrics = await page.evaluate(() => {
     return ['[data-oa-canvas-name]', '[data-preview] [data-button="kind:openatelier.chat"]',
@@ -145,7 +169,7 @@ it('compresses gaps before scrolling a full preview segment, then auto-scrolls t
   const { page } = await openCanvas()
   await page.setViewportSize(VIEWPORT)
   const count = 16
-  await page.evaluate(total => window.__OA_PROBE__.registerBarFixtures(total), count)
+  await page.evaluate((total) => { window.__OA_PROBE__.registerBarFixtures(total) }, count)
   await page.mouse.click(350, 20, { button: 'right' })
   await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
   await page.getByRole('menu').waitFor({ state: 'detached' })
