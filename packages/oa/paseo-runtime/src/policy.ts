@@ -2,7 +2,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { pluginDirectory, supplierPlugin } from './suppliers.ts'
+import { supplierPlugin } from './suppliers.ts'
 
 const maxSocketBytes = 103
 const localhost = '127.0.0.1'
@@ -161,10 +161,11 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
 }
 
 /** @param listen Private socket or loopback endpoint.
+ * @param plugin Directory of the runtime's own plugin.
  * @param providers The providers enabled, with their settings.
  * @returns Complete persisted configuration before the daemon boots.
  */
-export function privateConfig(listen: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
+export function privateConfig(listen: string, plugin: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
   const off = { enabled: false }
   const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
   return {
@@ -176,7 +177,7 @@ export function privateConfig(listen: string, providers: Readonly<Record<string,
     // Only the runtime's own. Required, so the daemon never runs without it and an agent never falls back to the
     // user's account because the plugin is missing.
     pluginsEnabled: true,
-    plugins: { [supplierPlugin]: { source: 'directory', path: pluginDirectory, enabled: true, required: true } },
+    plugins: { [supplierPlugin]: { source: 'directory', path: plugin, enabled: true, required: true } },
     agents: {
       providers: Object.fromEntries([...builtin.map(id => [id, off] as const), ...enabled]),
       resumeOnStartup: false,

@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
+import { installPlugin, pluginDirectory } from './suppliers.ts'
 import { checkedProviders, isLocal, privateConfig, type ProviderSettings } from './policy.ts'
 
 const formatVersion = 1
@@ -183,14 +184,19 @@ export class ChannelFiles {
     write(this.record, { identity: this.identity, owner })
   }
 
+  private policy(listen: string) {
+    return privateConfig(listen, pluginDirectory(this.home), this.providers)
+  }
+
   /** @param listen Endpoint selected while no daemon owns the lock. */
   configure(listen: string): void {
-    write(this.config, privateConfig(listen, this.providers))
+    installPlugin(this.home)
+    write(this.config, this.policy(listen))
   }
 
   /** @param listen Listener reported by the owned lock. */
   verify(listen: string): void {
-    if (!isDeepStrictEqual(read(this.config), privateConfig(listen, this.providers))) {
+    if (!isDeepStrictEqual(read(this.config), this.policy(listen))) {
       throw new IdentityConflict('Private daemon policy changed')
     }
   }
