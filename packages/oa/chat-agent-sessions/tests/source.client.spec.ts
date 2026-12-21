@@ -3,7 +3,7 @@
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentInputs, ConversationItem, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -170,7 +170,7 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   conversation.followTask.mockImplementation((_ref: unknown, _task: unknown, _from: unknown, signal: AbortSignal) => stream.read(signal))
   const leaving = new AbortController()
   const follow = sessions.session.follow({ address: { kind: 'session', sessionId: child } } as never, leaving.signal)[Symbol.asyncIterator]()
-  stream.push({ cursor: brandString('1'), kind: 'baseline', page: {
+  stream.push({ cursor: brandString<Cursor>('1'), kind: 'baseline', page: {
     state: { turn: { id: brandString<TurnId>('finder') } }, rows: [said('found', 1, 'finder')], pending: [], hasEarlier: false,
   } })
   expect((await windowOf(follow)).records).not.toHaveLength(0)

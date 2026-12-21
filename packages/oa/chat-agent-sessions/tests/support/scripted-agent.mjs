@@ -501,8 +501,9 @@ export function apply(ctx, config) {
       },
       followTask: (_native, taskId, _from, signal) => conversation.followTask(taskId, signal),
       stopTask: (_native, taskId) => {
-        conversation.setTasks(conversation.tasks.map(task => task.id === taskId ? { ...task, status: 'stopped', actions: task.kind === 'command' ? [] : ['follow-task', 'archive-task'] } : task)
-          .filter(task => task.actions.length > 0))
+        // A command that was stopped leaves the list; a subagent can still be looked at.
+        const others = conversation.tasks.filter(task => task.id !== taskId || task.kind !== 'command')
+        conversation.setTasks(others.map(task => task.id === taskId ? { ...task, status: 'stopped', actions: ['follow-task', 'archive-task'] } : task))
         return Promise.resolve()
       },
       archiveTask: (_native, taskId) => {

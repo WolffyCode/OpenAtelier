@@ -74,7 +74,7 @@
 .bars i[data-lit=true] { background: var(--bars-color, var(--v-accent-bright)); }
 .segments .panel { left: -1px; bottom: calc(100% + 2px - var(--shift, 0px)); max-width: calc(100% + 2px); outline: none; }
 .segments .panel[data-below] { bottom: auto; top: calc(100% + var(--shift, 0px)); }
-.panel[data-tight] :is(.title, .footer:not([data-caution='true'])) { display: none; }
+.panel[data-tight] .title, .panel[data-tight] .footer[data-caution='false'] { display: none; }
 .grid { position: relative; display: grid; grid-template-columns: 130px 128px 138px 132px; gap: 24px; padding: 10px 12px; font-size: var(--v-text-sm); }
 /* On narrow cards the panel can use the composer's side gutters. */
 .segments .panel[data-single=true] {
