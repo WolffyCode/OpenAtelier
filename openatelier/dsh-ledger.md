@@ -985,6 +985,13 @@
 | 0321-D1144 | `packages/client/ui-sidebar-files/tests/navigation.client.spec.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
 | 0321-D1144 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
 | 0321-D1144 | `packages/host/directory-picker-auto/src/client/index.ts` | 把 directory.browser 工厂的类型从入口带出来，别的包才能直接画它 |
+| 0321-D1145 | `apps/desktop-host/package.json` | 桌面主机依赖目录树、文件两个组件包 |
+| 0321-D1145 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上目录树、文件两个组件包 |
+| 0321-D1145 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上目录树、文件两个组件包 |
+| 0321-D1145 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记目录树、文件两个组件包 |
+| 0321-D1145 | `scripts/gen-cordis-catalog.ts` | 客户端服务 ctx.files、ctx.editor 写进不投影的服务表，文档归各自的包 README |
+| 0321-D1145 | `tsconfig.base.json` | 目录树、文件两个包和画布 tab-sessions、use-observed 两个入口的源码路径映射 |
+| 0321-D1145 | `tsconfig.client.json` | 目录树、文件两个包登记进客户端类型检查 |
 
 ## 定制
 
@@ -1737,6 +1744,11 @@
 | 0321-D1102 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
 | 0321-D1102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：浏览器页签组件包的正文 BrowserTab |
 | 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
+| 0321-D1145 | `pnpm-lock.yaml` | 目录树、文件两个组件包的依赖锁 |
+| 0321-D1145 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
+| 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
 
 ## 迁走
 

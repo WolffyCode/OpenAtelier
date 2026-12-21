@@ -925,6 +925,11 @@ export interface DocumentPreviewConfig {
   excel: Volatile<ExcelLimits>
   /** Show code in the read-only CodeMirror editor instead of the default code body; the browser observes changes without reloading. */
   newFilePreview: Volatile<boolean>
+  /**
+   * Draw documents in the right Sidebar: its file and compaction-summary tab types, and the General settings switch.
+   * A deployment that draws `document.preview` on a surface of its own turns it off. Read once at activation.
+   */
+  sidebar: Volatile<boolean>
 }
 
 /** Retained PDF limits; pending conversions share cancellation by reader lifetime. */
@@ -950,6 +955,29 @@ export interface ExcelLimits {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-documentpreview -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-files -->
+<a id="deepseek-aidsh-client-ui-sidebar-files"></a>
+
+## `@deepseek-ai/dsh-client-ui-sidebar-files`
+
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/client/ui-sidebar-files/src/index.ts`](../packages/client/ui-sidebar-files/src/index.ts)
+
+```ts config-catalog
+/** Browser placement synced to the Client. */
+export type Config = SidebarFilesConfig
+
+/** Where the package draws files. */
+export interface SidebarFilesConfig {
+  /**
+   * Browse files in the right Sidebar: its `files` page, the navigator beside previews, and the workspace command.
+   * A deployment that draws `files.browser` on a surface of its own turns it off. Read once at activation.
+   */
+  sidebar: Volatile<boolean>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-files -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-right -->
 <a id="deepseek-aidsh-client-ui-sidebar-right"></a>
@@ -6737,7 +6765,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-shortcuts` | — | [`packages/client/ui-shortcuts/src/index.ts`](../packages/client/ui-shortcuts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar-browser` | — | [`packages/client/ui-sidebar-browser/src/index.ts`](../packages/client/ui-sidebar-browser/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-sidebar-files` | — | [`packages/client/ui-sidebar-files/src/index.ts`](../packages/client/ui-sidebar-files/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar-terminal` | — | [`packages/client/ui-sidebar-terminal/src/index.ts`](../packages/client/ui-sidebar-terminal/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidechat` | `agents` · `sessions` · `sessionProjections` · `sessionController` · `sessionQuery` · `agentDefaultModel` · `workspaceRegistry` · `systemPrompt` | [`packages/experimental/client-ui-sidechat/src/index.ts`](../packages/experimental/client-ui-sidechat/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
@@ -6812,6 +6839,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
 | `@openatelier/component-browser` | — | [`packages/oa/component-browser/src/index.ts`](../packages/oa/component-browser/src/index.ts) |
 | `@openatelier/component-chat-tree` | — | [`packages/oa/component-chat-tree/src/index.ts`](../packages/oa/component-chat-tree/src/index.ts) |
+| `@openatelier/component-editor` | — | [`packages/oa/component-editor/src/index.ts`](../packages/oa/component-editor/src/index.ts) |
+| `@openatelier/component-files` | — | [`packages/oa/component-files/src/index.ts`](../packages/oa/component-files/src/index.ts) |
 | `@openatelier/component-terminal` | — | [`packages/oa/component-terminal/src/index.ts`](../packages/oa/component-terminal/src/index.ts) |
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |
