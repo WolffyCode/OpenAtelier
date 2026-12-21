@@ -395,7 +395,7 @@ it('queues a message while a turn runs, sends it along or takes it back, and sen
 })
 
 it('offers the commands of the agent before and after the start, and carries out the ones that are ours', async () => {
-  const { page, card, say, settled } = await agentDraft({ misconfigured: true })
+  const { page, card, say, settled } = await agentDraft({ misconfigured: true, keyless: true })
   await card.getByText('A settings file is wrong, so its settings do not apply').waitFor()
   await shoot(page, '38-settings-problem')
   await card.getByRole('button', { name: 'Got it' }).click()
@@ -412,6 +412,13 @@ it('offers the commands of the agent before and after the start, and carries out
   await say('/context')
   await card.getByText('12% of the context is used').waitFor()
   await settled()
+  await card.getByText('The key of MCP server tickets is gone').waitFor()
+  await shoot(page, '46-key-missing')
+  await card.getByRole('button', { name: 'Got it' }).click()
+  await say('/plugins')
+  await page.locator('[data-oa-extensions]').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-oa-extensions]').waitFor({ state: 'hidden' })
   await say('/rename The note')
   await card.getByText('The note', { exact: true }).first().waitFor()
   await say('/model large')

@@ -2193,6 +2193,7 @@
 | 0311-D102 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-api 生成：命令别名和可省的输入 |
 | 0311-P95 | `pnpm-lock.yaml` | 本地 CLI 对话包用到的 Agent 类型和会话状态表 |
 | 0311-P100 | `pnpm-lock.yaml` | chat-agent-sessions 加 dsh-attachment 依赖 |
+| 0311-P101 | `pnpm-lock.yaml` | chat-agent-sessions 加设置、工作区界面的依赖 |
 
 ## 迁走
 

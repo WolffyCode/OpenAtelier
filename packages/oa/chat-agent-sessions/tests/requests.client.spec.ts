@@ -5,7 +5,7 @@ import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/c
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
-import { problemOf, supplierProblemOf } from '../src/client/errors.ts'
+import { explain, problemOf, supplierProblemOf } from '../src/client/errors.ts'
 import { AgentRequests } from '../src/client/requests.ts'
 import { ref, scopeWith, sessionId, translate } from './support/directory.client.ts'
 
@@ -168,4 +168,10 @@ it('shows a request once while it is open, and withdraws the card when it is gon
   show()
   expect(answer.mock.lastCall?.[1].signal.aborted).toBe(true)
   expect(conversation.respond).not.toHaveBeenCalled()
+})
+
+it('gives the reason an agent states itself, and the kind of failure without one', () => {
+  const failure = (details: object) => ({ code: 'oa/offline', message: 'for the log', details }) as never
+  expect(explain(failure({ reason: 'The account is locked' }), translate)).toBe('The account is locked')
+  expect(explain(failure({}), translate)).toContain('cannot be reached')
 })

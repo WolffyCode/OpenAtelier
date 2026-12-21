@@ -101,6 +101,7 @@ class Conversation {
     const select = (id, currentValue, values) =>
       ({ id, name: id, description: '', category: id, type: 'select', currentValue, options: values.map(value => ({ value, name: value, description: '' })) })
     return {
+      ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       turn: this.running(), commands, queue: this.queue, usage: { used: 24_000, size: 200_000 },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
@@ -345,12 +346,18 @@ class Conversation {
   }
 }
 
+const pluginParts = [
+  { part: 'skills', support: 'native' }, { part: 'mcp-servers', support: 'native' }, { part: 'commands', support: 'converted', reason: 'Offered as skills' },
+  { part: 'hooks', support: 'unsupported', reason: 'This agent runs no hooks' },
+]
+
 const commands = [
   { name: 'clear', aliases: ['new'], description: 'Start a new conversation', kind: 'command', runner: 'app', action: 'new-session' },
   { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
   { name: 'effort', aliases: [], description: 'Set how much the model thinks', input: { hint: '<level>' }, kind: 'command', runner: 'app', action: 'effort' },
   { name: 'export', aliases: [], description: 'Nobody carries this out', kind: 'command', runner: 'app', action: 'export' },
   { name: 'model', aliases: [], description: 'Choose the model', input: { hint: '<model>' }, kind: 'command', runner: 'app', action: 'model' },
+  { name: 'plugins', aliases: [], description: 'Manage plugins', kind: 'command', runner: 'app', action: 'plugins' },
   { name: 'plan', aliases: [], description: 'Plan first', input: { hint: '[what]' }, kind: 'command', runner: 'app', action: 'plan' },
   { name: 'rename', aliases: [], description: 'Rename this conversation', input: { hint: '[name]' }, kind: 'command', runner: 'app', action: 'rename' },
   { name: 'review', aliases: [], description: 'Review the changes', input: { hint: '[what]' }, kind: 'skill', runner: 'agent' },
@@ -358,13 +365,14 @@ const commands = [
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `connected` gives the agent a second connection; `models` that many models more; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const isPaged = config?.paged === true
   const conversation = new Conversation(config?.store)
   conversation.isConnected = config?.connected === true
+  conversation.isKeyLost = config?.keyless === true
   const lost = new Set()
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
@@ -375,10 +383,10 @@ export function apply(ctx, config) {
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
-    key, instance, agentIds: [agentId], presentation: 'public',
+    key, instance, agentIds: [agentId], presentation: 'public', pluginParts,
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({

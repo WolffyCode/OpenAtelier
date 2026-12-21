@@ -7,6 +7,7 @@ const zh = {
   'permission.outsideSandbox': '批准后会在沙箱外运行，可能访问任何文件和网络',
   'settings.problem': '设置文件有错，里面的设置没有生效',
   'settings.seen': '知道了',
+  'mcp.secretMissing': 'MCP 服务器 {names} 的密钥不见了，这个对话用不了它；在设置里重新填',
   'permission.once': '只这一次',
   'permission.always.session': '这个对话里都允许',
   'permission.always.project': '在这个项目里以后都允许',
@@ -82,6 +83,9 @@ const zh = {
   'error.unknownResult': '不确定有没有发出去。再发一次不会重复',
   'error.storage': '会话记录写不进去，检查磁盘空间',
   'error.timeout': '这个 CLI 没有按时回应，稍后再试',
+  'extension.unreadable': '这个目录里没有能用的插件包',
+  'extension.changed': '它的内容刚刚变了，重新看一遍再添加',
+  'extension.badServer': '名字只能用字母、数字、- 和 _，不能重名；命令或网址要填完整',
   'permission.read': '要读这个文件吗？',
   'permission.search': '要搜索吗？',
   'permission.fetch': '要打开这个网址吗？',
@@ -105,6 +109,7 @@ const en: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': 'Once allowed it runs outside the sandbox and may reach any file and the network',
   'settings.problem': 'A settings file is wrong, so its settings do not apply',
   'settings.seen': 'Got it',
+  'mcp.secretMissing': 'The key of MCP server {names} is gone, so this conversation goes without it. Enter it again in the settings',
   'permission.once': 'This time only',
   'permission.always.session': 'For this conversation',
   'permission.always.project': 'From now on in this project',
@@ -180,6 +185,9 @@ const en: Record<AgentSessionsKey, string> = {
   'error.unknownResult': 'It is not clear whether this was sent. Sending it again will not repeat it',
   'error.storage': 'The conversation record could not be saved. Check the disk space',
   'error.timeout': 'This CLI did not answer in time. Try again later',
+  'extension.unreadable': 'There is no usable plugin package in this directory',
+  'extension.changed': 'Its contents changed just now. Look inside again before you add it',
+  'extension.badServer': 'A name takes letters, digits, - and _ and is used once; the command or address must be complete',
   'permission.read': 'Read this file?',
   'permission.search': 'Run this search?',
   'permission.fetch': 'Open this address?',
@@ -200,6 +208,7 @@ const ja: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': '許可するとサンドボックスの外で動き、すべてのファイルとネットワークに届く可能性があります',
   'settings.problem': '設定ファイルに誤りがあり、その設定は効いていません',
   'settings.seen': 'わかりました',
+  'mcp.secretMissing': 'MCP サーバー {names} のキーがないため、この会話では使えません。設定で入力し直してください',
   'permission.once': '今回だけ',
   'permission.always.session': 'この会話の間',
   'permission.always.project': 'このプロジェクトでは今後ずっと',
@@ -287,6 +296,9 @@ const ja: Record<AgentSessionsKey, string> = {
   'error.unknownResult': '送信されたか確認できません。再送しても重複しません',
   'error.storage': '会話の記録を保存できませんでした。ディスクの空き容量を確認してください',
   'error.timeout': 'この CLI は時間内に応答しませんでした。しばらくしてからやり直してください',
+  'extension.unreadable': 'このディレクトリに使えるプラグインはありません',
+  'extension.changed': '内容が変わりました。もう一度中身を確認してから追加してください',
+  'extension.badServer': '名前には英数字、-、_ を使い、重複はできません。コマンドまたはアドレスは完全に入力してください',
 }
 
 const es: Record<AgentSessionsKey, string> = {
@@ -295,6 +307,7 @@ const es: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': 'Si lo permites, se ejecuta fuera del entorno aislado y puede acceder a cualquier archivo y a la red',
   'settings.problem': 'Un archivo de ajustes tiene un error y no se aplica',
   'settings.seen': 'Entendido',
+  'mcp.secretMissing': 'Falta la clave del servidor MCP {names}, así que esta conversación no lo usa. Vuelve a escribirla en los ajustes',
   'permission.once': 'Solo esta vez',
   'permission.always.session': 'En esta conversación',
   'permission.always.project': 'Desde ahora en este proyecto',
@@ -382,6 +395,9 @@ const es: Record<AgentSessionsKey, string> = {
   'error.unknownResult': 'No está claro si esto se envió. Enviarlo de nuevo no lo duplica',
   'error.storage': 'No se pudo guardar el registro de la conversación. Comprueba el espacio en disco',
   'error.timeout': 'Este CLI no respondió a tiempo. Inténtalo más tarde',
+  'extension.unreadable': 'No hay ningún complemento utilizable en este directorio',
+  'extension.changed': 'Su contenido acaba de cambiar. Vuelve a verlo antes de añadirlo',
+  'extension.badServer': 'El nombre admite letras, dígitos, - y _ y no se repite; el comando o la dirección deben estar completos',
 }
 
 const fr: Record<AgentSessionsKey, string> = {
@@ -390,6 +406,7 @@ const fr: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': 'Une fois autorisé, il s\'exécute hors du bac à sable et peut atteindre tous les fichiers et le réseau',
   'settings.problem': 'Un fichier de réglages est erroné : ses réglages ne s\'appliquent pas',
   'settings.seen': 'Compris',
+  'mcp.secretMissing': 'La clé du serveur MCP {names} a disparu : cette conversation s’en passe. Saisissez-la à nouveau dans les réglages',
   'permission.once': 'Cette fois seulement',
   'permission.always.session': 'Pour cette conversation',
   'permission.always.project': 'Désormais dans ce projet',
@@ -477,6 +494,9 @@ const fr: Record<AgentSessionsKey, string> = {
   'error.unknownResult': 'On ne sait pas si le message est parti. Le renvoyer ne le doublera pas',
   'error.storage': 'L’historique de la conversation n’a pas pu être enregistré. Vérifiez l’espace disque',
   'error.timeout': 'Ce CLI n’a pas répondu à temps. Réessayez plus tard',
+  'extension.unreadable': 'Ce dossier ne contient aucun plugin utilisable',
+  'extension.changed': 'Son contenu vient de changer. Regardez-le à nouveau avant de l’ajouter',
+  'extension.badServer': 'Le nom accepte lettres, chiffres, - et _ et est unique ; la commande ou l’adresse doit être complète',
 }
 
 const de: Record<AgentSessionsKey, string> = {
@@ -485,6 +505,7 @@ const de: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': 'Nach der Erlaubnis läuft es außerhalb der Sandbox und kann alle Dateien und das Netz erreichen',
   'settings.problem': 'Eine Einstellungsdatei ist fehlerhaft und gilt nicht',
   'settings.seen': 'Verstanden',
+  'mcp.secretMissing': 'Der Schlüssel des MCP-Servers {names} fehlt, daher nutzt diese Unterhaltung ihn nicht. Gib ihn in den Einstellungen neu ein',
   'permission.once': 'Nur dieses Mal',
   'permission.always.session': 'In dieser Unterhaltung',
   'permission.always.project': 'Ab jetzt in diesem Projekt',
@@ -572,6 +593,9 @@ const de: Record<AgentSessionsKey, string> = {
   'error.unknownResult': 'Ob dies gesendet wurde, ist unklar. Erneutes Senden verdoppelt es nicht',
   'error.storage': 'Der Verlauf konnte nicht gespeichert werden. Prüfe den Speicherplatz',
   'error.timeout': 'Diese CLI hat nicht rechtzeitig geantwortet. Versuche es später erneut',
+  'extension.unreadable': 'In diesem Verzeichnis ist kein verwendbares Plugin',
+  'extension.changed': 'Der Inhalt hat sich gerade geändert. Sieh ihn dir vor dem Hinzufügen noch einmal an',
+  'extension.badServer': 'Der Name besteht aus Buchstaben, Ziffern, - und _ und ist eindeutig; Befehl oder Adresse müssen vollständig sein',
 }
 
 const ru: Record<AgentSessionsKey, string> = {
@@ -580,6 +604,7 @@ const ru: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': 'После разрешения выполняется вне песочницы и может обращаться к любым файлам и сети',
   'settings.problem': 'В файле настроек ошибка, его настройки не действуют',
   'settings.seen': 'Понятно',
+  'mcp.secretMissing': 'Ключ сервера MCP {names} пропал, поэтому диалог работает без него. Введите его снова в настройках',
   'permission.once': 'Только сейчас',
   'permission.always.session': 'В этой беседе',
   'permission.always.project': 'Отныне в этом проекте',
@@ -667,6 +692,9 @@ const ru: Record<AgentSessionsKey, string> = {
   'error.unknownResult': 'Неясно, отправлено ли это. Повторная отправка не продублирует сообщение',
   'error.storage': 'Не удалось сохранить запись диалога. Проверьте место на диске',
   'error.timeout': 'Этот CLI не ответил вовремя. Повторите попытку позже',
+  'extension.unreadable': 'В этом каталоге нет пригодного плагина',
+  'extension.changed': 'Его содержимое только что изменилось. Посмотрите ещё раз, прежде чем добавлять',
+  'extension.badServer': 'В имени допустимы буквы, цифры, - и _, без повторов; команда или адрес должны быть полными',
 }
 
 const pt: Record<AgentSessionsKey, string> = {
@@ -675,6 +703,7 @@ const pt: Record<AgentSessionsKey, string> = {
   'permission.outsideSandbox': 'Depois de permitido, roda fora da sandbox e pode acessar qualquer arquivo e a rede',
   'settings.problem': 'Um arquivo de configurações está errado e não se aplica',
   'settings.seen': 'Entendi',
+  'mcp.secretMissing': 'A chave do servidor MCP {names} sumiu, então esta conversa fica sem ele. Digite-a de novo nas configurações',
   'permission.once': 'Só desta vez',
   'permission.always.session': 'Nesta conversa',
   'permission.always.project': 'De agora em diante neste projeto',
@@ -762,6 +791,9 @@ const pt: Record<AgentSessionsKey, string> = {
   'error.unknownResult': 'Não está claro se isto foi enviado. Enviar de novo não duplica',
   'error.storage': 'Não foi possível salvar o registro da conversa. Verifique o espaço em disco',
   'error.timeout': 'Este CLI não respondeu a tempo. Tente mais tarde',
+  'extension.unreadable': 'Não há plugin utilizável neste diretório',
+  'extension.changed': 'O conteúdo acabou de mudar. Veja de novo antes de adicionar',
+  'extension.badServer': 'O nome aceita letras, dígitos, - e _ e não se repete; o comando ou endereço deve estar completo',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

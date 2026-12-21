@@ -7,15 +7,21 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
+import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { problemOf, supplierProblemOf } from './errors.ts'
+import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
+import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
+import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS } from './locales.ts'
 import { NoticeRow } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
@@ -28,8 +34,11 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
-  'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiSession.sessionStatus',
+  'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
 ]
+
+/** Id of the settings page. */
+const EXTENSIONS_SECTION = 'agent-extensions'
 
 /**
  * Mount the directory's Remote services and offer its Sessions to the conversation interface.
@@ -39,9 +48,10 @@ export const inject = [
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
+  ctx.effect(() => ctx.locale.register(EXTENSIONS_NS, extensionDictionaries), 'agent-sessions: extension dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: 'agent-notice', locale: NS }, NoticeRow))
-  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
+  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
@@ -96,6 +106,27 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         update()
       },
     }), 'agent-sessions: index')
+    const extensions = new Extensions(scope, hostId, translate)
+    scope.effect(() => extensions.follow(), 'agent-sessions: extensions')
+    // The Host opens its own dialog, which a page elsewhere may not ask for.
+    const canPick = createSnapshotStore(false)
+    scope.remoteAccess.whenAccess('directoryPicker/pick', () => {
+      canPick.set(true)
+      return () => { canPick.set(false) }
+    })
+    scope.slots.inject('settings.section', () => scope.slots.register({
+      name: 'settings.section', id: EXTENSIONS_SECTION, order: 22, label: () => scope.locale.bind(EXTENSIONS_NS)('nav'), locale: EXTENSIONS_NS,
+      inject: (): ExtensionsInjected => ({
+        hooks: { extensions: extensions.state, agents, canPick }, actions: extensions,
+        pickDirectory: () => scope.uiWorkspace.pickDirectory(),
+      }),
+    }, ExtensionsSection))
+    scope.inject(['settingsPanel'], (settings) => {
+      const open = (): void => { settings.settingsPanel.open(EXTENSIONS_SECTION) }
+      for (const action of ['plugins', 'memory'] as const) {
+        settings.effect(() => sessions.commands.register(action, open), `agent-sessions: ${action} command`)
+      }
+    })
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
