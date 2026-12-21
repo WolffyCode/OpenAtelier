@@ -160,7 +160,9 @@ export class ChatNotices {
     this.asked.set(id, pending)
     const copy = this.sources.copy()
     if (pending.kind === 'approval') {
-      const actions = [{ id: ALLOW_ONCE_ACTION, label: copy.allowOnce }, { id: REJECT_ACTION, label: copy.reject }]
+      // What the card alone shows, such as the command or the lines written, has to be seen before it is allowed.
+      const isShownWhole = Object.keys(pending.presentation).length === 0
+      const actions = isShownWhole ? [{ id: ALLOW_ONCE_ACTION, label: copy.allowOnce }, { id: REJECT_ACTION, label: copy.reject }] : []
       const summary = this.sources.approvalSummary(pending)
       this.channel.post({ id, kind: 'chat.approval', title, summary, about, ask: 'approval', actions })
       return
