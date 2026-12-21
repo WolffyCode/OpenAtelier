@@ -25,7 +25,8 @@ const entry = (enabled: boolean, directory?: string): CarriedPlugin => ({
 })
 const loading: PaseoAgent = {
   ...scripted, pluginParts: [{ part: 'skills', support: 'native' }], mcpTransports: { http: true },
-  launchArguments: ({ plugins, directories }) => [...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`)],
+  takesDirectories: true,
+  launchArguments: ({ cwd, plugins, directories }) => [`--in=${cwd}`, ...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`)],
   pluginCommandName: (plugin, name) => `${plugin}:${name}`,
 }
 
@@ -50,7 +51,7 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
   const { calls, provider, create, prepared, state } = setup(loading)
   const { native } = await create()
   const brought = {
-    sessionId: 'oa-1', arguments: ['--plugin=/plugins/kit', '--dir=/more'], instructions: 'Be brief.',
+    sessionId: 'oa-1', arguments: ['--in=/work', '--plugin=/plugins/kit', '--dir=/more'], instructions: 'Be brief.',
     mcpServers: { docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } } },
   }
   assert.deepEqual(prepared(), [brought])
@@ -75,7 +76,7 @@ test('a plugin that is turned off or cannot be used is not loaded and says why, 
   for (const [enabled, problem] of [[true, 'unusable'], [false, 'disabled']] as const) {
     const off = setup(loading, entry(enabled))
     const { native } = await off.create()
-    assert.deepEqual((off.prepared()[0] as { arguments: unknown }).arguments, ['--dir=/more'])
+    assert.deepEqual((off.prepared()[0] as { arguments: unknown }).arguments, ['--in=/work', '--dir=/more'])
     const frame = await next(off.provider.channel!.follow(native, undefined, signal)[Symbol.asyncIterator]())
     assert.ok(frame.kind === 'baseline')
     assert.deepEqual(frame.page.state.plugins, [{ id: kit, name: 'kit', parts: [{ part: 'skills', support: 'unsupported' }], problem }])

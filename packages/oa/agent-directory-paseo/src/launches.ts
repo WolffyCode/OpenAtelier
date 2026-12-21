@@ -72,9 +72,10 @@ export class PaseoLaunches {
 
   /** Goes before anything that may start the agent's process.
    * @param guard The request that needs it.
-   * @param metadata The agent's metadata, or that of one about to be created.
+   * @param agent The agent, or one about to be created.
    */
-  async prepare(guard: Guard<Client>, metadata: Metadata | undefined): Promise<void> {
+  async prepare(guard: Guard<Client>, agent: { readonly cwd: string; readonly metadata?: Metadata | undefined }): Promise<void> {
+    const { cwd, metadata } = agent
     const launch = launchOf(metadata)
     const sessionId = metadata?.[sessionMetadataKey]
     if (typeof sessionId !== 'string') {
@@ -84,7 +85,7 @@ export class PaseoLaunches {
     const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const input = {
       sessionId, instructions,
-      arguments: [...this.agent.launchArguments?.({ plugins: loaded, directories: launch.directories }) ?? []],
+      arguments: [...this.agent.launchArguments?.({ cwd, plugins: loaded, directories: launch.directories }) ?? []],
       mcpServers: {
         ...await this.serversOf(plugins),
         ...Object.fromEntries(mcpServers.flatMap(({ name, server }) => (server ? [[name, daemonServer(server)] as const] : []))),
