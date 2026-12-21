@@ -27,21 +27,42 @@ const ZONES = [
 const WIDTH = 1440
 const HEIGHT = 900
 
-function Scene({ inset }: { readonly inset: boolean }) {
+const SESSION_FILE = 'session.ts'
+const MIDDLEWARE_FILE = 'middleware.ts'
+const SAMPLE_CODE = [
+  'import { session } from "./session"',
+  'import { request } from "./request"',
+  '',
+  'export function refresh() {',
+  '  const now = Date.now()',
+  '  session.update(now)',
+  '  return session',
+  '}',
+]
+
+function Scene({ inset, t }: { readonly inset: boolean; readonly t: Translate<ShellLocaleKey> }) {
+  const rows: [string, string, string][] = [
+    [t('preview.read'), SESSION_FILE, MIDDLEWARE_FILE],
+    [t('preview.search'), 'refreshToken', '3'],
+    [t('preview.edit'), SESSION_FILE, '+9 −3'],
+    [t('preview.run'), 'pnpm test auth', t('preview.result')],
+  ]
   return <div className={css.scene} aria-hidden="true" data-inset={inset || undefined}>
     <div className={css.lights}><i /><i /><i /></div>
-    <span className={css.canvas}><i /> Workspace ⌄</span>
+    <span className={css.canvas}><i />{t('preview.workspace')} ⌄</span>
     <div className={css.sample}>
-      <div className={css.chat}><strong>◫　session.ts　 ⛓ 2</strong>
-        <p>session.ts　 ·　 middleware.ts</p><div className={css.bubble}>refreshToken　 ·　 15 min</div>
-        <p>✓　session.ts　 +9　−3</p><p>✓　pnpm test auth</p>
-        <div className={css.lines} /><div className={css.compose}>＋　　　　　　　　　　　　↑</div>
+      <div className={css.chat}><strong>◫　{t('preview.chat')}　 ⛓ 2</strong>
+        <div className={css.bubble}>{t('preview.prompt')}</div>
+        <p>{t('preview.done')}</p>
+        {rows.map(([action, file, suffix]) => <p key={file + action}>✓　{action}　{file}　{suffix}</p>)}
+        <p>{t('preview.reply')}</p>
+        <div className={css.compose}>{t('preview.message')}<p>＋　　　　　　　　　　　　↑</p></div>
       </div>
-      <div className={css.code}><strong>〈〉 session.ts　　 middleware.ts　　 ＋</strong>
-        <pre>{'  1   import { session } from "./session"\n  2   import { request } from "./request"\n  3\n  4   export function refresh() {\n  5     const now = Date.now()\n  6     session.update(now)\n  7     return session\n  8   }'}</pre>
+      <div className={css.code}><strong>〈〉 {SESSION_FILE}　　 {MIDDLEWARE_FILE}　　 ＋</strong>
+        <pre>{SAMPLE_CODE.map((line, index) => <span key={line}>{index + 1}　 {line}{'\n'}</span>)}</pre>
       </div>
-      <div ><strong>◫　session.test.ts</strong><div className={css.lines} /><p>✓　12 / 12</p></div>
-      <div className={css.grid}>{['◫','▱','〈〉','▤','>_','◎','⑂','±','▥'].map(mark => <span key={mark}>{mark}</span>)}</div>
+      <div><strong>◫　{t('preview.test')}</strong><p>{t('preview.reply')}</p><p>✓　{t('preview.result')}</p></div>
+      <div className={css.grid}>{['◫', '▱', '〈〉', '▤', '>_', '◎', '⑂', '±', '▥'].map(mark => <span key={mark}>{mark}</span>)}</div>
     </div>
   </div>
 }
@@ -63,7 +84,7 @@ export function BarPreview({ layout, model, active, line, button, t }: PreviewPr
   }
 
   return <div className={css.preview} data-preview="" data-dragging={dragging || undefined}>
-    <Scene inset={hasButtons(layout.left)} />
+    <Scene t={t} inset={hasButtons(layout.left)} />
     {ZONES.map(({ edge, segment, label, x, y, width, height }) => {
       const vertical = width < height
       const row = layout[edge]

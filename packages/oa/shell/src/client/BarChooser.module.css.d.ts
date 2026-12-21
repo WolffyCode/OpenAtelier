@@ -5,6 +5,6 @@ declare const classes: Record<
   'caption' | 'items' | 'item' | 'tile' | 'empty' | 'square' | 'glyph' |
   'ghost' | 'preview' | 'zone' | 'target' | 'run' | 'part' | 'placed' |
   'zoom' | 'remove' | 'release' | 'line' | 'scene' | 'lights' | 'canvas' |
-  'sample' | 'bubble' | 'compose' | 'chat' | 'code' | 'lines' | 'grid', string
+  'sample' | 'bubble' | 'compose' | 'chat' | 'code' | 'grid', string
 >
 export default classes
