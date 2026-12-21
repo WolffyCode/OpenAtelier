@@ -241,6 +241,36 @@ describe('candidates', () => {
     expect(await source.matchEnter!(proj('s1'), '/context', signal, { attachments: 0 })).toBeUndefined()
   })
 
+  it('finds a command by its other names, asks again when the source changed, and shows a refusal as the source words it', async () => {
+    const { ctx, source, owned, notices } = await bench()
+    const list = vi.fn(() => Promise.resolve({ ok: true as const, value: [{ name: 'clear', aliases: ['new'], description: 'Start over' }] }))
+    const refused = new RemoteError('session/source-refused', 'Not now', {})
+    const execute = vi.fn(() => Promise.resolve({ ok: false as const, error: refused }))
+    owned.set(sid('s1'), { list, execute })
+    expect((await source.candidates(proj('s1'), req('new'))).map(row => row.name)).toEqual(['clear'])
+    const signal = new AbortController().signal
+    expect(await source.matchEnter!(proj('s1'), '/new', signal, { attachments: 0 })).toBe('handled')
+    await vi.waitFor(() => { expect(notices).toEqual([{ scope: sid('s1'), level: 'error', text: 'Not now' }]) })
+    expect(execute).toHaveBeenCalledWith(sid('s1'), '/clear', [])
+    list.mockResolvedValue({ ok: true, value: [] })
+    ctx.emit('session-sources/commands-changed', sid('s1'))
+    expect(await source.candidates(proj('s1'), req(''))).toEqual([])
+  })
+
+  it('runs a command whose input is optional once its name is typed in full, and still takes what is typed after it', async () => {
+    const { source, owned, warm } = await bench()
+    const execute = vi.fn(() => Promise.resolve({ ok: true as const, value: undefined }))
+    const list = () => Promise.resolve({ ok: true as const, value: [{ name: 'model', description: '', input: { hint: '<model>', optional: true as const } }] })
+    owned.set(sid('s1'), { list, execute })
+    await warm(proj('s1'))
+    expect(menuPick(source, 'model', proj('s1'), 3)).toMatchObject({ claim: { name: 'model' } })
+    expect(menuPick(source, 'model', proj('s1'))).toBe('handled')
+    const signal = new AbortController().signal
+    expect(await source.matchEnter!(proj('s1'), '/model', signal, { attachments: 0 })).toBe('handled')
+    expect(execute.mock.calls).toEqual([[sid('s1'), '/model', []], [sid('s1'), '/model', []]])
+    expect(await source.matchEnter!(proj('s1'), '/model big', signal, { attachments: 0 })).toMatchObject({ claim: { name: 'model' } })
+  })
+
   it('waits for initial history and retains the Session until the catalog RPC settles', async () => {
     const opened = Promise.withResolvers<undefined>()
     const response = Promise.withResolvers<{ commands: CommandDescriptor[] }>()

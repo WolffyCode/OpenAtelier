@@ -9,11 +9,20 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { DraftInitializationOptions, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { MessageId, OperationId, Reconciled, SessionRef } from '@openatelier/agent-contracts/public'
+import type { MessageId, OperationId, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 
+/** A message as it leaves. */
+export interface Outgoing {
+  readonly text: string
+  /** Part of what the directory knows the message by, so another try repeats it. */
+  readonly whenBusy?: WhenBusy | undefined
+  /** Changed on the queue strip, so the composer never held it and the same words written there are another message. */
+  readonly isFromQueue?: true | undefined
+}
+
 /** A message that left and whose arrival is not certain. */
-interface Unsettled {
+interface Unsettled extends Partial<Outgoing> {
   readonly operationId: OperationId
   /** Unknown for a message sent from another window. */
   readonly text?: string
@@ -60,6 +69,8 @@ function storedDeliveries(): Deliveries {
 export class AgentDeliveries {
   readonly current = createSnapshotStore<Deliveries>(storedDeliveries())
   private readonly leaving = new Set<SessionId>()
+  /** The last message of each Session on its way; the next one waits, as it may read the same. */
+  private readonly last = new Map<SessionId, Promise<unknown>>()
   private readonly checking = new Map<SessionId, Promise<Reconciled>>()
   /** Unclear messages the list already had looked up; opening the conversation asks again. */
   private readonly listed = new Set<OperationId>()
@@ -74,20 +85,36 @@ export class AgentDeliveries {
   ) {}
 
   /**
-   * Send a message. The same text goes out under the id of its first try while that one is not settled.
+   * Send a message. One the composer still holds goes out under the id of its first try while that one is not settled.
    * @param session - receives it.
    * @param requestId - id of this try.
-   * @param text - the message.
+   * @param message - the message; another try goes out as the first one did.
    * @param signal - gives up waiting.
    * @returns the message's id once it arrived; any failure leaves the text to the caller.
    */
-  async send(session: SessionId, requestId: string, text: string, signal: AbortSignal | undefined): Promise<RemoteResult<MessageId>> {
+  async send(session: SessionId, requestId: string, message: Outgoing, signal: AbortSignal | undefined): Promise<RemoteResult<MessageId>> {
+    const before = this.last.get(session)
+    const sent = Promise.resolve(before).catch(() => undefined).then(() => this.sendNext(session, requestId, message, signal))
+    this.last.set(session, sent)
+    try {
+      return await sent
+    } finally {
+      if (this.last.get(session) === sent) this.last.delete(session)
+    }
+  }
+
+  private async sendNext(
+    session: SessionId, requestId: string, message: Outgoing, signal: AbortSignal | undefined,
+  ): Promise<RemoteResult<MessageId>> {
     const before = this.of(session).unsettled
-    if (before !== undefined && before.text !== text && await this.check(session) === 'unknown') return this.failed('delivery.first')
-    const operationId = this.of(session).unsettled?.operationId ?? brandString<OperationId>(requestId)
+    const isAnotherTry = before?.operationId === requestId || before?.text === message.text && before.isFromQueue !== true
+    if (before !== undefined && !isAnotherTry && await this.check(session) === 'unknown') return this.failed('delivery.first')
+    const { unsettled } = this.of(session)
+    const operationId = unsettled?.operationId ?? brandString<OperationId>(requestId)
+    const { whenBusy, isFromQueue } = unsettled ?? message
     this.leaving.add(session)
     try {
-      return await this.deliver(session, { operationId, text, isUnclear: false }, signal)
+      return await this.deliver(session, { operationId, text: message.text, whenBusy, isFromQueue, isUnclear: false }, signal)
     } finally {
       this.leaving.delete(session)
     }
@@ -96,12 +123,13 @@ export class AgentDeliveries {
   /** Send the unclear message once more; the composer still holding it is cleared when it arrives. */
   async resend(session: SessionId): Promise<void> {
     const { unsettled } = this.of(session)
-    if (unsettled?.text === undefined) {
+    const text = unsettled?.text
+    if (unsettled === undefined || text === undefined) {
       await this.check(session)
       return
     }
-    const result = await this.send(session, unsettled.operationId, unsettled.text, undefined)
-    if (result.ok) this.change(session, { arrived: unsettled.text })
+    const result = await this.send(session, unsettled.operationId, { text }, undefined)
+    if (result.ok) this.change(session, { arrived: text })
   }
 
   /**
@@ -167,12 +195,13 @@ export class AgentDeliveries {
   }
 
   private async deliver(
-    session: SessionId, message: Unsettled & { readonly text: string }, signal: AbortSignal | undefined,
+    session: SessionId, message: Unsettled & Outgoing, signal: AbortSignal | undefined,
   ): Promise<RemoteResult<MessageId>> {
-    const { operationId, text } = message
+    const { operationId, text, whenBusy } = message
+    const input = { operationId, prompt: [{ type: 'text' as const, text }], ...whenBusy === undefined ? {} : { whenBusy } }
     const isRetry = this.of(session).unsettled !== undefined
     this.change(session, { unsettled: message })
-    const send = () => this.ctx.remote.oaConversation.send(this.refOf(session), { operationId, prompt: [{ type: 'text', text }] }, signal)
+    const send = () => this.ctx.remote.oaConversation.send(this.refOf(session), input, signal)
     const first = await send()
     // A refusal of another try says nothing about the first one.
     const isRefused = !first.ok && isRefusal(first.error)
@@ -222,7 +251,7 @@ export class AgentDeliveries {
     // The agent was not reachable; the list tells when it is, and then it is asked again.
     if (told === undefined) this.listed.delete(unsettled.operationId)
     const outcome = told ?? 'unknown'
-    const { unsettled: current, lost } = this.of(session)
+    const { unsettled: current } = this.of(session)
     // Sent again while this was asked: that try settles it.
     if (this.leaving.has(session) || current?.operationId !== unsettled.operationId) return outcome
     const { text } = unsettled
@@ -231,13 +260,20 @@ export class AgentDeliveries {
         this.change(session, { unsettled: undefined, arrived: text })
         break
       case 'not-delivered':
-        this.change(session, { unsettled: undefined, lost: [lost, text].filter(part => part !== undefined).join('\n') || undefined })
+        this.change(session, { unsettled: undefined })
+        if (text !== undefined) this.giveBack(session, text)
         break
       case 'unknown':
         this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
         break
     }
     return outcome
+  }
+
+  /** Have text that did not arrive return to the composer, or wait above it while the user writes something else. */
+  giveBack(session: SessionId, text: string): void {
+    const { lost } = this.of(session)
+    this.change(session, { lost: lost === undefined ? text : `${lost}\n${text}` })
   }
 
   private look(session: SessionId): void {

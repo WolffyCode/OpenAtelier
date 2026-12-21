@@ -13,14 +13,6 @@ export type CallNote = {
   readonly scope?: SearchScope
 }
 
-/** @param request A request of the agent.
- * @returns The call it is about, as the history names it, or undefined when the daemon does not say.
- */
-export function callOf(request: PermissionRequest): string | undefined {
-  const id = request.metadata?.toolUseId
-  return typeof id === 'string' && id.trim() !== '' ? id : undefined
-}
-
 /** @param value A note read back from the daemon.
  * @returns Its fields of the right shape.
  */
@@ -44,7 +36,7 @@ export class CallNotes {
    * @returns The call, when anything is known of it that the history leaves out.
    */
   add(agentId: string, request: PermissionRequest, refused = false): string | undefined {
-    const callId = callOf(request)
+    const callId = this.agent.callIn(request)
     const scope = this.agent.searchScopeIn(request)
     const isEmpty = !refused && scope === undefined
     if (callId === undefined || isEmpty) {

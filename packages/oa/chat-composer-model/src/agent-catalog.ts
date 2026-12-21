@@ -1,7 +1,7 @@
 /** Adapt the agent directory's entries. Nothing here knows any agent by name. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentChoice, AgentSessionsService } from '@openatelier/chat-agent-sessions/client/service'
-import type { AgentEntry, AgentId, Choice as DirectoryChoice, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, Choice as DirectoryChoice, ConfigOption, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { resolveCli, type Cli } from './catalog.ts'
 import type { Choice, Item, SupplierEntry } from './types.ts'
 
@@ -51,6 +51,44 @@ export function agentCli(entry: AgentEntry, problems: Problems): Cli {
 }
 
 /**
+ * Describe the agent of a conversation that started: what cannot be changed any more is not there to choose.
+ * @param entry - what the Host reports.
+ * @param session - the conversation.
+ * @param config - what can be changed about it now, with the values in use.
+ * @param problems - says why the agent, or a connection of it, cannot be used.
+ * @returns the agent, with its connection alone when the conversation has to stay with it.
+ */
+export function runningCli(entry: AgentEntry, session: SessionEntry, config: readonly ConfigOption[], problems: Problems): Cli {
+  const canChange = session.actions.includes('configure') && config.length > 0
+  const canChangeSupplier = config.some(option => option.category === 'supplier')
+  const suppliers = canChangeSupplier || session.supplierId === undefined
+    ? entry.suppliers : entry.suppliers.filter(supplier => supplier.id === session.supplierId)
+  return { ...agentCli({ ...entry, suppliers }, problems), capabilities: canChange ? ['configure'] : [] }
+}
+
+/**
+ * Read what a started conversation runs with as a selection of the picker.
+ * @param session - the conversation.
+ * @param config - its options, which are newer than the list's.
+ * @param cli - its agent.
+ * @returns the selection.
+ */
+export function runningChoice(session: SessionEntry, config: readonly ConfigOption[], cli: Cli | undefined): Choice {
+  const valueOf = (category: ConfigOption['category']): string | undefined => {
+    const option = config.find(candidate => candidate.category === category)
+    return option?.type === 'select' ? option.currentValue : undefined
+  }
+  const strengthId = valueOf('thought_level')
+  const modelId = valueOf('model') ?? session.modelId
+  const modeId = valueOf('mode') ?? session.modeId
+  return {
+    cliId: session.agentId, supplierId: valueOf('supplier') ?? session.supplierId ?? cli?.suppliers[0]?.id ?? '',
+    ...modelId === undefined ? {} : { modelId }, ...strengthId === undefined ? {} : { strengthId },
+    ...modeId === undefined ? {} : { modeId },
+  }
+}
+
+/**
  * Read the picker's selection as what a directory agent is started with.
  * @param choice - selection below an agent of the directory.
  * @returns the same selection in the directory's terms.
@@ -64,16 +102,11 @@ export function agentChoiceOf({ cliId, supplierId, modelId, strengthId, modeId }
 }
 
 /**
- * Read what a conversation runs with, or will be started with, as a selection of the picker.
- * @param running - the Session, or the choice made for a draft.
- * @param cli - its agent, whose first connection stands for one the Session does not name.
+ * Read what a draft will be started with as a selection of the picker.
+ * @param chosen - the choice made for it.
+ * @param cli - its agent, whose first connection stands for one the choice does not name.
  * @returns the selection.
  */
-export function pickedChoice(running: AgentChoice | SessionEntry, cli: Cli | undefined): Choice {
-  const { agentId, supplierId, modelId, modeId } = running
-  const strength = 'strengthId' in running ? { strengthId: running.strengthId } : {}
-  return {
-    cliId: agentId, supplierId: supplierId ?? cli?.suppliers[0]?.id ?? '', ...strength,
-    ...modelId === undefined ? {} : { modelId }, ...modeId === undefined ? {} : { modeId },
-  }
+export function pickedChoice({ agentId, supplierId, ...settings }: AgentChoice, cli: Cli | undefined): Choice {
+  return { ...settings, cliId: agentId, supplierId: supplierId ?? cli?.suppliers[0]?.id ?? '' }
 }

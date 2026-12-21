@@ -6,16 +6,24 @@ import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conv
 export interface AgentNotice {
   readonly id: string
   readonly severity: 'info' | 'warning' | 'error'
+  /** What it says still goes on. */
+  readonly isOngoing?: true
   readonly title: string
   /** More about it, or empty. */
   readonly description: string
+  /** Long text that opens under the line, such as what a compaction kept. */
+  readonly detail?: string
 }
 
 /** Told only within the window, so it is no part of DSH's stored events. */
 export const NOTICE_EVENT = 'oa-agent/notice'
+/** The same remark as it reads now. */
+export const NOTICE_CHANGE_EVENT = 'oa-agent/notice-change'
 
-function noticeOf({ type, data }: { readonly type: string; readonly data: unknown }): AgentNotice | undefined {
-  return type === NOTICE_EVENT ? data as AgentNotice : undefined
+interface WindowEvent { readonly type: string; readonly data: unknown }
+
+function noticeOf({ type, data }: WindowEvent): AgentNotice | undefined {
+  return type === NOTICE_EVENT || type === NOTICE_CHANGE_EVENT ? data as AgentNotice : undefined
 }
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
@@ -25,20 +33,28 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   }
 }
 
+function isFirst({ type }: Pick<WindowEvent, 'type'>): boolean {
+  return type === NOTICE_EVENT
+}
+
 /** Places a remark where it was made; it stays in sight when the work around it is folded. */
 export const noticeDefinition: ConversationNodeDefinition<AgentNotice & { readonly seq: number }> = {
   kind: 'agent-notice',
   target: 'chat',
   match: (event) => {
     const notice = noticeOf(event)
-    return notice === undefined ? null : { id: notice.id, role: 'start', exclusive: true }
+    if (notice === undefined) return null
+    return { id: notice.id, role: isFirst(event) ? 'start' : 'update', exclusive: true }
   },
   start: (_context, { event }) => {
     const notice = noticeOf(event)
     if (notice === undefined) throw /* plain-error: The match above lets no other event in. */ new Error(`agent-notice requires ${NOTICE_EVENT}`)
     return { ...notice, seq: event.seq }
   },
-  update: context => context.state,
+  update: (context, { event }) => {
+    const notice = noticeOf(event)
+    return notice === undefined ? context.state : { ...notice, seq: context.state.seq }
+  },
   buildViewNode: (context) => {
     if (context.state === undefined) return null
     const { seq, ...data } = context.state

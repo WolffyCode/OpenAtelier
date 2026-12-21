@@ -3,6 +3,8 @@
  * interface makes, answered by the directory. Nothing here depends on which agent a Session belongs to.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {
   SessionFollowFrame, SessionHistoryRecord, SessionPage, SessionRequestId, SessionSummary, SessionWireEvent,
@@ -11,15 +13,22 @@ import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-ses
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
-import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { Capability, HostId, ItemId, MessageId, Pending, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
+import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
+import { AgentReading } from './directory/reading.ts'
+import { AgentStates } from './directory/states.ts'
 import { explained, type Translate } from './errors.ts'
 import type { AgentChoice } from './service.ts'
 import {
   earlierTurns, FIRST_WINDOW, RowTranscript, type TranscriptChange, type TranscriptContext, type TranscriptStart,
 } from './transcript/transcript.ts'
+
+/** Answers for the commands of a blank conversation an agent of the directory will start. */
+export type DraftSpeaker = Pick<Speaker, 'queryOf' | 'say'>
 
 /** Open requests of one conversation, as the last frame of its stream listed them. */
 export type PendingSink = (session: SessionId, ref: SessionRef, requests: readonly Pending[]) => void
@@ -32,9 +41,12 @@ const BUSY: ReadonlySet<SessionEntry['status']> = new Set(['running', 'needs-inp
 /** A catalog row and what it was made from. */
 interface ToldRow {
   readonly entry: SessionEntry
+  readonly queue: readonly QueuedMessage[] | undefined
   readonly todos: readonly TodoItem[] | undefined
   readonly row: SessionSummary
 }
+
+const TOKENS = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** What is shown of a conversation, in DSH's numbers and the directory's. */
 interface ConversationWindow {
@@ -66,6 +78,7 @@ export class AgentSessions implements SessionSource {
   readonly grants = createSnapshotStore<ReadonlyMap<SessionId, ReadonlySet<string>>>(new Map())
   /** Sessions made here that the index has not listed yet. */
   private readonly adopted = new Map<SessionId, SessionEntry>()
+  private readonly queue: AgentQueue
   private readonly plans = new Map<SessionId, readonly TodoItem[]>()
   private readonly told = new Map<SessionId, ToldRow>()
   private mark = Date.now()
@@ -75,6 +88,9 @@ export class AgentSessions implements SessionSource {
   private readonly sending = new Map<SessionId, Promise<unknown>>()
   /** Messages whose arrival is not certain. */
   readonly deliveries: AgentDeliveries
+  /** What holds now for each followed conversation. */
+  readonly states: AgentStates
+  readonly reading: AgentReading
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -86,7 +102,15 @@ export class AgentSessions implements SessionSource {
     private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
     private readonly translate: Translate,
   ) {
-    this.deliveries = new AgentDeliveries(ctx, id => this.refOf(id), translate)
+    const refOf = (id: SessionId): SessionRef => this.refOf(id)
+    this.deliveries = new AgentDeliveries(ctx, refOf, translate)
+    this.states = new AgentStates(ctx, refOf, translate)
+    this.reading = new AgentReading(ctx, refOf)
+    this.commands = new AgentCommands(ctx, {
+      queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
+      say: (id, line) => this.say(id, line),
+    }, translate)
+    this.queue = new AgentQueue(ctx, refOf, this.deliveries, translate)
   }
 
   /**
@@ -125,6 +149,7 @@ export class AgentSessions implements SessionSource {
 
   private publish(entries: ReadonlyMap<SessionId, SessionEntry>): void {
     this.entries.set(entries)
+    this.reading.update(entries)
     this.grants.set(new Map([...entries].map(([id, { actions }]) =>
       [id, new Set(actions.flatMap(action => ENDPOINTS[action] ?? []))])))
     this.rows.set([...entries].map(([id, entry]) => this.rowOf(id, entry)))
@@ -133,16 +158,19 @@ export class AgentSessions implements SessionSource {
   /** The Session's row, the same object until something in it changed. */
   private rowOf(sessionId: SessionId, entry: SessionEntry): SessionSummary {
     const todos = this.plans.get(sessionId)
+    const { queue } = this.states.current.getSnapshot().get(sessionId) ?? {}
     const known = this.told.get(sessionId)
-    if (known?.entry === entry && known.todos === todos) return known.row
+    if (known?.entry === entry && known.todos === todos && known.queue === queue) return known.row
     const row: SessionSummary = {
       sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
       projections: {
         kind: 'sequenced', asOfSeq: this.nextMark(),
-        values: { ...entry.title === '' ? {} : { title: entry.title }, ...todos === undefined ? {} : { todos } },
+        values: { ...entry.title === '' ? {} : { title: entry.title }, ...todos === undefined ? {} : { todos },
+          ...queue === undefined ? {} : { inbox: inboxOf(queue, message => this.requests.get(message)) },
+        },
       },
     }
-    this.told.set(sessionId, { entry, todos, row })
+    this.told.set(sessionId, { entry, todos, queue, row })
     return row
   }
 
@@ -150,6 +178,15 @@ export class AgentSessions implements SessionSource {
   private nextMark(): number {
     this.mark += 1
     return this.mark
+  }
+
+  /** The queue is part of the row and the commands are asked for, so a change of either is passed on. */
+  private takeState(sessionId: SessionId, take: () => void): void {
+    const now = () => this.states.current.getSnapshot().get(sessionId)
+    const before = now()
+    take()
+    if (now()?.queue !== before?.queue) this.publish(this.entries.getSnapshot())
+    if (now()?.commands !== before?.commands) this.commands.changed(sessionId)
   }
 
   /** The agent's to-do list is the last one any row carries. */
@@ -164,18 +201,40 @@ export class AgentSessions implements SessionSource {
     return this.entries.getSnapshot().has(sessionId)
   }
 
-  /** None is known yet, so a line that starts with `/` reaches the agent as it was written. */
-  readonly commands: SessionSource['commands'] = {
-    list: () => Promise.resolve({ ok: true, value: [] }), execute: () => Promise.resolve(unsupported()),
+  /** The blank conversations an agent of the directory will start, which take its commands already. */
+  private drafts: DraftSpeaker | undefined
+
+  readonly commands: AgentCommands
+
+  /** Have the commands of blank conversations answered for by what starts them. */
+  speakForDrafts(drafts: DraftSpeaker): void {
+    this.drafts = drafts
+  }
+
+  offersCommands(sessionId: SessionId): boolean {
+    return this.drafts?.queryOf(sessionId) !== undefined
+  }
+
+  private queryOf(sessionId: SessionId): CommandsQuery | undefined {
+    const entry = this.entries.getSnapshot().get(sessionId)
+    return entry === undefined ? this.drafts?.queryOf(sessionId) : { hostId: this.hostId, agentId: entry.agentId, cwd: entry.cwd }
+  }
+
+  /** Send a line as the user's message, starting the conversation with it when it has not started. */
+  say(sessionId: SessionId, line: string): Promise<RemoteResult<unknown>> {
+    if (!this.owns(sessionId) && this.drafts !== undefined) return this.drafts.say(sessionId, line)
+    const requestId = brandString<SessionRequestId>(randomUUID())
+    return this.session.prompt({ sessionId, requestId, content: [{ type: 'text', text: line }], mode: 'queue' })
   }
 
   readonly session: SessionSourceCalls = {
     follow: ({ address }, signal) => this.follow(address.kind === 'session' ? address.sessionId : address.childSessionId, signal),
     page: ({ address }, signal) => this.earlier(address.kind === 'session' ? address.sessionId : address.childSessionId, signal),
     projections: () => Promise.resolve({ ok: true, value: null }),
-    prompt: async ({ sessionId, requestId, content }, signal) => {
+    prompt: async ({ sessionId, requestId, content, mode }, signal) => {
       const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
-      const sent = this.deliveries.send(sessionId, requestId, text, signal).then((result) => {
+      const whenBusy = whenBusyOf(this.entries.getSnapshot().get(sessionId), mode)
+      const sent = this.deliveries.send(sessionId, requestId, { text, whenBusy }, signal).then((result) => {
         if (result.ok) this.requests.set(result.value, requestId)
         return result
       })
@@ -195,8 +254,26 @@ export class AgentSessions implements SessionSource {
       const result = await this.ctx.remote.oaSessionIndex.rename(this.refOf(sessionId), title)
       return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error)
     },
-    updateQueue: () => Promise.resolve(unsupported()),
+    updateQueue: async ({ sessionId, itemId, action }) => {
+      const entry = this.entries.getSnapshot().get(sessionId)
+      if (entry === undefined) return unsupported()
+      try {
+        await this.queue.update(entry, sessionId, brandString<MessageId>(itemId), action)
+      } catch (error) {
+        const failure = remoteErrorOf(error)
+        if (failure === undefined) throw error
+        return { ok: false, error: failure }
+      }
+      return { ok: true, value: { accepted: true } }
+    },
     attachment: () => Promise.resolve(unsupported()),
+  }
+
+  /** Have the first waiting message go out now, after the turn it waited for was stopped. */
+  async sendWaiting(sessionId: SessionId): Promise<void> {
+    const entry = this.entries.getSnapshot().get(sessionId)
+    const [first] = this.states.current.getSnapshot().get(sessionId)?.queue ?? []
+    if (entry !== undefined && first !== undefined) await this.queue.update(entry, sessionId, first.messageId, { kind: 'steer' })
   }
 
   /** Put a Session away or bring it back; the index tells when it happened. */
@@ -223,6 +300,13 @@ export class AgentSessions implements SessionSource {
       now: () => Date.now(),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
+      },
+      compaction: {
+        running: this.translate('compaction.running'), done: this.translate('compaction.done'),
+        stopped: this.translate('compaction.stopped'), failed: this.translate('compaction.failed'),
+        sizes: (before, after) => before === undefined || after === undefined ? '' : this.translate('compaction.sizes', {
+          before: TOKENS.format(before), after: TOKENS.format(after),
+        }),
       },
     }
   }
@@ -261,6 +345,7 @@ export class AgentSessions implements SessionSource {
             const { events, cursor, assistantStream } = transcript.open(frame.page)
             this.windows.set(sessionId, { cursor, start, hasEarlier, oldest: oldestOf(rows) })
             this.publishPending(sessionId, ref, frame.page.pending)
+            this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
             yield {
               type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
@@ -280,12 +365,14 @@ export class AgentSessions implements SessionSource {
             this.publishPending(sessionId, ref, frame.requests)
             break
           case 'state':
+            this.takeState(sessionId, () => { this.states.merge(sessionId, frame.state) })
             if (transcript !== undefined) yield* this.tell(sessionId, transcript.state(frame.state))
             break
         }
       }
     } finally {
       this.publishPending(sessionId, ref, [])
+      this.states.set(sessionId, undefined)
     }
   }
 

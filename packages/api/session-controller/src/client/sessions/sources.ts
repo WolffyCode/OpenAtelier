@@ -12,6 +12,17 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionAddress, SessionSummary } from '../../types.ts'
 import type { SessionCallsRemote, SessionCommandsRemote, SessionRemotes } from './remotes.ts'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * A source offers other slash commands for a Session than before. The source that answers for them emits it.
+     * @param sessionId - Session whose commands changed.
+     * @mode emit
+     */
+    'session-sources/commands-changed'(sessionId: SessionId): void
+  }
+}
+
 /** Session calls that address one existing Session; a source answers them for the Sessions it owns. */
 export type SessionSourceCalls = Pick<
   SessionCallsRemote,
@@ -42,8 +53,13 @@ export interface SessionSource {
   owns(sessionId: SessionId): boolean
   /** The calls for one owned Session, with the Host's request and result types. */
   readonly session: SessionSourceCalls
-  /** The slash commands of an owned Session. */
+  /** The slash commands of an owned Session, and of one {@link offersCommands} names. */
   readonly commands: SessionSourceCommands
+  /**
+   * Whether the source answers for the commands of a Session it does not own, such as a blank one it will take over.
+   * @param sessionId - Session no source owns.
+   */
+  offersCommands?(sessionId: SessionId): boolean
 }
 
 /** The service `ctx.sessionSources`, which adds Sessions this Host's Session log does not contain. */
@@ -57,7 +73,7 @@ export interface SessionSourceRegistry {
   /**
    * Find who answers about a Session's slash commands.
    * @param sessionId - Session the commands are for.
-   * @returns the commands of the source that owns it, or undefined for a Session of the Host.
+   * @returns the commands of the source that owns it or offers its own to it, or undefined for a Session of the Host.
    */
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined
 }
@@ -94,10 +110,11 @@ export class SessionSources {
   /**
    * Find who answers about a Session's slash commands.
    * @param sessionId - Session the commands are for.
-   * @returns the owning source's commands, or undefined for a Session of the Host.
+   * @returns the commands of the source that owns it or offers its own to it, or undefined for a Session of the Host.
    */
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined {
-    return this.ownerOf(sessionId)?.commands
+    const source = this.ownerOf(sessionId) ?? [...this.sources].find(candidate => candidate.offersCommands?.(sessionId) === true)
+    return source?.commands
   }
 
   /**

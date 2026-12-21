@@ -1,7 +1,10 @@
 /** What the daemon does not know about one command-line agent. Everything else here works for all of them alike. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
-import type { AgentId, Detail, Login, ModelEntry, Question, SupplierId } from '@openatelier/agent-contracts/public'
+import type {
+  AgentEntry, AgentId, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId,
+} from '@openatelier/agent-contracts/public'
+import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
@@ -12,6 +15,14 @@ export type PermissionRequest = AgentSnapshot['pendingPermissions'][number]
 
 /** A question and the user's answer to it: the labels chosen, then any text of the user's own. */
 export interface QuestionAnswer { readonly question: Question; readonly values: readonly string[] }
+
+/** A command OpenAtelier carries out itself. */
+export type AppCommand = Extract<Command, { runner: 'app' }>
+
+/** An approval that outlasts the call: what it covers from then on and how the agent is told. */
+export interface LastingApproval extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule' | 'wholeTools'> {
+  readonly updatedPermissions: NonNullable<Extract<AgentPermissionResponse, { behavior: 'allow' }>['updatedPermissions']>
+}
 
 /** Where a search looks and which files it takes in. */
 export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'glob' | 'fileType'>
@@ -36,12 +47,27 @@ export interface PaseoAgent {
   readonly label: string
   /** The mode a new Session starts in unless the user chooses another, whatever the daemon's own default is. */
   readonly defaultModeId: string
-  /** Modes the daemon reports that are not offered here. */
-  readonly hiddenModeIds: readonly string[]
+  /** The mode in which it plans first, for an agent that has one. */
+  readonly planningModeId?: string
+  /** What the daemon's switches of this agent are for, where the interface has a place of its own for it. */
+  readonly switchCategories: Readonly<Record<string, NonNullable<ConfigOption['category']>>>
+  /** Commands OpenAtelier carries out itself, whether or not the agent reports them too. */
+  readonly commands: readonly AppCommand[]
+  /** Names of reported commands that are of no use here. */
+  readonly hiddenCommands: readonly string[]
   /** Connections besides the agent's own account. */
   readonly suppliers: readonly PaseoSupplier[]
-  /** Whether the directory in a command's detail is the agent's own word. Otherwise it is not shown, and is unknown. */
+  /**
+   * Whether the directory the history gives for a command is the agent's own word. Otherwise its row names none. What a
+   * request says is `commandDirectoryIn`.
+   */
   readonly namesCommandDirectory: boolean
+  /** @returns The call a request is about, as the history names it, or undefined when the daemon does not say. */
+  callIn(request: PermissionRequest): string | undefined
+  /** @returns Where the command of a request will run, only as the agent itself says it. */
+  commandDirectoryIn(request: PermissionRequest): string | undefined
+  /** @returns Whether an approved call runs outside the sandbox the agent otherwise works in. */
+  leavesSandbox(request: PermissionRequest): boolean
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
   /** @returns Why a call can only be refused although its detail is complete, such as input the detail leaves out. */
@@ -50,8 +76,14 @@ export interface PaseoAgent {
   searchScopeIn(request: PermissionRequest): SearchScope | undefined
   /** @returns The questions of a request, or undefined when any of them cannot be shown faithfully. */
   questionsIn(request: PermissionRequest): Question[] | undefined
+  /** @returns The lasting approvals the agent itself would offer for a call. */
+  lastingIn(request: PermissionRequest): readonly LastingApproval[]
+  /** @returns The modes a Session can go on in once the request is approved, the most cautious last. A plan needs one. */
+  modesAfter(request: PermissionRequest): readonly string[]
   /** @returns The changed tool input through which the agent reads the answers. */
   answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown>
+  /** @returns Settings files the agent leaves out without saying so, for a directory or for the user alone. */
+  settingsProblems?(directory: string | undefined): Promise<NonNullable<AgentEntry['settingsProblems']>>
   /** Present when the agent runs what a directory brings (`AgentProvider.inspectDirectory`). */
   inspectDirectory?(directory: string): Promise<DirectoryReport>
 }

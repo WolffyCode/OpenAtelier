@@ -1,0 +1,116 @@
+/** Above the composer: what became of the last message, messages left waiting, and settings the agent could not read. */
+import { useCallback, useEffect, useState } from 'react'
+import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { AgentEntry, AgentId, SessionState } from '@openatelier/agent-contracts/public'
+import type { Delivery } from '../directory/deliveries.ts'
+import css from './AgentDock.module.css'
+
+/** What the plugin gives the dock of one conversation. */
+export interface AgentDockInjected {
+  readonly hooks: {
+    readonly deliveries: HostObservable<ReadonlyMap<SessionId, Delivery>>
+    readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
+    readonly agents: HostObservable<readonly AgentEntry[]>
+    /** Which agent the conversation is with, started or not. */
+    readonly entries: HostObservable<ReadonlyMap<SessionId, { readonly agentId: AgentId }>>
+    readonly choices: HostObservable<ReadonlyMap<SessionId, { readonly agentId: AgentId }>>
+  }
+  readonly sessionId: SessionId
+  /** Clear a draft that arrived after all, or return text that did not to an empty composer. */
+  readonly refreshComposer: () => void
+  /** Add the text that did not arrive to the draft. */
+  readonly putBack: () => void
+  readonly resend: () => Promise<void>
+  /** Send the first waiting message now; the others follow. */
+  readonly sendWaiting: () => Promise<void>
+}
+
+/** Props of the dock entry. */
+export type AgentDockProps = PropsRuntime<'conversation.input.dock'> & InjectFace<AgentDockInjected> & PropsLocale<'oaAgentSessions'>
+
+/** Settings problems the user has seen since the page was loaded, for every conversation of the agent. */
+const seenProblems = new Set<string>()
+
+function describeProblems(agent: AgentEntry | undefined): string {
+  return (agent?.settingsProblems ?? []).map(({ path, message }) => `${path} — ${message}`).join('\n')
+}
+
+/**
+ * Draw the one thing that needs the user first, if anything.
+ * @param props - the composer's state, what is known of the conversation and what can be done about it.
+ * @returns the strip, or nothing.
+ */
+export function AgentDock({
+  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, refreshComposer, putBack, resend, sendWaiting, t,
+}: AgentDockProps) {
+  const { unsettled, lost, arrived } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
+  const isHeld = useStates((states) => {
+    const state = states.get(sessionId)
+    return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
+  })
+  const startedWith = useEntries(entries => entries.get(sessionId)?.agentId)
+  const chosen = useChoices(choices => choices.get(sessionId)?.agentId)
+  const problems = useAgents(agents => describeProblems(agents.find(agent => agent.id === (startedWith ?? chosen))))
+  const [isBusy, setBusy] = useState(false)
+  const [, setSeen] = useState(0)
+  const isWriting = input.phase === 'plain'
+  const draft = input.draft.trim()
+  const hasOtherDraft = draft !== '' && draft !== lost?.trim()
+  useEffect(() => {
+    if (isWriting && (arrived !== undefined || lost !== undefined && !hasOtherDraft)) refreshComposer()
+  }, [isWriting, hasOtherDraft, arrived, lost, refreshComposer])
+
+  const run = useCallback((action: () => Promise<void>) => {
+    setBusy(true)
+    action().catch((error: unknown) => { console.warn('[agent-sessions] a waiting message was not sent', error) })
+      .finally(() => { setBusy(false) })
+  }, [])
+  const again = useCallback(() => { run(resend) }, [run, resend])
+  const goOn = useCallback(() => { run(sendWaiting) }, [run, sendWaiting])
+  const see = useCallback(() => {
+    seenProblems.add(problems)
+    setSeen(count => count + 1)
+  }, [problems])
+
+  if (lost !== undefined && hasOtherDraft) {
+    return <Strip text={t('delivery.lost')} detail={lost} action={t('delivery.putBack')} isBusy={!isWriting} onAct={putBack} />
+  }
+  if (unsettled?.isUnclear === true) {
+    const { text } = unsettled
+    return text === undefined
+      ? <Strip text={t('delivery.elsewhere')} action={t('delivery.check')} isBusy={isBusy} onAct={again} />
+      : <Strip text={t('delivery.unclear')} detail={text} hint={t('error.unknownResult')} action={t('delivery.resend')}
+        isBusy={isBusy || !isWriting} onAct={again} />
+  }
+  if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
+  if (problems !== '' && !seenProblems.has(problems)) {
+    return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={see} />
+  }
+  return null
+}
+
+interface StripProps {
+  readonly text: string
+  /** What it is about, such as the message. */
+  readonly detail?: string
+  readonly action: string
+  /** What pointing at the action says. */
+  readonly hint?: string
+  readonly isBusy: boolean
+  readonly onAct: () => void
+}
+
+function Strip({ text, detail, action, hint, isBusy, onAct }: StripProps) {
+  return (
+    <div className={css.strip} role="status" data-agent-dock="">
+      <StateDot state="warning" />
+      <div className={css.words}>
+        <div>{text}</div>
+        {detail !== undefined && <div className={css.detail} title={detail}>{detail}</div>}
+      </div>
+      <Button variant="outline" title={hint} disabled={isBusy} onClick={onAct}>{action}</Button>
+    </div>
+  )
+}

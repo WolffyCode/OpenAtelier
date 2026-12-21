@@ -80,6 +80,7 @@
 | 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
 | 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
 | 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
+| 0311-D30 | `tsconfig.base.json` | 登记各家模块共用的解析件 `@openatelier/agent-directory-paseo/parsing` 的源码路径 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |
@@ -1421,6 +1422,60 @@
 | 0311-D94 | `packages/api/session-controller/README.md` | 说明 session/source-refused |
 | 0311-D94 | `packages/api/session-controller/README.zh.md` | 说明 session/source-refused |
 | 0311-D94 | `packages/api/session-controller/README.i18n.yaml` | 同步 session/source-refused 说明的翻译记录 |
+| 0311-D96 | `packages/interaction/commands/src/types.ts` | 命令可带别名，输入可标为可省 |
+| 0311-D96 | `packages/interaction/commands/src/builtin.ts` | 输入的命令先认准确名称，再认别名 |
+| 0311-D96 | `packages/interaction/commands/tests/builtin.spec.ts` | 核对别名排在准确名称之后 |
+| 0311-D96 | `packages/interaction/commands/README.md` | 说明别名和可省的输入 |
+| 0311-D96 | `packages/interaction/commands/README.zh.md` | 说明别名和可省的输入 |
+| 0311-D96 | `packages/interaction/commands/README.i18n.yaml` | 同步别名和可省的输入说明的翻译记录 |
+| 0311-D97 | `packages/api/session-controller/src/client/sessions/sources.ts` | 来源可为还不归它的会话回答命令，命令变化时发事件 |
+| 0311-D97 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对来源为空白会话回答命令 |
+| 0311-D97 | `packages/api/session-controller/README.md` | 说明来源为空白会话回答命令 |
+| 0311-D97 | `packages/api/session-controller/README.zh.md` | 说明来源为空白会话回答命令 |
+| 0311-D97 | `packages/api/session-controller/README.i18n.yaml` | 同步来源为空白会话回答命令说明的翻译记录 |
+| 0311-D97 | `scripts/gen-cordis-catalog.ts` | 登记命令变化的事件归会话接口的说明 |
+| 0311-D98 | `packages/client/ui-commands/src/client/service.ts` | 别家会话只列来源的命令，认别名，来源的拒绝原样显示，可省输入的命令名称打全就执行 |
+| 0311-D98 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对别名、重取、拒绝的写法和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.md` | 说明来源的命令和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.zh.md` | 说明来源的命令和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.i18n.yaml` | 同步来源的命令和可省的输入说明的翻译记录 |
+| 0311-D99 | `packages/client/ui-input-trigger/src/types.ts` | 来源可标明只给 Host 自己的 Agent |
+| 0311-D99 | `packages/client/ui-input-trigger/src/client/service.ts` | 别的 agent 运行的会话去掉这类来源 |
+| 0311-D99 | `packages/client/ui-input-trigger/README.md` | 说明ownAgentOnly |
+| 0311-D99 | `packages/client/ui-input-trigger/README.zh.md` | 说明ownAgentOnly |
+| 0311-D99 | `packages/client/ui-input-trigger/README.i18n.yaml` | 同步ownAgentOnly说明的翻译记录 |
+| 0311-D99 | `packages/client/ui-skill/src/client/index.ts` | Host 的技能只给 Host 自己的 Agent |
+| 0311-D99 | `packages/client/ui-plugin-manager/src/client/plugin-reference.ts` | 插件提及只给 Host 自己的 Agent |
+| 0311-D100 | `packages/client/ui-session-status/src/client/status.ts` | 接收别处保管的会话的未读完成 |
+| 0311-D100 | `packages/client/ui-session-status/src/client/index.ts` | 导出未读来源的类型 |
+| 0311-D100 | `packages/client/ui-session-status/tests/status-view.client.spec.ts` | 核对别处的未读和看到时的告知 |
+| 0311-D100 | `packages/client/ui-session-status/README.md` | 说明addReading |
+| 0311-D100 | `packages/client/ui-session-status/README.zh.md` | 说明addReading |
+| 0311-D100 | `packages/client/ui-session-status/README.i18n.yaml` | 同步addReading说明的翻译记录 |
+| 0311-D101 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可带文档、允许方式和拒绝说明，答复带回选择 |
+| 0311-D101 | `packages/client/ui-approval/src/client/index.ts` | 把选择和说明交还给请求方 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 传递选中的方式和说明 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画文档、允许方式的下拉和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 文档、下拉和说明框的样式 |
+| 0311-D101 | `packages/client/ui-approval/src/client/locales.ts` | 允许方式的八种语言文案 |
+| 0311-D101 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对选中的方式、放行内容、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.md` | 说明允许方式、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.zh.md` | 说明允许方式、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.i18n.yaml` | 同步允许方式、文档和拒绝说明说明的翻译记录 |
+| 0311-D103 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝说明先收成一行，放不下的文档可在弹窗里看全文 |
+| 0311-D103 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 文档占满宿主给的高度，最小的卡里也留放大按钮 |
+| 0311-D103 | `packages/client/ui-approval/src/client/locales.ts` | 放大和关闭的八种语言文案 |
+| 0311-D103 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对点开说明再写 |
+| 0311-D103 | `packages/client/ui-approval/README.md` | 说明放大文档和收起的说明框 |
+| 0311-D103 | `packages/client/ui-approval/README.zh.md` | 说明放大文档和收起的说明框 |
+| 0311-D103 | `packages/client/ui-approval/README.i18n.yaml` | 同步放大文档说明的翻译记录 |
+| 0311-D104 | `docs/subsystems/commands.md` | 写上命令的别名和可省的输入 |
+| 0311-D104 | `docs/subsystems/commands.zh.md` | 写上命令的别名和可省的输入 |
+| 0311-D104 | `packages/client/ui-commands/src/client/service.ts` | 注明报错只给人看，不带错误码 |
+| 0311-D104 | `packages/client/ui-approval/src/client/contract/slots.ts` | 补 answerOf 的参数和返回说明 |
+| 0311-D104 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 两位数的列表序号不被切掉 |
+| 0311-D105 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 有没有文档改由卡片标明，不用 :has |
+| 0311-D105 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标明卡里有文档、能不能放大 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -2114,6 +2169,9 @@
 | 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
+| 0311-D102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示条改名 |
+| 0311-D102 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-api 生成：命令别名和可省的输入 |
+| 0311-P95 | `pnpm-lock.yaml` | 本地 CLI 对话包用到的 Agent 类型和会话状态表 |
 
 ## 迁走
 
