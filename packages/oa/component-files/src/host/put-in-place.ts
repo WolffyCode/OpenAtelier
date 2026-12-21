@@ -5,6 +5,7 @@
  */
 import { link, lstat, readlink, rename, symlink, unlink } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
+import { sameNameKey } from '../same-name.ts'
 import { failure, systemCodeOf } from './failures.ts'
 import { isThere } from './places.ts'
 
@@ -16,8 +17,7 @@ const NO_SECOND_NAME: ReadonlySet<unknown> = new Set(['EPERM', 'ENOTSUP', 'EOPNO
  * Mac disks take for the same name.
  */
 async function isSameItemRespelled(from: string, to: string): Promise<boolean> {
-  const spelled = (path: string): string => basename(path).normalize('NFC').toLowerCase()
-  if (dirname(from) !== dirname(to) || spelled(from) !== spelled(to)) return false
+  if (dirname(from) !== dirname(to) || sameNameKey(basename(from)) !== sameNameKey(basename(to))) return false
   const [first, second] = await Promise.all([lstat(from), lstat(to).catch(() => undefined)])
   return first.ino === second?.ino && first.dev === second.dev
 }

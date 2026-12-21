@@ -6,7 +6,7 @@
 import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@openatelier/component-files/remote'
-import type { CreateRequest, FileChangeErrorCode, TransferRequest, TreePlace } from '../types.ts'
+import type { CreateRequest, FileChangeErrorCode, FileChangeErrorDetails, MarkedPlace, TransferRequest, TreePlace } from '../types.ts'
 import type { Change } from './history.ts'
 
 /** The Host's side, as the application's connection gives it. */
@@ -16,11 +16,19 @@ export type FileChangesRemote = TypertRemoteNamespaceMap['fileChanges']
 export type ChangeFailure = FileChangeErrorCode | 'unreachable'
 
 /** What one change came to. */
-export type Outcome<Value> = { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly code: ChangeFailure }
+export type Outcome<Value> = { readonly ok: true; readonly value: Value } | NotDone
+
+/** What was not done. */
+export interface NotDone {
+  readonly ok: false
+  readonly code: ChangeFailure
+  /** What happened all the same, and can be turned around. */
+  readonly changes?: readonly Change[]
+}
 
 const CODE_PREFIX = 'file-change/'
 
-function failed(error: unknown): { readonly ok: false; readonly code: ChangeFailure } {
+function failed(error: unknown): NotDone {
   const code = String(remoteErrorOf(error)?.code)
   if (code.startsWith(CODE_PREFIX)) return { ok: false, code: code as FileChangeErrorCode }
   console.warn('files: the change could not be asked for', error)
@@ -66,7 +74,7 @@ export class Disk {
     if (!result.ok) return result
     const { root, path } = request.folder
     const made = request.path.split('/').slice(0, result.value.existing + 1)
-    return { ok: true, value: { type: 'added', at: { root, path: [path, ...made].filter(part => part !== '').join('/') } } }
+    return { ok: true, value: { type: 'added', at: { root, path: [path, ...made].filter(part => part !== '').join('/') }, mark: result.value.mark } }
   }
 
   /**
@@ -88,26 +96,30 @@ export class Disk {
         }
         const at = { root: request.folder.root, path: `${folder}${frame.name}` }
         const replaced: Change[] = frame.replaced === undefined ? [] : [{ type: 'trashed', at, receipt: frame.replaced }]
-        const placed: Change = request.mode === 'move' ? { type: 'moved', from: request.source, to: at } : { type: 'added', at }
+        const { mark } = frame
+        const { root, path } = request.source
+        const placed: Change = request.mode === 'move' ? { type: 'moved', from: { root, path }, to: at, mark } : { type: 'added', at, mark }
         return { ok: true, value: { at, changes: [...replaced, placed] } }
       }
     } catch (error) {
-      return failed(error)
+      const { replaced } = (remoteErrorOf(error)?.details ?? {}) as Partial<FileChangeErrorDetails>
+      const at = { root: request.folder.root, path: `${folder}${request.name}` }
+      return { ...failed(error), ...replaced === undefined ? {} : { changes: [{ type: 'trashed', at, receipt: replaced }] } }
     }
     return { ok: false, code: 'unreachable' }
   }
 
   /**
    * Move items to the trash.
-   * @param places - the items.
+   * @param places - the items; one with a mark goes only while it is what the mark says.
    * @returns the change of each, in their order.
    */
-  async trash(places: readonly TreePlace[]): Promise<readonly Outcome<Change>[]> {
+  async trash(places: readonly MarkedPlace[]): Promise<readonly Outcome<Change>[]> {
     const result = await this.ask(remote => remote.trash(places))
     if (!result.ok) return places.map(() => result)
-    return places.map((at, index): Outcome<Change> => {
+    return places.map(({ root, path }, index): Outcome<Change> => {
       const each = result.value[index]
-      if (each?.status === 'trashed') return { ok: true, value: { type: 'trashed', at, receipt: each.receipt } }
+      if (each?.status === 'trashed') return { ok: true, value: { type: 'trashed', at: { root, path }, receipt: each.receipt } }
       return { ok: false, code: each?.code ?? 'unreachable' }
     })
   }
@@ -116,24 +128,26 @@ export class Disk {
    * Turn a change around.
    * @param change - what happened.
    * @returns what happened now, which turned around does the change again. An item that is no longer where the change left
-   *   it is not looked for.
+   *   it, or is another by now, is left alone.
    */
   async turnAround(change: Change): Promise<Outcome<Change>> {
     switch (change.type) {
-      case 'added': return (await this.trash([change.at]))[0] ?? { ok: false, code: 'unreachable' }
+      case 'added': return (await this.trash([{ ...change.at, expected: change.mark }]))[0] ?? { ok: false, code: 'unreachable' }
       case 'trashed': {
         const result = await this.ask(remote => remote.restore([change.receipt]))
         if (!result.ok) return result
         const [restored] = result.value
-        if (restored?.status === 'restored') return { ok: true, value: { type: 'added', at: change.at } }
+        if (restored?.status === 'restored') return { ok: true, value: { type: 'added', at: change.at, mark: restored.mark } }
         return { ok: false, code: restored?.code ?? 'unreachable' }
       }
       case 'moved': {
-        const { from, to } = change
+        const { from, to, mark } = change
         const name = from.path.slice(from.path.lastIndexOf('/') + 1)
-        const request: TransferRequest = { mode: 'move', source: to, folder: folderOf(from), name, onTaken: { type: 'fail' } }
+        const request: TransferRequest = { mode: 'move', source: { ...to, expected: mark }, folder: folderOf(from), name, onTaken: { type: 'fail' } }
         const back = await this.transfer(request, new AbortController().signal, () => {})
-        return back.ok ? { ok: true, value: { type: 'moved', from: to, to: from } } : back
+        const [moved] = back.ok ? back.value.changes : []
+        if (moved !== undefined) return { ok: true, value: moved }
+        return back.ok ? { ok: false, code: 'unreachable' } : back
       }
     }
   }

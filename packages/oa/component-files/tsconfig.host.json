@@ -10,11 +10,14 @@
     "src/copying-folder.ts",
     "src/host/copy.ts",
     "src/host/failures.ts",
+    "src/host/marks.ts",
     "src/host/file-changes.ts",
     "src/host/names.ts",
     "src/host/places.ts",
     "src/host/put-in-place.ts",
+    "src/host/staging.ts",
     "src/host/trash.ts",
+    "src/same-name.ts",
     "src/index.ts"
   ],
   "references": [
@@ -26,6 +29,9 @@
     },
     {
       "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../util/atomic-write"
     }
   ]
 }

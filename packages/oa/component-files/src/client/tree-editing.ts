@@ -381,6 +381,7 @@ export class TreeEditing {
       }
       if (signal.aborted) return
       if (outcome.code !== 'file-change/name-taken' || onTaken.type !== 'fail') {
+        progress.changes.push(...outcome.changes ?? [])
         progress.failures.push(...this.failureOf(item.name, outcome))
         return
       }
@@ -429,7 +430,7 @@ export class TreeEditing {
   /** Record what a command did and tell what it came to. */
   private settle(label: string | undefined, changes: readonly Change[], failures: readonly FailedItem[], isCut = false): void {
     const { t } = this.ports
-    if (label !== undefined) this.history.did({ label, changes })
+    this.history.did({ label: label ?? t('failed.count', { count: String(failures.length) }), changes })
     const said = label ?? (failures.length > 0 ? t('failed.count', { count: String(failures.length) }) : t('did.nothing'))
     const isPartly = label !== undefined && failures.length > 0
     const text = isPartly ? t('failed.partly', { label: said, count: String(failures.length) }) : said
@@ -503,6 +504,7 @@ export class TreeEditing {
       case 'file-change/disk-full': return t('reason.diskFull')
       case 'file-change/trash-unavailable': return t('reason.trashUnavailable')
       case 'file-change/trash-emptied': return t('reason.trashEmptied')
+      case 'file-change/changed-since': return t('reason.changedSince')
       case 'file-change/source-left': return t('reason.sourceLeft')
       case 'file-change/failed':
       case 'unreachable': return t('reason.failed')

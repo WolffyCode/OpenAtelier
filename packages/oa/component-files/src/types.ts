@@ -13,6 +13,17 @@ export interface TreePlace {
   readonly path: string
 }
 
+/**
+ * Which item a change left, for undoing it to tell that item from another in its place. Only the Host reads it.
+ */
+export type ItemMark = string
+
+/** An item to change, and which one it must still be. */
+export interface MarkedPlace extends TreePlace {
+  /** From the change being undone; another item, or one changed since, is left alone then. */
+  readonly expected?: ItemMark
+}
+
 /** What to do when the name is taken where an item is put. */
 export type OnTaken =
   /** Do nothing and say so, for the user to be asked. */
@@ -25,7 +36,7 @@ export type OnTaken =
 /** Move or copy one item, with all that is in it. */
 export interface TransferRequest {
   readonly mode: 'move' | 'copy'
-  readonly source: TreePlace
+  readonly source: MarkedPlace
   /** The folder it goes into; it may be in another tree. */
   readonly folder: TreePlace
   readonly name: string
@@ -41,6 +52,8 @@ export type TransferFrame =
     readonly type: 'done'
     /** What it is called there. */
     readonly name: string
+    /** Which item it is there; for a copy, with what is in it. */
+    readonly mark: ItemMark
     /** What it replaced, which is in the trash now. */
     readonly replaced?: TrashReceipt
   }
@@ -58,6 +71,8 @@ export interface CreateRequest {
 export interface CreatedEntry {
   /** How many names of the request, from its first, were there before; undoing takes away the one after them. */
   readonly existing: number
+  /** The first thing made, with what is in it. */
+  readonly mark: ItemMark
 }
 
 /** An item in the trash, as the Host remembers it for as long as it runs. */
@@ -70,7 +85,7 @@ export type TrashResult =
 
 /** What became of one item on its way back from the trash. */
 export type RestoreResult =
-  | { readonly status: 'restored' }
+  | { readonly status: 'restored'; readonly mark: ItemMark }
   | { readonly status: 'failed'; readonly code: FileChangeErrorCode }
 
 /** Why the Host did not do what was asked. */
@@ -97,11 +112,20 @@ export type FileChangeErrorCode =
   | 'file-change/trash-unavailable'
   /** The item is no longer in the trash, or was put there before the application started. */
   | 'file-change/trash-emptied'
+  /** It is not the item the change left, or something in it was changed after. */
+  | 'file-change/changed-since'
   /** It is on the other disk now, and could not all be taken away from here. */
   | 'file-change/source-left'
   /** Anything else; the Host's log has it. */
   | 'file-change/failed'
 
+/** What a failure is about. */
+export interface FileChangeErrorDetails {
+  readonly path: string
+  /** What a transfer moved to the trash to replace, when it could neither do that nor put it back. */
+  readonly replaced?: TrashReceipt
+}
+
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap extends Record<FileChangeErrorCode, { readonly path: string }> {}
+  interface RemoteErrorDetailsMap extends Record<FileChangeErrorCode, FileChangeErrorDetails> {}
 }

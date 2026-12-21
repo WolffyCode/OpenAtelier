@@ -39,3 +39,15 @@ it('refuses a share reader every change of a file tree', async () => {
     }
   } finally { await ctx.fiber.dispose() }
 })
+
+it('refuses a request that is not one of its own before anything is done', () => {
+  const place = { root: '/r', path: 'a' }
+  const request = { mode: 'move', source: place, folder: place, name: 'a', onTaken: { type: 'fail' } }
+  const codec = remote.methods['fileChanges/transfer'].parameters[0]?.codec
+  if (codec?.mode !== 'strict') throw new Error('the gateway takes any request')
+  const read = (value: unknown): unknown => codec.create().parse(value)
+  expect(read(request)).toEqual(request)
+  for (const wrong of [{ mode: 'cpy' }, { onTaken: { type: 'keep' } }, { onTaken: undefined }, { source: { root: '/r' } }, { name: 1 }]) {
+    expect(() => read({ ...request, ...wrong })).toThrow()
+  }
+})

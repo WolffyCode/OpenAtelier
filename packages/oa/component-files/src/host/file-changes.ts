@@ -8,15 +8,17 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { COPYING_FOLDER } from '../copying-folder.ts'
 import type {
-  CreatedEntry, CreateRequest, OnTaken, RestoreResult, TransferFrame, TransferRequest, TrashReceipt, TrashResult, TreePlace,
+  CreatedEntry, CreateRequest, ItemMark, MarkedPlace, OnTaken, RestoreResult, TransferFrame, TransferRequest, TrashReceipt,
+  TrashResult, TreePlace,
 } from '../types.ts'
 import { copyItem } from './copy.ts'
 import { failure, failureOf, systemCodeOf } from './failures.ts'
+import { assertMarked, isAmong, markOf, placeAndHolders, type MarkKind } from './marks.ts'
 import { firstFree, namesBeside } from './names.ts'
-import { absentWhenMissing, assertName, folderToChange, isThere, isWithin, itemToChange, NAME_SEPARATOR, type ItemPlace } from './places.ts'
+import { absentWhenMissing, assertName, folderToChange, isThere, itemToChange, NAME_SEPARATOR, type ItemPlace } from './places.ts'
 import { putInPlace } from './put-in-place.ts'
+import { leaveWhenUsed, stagingPlace } from './staging.ts'
 import type { MoveToTrash, TrashedItem } from './trash.ts'
 
 /** What the changes need of the computer. */
@@ -32,10 +34,18 @@ export interface FileChangesOptions {
 interface Trashed {
   readonly path: string
   readonly original: string
+  readonly mark: ItemMark
+}
+
+/** An item that may go to the trash. */
+interface GoingToTrash {
+  readonly path: string
+  readonly mark: ItemMark
 }
 
 /** A transfer whose names and folders are found and allowed. */
 interface PlannedTransfer {
+  readonly mode: TransferRequest['mode']
   readonly source: ItemPlace
   readonly info: Stats
   readonly folder: string
@@ -46,6 +56,7 @@ interface PlannedTransfer {
 /** An item put where it was asked to go. */
 interface Settled {
   readonly name: string
+  readonly mark: ItemMark
   readonly replaced?: TrashReceipt
 }
 
@@ -55,11 +66,6 @@ const TAKEN_CODES: ReadonlySet<unknown> = new Set(['EEXIST', 'ENOTEMPTY', 'file-
 
 function isTaken(error: unknown): boolean {
   return TAKEN_CODES.has(systemCodeOf(error))
-}
-
-/** For `catch` on taking a folder away: one that has something in it, or is gone already, is left. */
-function leaveWhenUsed(error: unknown): void {
-  if (!isTaken(error)) absentWhenMissing(error)
 }
 
 /** The changes of every tree of this Host. */
@@ -80,6 +86,7 @@ export class FileChanges {
     for (const name of names) assertName(name)
     let parent = await folderToChange(folder)
     let existing = 0
+    let first: string | undefined
     const made: string[] = []
     try {
       for (const [index, name] of names.entries()) {
@@ -92,6 +99,7 @@ export class FileChanges {
           existing += 1
           continue
         }
+        first ??= at
         if (isLast && !isFolder) {
           await writeFile(at, '', { flag: 'wx' })
           break
@@ -100,7 +108,7 @@ export class FileChanges {
         made.push(at)
         parent = at
       }
-      return { existing }
+      return { existing, mark: await markOf(first ?? parent, 'content') }
     } catch (error) {
       // Only what is still empty: something else may have used a folder already.
       for (const folderMade of made.toReversed()) await rmdir(folderMade).catch(leaveWhenUsed)
@@ -127,23 +135,24 @@ export class FileChanges {
 
   /**
    * Move items to the trash.
-   * @param places - the items.
+   * @param places - the items, each with what it must still be when that matters.
    * @returns what became of each, in their order; one that failed does not hold up the others.
    */
-  async trash(places: readonly TreePlace[]): Promise<readonly TrashResult[]> {
+  async trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]> {
     const results = new Map<TreePlace, TrashResult>()
-    const allowed: { readonly place: TreePlace; readonly path: string }[] = []
+    const allowed: (GoingToTrash & { readonly place: TreePlace })[] = []
+    const protectedPlaces = await this.protectedPlaces()
     for (const place of places) {
       try {
         const { path } = await itemToChange(place)
-        await this.refuseProtected(path)
-        await lstat(path)
-        allowed.push({ place, path })
+        if (await isAmong(path, protectedPlaces)) throw failure('file-change/protected', path)
+        await assertMarked(path, place.expected)
+        allowed.push({ place, path, mark: await markOf(path, 'item') })
       } catch (error) {
         results.set(place, { status: 'failed', code: failureOf(error, place.path).code })
       }
     }
-    const receipts = await this.putInTrash(allowed.map(({ path }) => path))
+    const receipts = await this.putInTrash(allowed)
     for (const [index, { place }] of allowed.entries()) results.set(place, receipts[index] as TrashResult)
     return places.map(place => results.get(place) as TrashResult)
   }
@@ -157,8 +166,7 @@ export class FileChanges {
     const results: RestoreResult[] = []
     for (const receipt of receipts) {
       try {
-        await this.restoreOne(receipt)
-        results.push({ status: 'restored' })
+        results.push({ status: 'restored', mark: await this.restoreOne(receipt) })
       } catch (error) {
         results.push({ status: 'failed', code: failureOf(error, receipt).code })
       }
@@ -166,28 +174,18 @@ export class FileChanges {
     return results
   }
 
-  private async restoreOne(receipt: TrashReceipt): Promise<void> {
+  private async restoreOne(receipt: TrashReceipt): Promise<ItemMark> {
     const item = this.trashed.get(receipt)
     if (item === undefined || !await isThere(item.path)) throw failure('file-change/trash-emptied', receipt)
-    try {
-      await putInPlace(item.path, item.original)
-    } catch (error) {
-      if (systemCodeOf(error) !== 'EXDEV') throw error
-      await this.carry(item.path, item.original)
-    }
+    // The trash gives a name it has taken once to whatever comes next.
+    await assertMarked(item.path, item.mark)
+    // A folder on the way may be a link to somewhere else by now.
+    const folder = dirname(item.original)
+    if (await realpath(folder) !== folder) throw failure('file-change/outside', item.original)
+    // Every disk has a trash of its own, so this never crosses over to another.
+    await putInPlace(item.path, item.original)
     this.trashed.delete(receipt)
-  }
-
-  /** Move an item to another disk: a copy, put in place whole, and only then is the item itself taken away. */
-  private async carry(from: string, to: string): Promise<void> {
-    const staged = await this.stagingPlace(dirname(to))
-    try {
-      for await (const _ of copyItem(from, staged.path, new AbortController().signal)) { /* Nobody follows this one. */ }
-      await putInPlace(staged.path, to)
-    } finally {
-      await staged.clear()
-    }
-    await rm(from, { recursive: true })
+    return markOf(item.original, 'content')
   }
 
   private async plan({ mode, source: sourcePlace, folder: folderPlace, name, onTaken }: TransferRequest): Promise<PlannedTransfer> {
@@ -195,20 +193,21 @@ export class FileChanges {
     const source = await itemToChange(sourcePlace)
     const folder = await folderToChange(folderPlace)
     const info = await lstat(source.path)
-    if (info.isDirectory() && isWithin(folder, source.path)) throw failure('file-change/into-itself', source.path)
-    if (mode === 'move') await this.refuseProtected(source.path)
-    return { source, info, folder, name, onTaken }
+    await assertMarked(source.path, sourcePlace.expected)
+    if (await isAmong(source.path, await placeAndHolders(folder))) throw failure('file-change/into-itself', source.path)
+    if (mode === 'move' && await isAmong(source.path, await this.protectedPlaces())) throw failure('file-change/protected', source.path)
+    return { mode, source, info, folder, name, onTaken }
   }
 
   private async* move(planned: PlannedTransfer, signal: AbortSignal): AsyncGenerator<TransferFrame> {
     const { source, info, folder, name } = planned
     if (join(folder, name) === source.path) {
-      yield { type: 'done', name }
+      yield { type: 'done', name, mark: await markOf(source.path, 'item') }
       return
     }
     const isOnSameDisk = info.dev === (await stat(folder)).dev
     if (isOnSameDisk) {
-      yield { type: 'done', ...await this.settle(planned, source.path) }
+      yield { type: 'done', ...await this.settle(planned, source.path, 'item') }
       return
     }
     yield* this.copy(planned, signal)
@@ -216,18 +215,24 @@ export class FileChanges {
   }
 
   private async* copy(planned: PlannedTransfer, signal: AbortSignal): AsyncGenerator<TransferFrame> {
-    const staged = await this.stagingPlace(planned.folder)
+    const staged = await stagingPlace(planned.folder)
     try {
       for await (const { done, total } of copyItem(planned.source.path, staged.path, signal)) yield { type: 'progress', done, total }
       signal.throwIfAborted()
-      yield { type: 'done', ...await this.settle(planned, staged.path) }
+      yield { type: 'done', ...await this.settle(planned, staged.path, planned.mode === 'copy' ? 'content' : 'item') }
     } finally {
       await staged.clear()
     }
   }
 
-  /** Put what is ready where it was asked to go, by what was asked for a taken name. */
-  private async settle(planned: PlannedTransfer, ready: string): Promise<Settled> {
+  /** Put what is ready where it was asked to go, and mark it for the way back. */
+  private async settle(planned: PlannedTransfer, ready: string, kind: MarkKind): Promise<Settled> {
+    const { name, replaced } = await this.place(planned, ready)
+    return { name, mark: await markOf(join(planned.folder, name), kind), ...replaced === undefined ? {} : { replaced } }
+  }
+
+  /** By what was asked for a taken name. */
+  private async place(planned: PlannedTransfer, ready: string): Promise<Omit<Settled, 'mark'>> {
     const { folder, name, onTaken } = planned
     if (onTaken.type === 'replace') return this.replace(planned, ready)
     if (onTaken.type === 'fail') {
@@ -246,62 +251,52 @@ export class FileChanges {
     }
   }
 
-  private async replace({ source, folder, name }: PlannedTransfer, ready: string): Promise<Settled> {
+  private async replace({ source, folder, name }: PlannedTransfer, ready: string): Promise<Omit<Settled, 'mark'>> {
     const target = join(folder, name)
-    const occupant = await lstat(target).catch(absentWhenMissing)
-    if (occupant === undefined) {
+    if (!await isThere(target)) {
       await putInPlace(ready, target)
       return { name }
     }
     // The one in the way is the item itself, or holds it.
-    if (isWithin(source.path, target)) throw failure('file-change/into-itself', source.path)
-    await this.refuseProtected(target)
-    const [replaced] = await this.putInTrash([target])
+    if (await isAmong(target, await placeAndHolders(source.path))) throw failure('file-change/into-itself', source.path)
+    if (await isAmong(target, await this.protectedPlaces())) throw failure('file-change/protected', target)
+    const [replaced] = await this.putInTrash([{ path: target, mark: await markOf(target, 'item') }])
     if (replaced?.status !== 'trashed') throw failure(replaced?.code ?? 'file-change/failed', target)
     try {
       await putInPlace(ready, target)
     } catch (error) {
-      await this.restoreOne(replaced.receipt)
+      await this.restoreOne(replaced.receipt).catch((restoring: unknown) => {
+        this.options.report(restoring)
+        throw failure(failureOf(error, target).code, target, error, replaced.receipt)
+      })
       throw error
     }
     return { name, replaced: replaced.receipt }
   }
 
-  private async putInTrash(paths: readonly string[]): Promise<readonly TrashResult[]> {
-    if (paths.length === 0) return []
-    const moved = await this.options.moveToTrash(paths).catch((error: unknown): readonly TrashedItem[] => {
+  private async putInTrash(items: readonly GoingToTrash[]): Promise<readonly TrashResult[]> {
+    if (items.length === 0) return []
+    const moved = await this.options.moveToTrash(items.map(({ path }) => path)).catch((error: unknown): readonly TrashedItem[] => {
       this.options.report(error)
       return []
     })
-    return paths.map((original, index): TrashResult => {
+    return items.map(({ path: original, mark }, index): TrashResult => {
       const item = moved[index]
       if (item === undefined || !('path' in item)) return { status: 'failed', code: item?.code ?? 'file-change/failed' }
       const receipt = randomUUID()
-      this.trashed.set(receipt, { path: item.path, original })
+      this.trashed.set(receipt, { path: item.path, original, mark })
       return { status: 'trashed', receipt }
     })
   }
 
-  /** The item itself is asked about, not where it leads: a link to a folder that must stay can go. */
-  private async refuseProtected(path: string): Promise<void> {
+  /** What stays, with all that holds it. A link is asked about itself: one to a folder that must stay can go. */
+  private async protectedPlaces(): Promise<ReadonlySet<string>> {
+    const places = new Set<string>()
     for (const folder of this.options.protectedFolders) {
       const real = await realpath(folder).catch(absentWhenMissing)
-      if (real !== undefined && isWithin(real, path)) throw failure('file-change/protected', path)
+      if (real === undefined) continue
+      for (const place of await placeAndHolders(real)) places.add(place)
     }
-  }
-
-  /** A place in a folder for what is not whole yet, on its disk and out of the tree's sight. */
-  private async stagingPlace(folder: string): Promise<{ readonly path: string; readonly clear: () => Promise<void> }> {
-    const staging = join(folder, COPYING_FOLDER)
-    await mkdir(staging, { recursive: true })
-    const own = join(staging, randomUUID())
-    return {
-      path: own,
-      clear: async () => {
-        await rm(own, { recursive: true, force: true })
-        // Another copy may still be in it; the last one takes it away.
-        await rmdir(staging).catch(leaveWhenUsed)
-      },
-    }
+    return places
   }
 }

@@ -3,10 +3,12 @@
  * tree, and what fails leaves everything as it was or says what is not. The trash is a folder here; the computer's own
  * is never touched.
  */
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
+import { COPYING_FOLDER } from '../src/copying-folder.ts'
 import { FileChanges } from '../src/host/file-changes.ts'
 import { folderTrash, type MoveToTrash } from '../src/host/trash.ts'
 import type { OnTaken, TransferFrame, TransferRequest, TreePlace } from '../src/types.ts'
@@ -52,6 +54,17 @@ async function codeOf(done: Promise<unknown>): Promise<unknown> {
   return 'done'
 }
 
+const ANY_MARK: unknown = expect.any(String)
+/** The last frame of a transfer that put the item under a name. */
+const doneAs = (name: string): unknown => ({ type: 'done', name, mark: ANY_MARK })
+
+/** The mark a transfer left. */
+function markIn(frames: readonly TransferFrame[]): string {
+  const done = frames.at(-1)
+  if (done?.type !== 'done') throw new Error('the transfer did not come to its end')
+  return done.mark
+}
+
 /** Run a transfer to its end. */
 async function run(request: TransferRequest, on = changes, signal = new AbortController().signal): Promise<readonly TransferFrame[]> {
   const frames: TransferFrame[] = []
@@ -65,9 +78,9 @@ function transfer(mode: 'move' | 'copy', source: string, folder: string, name: s
 
 describe('create', () => {
   it('makes a file, a folder, and the folders on the way, and tells how much was there', async () => {
-    await expect(changes.create({ folder: at(''), path: 'a.ts', isFolder: false })).resolves.toEqual({ existing: 0 })
-    await expect(changes.create({ folder: at(''), path: 'src/lib/b.ts', isFolder: false })).resolves.toEqual({ existing: 0 })
-    await expect(changes.create({ folder: at(''), path: 'src/empty', isFolder: true })).resolves.toEqual({ existing: 1 })
+    await expect(changes.create({ folder: at(''), path: 'a.ts', isFolder: false })).resolves.toEqual({ existing: 0, mark: ANY_MARK })
+    await expect(changes.create({ folder: at(''), path: 'src/lib/b.ts', isFolder: false })).resolves.toEqual({ existing: 0, mark: ANY_MARK })
+    await expect(changes.create({ folder: at(''), path: 'src/empty', isFolder: true })).resolves.toEqual({ existing: 1, mark: ANY_MARK })
     expect([names(), names('src'), names('src/lib'), read('src/lib/b.ts')]).toEqual([['a.ts', 'src'], ['empty', 'lib'], ['b.ts'], ''])
   })
 
@@ -131,17 +144,125 @@ describe('staying in the tree', () => {
   })
 })
 
+describe('a folder that must stay', () => {
+  /** Whether the disk of the test takes names in another case for the same, as most Mac disks do. */
+  const respells = (): boolean => {
+    write('Probe', '')
+    const isSame = existsSync(join(root, 'pROBE'))
+    rmSync(join(root, 'Probe'))
+    return isSame
+  }
+
+  it('stays under every spelling of its name, and so does what a copy or a replacement would swallow', async () => {
+    if (!respells()) return
+    mkdirSync(join(root, 'AppData', 'inside'), { recursive: true })
+    mkdirSync(join(root, 'Caf\u00e9'))
+    const careful = changesWith({ protectedFolders: [join(root, 'AppData', 'inside'), join(root, 'Caf\u00e9')] })
+    const before = everything()
+    for (const spelling of ['appdata', 'APPDATA', 'AppData/INSIDE', 'cafe\u0301', 'CAF\u00c9']) {
+      expect(await careful.trash([at(spelling)])).toEqual([{ status: 'failed', code: 'file-change/protected' }])
+      expect(await codeOf(run(transfer('move', spelling, '', 'elsewhere'), careful))).toBe('file-change/protected')
+    }
+    expect(await codeOf(run(transfer('copy', 'appdata', 'AppData/inside', 'copy')))).toBe('file-change/into-itself')
+    mkdirSync(join(root, 'AppData', 'inside', 'APPDATA'))
+    expect(await codeOf(run(transfer('move', 'AppData/inside/APPDATA', '', 'appData', { type: 'replace' })))).toBe('file-change/into-itself')
+    rmSync(join(root, 'AppData', 'inside', 'APPDATA'), { recursive: true })
+    expect(everything()).toEqual(before)
+  })
+})
+
+describe('taking a change back', () => {
+  it('leaves an item that was changed, or is another by now', async () => {
+    const { mark } = await changes.create({ folder: at(''), path: 'a', isFolder: false })
+    write('a', 'written since')
+    expect(await changes.trash([{ ...at('a'), expected: mark }])).toEqual([{ status: 'failed', code: 'file-change/changed-since' }])
+    const { mark: folderMark } = await changes.create({ folder: at(''), path: 'new/deep/b', isFolder: false })
+    // What the Finder writes into a folder that is looked at is nobody's work.
+    write('new/deep/.DS_Store', '')
+    write('new/deep/more', '')
+    expect(await changes.trash([{ ...at('new'), expected: folderMark }])).toEqual([{ status: 'failed', code: 'file-change/changed-since' }])
+    rmSync(join(root, 'new/deep/more'))
+    expect(await changes.trash([{ ...at('new'), expected: folderMark }])).toMatchObject([{ status: 'trashed' }])
+    expect(names()).toEqual(['a'])
+  })
+
+  it('moves back what was written in, and not another item of the same name', async () => {
+    mkdirSync(join(root, 'sub'))
+    write('a', 'mine')
+    const mark = markIn(await run(transfer('move', 'a', 'sub', 'a')))
+    write('sub/a', 'mine, written since')
+    const back: TransferRequest = { mode: 'move', source: { ...at('sub/a'), expected: mark }, folder: at(''), name: 'a', onTaken: { type: 'fail' } }
+    expect(await run(back)).toEqual([{ type: 'done', name: 'a', mark }])
+    await run(transfer('move', 'a', 'sub', 'a'))
+    // Kept beside, so that its number on the disk is not given to the next file.
+    await run(transfer('move', 'sub/a', 'sub', 'kept'))
+    write('sub/a', 'theirs')
+    expect(await codeOf(run(back))).toBe('file-change/changed-since')
+    expect([names(), read('sub/a')]).toEqual([['sub'], 'theirs'])
+  })
+
+  it('gives back only what it put in the trash, and only into the folder it was in', async () => {
+    mkdirSync(join(root, 'src'))
+    write('src/a', 'mine')
+    const [result] = await changes.trash([at('src/a')])
+    const receipt = result?.status === 'trashed' ? result.receipt : ''
+    const [own = ''] = readdirSync(trash)
+    const trashed = join(trash, own, 'a')
+    // Emptied, and the name taken by something else.
+    renameSync(trashed, join(outside, 'kept'))
+    writeFileSync(trashed, 'theirs')
+    expect(await changes.restore([receipt])).toEqual([{ status: 'failed', code: 'file-change/changed-since' }])
+    rmSync(trashed)
+    renameSync(join(outside, 'kept'), trashed)
+    renameSync(join(root, 'src'), join(root, 'was'))
+    symlinkSync(outside, join(root, 'src'))
+    expect(await changes.restore([receipt])).toEqual([{ status: 'failed', code: 'file-change/outside' }])
+    expect([readdirSync(outside), names('was')]).toEqual([[], []])
+    rmSync(join(root, 'src'))
+    renameSync(join(root, 'was'), join(root, 'src'))
+    expect(await changes.restore([receipt])).toEqual([{ status: 'restored', mark: ANY_MARK }])
+    expect(read('src/a')).toBe('mine')
+  })
+})
+
+describe('the folder a copy is put together in', () => {
+  it('is never one a link leads to, or a file', async () => {
+    write('a', 'a')
+    symlinkSync(outside, join(root, COPYING_FOLDER))
+    expect(await codeOf(run(transfer('copy', 'a', '', 'b')))).toBe('file-change/outside')
+    expect([readdirSync(outside), names()]).toEqual([[], [COPYING_FOLDER, 'a']])
+    rmSync(join(root, COPYING_FOLDER))
+    write(COPYING_FOLDER, 'a file')
+    expect(await codeOf(run(transfer('copy', 'a', '', 'b')))).toBe('file-change/outside')
+    expect(names()).toEqual([COPYING_FOLDER, 'a'])
+  })
+
+  it('loses what was cut off with the application, and keeps what another copy or anybody else has in it', async () => {
+    write('a', 'a')
+    const staging = join(root, COPYING_FOLDER)
+    mkdirSync(join(staging, 'cut-off', 'deep'), { recursive: true })
+    // This process's number, given out again since.
+    writeFileSync(join(staging, 'cut-off.lock'), `${String(process.pid)}\nThu Jan  1 00:00:00 1970\n`)
+    mkdirSync(join(staging, 'theirs'))
+    await withFileLock(join(staging, 'running'), async () => {
+      mkdirSync(join(staging, 'running'))
+      await run(transfer('copy', 'a', '', 'b'))
+    }, { recordsStart: true })
+    expect([names(), readdirSync(staging).toSorted()]).toEqual([[COPYING_FOLDER, 'a', 'b'], ['running', 'theirs']])
+  })
+})
+
 describe('moving and renaming', () => {
   it('renames, moves folders whole, and changes only the case of a name', async () => {
     mkdirSync(join(root, 'src'))
     write('src/a.ts', 'a')
     write('readme.md', 'r')
-    expect(await run(transfer('move', 'src', '', 'lib'))).toEqual([{ type: 'done', name: 'lib' }])
-    expect(await run(transfer('move', 'readme.md', '', 'README.md'))).toEqual([{ type: 'done', name: 'README.md' }])
-    expect(await run(transfer('move', 'README.md', 'lib', 'README.md'))).toEqual([{ type: 'done', name: 'README.md' }])
+    expect(await run(transfer('move', 'src', '', 'lib'))).toEqual([doneAs('lib')])
+    expect(await run(transfer('move', 'readme.md', '', 'README.md'))).toEqual([doneAs('README.md')])
+    expect(await run(transfer('move', 'README.md', 'lib', 'README.md'))).toEqual([doneAs('README.md')])
     expect([names(), names('lib'), read('lib/a.ts')]).toEqual([['lib'], ['README.md', 'a.ts'], 'a'])
     // Where it is already.
-    expect(await run(transfer('move', 'lib', '', 'lib'))).toEqual([{ type: 'done', name: 'lib' }])
+    expect(await run(transfer('move', 'lib', '', 'lib'))).toEqual([doneAs('lib')])
   })
 
   it('never writes over a file, a folder, an empty folder or a link', async () => {
@@ -199,7 +320,9 @@ describe('copying', () => {
     chmodSync(join(root, 'src/run.sh'), 0o755)
     chmodSync(join(root, 'src/lib'), 0o555)
     const frames = await run(transfer('copy', 'src', '', 'copy'))
-    expect(frames).toEqual([...Array.from({ length: 5 }, (_, index) => ({ type: 'progress', done: index + 1, total: 5 })), { type: 'done', name: 'copy' }])
+    expect(frames.at(-1)).toEqual(doneAs('copy'))
+    // How often it tells depends on the system; the last time all of it is done.
+    expect(frames.at(-2)).toEqual({ type: 'progress', done: 5, total: 5 })
     expect([names(), names('copy'), names('copy/lib'), readlinkSync(join(root, 'copy/lib/link'))]).toEqual([['copy', 'src'], ['lib', 'run.sh'], ['a', 'link'], '../run.sh'])
     const [before, after] = ['src', 'copy'].map(folder => statSync(join(root, folder, 'run.sh')))
     expect(after?.mode).toBe(before?.mode)
@@ -214,13 +337,13 @@ describe('copying', () => {
     const beside = { type: 'keep-both', word: '副本' } as const
     const made: unknown[] = []
     for (const source of ['a.test.ts', 'a.test.ts', 'a.test.ts', 'v1.0']) made.push((await run(transfer('copy', source, '', source, beside))).at(-1))
-    expect(made).toEqual(['a.test 副本.ts', 'a.test 副本 2.ts', 'a.test 副本 3.ts', 'v1.0 副本'].map(name => ({ type: 'done', name })))
+    expect(made).toEqual(['a.test 副本.ts', 'a.test 副本 2.ts', 'a.test 副本 3.ts', 'v1.0 副本'].map(doneAs))
     mkdirSync(join(root, 'other'))
     write('other/a.test.ts', 'other')
-    expect(await run(transfer('move', 'a.test.ts', 'other', 'a.test.ts', { type: 'keep-both' }))).toEqual([{ type: 'done', name: 'a.test 2.ts' }])
+    expect(await run(transfer('move', 'a.test.ts', 'other', 'a.test.ts', { type: 'keep-both' }))).toEqual([doneAs('a.test 2.ts')])
     expect(read('other/a.test.ts')).toBe('other')
     // A free name is used as it is.
-    expect((await run(transfer('copy', 'v1.0', 'other', 'v1.0', beside))).at(-1)).toEqual({ type: 'done', name: 'v1.0' })
+    expect((await run(transfer('copy', 'v1.0', 'other', 'v1.0', beside))).at(-1)).toEqual(doneAs('v1.0'))
   })
 
   it('leaves nothing behind when it is stopped or cannot go on', async () => {
@@ -232,10 +355,10 @@ describe('copying', () => {
     await expect((async () => {
       for await (const frame of changes.transfer(transfer('copy', 'src', '', 'copy'), controller.signal)) {
         frames.push(frame)
-        if (frames.length === 2) controller.abort(new Error('stopped'))
+        controller.abort(new Error('stopped'))
       }
     })()).rejects.toThrow('stopped')
-    expect(frames).toHaveLength(2)
+    expect(frames).toMatchObject([{ type: 'progress' }])
     expect(everything()).toEqual(before)
     // The reader goes away without a word.
     for await (const _ of changes.transfer(transfer('copy', 'src', '', 'copy'), new AbortController().signal)) break
@@ -253,10 +376,10 @@ describe('replacing', () => {
     const receipt = done?.type === 'done' ? done.replaced ?? '' : ''
     expect(await changes.restore([receipt])).toEqual([{ status: 'failed', code: 'file-change/name-taken' }])
     await run(transfer('move', 'sub/a', '', 'a'))
-    expect(await changes.restore([receipt])).toEqual([{ status: 'restored' }])
+    expect(await changes.restore([receipt])).toEqual([{ status: 'restored', mark: ANY_MARK }])
     expect([read('a'), read('sub/a')]).toEqual(['new', 'old'])
     // With nothing in the way there is nothing to replace.
-    expect(await run(transfer('move', 'a', 'sub', 'b', { type: 'replace' }))).toEqual([{ type: 'done', name: 'b' }])
+    expect(await run(transfer('move', 'a', 'sub', 'b', { type: 'replace' }))).toEqual([doneAs('b')])
   })
 
   it('does not replace the item itself, a folder it is in, or anything when the trash refuses', async () => {
@@ -273,6 +396,29 @@ describe('replacing', () => {
   })
 })
 
+it('hands over what it replaced when nothing could take its place and it could not go back', async () => {
+  write('a', 'new')
+  mkdirSync(join(root, 'sub'))
+  write('sub/a', 'old')
+  const report = vi.fn()
+  // As the old one goes, something else takes its name.
+  const raced = new FileChanges({
+    protectedFolders: [], report, moveToTrash: async (paths) => {
+      const moved = await folderTrash(trash)(paths)
+      write('sub/a', 'theirs')
+      return moved
+    },
+  })
+  let details: unknown
+  await run(transfer('move', 'a', 'sub', 'a', { type: 'replace' }), raced).catch((error: unknown) => { details = Reflect.get(error as object, 'details') })
+  expect([read('a'), read('sub/a')]).toEqual(['new', 'theirs'])
+  const { replaced } = details as { readonly replaced?: string }
+  rmSync(join(root, 'sub/a'))
+  expect(await raced.restore([replaced ?? ''])).toEqual([{ status: 'restored', mark: ANY_MARK }])
+  expect(read('sub/a')).toBe('old')
+  expect(report).toHaveBeenCalledOnce()
+})
+
 describe('the trash', () => {
   it('takes what it can, tells the rest apart, and gives back each to its place', async () => {
     mkdirSync(join(root, 'src'))
@@ -282,7 +428,7 @@ describe('the trash', () => {
     expect(results.map(result => result.status === 'failed' ? result.code : result.status)).toEqual(['trashed', 'file-change/not-found', 'trashed'])
     expect(names()).toEqual([])
     const receipts = results.flatMap(result => result.status === 'trashed' ? [result.receipt] : [])
-    expect(await changes.restore(receipts)).toEqual([{ status: 'restored' }, { status: 'restored' }])
+    expect(await changes.restore(receipts)).toEqual([{ status: 'restored', mark: ANY_MARK }, { status: 'restored', mark: ANY_MARK }])
     expect([names(), read('src/a')]).toEqual([['b', 'src'], 'a'])
     // Given back once, it is no longer there.
     expect(await changes.restore(receipts.slice(0, 1))).toEqual([{ status: 'failed', code: 'file-change/trash-emptied' }])

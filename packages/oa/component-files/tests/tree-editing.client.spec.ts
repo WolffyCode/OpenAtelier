@@ -109,13 +109,15 @@ describe('naming', () => {
     expect(it.openFile).toHaveBeenCalledExactlyOnceWith(join(work, 'src/lib/a.ts'))
     expect(it.openDirectory.mock.calls.slice(1)).toEqual([[join(work, 'src')], [join(work, 'src/lib')]])
     expect(it.said()).toMatchObject({ text: '已新建「src/lib/a.ts」', isBad: false, canUndo: true })
-    writeFileSync(join(work, 'src/lib/a.ts'), 'written since')
     await it.editing.travel('undo')
     expect(names(work)).toEqual([])
     await it.editing.travel('redo')
-    expect(read(work, 'src/lib/a.ts')).toBe('written since')
+    expect(names(join(work, 'src/lib'))).toEqual(['a.ts'])
+    // What the user wrote in it since does not go with it.
+    writeFileSync(join(work, 'src/lib/a.ts'), 'written since')
     await it.editing.travel('undo')
-    expect(names(work)).toEqual([])
+    expect(it.said()).toMatchObject({ isBad: true, failures: [{ name: 'src', reason: zh['reason.changedSince'] }] })
+    expect(read(work, 'src/lib/a.ts')).toBe('written since')
   })
 
   it('makes a folder for a name that ends with a separator, and changes nothing for no name', async () => {

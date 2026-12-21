@@ -8,13 +8,14 @@
  * @module @openatelier/component-files
  */
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { FileChanges } from './host/file-changes.ts'
-import { folderTrash, systemTrash } from './host/trash.ts'
+import { folderTrash, noTrash, systemTrash, type MoveToTrash } from './host/trash.ts'
 import type {
-  CreatedEntry, CreateRequest, RestoreResult, TransferFrame, TransferRequest, TrashReceipt, TrashResult, TreePlace,
+  CreatedEntry, CreateRequest, MarkedPlace, RestoreResult, TransferFrame, TransferRequest, TrashReceipt, TrashResult,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -37,6 +38,24 @@ export interface Config {
 
 /** Folders of the application itself, by the variables that name them. */
 const OWN_FOLDER_VARIABLES = ['OA_DATA_ROOT', 'DSH_HOME'] as const
+/** Folders of the user's home that the system and every program rely on; what is in them can still be changed. */
+const HOME_FOLDERS_KEPT = ['Library', '.ssh', '.dsh'] as const
+const APPLICATION_BUNDLE = /^.*?\.app(?=\/)/u
+
+/** What stays where it is, whatever a tree asks for. */
+function protectedFolders(): readonly string[] {
+  const home = homedir()
+  return [
+    home, ...HOME_FOLDERS_KEPT.map(name => join(home, name)), ...OWN_FOLDER_VARIABLES.flatMap(name => process.env[name] ?? []),
+    APPLICATION_BUNDLE.exec(process.execPath)?.[0] ?? process.execPath,
+  ]
+}
+
+/** The user's trash is never a test's to use: under the test runner a suite that gave no folder for it gets none. */
+function trashFor({ trashFolder }: Config, report: (error: unknown) => void): MoveToTrash {
+  if (trashFolder !== undefined) return folderTrash(trashFolder)
+  return process.env.VITEST === undefined ? systemTrash(process.platform, report) : noTrash
+}
 
 /** The changes as the browser calls them. */
 export default class FileChangesService extends TypertRemoteService {
@@ -50,12 +69,8 @@ export default class FileChangesService extends TypertRemoteService {
    */
   constructor(ctx: Context, config: Config) {
     super(ctx, 'fileChanges')
-    const ownFolders = OWN_FOLDER_VARIABLES.flatMap(name => process.env[name] ?? [])
-    this.changes = new FileChanges({
-      moveToTrash: config.trashFolder === undefined ? systemTrash(process.platform) : folderTrash(config.trashFolder),
-      protectedFolders: [homedir(), ...ownFolders],
-      report: (error) => { console.error('files: the trash could not be used', error) },
-    })
+    const report = (error: unknown): void => { console.error('files: the trash could not be used', error) }
+    this.changes = new FileChanges({ moveToTrash: trashFor(config, report), protectedFolders: protectedFolders(), report })
   }
 
   /**
@@ -81,11 +96,11 @@ export default class FileChangesService extends TypertRemoteService {
 
   /**
    * Move items to the trash.
-   * @param places - the items.
+   * @param places - the items; one with a mark goes only while it is what the mark says.
    * @returns a receipt or a reason for each, in their order.
    */
   @Remote
-  trash(places: readonly TreePlace[]): Promise<readonly TrashResult[]> {
+  trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]> {
     return this.changes.trash(places)
   }
 

@@ -3,6 +3,7 @@
  * while the user types.
  * @module
  */
+import { sameNameKey } from '../same-name.ts'
 
 /** What is said of a name being typed. An `error` cannot be used. */
 export interface NameVerdict {
@@ -18,11 +19,6 @@ export interface Sibling {
 }
 
 const SEPARATOR = '/'
-
-/** Most Mac disks take names that differ in case, or in how a letter is composed, for the same. */
-function sameNameKey(name: string): string {
-  return name.normalize('NFC').toLowerCase()
-}
 
 function siblingNamed(siblings: readonly Sibling[], name: string): Sibling | undefined {
   const key = sameNameKey(name)
