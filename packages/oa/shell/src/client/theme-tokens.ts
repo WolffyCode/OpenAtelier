@@ -58,7 +58,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-window-close': { light: '#ff5f57', dark: '#ff5f57' },
   '--oa-window-minimize': { light: '#febc2e', dark: '#febc2e' },
   '--oa-window-zoom': { light: '#28c840', dark: '#28c840' },
-  '--oa-sample-head': { light: '#121315', dark: '#121315' },
   '--dsh-font-family-text-default': {
     light: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif",
     dark: "'Inter Var', Inter, 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
