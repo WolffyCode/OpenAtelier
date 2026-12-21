@@ -188,13 +188,15 @@ function carryRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: File
 function endRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
   const items = itemsOf(entries)
   const [only] = entries
-  const isRenamable = only?.isReadOnly !== true
-  const renameRow: MenuAction[] = only === undefined || entries.length > 1
-    ? []
-    : [{
-      id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(isRenamable ? undefined : t('menu.readOnly')),
+  const renameRow: MenuAction[] = []
+  if (only !== undefined && entries.length === 1) {
+    // Only the entry itself gets another name, whatever is put away under it.
+    const whyNot = only.isReadOnly ? t('menu.readOnly') : undefined
+    renameRow.push({
+      id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(whyNot),
       run: () => { tree.editing.startRenaming(itemOf(only)) },
-    }]
+    })
+  }
   const reason = readOnlyReason(entries, t)
   const trashRow = keyRow('trash', 'trash', counted(t('menu.trash'), items, t), () => { void tree.editing.trash(items) }, reason)
   return [...renameRow, { ...trashRow, icon: namedMenuIcon('general/delete'), ...renameRow.length === 0 ? { separatorBefore: true } : {} }]
