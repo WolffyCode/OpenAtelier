@@ -320,6 +320,22 @@ describe('approval Remote Event consumer', () => {
     await scope.fiber.dispose()
   })
 
+  it('asks for a decision that comes from another agent, and rejects when the card is withdrawn', async () => {
+    const bench = await setupPlugin()
+    const allowed = bench.ctx.approvalRequests.ask(id('s1'), { toolName: 'exec', command: 'pnpm test', description: '/repo' })
+    const pending = bench.pending.getSnapshot()[0]!
+    expect(pending.sessionId).toBe(id('s1'))
+    expect(pending.presentation).toEqual({ command: 'pnpm test', description: '/repo' })
+    await pending.answer('allowed-once')
+    await expect(allowed).resolves.toBe('allowed-once')
+    expect(bench.pending.getSnapshot()).toEqual([])
+
+    const withdrawn = bench.ctx.approvalRequests.ask(id('s1'), { toolName: 'exec' })
+    const rejection = expect(withdrawn).rejects.toThrow('withdrawn')
+    await bench.releasePending()
+    await rejection
+  })
+
   it('removes stable registrations with the plugin lifetime', async () => {
     const bench = await setupPlugin()
     await bench.ctx.fiber.dispose()
@@ -388,6 +404,26 @@ describe('ApprovalPanel', () => {
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
 
     await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
+  it('shows the whole command once with what it depends on, and can offer refusal alone', async () => {
+    const command = 'printf \'%s\\n\' one\nprintf two'
+    const pending = new PendingApproval(id('s1'), {
+      toolName: 'exec', reason: 'Run this?', description: 'Started in /repo', command, rejectOnly: true,
+    })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    expect(screen.getByText('Started in /repo')).toBeTruthy()
+    expect(screen.getAllByText((_text, element) => element?.children.length === 0 && element.textContent === command)).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull()
+    const settled = vi.fn()
+    void pending.result.then(settled)
+    const region = screen.getByRole('group', { name: 'Approval details' })
+    region.focus()
+    fireEvent.keyDown(region, { key: 'Enter' })
+    await Promise.resolve()
+    expect(settled).not.toHaveBeenCalled()
+    fireEvent.keyDown(region, { key: 'Escape' })
+    await expect(pending.result).resolves.toBe('rejected')
   })
 
   it('keeps the audit reason intact and follows the UI language for presentation copy', () => {

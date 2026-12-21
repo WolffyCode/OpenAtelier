@@ -16,7 +16,8 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 }
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
-  const { requestKey, title, description, subject, warning, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
+  const { requestKey, title, description, command, rejectOnly = false, subject, warning } = props
+  const { allowLabel, canAnswer, onAllow, onReject, remember, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const Portal = props.useDocumentPortal()
   const [answered, setAnswered] = useState(false)
@@ -46,6 +47,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
       || element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null) return
     if (event.key !== 'Enter' && event.key !== 'Escape') return
+    if (event.key === 'Enter' && rejectOnly) return
     if (event.key === 'Enter' && element.closest('button, a[href], [role="button"]') !== null) return
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
@@ -79,6 +81,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <div className={css.headline}>{title}</div>
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>
+          {command !== undefined
+            && <div className={`${css.command} ${css.commandLine}`} data-approval-command="" tabIndex={0}>{command}</div>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
         </div>
@@ -96,9 +100,9 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
-            <Button variant="primary" disabled={answered} onClick={answerAllow}>
+            {!rejectOnly && <Button variant="primary" disabled={answered} onClick={answerAllow}>
               {allowLabel ?? t(remember === undefined ? 'allowOnce' : 'allow')}
-            </Button>
+            </Button>}
           </div>
         </div>
       </div>

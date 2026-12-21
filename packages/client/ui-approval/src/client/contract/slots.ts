@@ -68,8 +68,25 @@ export interface ApprovalPresentationRequest {
   readonly reason?: string
   /** Localized presentation copy; the audit reason remains unchanged. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /** Scope or consequence of the decision, below the question. */
+  readonly description?: string
+  /** Command line asked about, for a request whose Tool call is not in the conversation. */
+  readonly command?: string
+  /** Offer refusal alone, as the requester cannot show everything an approval would cover. */
+  readonly rejectOnly?: boolean
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
+}
+
+/** `ctx.approvalRequests`: the approval card for a decision that does not come from this Host's Agent. */
+export interface ApprovalRequests {
+  /**
+   * Ask in the Session's composer place, as an Agent's own approval does.
+   * @param sessionId - Session whose user decides.
+   * @param request - what is asked; its signal withdraws the card.
+   * @returns the user's decision; rejects with the signal's reason, or when the card's plugin goes away.
+   */
+  ask(sessionId: SessionId, request: ApprovalPresentationRequest): Promise<ApprovalDecision>
 }
 
 /** Decisions this interactive Client presentation can return. */
@@ -94,6 +111,8 @@ export class PendingApproval {
   readonly reason: string | undefined
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
+  /** What the asker says about the request besides its reason. */
+  readonly presentation: Pick<ApprovalPresentationRequest, 'description' | 'command' | 'rejectOnly'>
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -116,6 +135,11 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
+    const { description, command, rejectOnly } = request
+    this.presentation = {
+      ...description === undefined ? {} : { description }, ...command === undefined ? {} : { command },
+      ...rejectOnly === undefined ? {} : { rejectOnly },
+    }
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -215,6 +239,10 @@ export interface ApprovalCardInput {
   warning?: { label: string; title: string; detail: string }
   /** Subject metadata for human recognition; the caller admits icon URLs. Never an authorization identity. */
   subject?: { name: string; icon?: string }
+  /** Command line shown where the correlated Tool call's own would be. */
+  command?: string
+  /** Leave out the allow action and the Enter key that takes it. */
+  rejectOnly?: boolean
   /** Optional tool-owned detail rendered through the existing child slot. */
   callId?: ToolCallId
   /** Caller-specific scope label; ordinary approvals use Allow once and rememberable approvals use Allow. */

@@ -1206,6 +1206,15 @@
 | 0311-D81 | `packages/client/ui-conversation/README.md` | 说明发送方和可用高度 |
 | 0311-D81 | `packages/client/ui-conversation/README.zh.md` | 说明发送方和可用高度 |
 | 0311-D81 | `packages/client/ui-conversation/README.i18n.yaml` | 同步发送方说明的翻译记录 |
+| 0311-D82 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可带命令、说明和只能拒绝，定下 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/src/client/index.ts` | 提供 ctx.approvalRequests，与 Agent 的批准共用一套呈现 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 把请求自带的命令和说明交给卡片 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画请求自带的命令，只能拒绝时去掉允许 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 长命令自己滚动，长路径换行 |
+| 0311-D82 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对别的来源的批准、撤回、命令原文和只能拒绝 |
+| 0311-D82 | `packages/client/ui-approval/README.md` | 说明 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/README.zh.md` | 说明 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/README.i18n.yaml` | 同步批准请求说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

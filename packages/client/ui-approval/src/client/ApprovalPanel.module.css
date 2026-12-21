@@ -160,6 +160,15 @@
   word-break: break-all;
 }
 
+/* A long command scrolls by itself, so what the decision depends on stays in sight below it. */
+.commandLine {
+  flex: none;
+  max-height: calc(var(--dsh-composer-text-max-height) * 0.45);
+  overflow-y: auto;
+  color: var(--dsw-alias-label-primary);
+  white-space: pre-wrap;
+}
+
 .actionRow {
   display: flex;
   align-items: center;
@@ -218,6 +227,8 @@
 
 .description {
   margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;

@@ -24,6 +24,8 @@ The allow action is the highlighted primary button, paired with the outlined rej
 
 Callers can supply localized warning copy through the shared card's optional `warning` field, with paragraphs separated by blank lines (`\n\n`). Hovering or keyboard-focusing the tag opens a formatted nonmodal card; clicking or tapping also opens it. The pointer can cross into the card to read or select its text. Leaving both surfaces closes it after a short grace period unless keyboard focus remains inside. Moving focus outside, clicking outside, and Escape also dismiss it without rejecting the request. Hover does not move focus. Moving focus elsewhere also closes a hover-open card, including when a foreground modal takes focus. Switching away from the window or hiding the browser tab closes it without restoring focus. Foreground modals and input-method composition retain their keyboard handling. CSS anchors position the card above the tag with window-edge fallbacks and internal scrolling when space is limited.
 
+Another plugin asks for a decision that does not come from this Host's Agent through `ctx.approvalRequests.ask(sessionId, request)`. It shows the same card in that Session's composer place and resolves with `allowed-once` or `rejected`; aborting the request's signal withdraws the card. Such a request can carry `command`, shown whole once and scrolling by itself, `description` below it for what the decision depends on, and `rejectOnly`, which leaves out Allow and its Enter key when the requester cannot show everything an approval would cover.
+
 <a id="model-experience"></a>
 ## Model Experience
 
