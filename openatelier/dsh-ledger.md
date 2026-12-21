@@ -881,6 +881,15 @@
 | 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 工作区浏览器入口提供只读归档订阅，纯查询由会话模块提供 |
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
+| 0321-D1080 | `packages/api/terminal-controller/src/types.ts` | 终端可以不属于会话、按目录归属：加带首条命令的 DirectoryTerminalCreateRequest 和 terminal/invalid-directory 错误码 |
+| 0321-D1080 | `packages/api/terminal-controller/src/place.ts` | 目录归属的键：directory: 加目录，~ 表示用户主目录（新文件） |
+| 0321-D1080 | `packages/api/terminal-controller/src/index.ts` | 加 6 个按目录归属的 Remote（…InDirectory）：终端登记进原有的 owners、键是归属键、不挂会话卸载钩子，创建后可写首条命令；原有 attach、rename、close 转调共用的内部方法，行为不变 |
+| 0321-D1080 | `packages/api/terminal-controller/src/terminal.ts` | initialInput：建终端时写第一笔输入，不走输入控制权 |
+| 0321-D1080 | `packages/api/terminal-controller/tsconfig.host.json` | 宿主编译清单加 src/place.ts |
+| 0321-D1080 | `packages/api/terminal-controller/tests/directory.spec.ts` | 按目录归属的终端的 13 条用例（新文件） |
+| 0321-D1080 | `packages/api/terminal-controller/README.md` | 说明不属于会话、按目录归属的终端 |
+| 0321-D1080 | `packages/api/terminal-controller/README.zh.md` | 说明不属于会话、按目录归属的终端 |
+| 0321-D1080 | `packages/api/terminal-controller/README.i18n.yaml` | 同步上面说明的中英配对记录 |
 
 ## 定制
 
