@@ -1235,6 +1235,11 @@
 | 0311-D86 | `tsconfig.client.json` | 把本地 CLI 对话包纳入客户端编译 |
 | 0311-D86 | `apps/desktop/scripts/prepare-package-set.ts` | 本地 CLI 对话包随桌面打包 |
 | 0311-D86 | `apps/desktop-host/package.json` | 桌面宿主依赖本地 CLI 对话包 |
+| 0311-D87 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可以给允许按钮起名 |
+| 0311-D87 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对允许按钮用请求给的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.md` | 说明允许按钮的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.zh.md` | 说明允许按钮的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.i18n.yaml` | 说明允许按钮的名字 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

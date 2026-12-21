@@ -74,6 +74,8 @@ export interface ApprovalPresentationRequest {
   readonly command?: string
   /** Offer refusal alone, as the requester cannot show everything an approval would cover. */
   readonly rejectOnly?: boolean
+  /** What allowing is called when it is not a single run. */
+  readonly allowLabel?: string
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }
@@ -112,7 +114,7 @@ export class PendingApproval {
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
   /** What the asker says about the request besides its reason. */
-  readonly presentation: Pick<ApprovalPresentationRequest, 'description' | 'command' | 'rejectOnly'>
+  readonly presentation: Pick<ApprovalPresentationRequest, 'description' | 'command' | 'rejectOnly' | 'allowLabel'>
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -135,10 +137,10 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
-    const { description, command, rejectOnly } = request
+    const { description, command, rejectOnly, allowLabel } = request
     this.presentation = {
       ...description === undefined ? {} : { description }, ...command === undefined ? {} : { command },
-      ...rejectOnly === undefined ? {} : { rejectOnly },
+      ...rejectOnly === undefined ? {} : { rejectOnly }, ...allowLabel === undefined ? {} : { allowLabel },
     }
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise

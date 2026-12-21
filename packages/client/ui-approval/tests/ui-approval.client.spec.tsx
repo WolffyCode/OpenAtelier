@@ -426,6 +426,14 @@ describe('ApprovalPanel', () => {
     await expect(pending.result).resolves.toBe('rejected')
   })
 
+  it('calls allowing what the asker calls it', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'directory', reason: 'Trust it?', allowLabel: 'Trust' })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Trust' }))
+    await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
   it('keeps the audit reason intact and follows the UI language for presentation copy', () => {
     const pending = new PendingApproval(id('s1'), {
       toolName: 'bash',
