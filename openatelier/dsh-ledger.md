@@ -1179,6 +1179,18 @@
 | 0321-D1211 | `tsconfig.host.json` | 组件的后端半边登记进主机类型检查 |
 | 0321-D1211 | `scripts/gen-doc-graphs.ts` | 写文件服务登记进服务图 |
 | 0321-D1390 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 细线半像素，焦点圈用共用色，选中行的悬停样式只给能悬停的设备 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/face.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/store.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 名字行、回车改名、变暗、选中和展开的用例 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 名字行、回车改名、变暗、选中和展开的用例 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 名字行、回车改名、变暗、选中和展开的用例 |
 
 ## 定制
 
