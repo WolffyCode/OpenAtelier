@@ -1398,6 +1398,7 @@
 | 0321-D1083 | `.jscpd.json` | 忽略已拷入终端页签组件的 4 个 DSH 终端原文件；删 DSH 的 ui-sidebar-terminal 包时连同这些豁免一起去掉 |
 | 0321-D1101 | `.jscpd.json` | 忽略已拷入浏览器页签组件的 14 个 DSH 浏览器原文件；删 DSH 的 ui-sidebar-browser 包时连同这些豁免一起去掉 |
 | 0321-D1103 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.browser 写进不投影的服务表，文档归浏览器包 README |
+| 0321-D1121 | `scripts/gen-cordis-catalog.ts` | 不投影的服务表里，外壳的画布颜色服务改名为 canvasTone（0313-D360 登记的那一项） |
 
 ## 删除
 
