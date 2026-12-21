@@ -213,6 +213,8 @@ it('holds all six draft coordinates at 300, moving only add on hover and focus',
   await page.evaluate("window.oaStatusFixture.setActivity('tabC',{kind:'running',since:Date.now()})")
   const card = await cardOf('multi')
   await card.getByRole('tab').first().click()
+  await dragWidth('multi', 560)
+  expect((await card.getByRole('tab').last().boundingBox())?.width).toBe(87)
   await dragWidth('multi', 300)
   await page.mouse.click(1200, 700)
   const header = card.locator('[data-oa-card-head]')

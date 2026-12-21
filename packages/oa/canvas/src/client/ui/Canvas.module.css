@@ -356,12 +356,13 @@
 }
 
 .tab {
-  min-width: var(--selected-tab-least);
+  min-width: var(--icon-tab-width);
   max-width: 220px;
   flex-shrink: 1;
 }
 
 .tab[aria-selected='true'] {
+  min-width: var(--selected-tab-least);
   flex-shrink: 0;
   max-width: min(220px, 100%);
 }
