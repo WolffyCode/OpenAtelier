@@ -2,10 +2,11 @@
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import type { ResourceSource } from '@openatelier/agent-contracts/host'
 import type { StoredExtensions } from '../../src/extension-store.ts'
+import { PluginCopies } from '../../src/plugin-copies.ts'
 import { Extensions, type SecretStore } from '../../src/extensions.ts'
 
 /** What a Session carries when nothing was added. */
-export const carriesNothing = { carried: { pluginIds: [], mcpServerIds: [], instructions: false } } as const
+export const carriesNothing = { carried: { pluginIds: [], mcpServerIds: [] } } as const
 
 /** Resolves nothing, for a provider whose Sessions carry nothing. */
 export const noResources: ResourceSource = { resolve: () => Promise.resolve({ plugins: [], mcpServers: [], instructions: '' }) }
@@ -25,7 +26,8 @@ export function memorySecrets(records = new Map<string, CredentialRecord>()): Se
   }
 }
 
-export function memoryExtensions() {
+/** @param copies Where plugins are copied to, for a test that adds some. */
+export function memoryExtensions(copies = '/nowhere') {
   let state: StoredExtensions = { formatVersion: 1, plugins: [], mcpServers: [], instructions: '' }
   const records = new Map<string, CredentialRecord>()
   const secrets = memorySecrets(records)
@@ -38,5 +40,5 @@ export function memoryExtensions() {
       return Promise.resolve(result)
     },
   }
-  return { extensions: new Extensions(store, secrets), store, records }
+  return { extensions: new Extensions(store, secrets, new PluginCopies(copies)), store, records }
 }

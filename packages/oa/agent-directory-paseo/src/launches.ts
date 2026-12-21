@@ -1,7 +1,7 @@
 /** What an agent's process starts with besides the daemon's own settings: its connection, plugins, servers and directories. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { McpServerId, PluginEntry, PluginId, PluginItem } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedServer, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { McpServerId, PluginId, PluginItem } from '@openatelier/agent-contracts/extensions'
+import type { Carried, CarriedPlugin, CarriedServer, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Command, SessionState } from '@openatelier/agent-contracts/public'
 import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
 import { reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
@@ -17,26 +17,12 @@ type AcpServer = NonNullable<CarriedServer['server']>
 /** What a Session brings to its agent, kept in the agent's metadata. */
 export interface Launch extends Carried { readonly directories: readonly string[] }
 
-const nothing: Launch = { pluginIds: [], mcpServerIds: [], instructions: false, directories: [] }
 
 /** @param launch What a Session brings.
- * @returns Whether it brings anything.
+ * @returns The metadata that remembers it, and has the runtime's plugin refuse a start nothing was handed over for.
  */
-function isEmpty({ pluginIds, mcpServerIds, instructions, directories }: Launch): boolean {
-  return pluginIds.length + mcpServerIds.length + directories.length === 0 && !instructions
-}
-
-/** @param launch What a Session brings.
- * @returns The metadata that remembers it. A Session that brings nothing has none.
- */
-export function launchMetadata(launch: Launch): Record<string, JsonValue> {
-  if (isEmpty(launch)) {
-    return {}
-  }
-  const { pluginIds, mcpServerIds, instructions, directories } = launch
-  return {
-    [launchMetadataKey]: { pluginIds: [...pluginIds], mcpServerIds: [...mcpServerIds], instructions, directories: [...directories] },
-  }
+export function launchMetadata({ pluginIds, mcpServerIds, directories }: Launch): Record<string, JsonValue> {
+  return { [launchMetadataKey]: { pluginIds: [...pluginIds], mcpServerIds: [...mcpServerIds], directories: [...directories] } }
 }
 
 /** @param metadata An agent's metadata.
@@ -48,7 +34,7 @@ export function launchOf(metadata: Metadata | undefined): Launch {
   return {
     pluginIds: texts(kept.pluginIds).map(id => brandString<PluginId>(id)),
     mcpServerIds: texts(kept.mcpServerIds).map(id => brandString<McpServerId>(id)),
-    instructions: kept.instructions === true, directories: texts(kept.directories),
+    directories: texts(kept.directories),
   }
 }
 
@@ -69,6 +55,14 @@ function daemonServer(server: AcpServer): PluginServer {
   return { type: server.type === 'sse' ? 'sse' : 'http', url: server.url, headers: record(server.headers) }
 }
 
+/** @param enabled Whether the user has it turned on.
+ * @param otherwise What else keeps it from the agent.
+ * @returns Why the agent does not get it.
+ */
+function problemOf<T>(enabled: boolean, otherwise: T): T | 'disabled' {
+  return enabled ? otherwise : 'disabled'
+}
+
 /** Settles what each start of an agent brings, and hands it to the daemon's memory right before. */
 export class PaseoLaunches {
   /** @param agent The agent served.
@@ -76,23 +70,23 @@ export class PaseoLaunches {
    */
   constructor(private readonly agent: PaseoAgent, private readonly resources: ResourceSource) {}
 
-  /** Goes before anything that may start the agent's process, and does nothing for a Session that brings nothing.
+  /** Goes before anything that may start the agent's process.
    * @param guard The request that needs it.
    * @param metadata The agent's metadata, or that of one about to be created.
    */
   async prepare(guard: Guard<Client>, metadata: Metadata | undefined): Promise<void> {
     const launch = launchOf(metadata)
     const sessionId = metadata?.[sessionMetadataKey]
-    if (isEmpty(launch) || typeof sessionId !== 'string') {
+    if (typeof sessionId !== 'string') {
       return
     }
     const { plugins, mcpServers, instructions } = await this.resources.resolve(launch)
-    const ready = plugins.filter(({ status }) => status === 'ready')
+    const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const input = {
       sessionId, instructions,
-      arguments: [...this.agent.launchArguments?.({ plugins: ready.map(({ path }) => path), directories: launch.directories }) ?? []],
+      arguments: [...this.agent.launchArguments?.({ plugins: loaded, directories: launch.directories }) ?? []],
       mcpServers: {
-        ...await this.serversOf(ready),
+        ...await this.serversOf(plugins),
         ...Object.fromEntries(mcpServers.flatMap(({ name, server }) => (server ? [[name, daemonServer(server)] as const] : []))),
       },
     }
@@ -104,16 +98,16 @@ export class PaseoLaunches {
    */
   async shown(metadata: AgentSnapshot['metadata']): Promise<Pick<SessionState, 'plugins' | 'mcpServers' | 'directories'>> {
     const launch = launchOf(metadata)
-    if (isEmpty(launch)) {
-      return {}
-    }
     const { plugins, mcpServers } = await this.resources.resolve(launch)
     return {
       directories: launch.directories,
-      plugins: plugins.map(({ id, name, status, contents }) => ({
-        id, name, parts: reachOf(contents, status === 'ready' ? this.agent.pluginParts : []),
+      plugins: plugins.map(({ id, name, enabled, directory, contents }) => ({
+        id, name, parts: reachOf(contents, directory === undefined ? [] : this.agent.pluginParts),
+        ...(directory === undefined ? { problem: problemOf(enabled, 'unusable') } : {}),
       })),
-      mcpServers: mcpServers.map(({ id, name, server }) => ({ id, name, ...(server ? {} : { problem: 'secret-missing' as const }) })),
+      mcpServers: mcpServers.map(({ id, name, enabled, server }) => ({
+        id, name, ...(server ? {} : { problem: problemOf(enabled, 'secret-missing') }),
+      })),
     }
   }
 
@@ -125,8 +119,8 @@ export class PaseoLaunches {
     if (pluginIds.length === 0) {
       return []
     }
-    const { plugins } = await this.resources.resolve({ ...nothing, pluginIds })
-    return plugins.filter(({ status }) => status === 'ready').flatMap(({ id, name, contents }) => {
+    const { plugins } = await this.resources.resolve({ pluginIds, mcpServerIds: [] })
+    return plugins.filter(({ directory }) => directory !== undefined).flatMap(({ id, name, contents }) => {
       const command = (item: PluginItem, kind: Command['kind']): Command[] => {
         const called = this.agent.pluginCommandName?.(name, item.name)
         return called === undefined ? [] : [{
@@ -137,12 +131,16 @@ export class PaseoLaunches {
     })
   }
 
-  /** @param plugins Plugins that can be used.
-   * @returns Their MCP servers, for an agent that takes those although it cannot load a plugin itself.
+  /** @param plugins Plugins of the Session.
+   * @returns The MCP servers of those that can be used, for an agent that takes servers although it cannot load a plugin
+   * itself. Their names hold the plugin's, so they meet no other server's.
    */
-  private async serversOf(plugins: readonly PluginEntry[]): Promise<Record<string, PluginServer>> {
+  private async serversOf(plugins: readonly CarriedPlugin[]): Promise<Record<string, PluginServer>> {
     const isConverted = this.agent.pluginParts.some(({ part, support }) => part === 'mcp-servers' && support === 'converted')
-    const servers = isConverted ? await Promise.all(plugins.map(({ path }) => readPluginServers(path))) : []
-    return Object.assign({}, ...servers) as Record<string, PluginServer>
+    const servers = await Promise.all(plugins.map(async ({ name, directory }) => {
+      const found = isConverted && directory !== undefined ? await readPluginServers(directory) : {}
+      return Object.entries(found).map(([server, how]) => [`plugin_${name}_${server}`.replaceAll(/[^\w-]/gu, '-'), how] as const)
+    }))
+    return Object.fromEntries(servers.flat())
   }
 }

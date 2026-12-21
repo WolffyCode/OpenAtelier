@@ -29,7 +29,11 @@ async function read(file: FileHandle, signal: AbortSignal): Promise<ImageBlock> 
   const mimeType = imageTypeOf(head)
   // An agent chooses the addresses in its replies, so only what is an image by its content is handed out.
   if (mimeType === undefined) throw failure('not-found')
-  const content = await file.readFile({ signal })
+  const chunks: Buffer[] = []
+  // The file may grow while it is read.
+  for await (const chunk of file.createReadStream({ start: 0, end: maxBytes, autoClose: false, signal })) chunks.push(chunk as Buffer)
+  const content = Buffer.concat(chunks)
+  if (content.length > maxBytes) throw failure('not-found')
   return { type: 'image', data: content.toString('base64'), mimeType }
 }
 
@@ -72,7 +76,8 @@ function imagesOfPrompt(prompt: readonly PromptBlock[]): string[] {
 
 /**
  * The images each conversation showed its readers. An address in a reply is the agent's own choice, and a reader may ask
- * for any, so only those are read. They are forgotten with the Host, and noted again when the conversation is opened.
+ * for any, so only those are read. Only the addresses are kept, until the Host ends, and noted again when the conversation
+ * is opened.
  */
 export class ShownImages {
   private readonly shown = new Map<OaSessionId, Set<string>>()

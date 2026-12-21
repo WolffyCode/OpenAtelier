@@ -18,8 +18,8 @@ const content = z.strictObject({
   formatVersion: z.literal(formatVersion),
   plugins: z.array(z.strictObject({
     id: z.string().min(1).transform(value => brandString<PluginId>(value)),
-    path: z.string().refine(isAbsolute), enabled: z.boolean(),
-    /** What the user agreed to run from it. */
+    name: z.string().min(1), path: z.string().refine(isAbsolute), enabled: z.boolean(),
+    /** The content the user agreed to, of which there is a copy. */
     fingerprint: z.string(),
   })),
   mcpServers: z.array(z.strictObject({

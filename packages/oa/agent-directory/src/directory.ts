@@ -17,7 +17,7 @@ import { readImage, ShownImages } from './images.ts'
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
-import { isTrusted } from './trust.ts'
+import { holdsHome, isTrusted } from './trust.ts'
 
 function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
 function valid(value: string): boolean { return validText(value) && value.trim() === value }
@@ -417,8 +417,13 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       // Resolved by the directory once it carries over earlier conversations.
       if (input.origin) throw failure('unsupported')
       const cwd = await this.trusted({ ...query, agentId: input.agentId }, registration.lifetime.signal)
+      const directories = await Promise.all((input.directories ?? []).map(async (path) => {
+        const directory = await this.trusted({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
+        if (holdsHome(directory)) throw failure('invalid')
+        return directory
+      }))
       const carried = await this.extensions.choose(input, type => agent.inputs.mcp[type] === true)
-      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, resources: { carried } }
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, directories, resources: { carried } }
     }))
   }
 

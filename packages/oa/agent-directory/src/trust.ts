@@ -1,6 +1,6 @@
 /** Which directories the user's trust covers. */
 import { homedir } from 'node:os'
-import { dirname } from 'node:path'
+import { dirname, sep } from 'node:path'
 
 /**
  * Trust reaches the directories below, as in Claude Code, but trusting the home directory or the root does not trust
@@ -18,4 +18,11 @@ export function isTrusted(directory: string, trusted: readonly string[]): boolea
     above = dirname(above)
   }
   return false
+}
+
+/** @param directory Real path of a directory.
+ * @returns Whether the home directory is in it, so an agent given it would get everything the user has.
+ */
+export function holdsHome(directory: string): boolean {
+  return `${homedir()}${sep}`.startsWith(directory.endsWith(sep) ? directory : directory + sep)
 }

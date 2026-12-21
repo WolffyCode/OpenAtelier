@@ -115,6 +115,8 @@ interface OpenView {
   readonly agentId: string
   readonly rows: TimelineRows
   readonly pending: Map<string, PermissionRequest>
+  /** The agent's modes when it was read. */
+  readonly modes: AgentSnapshot['availableModes']
   readonly queue: ReturnType<Client['agentQueue']>
   /** The settings the reader has. */
   readonly settings: SessionState
@@ -319,7 +321,7 @@ export class PaseoTimeline {
           page: {
             state: { turn: activeTurn(agent), ...waiting, ...settings, tasks },
             rows: publicRows(this.agent, rows),
-            pending: [...pending.values()].map(request => pendingOf(this.agent, request)),
+            pending: [...pending.values()].map(request => pendingOf(this.agent, request, agent.availableModes)),
             hasEarlier: page.hasOlder,
           },
         }))
@@ -334,7 +336,8 @@ export class PaseoTimeline {
             }
           })
         }
-        yield* this.apply(changes, { agentId, rows, pending, queue, settings, reading, hint, started }, guard, scope)
+        const view = { agentId, rows, pending, modes: agent.availableModes, queue, settings, reading, hint, started }
+        yield* this.apply(changes, view, guard, scope)
       }
     } catch (error) {
       if (!scope.aborted) {
@@ -400,9 +403,12 @@ export class PaseoTimeline {
   ): AsyncGenerator<Offer<ConversationFrame>> {
     const { agentId, rows, pending, queue, reading, hint, started } = view
     let shown = JSON.stringify(view.settings)
+    let { modes } = view
     const state = (value: SessionState) => offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: value }))
     const cursor = () => cursorOf(guard.lease.generation, rows)
-    const requests = (): ConversationFrame => ({ cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(request => pendingOf(this.agent, request)) })
+    const requests = (): ConversationFrame => ({
+      cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(request => pendingOf(this.agent, request, modes)),
+    })
     for await (const change of changes.drain(scope)) {
       // A slow reader gets the current window instead of every change it missed.
       if (changes.size > this.parts.limits.backlogLimit) {
@@ -441,6 +447,7 @@ export class PaseoTimeline {
         reading.isDue = false
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
+        modes = found?.agent.availableModes ?? modes
         // A request may outlast its turn, such as one to carry out the plan the turn ended with, and another end with it.
         const open = found?.agent.pendingPermissions ?? []
         if (found && !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))) {

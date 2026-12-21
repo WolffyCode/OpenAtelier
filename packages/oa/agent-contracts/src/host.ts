@@ -4,7 +4,7 @@
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type * as ACP from '@agentclientprotocol/sdk'
-import type { AgentExtensions, McpServerId, PartSupport, PluginEntry, PluginId } from './extensions.ts'
+import type { AgentExtensions, McpServerId, PartSupport, PluginContents, PluginId } from './extensions.ts'
 import type * as OA from './public.ts'
 import type { OaSessionId } from './ids.ts'
 
@@ -47,20 +47,33 @@ export type NativeOrigin =
 export interface Carried {
   readonly pluginIds: readonly PluginId[]
   readonly mcpServerIds: readonly McpServerId[]
-  /** Whether it gets the instructions given to every agent. */
-  readonly instructions: boolean
 }
 
-/** An MCP server as an agent takes it. `server` is absent when a secret of it is no longer stored. */
-export interface CarriedServer { readonly id: McpServerId; readonly name: string; readonly server?: ACP.McpServer }
+/** A plugin a Session was created with. `directory` holds the copy to load, and is absent when it must not be loaded. */
+export interface CarriedPlugin {
+  readonly id: PluginId
+  readonly name: string
+  readonly contents: PluginContents
+  readonly enabled: boolean
+  readonly directory?: string
+}
+
+/** An MCP server as an agent takes it. `server` is absent when it is turned off or a secret of it is no longer stored. */
+export interface CarriedServer {
+  readonly id: McpServerId
+  readonly name: string
+  readonly enabled: boolean
+  readonly server?: ACP.McpServer
+}
 
 /**
- * What the ids stand for now. A plugin that is not `ready` must not be loaded. Server variables hold credentials: they
- * go to the agent only, never to a log, an index, a file or an error.
+ * What the ids stand for now. Server variables hold credentials: they go to the agent only, never to a log, an index, a
+ * file or an error.
  */
 export interface Resources {
-  readonly plugins: readonly PluginEntry[]
+  readonly plugins: readonly CarriedPlugin[]
   readonly mcpServers: readonly CarriedServer[]
+  /** Instructions given to every agent, empty when unset. */
   readonly instructions: string
 }
 
