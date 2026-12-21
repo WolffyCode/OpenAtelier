@@ -7,7 +7,7 @@ import type { SubprocessSpawnSpec, SubprocessTerminalEnvironment, SubprocessTerm
 import type { PeerId, RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalController, type Config } from '../src/index.ts'
-import { directoryPlace, HOME_DIRECTORY } from '../src/place.ts'
+import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import { inputChannel } from './input.ts'
 import type { TerminalInput, WebTerminalId } from '../src/types.ts'
 

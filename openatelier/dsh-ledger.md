@@ -882,17 +882,14 @@
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
 | 0321-D1080 | `packages/api/terminal-controller/src/types.ts` | 终端可以不属于会话、按目录归属：加带首条命令的 DirectoryTerminalCreateRequest 和 terminal/invalid-directory 错误码 |
-| 0321-D1080 | `packages/api/terminal-controller/src/place.ts` | 目录归属的键：directory: 加目录，~ 表示用户主目录（新文件） |
 | 0321-D1080 | `packages/api/terminal-controller/src/index.ts` | 加 6 个按目录归属的 Remote（…InDirectory）：终端登记进原有的 owners、键是归属键、不挂会话卸载钩子，创建后可写首条命令；原有 attach、rename、close 转调共用的内部方法，行为不变 |
 | 0321-D1080 | `packages/api/terminal-controller/src/terminal.ts` | initialInput：建终端时写第一笔输入，不走输入控制权 |
-| 0321-D1080 | `packages/api/terminal-controller/tsconfig.host.json` | 宿主编译清单加 src/place.ts |
 | 0321-D1080 | `packages/api/terminal-controller/tests/directory.spec.ts` | 按目录归属的终端的 13 条用例（新文件） |
 | 0321-D1080 | `packages/api/terminal-controller/README.md` | 说明不属于会话、按目录归属的终端 |
 | 0321-D1080 | `packages/api/terminal-controller/README.zh.md` | 说明不属于会话、按目录归属的终端 |
 | 0321-D1080 | `packages/api/terminal-controller/README.i18n.yaml` | 同步上面说明的中英配对记录 |
 | 0321-D1081 | `packages/api/terminal-controller/src/client/index.ts` | webTerminals.start 按定好的身份新开终端并立刻起进程；按归属选 Remote（目录归属走宿主的 …InDirectory）；close 等清理做完后回答 ended 或 failed，不拒绝，原调用处不受影响 |
 | 0321-D1081 | `packages/api/terminal-controller/src/client/model.ts` | TerminalRemote 收成视图用到的十个操作（原有替身不用补新方法）；TerminalView 可带首条命令进创建请求 |
-| 0321-D1081 | `packages/api/terminal-controller/tsconfig.client.json` | 客户端编译清单加 src/place.ts |
 | 0321-D1081 | `packages/api/terminal-controller/tests/start.client.spec.ts` | start 和目录归属的 8 条用例（新文件） |
 | 0321-D1082 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 终端的 6 个新 Remote 端点记成 owner-only：分享的查看者用不了任何终端 |
 | 0321-D1085 | `tsconfig.base.json` | 终端页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
@@ -915,6 +912,24 @@
 | 0321-D1140 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 归档时间查询改成 owner-only：查看者的角色里从来没有它，分类表对不上使策略一加载就抛错 |
 | 0321-D1140 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 查看者查归档时间被拒的用例；整份用例从加载就抛错恢复成能跑 |
 | 0321-D1140 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 归档时间被拒时客户端照常列出、不报错的用例 |
+| 0321-D1141 | `packages/core/session/package.json` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/src/directory-place.ts` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/tests/directory-place.spec.ts` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/README.md` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/README.zh.md` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/README.i18n.yaml` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `tsconfig.base.json` | 会话包目录归属入口的源码路径映射 |
+| 0321-D1141 | `packages/api/terminal-controller/src/index.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/src/client/index.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/tests/controller.spec.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/tests/directory.spec.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/workspace-files/src/index.ts` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/tests/directory-scope.spec.ts` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/README.md` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/README.zh.md` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/README.i18n.yaml` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 查看者拿目录归属读文件、列目录、转 Office 全被拒的用例 |
 
 ## 定制
 

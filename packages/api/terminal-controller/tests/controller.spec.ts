@@ -11,7 +11,7 @@ import { SubprocessExecutableNotFoundError, type SubprocessRuntime, type Subproc
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalController, type Config } from '../src/index.ts'
-import { directoryPlace } from '../src/place.ts'
+import { directoryPlace } from '@deepseek-ai/dsh-session/directory-place'
 import { inputChannel } from './input.ts'
 import type { RemoteInvocation, PeerId } from '@deepseek-ai/dsh-typert-protocol'
 import { resolveShell } from '../src/shells.ts'

@@ -35,12 +35,13 @@ Depend on this package alone when the code needs only types, type guards, valida
 
 ### Entry points
 
-The package has two entries. Host code imports the root. Client code imports `/types`, and so does a Host file that needs only what `/types` exports. The table names the run-time exports and the main types; [`src/index.ts`](src/index.ts) and [`src/types.ts`](src/types.ts) list every export.
+The package has three entries. Host code imports the root. Client code imports `/types`, and so does a Host file that needs only what `/types` exports. Either imports `/directory-place` for the keys that stand in for a Session identity where a directory is the owner. The table names the run-time exports and the main types; [`src/index.ts`](src/index.ts) and [`src/types.ts`](src/types.ts) list every export.
 
 | Entry | Exports | Importers |
 |---|---|---|
 | `@deepseek-ai/dsh-session` | Everything `/types` exports; `interface Session` and `interface SessionStore`; the declarations of `Context.sessions`, the four `session/*` events, and the Typert `session` lookup; `adoptSessionEvent`, `snapshotSessionEvent`, `checkSessionLog`, `buildSessionHeader`, and `needsInheritedSeedMarker`; `buildForkSeed` and `SessionForkError`; `interruptedTurnClosers`, `ToolCallRecovery`, `TOOL_NOT_STARTED`, and `TOOL_OUTCOME_UNKNOWN`; `encodeSeqRanges` and `decodeSeqRanges`; `KNOWN_SESSION_EVENT_TYPES` and `MESSAGE_PROJECTION_EVENT_TYPES` | Host code |
 | `@deepseek-ai/dsh-session/types` | The event, header, and surface types; `SESSION_FORMAT_VERSION`; the constructors `SessionId`, `SessionSeq`, and `SessionLogOffset`; the four type guards; `deriveEventMessage`; `validateSessionEventData`, `validateSurfaceMetadata`, and `assertSourceEventReferences` | Client code; Host files that need only these exports |
+| `@deepseek-ai/dsh-session/directory-place` | `directoryPlace`, `directoryOfPlace`, `expandHomeDirectory`, and `HOME_DIRECTORY` | Host and Client code whose terminals or files belong to a directory |
 
 The root entry declares `Context.sessions` with the Host type, and the Client declares the same property with its own type in [session-controller](../../api/session-controller/src/client/index.ts). TypeScript rejects two declarations of one property with different types in one program, so Client code never imports the root. `/types` also loads no `node:` module, while the root imports `node:path` for header validation.
 
