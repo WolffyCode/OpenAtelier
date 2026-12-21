@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { readFileSync, rmSync } from 'node:fs'
 import { test } from 'vitest'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
@@ -39,7 +40,7 @@ test.skipIf(!isEnabled)('an image and a background command work on the real code
   try {
     first = await start(run, key, fake.port, `relay-${randomBytes(8).toString('hex')}`)
     const { host } = first
-    await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+    await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     const idle = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status === 'idle'

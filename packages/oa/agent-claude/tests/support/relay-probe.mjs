@@ -22,7 +22,8 @@ export function apply(ctx, { output, cwd, choice, prompt, expected }) {
   const run = async () => {
     const claude = await ready()
     const supplier = claude.suppliers.find(({ id }) => id === choice.supplierId)
-    await catalog.trustDirectory({ hostId, cwd }, signal)
+    const { shown } = await catalog.trust({ hostId, agentId, cwd }, signal)
+    await catalog.trustDirectory({ hostId, cwd, shown }, signal)
     const ref = await conversation.create({ operationId: crypto.randomUUID(), hostId, agentId, cwd, ...choice }, signal)
     const sent = await conversation.send(ref, { operationId: crypto.randomUUID(), prompt: [{ type: 'text', text: prompt }] }, signal)
     for await (const frame of conversation.follow(ref, undefined, signal)) {

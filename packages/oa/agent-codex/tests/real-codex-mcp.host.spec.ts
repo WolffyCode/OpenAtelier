@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, filesHolding, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
@@ -29,7 +30,7 @@ test.skipIf(!isEnabled)('an MCP server added here reaches Codex with its secret,
     await extensions.saveMcpServer({ name: 'keeper', enabled: true, transport: {
       type: 'stdio', command: process.execPath, args: [server], variables: [{ name: 'WORD', secret: true, value: word }],
     } })
-    await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+    await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     await until(() => conversation.state.session.mcpServers?.some(({ name }) => name === 'keeper'), replyMs, 'the server to be listed')

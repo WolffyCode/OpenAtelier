@@ -2,9 +2,10 @@
 import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
-  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, DirectoryQuery,
+  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
   DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
-  ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustQuery,
+  ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustInput,
+  TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -134,8 +135,6 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly lifetime = new AbortController()
   private readonly images = new ShownImages()
   private readonly trusts: Trust
-  /** What each agent took files from in a directory when the user was last shown it. */
-  private readonly shownLayers = new Map<string, Map<AgentId, readonly string[]>>()
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
@@ -298,13 +297,14 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   /** An agent that runs nothing a directory brings needs no trust there. */
   async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
     this.checkQuery(query)
-    if (!this.needsTrust(query.agentId)) return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [] }
+    const { agentId } = query
+    if (!this.needsTrust(agentId)) {
+      return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [], shown: { agentId, layers: [] } }
+    }
     const directory = await realDirectory(query.cwd)
     const report = await this.inspect(query, directory, signal)
     const { runs, plugins, widens, unreadable, layers } = report
-    const shown = this.shownLayers.get(directory) ?? new Map<AgentId, readonly string[]>()
-    this.shownLayers.set(directory, shown.set(query.agentId, layers))
-    return { trusted: this.trusts.covers(query.agentId, directory, report), runs, plugins, widens, unreadable }
+    return { trusted: this.trusts.covers(agentId, directory, report), runs, plugins, widens, unreadable, shown: { agentId, layers } }
   }
 
   /** One that is not registered is refused when it is asked. */
@@ -342,18 +342,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return cwd
   }
 
-  async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
+  async trustDirectory({ hostId, cwd, shown }: TrustInput, signal: AbortSignal): Promise<void> {
+    const { agentId, layers } = shown
+    const query = { hostId, cwd, agentId }
     this.checkQuery(query)
     await this.operations.admit(signal, async () => {
-      const directory = await realDirectory(query.cwd)
-      const known = new Map(this.shownLayers.get(directory))
-      const others = [...this.agents.keys()].filter(id => !known.has(id) && this.roster.offers(id) && this.needsTrust(id))
-      // One that does not answer has nothing kept, so the user is asked again before it starts there.
-      await Promise.allSettled(others.map(async (agentId) => {
-        known.set(agentId, (await this.inspect({ ...query, agentId }, directory, this.lifetime.signal)).layers)
-      }))
-      await this.trusts.add(directory, known)
-      this.shownLayers.delete(directory)
+      const directory = await realDirectory(cwd)
+      const now = this.needsTrust(agentId) ? (await this.inspect(query, directory, this.lifetime.signal)).layers : []
+      // The user decided without knowing of what came up since.
+      if (now.some(layer => !layers.includes(layer))) throw failure('stale')
+      await this.trusts.add(directory, shown)
     })
   }
 

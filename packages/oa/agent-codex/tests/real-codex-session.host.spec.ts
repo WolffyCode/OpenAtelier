@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId, PromptBlock, SendInput } from '@openatelier/agent-contracts/public'
 import { test } from 'vitest'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
@@ -47,7 +48,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     // 1. The project's hook is on the card; Codex runs it only where the user trusted that hook in Codex itself.
     const card = await host.trust({ hostId, agentId, cwd: paths.work }, signal)
     assert.deepEqual(card.runs, [{ kind: 'hook', name: 'UserPromptSubmit', command: `touch ${hooked}` }])
-    await host.trustDirectory({ hostId, cwd: paths.work }, signal)
+    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     const entry = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)!

@@ -12,6 +12,7 @@ import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ConversationFrame, MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
 import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { claudeEnvironment, relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, missingModel, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
@@ -40,7 +41,7 @@ async function open(context: TestContext, prepare?: Prepare) {
     rmSync(run.root, { recursive: true, force: true })
   }, caseMs)
   const { host } = current
-  await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
   await prepare?.(current, run)
   const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
   const conversation = follow(host, ref, run)
@@ -475,7 +476,7 @@ test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a f
   )
   await configure('supplier', model.supplierId)
   await configure('model', model.modelId)
-  await host.trustDirectory({ hostId, cwd: more }, signal)
+  await trustAsShown(host, { hostId, agentId, cwd: more }, signal)
   await host.addDirectory(ref, more, signal)
   await until(() => taken.state.session.directories?.length === 1, replyMs, 'the directory')
   const users = taken.users()
@@ -674,7 +675,7 @@ test.skipIf(!isEnabled)('a Session is not started again once a directory above b
   const { trusted, runs } = await trust()
   run.record('asked-again', { trusted, runs })
   assert.deepEqual([trusted, runs.map(({ name }) => name)], [false, ['above']])
-  await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
   const before = conversation.users()
   await send('Do not use any tool. Reply with the single word: later')
   await settled(before)

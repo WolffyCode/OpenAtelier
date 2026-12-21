@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, filesHolding, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, relayModel, replyMs, restartMs,
@@ -52,7 +53,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const trust = await host.trust({ hostId, agentId, cwd: paths.work }, signal)
     assert.deepEqual(trust.runs, [{ kind: 'mcp-server', name: 'probe', command: `sh -c touch ${mcpMark}; sleep 2` }])
     assert.ok(!existsSync(mcpMark), 'the MCP server did not start before the directory was trusted')
-    await host.trustDirectory({ hostId, cwd: paths.work }, signal)
+    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
@@ -201,7 +202,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     writeFileSync(join(run.root, '.codex', 'config.toml'), probe('above'))
     const card = await again.trust({ hostId, agentId, cwd: join(repo, 'one') }, signal)
     assert.deepEqual(card.runs.map(({ name }) => name), ['root'])
-    await again.trustDirectory({ hostId, cwd: join(repo, 'one') }, signal)
+    await again.trustDirectory({ hostId, cwd: join(repo, 'one'), shown: card.shown }, signal)
     const inOne = await again.create({ operationId: operation('one'), hostId, agentId, cwd: join(repo, 'one'), ...model }, signal)
     const one = follow(again, inOne)
     await again.send(inOne, prompt('SAY one'), signal)
@@ -216,8 +217,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const outer = join(run.root, 'outer')
     const proj = join(outer, 'proj')
     mkdirSync(proj, { recursive: true })
-    assert.equal((await again.trust({ hostId, agentId, cwd: proj }, signal)).trusted, false)
-    await again.trustDirectory({ hostId, cwd: proj }, signal)
+    const unasked = await again.trust({ hostId, agentId, cwd: proj }, signal)
+    assert.equal(unasked.trusted, false)
+    await again.trustDirectory({ hostId, cwd: proj, shown: unasked.shown }, signal)
     const inProj = await again.create({ operationId: operation('proj'), hostId, agentId, cwd: proj, ...model }, signal)
     const projConversation = follow(again, inProj)
     const sayIn = async (conversation: ReturnType<typeof follow>, at: typeof inProj, word: string) => {
@@ -232,7 +234,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const reasked = await again.trust({ hostId, agentId, cwd: proj }, signal)
     assert.deepEqual([reasked.trusted, reasked.runs.map(({ name }) => name)], [false, ['outer']])
     assert.ok(!existsSync(join(paths.marks, 'outer')), 'the new folder brought nothing before the user trusted it')
-    await again.trustDirectory({ hostId, cwd: proj }, signal)
+    await again.trustDirectory({ hostId, cwd: proj, shown: reasked.shown }, signal)
     await sayIn(projConversation, inProj, 'seen')
     await projConversation.close()
     const fresh = await again.create({ operationId: operation('fresh'), hostId, agentId, cwd: proj, ...model }, signal)

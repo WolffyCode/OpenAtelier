@@ -159,8 +159,8 @@ export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugi
 /** What the user trusts, with the directories above that an agent took files from when the user was asked. */
 export interface TrustedDirectories {
   /**
-   * @returns Whether the user's trust covers a directory for an agent as the report has it. A directory above that was not
-   * among those the user was asked about is not covered, nor is anything trusted without them being kept.
+   * @returns Whether the user's trust covers a directory for an agent as the report has it. A directory above is only
+   * covered when the user was shown it for this very agent.
    */
   covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean
 }
