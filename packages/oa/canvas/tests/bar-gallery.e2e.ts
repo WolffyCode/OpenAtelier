@@ -1,0 +1,86 @@
+/** Exercise the chooser in a real dark window with the isolated host. @module */
+import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { expect, it } from 'vitest'
+import { openCanvas, openAnotherWindow } from './support/composition-window.ts'
+
+const OUTPUT = process.env.OA_BAR_SHOTS ?? '/tmp/oa-0321/bars'
+const VIEWPORT = { width: 1440, height: 900 }
+
+it('previews a chat button and places it on the left bar at the indicated insertion line', async () => {
+  const first = await openCanvas()
+  const page = await openAnotherWindow(first.page, VIEWPORT, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  const shoot = (name: string) => page.screenshot({ path: join(OUTPUT, name + '.png'), animations: 'disabled' })
+  await page.mouse.click(350, 20, { button: 'right' })
+  await page.getByRole('menuitem', { name: /边栏图标设置|Bar icon settings/u }).click()
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  const dialog = page.locator('[data-shortcut-modal="bar-chooser"]')
+  const preview = dialog.locator('[data-preview]')
+  const tray = dialog.locator('[data-tray]')
+  const chat = tray.locator('[data-button="kind:openatelier.chat"]')
+  const left = preview.locator('[data-zone="left"]')
+  await tray.locator('[data-button="search"]').hover()
+  await page.waitForTimeout(700)
+  await shoot('1')
+  expect(await tray.locator('[data-group="system"] [data-button]').evaluateAll(items =>
+    items.map(item => item.getAttribute('data-button')))).toEqual(['sessions', 'search', 'minimap'])
+  const source = await chat.boundingBox()
+  const zone = await left.boundingBox()
+  if (!source || !zone) throw new Error('Missing chat or drop target')
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(zone.x + zone.width / 2, zone.y + 76, { steps: 12 })
+  await left.locator('[data-line]').waitFor()
+  await shoot('1b')
+  const line = await left.locator('[data-line]').boundingBox()
+  expect(line).toMatchObject({ width: 14, height: 2 })
+  await page.mouse.up()
+  const placed = left.locator('[data-button="kind:openatelier.chat"]')
+  await placed.waitFor()
+  await page.mouse.move(200, 700)
+  await shoot('1c')
+  const metrics = await page.evaluate(() => {
+    return ['[data-oa-canvas-name]', '[data-preview] [data-button="kind:openatelier.chat"]',
+      '[data-preview] [data-button="kind:openatelier.chat"] svg', '[data-shortcut-modal="bar-chooser"] button',
+      '[data-tray] [data-button="search"]', '[data-preview]', '[data-zone="left"]'].map((selector) => {
+      const element = document.querySelector(selector)
+      if (!element) throw new Error(selector)
+      const { width, height, x, y } = element.getBoundingClientRect()
+      const { color, fontFamily, fontSize } = getComputedStyle(element)
+      return { selector, width, height, x, y, color, fontFamily, fontSize }
+    })
+  })
+  writeFileSync(join(OUTPUT, 'metrics.json'), JSON.stringify({ metrics, line }))
+  expect(await chat.count()).toBe(0)
+  expect(await dialog.boundingBox()).toMatchObject({ width: 816, y: 58 })
+  expect(await preview.boundingBox()).toMatchObject({ width: 784, height: 490 })
+  await placed.dragTo(tray)
+  await chat.waitFor()
+  await chat.click()
+  await left.locator('[data-target]').click()
+  await placed.waitFor()
+  await placed.click()
+  await page.keyboard.press('Escape')
+  expect(await dialog.count()).toBe(1)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('[data-oa-bar="left"] [data-oa-bar-unit="kind:openatelier.chat"] button').hover()
+  await page.waitForTimeout(700)
+  await shoot('online')
+  await page.mouse.click(350, 20, { button: 'right' })
+  await page.getByRole('menuitem', { name: /边栏图标设置|Bar icon settings/u }).click()
+  await tray.locator('[data-button="minimap"]').dragTo(preview.locator('[data-zone="bottom"]'), { targetPosition: { x: 620, y: 6 } })
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  const mapButton = page.locator('[data-oa-bar-unit="minimap"] button')
+  await mapButton.hover()
+  await page.waitForTimeout(700)
+  await shoot('minimap-hover')
+  await page.mouse.move(300, 300)
+  await page.waitForTimeout(400)
+  await shoot('off')
+  await mapButton.click()
+  await page.mouse.move(300, 300)
+  await page.locator('[data-oa-minimap]').waitFor()
+  await shoot('pinned')
+})

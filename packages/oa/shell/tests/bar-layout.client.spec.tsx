@@ -9,6 +9,7 @@ import { BarArrangementStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-arra
 import { DEFAULT_BAR_LAYOUT, movedToEdge, placedLayout, spotOf, withButtonAt, withoutButton } from '../src/client/bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, barControls, registerBarMenus } from '../src/client/bar-menus.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
+import { BarChooserModel } from '../src/client/bar-chooser-model.ts'
 import { BarChooser } from '../src/client/BarChooser.tsx'
 import { en, zh, type ShellLocaleKey } from '../src/client/locales.ts'
 
@@ -279,51 +280,35 @@ describe('the bar menus', () => {
   })
 })
 
-describe('「边栏图标设置…」', () => {
-  function open(layout: BarLayout, registeredIds: readonly [string, string | undefined][]) {
-    const placeOn = vi.fn()
-    const close = vi.fn()
-    const descriptions = new Map([[settings, { id: settings, icon: 'general/settings' as const, press: () => {} }]])
-    render(<BarChooser
-      layout={layout} registered={new Map(registeredIds)} descriptions={descriptions} placeOn={placeOn} close={close} t={t}
-    />)
-    return { placeOn, close }
+describe('the bar preview', () => {
+  function open() {
+    const { store, source } = providedStore()
+    const registered = createSnapshotStore(new Map([[settings, 'Settings'], ['plugin.timer', 'Timer']]))
+    const model = new BarChooserModel(store, registered)
+    model.open()
+    render(<BarChooser layout={DEFAULT_BAR_LAYOUT} registered={registered.getSnapshot()} descriptions={new Map()}
+      keys={createSnapshotStore(new Map())} model={model} t={t} />)
+    return { model, source }
   }
 
-  it('lists the fixed canvas button, the registered built-ins in order and the plugins apart', () => {
-    open(TOP_ONLY, [[settings, undefined], [sessions, undefined], ['plugin.timer', 'Timer']])
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-oa-chooser-row]')].map(row => row.dataset.oaChooserRow)
-    expect(rows).toEqual(['canvas', sessions, settings, 'plugin.timer'])
-    expect(screen.getByText('chooser.canvasFixed')).toBeTruthy()
+  it('puts a plugin on the selected end without running its command', () => {
+    const { source } = open()
     expect(screen.getByText('chooser.plugins')).toBeTruthy()
     expect(screen.getByText('Timer')).toBeTruthy()
-    expect(document.querySelector('[data-oa-chooser-row="canvas"] [role="radio"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Timer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'chooser.topStart' }))
+    expect(source.getSnapshot().layout?.top.start).toEqual(['plugin.timer'])
+    expect(screen.getByText('chooser.hint')).toBeTruthy()
   })
 
-  it('checks where each button is and changes it on a choice', () => {
-    const layout = withoutButton(movedToEdge(TOP_ONLY, search, 'left'), settings)
-    const { placeOn } = open(layout, [[search, undefined], [settings, undefined]])
-    const checked = (id: string) => document.querySelector(`[data-oa-chooser-row="${id}"] [aria-checked="true"]`)?.textContent
-    expect(checked(search)).toBe('chooser.place.left')
-    expect(checked(settings)).toBe('chooser.place.none')
-    const radios = screen.getByRole('radiogroup', { name: 'button.search' }).querySelectorAll('[role="radio"]')
-    fireEvent.click(radios[0] as Element)
-    fireEvent.click(radios[1] as Element)
-    fireEvent.click(radios[4] as Element)
-    expect(placeOn.mock.calls).toEqual([[search, 'top'], [search, undefined]])
-  })
-
-  it('closes from its button and from the dimmed window', () => {
-    const { close } = open(TOP_ONLY, [])
-    fireEvent.click(screen.getByRole('button', { name: 'chooser.close' }))
-    fireEvent.click(document.querySelector('[aria-hidden="true"]') as Element)
-    expect(close).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('what the bar chooser says of the layout', () => {
-  it('says the layout follows the canvas, each its own (S11 1.4 第 6 条), not the computer', () => {
-    expect(zh['chooser.sub']).toBe('摆法跟着画布走，每张画布各有一套')
-    expect(en['chooser.sub']).toBe('The layout follows the canvas: each canvas has its own')
+  it('leaves Enter on the close button to the button', () => {
+    const { model } = open()
+    const close = screen.getByRole('button', { name: 'chooser.close' })
+    expect(fireEvent.keyDown(close, { key: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(close, { key: ' ' })).toBe(true)
+    fireEvent.click(close)
+    expect(model.isOpen.getSnapshot()).toBe(false)
+    expect(zh['chooser.hint']).toBe('摆法跟着这张画布走')
+    expect(en['chooser.hint']).toBe('Layout for this canvas')
   })
 })

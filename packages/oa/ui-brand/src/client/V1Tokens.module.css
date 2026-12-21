@@ -50,6 +50,15 @@
   --v-icon: var(--oa-fg-icon);
   --v-bar-icon: color-mix(in srgb, var(--v-icon) 78%, transparent);
   --v-bar-button-size: 28px;
+  --v-bar-font: var(--dsh-font-family-text-default);
+  --v-bar-mask: var(--dsw-alias-bg-mask-1);
+  --v-bar-card: var(--dsw-alias-bg-layer-1);
+  --v-bar-head: var(--oa-card-head-bg);
+  --v-bar-rim: var(--oa-card-rim);
+  --v-bar-shadow: var(--oa-shadow-dialog);
+  --v-bar-line: var(--oa-border);
+  --v-bar-world: var(--dsw-alias-bg-base);
+  --v-bar-light: var(--dsw-alias-label-on-color);
   --v-canvas-button-radius: 8px;
   --v-canvas-button-fill: color-mix(in srgb, var(--dsw-alias-label-on-color) 5.5%, transparent);
   --v-canvas-button-line: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);

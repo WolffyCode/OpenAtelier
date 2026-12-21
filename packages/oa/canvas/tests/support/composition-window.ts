@@ -317,7 +317,22 @@ export async function placeBarButtons(page: Page, places: readonly (readonly [st
   await page.mouse.click(top.x + 260, 20, { button: 'right' })
   await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
-  for (const [name, place] of places) await dialog.getByRole('radiogroup', { name }).getByRole('radio', { name: place }).click()
+  for (const [name, place] of places) {
+    const item = dialog.getByRole('button', { name, exact: true })
+    if (place === 'Off') {
+      await item.click()
+      await page.keyboard.press('Delete')
+      continue
+    }
+    const zone = dialog.locator(`[data-zone="${place.toLowerCase()}"]`)
+    const vertical = place === 'Left' || place === 'Right'
+    const target = place === 'Top' ? zone.nth(Number(name === 'Zoom')) : zone
+    const box = await target.boundingBox()
+    if (!box) throw new Error('Missing preview zone')
+    const x = box.width * (vertical ? 0.5 : 0.38)
+    const y = box.height * (vertical ? 0.38 : 0.5)
+    await item.dragTo(target, { targetPosition: { x, y } })
+  }
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
 }

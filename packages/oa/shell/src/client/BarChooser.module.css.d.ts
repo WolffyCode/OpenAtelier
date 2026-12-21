@@ -1,7 +1,10 @@
-/** Class names exported by the 「栏里放什么…」 stylesheet. */
+/** Class names in the placement dialog. */
 declare const classes: Record<
-  'backdrop' | 'mask' | 'panel' | 'head' | 'title' | 'sub' | 'close' | 'body' | 'rows' | 'row' | 'rowIcon' | 'rowText'
-  | 'name' | 'way' | 'places' | 'place' | 'sec' | 'previewBox' | 'preview' | 'miniBar' | 'miniCanvas' | 'miniGap',
-  string
+  'backdrop' | 'mask' | 'panel' | 'head' | 'foot' | 'title' | 'sub' |
+  'hint' | 'name' | 'close' | 'done' | 'body' | 'tray' | 'group' |
+  'caption' | 'items' | 'item' | 'tile' | 'empty' | 'square' | 'glyph' |
+  'ghost' | 'preview' | 'zone' | 'target' | 'run' | 'part' | 'placed' |
+  'zoom' | 'remove' | 'release' | 'line' | 'scene' | 'lights' | 'canvas' |
+  'sample' | 'bubble' | 'compose' | 'chat' | 'code' | 'lines' | 'grid', string
 >
 export default classes
