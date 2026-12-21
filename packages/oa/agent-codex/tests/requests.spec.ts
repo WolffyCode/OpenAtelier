@@ -108,7 +108,7 @@ test('a plan is approved together with the mode it is carried out in, and nothin
   const plan = request({ name: 'CodexPlan', kind: 'plan', input: { plan: 'Do it' }, metadata })
   const pending = pendingOf(agent, plan)
   assert.deepEqual(pending.kind === 'permission' && pending.options.map(option => [option.kind, 'modeId' in option ? option.modeId : undefined]), [
-    ['allow_once', 'full-access'], ['allow_once', 'auto'], ['reject_once', undefined],
+    ['allow_once', 'auto'], ['reject_once', undefined],
   ])
   assert.ok(!decisions(request({ input: { command: 'ls', cwd: '/p' }, detail: { type: 'shell', command: 'ls', cwd: '/p' }, metadata }))?.includes('allow_always'))
 })

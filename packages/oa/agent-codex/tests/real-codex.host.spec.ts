@@ -11,172 +11,14 @@
  */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentId, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
-import { DirectoryHost } from '../../agent-directory/src/directory.ts'
-import { IndexStore } from '../../agent-directory/src/index-store.ts'
-import { Roster } from '../../agent-directory/src/roster.ts'
-import { agentProvider } from '../../agent-directory-paseo/src/provider.ts'
-import type { PaseoClient } from '../../agent-directory-paseo/src/client.ts'
-import { protectionMs } from '../../paseo-runtime/src/activity.ts'
-import { PaseoRuntime } from '../../paseo-runtime/src/runtime.ts'
-import type { Connection } from '../../paseo-runtime/src/instance.ts'
-import { serverResources } from '../../paseo-runtime/src/resources.ts'
-import { codex } from '../src/agent.ts'
-import { codexConfigFile } from '../src/directory-report.ts'
-import { suppliersOf } from '../src/suppliers.ts'
 import { fakeResponses } from './support/fake-responses.ts'
-import { offlineConfig, realCodex, writeOfflineCodex } from './support/offline-codex.ts'
-
-const command = realCodex()
-const isEnabled = process.env.OA_REAL_CODEX === '1' && command !== undefined
-const hostId = brandString<HostId>('host-real-codex')
-const agentId = brandString<AgentId>('codex')
-const runtimeRoot = join(import.meta.dirname, '../../paseo-runtime')
-const repository = join(import.meta.dirname, '../../../..')
-const model = { modelId: 'gpt-5.5', strengthId: 'low' }
-const supplierId = brandString<SupplierId>('relay')
-const relayModel = { supplierId, modelId: 'relay-model', strengthId: 'low' }
-const keyName = 'OA_FAKE_CODEX_KEY'
-const replyMs = 60_000
-const restartMs = 150_000
-const pollMs = 200
-
-type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
-
-/** Everything a run writes, under one private root. */
-function workspace() {
-  // The runtime only accepts a canonical root, and /tmp is a link on macOS.
-  const root = realpathSync(mkdtempSync('/tmp/oa-real-codex-'))
-  const paths = {
-    data: join(root, 'data'), home: join(root, 'home'), work: join(root, 'work'), outside: join(root, 'outside'),
-    codex: join(root, 'codex'), bin: join(root, 'bin'), index: join(root, 'index'), marks: join(root, 'marks'), homes: join(root, 'homes'),
-  }
-  for (const path of Object.values(paths)) mkdirSync(path, { mode: 0o700 })
-  writeFileSync(join(paths.data, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
-  return { root, paths }
-}
-
-type Run = ReturnType<typeof workspace>
-
-/** The private daemon, the provider and the Host directory, as one Host start. */
-async function start(run: Run, key: string, port: number, relayKey: string) {
-  const { paths } = run
-  const requireServer = createRequire(join(runtimeRoot, 'package.json'))
-  const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
-  const control = (await import(controlUrl)) as Control
-  const clientUrl = pathToFileURL(requireServer.resolve('@getpaseo/client/node')).href
-  const { createHostClient } = (await import(clientUrl)) as { createHostClient: () => Connection & PaseoClient }
-  const warnings: string[] = []
-  const report = (error: unknown) => { warnings.push(String(error)) }
-  const local = '127.0.0.1,localhost'
-  const runtime = new PaseoRuntime({
-    root: paths.data, channel: 'alpha', installationId: 'real-codex',
-    control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
-    // No proxy settings reach the daemon; the sandbox keeps Codex from the system's own.
-    environment: { HOME: paths.home, PATH: `${paths.bin}:${process.env.PATH ?? ''}`, LANG: 'en_US.UTF-8', TMPDIR: paths.home, NO_PROXY: local },
-    timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
-    providers: { codex: { env: { CODEX_HOME: paths.codex, [keyName]: key, NO_PROXY: local, no_proxy: local } } },
-  })
-  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
-  const relay = {
-    id: supplierId, label: 'Relay', baseUrl: `http://127.0.0.1:${port}/v1`, credential: 'RELAY_KEY',
-    models: [{ id: relayModel.modelId, label: 'Relay model', strengths: [{ id: 'low', label: 'Low' }] }],
-  }
-  const suppliers = suppliersOf([relay], paths.homes, { resolve: () => Promise.resolve({ value: relayKey }) })
-  const provider = agentProvider(codex(codexConfigFile(paths.codex), suppliers), runtime, options, report)
-  const store = await IndexStore.open(paths.index, hostId)
-  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Codex', enabled: true }]), 60_000, report)
-  const unregister = host.register(provider)
-  const stop = async () => {
-    unregister()
-    await host.close()
-    const deadline = performance.now() + restartMs
-    // A catalog read just before is protected for a while, and a stop refused for it leaves the daemon running.
-    await new Promise(resolve => setTimeout(resolve, protectionMs))
-    let activity = await runtime.inspect(AbortSignal.timeout(5_000))
-    while (activity !== 'idle' && performance.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 2_000))
-      activity = await runtime.inspect(AbortSignal.timeout(5_000))
-    }
-    const signal = AbortSignal.timeout(20_000)
-    await runtime.freeze(signal)
-    return await runtime.stop('dispose', performance.now() + 15_000, signal)
-  }
-  return { host, warnings, stop }
-}
-
-const isUpdate = (row: Row, kind: string) => row.item.kind === 'update' && row.item.update.sessionUpdate === kind
-
-/** Follows one Session and keeps its rows and open requests. */
-function follow(host: DirectoryHost, ref: SessionRef) {
-  const rows = new Map<string, Row>()
-  const state = { pending: [] as readonly Pending[], frames: 0, failure: undefined as string | undefined }
-  const controller = new AbortController()
-  const apply = (frame: ConversationFrame) => {
-    state.frames++
-    if (frame.kind === 'baseline') {
-      rows.clear()
-      for (const row of frame.page.rows) rows.set(row.id, row)
-      state.pending = frame.page.pending
-    } else if (frame.kind === 'upsert') {
-      rows.set(frame.row.id, frame.row)
-    } else if (frame.kind === 'retire') {
-      rows.delete(frame.id)
-    } else if (frame.kind === 'pending') {
-      state.pending = frame.requests
-    }
-  }
-  const done = (async () => {
-    try {
-      for await (const frame of host.follow(ref, undefined, controller.signal)) apply(frame)
-    } catch (error) {
-      if (!controller.signal.aborted) state.failure = String(error)
-    }
-  })()
-  const ordered = () => [...rows.values()].sort((a, b) => a.order - b.order)
-  const textOf = (list: readonly Row[], kind: string) => list.flatMap(row => (
-    row.item.kind === 'update' && row.item.update.sessionUpdate === kind && 'content' in row.item.update && row.item.update.content.type === 'text'
-      ? [row.item.update.content.text] : []
-  )).join('')
-  const users = () => ordered().filter(row => isUpdate(row, 'user_message_chunk')).length
-  const turn = () => {
-    const list = ordered()
-    return list.slice(list.findLastIndex(row => isUpdate(row, 'user_message_chunk')) + 1)
-  }
-  const tools = () => turn().flatMap(row => (row.item.kind === 'update' && row.item.update.sessionUpdate === 'tool_call' ? [row.item.update] : []))
-  return {
-    rows, state, users, turn, tools,
-    reply: () => textOf(turn(), 'agent_message_chunk'),
-    thought: () => textOf(turn(), 'agent_thought_chunk'),
-    close: async () => { controller.abort(); await done },
-  }
-}
-
-/** A condition polled until it holds. */
-type Check<T> = () => T | undefined | false | Promise<T | undefined | false>
-
-async function until<T>(condition: Check<T>, timeoutMs: number, what: string): Promise<T> {
-  const deadline = performance.now() + timeoutMs
-  for (;;) {
-    const value = await condition()
-    if (value) return value
-    if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
-    await new Promise(resolve => setTimeout(resolve, pollMs))
-  }
-}
-
-const operation = (name: string) => brandString<OperationId>(`${name}-${randomBytes(4).toString('hex')}`)
-const prompt = (text: string) => ({ operationId: operation('send'), prompt: [{ type: 'text' as const, text }] })
-const optionOf = (request: Pending, kind: 'allow_once' | 'reject_once') => (
-  request.kind === 'permission' ? request.options.find(option => option.kind === kind) : undefined
-)
+import {
+  agentId, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, relayModel, replyMs, restartMs, start, until,
+  workspace,
+} from './support/real-codex-run.ts'
 
 test.skipIf(!isEnabled)('the local flow runs end to end on the real codex command against a scripted model', { timeout: 15 * 60_000 }, async () => {
   const run = workspace()
@@ -184,8 +26,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
   const key = `fake-${randomBytes(8).toString('hex')}`
   const relayKey = `relay-${randomBytes(8).toString('hex')}`
   const fake = await fakeResponses([key, relayKey])
-  writeOfflineCodex(paths.bin, command!, fake.port)
-  writeFileSync(join(paths.codex, 'config.toml'), offlineConfig(fake.port, keyName))
+  prepareCodex(run, fake.port)
   // The project brings an MCP server of its own, which Codex 0.177.4 starts even in a project it does not trust.
   const mcpMark = join(paths.marks, 'mcp')
   mkdirSync(join(paths.work, '.codex'))

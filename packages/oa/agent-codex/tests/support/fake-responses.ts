@@ -1,10 +1,10 @@
 /**
  * A scripted OpenAI Responses endpoint on 127.0.0.1 for the real `codex` command. The newest user message picks the
  * script: `SAY <word>` thinks, then streams the word; `RUN <command>` asks to run the command outside the sandbox, and
- * `EXEC <command>` runs it in the sandbox;
- * `PATCH <file> <file>` changes one existing file and adds another; `SEARCH <query>` searches the web; `ASK` asks one
- * question; `COUNT` streams slowly until it is stopped; `RECALL` answers with the word of the first `SAY`. After a
- * tool call it reports what the tool gave back. It costs nothing and reaches nothing outside this machine.
+ * `EXEC <command>` runs it in the sandbox; `PATCH <file> <file>` changes one existing file and adds another;
+ * `SEARCH <query>` searches the web; `ASK` asks one question; `COUNT [lines]` streams slowly, 400 lines unless told;
+ * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`. After a tool call it reports what the
+ * tool gave back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
@@ -124,8 +124,12 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
         type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'request_user_input',
         arguments: JSON.stringify({ questions: [{ id: 'colour', header: 'Colour', question: 'Pick a colour', options: [{ label: 'Red', description: 'warm' }, { label: 'Blue', description: 'cool' }] }] }),
       }), delayMs: 0 }
-    case 'COUNT':
-      return { reply: reply.say(...Array.from({ length: countLines }, (_, index) => `${index + 1}\n`)), delayMs: countDelayMs }
+    case 'COUNT': {
+      const lines = Number(argument) || countLines
+      return { reply: reply.say(...Array.from({ length: lines }, (_, index) => `${index + 1}\n`)), delayMs: countDelayMs }
+    }
+    case 'PLAN':
+      return { reply: reply.say('<proposed_plan>\n1. Write the file\n</proposed_plan>'), delayMs: 0 }
     case 'RECALL': {
       const first = users.find(text => text.startsWith('SAY ')) ?? 'SAY nothing'
       return { reply: reply.say(first.slice('SAY '.length)), delayMs: 0 }

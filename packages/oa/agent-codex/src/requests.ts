@@ -8,10 +8,10 @@ import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory
  */
 const commandRequest = 'CodexBash'
 const fileChangeRequest = 'CodexFileChange'
-/** The modes a plan can be carried out in, the most cautious last. Approving a plan turns Codex's plan switch off and
- * goes on in the mode chosen (paseo 0.22.2 preparePlanImplementation).
+/** The mode a plan is carried out in. Approving a plan turns Codex's plan switch off and goes on in it (paseo 0.22.2
+ * preparePlanImplementation). Full access is not offered here: the user turns it on in the modes, which ask first.
  */
-const planModes = ['full-access', 'auto']
+const planModes = ['auto']
 /** What the daemon appends to a diff it cut at 12000 characters (tool-call-mapper-utils truncateDiffText, and
  * codex/tool-call-mapper fileChangesToPreview for a change of several files).
  */
