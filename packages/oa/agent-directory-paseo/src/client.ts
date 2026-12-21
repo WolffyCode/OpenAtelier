@@ -35,6 +35,7 @@ export interface CreateRequest {
   thinkingOptionId?: string
   idempotencyKey: string
   metadata: Record<string, string>
+  providerOptions?: Record<string, string | boolean>
 }
 
 type Opened = Result<'openProject'>
@@ -78,6 +79,23 @@ export interface TimelineObservation {
   release(): Promise<void>
 }
 
+type Queue = ReturnType<Official['agentQueue']>
+
+/** A message in an agent's queue, from the user or from another part of the daemon. */
+export type QueuedItem = Result<'listAgentQueue'>['items'][number]
+
+/** An agent's queue as the client keeps it. */
+export type QueueState = NonNullable<ReturnType<Queue['getSnapshot']>['data']>
+
+/** The switches an agent describes for the model it runs. */
+export type Controls = NonNullable<AgentSnapshot['controls']>
+
+/** A command as the agent reports it. */
+export type SlashCommand = Pick<Awaited<ReturnType<Official['listCommands']>>['commands'][number], 'name' | 'description' | 'argumentHint' | 'kind'>
+
+/** A Session that was not created yet. */
+export interface Draft { provider: string; cwd: string; model?: string }
+
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
   getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
@@ -103,7 +121,17 @@ export interface PaseoClient {
   searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
   observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
   createAgent(request: CreateRequest): Promise<AgentSnapshot>
-  sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'interrupt' }): Promise<unknown>
+  sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'steer' | 'queue' | 'interrupt' }): Promise<unknown>
+  agentQueue(agentId: string): Pick<Queue, 'subscribe' | 'getSnapshot' | 'read'>
+  listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[] }>
+  withdrawAgentQueueItem(agentId: string, messageId: string): Promise<{ readonly withdrawn: boolean }>
+  promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
+  setAgentMode(agentId: string, modeId: string): Promise<unknown>
+  setAgentModel(agentId: string, modelId: string): Promise<void>
+  setAgentThinkingOption(agentId: string, thinkingOptionId: string): Promise<unknown>
+  setAgentOptions(agentId: string, patch: Record<string, string | boolean>): Promise<unknown>
+  listProviderControls(draft: Draft): Promise<Pick<Result<'listProviderControls'>, 'controls' | 'options' | 'error'>>
+  listCommands(options: { agentId: string; draftConfig?: Draft }): Promise<{ readonly commands: readonly SlashCommand[]; readonly error: string | null }>
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>

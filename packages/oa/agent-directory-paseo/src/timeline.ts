@@ -2,17 +2,19 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  ConversationFrame, ConversationItem, Cursor, EarlierPage, FailureCode, ItemId, MessageId, PublicUpdate, Row, SearchInput, SearchPage,
-  SessionState, ToolOutput, TurnId,
+  Command, ConversationFrame, ConversationItem, Cursor, EarlierPage, FailureCode, ItemId, MessageId, PublicUpdate, Row, SearchInput, SearchPage,
+  QueuedMessage, SessionState, ToolOutput, TurnId, Usage,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent, PermissionRequest } from './agent.ts'
-import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client, QueueState, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { pendingOf, toolDetail } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
-import { callOf, type CallNote, type CallNotes } from './call-notes.ts'
+import type { CallNote, CallNotes } from './call-notes.ts'
+import type { PaseoCommands } from './commands.ts'
+import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurns } from './sessions.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -22,8 +24,9 @@ type ToolDetail = ToolCall['detail']
 type ToolUpdate = Extract<PublicUpdate, { toolCallId: string }>
 type PlanEntry = Extract<PublicUpdate, { sessionUpdate: 'plan' }>['entries'][number]
 type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
-/** A daemon timeline message for this agent, or the end of the subscription. */
-type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown }
+/** A daemon timeline message for this agent, the end of the subscription, or a hint to read again what is beside the history. */
+type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown } | { readonly type: 'queue' } | { readonly type: 'settings' }
+  | { readonly type: 'commands'; readonly commands: readonly Command[] }
 
 /** How much of a conversation one reader holds. Set by the deployment (§5.2). */
 export interface TimelineLimits {
@@ -31,6 +34,18 @@ export interface TimelineLimits {
   readonly windowRows: number
   /** Live changes a reader may fall behind by before it gets a fresh baseline instead. */
   readonly backlogLimit: number
+}
+
+/** What a conversation is put together from. */
+export interface TimelineParts {
+  readonly limits: TimelineLimits
+  /** Reads what can be changed about a Session. */
+  readonly options: PaseoOptions
+  readonly commands: PaseoCommands
+  /** What is known of calls besides the history. */
+  readonly notes: CallNotes
+  /** Host warning for commands that could not be read: the conversation goes on without them. */
+  readonly report: (error: unknown) => void
 }
 
 /** Shell output beyond this is cut from the front. Approval material is never cut. */
@@ -47,6 +62,31 @@ const turnEnds = new Set(['turn_completed', 'turn_failed', 'turn_canceled'])
 /** What a row alone does not say. */
 export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory'> {
   readonly notes: ReadonlyMap<string, CallNote>
+  /** Whether a user message joined a turn already running. */
+  readonly isSteered?: boolean
+}
+
+/** What stands for an answer the user typed hidden. */
+const hiddenAnswer = '••••'
+
+/** The daemon writes the answers to an agent's questions into the call's text, the secret ones too.
+ * @param call Daemon tool call.
+ * @returns Its detail with those answers hidden.
+ */
+function withoutSecrets({ detail, metadata }: ToolCall): ToolDetail {
+  if (detail.type !== 'plain_text' || !Array.isArray(metadata?.questions)) {
+    return detail
+  }
+  const questions: readonly { readonly id?: unknown; readonly isSecret?: unknown }[] = metadata.questions
+  const answers = (metadata.answers ?? {}) as Readonly<Record<string, unknown>>
+  let text = detail.text ?? ''
+  for (const { id, isSecret } of questions) {
+    const values = typeof id === 'string' ? answers[id] : undefined
+    if (isSecret === true && Array.isArray(values)) {
+      text = text.replaceAll(`${String(id)}: ${values.join(', ')}`, `${String(id)}: ${hiddenAnswer}`)
+    }
+  }
+  return { ...detail, text }
 }
 
 /** @param call Daemon tool call.
@@ -55,6 +95,8 @@ export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory'> {
  */
 function toolUpdate(call: ToolCall, { notes, namesCommandDirectory }: RowContext): ToolUpdate {
   const note = notes.get(call.callId)
+  const detail = withoutSecrets(call)
+  const directory = detail.type === 'shell' && namesCommandDirectory ? detail.cwd : undefined
   const output = toolOutput(call.detail)
   const error = call.status === 'failed' ? errorText(call.error) : undefined
   return {
@@ -63,7 +105,7 @@ function toolUpdate(call: ToolCall, { notes, namesCommandDirectory }: RowContext
     name: call.name,
     kind: toolKinds[call.detail.type],
     status: toolStatuses[call.status],
-    detail: toolDetail(call, call.detail, { namesCommandDirectory, scope: note?.scope }),
+    detail: toolDetail(call, detail, { directory, scope: note?.scope }),
     ...(output === undefined ? {} : { output }),
     ...(error === undefined ? {} : { error }),
     ...(call.status === 'canceled' ? { outcome: 'cancelled' } : {}),
@@ -141,13 +183,19 @@ const TURN_FAILED_CODE: FailureCode = 'turn-failed'
  * @returns What the user sees, or undefined for rows that are not part of the conversation shown here.
  */
 export function conversationItem(item: Item, rowId: string, context: RowContext): ConversationItem | undefined {
-  const text = (sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk', body: string, id: string | undefined): ConversationItem => ({
+  const text = (sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk', body: string, id: string | undefined): ConversationItem => ({
     kind: 'update', update: { sessionUpdate, content: { type: 'text', text: body }, messageId: brandString<MessageId>(id ?? rowId) },
   })
   switch (item.type) {
     case 'user_message':
       // The directory's message id is what this provider sent as the client id.
-      return text('user_message_chunk', item.text, item.clientMessageId ?? item.messageId)
+      return {
+        kind: 'update',
+        update: {
+          sessionUpdate: 'user_message_chunk', content: { type: 'text', text: item.text },
+          messageId: brandString<MessageId>(item.clientMessageId ?? item.messageId ?? rowId), ...(context.isSteered ? { steered: true } : {}),
+        },
+      }
     case 'assistant_message':
       return text('agent_message_chunk', item.text, item.messageId)
     case 'reasoning':
@@ -183,8 +231,13 @@ interface HeldRow {
   readonly startedAt: number | undefined
   /** When it stopped changing. */
   endedAt: number | undefined
+  /** A user message that joined a turn after the agent had started on it. */
+  readonly isSteered: boolean
   item: Item
 }
+
+/** Rows that show the agent at work. */
+const agentItems = new Set<Item['type']>(['assistant_message', 'reasoning', 'tool_call'])
 
 /** Puts the end of a turn between the turn's last row and the next event, which has a whole number. */
 const turnEndOffset = 0.5
@@ -236,17 +289,19 @@ export class TimelineRows {
     stopped: readonly string[] = [], notes: ReadonlyMap<string, CallNote> = new Map()) {
     this.stopped = new Set(stopped)
     this.notes = new Map(notes)
-    this.rows = entries.map(({ seqStart, seqEnd, turnId, timestamp, item }) => {
+    this.rows = []
+    for (const { seqStart, seqEnd, turnId, timestamp, item } of entries) {
       const recordedAt = Date.parse(timestamp)
       // The daemon keeps the time of the last event it merged into a row.
       const isMerged = seqEnd > seqStart
       const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId === undefined || turnId !== runningTurn
-      return {
+      this.rows.push({
         anchor: seqStart, seqEnd, turnId, item,
         startedAt: isMerged ? undefined : recordedAt,
         endedAt: isMerged && isSettled ? recordedAt : undefined,
-      }
-    })
+        isSteered: this.joins(item, turnId),
+      })
+    }
     for (const row of this.rows) {
       if (row.item.type === 'tool_call') {
         this.calls.set(row.item.callId, row)
@@ -257,6 +312,15 @@ export class TimelineRows {
   /** @returns Rows in display order. */
   held(): readonly HeldRow[] {
     return this.rows
+  }
+
+  /** @param item A new row.
+   * @param turnId Its turn.
+   * @returns Whether it is a user message in a turn the agent is already at work on. Queued messages start one together.
+   */
+  private joins(item: Item, turnId: string | undefined): boolean {
+    return item.type === 'user_message' && turnId !== undefined
+      && this.rows.some(row => row.turnId === turnId && agentItems.has(row.item.type))
   }
 
   /** @param turnId Turn that was stopped, or undefined when the daemon does not name it: then it is the newest one.
@@ -314,7 +378,7 @@ export class TimelineRows {
       continued.seqEnd = Math.max(continued.seqEnd, seq)
       return continued
     }
-    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, startedAt: time, endedAt: undefined, item }
+    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, startedAt: time, endedAt: undefined, isSteered: this.joins(item, turnId), item }
     this.rows.push(row)
     if (item.type === 'tool_call') {
       this.calls.set(item.callId, row)
@@ -375,7 +439,7 @@ export class TimelineRows {
  */
 function publicRow({ namesCommandDirectory }: PaseoAgent, { epoch, notes }: TimelineRows, row: HeldRow): Row | undefined {
   const id = `${epoch}:${String(row.anchor)}`
-  const item = conversationItem(row.item, id, { namesCommandDirectory, notes })
+  const item = conversationItem(row.item, id, { namesCommandDirectory, notes, isSteered: row.isSteered })
   return item && {
     id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor,
     ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
@@ -424,20 +488,53 @@ function activeTurn(agent: AgentSnapshot): NonNullable<SessionState['turn']> | n
   return { id: brandString<TurnId>(turn.turnId), ...(turn.startedAt === null ? {} : { startedAt: Date.parse(turn.startedAt) }) }
 }
 
+/** @param usage What the daemon reports of the context and cost.
+ * @returns The Session's usage, or undefined until the agent reported its context.
+ */
+function usageOf(usage: AgentSnapshot['lastUsage']): Usage | undefined {
+  const { contextWindowUsedTokens: used, contextWindowMaxTokens: size, totalCostUsd } = usage ?? {}
+  return used === undefined ? undefined : {
+    used, ...(size === undefined ? {} : { size }),
+    ...(totalCostUsd === undefined ? {} : { cost: { amount: totalCostUsd, currency: 'USD' } }),
+  }
+}
+
+/** @param queue The agent's queue in the daemon.
+ * @returns The user's messages in it. Reports of other agents wait there as well and are no messages of the user's.
+ */
+function queueOf(queue: Pick<QueueState, 'items' | 'meta'>): Required<Pick<SessionState, 'queue' | 'queueHeld'>> {
+  const items = queue.items.filter(({ sender }) => sender.kind === 'user').map((item): QueuedMessage => ({
+    messageId: brandString<MessageId>(item.id), prompt: [{ type: 'text', text: item.text }], queuedAt: Date.parse(item.enqueuedAt),
+  }))
+  return { queue: items, queueHeld: queue.meta.held && items.length > 0 }
+}
+
+/** What one open conversation holds between changes. */
+interface OpenView {
+  readonly agentId: string
+  readonly rows: TimelineRows
+  readonly pending: Map<string, PermissionRequest>
+  readonly queue: ReturnType<Client['agentQueue']>
+  /** The settings the reader has. */
+  readonly settings: SessionState
+  /** Whether a read of the settings is on its way. */
+  readonly reading: { isDue: boolean }
+  /** Asks for the settings to be read again. */
+  readonly hint: () => void
+}
+
 /** Live conversations of one agent. */
 export class PaseoTimeline {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
-   * @param limits Window and backlog sizes.
-   * @param notes What is known of calls besides the history.
+   * @param parts What a conversation shows besides its history, and how much of it one reader holds.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
-    private readonly limits: TimelineLimits,
-    private readonly notes: CallNotes,
+    private readonly parts: TimelineParts,
   ) {}
 
   /** This provider keeps nothing per reader between calls, so every follow starts with a baseline; `from` only tells
@@ -459,12 +556,12 @@ export class PaseoTimeline {
   async earlier(native: NativeRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
     const { epoch, anchor } = positionOf(before)
     const page = await this.read(native, signal, client => client.fetchAgentTimeline(native.id, {
-      direction: 'before', cursor: { epoch, seq: anchor }, limit: this.limits.windowRows, wholeTurns: true,
+      direction: 'before', cursor: { epoch, seq: anchor }, limit: this.parts.limits.windowRows, wholeTurns: true,
     }))
     if (page.epoch !== epoch || page.staleCursor) {
       throw new ProviderFailure('stale', 'The conversation was replaced since the row was read')
     }
-    const notes = this.notes.of(native.id, page.agent)
+    const notes = this.parts.notes.of(native.id, page.agent)
     const rows = new TimelineRows(page.epoch, page.entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
     return { rows: publicRows(this.agent, rows), hasEarlier: page.hasOlder }
   }
@@ -499,7 +596,7 @@ export class PaseoTimeline {
         window ??= await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: 1, wholeTurns: true })
         const { epoch }: TimelinePage = window
         window = await client.fetchAgentTimeline(agentId, {
-          direction: 'before', cursor: { epoch, seq: seq + 1 }, limit: this.limits.windowRows, wholeTurns: true,
+          direction: 'before', cursor: { epoch, seq: seq + 1 }, limit: this.parts.limits.windowRows, wholeTurns: true,
         })
       }
       const row = window.entries.find(holds)
@@ -553,33 +650,63 @@ export class PaseoTimeline {
       },
       error: (error) => { changes.push({ type: 'failed', error }) },
     })
+    const queue = guard.use(client => client.agentQueue(agentId))
+    const leaveQueue = queue.subscribe(() => { changes.push({ type: 'queue' }) })
+    // Hints come in bursts, and one read answers all those before it.
+    const reading = { isDue: false }
+    const hint = () => {
+      if (!reading.isDue) {
+        reading.isDue = true
+        changes.push({ type: 'settings' })
+      }
+    }
+    const unwatch = this.parts.options.watch(agentId, hint)
+    const leaveUpdates = guard.use(client => client.subscribe((message) => {
+      const isOwn = message.type === 'agent_update' && message.agentId === agentId
+      // What the daemon offers for the directory may arrive after the conversation was opened.
+      if (isOwn || message.type === 'providers_snapshot_update') {
+        hint()
+      }
+    }))
+    let hasCommands = false
     try {
       await observation.ready
       while (!ended()) {
-        const { windowRows } = this.limits
+        const { windowRows } = this.parts.limits
         const page = (await guard.run(client => client.fetchAgentTimeline(agentId, { direction: 'tail', limit: windowRows, wholeTurns: true }))).take()
         if (!page.agent) {
           throw new ProviderFailure('not-found', 'The daemon has no such agent')
         }
         const { agent } = page
         for (const request of agent.pendingPermissions) {
-          this.notes.add(agentId, request)
+          this.parts.notes.add(agentId, request)
         }
-        const notes = this.notes.of(agentId, agent)
+        const notes = this.parts.notes.of(agentId, agent)
         const endSeq = page.endCursor?.seq ?? -1
         const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
+        const waiting = queueOf((await guard.run(() => queue.read())).take())
+        const settings = await this.settings(guard, agent)
         yield offerFrom<ConversationFrame>(guard, () => ({
           cursor: cursorOf(lease.generation, rows),
           kind: 'baseline',
           page: {
-            state: { turn: activeTurn(agent) },
+            state: { turn: activeTurn(agent), ...waiting, ...settings },
             rows: publicRows(this.agent, rows),
             pending: [...pending.values()].map(request => pendingOf(this.agent, request)),
             hasEarlier: page.hasOlder,
           },
         }))
-        yield* this.apply(changes, agentId, rows, pending, guard, scope)
+        // A stopped agent would be started to answer. The catalog answers for it when the user asks.
+        if (!hasCommands && agent.status !== 'closed') {
+          hasCommands = true
+          void this.parts.commands.ask(guard, { agentId }).then((commands) => { changes.push({ type: 'commands', commands }) }, (error: unknown) => {
+            if (!scope.aborted) {
+              this.parts.report(error)
+            }
+          })
+        }
+        yield* this.apply(changes, { agentId, rows, pending, queue, settings, reading, hint }, guard, scope)
       }
     } catch (error) {
       if (!scope.aborted) {
@@ -587,8 +714,20 @@ export class PaseoTimeline {
       }
     } finally {
       stop()
+      leaveQueue()
+      unwatch()
+      leaveUpdates()
       await observation.release()
     }
+  }
+
+  /** @param guard The reader's connection.
+   * @param agent Daemon agent as just read.
+   * @returns What can be changed about the Session, and how much of its context is used.
+   */
+  private async settings(guard: Guard<Client>, agent: AgentSnapshot): Promise<Pick<SessionState, 'config' | 'usage'>> {
+    const usage = usageOf(agent.lastUsage)
+    return { config: await this.parts.options.read(guard, agent), ...(usage ? { usage } : {}) }
   }
 
   /** @param agentId Followed agent.
@@ -600,8 +739,8 @@ export class PaseoTimeline {
   private *annotated(
     agentId: string, rows: TimelineRows, request: PermissionRequest, guard: Guard<Client>,
   ): Generator<Offer<ConversationFrame>> {
-    const callId = this.notes.add(agentId, request) ?? callOf(request) ?? ''
-    const note = this.notes.of(agentId, null).get(callId)
+    const callId = this.parts.notes.add(agentId, request) ?? this.agent.callIn(request) ?? ''
+    const note = this.parts.notes.of(agentId, null).get(callId)
     const held = note && rows.annotate(callId, note)
     const row = held && publicRow(this.agent, rows, held)
     if (row) {
@@ -611,19 +750,44 @@ export class PaseoTimeline {
 
   /** @yields Frames for each change, until the scope ends or the reader needs a fresh baseline. */
   private async *apply(
-    changes: UpdateBuffer<Change>, agentId: string, rows: TimelineRows, pending: Map<string, PermissionRequest>,
-    guard: Guard<Client>, scope: AbortSignal,
+    changes: UpdateBuffer<Change>, view: OpenView, guard: Guard<Client>, scope: AbortSignal,
   ): AsyncGenerator<Offer<ConversationFrame>> {
+    const { agentId, rows, pending, queue, reading, hint } = view
+    let shown = JSON.stringify(view.settings)
+    const state = (value: SessionState) => offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: value }))
     const cursor = () => cursorOf(guard.lease.generation, rows)
     const requests = (): ConversationFrame => ({ cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(request => pendingOf(this.agent, request)) })
     for await (const change of changes.drain(scope)) {
       // A slow reader gets the current window instead of every change it missed.
-      if (changes.size > this.limits.backlogLimit) {
+      if (changes.size > this.parts.limits.backlogLimit) {
         changes.clear()
         return
       }
       if (change.type === 'failed') {
         throw new ProviderFailure('offline', 'The timeline subscription failed', { cause: change.error })
+      }
+      if (change.type === 'queue') {
+        const { data } = queue.getSnapshot()
+        if (data) {
+          yield state(queueOf(data))
+        }
+        continue
+      }
+      if (change.type === 'commands') {
+        yield state({ commands: change.commands })
+        continue
+      }
+      if (change.type === 'settings') {
+        reading.isDue = false
+        const found = (await guard.run(client => client.fetchAgent(agentId))).take()
+        const settings = found ? await this.settings(guard, found.agent) : {}
+        const text = JSON.stringify(settings)
+        // Most hints change nothing the user sees.
+        if (found && text !== shown) {
+          shown = text
+          yield state(settings)
+        }
+        continue
       }
       if (change.type === 'agent.timeline.replacement') {
         return
@@ -657,6 +821,10 @@ export class PaseoTimeline {
         }
         continue
       }
+      // An approved plan changes the mode, and a turn that ended has used more of the context.
+      if (event.type === 'permission_resolved' || turnEnds.has(event.type)) {
+        hint()
+      }
       if (event.type === 'permission_requested') {
         pending.set(event.request.id, event.request)
         yield* this.annotated(agentId, rows, event.request, guard)
@@ -672,7 +840,7 @@ export class PaseoTimeline {
       }
       if (event.type === 'turn_started' && event.turnId !== undefined) {
         const turn = { id: brandString<TurnId>(event.turnId), startedAt: Date.parse(change.payload.timestamp) }
-        yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: { turn } }))
+        yield state({ turn })
       }
       if (turnEnds.has(event.type)) {
         const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined
@@ -684,7 +852,7 @@ export class PaseoTimeline {
           pending.clear()
           yield offerFrom(guard, requests)
         }
-        yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: { turn: null } }))
+        yield state({ turn: null })
       }
     }
   }

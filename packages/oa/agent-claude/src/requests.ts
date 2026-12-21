@@ -1,7 +1,7 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
-import type { Choice, Question } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest, QuestionAnswer, SearchScope } from '@openatelier/agent-directory-paseo'
-import { type Fields, fieldsOf, listOf } from './fields.ts'
+import type { Question } from '@openatelier/agent-contracts/public'
+import type { LastingApproval, PermissionRequest, QuestionAnswer, SearchScope } from '@openatelier/agent-directory-paseo'
+import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
 
 /** Fields of the tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps none of
  * them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only the
@@ -14,6 +14,13 @@ const wideningFields: readonly (readonly [field: string, reason: string])[] = [
   ['dangerouslyDisableSandbox', 'The command runs outside the sandbox'],
 ]
 const mcpPrefix = 'mcp__'
+
+/** @param request Daemon request.
+ * @returns The call it is about.
+ */
+export function callIn({ metadata }: PermissionRequest): string | undefined {
+  return textOf(metadata?.toolUseId)
+}
 
 /** Where each search tool names its scope. The daemon's detail keeps only the text looked for. */
 const scopeFields: Readonly<Record<string, Readonly<Record<string, keyof SearchScope>>>> = {
@@ -64,23 +71,6 @@ export function unshownIn({ name, mcp, input, detail }: PermissionRequest): stri
   return name.startsWith(mcpPrefix) && !mcp ? 'The tool call names no server' : undefined
 }
 
-function textOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value : undefined
-}
-
-/** @param option Raw option of a question.
- * @param index Its place, which identifies it.
- * @returns The choice, or undefined when it has no label.
- */
-function choiceOf(option: unknown, index: number): Choice | undefined {
-  const { label, description } = fieldsOf(option)
-  const text = textOf(label)
-  if (text === undefined) {
-    return undefined
-  }
-  return { id: String(index), label: text, description: typeof description === 'string' ? description : '' }
-}
-
 /** AskUserQuestion's input. Each question is keyed by its full text, which is how Claude Code reads the answers
  * (paseo 0.22.2 claude/agent resolveClaudeAskUserQuestionAnswers). It takes a free-text answer to any question, and
  * reads an answer to every one.
@@ -111,4 +101,41 @@ export function questionsIn(request: PermissionRequest): Question[] | undefined 
  */
 export function answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown> {
   return { answers: Object.fromEntries(answers.map(({ question, values }) => [question.text, values.join(', ')])) }
+}
+
+/** Where Claude Code saves a rule for the user, when it is not forgotten with the Session. */
+const savedPlaces = ['localSettings', 'projectSettings', 'userSettings']
+
+/** Claude Code suggests rules together with where to keep them. Its own prompt offers them for good only when it
+ * suggests a settings file, and then saves them in the project's local settings.
+ * @param request Daemon request.
+ * @returns The lasting approvals, each with all the rules suggested, or none when one of them cannot be read.
+ */
+export function lastingIn(request: PermissionRequest): LastingApproval[] {
+  const suggestions = listOf(request.suggestions).map(fieldsOf).filter(({ type, behavior }) => type === 'addRules' && behavior === 'allow')
+  const rules = suggestions.flatMap(({ rules: suggested }) => listOf(suggested).map(fieldsOf))
+  const texts = rules.map(({ toolName, ruleContent }) => {
+    const tool = textOf(toolName)
+    return tool !== undefined && typeof ruleContent === 'string' ? `${tool}(${ruleContent})` : tool
+  })
+  if (rules.length === 0 || texts.includes(undefined)) {
+    return []
+  }
+  const approval = (scope: LastingApproval['scope'], destination: string): LastingApproval => (
+    { scope, rule: texts.join('\n'), updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination }] }
+  )
+  const isSaved = suggestions.every(({ destination }) => savedPlaces.includes(String(destination)))
+  return [approval('session', 'session'), ...isSaved ? [approval('project', 'localSettings')] : []]
+}
+
+/** @param request Daemon request.
+ * @returns For a plan, the modes it can be carried out in: with edits allowed, or asking each time. For an edit, the mode
+ * that allows the next ones, when Claude Code suggests it.
+ */
+export function modesAfter(request: PermissionRequest): string[] {
+  if (request.kind === 'plan') {
+    return ['acceptEdits', 'default']
+  }
+  const suggestsEdits = listOf(request.suggestions).map(fieldsOf).some(({ type, mode }) => type === 'setMode' && mode === 'acceptEdits')
+  return suggestsEdits ? ['acceptEdits'] : []
 }

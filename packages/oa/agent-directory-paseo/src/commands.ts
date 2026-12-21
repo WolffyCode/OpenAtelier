@@ -1,0 +1,74 @@
+/** What an agent offers after `/`: the commands it reports, and those OpenAtelier carries out itself. */
+import { randomUUID } from 'node:crypto'
+import type { Capability, Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
+import type { Runtime } from '@openatelier/paseo-runtime'
+import type { PaseoAgent } from './agent.ts'
+import type { PaseoClient as Client, SlashCommand } from './client.ts'
+import { ProviderFailure } from './failure.ts'
+import { type Guard, valueOf, withLease } from './leases.ts'
+
+/** What the provider must be able to do for an action. The interface has the others to itself. */
+const needed: Partial<Record<CommandAction, Capability>> = {
+  'new-session': 'create', rewind: 'rewind-conversation', fork: 'fork', rename: 'rename',
+  model: 'configure', mode: 'configure', plan: 'configure', effort: 'configure', speed: 'configure',
+  'add-directory': 'add-directory', tasks: 'follow-task',
+}
+
+/** @param agent The agent described.
+ * @param reported Commands it reports.
+ * @param offered What the provider can do.
+ * @returns Every command the user can run, by name. One OpenAtelier has an action for is never sent as text, not even
+ * while the action is missing.
+ */
+export function commandList(agent: PaseoAgent, reported: readonly SlashCommand[], offered: readonly Capability[]): Command[] {
+  const actions = agent.commands.filter((command) => {
+    const capability = needed[command.action]
+    return capability === undefined || offered.includes(capability)
+  })
+  const taken = new Set([...agent.hiddenCommands, ...agent.commands.flatMap(({ name, aliases }) => [name, ...aliases])])
+  const own = reported.filter(({ name }) => !taken.has(name)).map(({ name, description, argumentHint, kind }): Command => ({
+    name, aliases: [], description, ...(argumentHint === '' ? {} : { input: { hint: argumentHint } }),
+    kind: kind ?? 'command', runner: 'agent',
+  }))
+  return [...actions, ...own].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Asks one agent for its commands. */
+export class PaseoCommands {
+  /** @param runtime Shared private daemon.
+   * @param agent The agent served.
+   * @param offered What the provider can do.
+   */
+  constructor(
+    private readonly runtime: Runtime<Client>,
+    private readonly agent: PaseoAgent,
+    private readonly offered: readonly Capability[],
+  ) {}
+
+  /** Starts the agent in the directory for as long as it takes to answer, so the caller has checked the user's trust.
+   * @param query Host and directory of a Session not created yet.
+   * @param signal Caller cancellation.
+   * @returns The agent's commands there.
+   */
+  async draft(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
+    const { cwd } = query
+    if (cwd === undefined) {
+      throw new ProviderFailure('invalid', 'The commands depend on the directory')
+    }
+    const draftConfig = { provider: this.agent.provider, cwd }
+    // The daemon looks for an agent of this id first, and a draft has none.
+    return withLease(this.runtime, signal, guard => this.ask(guard, { agentId: randomUUID(), draftConfig }), ({ outcome }) => valueOf(outcome))
+  }
+
+  /** @param guard The asking request.
+   * @param options The agent asked, or a draft.
+   * @returns Its commands.
+   */
+  async ask(guard: Guard<Client>, options: Parameters<Client['listCommands']>[0]): Promise<Command[]> {
+    const { commands, error } = (await guard.run(client => client.listCommands(options))).take()
+    if (error !== null) {
+      throw new ProviderFailure('offline', error)
+    }
+    return commandList(this.agent, commands, this.offered)
+  }
+}

@@ -10,6 +10,7 @@ import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { PaseoAccount } from '../src/account.ts'
+import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions, nativeSession } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, next, providerSnapshot, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
@@ -37,7 +38,7 @@ function setup() {
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
   const account = new PaseoAccount(doubles.runtime, scripted, report)
-  return { ...paseo, ...doubles, report, account, sessions: new PaseoSessions(doubles.runtime, instance, scripted, account) }
+  return { ...paseo, ...doubles, report, account, sessions: new PaseoSessions(doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted)) }
 }
 
 function failsWith(code: string) {
@@ -894,7 +895,7 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   state.deliveryFailure = new Error('socket closed')
   await assert.rejects(sessions.send(ref('agent-1'), prompt('hi'), messageId, signal), failsWith('unknown-result'))
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
-  const restarted = new PaseoSessions(runtime, instance, scripted, new PaseoAccount(runtime, scripted, () => {}))
+  const restarted = new PaseoSessions(runtime, instance, scripted, new PaseoAccount(runtime, scripted, () => {}), new PaseoOptions(runtime, instance, scripted))
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')

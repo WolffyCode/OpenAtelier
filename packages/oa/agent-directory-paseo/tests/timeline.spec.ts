@@ -5,6 +5,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
 import { CallNotes } from '../src/call-notes.ts'
+import { usable } from '../src/catalog.ts'
+import { PaseoCommands } from '../src/commands.ts'
+import { PaseoOptions } from '../src/options.ts'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
@@ -173,8 +176,14 @@ function setup(windowRows = 50, backlogLimit = 100) {
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
   const notes = new CallNotes(scripted)
-  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit }, notes)
-  return { ...paseo, ...doubles, timeline, notes }
+  const options = new PaseoOptions(doubles.runtime, instance, scripted)
+  const commands = new PaseoCommands(doubles.runtime, scripted, usable)
+  const reported: unknown[] = []
+  const report = (error: unknown) => { reported.push(error) }
+  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { limits: { windowRows, backlogLimit }, options, commands, notes, report })
+  // Most tests watch the history alone. The one about commands opens a Session whose agent runs.
+  paseo.state.agents[0]!.status = 'closed'
+  return { ...paseo, ...doubles, timeline, notes, options, reported }
 }
 
 type StreamEvent = Extract<Parameters<ReturnType<typeof setup>['stream']>[0], { type: 'agent_stream' }>['payload']['event']
