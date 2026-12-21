@@ -9,7 +9,9 @@ import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { agentProvider } from './provider.ts'
 
-export type { AccountLogin, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
+export type {
+  AccountLogin, AppCommand, LastingApproval, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer, SearchScope,
+} from './agent.ts'
 
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'

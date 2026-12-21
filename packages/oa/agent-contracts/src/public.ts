@@ -70,6 +70,8 @@ export interface ModelEntry extends Choice {
 export interface ModeEntry extends Choice {
   /** The agent acts without asking, so the user confirms the choice first. */
   readonly unattended: boolean
+  /** The agent plans first and changes nothing until the user approves. */
+  readonly planning?: true
 }
 
 /** One connection of an agent. Its address and credentials never reach the browser. */
@@ -126,7 +128,7 @@ export interface AgentEntry {
  *
  * - `configure`: change a config option of an open Session.
  * - `steer`, `queue`, `interrupt`: accepted values of `SendInput.whenBusy`. `queue` also covers withdrawing and
- *   promoting a queued message.
+ *   promoting a queued message, so a Session keeps it between turns.
  * - `reconcile`: ask about a message whose delivery is unknown.
  * - `add-directory`: give an open Session another directory.
  * - `rewind-conversation`, `rewind-files`: go back to an earlier message. A Session with both offers all three scopes.
@@ -204,8 +206,12 @@ export type ConfigOption = {
   readonly id: string
   readonly name: string
   readonly description: string
-  /** The last three are OpenAtelier's own. Absent for an agent's own switches. */
-  readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'supplier' | 'fallback_model' | 'main_agent'
+  /**
+   * The values of a `mode` option are ids of `AgentEntry.modes`. `planning` is a boolean, for an agent whose planning is a
+   * switch beside its modes rather than a `ModeEntry` marked so. The last three are OpenAtelier's own. Absent for an
+   * agent's own switches.
+   */
+  readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'planning' | 'supplier' | 'fallback_model' | 'main_agent'
 } & (
   | { readonly type: 'select'; readonly currentValue: string; readonly options: readonly ConfigValue[] }
   | { readonly type: 'boolean'; readonly currentValue: boolean }
@@ -221,9 +227,13 @@ export interface OptionsQuery extends CatalogQuery {
   readonly modelId?: string
 }
 
-/** What OpenAtelier does itself for a command an agent only offers in its own terminal interface, or does better. */
-export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'model' | 'mode' | 'plan'
-  | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff'
+/**
+ * What OpenAtelier does itself for a command an agent only offers in its own terminal interface, or does better. A
+ * provider lists one only when it can do its part. `model`, `effort`, `speed` and `mode` open the config option of that
+ * category, `plan` chooses the planning mode, and what follows the command is the value or the message.
+ */
+export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'rename'
+  | 'model' | 'effort' | 'speed' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff'
 
 /**
  * An ACP `AvailableCommand`, offered after `/`. The list is the provider's: what the agent reports, its skills and
@@ -243,7 +253,10 @@ export type Command = {
   | { readonly runner: 'app'; readonly action: CommandAction }
 )
 
-/** Commands known before a Session exists. An open Session reports its own list in its state. */
+/**
+ * Commands known before a Session exists, or while its state has none because its agent is not running. Asking starts
+ * the agent in the directory, so it fails as `untrusted` until the user trusts it.
+ */
 export interface CommandsQuery extends CatalogQuery { readonly agentId: AgentId }
 
 /** How much of one allowance of the account is used, such as a five-hour or a weekly window. */
@@ -277,7 +290,13 @@ export interface DirectoryTrust {
    * runs is in `runs` only when it is `readable`: otherwise it is not on this machine yet or part of it cannot be read.
    */
   readonly plugins: readonly { readonly name: string; readonly readable: boolean }[]
-  /** Settings files of the directory that could not be read, so what they run is not listed. */
+  /**
+   * Settings of the directory that let an agent do more without asking, or change what its commands run in, such as
+   * network access, a further writable folder or an environment variable. `name` is the setting's full name, `value` what
+   * it is set to, as text.
+   */
+  readonly widens: readonly { readonly name: string; readonly value: string }[]
+  /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
   readonly unreadable: readonly string[]
 }
 
@@ -448,7 +467,8 @@ export interface ToolOutput {
 /**
  * One way to decide a request. Lasting approvals are ACP's `allow_always` with how far they reach: `session` is
  * forgotten with the Session; `project` and `user` are saved where the agent itself saves them, in the project's local
- * settings or the user's own. `rule` shows exactly what is approved from then on. `modeId` is the mode a plan's approval continues in.
+ * settings or the user's own. `rule` shows exactly what is approved from then on. With `modeId` the Session goes on in that
+ * mode: every way to approve a plan has one, and a call may offer one that lets the like of it through.
  */
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
   | { readonly kind: 'allow_once'; readonly modeId?: string }
@@ -484,6 +504,10 @@ export type Pending =
      * Session started in `SessionEntry.cwd`, so that one is never shown as where the command runs.
      */
     directoryUnknown?: true
+    /** Why the agent asks, in its own words. Not verified. */
+    reason?: string
+    /** Once approved the call runs outside the sandbox the agent otherwise works in, so it may reach any file and the network. */
+    outsideSandbox?: true
     options: readonly DecisionOption[]
   }
   | { kind: 'question'; requestId: RequestId; toolCallId?: string; questions: readonly Question[] }
@@ -613,6 +637,8 @@ export interface SessionState {
   readonly config?: readonly ConfigOption[]
   readonly commands?: readonly Command[]
   readonly queue?: readonly QueuedMessage[]
+  /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
+  readonly queueHeld?: boolean
   readonly usage?: Usage
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]

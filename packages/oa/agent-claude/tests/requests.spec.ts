@@ -7,7 +7,7 @@ import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/inter
 import { claudeCode } from '../src/agent.ts'
 import { unshownIn } from '../src/requests.ts'
 
-const claude = claudeCode({ state: '/none/.claude.json', plugins: '/none/plugins' })
+const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins' })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
 const decisions = (asked: PermissionRequest) => {
@@ -88,7 +88,7 @@ test('questions keep their full text, choices and free-text answer, and answers 
     { questionId: 'Which sizes?', choiceIds: ['1', '0'], text: ' XL ' }, { questionId: 'Which colour?', choiceIds: [], text: 'Green' },
   ] }
   const answers = { 'Which colour?': 'Green', 'Which sizes?': 'M, S, XL' }
-  assert.deepEqual(nativeResponse(claude, question(asked), answer), { behavior: 'allow', updatedInput: { answers } })
+  assert.deepEqual(nativeResponse(claude, question(asked), answer).response, { behavior: 'allow', updatedInput: { answers } })
 })
 
 test('questions that cannot be shown faithfully fall back to a request that can only be refused', () => {

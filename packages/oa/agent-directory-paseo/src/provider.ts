@@ -5,9 +5,11 @@ import type { Runtime } from '@openatelier/paseo-runtime'
 import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
 import { CallNotes } from './call-notes.ts'
-import { PaseoCatalog } from './catalog.ts'
+import { PaseoCatalog, usable } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
+import { PaseoCommands } from './commands.ts'
 import { PaseoInteractions } from './interactions.ts'
+import { PaseoOptions } from './options.ts'
 import { PaseoSessions } from './sessions.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 
@@ -30,9 +32,11 @@ export function agentProvider(
   const instance = brandString<InstanceId>(runtime.installationId)
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
-  const sessions = new PaseoSessions(runtime, instance, agent, account)
+  const settings = new PaseoOptions(runtime, instance, agent)
+  const commands = new PaseoCommands(runtime, agent, usable)
   const notes = new CallNotes(agent)
-  const timeline = new PaseoTimeline(runtime, instance, agent, options, notes)
+  const sessions = new PaseoSessions(runtime, instance, agent, account, settings)
+  const timeline = new PaseoTimeline(runtime, instance, agent, { limits: options, options: settings, commands, notes, report })
   const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, notes, report)
   return {
     key: providerKey(agent),
@@ -47,9 +51,14 @@ export function agentProvider(
       search: (native, input, signal) => timeline.search(native, input, signal),
       respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),
       cancel: (native, signal) => interactions.cancel(native, signal),
+      configure: (native, change, signal) => settings.configure(native, change, signal),
+      withdraw: (native, id, signal) => sessions.withdraw(native, id, signal),
+      promote: (native, id, how, signal) => sessions.promote(native, id, how, signal),
     },
     catalog: (query, signal) => catalog.follow(query, signal),
     refresh: (query, signal) => catalog.refresh(query, signal),
+    options: (query, signal) => settings.draft(query, signal),
+    commands: (query, signal) => commands.draft(query, signal),
     sessions: signal => sessions.follow(signal),
     ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
     create: (request, signal) => sessions.create(request, signal),

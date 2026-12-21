@@ -99,7 +99,7 @@ export type Mutation =
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
 
 /** What an agent's own files say about a directory. They are only read. */
-export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'unreadable'> {
+export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
   /** Directories the user already trusted in the agent's own interface. */
   readonly trusted: readonly string[]
 }

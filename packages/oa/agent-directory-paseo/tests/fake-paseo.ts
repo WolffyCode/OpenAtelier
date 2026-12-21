@@ -6,8 +6,8 @@ import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentId, Question } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
-import { type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
-import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
+import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
+import type { AgentSnapshot, AgentsPage, AgentsQuery, Controls, CreateRequest, Draft, PaseoClient, ProviderSnapshot, QueuedItem, SlashCommand, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
 import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
@@ -18,12 +18,18 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
  * questions and answers have the public shape already.
  */
 export const scripted: PaseoAgent = {
-  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', hiddenModeIds: ['plan'], suppliers: [],
+  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', suppliers: [],
+  switchCategories: { quick: 'speed' }, commands: [], hiddenCommands: [],
   namesCommandDirectory: true,
+  commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
+  leavesSandbox: () => false,
+  callIn: ({ metadata }) => (typeof metadata?.toolUseId === 'string' ? metadata.toolUseId : undefined),
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
   loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
   unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
+  lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
+  modesAfter: ({ kind, input }) => (kind === 'plan' ? ['fast', 'default'] : (input?.modes ?? []) as string[]),
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** The key its provider registers under. */
@@ -92,6 +98,11 @@ export function fakePaseo() {
     inspectionError: null as string | null,
     diagnostic: 'authenticated',
     acknowledged: true,
+    queue: { items: [] as readonly QueuedItem[], held: false },
+    controls: [] as Controls,
+    controlsError: null as string | null,
+    commands: [] as SlashCommand[],
+    commandsError: null as string | null,
     snapshotFailure: undefined as Error | undefined,
     agents: [] as AgentSnapshot[],
     pageLimit: 200,
@@ -235,7 +246,42 @@ export function fakePaseo() {
       return {}
     }),
   }
-  const client: PaseoClient = { ...calls, ...sessionCalls }
+  const queueListeners = new Set<() => void>()
+  const queueState = () => ({ items: state.queue.items, byId: new Map(state.queue.items.map(item => [item.id, item])), meta: { held: state.queue.held } })
+  const agentCalls = {
+    agentQueue: vi.fn((_agentId: string) => ({
+      read: async () => queueState(),
+      getSnapshot: () => ({ status: 'ready' as const, data: queueState(), hasOlder: false, loadingOlder: false, error: null, pending: new Set<string>() }),
+      subscribe: (listener: () => void) => {
+        queueListeners.add(listener)
+        return () => { queueListeners.delete(listener) }
+      },
+    })),
+    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items })),
+    withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: state.queue.items.some(({ id }) => id === messageId) })),
+    promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
+      promoted: state.queue.items.some(({ id }) => id === messageId),
+    })),
+    setAgentMode: vi.fn(async (agentId: string, modeId: string) => { change(agentId, { currentModeId: modeId }) }),
+    setAgentModel: vi.fn(async (agentId: string, modelId: string) => { change(agentId, { model: modelId }) }),
+    setAgentThinkingOption: vi.fn(async (agentId: string, id: string) => { change(agentId, { effectiveThinkingOptionId: id }) }),
+    setAgentOptions: vi.fn(async (agentId: string, patch: Record<string, string | boolean>) => {
+      change(agentId, { options: { ...state.agents.find(agent => agent.id === agentId)?.options, ...patch } })
+    }),
+    listProviderControls: vi.fn(async (_draft: Draft) => ({ controls: state.controls, options: {}, error: state.controlsError })),
+    listCommands: vi.fn(async (_options: { agentId: string; draftConfig?: Draft }) => ({ commands: state.commands, error: state.commandsError })),
+  }
+  const change = (agentId: string, patch: Partial<AgentSnapshot>) => {
+    Object.assign(state.agents.find(agent => agent.id === agentId) ?? {}, patch)
+  }
+  /** @param items What waits in the queue now.
+   * @param held Whether it waits for another message.
+   */
+  const queue = (items: readonly QueuedItem[], held = false) => {
+    state.queue = { items, held }
+    for (const listener of queueListeners) listener()
+  }
+  const client: PaseoClient = { ...calls, ...sessionCalls, ...agentCalls }
   /** @param entries ProviderSnapshot pushed for a directory, or the global one.
    * @param generatedAt When the daemon produced it, defaulting to now.
    */
@@ -257,7 +303,7 @@ export function fakePaseo() {
     for (const observer of timelineObservers) observer.error(error)
   }
   return {
-    client, calls: { ...calls, ...sessionCalls }, state, push, listeners, released, observers, releasedAgents, publish, now,
+    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, queue, queueListeners, state, push, listeners, released, observers, releasedAgents, publish, now,
     timelineObservers, releasedTimeline, stream, failTimeline,
   }
 }

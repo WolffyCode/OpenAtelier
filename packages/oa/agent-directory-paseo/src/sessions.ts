@@ -9,10 +9,10 @@ import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
-import { offeredModes } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
+import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -37,10 +37,14 @@ export function stoppedTurns(agent: AgentSnapshot | null): string[] {
   return keys.filter(key => key.startsWith(stoppedTurnPrefix)).map(key => key.slice(stoppedTurnPrefix.length))
 }
 const pageSize = 200
+/** A message may have waited in the queue for turns that came before it. */
+const reconciledRows = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
 /** History stays readable in every state of a Session. */
 const reads: readonly Capability[] = ['follow', 'earlier', 'search']
-const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile']
+const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
+/** Ways to put a message into a running turn. */
+const midTurn: readonly Capability[] = ['steer', 'interrupt']
 const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
   initializing: 'running', idle: 'idle', running: 'running', error: 'error', closed: 'closed',
 }
@@ -68,6 +72,13 @@ interface DeliveryClaim {
 
 /** What one delivery attempt established about its message. */
 type Attempt = 'not-sent' | 'answered' | 'unsettled'
+
+/** @param agent Daemon agent.
+ * @returns Whether a turn runs or waits for the user.
+ */
+function isBusy({ status, pendingPermissions }: AgentSnapshot): boolean {
+  return status === 'running' || status === 'initializing' || pendingPermissions.length > 0
+}
 
 /** @param definition The agent this provider serves.
  * @param agent Daemon agent.
@@ -114,7 +125,7 @@ export function nativeSession(
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
-    actions: [...reads, ...isWritable ? writes : [], ...managing],
+    actions: [...reads, ...isWritable ? writes : [], ...isWritable && isBusy(agent) ? midTurn : [], ...managing],
   }
 }
 
@@ -135,9 +146,19 @@ function promptText(prompt: readonly PromptBlock[]): string {
  * @param messageId Message being delivered.
  * @returns Whether that message is in the agent's newest turn, so the agent is busy with it.
  */
-async function startedLatestTurn(client: Client, agentId: string, messageId: MessageId): Promise<boolean> {
-  const turn = await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: 1, wholeTurns: true })
-  return turn.entries.some(({ item }) => item.type === 'user_message'
+function startedLatestTurn(client: Client, agentId: string, messageId: MessageId): Promise<boolean> {
+  return isInHistory(client, agentId, messageId, 1)
+}
+
+/** @param client Connected daemon.
+ * @param agentId Agent asked about.
+ * @param messageId Message sent to it.
+ * @param rows How many of the newest rows to look through, completed to whole turns.
+ * @returns Whether the agent took the message in one of them.
+ */
+async function isInHistory(client: Client, agentId: string, messageId: MessageId, rows: number): Promise<boolean> {
+  const page = await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: rows, wholeTurns: true })
+  return page.entries.some(({ item }) => item.type === 'user_message'
     && (item.messageId === messageId || item.clientMessageId === messageId))
 }
 
@@ -170,12 +191,14 @@ export class PaseoSessions {
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
    * @param account The connection's account, shared with the catalog.
+   * @param options The agent's own switches, checked before creation.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly account: PaseoAccount,
+    private readonly options: PaseoOptions,
   ) {}
 
   /** @param signal Ends the stream.
@@ -209,6 +232,12 @@ export class PaseoSessions {
       const snapshot = entries.find(entry => entry.provider === provider)
       const { supplier, options } = creationOptions(this.agent, snapshot, input)
       await this.admit(guard, supplier)
+      const config = input.config ?? []
+      if (config.length > 0) {
+        const switches = await this.options.switches(guard, input.cwd, options.model)
+        config.forEach((change) => { checkChange(switches, change) })
+      }
+      const providerOptions = Object.fromEntries(config.map(({ configId, value }) => [configId, value]))
       const opened = (await guard.run(client => client.openProject(input.cwd))).take()
       if (!opened.workspace) {
         const code = opened.errorCode === 'directory_not_found' ? 'invalid' : 'offline'
@@ -216,7 +245,7 @@ export class PaseoSessions {
       }
       const workspaceId = opened.workspace.id
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options,
+        provider, cwd: input.cwd, workspaceId, ...options, ...(config.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`,
         metadata: { [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}) },
@@ -288,17 +317,16 @@ export class PaseoSessions {
       }
       const supplier = this.supplierOf(found.agent)
       await this.admit(guard, supplier)
-      const { status, pendingPermissions } = found.agent
-      const isBusy = status === 'running' || status === 'initializing' || pendingPermissions.length > 0
-      // Paseo would interrupt or queue a busy agent, and neither is a plain send. A retry of the message that
-      // started the current turn goes through: the daemon answers it from its receipt without interrupting.
-      if (isBusy && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
+      // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
+      // current turn goes through: the daemon answers it from its receipt without interrupting.
+      const isRefused = input.whenBusy === undefined && isBusy(found.agent)
+      if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
       const text = promptText(input.prompt)
       const write = (client: Client) => {
         progress.attempt = 'unsettled'
-        return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'interrupt' })
+        return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt' })
       }
       const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
       // Once handed over, its outcome is recorded whatever happened meanwhile.
@@ -330,7 +358,7 @@ export class PaseoSessions {
     })
   }
 
-  /** The history shows a message that arrived. That it is missing only proves the opposite when this provider holds no
+  /** The queue or the history shows a message that arrived. That it is missing only proves the opposite when this provider holds no
    * delivery of it: then the Host was started anew, and with it the daemon the message was on its way to.
    * @param native Agent the message went to.
    * @param messageId Its delivery key.
@@ -343,12 +371,54 @@ export class PaseoSessions {
       throw foreign
     }
     return withLease(this.runtime, signal, async (guard) => {
-      const isStarted = (await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()
-      if (isStarted) {
+      const queue = (await guard.run(client => client.listAgentQueue(native.id))).take()
+      const isTaken = queue.items.some(({ id }) => id === messageId)
+        || (await guard.run(client => isInHistory(client, native.id, messageId, reconciledRows))).take()
+      if (isTaken) {
         return 'accepted'
       }
       return this.claims.get(native.id)?.messageId === messageId ? 'unknown' : 'not-delivered'
     }, ({ outcome }) => valueOf(outcome))
+  }
+
+  /** @param native Agent whose queue holds the message.
+   * @param messageId Message to take back.
+   * @param signal Caller cancellation before the request is sent.
+   */
+  withdraw(native: NativeRef, messageId: MessageId, signal: AbortSignal): Promise<void> {
+    return this.unqueue(native, signal, async client => (await client.withdrawAgentQueueItem(native.id, messageId)).withdrawn)
+  }
+
+  /** @param native Agent whose queue holds the message.
+   * @param messageId Message to send now. What was queued before it goes along, since the queue keeps its order.
+   * @param how Whether it joins the running turn or replaces it.
+   * @param signal Caller cancellation before the request is sent.
+   */
+  promote(native: NativeRef, messageId: MessageId, how: 'steer' | 'interrupt', signal: AbortSignal): Promise<void> {
+    return this.unqueue(native, signal, async client => (await client.promoteAgentQueueItem(native.id, messageId, how)).promoted)
+  }
+
+  /** @param native Agent whose queue holds the message.
+   * @param signal Caller cancellation before the request is sent.
+   * @param call Asks the daemon, and answers whether the message was still waiting.
+   */
+  private async unqueue(native: NativeRef, signal: AbortSignal, call: (client: Client) => Promise<boolean>): Promise<void> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    await withLease(this.runtime, signal, async (guard) => {
+      const asking = guard.write(call)
+      let wasWaiting: boolean
+      try {
+        wasWaiting = await asking
+      } catch (error) {
+        throw delivered(error)
+      }
+      if (!wasWaiting) {
+        throw new ProviderFailure('stale', 'The message no longer waits in the queue')
+      }
+    }, ({ outcome }) => { valueOf(outcome) })
   }
 
   /** @param agent Daemon agent.
@@ -540,12 +610,12 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   }
   const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
   const modeId = input.modeId ?? agent.defaultModeId
-  if (!offeredModes(agent, snapshot).some(mode => mode.id === modeId)) {
+  if (!(snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
-  // Neither is offered in the catalog, so a request for one comes from a caller that did not read it.
-  if (input.config?.length || input.directories?.length) {
-    throw new ProviderFailure('unsupported', 'The agent takes no further options or directories')
+  // Not offered in the catalog, so a request for one comes from a caller that did not read it.
+  if (input.directories?.length) {
+    throw new ProviderFailure('unsupported', 'The agent takes no further directories')
   }
   const { strengthId } = input
   return { supplier, options: { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) } }

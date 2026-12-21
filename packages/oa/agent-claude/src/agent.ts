@@ -2,9 +2,11 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
+import { appCommands, hiddenCommands } from './commands.ts'
 import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
-import { answerInput, questionsIn, searchScopeIn, unshownIn } from './requests.ts'
+import { answerInput, callIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn } from './requests.ts'
+import { settingsProblems } from './settings-problems.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
@@ -20,15 +22,24 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     label: 'Claude Code',
     // Asks before each tool use. Paseo 0.22.2 defaults to auto, where a classifier approves on the user's behalf.
     defaultModeId: 'default',
-    // Approving a plan is not offered yet, so neither is the mode that makes one.
-    hiddenModeIds: ['plan'],
+    planningModeId: 'plan',
+    switchCategories: { fast_mode: 'speed' },
+    commands: appCommands,
+    hiddenCommands,
     suppliers,
     // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.
     namesCommandDirectory: false,
+    commandDirectoryIn: () => undefined,
+    callIn,
+    // A command that would leave the sandbox can only be refused (`unshownIn`).
+    leavesSandbox: () => false,
     loginOf,
     unshownIn,
     questionsIn,
     answerInput,
+    lastingIn,
+    modesAfter,
+    settingsProblems: directory => settingsProblems(directory, files),
     searchScopeIn,
     inspectDirectory: directory => inspectDirectory(directory, files),
   }

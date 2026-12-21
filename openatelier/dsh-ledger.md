@@ -80,6 +80,7 @@
 | 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
 | 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
 | 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
+| 0311-D30 | `tsconfig.base.json` | 登记各家模块共用的解析件 `@openatelier/agent-directory-paseo/parsing` 的源码路径 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |

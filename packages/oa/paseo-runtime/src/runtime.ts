@@ -243,9 +243,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       const idle = this.health.state === 'idle' && (!stage || stage === 'stopped')
       return idle ? 'idle' : 'unknown'
     }
-    if (current.probes.remaining) {
-      return 'active'
-    }
+    // A discovery that is still protected is no work of the user's: `shutdown` has the daemon stopped after it.
     // An agent keeps working whether or not anyone watches its Session, so the daemon itself is asked.
     const working = await until(current.client.fetchAgents({ filter: { statuses: workingStatuses }, page: { limit: 1 } }), signal)
     return working.entries.length > 0 ? 'active' : 'idle'
