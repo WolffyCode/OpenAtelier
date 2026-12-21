@@ -38,7 +38,7 @@ const operation = { operationId: identifier<OperationId>(), digest: z.string().r
 const capabilities = Object.keys({
   create: true, send: true, follow: true, cancel: true, respond: true, rename: true, archive: true, unarchive: true,
   'mark-read': true, configure: true, steer: true, queue: true, interrupt: true, reconcile: true,
-  'finish-setup': true, abandon: true, 'add-directory': true, 'rewind-conversation': true,
+  'add-directory': true, 'rewind-conversation': true,
   'rewind-files': true, fork: true, 'carry-in': true, import: true, limits: true, earlier: true, search: true,
   'follow-task': true, 'stop-task': true, 'archive-task': true,
 } satisfies Record<Capability, true>) as [Capability, ...Capability[]]

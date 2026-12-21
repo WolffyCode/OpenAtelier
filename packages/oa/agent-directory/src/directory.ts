@@ -3,7 +3,8 @@ import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust,
-  IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, TaskId, TrustQuery,
+  IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, OperationId,
+  Reconciled, TaskId, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel,
@@ -153,10 +154,10 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       }
     }, unavailable)
     this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
-      row => this.reconcile(row), key => this.registrations.get(key))
+      row => this.refreshCreation(row), key => this.registrations.get(key))
   }
 
-  private async reconcile(row: Snapshot['creates'][number]): Promise<void> {
+  private async refreshCreation(row: Snapshot['creates'][number]): Promise<void> {
     const source = this.registrations.get(row.provider)
     if (!source || source.provider.instance !== row.instance) return
     const release = this.sessions.retain([source], source.lifetime.signal)
@@ -452,6 +453,18 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       await callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
         route.channel.respond(route.binding.native, requestId, answer, route.signal))
     })
+  }
+
+  async reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled> {
+    this.checkQuery(ref)
+    const send = this.operations.sent(ref.id, operationId)
+    if (!send) throw failure('not-found')
+    if (send.status !== 'unknown') return send.status === 'accepted' ? 'accepted' : 'not-delivered'
+    const outcome = await this.act(ref, 'reconcile', signal, (channel, native, scope) => channel.reconcile?.(native, send.messageId, scope))
+    if (outcome === 'accepted') await this.operations.confirm(ref.id, send.messageId, 'accepted')
+    if (outcome === 'not-delivered') await this.operations.forget(ref.id, send.messageId)
+    this.sessions.changes.publish()
+    return outcome
   }
 
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {

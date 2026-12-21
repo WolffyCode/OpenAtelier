@@ -58,7 +58,7 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
 })
 
 const reads = ['follow', 'earlier', 'search']
-const writes = ['send', 'cancel', 'respond']
+const writes = ['send', 'cancel', 'respond', 'reconcile']
 const manages = ['rename', 'archive']
 
 const states = [
@@ -886,4 +886,18 @@ test('a sign-out read while a busy agent is checked for this message stops the d
   looked.resolve(undefined)
   await assert.rejects(sending, failsWith('login-required'))
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+})
+
+test('a message of unknown outcome is found in the history, stays unknown while it may still arrive, and is given up after a restart', async () => {
+  const { sessions, state, calls, runtime } = setup()
+  state.agents = [agentSnapshot()]
+  state.deliveryFailure = new Error('socket closed')
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('hi'), messageId, signal), failsWith('unknown-result'))
+  assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
+  const restarted = new PaseoSessions(runtime, instance, scripted, new PaseoAccount(runtime, scripted, () => {}))
+  assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
+  state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])
+  assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
+  await assert.rejects(sessions.reconcile(ref('agent-1', brandString<InstanceId>('other')), messageId, signal), failsWith('not-found'))
 })

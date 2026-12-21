@@ -6773,11 +6773,11 @@ export interface AgentConfig {
 /** Conversation sizes and waits, set by the deployment. */
 export interface Config {
   /** Rows of the newest whole turns a reader starts from. Defaults to 200. */
-  windowRows?: number
+  windowRows: number
   /** Live changes a reader may fall behind by before it gets a fresh window. Defaults to 1000. */
-  backlogLimit?: number
+  backlogLimit: number
   /** Milliseconds to wait for the daemon to confirm an answer. Defaults to 15000. */
-  answerTimeoutMs?: number
+  answerTimeoutMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory-paseo -->
@@ -6804,17 +6804,17 @@ export interface Config {
 
 ## `@openatelier/paseo-runtime`
 
-- `inject`: `workspaceRegistry`
+- `inject`: `workspaceRegistry` · `oaHostSource`
 - `source`: [`packages/oa/paseo-runtime/src/index.ts`](../packages/oa/paseo-runtime/src/index.ts)
 
 ```ts config-catalog
-/** The desktop identity and deployment root are supplied by the installation. */
-export interface Config extends PaseoInstallation {
+/** Everything about the installation comes from the running Host unless it is given here. */
+export interface Config extends Partial<PaseoInstallation> {
   /**
    * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
-   * so a workspace or machine-wide Paseo is never launched.
+   * so a workspace or machine-wide Paseo is never launched. Defaults to the installation this package belongs to.
    */
-  deploymentRoot: string
+  deploymentRoot?: string
   /** Milliseconds allowed for each launch, credential read and handshake attempt. Defaults to 15000. */
   timeoutMs?: number
   /** Further connection attempts after a failure. Identity conflicts are never retried. Defaults to 2. */

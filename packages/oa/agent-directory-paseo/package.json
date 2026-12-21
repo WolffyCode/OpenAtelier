@@ -27,12 +27,14 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-workspace": "workspace:*",
-    "@openatelier/paseo-runtime": "workspace:*"
+    "@openatelier/paseo-runtime": "workspace:*",
+    "@deepseek-ai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-workspace": "workspace:*",
-    "@openatelier/paseo-runtime": "workspace:*"
+    "@openatelier/paseo-runtime": "workspace:*",
+    "@deepseek-ai/schemastery": "workspace:~"
   },
   "files": [
     "lib/index.js",

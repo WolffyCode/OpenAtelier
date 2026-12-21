@@ -118,7 +118,8 @@ function write(path: string, value: object) {
 /** Owns channel validation, config publication and recovery journal. */
 export class ChannelFiles {
   readonly home: string
-  private readonly record: string
+  /** Journal of the daemon this installation owns. */
+  readonly record: string
   private readonly config: string
   private readonly identity: object
   private readonly providers: Readonly<Record<string, ProviderSettings>>

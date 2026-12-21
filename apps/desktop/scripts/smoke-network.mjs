@@ -46,8 +46,11 @@ function targetOf(options) {
 
 const connect = net.Socket.prototype.connect
 net.Socket.prototype.connect = function (...args) {
-  const target = targetOf(address(args))
-  if (!allowed.has(target)) refuse('socket', target)
+  const options = address(args)
+  const target = targetOf(options)
+  // A socket file reaches only another process of this machine.
+  const isLocalFile = typeof options.path === 'string' && options.port === undefined
+  if (!isLocalFile && !allowed.has(target)) refuse('socket', target)
   return connect.apply(this, args)
 }
 const secure = tls.connect
@@ -75,7 +78,10 @@ for (const transport of [http, https]) {
     const request = transport[method]
     transport[method] = function (input, ...args) {
       const options = typeof input === 'string' ? new URL(input) : input
-      observeRequest(transport === http ? 'http' : 'https', targetOf(options), options.pathname ?? options.path ?? '/')
+      // A request that brings its own connection is judged by where that connection goes, not by the host it names.
+      if (typeof options.createConnection !== 'function') {
+        observeRequest(transport === http ? 'http' : 'https', targetOf(options), options.pathname ?? options.path ?? '/')
+      }
       return request.call(this, input, ...args)
     }
   }

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { SmokeChannel } from '../scripts/smoke-channel.ts'
 
-async function launch(mode: 'normal' | 'no-switch' | 'no-preload' | 'late-request') {
+async function launch(mode: 'normal' | 'no-switch' | 'no-preload' | 'late-request' | 'late-websocket' | 'socket-file') {
   const home = mkdtempSync(join(tmpdir(), 'desktop-network-'))
   const environment = {
     HOME: home, DSH_HOME: join(home, 'dsh'), DSH_AGENTS_HOME: join(home, 'agents'), OA_DATA_ROOT: join(home, 'data'),
@@ -20,6 +20,19 @@ async function launch(mode: 'normal' | 'no-switch' | 'no-preload' | 'late-reques
     '-e', `process.on('message', message => {
       if (message === 'late-request') {
         try { require('node:net').connect(7897, '127.0.0.1') } catch (error) { process.send(String(error)) }
+      }
+      if (message === 'late-websocket') {
+        const createConnection = () => require('node:net').connect(7897, '127.0.0.1')
+        try { require('node:http').get({ host: 'localhost', createConnection }) } catch (error) { process.send(String(error)) }
+      }
+      if (message === 'socket-file') {
+        const path = require('node:path').join(process.env.HOME, 's')
+        const server = require('node:http').createServer((_request, response) => response.end('local')).listen(path, () => {
+          const createConnection = () => require('node:net').connect(path)
+          require('node:http').get({ host: 'localhost', createConnection }, (response) => {
+            response.resume().on('end', () => { server.close(); process.send('answered') })
+          })
+        })
       }
       if (message === 'stop') process.exit(0)
     }); process.send('started')`,
@@ -40,13 +53,15 @@ async function launch(mode: 'normal' | 'no-switch' | 'no-preload' | 'late-reques
   return { channel, child, exit }
 }
 
-it.each(['normal', 'late-request'] as const)('checks each child through exit (%s)', async (mode) => {
+it.each(['normal', 'late-request', 'late-websocket', 'socket-file'] as const)('checks each child through exit (%s)', async (mode) => {
   const { channel, child, exit } = await launch(mode)
   await channel.check('http://127.0.0.1:43001/')
-  if (mode === 'late-request') child.send(mode)
+  const answered = mode === 'socket-file' ? once(child, 'message') : undefined
+  if (mode !== 'normal') child.send(mode)
+  await answered
   child.send('stop')
   expect(await exit).toEqual([0, null])
-  if (mode === 'normal') channel.finish()
+  if (mode === 'normal' || mode === 'socket-file') channel.finish()
   else expect(() => { channel.finish() }).toThrow(/invalid network report|nonzero network audit/)
 })
 

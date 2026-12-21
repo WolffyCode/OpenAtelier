@@ -25,9 +25,12 @@ const versionOf = name => JSON.parse(readFileSync(join(modules, name, 'package.j
 const versions = Object.fromEntries([...shipped, '@getpaseo/server', '@getpaseo/client'].map(name => [name, versionOf(name)]))
 assert.equal(existsSync(join(modules, '@getpaseo', 'server', 'dist', 'server', 'builtin-plugins')), false, 'bundled plugins shipped')
 
-// The Host plugins ship inactive: the OpenAtelier deployment patch must not insert any of them.
+// The OpenAtelier deployment patch must insert every Host plugin.
 const patch = readFileSync(join(modules, '@deepseek-ai', 'dsh-desktop-host', 'openatelier.patch.yml'), 'utf8')
-for (const name of hostPlugins) assert.equal(patch.includes('@openatelier/' + name), false, name + ' is enabled by default')
+for (const name of hostPlugins) assert.ok(patch.includes(`name: '@openatelier/${name}'`), name + ' is not enabled')
+
+// Files the runtime starts by path, which no import would miss.
+for (const file of ['plugin', 'scripts/stop-later.mjs']) assert.ok(existsSync(join(modules, '@openatelier', 'paseo-runtime', file)), file + ' did not ship')
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-smoke-')))
 writeFileSync(join(root, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
@@ -35,10 +38,11 @@ const { apply } = await import(pathToFileURL(join(modules, '@openatelier', 'pase
 let runtime
 const disposers = []
 await apply({
+  oaHostSource: { local: () => ({ id: 'packaged-smoke', name: 'smoke', isLocal: true, online: true }) },
   workspaceRegistry: { activities: { register: () => () => {} } },
   provide: (_name, service) => { runtime = service },
   effect: (register) => { disposers.push(register()) },
-}, { root, channel: 'alpha', installationId: 'packaged-smoke', deploymentRoot, timeoutMs: startMs })
+}, { root, channel: 'alpha', deploymentRoot, providers: { claude: {} }, timeoutMs: startMs })
 assert.ok(runtime, 'the runtime plugin provided no service')
 const lease = await runtime.acquire(AbortSignal.timeout(startMs))
 const generation = lease.generation

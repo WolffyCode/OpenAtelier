@@ -177,17 +177,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled> {
-    return unavailable({ ref, operationId }, signal)
-  }
-
-  @Remote
-  async finishSetup(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    return unavailable(ref, signal)
-  }
-
-  @Remote
-  async abandon(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    return unavailable(ref, signal)
+    return this.host.reconcile(ref, operationId, signal)
   }
 
   @Remote

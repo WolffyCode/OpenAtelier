@@ -44,7 +44,7 @@ test('a connection\'s environment reaches only its own Sessions, stays out of ev
   const runtime = new PaseoRuntime({
     root: env.OA_DATA_ROOT, channel: 'alpha', installationId: 'suppliers', providers: { claude: {} },
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node',
+    command: process.execPath, executable: 'node', stopLater: () => {},
     environment: { HOME: env.HOME, PATH: env.PATH, TMPDIR: env.TMPDIR, LANG: 'en_US.UTF-8' },
     timeoutMs: startMs, retries: 0, retryDelayMs: 0, report: () => {},
   })

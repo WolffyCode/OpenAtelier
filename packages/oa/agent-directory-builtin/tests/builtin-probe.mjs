@@ -1,6 +1,4 @@
 /** Test-only service contribution inside the isolated Desktop Host. */
-import * as directory from 'directory-entry'
-import * as builtin from 'builtin-entry'
 import { LlmAdapter } from 'llm-entry'
 
 export function apply(ctx) {
@@ -18,7 +16,7 @@ export function apply(ctx) {
 }
 
 async function exercise(ctx) {
-  const hostId = 'private-test-host'
+  const hostId = ctx.get('oaHostSource').local().id
   const signal = AbortSignal.timeout(15000)
   const cwd = process.env.OA_TEST_ROOT
   let calls = 0
@@ -28,9 +26,6 @@ async function exercise(ctx) {
     stream() { calls++; throw new Error('Unexpected model request') }
   }
   ctx.get('llm').registerAdapter(['fixture-route'], new OfflineAdapter())
-  ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'test', isLocal: true, online: true }) })
-  await ctx.plugin(directory, { agents: [{ id: 'builtin:deepseek', label: 'DeepSeek', enabled: true }] })
-  await ctx.plugin(builtin)
   const { catalog, index, conversation, claim } = ctx.get('oaAgentDirectory')
   const [agent] = await catalog.list({ hostId, cwd }, signal)
   const supplierId = 'fixture-route'

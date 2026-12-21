@@ -9,8 +9,6 @@ import { desktop } from '../../../../openatelier/tests/0311/desktop.ts'
 it('creates, configures and manages two blank embedded Sessions through the actual Host', { timeout: 60_000 }, async (test) => {
   const entry = (path: string) => JSON.stringify(pathToFileURL(join(repository, path)).href)
   const script = readFileSync(join(import.meta.dirname, 'builtin-probe.mjs'), 'utf8')
-    .replace("'directory-entry'", entry('packages/oa/agent-directory/lib/types/index.js'))
-    .replace("'builtin-entry'", entry('packages/oa/agent-directory-builtin/lib/types/index.js'))
     .replace("'llm-entry'", entry('packages/llm/llm/lib/index.js'))
   const { host } = await desktop(test, script)
   const { url, authenticationCookie } = await host.start()

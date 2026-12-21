@@ -23,6 +23,8 @@ import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
 import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
+import type { PaseoClient } from '../../agent-directory-paseo/src/client.ts'
+import type { Connection } from '../../paseo-runtime/src/instance.ts'
 import type { ProviderModel } from '../../paseo-runtime/src/policy.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
 import { agentProvider } from '../../agent-directory-paseo/src/index.ts'
@@ -150,13 +152,13 @@ async function start(run: Run, entry: RelayEntry) {
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
   const control = (await import(controlUrl)) as Control
   const clientUrl = pathToFileURL(requireServer.resolve('@getpaseo/client/node')).href
-  const { createHostClient } = (await import(clientUrl)) as { createHostClient: ConstructorParameters<typeof PaseoRuntime>[0]['client'] }
+  const { createHostClient } = (await import(clientUrl)) as { createHostClient: () => Connection & PaseoClient }
   const warnings: string[] = []
   const report = (error: unknown) => { warnings.push(run.redact(String(error))) }
   const runtime = new PaseoRuntime({
     root: paths.data, channel: 'alpha', installationId: 'real-glm',
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node',
+    command: process.execPath, executable: 'node', stopLater: () => {},
     environment: {
       HOME: paths.home, PATH: process.env.PATH, LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: paths.home,
       HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY, NO_PROXY: '127.0.0.1,localhost',

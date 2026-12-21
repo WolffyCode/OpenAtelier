@@ -26,7 +26,8 @@ function service(runtime: ReturnType<typeof setup>['runtime'], registry: Provide
     assert.equal(key, name)
     provided.push(value)
   }
-  apply({ oaPaseoRuntime: runtime as never, oaProviderRegistry: registry, provide }, {})
+  const limits = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
+  apply({ oaPaseoRuntime: runtime as never, oaProviderRegistry: registry, provide }, limits)
   return provided[0]!
 }
 

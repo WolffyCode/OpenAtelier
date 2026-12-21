@@ -128,7 +128,6 @@ export interface AgentEntry {
  * - `steer`, `queue`, `interrupt`: accepted values of `SendInput.whenBusy`. `queue` also covers withdrawing and
  *   promoting a queued message.
  * - `reconcile`: ask about a message whose delivery is unknown.
- * - `finish-setup`, `abandon`: the two ways out of a creation whose choices could not be applied.
  * - `add-directory`: give an open Session another directory.
  * - `rewind-conversation`, `rewind-files`: go back to an earlier message. A Session with both offers all three scopes.
  * - `fork`: a new Session of the same agent from an earlier message. `carry-in`: a new Session of this agent can
@@ -139,7 +138,7 @@ export interface AgentEntry {
  */
 export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond'
   | 'rename' | 'archive' | 'unarchive' | 'mark-read'
-  | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'finish-setup' | 'abandon'
+  | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile'
   | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import'
   | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task'
 
@@ -390,7 +389,10 @@ export interface SendReceipt {
   readonly status: 'accepted' | 'unknown'
 }
 
-/** What became of a message whose delivery was unknown. `not-delivered` frees the Session for another message. */
+/**
+ * What became of a message whose delivery was unknown. `not-delivered` frees the Session for another message. While it
+ * stays `unknown`, sending the same operation again is safe and settles it.
+ */
 export type Reconciled = 'accepted' | 'not-delivered' | 'unknown'
 
 /**
@@ -653,10 +655,6 @@ export interface Conversation {
   promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
   /** Establish what became of the message in `SessionEntry.undelivered`. */
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
-  /** Apply a creation's choices again. */
-  finishSetup(ref: SessionRef, signal: AbortSignal): Promise<void>
-  /** Give up a creation whose choices could not be applied: the empty Session is archived and leaves the index. */
-  abandon(ref: SessionRef, signal: AbortSignal): Promise<void>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
   addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>
   /** `before` is the oldest row the reader holds. `stale` when the history was replaced since. */

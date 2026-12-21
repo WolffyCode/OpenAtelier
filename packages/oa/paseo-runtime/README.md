@@ -21,7 +21,7 @@ The desktop Host shares one managed supervisor and leases the connected client t
 
 ## Use this package
 
-Supply the canonical desktop root, channel, stable installation ID and deployment root. `providers` names the providers the private daemon enables, each with its settings as given, such as the environment of another endpoint and the models it offers. Every other provider stays off, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
+The desktop root and channel come from `OA_DATA_ROOT` and `OA_CHANNEL`, the installation ID from `ctx.oaHostSource`, and the deployment root from where this package is installed. The configuration can replace each of them. `providers` names the providers the private daemon enables, each with its settings as given, such as the environment of another endpoint and the models it offers. Every other provider stays off, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
 
 ## Understand the implementation
 
@@ -42,7 +42,8 @@ The checks do not change prompts or cache keys.
 ## Known Limitations and Deferred Work
 
 - The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A discovery that has not finished 65 seconds after it started is reported once as a Host warning. A pending shutdown blocks replacement.
-- A stop asked while a discovery is still protected returns pending for the refresh and leaves the daemon to the next launch. Any later stop by the same runtime then reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop now waits until inspection reports idle first. Quit and restart are to handle this (C package).
+- A stop asked while a discovery is still protected returns pending for the refresh. The Host may leave: a detached process, `scripts/stop-later.mjs`, stops the daemon when the protection ends, unless another Host has taken it over by then. Any later stop by the same runtime reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop now waits until inspection reports idle first.
+- Within that protection inspection reports the runtime as active although no agent works, so a quit in the first minute after a launch can warn about running work.
 
 ### Dev Note
 

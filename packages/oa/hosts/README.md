@@ -31,7 +31,7 @@ Inject `hostStatus` for the window's link to a host: `ctx.hostStatus.local` from
 
 The Host requires an absolute `OA_DATA_ROOT`. On first use it saves a random UUID and the machine name in `<OA_DATA_ROOT>/oa/host.json` under a file lock. It writes atomically and moves invalid files to `host.json.bak-<timestamp>` before replacement. Removing the file while the Host is stopped creates a new identity on the next start.
 
-`ctx.localHostIdentity.describe()` returns this identity to the connected browser over Typert. The browser publishes one local entry after a successful reply and removes it on disposal. A failed read prevents activation.
+`ctx.localHostIdentity.describe()` returns this identity to the connected browser over Typert. The Host also gets it as `ctx.oaHostSource`, once it has been read. The browser publishes one local entry after a successful reply and removes it on disposal. A failed read prevents activation.
 
 The local link follows the connection's state. The connection never gives up and retries at most about every ten seconds, so `failed` is decided here: a start that has not got through in 60 seconds (`FAILED_AT_START_MS`), or a dropped link that has not come back in 2 minutes (`FAILED_AFTER_DROP_MS`). The link keeps retrying and becomes `connected` as soon as it gets through. A retry from `failed` starts the count again. A browser that reports itself offline counts as not connected, and the count goes on.
 
