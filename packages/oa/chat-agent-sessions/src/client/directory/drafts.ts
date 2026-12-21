@@ -29,6 +29,8 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 
 /** Longer than a creation takes. A Session that changed later than this was used by someone. */
 const CREATION_MS = 60_000
+/** How long reading what such a Session holds may take; without an answer it stays. */
+const READ_MS = 10_000
 
 /** Answers that settle that no Session was made; after any other one there may be one. */
 const NEVER_MADE: ReadonlySet<string> = new Set([
@@ -240,9 +242,31 @@ export class AgentDrafts implements DraftSpeaker {
     const left = [...this.sessions.entries.getSnapshot().values()].filter(isLeft)
     const [found] = left
     if (found === undefined || left.length > 1) return
-    void this.ctx.remote.oaSessionIndex.archive(found.ref).then((archived) => {
-      if (!archived.ok) console.warn('[agent-sessions] an earlier try could not be put away', archived.error)
+    void this.archiveIfEmpty(found.ref).catch((error: unknown) => {
+      console.warn('[agent-sessions] an earlier try could not be put away', error)
     })
+  }
+
+  /** A message without words, such as one image, gives a conversation no title: what it holds is read instead. */
+  private async archiveIfEmpty(ref: SessionRef): Promise<void> {
+    const { oaConversation, oaSessionIndex } = this.ctx.remote
+    const reading = new AbortController()
+    const timer = setTimeout(() => { reading.abort() }, READ_MS)
+    try {
+      for await (const frame of oaConversation.follow(ref, {}, reading.signal)) {
+        if (frame.kind !== 'baseline') continue
+        const { rows, pending } = frame.page
+        const isMessage = (row: (typeof rows)[number]) => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk'
+        const hasMessage = pending.length > 0 || rows.some(isMessage)
+        if (hasMessage) return
+        const archived = await oaSessionIndex.archive(ref)
+        if (!archived.ok) throw archived.error
+        return
+      }
+    } finally {
+      clearTimeout(timer)
+      reading.abort()
+    }
   }
 
   /** The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it. */

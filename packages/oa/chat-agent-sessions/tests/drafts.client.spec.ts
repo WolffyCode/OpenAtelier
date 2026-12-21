@@ -84,8 +84,11 @@ describe('the Session an unanswered try may have left', () => {
     ref: { ...ref, id: brandString<OaSessionId>('found') }, agentId: choice.agentId, cwd: '/work', modelId: 'small', title: '', status: 'idle', updatedAt: 0,
     archived: false, unread: false, reachable: true, recovery: 'ready', actions: [],
   }
-  const settle = async (listed: readonly Partial<SessionEntry>[]) => {
+  const settle = async (listed: readonly Partial<SessionEntry>[], rows: readonly unknown[] = []) => {
     const { drafts, sessions, conversation, index, send } = setup()
+    conversation.follow.mockImplementation(async function* () {
+      yield { cursor: '1', kind: 'baseline', page: { rows, pending: [], hasEarlier: false, state: { turn: null } } }
+    })
     drafts.choose(draft, choice)
     conversation.create.mockReturnValueOnce(refused('oa/timeout')).mockReturnValue(succeeded(ref))
     index.archive.mockReturnValue(succeeded(undefined))
@@ -94,11 +97,19 @@ describe('the Session an unanswered try may have left', () => {
     drafts.choose(draft, { ...choice, modelId: 'large' })
     expect(await send()).toEqual({ kind: 'success' })
     expect(conversation.create).toHaveBeenCalledTimes(2)
+    await new Promise(resolve => setTimeout(resolve, 0))
     return index.archive
   }
 
   it('is put away when it is there and nobody used it', async () => {
-    expect(await settle([{}])).toHaveBeenCalledExactlyOnceWith(left.ref)
+    const archive = await settle([{}])
+    await vi.waitFor(() => { expect(archive).toHaveBeenCalledExactlyOnceWith(left.ref) })
+  })
+
+  it('is left alone when its first message was an image, which gives it no title', async () => {
+    const image = { type: 'image', mimeType: 'image/png', uri: 'file:///a.png' }
+    const row = { id: 'u', turn: 't', order: 1, item: { kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId: 'm', content: image } } }
+    expect(await settle([{}], [row])).not.toHaveBeenCalled()
   })
 
   it.each<[why: string, listed: readonly Partial<SessionEntry>[]]>([

@@ -79,6 +79,19 @@ describe('a message to a directory that brings more than the user agreed to', ()
     expect(sentAs()).toEqual(['r1', 'r1', 'r1'])
   })
 
+  it('goes on saying it is unclear whether one sent before arrived, when the user does not agree', async () => {
+    const { conversation, ask, send, told, sentAs } = setup()
+    conversation.send.mockReturnValueOnce(receipt('unknown'))
+    conversation.reconcile.mockReturnValueOnce(succeeded('unknown'))
+    await send('r1', 'hello')
+    ask.mockResolvedValueOnce(false)
+    conversation.send.mockReturnValueOnce(refused('oa/untrusted'))
+    const again = await send('r2', 'hello')
+    expect(again).toMatchObject({ ok: false, error: { message: 'The directory was not trusted, so whether the earlier try arrived could not be checked again' } })
+    expect(told()).toEqual({ unsettled: { operationId: 'r1', text: 'hello', whenBusy: 'queue', isUnclear: true } })
+    expect(sentAs()).toEqual(['r1', 'r1'])
+  })
+
   it('asks once and then says so', async () => {
     const { conversation, ask, send } = setup()
     conversation.send.mockReturnValue(refused('oa/untrusted'))

@@ -239,8 +239,12 @@ export class AgentDeliveries {
     if (isRefused && !isRetry) this.change(session, { unsettled: undefined })
     const failure: string | undefined = first.ok ? undefined : first.error.code
     if (failure === UNTRUSTED && !wasAsked) {
-      const problem = await this.untrusted(session, signal)
-      if (problem !== undefined) return { ok: false, error: new RemoteError('session/source-refused', problem, {}) }
+      const problem = await this.untrusted(session, signal, isRetry)
+      if (problem !== undefined) {
+        // It may have arrived on an earlier try: that is still not known, and the strip above the composer goes on saying so.
+        if (isRetry) this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
+        return { ok: false, error: new RemoteError('session/source-refused', problem, {}) }
+      }
       // The Host keeps a refused id as refused, and nothing left under it. One that may have arrived keeps its id.
       const next = isRetry ? operationId : brandString<OperationId>(randomUUID())
       return this.deliver(session, { ...message, operationId: next, attachments }, signal, true)
@@ -267,11 +271,15 @@ export class AgentDeliveries {
     }
   }
 
-  /** @returns why a message cannot leave although the user was asked about the directory, undefined when it can now. */
-  private async untrusted(session: SessionId, signal: AbortSignal | undefined): Promise<string | undefined> {
+  /**
+   * @param isRetry - the message went out before, and may have arrived then.
+   * @returns why a message cannot leave although the user was asked about the directory, undefined when it can now.
+   */
+  private async untrusted(session: SessionId, signal: AbortSignal | undefined, isRetry: boolean): Promise<string | undefined> {
     try {
       const isTrusted = await this.trust.ask(session)
-      return isTrusted && signal?.aborted !== true ? undefined : this.translate('trust.notSent')
+      if (isTrusted && signal?.aborted !== true) return undefined
+      return this.translate(isRetry ? 'trust.notConfirmed' : 'trust.notSent')
     } catch (error) {
       return errorMessage(error)
     }
