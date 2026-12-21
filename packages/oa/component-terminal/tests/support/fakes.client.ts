@@ -8,7 +8,9 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { CanvasId, CardId, CardSummary, ComponentId, ComponentSummary, FocusTarget } from '@openatelier/canvas/client/contract'
+import type {
+  CanvasId, CardId, CardSummary, ComponentId, ComponentSummary, CreateCardOptions, FocusTarget, NewComponent, OpenResult,
+} from '@openatelier/canvas/client/contract'
 import type { CanvasOfTabs } from '../../src/client/tabs.ts'
 import type { TerminalLaunch, TerminalModels } from '../../src/client/sessions.ts'
 
@@ -19,10 +21,16 @@ export interface FakeShell {
   readonly args: string[]
 }
 
-/** A tab or card as a test asks the canvas for it: the kind and the state of its first tab. */
-export interface FakeNewComponent {
+/** A tab as the fake canvas records it: the kind and the state it starts with. */
+interface PublishedComponent {
   readonly kind: string
   readonly state: unknown
+}
+
+/** The terminal tab a test or the package asks the canvas for, which is always given its state. */
+function publishedOf(component: NewComponent | undefined): PublishedComponent {
+  if (component?.mode !== 'state') throw new Error('The fake canvas takes a tab with its state only')
+  return component
 }
 
 /** The terminal limits the Host hands a view. */
@@ -122,11 +130,6 @@ export class FakeTerminalModels implements TerminalModels {
   }
 }
 
-/** What the canvas answered a tab or a card a test asked for. */
-export type FakeOpenResult =
-  | { readonly status: 'opened'; readonly cardId: CardId; readonly componentId: ComponentId }
-  | { readonly status: 'cancelled' }
-
 /** A canvas with the cards and tabs a test gives it. Closing a tab removes its record; closing a card keeps them. */
 export class FakeCanvas implements CanvasOfTabs {
   readonly cards = createSnapshotStore<readonly CardSummary[]>([])
@@ -137,21 +140,21 @@ export class FakeCanvas implements CanvasOfTabs {
   /** Set it to make the canvas refuse the next tab or card asked for, as it refuses one for a card that is gone. */
   refuseNext = false
 
-  readonly addComponent = vi.fn(async (cardId: CardId, component: FakeNewComponent): Promise<FakeOpenResult> => {
+  readonly addComponent = vi.fn<CanvasOfTabs['addComponent']>(async (cardId, component) => {
     if (this.refuseNext) return this.refused()
     const card = this.cards.getSnapshot().find(item => item.id === cardId)
     if (card === undefined || card.status !== 'open') return { status: 'cancelled' }
-    const componentId = this.publish(cardId, component)
+    const componentId = this.publish(cardId, publishedOf(component))
     this.cards.set(this.cards.getSnapshot().map(item => item.id === cardId
       ? { ...item, componentIds: [...item.componentIds, componentId], selected: componentId }
       : item))
     return { status: 'opened', cardId, componentId }
   })
 
-  readonly createCard = vi.fn(async (options: { first: FakeNewComponent; near?: CardId }): Promise<FakeOpenResult> => {
+  readonly createCard = vi.fn<CanvasOfTabs['createCard']>(async (options: CreateCardOptions): Promise<OpenResult> => {
     if (this.refuseNext) return this.refused()
     const cardId = brandString<CardId>(`card-${String(++this.sequence)}`)
-    const componentId = this.publish(cardId, options.first)
+    const componentId = this.publish(cardId, publishedOf(options.first))
     this.cards.set([...this.cards.getSnapshot(), {
       id: cardId, canvasId: this.currentCanvas.getSnapshot(), status: 'open', rect: { x: 0, y: 0, w: 480, h: 360 },
       componentIds: [componentId], selected: componentId, placed: true, z: this.sequence,
@@ -206,7 +209,7 @@ export class FakeCanvas implements CanvasOfTabs {
     this.components.set(this.components.getSnapshot().map(component => component.cardId === cardId ? { ...component, status: 'closed' } : component))
   }
 
-  private publish(cardId: CardId, component: FakeNewComponent): ComponentId {
+  private publish(cardId: CardId, component: PublishedComponent): ComponentId {
     const componentId = brandString<ComponentId>(`component-${String(++this.sequence)}`)
     this.components.set([...this.components.getSnapshot(), {
       id: componentId, cardId, kind: component.kind, hostId: undefined, state: component.state, title: component.kind,
@@ -215,7 +218,7 @@ export class FakeCanvas implements CanvasOfTabs {
     return componentId
   }
 
-  private refused(): FakeOpenResult {
+  private refused(): OpenResult {
     this.refuseNext = false
     return { status: 'cancelled' }
   }

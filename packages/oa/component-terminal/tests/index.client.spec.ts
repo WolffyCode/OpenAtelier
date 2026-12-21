@@ -15,7 +15,7 @@ import { apply, inject } from '../src/client/index.ts'
 import { dictionaries, type TerminalLocaleKey } from '../src/client/locales.ts'
 import { terminalStateSchema } from '../src/client/state.ts'
 import { TerminalTab } from '../src/client/view/TerminalTab.tsx'
-import { FakeCanvas, FakeTerminalModels, runningState } from './support/fakes.ts'
+import { FakeCanvas, FakeTerminalModels, runningState } from './support/fakes.client.ts'
 
 const implementation = '@openatelier/component-terminal#terminal'
 const localHost = brandString<HostId>('this-computer')
@@ -26,10 +26,9 @@ const componentId = brandString<ComponentId>('tab-being-made')
 
 /** The locale as the plugin uses it, over the package's own dictionaries; the test sets the language. */
 function fakeLocale() {
-  const snapshot = createSnapshotStore({ active: 'zh', revision: 0 })
+  const snapshot = createSnapshotStore<{ active: keyof typeof dictionaries; revision: number }>({ active: 'zh', revision: 0 })
   const translate = (key: TerminalLocaleKey, params: Record<string, string> = {}): string => {
-    const active: keyof typeof dictionaries = snapshot.getSnapshot().active
-    return dictionaries[active][key].replace(/\{(\w+)\}/gu, (_match, name: string) => params[name] ?? '')
+    return dictionaries[snapshot.getSnapshot().active][key].replace(/\{(\w+)\}/gu, (_match, name: string) => params[name] ?? '')
   }
   return {
     register: vi.fn(() => () => {}),

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import { TerminalSessions } from '../src/client/sessions.ts'
-import { FakeTerminalModels, infoOf, runningState, type FakeView } from './support/fakes.ts'
+import { FakeTerminalModels, infoOf, runningState, type FakeView } from './support/fakes.client.ts'
 
 const home = directoryPlace(HOME_DIRECTORY)
 const project = directoryPlace('/users/me/project')
@@ -41,7 +41,7 @@ describe('TerminalSessions', () => {
   it('keeps the snapshot as it is while only output arrives', () => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)
-    const session = sessions.start(project)
+    const session = sessions.start(project, {})
     const view = viewOf(models, session.id)
     view.state.set(runningState(session.id, '/users/me/project'))
     const changes = vi.fn()
@@ -62,7 +62,7 @@ describe('TerminalSessions', () => {
   ])('tells a terminal that is $name apart', ({ state, status, isRunning }) => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)
-    const session = sessions.start(home)
+    const session = sessions.start(home, {})
     viewOf(models, session.id).state.set(state)
     expect(sessions.snapshotOf(session.id)).toMatchObject({ status, isRunning })
   })
@@ -70,10 +70,10 @@ describe('TerminalSessions', () => {
   it('reports why a terminal that failed cannot be used, and nothing else', () => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)
-    const failed = sessions.start(home)
+    const failed = sessions.start(home, {})
     viewOf(models, failed.id).state.set({ phase: 'failed', writable: false, error: 'shell not found' })
     expect(sessions.snapshotOf(failed.id)?.error).toBe('shell not found')
-    const running = sessions.start(project)
+    const running = sessions.start(project, {})
     viewOf(models, running.id).state.set(runningState(running.id))
     expect(sessions.snapshotOf(running.id)).not.toHaveProperty('error')
   })
@@ -91,8 +91,8 @@ describe('TerminalSessions', () => {
   it('ends a terminal, forgets it, and says when the Host could not end the process', async () => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)
-    const stuck = sessions.start(home)
-    const ended = sessions.start(project)
+    const stuck = sessions.start(home, {})
+    const ended = sessions.start(project, {})
     models.closeOutcome = 'failed'
     await expect(sessions.end(stuck)).resolves.toBe('failed')
     expect(sessions.snapshotOf(stuck.id)).toBeUndefined()
@@ -105,8 +105,8 @@ describe('TerminalSessions', () => {
   it('asks the Host to hold every terminal it knows and no other', async () => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)
-    const first = sessions.start(home)
-    const second = sessions.start(project)
+    const first = sessions.start(home, {})
+    const second = sessions.start(project, {})
     const found = sessions.at(String(home), foundId)
     sessions.hold()
     expect(models.held().toSorted()).toEqual([first.id, second.id, found.id].toSorted())

@@ -8,9 +8,10 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import type { TerminalViewState, TerminalView } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { FocusRequest } from '@openatelier/canvas/client/contract'
+import type { TerminalModel } from '../sessions.ts'
 import '@xterm/xterm/css/xterm.css'
 import css from './terminal.module.css'
 import { TerminalTheme } from './terminal-theme.ts'
@@ -20,7 +21,7 @@ import { observeImeCommits } from './terminal-ime.ts'
 /** What the screen reads: the terminal's state, its commands, and what the canvas says of the tab. */
 export interface TerminalScreenProps {
   readonly state: TerminalViewState
-  readonly model: TerminalView
+  readonly model: TerminalModel
   readonly visible: boolean
   readonly label: string
   readonly theme: ThemeSnapshot
@@ -175,7 +176,7 @@ function terminalFontFamily(list: string): string {
   return list === '' ? TERMINAL_FONT_STACK : `${list}, ${TERMINAL_FONT_STACK}`
 }
 
-function fitScreen(xterm: Terminal, fit: FitAddon, state: TerminalViewState, model: TerminalView): void {
+function fitScreen(xterm: Terminal, fit: FitAddon, state: TerminalViewState, model: TerminalModel): void {
   const dimensions = fit.proposeDimensions()
   const environment = state.environment
   if (dimensions === undefined || environment === undefined) return

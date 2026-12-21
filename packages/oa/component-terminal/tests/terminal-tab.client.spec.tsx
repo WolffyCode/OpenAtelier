@@ -23,8 +23,8 @@ import { en, zh } from '../src/client/locales.ts'
 import { TerminalSessions } from '../src/client/sessions.ts'
 import { TerminalTabs, type TerminalWords } from '../src/client/tabs.ts'
 import { TerminalTab } from '../src/client/view/TerminalTab.tsx'
-import { FakeCanvas, FakeTerminalModels, environmentOf, infoOf, runningState } from './support/fakes.ts'
-import { fake, FakeTerminal, type FakeTerminal as Emulator } from './support/fake-xterm.ts'
+import { FakeCanvas, FakeTerminalModels, environmentOf, infoOf, runningState } from './support/fakes.client.ts'
+import { fake, FakeTerminal, type FakeTerminal as Emulator } from './support/fake-xterm.client.ts'
 
 vi.mock('@xterm/xterm', () => ({ Terminal: vi.fn(function (options: object) { return new FakeTerminal(options) }) }))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { return fake.dimensions } } }))

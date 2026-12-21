@@ -14,11 +14,17 @@ import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import type { CanvasId, ComponentId } from '@openatelier/canvas/client/contract'
 import type { CloseTerminalOutcome, TerminalId, TerminalSnapshot, TerminalStatus } from './contract.ts'
 
+/** What the tabs use of one terminal's model in the browser: its state and the commands a screen sends. */
+export type TerminalModel = Pick<TerminalView, 'state' | 'mount' | 'write' | 'resize' | 'connect' | 'refresh' | 'acknowledge'>
+
 /**
  * What the registry needs of the Host's terminal model in the browser (`ctx.webTerminals`): starting a terminal under
  * an identity, finding one, ending one, holding processes and discovering shells.
  */
-export type TerminalModels = Pick<ClientTerminals, 'start' | 'view' | 'close' | 'retainTabs' | 'launchShells'>
+export interface TerminalModels extends Pick<ClientTerminals, 'close' | 'retainTabs' | 'launchShells'> {
+  start(...args: Parameters<ClientTerminals['start']>): TerminalModel
+  view(...args: Parameters<ClientTerminals['view']>): TerminalModel
+}
 
 /** How a terminal is started: what the Host runs. */
 export interface TerminalLaunch {
@@ -33,7 +39,7 @@ export interface TerminalSession {
   readonly id: TerminalId
   /** The key the Host keeps the terminal under: a `directoryPlace` key. */
   readonly place: SessionId
-  readonly view: TerminalView
+  readonly view: TerminalModel
   /** The canvas its tab is on, once seen there; undefined until the tab is placed or after it is gone. */
   canvasId: CanvasId | undefined
   /** True while a tab is being made for it and has not shown yet; nothing ends it meanwhile. */
