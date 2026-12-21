@@ -414,6 +414,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
 | `@openatelier/chat-content-embedded` | no | Embedded DSH conversation content for the OpenAtelier conversation component |
+| `@openatelier/component-browser` | no | Web browser tabs for OpenAtelier canvas tabs, with the ctx.browser service |
 | `@openatelier/component-chat` | yes | OpenAtelier conversation component for canvas cards |
 | `@openatelier/component-chat-tree` | no | Project and conversation tree for OpenAtelier canvas tabs |
 | `@openatelier/component-terminal` | no | Interactive shell terminals for OpenAtelier canvas tabs, and the terminal service other plugins call |

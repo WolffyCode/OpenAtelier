@@ -8,15 +8,14 @@ import { useId } from 'react'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CanvasBounds } from '../../extent.ts'
 import { rangeInFrame, rectPath, sketchFrameOf } from '../../layout/sketch-frame.ts'
-import type { WorldRect } from '../../layout/world.ts'
+import { CARD_HEAD_HEIGHT, type WorldRect } from '../../layout/world.ts'
 import css from './ModeSketch.module.css'
 
 /** Each sketch is 168 wide (S14 三) at the window's shape. */
 const SKETCH_WIDTH_PX = 168
 const SKETCH_ASPECT = 1.6
-/** A card's corner and header, in world pixels (卡片实现规格: radius 10, header 36). */
+/** A card's corner in world pixels. */
 const CARD_RADIUS = 10
-const CARD_HEAD = 36
 
 /** A card the switch moves in: where it is and where it goes. */
 export interface SketchMove {
@@ -86,6 +85,6 @@ function Rect({ rect, className, radius }: { readonly rect: WorldRect; readonly 
 function Card({ rect, isMoved = false }: { readonly rect: WorldRect; readonly isMoved?: boolean }) {
   return <g data-moved={isMoved ? '' : undefined}>
     <Rect rect={rect} className={css.card} radius={CARD_RADIUS} />
-    <rect x={rect.x} y={rect.y} width={rect.w} height={Math.min(CARD_HEAD, rect.h)} rx={CARD_RADIUS} className={css.head} />
+    <rect x={rect.x} y={rect.y} width={rect.w} height={Math.min(CARD_HEAD_HEIGHT, rect.h)} rx={CARD_RADIUS} className={css.head} />
   </g>
 }

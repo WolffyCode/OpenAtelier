@@ -44,7 +44,7 @@ describe('⇧⌘D new card command (S10 第四节)', () => {
     const below = await harness.model.createCard({ at: { x: 0, y: 0 }, userInitiated: false })
     if (below.status !== 'opened') throw new Error('no card')
     const before = new Set(harness.records.getSnapshot().cards.keys())
-    const screen = { x: 240, y: 18 }
+    const screen = { x: 240, y: 19 }
     stage.trackPointer(screen)
     const world = stage.camera.worldAt(screen)
     const run = newCardCommand(stage, () => 'New card').resolve({} as never)
@@ -52,7 +52,7 @@ describe('⇧⌘D new card command (S10 第四节)', () => {
     run.run()
     await settle()
     const card = newCardOf(harness, before)
-    expect(card).toMatchObject({ x: world.x - GRID_CARD_SIZE.w / 2, y: world.y - 18, ...GRID_CARD_SIZE })
+    expect(card).toMatchObject({ x: world.x - GRID_CARD_SIZE.w / 2, y: world.y - 19, ...GRID_CARD_SIZE })
     expect(card?.z).toBeGreaterThan(harness.records.getSnapshot().cards.get(below.cardId)?.z ?? 0)
     expect(harness.model.focused.getSnapshot()?.cardId).toBe(card?.id)
   })
@@ -69,7 +69,7 @@ describe('⇧⌘D new card command (S10 第四节)', () => {
     stage.newCardFromKeys()
     await settle()
     const card = newCardOf(harness, before)
-    expect(card).toMatchObject({ x: world.x - GRID_CARD_SIZE.w / 2, y: world.y - 18 })
+    expect(card).toMatchObject({ x: world.x - GRID_CARD_SIZE.w / 2, y: world.y - 19 })
     expect(stage.camera.camera.getSnapshot()).toEqual(camera)
     expect(harness.model.focused.getSnapshot()?.cardId).toBe(card?.id)
   })

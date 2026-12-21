@@ -4,11 +4,13 @@
  * dragged-in files (过目单 141).
  * @module
  */
+import type { DeviceStorage } from './device-storage.ts'
 import type { ConfirmAnchor, ConfirmService, ToastService } from '@openatelier/shell/client/contract'
 import type { CardClosingCopy, CloseOrigin } from './card-closing.ts'
 
 /** The stage's hold on the shell and the screen. */
 export interface StageShellServices {
+  readonly storage: DeviceStorage
   readonly confirm: ConfirmService
   readonly toasts: ToastService
   /**

@@ -440,33 +440,6 @@ export function closeTab(tab: HTMLElement): LeavingTab {
   }
 }
 
-/** How long the tab left alone in a strip takes to lose its tab look (卡片实现规格 4.2: 200ms 褪掉). */
-const TITLE_LINE_MS = 200
-
-/**
- * The one tab left in a strip loses its fill and outline, as a title line has none (动画二「脱出」: 180 ms later, 200 ms).
- * @param tab - the tab left.
- * @returns the animation; undefined with reduced motion.
- */
-export function fadeToTitleLine(tab: HTMLElement): Animation | undefined {
-  if (isMotionReduced(tab.ownerDocument.defaultView)) return undefined
-  return tab.animate([{}, { background: 'transparent', boxShadow: 'inset 0 0 0 1px transparent' }], {
-    duration: TITLE_LINE_MS, delay: DRAG_MS.collapse, easing: DRAG_EASE, fill: 'forwards',
-  })
-}
-
-/**
- * The tab a title line was grows its fill and outline as the line becomes a strip (卡片实现规格 4.2: 200ms 长出来).
- * @param tab - the tab, just drawn in the strip.
- * @param delay - how long it waits first.
- */
-export function growTabLook(tab: HTMLElement, delay: number): void {
-  if (isMotionReduced(tab.ownerDocument.defaultView)) return
-  tab.animate([{ background: 'transparent', boxShadow: 'inset 0 0 0 1px transparent' }, {}], {
-    duration: TITLE_LINE_MS, delay, easing: DRAG_EASE, fill: 'backwards',
-  })
-}
-
 /**
  * The card a tab is dragged out as opens from a chip the tab's width to its full size (动画二「脱出」), by its width and
  * height, so its title and ring keep their own size all the way. Its header holds the title alone, and the picture under

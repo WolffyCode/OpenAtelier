@@ -29,6 +29,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`settings`](settings/README.md) | Shows the settings panel over the canvas. |
 | [`search`](search/README.md) | Opens the search panel over the canvas, one tab per provider. |
 | [`notices`](notices/README.md) | Takes every notice and keeps what the notice center and the bell draw. |
+| [`component-browser`](component-browser/README.md) | Registers the browser component kind and provides the `ctx.browser` service. |
 | [`component-chat`](component-chat/README.md) | Registers the conversation component kind. |
 | [`chat-tree-model`](chat-tree-model/README.md) | Owns conversation relationships and per-tab directory state. |
 | [`component-chat-tree`](component-chat-tree/README.md) | Connects canvas tabs to `chat-tree-model` through `adapter/` and renders the conversation tree in `view/`. |

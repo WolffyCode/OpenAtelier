@@ -3,6 +3,9 @@
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
   'drop.session': '松手在这里新开一张 agent对话框',
+  'bar.addCard': '新增「{name}」卡片',
+  'bar.minimap': '小地图',
+  'command.toggleMinimap': '小地图常亮',
   'canvas.defaultName': '画布 {n}',
   'canvas.openSwitcher': '切换画布',
   'canvas.createDefault': '新建画布',
@@ -102,7 +105,6 @@ export const zh = {
   'confirm.closeOthersConfirm': '关掉',
   'zoom.label': '缩放 {percent}%',
   'zoom.lockedLabel': '缩放固定 {percent}%',
-  'card.more': '更多',
   'card.add': '新增页签',
   'card.close': '关闭卡片',
   'card.maximize': '放大',
@@ -301,6 +303,9 @@ export type CanvasLocaleKey = keyof typeof zh
 /** English dictionary. */
 export const en = {
   'drop.session': 'Drop here to open a new chat card',
+  'bar.addCard': 'Add a “{name}” card',
+  'bar.minimap': 'Minimap',
+  'command.toggleMinimap': 'Keep minimap visible',
   'canvas.defaultName': 'Canvas {n}',
   'canvas.openSwitcher': 'Switch canvas',
   'canvas.createDefault': 'New canvas',
@@ -400,7 +405,6 @@ export const en = {
   'confirm.closeOthersConfirm': 'Close',
   'zoom.label': 'Zoom {percent}%',
   'zoom.lockedLabel': 'Zoom fixed at {percent}%',
-  'card.more': 'More',
   'card.add': 'Add another tab',
   'card.close': 'Close card',
   'card.maximize': 'Maximize',
@@ -596,6 +600,9 @@ export const en = {
 /** Japanese dictionary. */
 export const ja = {
   'drop.session': 'ここにドロップして新しいチャットカードを開く',
+  'bar.addCard': '「{name}」カードを追加',
+  'bar.minimap': 'ミニマップ',
+  'command.toggleMinimap': 'ミニマップを常に表示',
   'canvas.defaultName': 'キャンバス {n}',
   'canvas.openSwitcher': 'キャンバスを切り替え',
   'canvas.createDefault': '新しいキャンバス',
@@ -695,7 +702,6 @@ export const ja = {
   'confirm.closeOthersConfirm': '閉じる',
   'zoom.label': 'ズーム {percent}%',
   'zoom.lockedLabel': 'ズーム {percent}% 固定',
-  'card.more': 'その他',
   'card.add': 'タブを追加',
   'card.close': 'カードを閉じる',
   'card.maximize': '最大化',
@@ -891,6 +897,9 @@ export const ja = {
 /** Spanish dictionary. */
 export const es = {
   'drop.session': 'Suelta aquí para abrir una tarjeta de chat',
+  'bar.addCard': 'Añadir tarjeta «{name}»',
+  'bar.minimap': 'Minimapa',
+  'command.toggleMinimap': 'Mantener visible el minimapa',
   'canvas.defaultName': 'Lienzo {n}',
   'canvas.openSwitcher': 'Cambiar de lienzo',
   'canvas.createDefault': 'Nuevo lienzo',
@@ -990,7 +999,6 @@ export const es = {
   'confirm.closeOthersConfirm': 'Cerrar',
   'zoom.label': 'Zoom {percent} %',
   'zoom.lockedLabel': 'Zoom fijo al {percent}%',
-  'card.more': 'Más',
   'card.add': 'Añadir otra pestaña',
   'card.close': 'Cerrar tarjeta',
   'card.maximize': 'Maximizar',
@@ -1186,6 +1194,9 @@ export const es = {
 /** French dictionary. */
 export const fr = {
   'drop.session': 'Déposer ici pour ouvrir une carte de discussion',
+  'bar.addCard': 'Ajouter une carte « {name} »',
+  'bar.minimap': 'Minicarte',
+  'command.toggleMinimap': 'Toujours afficher la minicarte',
   'canvas.defaultName': 'Canevas {n}',
   'canvas.openSwitcher': 'Changer de canevas',
   'canvas.createDefault': 'Nouveau canevas',
@@ -1285,7 +1296,6 @@ export const fr = {
   'confirm.closeOthersConfirm': 'Fermer',
   'zoom.label': 'Zoom {percent} %',
   'zoom.lockedLabel': 'Zoom fixé à {percent} %',
-  'card.more': 'Plus',
   'card.add': 'Ajouter un onglet',
   'card.close': 'Fermer la carte',
   'card.maximize': 'Agrandir',
@@ -1481,6 +1491,9 @@ export const fr = {
 /** German dictionary. */
 export const de = {
   'drop.session': 'Hier ablegen, um eine neue Chatkarte zu öffnen',
+  'bar.addCard': 'Karte „{name}“ hinzufügen',
+  'bar.minimap': 'Minikarte',
+  'command.toggleMinimap': 'Minikarte immer anzeigen',
   'canvas.defaultName': 'Leinwand {n}',
   'canvas.openSwitcher': 'Leinwand wechseln',
   'canvas.createDefault': 'Neue Leinwand',
@@ -1580,7 +1593,6 @@ export const de = {
   'confirm.closeOthersConfirm': 'Schließen',
   'zoom.label': 'Zoom {percent} %',
   'zoom.lockedLabel': 'Zoom fest bei {percent} %',
-  'card.more': 'Mehr',
   'card.add': 'Weiteren Tab hinzufügen',
   'card.close': 'Karte schließen',
   'card.maximize': 'Maximieren',
@@ -1776,6 +1788,9 @@ export const de = {
 /** Russian dictionary. */
 export const ru = {
   'drop.session': 'Отпустите, чтобы открыть новую карточку чата',
+  'bar.addCard': 'Добавить карточку «{name}»',
+  'bar.minimap': 'Мини-карта',
+  'command.toggleMinimap': 'Всегда показывать мини-карту',
   'canvas.defaultName': 'Холст {n}',
   'canvas.openSwitcher': 'Переключить холст',
   'canvas.createDefault': 'Новый холст',
@@ -1875,7 +1890,6 @@ export const ru = {
   'confirm.closeOthersConfirm': 'Закрыть',
   'zoom.label': 'Масштаб {percent}%',
   'zoom.lockedLabel': 'Масштаб зафиксирован: {percent}%',
-  'card.more': 'Ещё',
   'card.add': 'Добавить вкладку',
   'card.close': 'Закрыть карточку',
   'card.maximize': 'Развернуть',
@@ -2071,6 +2085,9 @@ export const ru = {
 /** Portuguese dictionary. */
 export const pt = {
   'drop.session': 'Solte aqui para abrir um novo cartão de conversa',
+  'bar.addCard': 'Adicionar cartão «{name}»',
+  'bar.minimap': 'Minimapa',
+  'command.toggleMinimap': 'Manter o minimapa visível',
   'canvas.defaultName': 'Tela {n}',
   'canvas.openSwitcher': 'Trocar de tela',
   'canvas.createDefault': 'Nova tela',
@@ -2170,7 +2187,6 @@ export const pt = {
   'confirm.closeOthersConfirm': 'Fechar',
   'zoom.label': 'Zoom {percent}%',
   'zoom.lockedLabel': 'Zoom fixo em {percent}%',
-  'card.more': 'Mais',
   'card.add': 'Adicionar outra aba',
   'card.close': 'Fechar cartão',
   'card.maximize': 'Maximizar',

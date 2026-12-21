@@ -33,6 +33,12 @@ const CLAUDE_MARK_COLOR = '#d97757'
 /* jscpd:ignore-start */
 /** v1's icons by name; spread into the one icon table in icons.tsx. */
 export const V1_DRAWINGS = {
+  minimap: { grid: 16, root: { fill: 'none' }, body: <>
+    <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
+    <rect x="3.6" y="4.6" width="3.2" height="2.6" rx=".6" fill="currentColor" opacity=".55" />
+    <rect x="7.6" y="7.4" width="4.4" height="3.6" rx=".6" fill="currentColor" opacity=".55" />
+    <rect x="6.4" y="5.6" width="5.2" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.1" />
+  </> },
   'lucide/archive': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='20' height='5' x='2' y='3' rx='1' /><path d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8' /><path d='M10 12h4' /></> },
   'lucide/archive-restore': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 13v8' /><path d='M20 8v11a2 2 0 01-2 2h-2' /><path d='M4 8v11a2 2 0 002 2h2' /><path d='m9 16 3-3 3 3' /><rect x='2' y='3' width='20' height='5' rx='1' /></> },
   'lucide/arrow-left': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m12 19-7-7 7-7' /><path d='M19 12H5' /></> },

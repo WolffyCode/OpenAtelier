@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Navigateur",
+    "description": "Affiche des pages web dans des onglets du canevas et fournit le service ctx.browser."
+  }
+}

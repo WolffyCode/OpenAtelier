@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import type { MenuAction, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
 
@@ -21,7 +22,7 @@ export const BAR_BUTTON_SLOT = 'oa.shell.bar.button'
  * under any other id is a plugin's, off the bars until the user puts it on one (S11 1.4 第 7 条).
  */
 export const BAR_BUTTON_IDS = {
-  sessions: 'sessions', newSession: 'new-session', search: 'search', notifications: 'notifications', settings: 'settings',
+  sessions: 'sessions', search: 'search', minimap: 'minimap', notifications: 'notifications', settings: 'settings',
   zoom: 'zoom',
 } as const
 /** A part of a bar: its two ends, left and right on a top or bottom bar, top and bottom on a side bar (S11 1.2). */
@@ -48,6 +49,8 @@ export interface BarArrangement {
  * sends what the user changes. It changes when the window shows another canvas.
  */
 export interface BarArrangementSource extends HostObservable<BarArrangement> {
+  /** Identity changes even when two canvases share the same placement and visibility. */
+  readonly currentCanvas: HostObservable<string>
   /**
    * Keep where the shown canvas's buttons are.
    * @param layout - the new layout; undefined puts the canvas back on the system default.
@@ -96,6 +99,9 @@ export interface BarButtonProps {
   readonly edge: BarEdge
 }
 
+/** Groups in the bar chooser. */
+export type BarButtonGroup = 'cards' | 'system' | 'plugins'
+
 /**
  * What the shell needs to show a bar button where its own drawing does not go: a row of the 「⋯」 menu when its bar
  * is too short for it (S11 1.9), and its row of 「栏里放什么…」. Its name is the label of its slot registration.
@@ -103,6 +109,10 @@ export interface BarButtonProps {
 export interface BarButtonInfo {
   /** The registration id of the button in `oa.shell.bar.button`. */
   readonly id: string
+  /** A button without a group belongs to plugins. */
+  readonly group?: BarButtonGroup
+  readonly order?: number
+  readonly color?: PaletteName
   readonly icon: IconName
   /** The command whose keys the row shows; none for a button without a key. */
   readonly command?: ShortcutCommandId

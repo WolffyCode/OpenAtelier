@@ -171,7 +171,7 @@ describe('placement', () => {
     expect(placeNear(SIZE, { x: 0, y: 0 }, [huge], FREE)).toEqual({ x: 0, y: 0, ...SIZE })
   })
   it('puts a card down by its header where the user points, over any card there (D1, S10 §4)', () => {
-    expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 300 }, FREE)).toEqual({ x: 760, y: 282, w: 480, h: 360 })
+    expect(placeHeadAt({ w: 480, h: 360 }, { x: 1000, y: 300 }, FREE)).toEqual({ x: 760, y: 281, w: 480, h: 360 })
   })
 })
 

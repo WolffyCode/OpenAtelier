@@ -58,6 +58,15 @@ function overlay(home: string, scripted: boolean) {
             {userInitiated:true,inNewCard:true}).then(result=>result.status),
           openSession:session=>ctx.canvas.open({scene:'${CHAT_SCENES.conversation}',target:{target:{type:'session',session}}},
             {userInitiated:true}).then(result=>result.status),
+          registerBarFixtures:count=>{
+            for(let i=0;i<count;i++){
+              const id='fixture.bar.'+i
+              slots.inject('oa.shell.bar.button',()=>slots.register(
+                {name:'oa.shell.bar.button',id,label:()=>id,order:i},
+                ()=>require('react').createElement('button',{'aria-label':id,'data-oa-bar-icon-button':''},i)
+              ))
+            }
+          },
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
             menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
@@ -170,6 +179,7 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   openAgain(session: string): Promise<string>
   /** Open a Session as the user does from a link, in no new card: several cards showing it ask which (S9, A2). */
   openSession(session: string): Promise<string>
+  registerBarFixtures(count: number): void
   hostLink(): string
   canvases(): CanvasListProbe
   /** A card's name as the card head, the menus and the link panel write it (卡片实现规格 8.1). */
@@ -317,7 +327,22 @@ export async function placeBarButtons(page: Page, places: readonly (readonly [st
   await page.mouse.click(top.x + 260, 20, { button: 'right' })
   await page.getByRole('menuitem', { name: 'Bar icon settings…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Bar icon settings' })
-  for (const [name, place] of places) await dialog.getByRole('radiogroup', { name }).getByRole('radio', { name: place }).click()
+  for (const [name, place] of places) {
+    const item = dialog.getByRole('button', { name, exact: true })
+    if (place === 'Off') {
+      await item.click()
+      await page.keyboard.press('Delete')
+      continue
+    }
+    const zone = dialog.locator(`[data-zone="${place.toLowerCase()}"]`)
+    const vertical = place === 'Left' || place === 'Right'
+    const target = place === 'Top' ? zone.nth(Number(name === 'Zoom')) : zone
+    const box = await target.boundingBox()
+    if (!box) throw new Error('Missing preview zone')
+    const x = box.width * (vertical ? 0.5 : 0.38)
+    const y = box.height * (vertical ? 0.38 : 0.5)
+    await item.dragTo(target, { targetPosition: { x, y } })
+  }
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
 }
@@ -471,11 +496,11 @@ export async function bringHeadDown(page: Page): Promise<Locator> {
   return head
 }
 
-/** A point on a card's header left of its buttons: on its title, or on its tabs when it has several. */
+/** Start a card drag on its blank, clear of both tab and card controls. */
 export async function headerPoint(card: Locator) {
-  const box = await card.locator('[data-oa-card-head]').boundingBox()
+  const box = await card.locator('[data-oa-head-blank]').boundingBox()
   if (!box) throw new Error('No card header')
-  return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 /** The fields of a stored card or component these tests read. */

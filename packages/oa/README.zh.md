@@ -30,6 +30,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`settings`](settings/README.zh.md) | 在画布上方显示设置面板。 |
 | [`search`](search/README.zh.md) | 在画布上方打开搜索面板，每个提供方一个页签。 |
 | [`notices`](notices/README.zh.md) | 收下所有通知，记着通知中心和铃铛要画的东西。 |
+| [`component-browser`](component-browser/README.zh.md) | 登记浏览器组件种类，提供 `ctx.browser` 服务。 |
 | [`component-chat`](component-chat/README.zh.md) | 登记对话组件种类。 |
 | [`chat-tree-model`](chat-tree-model/README.zh.md) | 维护会话关系和单棵树的状态。 |
 | [`component-chat-tree`](component-chat-tree/README.zh.md) | 由 `adapter/` 对接画布页签和 `chat-tree-model`，由 `view/` 绘制对话树。 |

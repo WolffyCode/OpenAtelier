@@ -8,11 +8,16 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { cubicBezier } from '../../layout/camera-flight.ts'
 import { DRAG_MS, isMotionReduced, slideTabs, tabElementIn, tabPlacesIn } from './drag-motion.ts'
 import {
-  FADE_WIDTH, fillsStrip, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, unseenTabCount, type Span, type StripFades,
+  FADE_WIDTH, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout,
+  TAB_GAP, TIGHT_ICON_WIDTH, unseenTabCount,
+  type Span, type StripFades,
 } from './tab-strip.ts'
 
 /** How the strip fits. */
 export interface TabStripFit {
+  readonly compact: boolean
+  /** The last selection must fill the row so scrollLeft can reach its leading edge. */
+  readonly fillLast?: boolean
   readonly fades: StripFades
   /** How many other tabs are out of sight: the number 「⌄ n」 shows; none hides it. */
   readonly unseen: number
@@ -20,7 +25,7 @@ export interface TabStripFit {
   readonly isCrowdedOut: boolean
 }
 
-const ALL_IN_SIGHT: TabStripFit = { fades: { left: false, right: false }, unseen: 0, isCrowdedOut: false }
+const ALL_IN_SIGHT: TabStripFit = { compact: false, fades: { left: false, right: false }, unseen: 0, isCrowdedOut: false }
 
 /**
  * What of an unselected tab must show to count as seen: everything but its ×, which is drawn only under the pointer
@@ -65,29 +70,59 @@ function roomTakenBy(tabsMore: HTMLElement | null): number {
  * @param tabsMore - 「⌄ n」, if drawn.
  * @param tabCount - how many tabs the card has.
  * @param shown - the tab that will be selected on release, or the current selection.
+ * @param previous - previous icon mode.
+ * @param windowBar - a window uses a menu instead of horizontal scrolling.
  * @returns how the strip fits.
  */
-function measure(strip: HTMLElement, grow: HTMLElement, tabsMore: HTMLElement | null, tabCount: number, shown: string): TabStripFit {
-  // The room the strip could take is what it has now and what the blank has above its least width. While the strip is
-  // out, 「⌄ n」 carries the selected tab's icon and takes more, so the measure never flips back and forth.
+function measure(
+  strip: HTMLElement, grow: HTMLElement, tabsMore: HTMLElement | null, tabCount: number, shown: string,
+  previous: boolean, windowBar: boolean,
+): TabStripFit {
   const growLeast = Number.parseFloat(getComputedStyle(grow).minWidth) || 0
-  const room = strip.offsetWidth + grow.offsetWidth - growLeast
-  if (room < SELECTED_TAB_LEAST_WIDTH) return { fades: ALL_IN_SIGHT.fades, unseen: tabCount, isCrowdedOut: true }
-  // Tabs that fit the room 「⌄ n」 would give back are all in sight: measured with it, it would cut the first tab and
-  // count it, and so keep itself drawn after a closed tab left room for the rest (测试员 12-18).
-  const isAllInRoom = strip.scrollWidth <= room + roomTakenBy(tabsMore)
-  if (isAllInRoom) return ALL_IN_SIGHT
+  const header = strip.parentElement
+  const add = header?.querySelector<HTMLElement>('[data-oa-add-tab]')
+  const floating = strip.hasAttribute('data-float') && getComputedStyle(strip).getPropertyValue('--floating') === '1'
+  if (floating && add && header) {
+    const active = strip.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (active) header.style.setProperty('--add-offset', `${String(active.offsetWidth - strip.offsetWidth)}px`)
+  }
+  // The collapsed action group yields space to the following tabs, not to the overflow decision.
+  const buttonWidth = add?.offsetWidth ?? 0
+  const gap = Number.parseFloat(getComputedStyle(strip).columnGap)
+  const expandedWidth = 4 * buttonWidth + 3 * gap
+  const floatingGain = floating ? expandedWidth - growLeast : 0
+  const room = strip.offsetWidth + grow.offsetWidth - growLeast - floatingGain
+  const available = room + roomTakenBy(tabsMore)
+  const active = strip.querySelector<HTMLElement>('[aria-selected="true"]')
+  const least = active ? Number.parseFloat(getComputedStyle(active).minWidth) : SELECTED_TAB_LEAST_WIDTH
+  const selectedWidth = Math.max(SELECTED_TAB_LEAST_WIDTH, least)
+  const { compact, overflow } = stripLayout(available, tabCount, previous, selectedWidth)
+  if (!overflow) return { ...ALL_IN_SIGHT, compact }
+  if (room < selectedWidth) {
+    return { compact, fades: ALL_IN_SIGHT.fades, unseen: tabCount, isCrowdedOut: true }
+  }
+  if (windowBar) {
+    const extraTabs = Math.floor((room - selectedWidth) / (TIGHT_ICON_WIDTH + TAB_GAP))
+    return { ...ALL_IN_SIGHT, compact, unseen: Math.max(0, tabCount - 1 - extraTabs) }
+  }
   const selected = strip.querySelector<HTMLElement>(`[data-tab="${shown}"]`)
     ?? strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-  const isFilledBySelected = selected !== null && fillsStrip(selected.offsetWidth, strip.clientWidth)
-  const fades = isFilledBySelected
-    ? ALL_IN_SIGHT.fades
-    : stripFades({ left: strip.scrollLeft, width: strip.clientWidth, contentWidth: strip.scrollWidth })
+  const ends = stripFades({ left: strip.scrollLeft, width: strip.clientWidth, contentWidth: strip.scrollWidth })
+  const selectedInView = selected !== null && selected.offsetLeft >= strip.scrollLeft
+    && selected.offsetLeft + selected.offsetWidth <= strip.scrollLeft + strip.clientWidth
+  // Keep the other fade when a single end fits. The selected title and close must be outside either mask.
+  const fades = {
+    left: ends.left && (!selectedInView || selected.offsetLeft - strip.scrollLeft >= FADE_WIDTH.left),
+    right: ends.right && (!selectedInView
+      || selected.offsetLeft + selected.offsetWidth <= strip.scrollLeft + strip.clientWidth - REVEAL_ROOM.right),
+  }
   const box = strip.getBoundingClientRect()
   const scale = strip.offsetWidth === 0 ? 1 : box.width / strip.offsetWidth
   const others = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')].filter(tab => tab !== selected)
   const unseen = unseenTabCount({ left: box.left, right: box.right }, fades, scale, others.map(contentSpanOf))
-  return { fades, unseen, isCrowdedOut: false }
+  // No next tab peeks out after the last one. Preserve a full left fade when it fits beside the selection.
+  const fillLast = active === strip.lastElementChild && room - selectedWidth < FADE_WIDTH.left
+  return { compact, fades, unseen, isCrowdedOut: false, fillLast }
 }
 
 /**
@@ -96,8 +131,8 @@ function measure(strip: HTMLElement, grow: HTMLElement, tabsMore: HTMLElement | 
  * @returns whether they draw the same.
  */
 function isSameFit(left: TabStripFit, right: TabStripFit): boolean {
-  return left.unseen === right.unseen && left.isCrowdedOut === right.isCrowdedOut
-    && left.fades.left === right.fades.left && left.fades.right === right.fades.right
+  return left.compact === right.compact && left.unseen === right.unseen && left.isCrowdedOut === right.isCrowdedOut
+    && left.fillLast === right.fillLast && left.fades.left === right.fades.left && left.fades.right === right.fades.right
 }
 
 /**
@@ -124,6 +159,8 @@ export interface TabStripState {
   /** A drop that will only merge into existing tabs, with no insertion line. */
   readonly preview: string | undefined
   readonly moving: boolean
+  readonly windowBar: boolean
+  readonly tabCount: number
 }
 
 /**
@@ -135,13 +172,13 @@ export interface TabStripState {
  */
 export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStripFit {
   const { strip, grow, tabsMore } = parts
-  const { tabKey, selected, picked, preview, moving } = state
+  const { tabKey, selected, picked, preview, moving, tabCount, windowBar } = state
   const shown = preview ?? selected
   const [fit, setFit] = useState<TabStripFit>(ALL_IN_SIGHT)
   useLayoutEffect(() => {
     const stripElement = strip.current
-    if (stripElement !== null && !moving) revealSelected(stripElement, selected)
-  }, [strip, tabKey, selected, picked, moving])
+    if (stripElement !== null && !windowBar && !moving && preview === undefined) revealSelected(stripElement, selected)
+  }, [strip, tabKey, selected, picked, windowBar, fit.compact, fit.isCrowdedOut, fit.fillLast])
   useLayoutEffect(() => {
     const stripElement = strip.current
     const growElement = grow.current
@@ -149,15 +186,14 @@ export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStri
       setFit(ALL_IN_SIGHT)
       return undefined
     }
-    const tabCount = stripElement.querySelectorAll('[role="tab"]').length
     if (moving) return undefined
     let stripWidth = stripElement.clientWidth
     const update = (): void => {
       if (stripElement.clientWidth !== stripWidth) {
         stripWidth = stripElement.clientWidth
-        if (preview === undefined) revealSelected(stripElement, selected)
+        if (!windowBar && preview === undefined) revealSelected(stripElement, selected)
       }
-      const next = measure(stripElement, growElement, tabsMore.current, tabCount, shown)
+      const next = measure(stripElement, growElement, tabsMore.current, tabCount, shown, fit.compact, windowBar)
       setFit(previous => isSameFit(previous, next) ? previous : next)
     }
     update()
@@ -170,8 +206,24 @@ export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStri
       observer.disconnect()
       stripElement.removeEventListener('scroll', update)
     }
-  }, [strip, grow, tabsMore, tabKey, selected, shown, preview, moving])
+  }, [strip, grow, tabsMore, tabKey, selected, shown, preview, moving, tabCount, windowBar, fit.compact, fit.isCrowdedOut])
   return fit
+}
+
+// Use layout coordinates, independent of the transforms that slide the tabs to their final widths.
+function landingScroll(row: HTMLElement, tab: HTMLElement): number {
+  const left = tab.offsetLeft
+  const right = left + tab.offsetWidth
+  const width = row.clientWidth
+  if (tab.offsetWidth + FADE_WIDTH.left + FADE_WIDTH.right > width) {
+    const spare = Math.max(0, width - tab.offsetWidth)
+    return Math.max(0, Math.min(left - spare / 2, row.scrollWidth - width))
+  }
+  const start = row.scrollLeft
+  const last = row.scrollWidth - width
+  if (start > 0 && left - start < FADE_WIDTH.left) return Math.max(0, left - FADE_WIDTH.left)
+  if (start < last && right - start > width - FADE_WIDTH.right) return Math.min(last, right + FADE_WIDTH.right - width)
+  return start
 }
 
 const mergeEase = cubicBezier([0.2, 0, 0, 1])
@@ -206,7 +258,7 @@ export function showMergeTab(card: HTMLElement, id: string): HTMLElement | undef
   return tab
 }
 
-function scrollStrip(strip: HTMLElement, to: number, duration: number) {
+function scrollStrip(strip: HTMLElement, to: number, duration: number, done?: () => void) {
   const from = strip.scrollLeft
   const view = strip.ownerDocument.defaultView
   if (from === to) return undefined
@@ -219,6 +271,7 @@ function scrollStrip(strip: HTMLElement, to: number, duration: number) {
     const progress = Math.max(0, Math.min(1, (now - start) / duration))
     strip.scrollLeft = from + (to - from) * mergeEase(progress)
     if (progress < 1) frame = view.requestAnimationFrame(step)
+    else done?.()
   }
   let frame = view.requestAnimationFrame(step)
   return () => { view.cancelAnimationFrame(frame) }
@@ -301,12 +354,38 @@ export function useMergeReveal(strip: TabStripParts['strip'], more: TabStripPart
   }, [strip, more, preview, landing])
   useLayoutEffect(() => {
     if (!slide || !strip.current) return undefined
-    const animations = slideTabs(strip.current, slide, { duration: DRAG_MS.tabIn, delay: 0 })
+    const row = strip.current
+    const selectedTab = row.querySelector<HTMLElement>('[aria-selected="true"]')
+    const animations = slideTabs(row, slide, { duration: DRAG_MS.tabIn, delay: 0 })
     let active = true
-    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+    let cancelScroll: (() => void) | undefined
+    const scroll = new Promise<void>((resolve) => {
+      if (selectedTab) {
+        const to = landingScroll(row, selectedTab)
+        cancelScroll = scrollStrip(row, to, DRAG_MS.tabIn, resolve)
+      }
+      if (!cancelScroll) resolve()
+    })
+    const view = row.ownerDocument.defaultView
+    const motion = view?.matchMedia('(prefers-reduced-motion: reduce)')
+    const interrupt = () => {
+      cancelScroll?.()
+      for (const animation of animations) animation.cancel()
+      if (selectedTab) row.scrollLeft = landingScroll(row, selectedTab)
+      setSlide(undefined)
+    }
+    view?.addEventListener('pointerdown', interrupt, true)
+    motion?.addEventListener('change', interrupt)
+    void Promise.allSettled([scroll, ...animations.map(animation => animation.finished)]).then(() => {
       if (active) setSlide(undefined)
     })
-    return () => { active = false }
+    return () => {
+      active = false
+      cancelScroll?.()
+      for (const animation of animations) animation.cancel()
+      view?.removeEventListener('pointerdown', interrupt, true)
+      motion?.removeEventListener('change', interrupt)
+    }
   }, [strip, slide])
   return { held, moving: held !== undefined || slide !== undefined }
 }

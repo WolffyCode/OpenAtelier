@@ -40,7 +40,7 @@ function shortened(name: string): string {
   return characters.length <= CHIP_NAME_LENGTH ? name : characters.slice(0, CHIP_NAME_LENGTH).join('') + ELLIPSIS
 }
 
-/** An element of the card that is laid out: a head button folded into 「⋯」 on a narrow card is not. */
+/** Only laid-out elements can anchor the panel. */
 function shownIn(card: Element, selector: string): Element | null {
   const element = card.querySelector(selector)
   if (element === null) return null
@@ -48,15 +48,12 @@ function shownIn(card: Element, selector: string): Element | null {
   return box.width > 0 && box.height > 0 ? element : null
 }
 
-/**
- * Where the panel grows from: the card's link button, else the 「⋯」 it is folded into on a narrow card, else its
- * head's right end; a tab's panel from the tab.
- */
+/** Anchor to the requested tab, then the link button, falling back to the card head. */
 function anchorOf(panel: OpenLinkPanel, document: Document): PopupAnchor | undefined {
   const card = document.querySelector(`[data-oa-card="${CSS.escape(panel.cardId)}"]`)
   if (card === null) return undefined
   const tab = panel.componentId === undefined ? null : shownIn(card, `[data-tab="${CSS.escape(panel.componentId)}"]`)
-  const button = shownIn(card, '[data-oa-link-button]') ?? shownIn(card, '[data-oa-head-more]')
+  const button = shownIn(card, '[data-oa-link-button]')
   const head = card.querySelector('[data-oa-card-head]')
   const element = tab ?? button ?? head
   if (element === null) return undefined

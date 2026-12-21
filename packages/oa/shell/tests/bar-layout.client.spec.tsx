@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_BUTTON_IDS, type BarArrangement, type BarArrangementSource, type BarLayout } from '../src/contract.ts'
 import { BarArrangementStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-arrangement.ts'
-import { DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton } from '../src/client/bar-layout.ts'
+import { DEFAULT_BAR_LAYOUT, movedToEdge, placedLayout, spotOf, withButtonAt, withoutButton } from '../src/client/bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, barControls, registerBarMenus } from '../src/client/bar-menus.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
+import { BarChooserModel } from '../src/client/bar-chooser-model.ts'
 import { BarChooser } from '../src/client/BarChooser.tsx'
 import { en, zh, type ShellLocaleKey } from '../src/client/locales.ts'
 
-const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
+const { sessions, minimap, search, notifications, settings, zoom } = BAR_BUTTON_IDS
 const WINDOW = { width: 1440, height: 900 }
 
 /** The copy as its keys, so the tests read which text each part shows. */
@@ -19,7 +21,7 @@ const t = ((key: string, vars?: Record<string, string>) => vars === undefined ? 
 
 /** Every built-in button on the top row, the canvas-wide ones left and the window ones right. */
 const TOP_ONLY: BarLayout = {
-  top: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
+  top: { start: [sessions, minimap, search], end: [notifications, settings, zoom] },
   left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
@@ -27,7 +29,8 @@ const TOP_ONLY: BarLayout = {
 function canvasBars(initial: BarArrangement = { layout: undefined, isHidden: false }) {
   let arrangement = initial
   const listeners = new Set<() => void>()
-  const source: BarArrangementSource & { set: (next: BarArrangement) => void } = {
+  const source = {
+    currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => arrangement,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -39,7 +42,7 @@ function canvasBars(initial: BarArrangement = { layout: undefined, isHidden: fal
       arrangement = next
       for (const listener of listeners) listener()
     },
-  }
+  } satisfies BarArrangementSource & { set: (next: BarArrangement) => void }
   return source
 }
 
@@ -53,6 +56,15 @@ function providedStore(initial?: BarArrangement) {
 
 afterEach(cleanup)
 
+it('keeps a missing kind in the saved row and puts it back between its neighbours on registration', () => {
+  const id = 'kind:fixture:note'
+  const layout = { ...TOP_ONLY, top: { start: [sessions, id, search], end: [] } }
+  const registered = new Map<string, string>([[sessions, 'Sessions'], [search, 'Search']])
+  expect(placedLayout(layout, registered).top.start).toEqual([sessions, search])
+  registered.set(id, 'Note')
+  expect(placedLayout(layout, registered).top.start).toEqual([sessions, id, search])
+})
+
 describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
   it('puts settings then notifications on the right bar and the zoom last on the bottom bar, nothing on the top bar', () => {
     expect(DEFAULT_BAR_LAYOUT).toEqual({
@@ -60,7 +72,7 @@ describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
       right: { start: [settings, notifications], end: [] }, bottom: { start: [], end: [zoom] },
     })
     // Sessions, new session and the search are on no bar.
-    expect([sessions, newSession, search].map(id => spotOf(DEFAULT_BAR_LAYOUT, id))).toEqual([undefined, undefined, undefined])
+    expect([sessions, minimap, search].map(id => spotOf(DEFAULT_BAR_LAYOUT, id))).toEqual([undefined, undefined, undefined])
   })
 
   it('puts the search, like any button, at an end of the bar the menu\'s 移到 names', () => {
@@ -73,11 +85,11 @@ describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
 describe('moving buttons in the layout', () => {
   it('puts a button at a spot counted once it has left its old one, and past the end last', () => {
     const moved = withButtonAt(TOP_ONLY, sessions, { edge: 'top', segment: 'start', index: 2 })
-    expect(moved.top.start).toEqual([newSession, search, sessions])
+    expect(moved.top.start).toEqual([minimap, search, sessions])
     const last = withButtonAt(TOP_ONLY, zoom, { edge: 'left', segment: 'end', index: 99 })
     expect(last.left).toEqual({ start: [], end: [zoom] })
     expect(last.top.end).toEqual([notifications, settings])
-    expect(withoutButton(TOP_ONLY, search).top.start).toEqual([sessions, newSession])
+    expect(withoutButton(TOP_ONLY, search).top.start).toEqual([sessions, minimap])
   })
 
   it('moves to another bar the way the menu does: same end across, the start of a side bar', () => {
@@ -86,7 +98,7 @@ describe('moving buttons in the layout', () => {
     const toLeft = movedToEdge(toBottom, sessions, 'left')
     expect(toLeft.left).toEqual({ start: [sessions], end: [] })
     // From a side bar there is no left or right end to keep: it goes to the start.
-    expect(movedToEdge(toLeft, sessions, 'top').top.start).toEqual([newSession, search, sessions])
+    expect(movedToEdge(toLeft, sessions, 'top').top.start).toEqual([minimap, search, sessions])
     expect(movedToEdge(TOP_ONLY, sessions, 'top')).toBe(TOP_ONLY)
     expect(spotOf(toLeft, sessions)).toEqual({ edge: 'left', segment: 'start', index: 0 })
     expect(spotOf(withoutButton(toLeft, sessions), sessions)).toBeUndefined()
@@ -268,51 +280,35 @@ describe('the bar menus', () => {
   })
 })
 
-describe('「边栏图标设置…」', () => {
-  function open(layout: BarLayout, registeredIds: readonly [string, string | undefined][]) {
-    const placeOn = vi.fn()
-    const close = vi.fn()
-    const descriptions = new Map([[settings, { id: settings, icon: 'general/settings' as const, press: () => {} }]])
-    render(<BarChooser
-      layout={layout} registered={new Map(registeredIds)} descriptions={descriptions} placeOn={placeOn} close={close} t={t}
-    />)
-    return { placeOn, close }
+describe('the bar preview', () => {
+  function open() {
+    const { store, source } = providedStore()
+    const registered = createSnapshotStore(new Map([[settings, 'Settings'], ['plugin.timer', 'Timer']]))
+    const model = new BarChooserModel(store, registered)
+    model.open()
+    render(<BarChooser layout={DEFAULT_BAR_LAYOUT} registered={registered.getSnapshot()} descriptions={new Map()}
+      keys={createSnapshotStore(new Map())} model={model} t={t} />)
+    return { model, source }
   }
 
-  it('lists the fixed canvas button, the registered built-ins in order and the plugins apart', () => {
-    open(TOP_ONLY, [[settings, undefined], [sessions, undefined], ['plugin.timer', 'Timer']])
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-oa-chooser-row]')].map(row => row.dataset.oaChooserRow)
-    expect(rows).toEqual(['canvas', sessions, settings, 'plugin.timer'])
-    expect(screen.getByText('chooser.canvasFixed')).toBeTruthy()
+  it('puts a plugin on the selected end without running its command', () => {
+    const { source } = open()
     expect(screen.getByText('chooser.plugins')).toBeTruthy()
     expect(screen.getByText('Timer')).toBeTruthy()
-    expect(document.querySelector('[data-oa-chooser-row="canvas"] [role="radio"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Timer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'chooser.topStart' }))
+    expect(source.getSnapshot().layout?.top.start).toEqual(['plugin.timer'])
+    expect(screen.getByText('chooser.hint')).toBeTruthy()
   })
 
-  it('checks where each button is and changes it on a choice', () => {
-    const layout = withoutButton(movedToEdge(TOP_ONLY, search, 'left'), settings)
-    const { placeOn } = open(layout, [[search, undefined], [settings, undefined]])
-    const checked = (id: string) => document.querySelector(`[data-oa-chooser-row="${id}"] [aria-checked="true"]`)?.textContent
-    expect(checked(search)).toBe('chooser.place.left')
-    expect(checked(settings)).toBe('chooser.place.none')
-    const radios = screen.getByRole('radiogroup', { name: 'button.search' }).querySelectorAll('[role="radio"]')
-    fireEvent.click(radios[0] as Element)
-    fireEvent.click(radios[1] as Element)
-    fireEvent.click(radios[4] as Element)
-    expect(placeOn.mock.calls).toEqual([[search, 'top'], [search, undefined]])
-  })
-
-  it('closes from its button and from the dimmed window', () => {
-    const { close } = open(TOP_ONLY, [])
-    fireEvent.click(screen.getByRole('button', { name: 'chooser.close' }))
-    fireEvent.click(document.querySelector('[aria-hidden="true"]') as Element)
-    expect(close).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('what the bar chooser says of the layout', () => {
-  it('says the layout follows the canvas, each its own (S11 1.4 第 6 条), not the computer', () => {
-    expect(zh['chooser.sub']).toBe('摆法跟着画布走，每张画布各有一套')
-    expect(en['chooser.sub']).toBe('The layout follows the canvas: each canvas has its own')
+  it('leaves Enter on the close button to the button', () => {
+    const { model } = open()
+    const close = screen.getByRole('button', { name: 'chooser.close' })
+    expect(fireEvent.keyDown(close, { key: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(close, { key: ' ' })).toBe(true)
+    fireEvent.click(close)
+    expect(model.isOpen.getSnapshot()).toBe(false)
+    expect(zh['chooser.hint']).toBe('摆法跟着这张画布走')
+    expect(en['chooser.hint']).toBe('Layout for this canvas')
   })
 })

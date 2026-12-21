@@ -9,6 +9,7 @@
  */
 import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId, HostLink, HostLinkStatus } from '@openatelier/hosts/client/contract'
@@ -46,7 +47,7 @@ const NOTES = [
 const TITLES: Readonly<Record<string, string>> = {
   focusRun: '修登录被踢出', running: '补会话过期的测试', approval: '迁移会话表', replied: '整理发版说明', error: '画布卡顿排查',
   viewing: '查限流顺序', creating: '新会话', failed: '新会话', archived: '换宫格图标', plugin: 'Git 面板', offline: '部署脚本',
-  missing: '整理周报', tabA: 'session.ts', tabB: 'pnpm test', tabC: 'CHANGELOG.md',
+  missing: '整理周报', tabA: 'session.ts', tabB: 'middleware.ts', tabC: '终端',
 }
 
 function selectorHook<T>(source: HostObservable<T>) {
@@ -95,6 +96,9 @@ function renderSlot(name: string): ReactNode {
 
 async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
+  // The isolated page has no design-platform stylesheet. Both palettes map on-color to white.
+  document.body.style.setProperty('--dsw-alias-label-on-color', 'white')
+  document.body.style.fontFamily = 'var(--dsh-font-family-text-default)'
   writeAccent(document.body, DEFAULT_PROJECT_COLOR)
   const links = new Map<HostId, ValueSource<HostLinkStatus>>([
     [LOCAL_HOST, new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })],
@@ -122,6 +126,8 @@ async function start(): Promise<void> {
   }
   model.registerType(testNoteType({
     label: () => '对话',
+    accepts: { [CHAT_SCENES.code]: target => ({ note: target.address }) },
+    opens: [{ scene: CHAT_SCENES.code, label: () => '代码', icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' }],
     title: ref => ({ getSnapshot: () => TITLES[ref.state.note] ?? ref.state.note, subscribe: () => () => {} }),
     status: ref => activityOf(ref.state.note),
     availability: ref => availabilityOf(ref.state.note),
@@ -166,6 +172,32 @@ async function start(): Promise<void> {
   }, recordingShell().services)
   window.oaStatusFixture = {
     cards: Object.fromEntries(cards),
+    arrangeHeader: async (width: number, several: boolean, linked: boolean, noteName = 'running') => {
+      const card = model.drawn.getSnapshot().find(item => item.record.id === cards.get(noteName))
+      if (!card?.selected) throw new Error('No selected note for the header')
+      await model.moveCard(card.record.id, { x: 40, y: 1200, w: width })
+      await model.moveCard(multi.cardId, { x: 40, y: 1700 })
+      if (several) {
+        await model.addComponent(card.record.id, note('other A'), { userInitiated: false })
+        await model.addComponent(card.record.id, note('other B'), { userInitiated: false })
+        stage.clickTab(card.record.id, card.selected)
+      }
+      if (linked) await model.links.pickCard({ componentId: card.selected, scene: CHAT_SCENES.code }, multi.cardId)
+      camera.set({ x: 0, y: 1160, zoom: 1 })
+    },
+    shareHeaders: async (extraCopies = 0) => {
+      const headers = ['focusRun', 'running', ...Array<string>(extraCopies).fill('running')]
+      for (const [index, text] of headers.entries()) {
+        const copy = await model.open({ scene: CHAT_SCENES.code, target: { address: text } }, { userInitiated: false, alwaysNew: true })
+        if (copy.status !== 'opened') throw new Error(`Could not share the fixture content: ${copy.status}`)
+        await model.moveCard(copy.cardId, { x: 1900, y: 600 * index })
+        if (index === 1) {
+          const original = model.drawn.getSnapshot().find(card => card.record.id === cards.get(text))
+          if (!original?.selected) throw new Error('No running component')
+          await model.links.pickCard({ componentId: original.selected, scene: CHAT_SCENES.code }, copy.cardId)
+        }
+      }
+    },
     setActivity: (text: string, activity: TabActivity | undefined) => { activityOf(text).set(activity) },
     setAvailability: (text: string, availability: Availability) => { availabilityOf(text).set(availability) },
     setLink: (which: 'local' | 'second', status: HostLinkStatus) => { links.get(which === 'local' ? LOCAL_HOST : SECOND_HOST)?.set(status) },

@@ -5,20 +5,21 @@
  */
 import { BAR_BUTTON_IDS, type BarRow } from '../contract.ts'
 import { PLAIN_BUTTON_PX, idsOn } from './bar-layout.ts'
-import { isBuiltInButton } from './bar-buttons.ts'
+import { isBuiltInButton, type BarButtonDescriptions } from './bar-buttons.ts'
 
 /**
  * The order the built-in buttons fold in; the notification count and the zoom ratio stay on the bar the longest.
  * Plugins' buttons fold before all of them (负责人 12-17).
  */
 const BUILT_IN_FOLD_ORDER: readonly string[] = [
-  BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.newSession, BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.search,
+  BAR_BUTTON_IDS.settings, BAR_BUTTON_IDS.sessions, BAR_BUTTON_IDS.search, BAR_BUTTON_IDS.minimap,
   BAR_BUTTON_IDS.notifications, BAR_BUTTON_IDS.zoom,
 ]
 
 
 /** What decides which buttons of one bar fold. */
 export interface BarFit {
+  readonly descriptions: BarButtonDescriptions
   /** The bar's buttons as placed. */
   readonly row: BarRow
   /** Each button's measured length along the bar. */
@@ -35,13 +36,19 @@ export interface BarFit {
 
 /**
  * @param row - a bar's buttons as placed.
- * @returns them in the order they fold: plugins' from the end of the bar back, then the built-ins' fixed order.
+ * @param descriptions - the live groups and grid positions.
+ * @returns plugins in reverse bar order, kinds in reverse grid order, then system buttons.
  */
-export function foldOrder(row: BarRow): string[] {
+export function foldOrder(row: BarRow, descriptions: BarButtonDescriptions): string[] {
   const placed = idsOn(row)
-  const plugins = placed.filter(id => !isBuiltInButton(id)).toReversed()
+  const cards = [...descriptions.values()]
+    .filter(info => info.group === 'cards' && placed.includes(info.id))
+    .toSorted((left, right) => (left.order ?? Infinity) - (right.order ?? Infinity))
+    .map(info => info.id)
+    .reverse()
+  const plugins = placed.filter(id => !isBuiltInButton(id) && !cards.includes(id)).toReversed()
   const builtIns = BUILT_IN_FOLD_ORDER.filter(id => placed.includes(id))
-  return [...plugins, ...builtIns]
+  return [...plugins, ...cards, ...builtIns]
 }
 
 /**
@@ -60,7 +67,7 @@ export function foldedButtons(fit: BarFit): readonly string[] {
     return lengthOf([...start, ...end]) + lead + overflow + fit.kept <= fit.room
   }
   const folded: string[] = []
-  for (const id of [undefined, ...foldOrder(fit.row)]) {
+  for (const id of [undefined, ...foldOrder(fit.row, fit.descriptions)]) {
     if (id !== undefined) folded.push(id)
     if (fitsWithout(folded)) break
   }

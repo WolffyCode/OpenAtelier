@@ -95,6 +95,41 @@ function stageOf(harness: ReturnType<typeof canvasHarness>) {
 }
 
 describe('stage controller', () => {
+  it('keeps the newer landing on an old refusal and stops the remaining motion on disposal', async () => {
+    const harness = canvasHarness()
+    const { stage } = stageOf(harness)
+    const source = brandString<CardId>('source')
+    const targetId = brandString<CardId>('target')
+    const shown = brandString<ComponentId>('moved')
+    const plan = { moved: [shown], merged: [], shown }
+    const earlier = Promise.withResolvers<undefined>()
+    vi.spyOn(harness.model, 'mergeCard').mockReturnValueOnce(earlier.promise)
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers()
+    const frames = manualFrames()
+    try {
+      stage.land({ targetId, plan, landsAt: undefined })
+      stage.mergeCard(source, targetId)
+      stage.land({ targetId, plan, landsAt: undefined, onMore: true })
+      earlier.reject(new Error('first refused'))
+      await settle()
+      expect(failure).toHaveBeenCalledWith('canvas: a card change failed', expect.any(Error))
+      expect(stage.landingCard.getSnapshot()?.onMore).toBe(true)
+      stage.startMove(source, START)
+      stage.endMoveGhost('after-back')
+      stage.edgePan({ x: 0, y: 400 }, () => {})
+      expect(vi.getTimerCount()).toBe(2)
+      expect(frames.pending()).toBe(1)
+      stage.dispose()
+      expect.soft(vi.getTimerCount()).toBe(0)
+      expect(frames.pending()).toBe(0)
+    } finally {
+      failure.mockRestore()
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
   it('pinches through 100%: rests there within 3%, goes on from the hand past it, and starts over after another move', () => {
     const harness = canvasHarness()
     const { stage } = stageOf(harness)
@@ -285,9 +320,9 @@ describe('stage controller', () => {
       expect(stage.landingCard.getSnapshot()?.keptIds).toEqual([kept])
       expect(stage.arrivalOf(kept)).toBeUndefined()
       expect(stage.arrivalOf(incoming)).toBeUndefined()
-      expect(stage.arrivalOf(first)).toEqual({ delay: DRAG_MS.tabInDelay, opens: true })
+      expect(stage.arrivalOf(first)).toBe(DRAG_MS.tabInDelay)
       expect(stage.arrivalOf(first)).toBeUndefined()
-      expect(stage.arrivalOf(second)).toEqual({ delay: DRAG_MS.tabInDelay + DRAG_MS.tabStagger, opens: true })
+      expect(stage.arrivalOf(second)).toBe(DRAG_MS.tabInDelay + DRAG_MS.tabStagger)
     } finally {
       vi.useRealTimers()
     }

@@ -32,6 +32,40 @@ function stageRoot(container: HTMLElement): HTMLElement {
 }
 
 describe('ctx.canvas', () => {
+  it('reveals the original card when a kind starts the same content twice', async () => {
+    const { canvas, buttons } = await mountCanvasUi()
+    const start = vi.fn(() => ({ note: 'shared' }))
+    act(() => { canvas.registerType(testNoteType({ start })) })
+    const button = buttons.get('kind:' + TEST_NOTE_KIND)
+    if (button === undefined) throw new Error('missing kind button')
+    await act(async () => { button.press(document.body) })
+    const original = canvas.components.getSnapshot()[0]
+    if (original === undefined) throw new Error('missing first tab')
+    await act(async () => { button.press(document.body) })
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(canvas.components.getSnapshot()).toEqual([original])
+    expect(canvas.focused.getSnapshot()?.cardId).toBe(original.cardId)
+  })
+
+  it('follows grid registrations on the bar and starts a fresh card of that kind without a grid', async () => {
+    const { canvas, buttons } = await mountCanvasUi()
+    const id = 'kind:' + TEST_NOTE_KIND
+    expect(buttons.has(id)).toBe(false)
+    let release = (): void => {}
+    let nextNote = 0
+    const type = testNoteType({ start: () => ({ note: String(++nextNote) }) })
+    act(() => { release = canvas.registerType(type) })
+    expect(buttons.get(id)).toMatchObject({ group: 'cards', icon: 'g-note', color: 'apricot', order: 0 })
+    await act(async () => { buttons.get(id)?.press(document.body) })
+    await expect.poll(() => canvas.components.getSnapshot().map(tab => tab.kind)).toEqual([TEST_NOTE_KIND])
+    await act(async () => { buttons.get(id)?.press(document.body) })
+    await expect.poll(() => new Set(canvas.components.getSnapshot().map(tab => tab.cardId)).size).toBe(2)
+    act(() => { release() })
+    expect(buttons.has(id)).toBe(false)
+    act(() => { canvas.registerType(testNoteType({ inGrid: false })) })
+    expect(buttons.has(id)).toBe(false)
+  })
+
   it('serves the contract: open, canOpen, reveal, close, and the published views', async () => {
     const { canvas, menus } = await mountCanvasUi()
     const canOpen = canvas.canOpen(request('a'))
@@ -218,6 +252,22 @@ describe('cards on screen', () => {
     await cardFadedOut()
     await settled(() => runtime.flush())
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
+  })
+
+  it('unloads the stage before a fading card can write its close', async () => {
+    const { canvas, stage, menus, store, dispose } = await mountCanvasUi()
+    await settled(() => canvas.createCard({ userInitiated: true }))
+    const head = stage.container.querySelector('[data-oa-card-head]')
+    if (!(head instanceof HTMLElement)) throw new Error('no header')
+    fireEvent.contextMenu(head)
+    const [menu] = menus.opened
+    if (menu === undefined) throw new Error('no menu')
+    const close = (await menus.actions(menu.target)).find(item => item.id === 'close-card')
+    if (!close?.run) throw new Error('no close command')
+    await settled(async () => { await close.run?.() })
+    await dispose()
+    await cardFadedOut()
+    expect(store.snapshot.cards[0]?.status).toBe('open')
   })
 
   it('closes a card whose first tab is still waiting from its header menu', async () => {

@@ -1,5 +1,5 @@
 /**
- * How a card shows its state (K9, K7; S7 第八节, S16 三): the chip on a one-tab card's header, the mark on each tab,
+ * How a card shows its state (K9, K7; S7 第八节, S16 三): the chip on the selected tab, the mark on each tab,
  * the dot on 「⌄ n」, the light on the frame, and what stands in for the content when it cannot be shown live — the
  * strip at the foot of an offline or archived tab, the plate of one that cannot open, the skeleton of content still
  * loading. Every piece reads the canvas model's states (`CardStatusModel`), never a mounted body.
@@ -154,8 +154,8 @@ function StatusLead({ kind }: { readonly kind: ShownKind }) {
 }
 
 /**
- * The chip on a one-tab card's header (S7: 带字的小胶囊). By the card's width it shows its words and time, its words, or
- * its dot alone (the words in its tip); a multi-tab card has none, its tabs carry marks.
+ * The chip on the selected tab (S7: 带字的小胶囊). By the card's width it shows its words and time, its words, or
+ * its dot alone (the words in its tip); other tabs carry marks.
  * @param props - the tab's state and the canvas's copy.
  * @returns the chip, or nothing while the tab has no state to show.
  */
@@ -177,8 +177,13 @@ export function StatusChip({ status, t }: { readonly status: TabStatus | undefin
  * @param props - the tab and the card context.
  * @returns the mark, or nothing.
  */
-export function TabStatusMark({ componentId, context }: { readonly componentId: ComponentId; readonly context: CardContext }) {
+export function TabStatusMark({ componentId, context, selected }: {
+  readonly componentId: ComponentId
+  readonly context: CardContext
+  readonly selected: boolean
+}) {
   const status = useTabStatus(context.stage, componentId)
+  if (selected) return <StatusChip status={status} t={context.t} />
   if (status === undefined || !isMarkedKind(status.kind)) return null
   const look = LOOKS[status.kind]
   if (look.light === 'quiet') return null

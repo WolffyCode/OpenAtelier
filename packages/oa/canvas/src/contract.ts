@@ -207,6 +207,8 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
   /** Where the kind sits in a grid, smallest first (default 1000; equal ones by name). */
   readonly order?: number
+  /** The registered shortcut that opens a card of this kind, if any. */
+  readonly newCardCommand?: ShortcutCommandId
   /** Whether a grid offers the kind (default true): a kind only other tabs open, as an image preview, says false. */
   readonly inGrid?: boolean
   /**
@@ -677,8 +679,6 @@ export const CANVAS_CARD_MENU_TARGET = 'canvas-card'
 export const CANVAS_TAB_MENU_TARGET = 'canvas-tab'
 /** Context menu target of a card's 「⌄ n」: the list of its tabs, which the canvas fills (卡片实现规格 4.3). */
 export const CANVAS_CARD_TABS_MENU_TARGET = 'canvas-card-tabs'
-/** Context menu target of a narrow card's 「⋯」: the header buttons folded into it (卡片实现规格 5.1). */
-export const CANVAS_CARD_MORE_MENU_TARGET = 'canvas-card-more'
 /**
  * Menu icon key of a component kind's glyph in its kind's color, drawn by the canvas; the icon's `value` names the kind
  * (a tab, or a conversation in 「添加到对话…」).
@@ -725,7 +725,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
     'canvas-card': CanvasCardMenuTarget
     'canvas-tab': CanvasTabMenuTarget
     'canvas-card-tabs': CanvasCardMenuTarget
-    'canvas-card-more': CanvasCardMenuTarget
     'canvas-files': CanvasFilesMenuTarget
   }
 }

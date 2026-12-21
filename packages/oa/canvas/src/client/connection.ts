@@ -89,7 +89,7 @@ export class WriteNumbering {
   }
 
   /**
-   * A write had its answer, applied, refused or lost on the way: the Host need not wait for it any longer.
+   * The Host applied or refused the write. A lost reply leaves its number outstanding for a retry with the same ticket.
    * @param seq - its number.
    */
   answered(seq: number): void {

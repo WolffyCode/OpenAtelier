@@ -35,6 +35,8 @@ import { CLOSE_CARD_COMMAND, closeCardCommand } from './close-card-command.ts'
 import { REOPEN_CARD_COMMAND, reopenCardCommand } from './reopen-card-command.ts'
 import type { StageShellServices } from './stage-services.ts'
 import { closeAnchorIn } from './ui/close-anchor.ts'
+import { followKindBarButtons } from './kind-bar-buttons.ts'
+import { MINIMAP_ICON, MinimapButton } from './ui/MinimapButton.tsx'
 import { newCardCommand } from './new-card-command.ts'
 import { MAXIMIZE_COMMAND, maximizeCommand } from './maximize-command.ts'
 import { cameraCommands } from './camera-commands.ts'
@@ -301,6 +303,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   // The zoom chip is the canvas's own button on a bar; where the bars draw it, the shell says (审查 2.4, 5.3).
   const zoomChip = () => ctx.barButtons.anchorOf(BAR_BUTTON_IDS.zoom)
   const shell: StageShellServices = {
+    storage: environment.storage,
     confirm: ctx.confirm,
     toasts: ctx.toasts,
     closingCopy: {
@@ -369,6 +372,8 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
   // The zoom chip on the bars opens the zoom menu from the bar into the canvas, its right edge on the chip's (S11 1.6).
   const toggleZoomMenu = (chip: HTMLElement) => { stage.toggleZoomMenu(barMenuPoint(chip)) }
   const isZoomMenuOpen = derived([stage.menuOpener], () => stage.menuOpener.getSnapshot() === ZOOM_CHIP_OPENER)
+  const minimapCommand = 'canvas.toggleMinimap' as ShortcutCommandId
+  const toggleMinimap = (): void => { stage.minimap.togglePinned() }
   const releases = [
     // The grid kind is the canvas's own, there before any card opens (卡片实现规格 3.1: host.grid).
     registry.register(gridType(() => t('grid.name'))),
@@ -403,6 +408,24 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       label: () => t('card.close'), noFocus: reasons.noFocus, whileMaximized: () => t('command.whileMaximized'),
     })),
     ctx.shortcuts.register(reopenCardCommand(stage, () => t('command.reopenCard'), () => t('command.noClosedCard'))),
+    followKindBarButtons(ctx, registry, model),
+    ctx.shortcuts.register({
+      id: minimapCommand,
+      label: () => t('command.toggleMinimap'),
+      icon: MINIMAP_ICON,
+      aliases: ['minimap'],
+      defaults: {},
+      regions: ['page', 'editable', 'terminal'],
+      modals: [],
+      resolve: () => ({ status: 'handled', run: toggleMinimap }),
+    }),
+    ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
+      name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.minimap, locale: CANVAS_LOCALE,
+      inject: () => ({ toggle: toggleMinimap, hooks: { isPinned: stage.minimap.isPinned } }),
+    }, MinimapButton)),
+    ctx.barButtons.describe({
+      id: BAR_BUTTON_IDS.minimap, group: 'system', icon: MINIMAP_ICON, command: minimapCommand, press: toggleMinimap,
+    }),
     ctx.shortcuts.register(newCardCommand(stage, () => t('menu.newCard'))),
     ...cameraCommands(stage, keyPan, {
       // The commands list names what they zoom, beside 放大卡片 (画布交互规格 6.1); the zoom chip's buttons keep 放大 / 缩小.
@@ -475,7 +498,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       locale: CANVAS_LOCALE,
       inject: () => ({ toggleMenu: toggleZoomMenu, hooks: { camera: camera.camera, mode: modes.mode, isZoomMenuOpen } }),
     }, ZoomChip)),
-    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, icon: ZOOM_ICON, press: toggleZoomMenu }),
+    ctx.barButtons.describe({ id: BAR_BUTTON_IDS.zoom, group: 'system', icon: ZOOM_ICON, press: toggleZoomMenu }),
     ctx.slots.inject('contextMenu.content', () => ctx.slots.register({
       name: 'contextMenu.content',
       key: CANVAS_ZOOM_MENU_TARGET,
@@ -569,6 +592,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     }, { confirm: ctx.confirm, toasts: ctx.toasts, t }),
   ]
   return async () => {
+    stage.dispose()
     for (const release of releases.toReversed()) release()
     views.dispose()
     foreground.dispose()

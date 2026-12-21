@@ -9,12 +9,14 @@ import { join } from 'node:path'
 import { expectedAccent } from './support/expected-accent.ts'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 /** What the page publishes on `window.oaStatusFixture`. */
 interface StatusFixture {
   readonly cards: Readonly<Record<string, string>>
+  readonly arrangeHeader: (width: number, several: boolean, linked: boolean, noteName?: string) => Promise<void>
+  readonly shareHeaders: (extraCopies?: number) => Promise<void>
   readonly setActivity: (note: string, activity: unknown) => void
   readonly setAvailability: (note: string, availability: unknown) => void
   readonly setLink: (which: 'local' | 'second', status: unknown) => void
@@ -59,8 +61,8 @@ async function buildPage(): Promise<string> {
     + `<body style="margin:0;background:#26282c"><div id="root" style="position:fixed;inset:0"></div><script>${script}</script></body></html>`
 }
 
-function fixture<T>(read: (canvas: StatusFixture) => T): Promise<T> {
-  return page.evaluate(`(${read.toString()})(window.oaStatusFixture)`) as Promise<T>
+function fixture<T, Args extends unknown[]>(read: (canvas: StatusFixture, ...args: Args) => T, ...args: Args): Promise<T> {
+  return page.evaluate(`(${read.toString()})(window.oaStatusFixture, ...${JSON.stringify(args)})`) as Promise<T>
 }
 
 async function cardIdOf(note: string): Promise<string> {
@@ -195,15 +197,54 @@ describe('the frame and the chip (K9, G6)', () => {
     await dragWidth('running', 260)
     expect([await word.isVisible(), await time.isVisible()]).toEqual([false, false])
     expect(await card.locator('[data-oa-status-chip]').getAttribute('title')).toBe('执行中')
-    // The chip stays on the header, right of the title, inside the card.
+    // The chip and close button stay inside the selected tab.
     const chip = await card.locator('[data-oa-status-chip]').boundingBox()
     const title = await card.locator('[data-oa-title-tab]').boundingBox()
     const cardBox = await card.boundingBox()
     if (chip === null || title === null || cardBox === null) throw new Error('no layout')
-    expect(chip.x).toBeGreaterThanOrEqual(title.x + title.width - 1)
+    expect(chip.x).toBeGreaterThan(title.x)
+    expect(chip.x + chip.width).toBeLessThan(title.x + title.width)
     expect(chip.x + chip.width).toBeLessThan(cardBox.x + cardBox.width)
     await dragWidth('running', GRID_CARD_W)
   })
+})
+
+it('holds all six draft coordinates at 300, moving only add on hover and focus', async () => {
+  await fixture((canvas) => { canvas.pan(0, 1160) })
+  await page.evaluate("window.oaStatusFixture.setActivity('tabC',{kind:'running',since:Date.now()})")
+  const card = await cardOf('multi')
+  await card.getByRole('tab').first().click()
+  await dragWidth('multi', 560)
+  expect((await card.getByRole('tab').last().boundingBox())?.width).toBe(87)
+  await dragWidth('multi', 300)
+  await page.mouse.click(1200, 700)
+  const header = card.locator('[data-oa-card-head]')
+  const geometry = () => header.evaluate((head) => {
+    const x = head.getBoundingClientRect().left
+    const boxes = [...head.querySelectorAll('[role=tab]')].map(tab => tab.getBoundingClientRect())
+    const add = head.querySelector('[data-oa-add-tab]')?.getBoundingClientRect()
+    const close = head.querySelector('[data-oa-card-close]')?.getBoundingClientRect()
+    const pin = head.querySelector('button[aria-pressed]')?.getBoundingClientRect()
+    const active = boxes[0]
+    if (!active || !add || !close || !pin) throw new Error('Missing header controls')
+    return {
+      positions: boxes.map(box => box.left - x), width: active.width, add: add.left - x, close: close.left - x,
+      clear: active.right <= add.left && add.right <= pin.left,
+    }
+  })
+  const expected = [6, 134.890625, 178.390625]
+  await expect.poll(geometry).toMatchObject({ positions: expected, width: 126.890625, add: 216, close: 268 })
+  const body = await card.boundingBox()
+  if (!body) throw new Error('Missing card')
+  await page.mouse.move(body.x + 90, body.y + 80)
+  const hover = await geometry()
+  expect(hover.positions).toEqual(expected)
+  expect(hover.add).toBeLessThan(216)
+  expect(hover.clear).toBe(true)
+  await page.mouse.click(body.x + 90, body.y + 80)
+  await page.mouse.move(1200, 700)
+  await expect.poll(() => card.getAttribute('data-focused')).toBe('')
+  expect(await geometry()).toEqual(hover)
 })
 
 describe('tabs (K9 多页签)', () => {
@@ -216,7 +257,8 @@ describe('tabs (K9 多页签)', () => {
     })()`)
     const card = await cardOf('multi')
     await expect.poll(() => card.getAttribute('data-oa-status')).toBe('approval')
-    // A multi-tab card has no chip; its tabs carry the marks.
+    // The selected third tab is idle. Give the other two room for their titles.
+    await dragWidth('multi', 560)
     expect(await card.locator('[data-oa-status-chip]').count()).toBe(0)
     const tabs = card.locator('[role="tab"]')
     expect(await tabs.nth(0).locator('[data-oa-tab-mark]').getAttribute('data-oa-tab-mark')).toBe('running')
@@ -230,6 +272,7 @@ describe('tabs (K9 多页签)', () => {
     if (box === null) throw new Error('no tab')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await expect.poll(() => close.isVisible()).toBe(true)
+    expect(await marked.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('color(srgb 1 1 1 / 0.045)')
     expect(await marked.locator('[data-oa-tab-mark]').isVisible()).toBe(false)
     // The mark sits where the × is.
     const closeBox = await close.boundingBox()
@@ -297,4 +340,259 @@ describe('tabs that cannot open (K7)', () => {
     await close.click()
     await expect.poll(() => missing.count()).toBe(0)
   })
+})
+
+it('fades the three controls at their own positions while the card close stays clear', async () => {
+  const card = await cardOf('running')
+  const head = card.locator('[data-oa-card-head]')
+  const group = head.locator('[data-oa-head-actions]')
+  await page.mouse.click(20, 20)
+  await card.hover()
+  const controls = group.locator('button')
+  const positions = () => controls.evaluateAll(all => all.map(button => button.getBoundingClientRect().x))
+  await expect.poll(() => controls.first().evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  const before = await positions()
+  expect(before).toHaveLength(4)
+  await page.mouse.move(20, 20)
+  const transitions = await group.evaluateHandle(el => el.getAnimations({ subtree: true }).filter((motion) => {
+    if (!(motion instanceof CSSTransition)) return false
+    motion.pause()
+    return true
+  }))
+  const durations = await transitions.evaluate(list => list.filter(motion =>
+    motion instanceof CSSTransition && motion.transitionProperty === 'opacity').map(motion => motion.effect?.getTiming().duration))
+  expect(durations).toEqual([120, 120, 120, 120])
+  let previous = 1
+  for (const ms of [0, 30, 60, 90, 120]) {
+    await transitions.evaluate((list, elapsed) => { for (const motion of list) motion.currentTime = elapsed }, ms)
+    if (ms < 120) expect(await positions()).toEqual(before)
+    const values = await controls.evaluateAll(all => all.map(button => Number(getComputedStyle(button).opacity)))
+    expect(values[3]).toBe(1)
+    const fading = values[0] ?? -1
+    expect(values.slice(0, 3)).toEqual([fading, fading, fading])
+    if (ms > 0) expect(fading).toBeLessThan(previous)
+    previous = fading
+    if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${ms}.png`) })
+  }
+  expect(previous).toBe(0)
+  await transitions.dispose()
+})
+
+it('keeps pinned and counted actions in sight away from the unfocused card', async () => {
+  await fixture(canvas => canvas.shareHeaders())
+  const pinned = await cardOf('focusRun')
+  const linked = await cardOf('running')
+  await pinned.hover()
+  await pinned.locator('button[aria-pressed]').click()
+  await page.mouse.click(30, 850)
+  const actions = (card: Locator) => card.locator('[data-oa-head-actions] button')
+    .evaluateAll(all => all.map(button => getComputedStyle(button).opacity))
+  for (const card of [pinned, linked]) {
+    expect(await card.getAttribute('data-focused')).toBeNull()
+    expect(await card.locator('[data-oa-sync-badge]').textContent()).toBe('2')
+  }
+  const count = linked.locator('[data-oa-link-count]')
+  expect(await count.textContent()).toBe('1')
+  expect(await count.evaluate(el => getComputedStyle(el).boxShadow)).toBe('rgb(36, 37, 42) 0px 0px 0px 1.5px')
+  expect(await linked.locator('[data-oa-link-button]').evaluate(el => getComputedStyle(el).color)).toBe('rgb(140, 143, 149)')
+  await expect.poll(() => actions(pinned)).toEqual(['1', '0', '0', '1'])
+  await expect.poll(() => actions(linked)).toEqual(['0', '1', '0', '1'])
+})
+
+it.each([
+  { width: 300, several: false }, { width: 560, several: false },
+  { width: 300, several: true }, { width: 560, several: true },
+])('packs idle controls against close at $width, multiple tabs=$several', async ({ width, several }) => {
+  const card = await cardOf('running')
+  const header = card.locator('[data-oa-card-head]')
+  const coordinates = () => header.evaluate((head) => {
+    const left = head.getBoundingClientRect().left
+    return [...head.querySelectorAll('[data-oa-head-actions] button')].map((button) => {
+      const rect = button.getBoundingClientRect()
+      return rect.width ? rect.left - left : null
+    })
+  })
+  const close = width - 32
+  const reveal = [close - 84, close - 56, close - 28, close]
+  const pin = header.locator('button[aria-pressed]')
+  const check = async (expected: (number | null)[], label: string) => {
+    await card.hover()
+    await expect.poll(coordinates).toEqual(reveal)
+    await page.mouse.click(1200, 740)
+    await expect.poll(() => card.getAttribute('data-focused')).toBeNull()
+    await expect.poll(coordinates).toEqual(expected)
+    if (!await header.getByRole('tablist').count()) {
+      const add = await header.locator('[data-oa-add-tab]').boundingBox()
+      const box = await header.boundingBox()
+      const first = expected.find(value => value !== null)
+      if (!add || !box || !first) throw new Error('No visible action')
+      expect(first - (add.x + add.width - box.x)).toBeGreaterThanOrEqual(24)
+    }
+    if (SHOTS) await header.screenshot({ path: join(SHOTS, `actions-${width}-${label}.png`) })
+  }
+  const name = several ? 'multi' : 'single'
+  await fixture((scene, w, multi) => scene.arrangeHeader(w, multi, false), width, several)
+  await card.hover()
+  await pin.click()
+  await check([close - 28, null, null, close], name + '-pin')
+  await fixture((scene, w) => scene.arrangeHeader(w, false, true), width)
+  await check([close - 56, close - 28, null, close], name + '-both')
+  await card.hover()
+  await pin.click()
+  await check([null, close - 28, null, close], name + '-link')
+})
+
+it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s header', async (kind) => {
+  const several = kind === 'multi'
+  if (several) {
+    await fixture((canvas) => { canvas.pan(0, 1160) })
+    await (await cardOf('multi')).getByRole('tab').first().click()
+  } else {
+    await fixture(canvas => canvas.arrangeHeader(300, false, false))
+    await fixture((canvas) => { canvas.setActivity('running', { kind: 'running', since: Date.now() }) })
+  }
+  const note = several ? 'multi' : 'running'
+  if (several) await dragWidth(note, 300)
+  const card = await cardOf(note)
+  const head = card.locator('[data-oa-card-head]')
+  const read = () => head.evaluate((el) => {
+    const origin = el.getBoundingClientRect().left
+    const button = el.querySelector('[data-oa-add-tab]')
+    if (!button) throw new Error('Add button missing')
+    const add = button.getBoundingClientRect()
+    // A transition serializes even a held color in Oklab. Compare the painted sRGB pixel.
+    const paint = document.createElement('canvas').getContext('2d')
+    if (!paint) throw new Error('No color readback')
+    paint.fillStyle = getComputedStyle(button).backgroundColor
+    paint.fillRect(0, 0, 1, 1)
+    const background = [...paint.getImageData(0, 0, 1, 1).data]
+    const controls = [...el.querySelectorAll('[data-oa-head-actions] button')].filter(button =>
+      Number(getComputedStyle(button).opacity) > 0 && button.getClientRects().length > 0)
+    return {
+      background,
+      x: add.left - origin, clear: controls.every(button => button.getBoundingClientRect().left >= add.right),
+      width: el.querySelector('[data-oa-title-tab]')?.getBoundingClientRect().width,
+    }
+  })
+  await page.mouse.click(1200, 740)
+  const idle = several ? 216 : 208
+  await expect.poll(async () => (await read()).x).toBe(idle)
+  if (!several) expect((await read()).width).toBe(196)
+  await card.hover()
+  await expect.poll(() => head.locator('button[aria-pressed]').evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  const over = await read()
+  expect(over.clear).toBe(true)
+  expect(over.x).toBeLessThan(idle)
+  await page.mouse.move(1200, 740)
+  const motions = await head.evaluateHandle(el => el.getAnimations({ subtree: true }).filter((motion) => {
+    if (!(motion instanceof CSSTransition)) return false
+    motion.pause()
+    return true
+  }))
+  for (const ms of [0, 30, 60, 90, 120]) {
+    await motions.evaluate((all, elapsed) => { for (const animation of all) animation.currentTime = elapsed }, ms)
+    const frame = await read()
+    expect(frame.clear).toBe(true)
+    if (several && ms < 120) expect(frame.background).toEqual([18, 19, 21, 255])
+    expect(frame.x).toBe(ms < 120 ? over.x : idle)
+    if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${kind}-${ms}.png`) })
+  }
+  await motions.dispose()
+})
+
+describe.each(['running', 'approval', 'offline'])('maximized %s chip', (note) => {
+  it.each([false, true])('keeps its text, fill and outline with several tabs=%s', async (several) => {
+    await fixture(async (canvas, name, multiple) => {
+      await canvas.arrangeHeader(640, multiple, false, name)
+      if (name === 'offline') canvas.setLink('second', { state: 'reconnecting', since: 0 })
+      else canvas.setActivity(name, { kind: name, since: Date.now() - 72_000 })
+    }, note, several)
+    const card = await cardOf(note)
+    const head = card.locator('[data-oa-card-head]')
+    const active = head.locator(several ? '[role=tab][aria-selected=true]' : '[data-oa-title-tab]')
+    const chip = active.locator('[data-oa-status-chip]')
+    await expect.poll(() => chip.getAttribute('data-oa-status-chip')).toBe(note)
+    const appearance = () => chip.evaluate((el) => {
+      const { color, backgroundColor, boxShadow } = getComputedStyle(el)
+      return { color, backgroundColor, boxShadow }
+    })
+    const titleColor = () => active.locator('[class*="title"]').evaluate(el => getComputedStyle(el).color)
+    const normal = await appearance()
+    const title = await titleColor()
+    expect(normal.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+    expect(normal.boxShadow).not.toBe('none')
+    if (note === 'offline' && !several) expect(title).toBe('rgb(159, 162, 168)')
+    const blank = head.locator('[data-oa-head-blank]')
+    await blank.dblclick()
+    await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+    await page.mouse.move(340, 2)
+    await expect.poll(async () => (await head.boundingBox())?.y).toBe(0)
+    expect(await appearance()).toEqual(normal)
+    expect(await titleColor()).toBe(title)
+    expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
+    expect(await card.evaluate(el => getComputedStyle(el, '::after').boxShadow)).toBe('none')
+    if (SHOTS) await head.screenshot({ path: join(SHOTS, 'F1-' + note + (several ? '-multi.png' : '-single.png')) })
+    await blank.dblclick()
+    await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
+    if (note !== 'offline') expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+    if (note === 'running') await expect.poll(() => card.locator('[data-oa-status-flow]').count()).toBe(1)
+  })
+})
+
+it('keeps the running mark but drops the card light in the window bar until restore', async () => {
+  await fixture((canvas) => {
+    canvas.pan(0, 1160)
+    canvas.setActivity('tabC', { kind: 'running', since: Date.now() })
+  })
+  const card = await cardOf('multi')
+  const flow = card.locator('[data-oa-status-flow]')
+  await card.getByRole('tab').first().click()
+  await expect.poll(() => flow.count()).toBe(1)
+  const head = card.locator('[data-oa-card-head]')
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  expect(await flow.count()).toBe(0)
+  expect(await card.evaluate(el => getComputedStyle(el, '::after').boxShadow)).toBe('none')
+  expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
+  expect(await head.locator('[data-oa-tab-mark=running]').isVisible()).toBe(true)
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => flow.count()).toBe(1)
+})
+
+it('reserves the measured width of a two-digit sync count beside the running title', async () => {
+  await fixture(async (canvas) => {
+    await canvas.arrangeHeader(340, true, false)
+    await canvas.shareHeaders(10)
+  })
+  const card = await cardOf('running')
+  const selected = card.locator('[role=tab][aria-selected=true]')
+  await expect.poll(() => selected.locator('[data-oa-sync-badge]').innerText()).toBe('12')
+  const title = selected.locator('[class*="title"]')
+  await expect.poll(() => title.evaluate(el => el.clientWidth >= 3 * Number.parseFloat(getComputedStyle(el).fontSize))).toBe(true)
+  const close = selected.locator('[data-oa-tab-close]')
+  expect(await close.evaluate(el => el.getBoundingClientRect().right <= (el.parentElement?.getBoundingClientRect().right ?? 0))).toBe(true)
+})
+
+it('keeps the complete running terminal title at 300, folding other tabs before clipping its second character', async () => {
+  await fixture((canvas) => {
+    canvas.pan(0, 1160)
+    canvas.setActivity('tabC', { kind: 'running', since: Date.now() })
+  })
+  const card = await cardOf('multi')
+  await card.getByRole('tab').last().click()
+  await dragWidth('multi', 300)
+  const selected = card.locator('[role=tab][aria-selected=true]')
+  const label = selected.locator('[class*="title"]')
+  await expect.poll(() => label.innerText()).toBe('终端')
+  await expect.poll(() => label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const more = card.locator('[data-oa-tabs-more]')
+  await expect.poll(() => more.getAttribute('data-oa-tabs-more')).toBe('2')
+  expect(await selected.locator('[data-oa-tab-close]').isVisible()).toBe(true)
+  await expect.poll(() => selected.evaluate((el) => {
+    const strip = el.parentElement?.getBoundingClientRect()
+    const tab = el.getBoundingClientRect()
+    return strip && [tab.left - strip.left, strip.right - tab.right]
+  })).toEqual([0, 0])
+  await dragWidth('multi', 330)
+  await expect.poll(() => more.count()).toBe(0)
 })

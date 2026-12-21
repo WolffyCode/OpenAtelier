@@ -76,3 +76,47 @@
   --v-canvas-button-text: var(--dsw-alias-label-primary);
   --v-canvas-button-arrow: var(--dsw-alias-label-tertiary);
 }
+
+/* Bar icon settings, preview and tray. */
+.metrics {
+  --v-window-close: var(--oa-window-close);
+  --v-window-minimize: var(--oa-window-minimize);
+  --v-window-zoom: var(--oa-window-zoom);
+  --v-bar-text-size: var(--oa-shell-font-size);
+  --v-bar-mask: var(--dsw-alias-bg-mask-1);
+  --v-bar-card: var(--dsw-alias-bg-layer-1);
+  --v-bar-head: var(--oa-card-head-bg);
+  --v-bar-rim: var(--oa-card-rim);
+  --v-bar-shadow: var(--oa-shadow-dialog);
+  --v-bar-line: var(--oa-border);
+  --v-bar-world: var(--dsw-alias-bg-base);
+  --v-bar-light: var(--dsw-alias-label-on-color);
+}
+
+/* Card header only: the strip sits seven sRGB steps below the card surface. */
+.metrics {
+  --v-head-tab-hover: color-mix(in srgb, var(--dsw-alias-label-on-color) 4.5%, transparent);
+  --v-head-muted: var(--dsw-alias-label-tertiary);
+  --v-head-body: var(--dsw-alias-bg-layer-1);
+  --v-head-strip: var(--oa-card-strip);
+  --v-head-tab: 32px;
+  --v-head-flare: 8px;
+  --v-head-gap: 2px;
+  --v-head-button: 26px;
+  --v-head-add-gap: 6px;
+  --v-head-add-bottom: 3px;
+  --v-head-selected-max: 150px;
+  --v-head-tight-inset: 5px;
+  --v-head-tight-gap: 3px;
+  --v-head-blank: 24px;
+  --v-head-inset: 6px;
+  --v-head-fade: 20px;
+  --v-head-reveal: 120ms;
+}
+
+/* Maximized card window bar only. */
+.metrics {
+  /* Keep equal to .windowRow in Canvas.module.css, pinned to 40px by the drag-region manifest. */
+  --v-window-row: 40px;
+  --v-window-end: 8px;
+}
