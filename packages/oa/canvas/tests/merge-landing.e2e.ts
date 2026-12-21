@@ -308,12 +308,13 @@ it('keeps three tabs fixed at 300 when the body reveals controls and the top dra
 it('finishes the middle icon reveal during the slide, with no jump at 360ms or faded close button at 580ms', async () => {
   const { page } = await openCanvas()
   const { start, strip, more, tab } = await prepare(page, 300, ['a', 'b', 'c', 'd', 'e', 'f'], ['c'], false)
+  await strip.hover()
+  const pin = await boxOf(strip.locator('..').getByRole('button', { name: 'Pin to screen' }))
   await start()
   await expect.poll(() => tab.getAttribute('data-oa-tab-merging')).toBe('')
   await expect.poll(() => strip.evaluate(row => row.scrollLeft)).toBeGreaterThan(0)
   await page.waitForFunction(() => !document.querySelector('[data-oa-merge-chip]')?.getAnimations().length)
   const before = await boxOf(tab)
-  const pin = await boxOf(strip.locator('..').getByRole('button', { name: 'Pin to screen' }))
   for (const part of [more, strip.locator('..').locator('[data-oa-add-tab]')]) {
     const box = await boxOf(part)
     expect(box.x + box.width).toBeLessThanOrEqual(pin.x + 0.5)

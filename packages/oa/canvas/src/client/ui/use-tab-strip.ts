@@ -88,9 +88,12 @@ function measure(
   const floatingGain = floating ? expandedWidth - growLeast : 0
   const room = strip.offsetWidth + grow.offsetWidth - growLeast - floatingGain
   const available = room + roomTakenBy(tabsMore)
-  const { compact, overflow } = stripLayout(available, tabCount, previous)
+  const active = strip.querySelector<HTMLElement>('[aria-selected="true"]')
+  const least = active ? Number.parseFloat(getComputedStyle(active).minWidth) : SELECTED_TAB_LEAST_WIDTH
+  const selectedWidth = Math.max(SELECTED_TAB_LEAST_WIDTH, least)
+  const { compact, overflow } = stripLayout(available, tabCount, previous, selectedWidth)
   if (!overflow) return { ...ALL_IN_SIGHT, compact }
-  if (room < SELECTED_TAB_LEAST_WIDTH) {
+  if (room < selectedWidth) {
     return { compact, fades: ALL_IN_SIGHT.fades, unseen: tabCount, isCrowdedOut: true }
   }
   const selected = strip.querySelector<HTMLElement>(`[data-tab="${shown}"]`)

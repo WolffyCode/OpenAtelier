@@ -378,11 +378,24 @@
   flex: none;
 }
 
+/* Leave two full-width characters and an ellipsis beside the fixed glyph, marks and close button. */
 .tabs[data-compact] .tab[aria-selected='true'] {
+  --tab-status-room: 0px;
+  --tab-sync-room: 0px;
+  --tab-fixed: calc(16px + 14px + 2 * (var(--v-head-tight-inset) + var(--v-head-tight-gap)));
+  min-width: max(var(--selected-tab-least), 3em + var(--tab-fixed) + var(--tab-status-room) + var(--tab-sync-room));
   flex-shrink: 1;
   max-width: min(var(--v-head-selected-max), 100%);
   gap: var(--v-head-tight-gap);
   padding: 0 var(--v-head-tight-inset);
+}
+
+.tabs[data-compact] .tab[aria-selected='true']:has(> .statusChip) {
+  --tab-status-room: calc(18px + var(--v-head-tight-gap));
+}
+
+.tabs[data-compact] .tab[aria-selected='true']:has(> .syncBadge) {
+  --tab-sync-room: calc(32px + var(--v-head-tight-gap));
 }
 
 .tab .title,
@@ -1076,6 +1089,11 @@
   min-width: var(--v-head-blank);
 }
 
+.tabs[data-fit-icons] .tab[data-icon-only] {
+  flex-shrink: 1;
+  min-width: var(--v-head-button);
+}
+
 /* The 360px card breakpoint excludes the two 6px insets. Leave the band under the resize handle draggable. */
 @container card-head (width < 348px) {
   .head > .grow {
@@ -1086,10 +1104,6 @@
     height: 2px;
   }
   .tabs[data-float] { --floating: 1; }
-  .tabs[data-fit-icons] .tab[data-icon-only] {
-    flex-shrink: 1;
-    min-width: var(--v-head-button);
-  }
   .head > .tabs[data-float] + [data-oa-add-tab] {
     z-index: 2;
     transition: translate 0s var(--v-head-reveal);

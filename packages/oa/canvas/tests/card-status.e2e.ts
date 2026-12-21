@@ -494,3 +494,22 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
   }
   await motions.dispose()
 })
+
+it('keeps the complete running terminal title at 300, folding other tabs before clipping its second character', async () => {
+  await fixture((canvas) => {
+    canvas.pan(0, 1160)
+    canvas.setActivity('tabC', { kind: 'running', since: Date.now() })
+  })
+  const card = await cardOf('multi')
+  await card.getByRole('tab').last().click()
+  await dragWidth('multi', 300)
+  const selected = card.locator('[role=tab][aria-selected=true]')
+  const label = selected.locator('[class*="title"]')
+  await expect.poll(() => label.innerText()).toBe('终端')
+  await expect.poll(() => label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const more = card.locator('[data-oa-tabs-more]')
+  await expect.poll(() => more.getAttribute('data-oa-tabs-more')).toBe('2')
+  expect(await selected.locator('[data-oa-tab-close]').isVisible()).toBe(true)
+  await dragWidth('multi', 330)
+  await expect.poll(() => more.count()).toBe(0)
+})

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { fillsStrip, insertionBefore, revealedScrollLeft, stripFades, unseenTabCount } from '../src/client/ui/tab-strip.ts'
+import { fillsStrip, insertionBefore, revealedScrollLeft, stripFades, stripLayout, unseenTabCount } from '../src/client/ui/tab-strip.ts'
 
 it('scrolls a tab into sight with 4 to spare on its left and 22 on its right, moving as little as it can', () => {
   // Out on the left: its left edge 4 from the strip's.
@@ -53,4 +53,14 @@ it('puts a dragged tab before the first other tab whose middle is right of the p
   expect(insertionBefore(others, 149)).toBe('b')
   expect(insertionBefore(others, 151)).toBeNull()
   expect(insertionBefore([], 0)).toBeNull()
+})
+
+it('uses the space left after the selected title and its marks at any tab count', () => {
+  // The same room that fits two icons beside a plain title cannot fit them beside a running title.
+  expect(stripLayout(146, 3, true, 90).overflow).toBe(false)
+  expect(stripLayout(146, 3, true, 106).overflow).toBe(true)
+  expect(stripLayout(173, 4, true, 90).overflow).toBe(true)
+  expect(stripLayout(174, 4, true, 90).overflow).toBe(false)
+  expect(stripLayout(118, 2, true, 90).overflow).toBe(false)
+  expect(stripLayout(117, 2, true, 90).overflow).toBe(true)
 })

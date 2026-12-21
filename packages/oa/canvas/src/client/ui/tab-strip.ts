@@ -20,7 +20,7 @@ export const ICON_TAB_WIDTH = 30
 /** The gap between adjacent tabs. */
 export const TAB_GAP = 2
 const EXPAND_MARGIN = 1
-/** Two icon tabs may give up two pixels on either side before the menu takes a full control. */
+/** Icons shrink to one action cell before overflow takes a separate menu cell. */
 const TIGHT_ICON_WIDTH = 26
 
 /**
@@ -28,13 +28,14 @@ const TIGHT_ICON_WIDTH = 26
  * @param room - space before placing the menu.
  * @param count - number of tabs on this strip.
  * @param compact - whether the others were icons at the last measurement.
+ * @param selectedWidth - space for the selected title, marks and close action.
  * @returns whether to collapse the other titles and whether even icon tabs overflow.
  */
-export function stripLayout(room: number, count: number, compact: boolean) {
+export function stripLayout(room: number, count: number, compact: boolean, selectedWidth: number) {
   const gaps = Math.max(0, count - 1) * TAB_GAP
-  const full = count * SELECTED_TAB_LEAST_WIDTH + gaps
-  const iconWidth = count === 3 ? TIGHT_ICON_WIDTH : ICON_TAB_WIDTH
-  const icons = SELECTED_TAB_LEAST_WIDTH + Math.max(0, count - 1) * iconWidth + gaps
+  const others = Math.max(0, count - 1)
+  const full = selectedWidth + others * SELECTED_TAB_LEAST_WIDTH + gaps
+  const icons = selectedWidth + others * TIGHT_ICON_WIDTH + gaps
   return {
     compact: count > 1 && room < full + (compact ? EXPAND_MARGIN : 0),
     overflow: room < icons,
