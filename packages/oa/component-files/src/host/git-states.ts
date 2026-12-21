@@ -7,7 +7,8 @@ import { watch } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import type { GitRunner } from '@deepseek-ai/dsh-workspace-changes/git'
 import type { GitEntry, GitFrame, GitState } from '../types.ts'
-import { readStatus, STATUS_ARGUMENTS } from './git-output.ts'
+import { repositoryOf, StatusAsker, type Repository } from './git-asking.ts'
+import { readStatus } from './git-output.ts'
 import { absentWhenMissing } from './places.ts'
 
 /**
@@ -60,15 +61,6 @@ export const watchFolder: WatchFolder = (directory, isDeep, changed) => {
   // The directory is gone; what follows it finds that out by itself.
   watcher.on('error', () => { changed() })
   return () => { watcher.close() }
-}
-
-/** Where a directory is in its repository. */
-interface Repository {
-  readonly directory: string
-  /** The folder Git keeps the repository in. */
-  readonly gitFolder: string
-  /** The way from the repository's top to the directory, empty or ending with `/`. */
-  readonly prefix: string
 }
 
 /** What changed since the last look. */
@@ -176,17 +168,23 @@ class DirectoryStates {
   }
 }
 
-/** Follows one directory of a repository until the repository is gone. */
+/** Git could not tell the states, as when the repository is gone or too slow. */
+const UNTOLD = 'untold'
+
+/** Follows one directory of a repository until Git cannot tell its states. */
 class Following {
   private readonly states = new DirectoryStates()
   private readonly changes = new Changes()
+  private readonly asker: StatusAsker
 
   constructor(
-    private readonly git: GitRunner, private readonly repository: Repository, private readonly ports: GitPorts,
-    private readonly signal: AbortSignal,
-  ) {}
+    git: GitRunner, private readonly repository: Repository, private readonly ports: GitPorts, private readonly signal: AbortSignal,
+  ) {
+    this.asker = new StatusAsker(git, repository)
+  }
 
-  async* frames(): AsyncGenerator<GitFrame> {
+  /** @returns the states; and at the end how long Git took to fail, in milliseconds. */
+  async* frames(): AsyncGenerator<GitFrame, number> {
     const { directory, gitFolder } = this.repository
     const stops = [
       this.ports.watchFolder(gitFolder, false, (path) => { if (path?.endsWith(LOCK) !== true) this.changes.add() }),
@@ -198,14 +196,14 @@ class Following {
       for (;;) {
         const startedAt = performance.now()
         const frame = asked === 'all' ? await this.lookAtAll(isFirst) : await this.lookAt(asked)
-        if (this.signal.aborted || frame === 'gone') return
+        const took = performance.now() - startedAt
+        if (this.signal.aborted || frame === UNTOLD) return took
         if (frame !== undefined) yield frame
         isFirst = false
-        const took = performance.now() - startedAt
         await pause(Math.max(REST_MS, took * REST_FACTOR), this.signal)
         const hasChanged = await this.changes.wait(Math.max(AGAIN_AFTER_MS, took * AGAIN_FACTOR), this.signal)
         if (hasChanged) await pause(GATHER_MS, this.signal)
-        if (hasEnded(this.signal)) return
+        if (hasEnded(this.signal)) return took
         asked = hasChanged ? this.changes.take() : 'all'
       }
     } finally {
@@ -221,42 +219,33 @@ class Following {
     else if (!this.states.isIgnored(path)) this.changes.add(path)
   }
 
-  private async lookAtAll(isFirst: boolean): Promise<GitFrame | 'gone' | undefined> {
+  private async lookAtAll(isFirst: boolean): Promise<GitFrame | typeof UNTOLD | undefined> {
     const status = await this.status(['.'])
-    if (status === undefined) return 'gone'
+    if (status === undefined) return UNTOLD
     const entries = status.entries.slice(0, ENTRIES_AT_MOST)
     const isCut = status.isCut || status.entries.length > ENTRIES_AT_MOST
     return this.states.replaceAll(entries) || isFirst ? { type: 'all', entries, isCut } : undefined
   }
 
-  private async lookAt(changed: readonly string[]): Promise<GitFrame | 'gone' | undefined> {
+  private async lookAt(changed: readonly string[]): Promise<GitFrame | typeof UNTOLD | undefined> {
     const paths = [...new Set(changed.map(path => this.states.askedFor(path)))]
     // The followed directory itself has a state, as a new or an ignored one.
     if (paths.includes('')) return this.lookAtAll(false)
     const status = await this.status(paths)
-    if (status === undefined) return 'gone'
+    if (status === undefined) return UNTOLD
     const entries = this.states.replaceSome(paths, status.entries)
     return entries === undefined ? undefined : { type: 'some', paths, entries }
   }
 
   private async status(paths: readonly string[]): Promise<{ readonly entries: readonly GitEntry[]; readonly isCut: boolean } | undefined> {
-    const { directory: cwd, prefix } = this.repository
     try {
-      // Names are names, not patterns.
-      const ran = await this.git.run(['--literal-pathspecs', ...STATUS_ARGUMENTS, ...paths], { cwd, signal: this.signal })
-      if (ran.exitCode !== 0) return undefined
-      return { entries: readStatus(ran.stdout, prefix), isCut: ran.truncated }
+      const { stdout, truncated } = await this.asker.ask(paths, this.signal)
+      return { entries: readStatus(stdout, this.repository.prefix), isCut: truncated }
     } catch (error) {
       if (!this.signal.aborted) this.ports.report(error)
       return undefined
     }
   }
-}
-
-async function repositoryOf(git: GitRunner, directory: string, signal: AbortSignal): Promise<Repository | undefined> {
-  const { exitCode, stdout } = await git.run(['rev-parse', '--absolute-git-dir', '--show-prefix'], { cwd: directory, signal })
-  const [gitFolder = '', prefix = ''] = stdout.split('\n')
-  return exitCode === 0 && gitFolder !== '' ? { directory, gitFolder, prefix } : undefined
 }
 
 /** Wait until a directory may have become a repository. */
@@ -289,17 +278,21 @@ export async function* followGit(path: string, ports: GitPorts, signal: AbortSig
       await pause(git === null ? NEVER_MS : AGAIN_AFTER_MS, signal)
       continue
     }
-    const repository = await repositoryOf(git, directory, signal).catch((error: unknown) => {
+    const findRepository = (): Promise<Repository | undefined> => repositoryOf(git, directory, signal).catch((error: unknown) => {
       if (!signal.aborted) ports.report(error)
       return undefined
     })
+    const repository = await findRepository()
     if (repository === undefined) {
       yield { type: 'none' }
       await repositoryMayBeThere(directory, ports, signal)
     } else {
-      yield* new Following(git, repository, ports, signal).frames()
-      // It is gone, or Git cannot read it now; asking at once would only fail again.
-      await pause(REST_MS, signal)
+      const took = yield* new Following(git, repository, ports, signal).frames()
+      if (hasEnded(signal)) return
+      yield { type: 'none' }
+      // While the repository is there, asking at once would only fail again, and as slowly.
+      const isStillThere = await findRepository() !== undefined
+      if (isStillThere) await pause(Math.max(AGAIN_AFTER_MS, took * REST_FACTOR), signal)
     }
   }
 }

@@ -21,6 +21,7 @@
     "src/host/staging.ts",
     "src/host/test-run.ts",
     "src/host/trash.ts",
+    "src/host/git-asking.ts",
     "src/host/git-output.ts",
     "src/host/git-states.ts",
     "src/host/item-facts.ts",

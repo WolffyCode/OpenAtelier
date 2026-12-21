@@ -4,13 +4,6 @@
  */
 import type { GitEntry, GitState } from '../types.ts'
 
-/** The arguments that print it, before the paths it is asked about. */
-export const STATUS_ARGUMENTS: readonly string[] = [
-  // A repository's own file monitor is a program of its choosing.
-  '-c', 'core.fsmonitor=false',
-  'status', '--porcelain=v2', '-z', '--ignored=matching', '--untracked-files=normal', '--ignore-submodules=dirty', '--',
-]
-
 /** Which field of a record its path begins with, as paths may have spaces. */
 const PATH_FIELD: Readonly<Record<string, number>> = { '1': 8, '2': 9, 'u': 10, '?': 1, '!': 1 }
 
