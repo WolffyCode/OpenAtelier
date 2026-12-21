@@ -417,8 +417,8 @@
 .tabs[data-last-selected] + [data-oa-add-tab]::before {
   content: '';
   position: absolute;
-  bottom: -3px;
-  left: -4px;
+  bottom: calc(-1 * var(--v-head-add-bottom));
+  left: calc(-1 * var(--v-head-add-gap));
   width: var(--v-head-flare);
   height: var(--v-head-flare);
   background: radial-gradient(circle at 100% 0, transparent calc(var(--v-head-flare) - .5px), var(--v-head-body) var(--v-head-flare));

@@ -350,3 +350,24 @@ it('finishes the middle icon reveal during the slide, with no jump at 360ms or f
   expect(new Set(samples.filter(frame => frame.elapsed < 120).map(frame => frame.count)).size).toBe(1)
   expect(samples.at(-1)?.clear, JSON.stringify(samples.at(-1))).toBe(true)
 })
+
+it('joins the last selected tab to its right corner at 300 pixels', async () => {
+  const { page } = await openCanvas()
+  const { card, strip } = await prepare(page, 300, ['a', 'b', 'c'], ['a'], false, 2)
+  const last = strip.getByRole('tab').last()
+  await last.click()
+  await page.mouse.move(10, 10)
+  const add = card.locator('[data-oa-add-tab]')
+  const tab = await boxOf(last)
+  const button = await boxOf(add)
+  const offset = await add.evaluate((el) => {
+    const corner = getComputedStyle(el, '::before')
+    return { left: parseFloat(corner.left), bottom: parseFloat(corner.bottom), width: parseFloat(corner.width) }
+  })
+  expect(button.x - tab.x - tab.width).toBeCloseTo(6, 1)
+  expect(button.x + offset.left).toBeCloseTo(tab.x + tab.width, 1)
+  expect(button.y + button.height - offset.bottom).toBeCloseTo(tab.y + tab.height, 1)
+  expect(offset.width).toBe(8)
+  const shots = process.env.OA_CARD_SHOTS
+  if (shots) await card.screenshot({ path: `${shots}/last-selected.png` })
+})
