@@ -52,6 +52,9 @@ Prompts and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The key of a connection is in the environment of Codex's process, where another program of the user may read it.
+- Codex asks before each call of an MCP tool, and the daemon keeps only the server and the tool, not the call's arguments, so in `auto` such a call can only be refused.
+- Codex 0.177.4 offers its model no subagents unless its `multi_agent_v2` feature, still under development, is turned on, so none are shown.
+- Codex's app server opens a remote-control connection to `chatgpt.com` at its start, as in its terminal. Without a ChatGPT sign-in it stops there.
 - The allowances of the account are not read. Paseo would have Codex read them with the ChatGPT sign-in in its home, and Codex asks OpenAI with it. No other part of OpenAtelier uses that sign-in, so this needs the user's word first. Until then the daemon runs with its usage reports off and Codex does not set `reportsLimits`, which alone would offer the reading. With an API key there are none anyway.
 - A Session stays on the connection it was created with: its history is in that connection's Codex home, which another connection cannot read.
 - A Session on a connection uses that connection's Codex home, not `~/.codex`: the user's own MCP servers, instructions, skills and trusted projects do not apply there.
