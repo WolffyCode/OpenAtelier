@@ -5,14 +5,13 @@ import type { createHostClient } from '@getpaseo/client/node'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { InstanceId, NativeFrame, NativeId, NativeRef, ProviderKey, Reservation } from '@openatelier/agent-contracts/host'
-import type { AgentId, CreateInput, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
-import { claudeCodeId } from '../src/catalog.ts'
+import type { CreateInput, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
-import { ClaudeAccount } from '../src/account.ts'
-import { ClaudeSessions, nativeSession, paseoProvider } from '../src/sessions.ts'
-import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, forgetAccount, hostId, next, turnPage } from './fake-paseo.ts'
+import { PaseoAccount } from '../src/account.ts'
+import { PaseoSessions, nativeSession } from '../src/sessions.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, next, providerSnapshot, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const cwd = '/work/project'
@@ -22,11 +21,11 @@ const operationId = brandString<OperationId>('operation-1')
 const messageId = brandString<MessageId>('message-1')
 
 function reservation(patch: Partial<CreateInput> = {}): Reservation {
-  return { proposedId, resources: { plugins: [], mcpServers: [], instructions: '' }, input: { operationId, hostId, agentId: claudeCodeId, cwd, ...patch } }
+  return { proposedId, resources: { plugins: [], mcpServers: [], instructions: '' }, input: { operationId, hostId, agentId: scripted.id, cwd, ...patch } }
 }
 
 function ref(id: string, owner: InstanceId = instance): NativeRef {
-  return { provider: paseoProvider, instance: owner, id: brandString<NativeId>(id) }
+  return { provider: scriptedKey, instance: owner, id: brandString<NativeId>(id) }
 }
 
 function prompt(...texts: string[]): SendInput {
@@ -37,8 +36,8 @@ function setup() {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
-  const account = new ClaudeAccount(doubles.runtime, report)
-  return { ...paseo, ...doubles, report, account, sessions: new ClaudeSessions(doubles.runtime, instance, account) }
+  const account = new PaseoAccount(doubles.runtime, scripted, report)
+  return { ...paseo, ...doubles, report, account, sessions: new PaseoSessions(doubles.runtime, instance, scripted, account) }
 }
 
 function failsWith(code: string) {
@@ -49,12 +48,12 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   const agent = agentSnapshot({
     title: 'Fix it', archivedAt: '2026-12-15T00:00:02.000Z', requiresAttention: true, metadata: { 'oa.sessionId': 'oa-9' },
   })
-  assert.deepEqual(nativeSession(agent, instance, true), {
-    native: ref('agent-1'), claimedId: 'oa-9', agentId: claudeCodeId, title: 'Fix it', cwd,
+  assert.deepEqual(nativeSession(scripted, agent, instance, true), {
+    native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'],
   })
-  const bare = nativeSession(agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
+  const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
@@ -62,21 +61,21 @@ const states = [
   [{ status: 'initializing' }, 'running', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
   [{ status: 'running' }, 'running', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
   [{ status: 'error' }, 'error', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ pendingPermissions: [{ id: 'p', provider: 'claude', name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ status: 'closed', persistence: { provider: 'claude', sessionId: 's' } }, 'closed', 'requires-resume', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ status: 'closed', persistence: { provider: scripted.provider, sessionId: 's' } }, 'closed', 'requires-resume', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
   [{ status: 'closed' }, 'closed', 'history-only', ['follow', 'earlier', 'search']],
   [{ providerUnavailable: true }, 'idle', 'ready', ['follow', 'earlier', 'search']],
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
-    const session = nativeSession(agentSnapshot(patch as Parameters<typeof agentSnapshot>[0]), instance, true)
+    const session = nativeSession(scripted, agentSnapshot(patch as Parameters<typeof agentSnapshot>[0]), instance, true)
     assert.deepEqual([session?.status, session?.recovery, session?.actions], [status, recovery, actions])
   })
 }
 
 for (const patch of [{ provider: 'codex' }, { internal: true }, { background: true }] as const) {
   test(`${JSON.stringify(patch)} is not offered`, () => {
-    assert.equal(nativeSession(agentSnapshot(patch), instance, true), undefined)
+    assert.equal(nativeSession(scripted, agentSnapshot(patch), instance, true), undefined)
   })
 }
 
@@ -183,7 +182,7 @@ test('creation opens the directory and creates an empty agent that claims the re
   assert.deepEqual(session.native, ref('agent-1'))
   assert.deepEqual(calls.openProject.mock.calls, [[cwd]])
   assert.deepEqual(calls.createAgent.mock.calls, [[{
-    provider: 'claude', cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
+    provider: scripted.provider, cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
     idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1' },
   }]])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
@@ -202,17 +201,17 @@ test('repeating one reservation returns the same agent and creates nothing new',
 test('creation asks before each tool use whatever the daemon defaults to, takes its default model, and needs both offered', async () => {
   const { sessions, state, calls } = setup()
   const modes = [{ id: 'plan', label: 'Plan Mode' }, { id: 'default', label: 'Always Ask' }, { id: 'auto', label: 'Auto mode' }]
-  state.entries = [claudeSnapshot({ defaultModeId: 'auto', modes })]
+  state.entries = [providerSnapshot({ defaultModeId: 'auto', modes })]
   await sessions.create(reservation(), signal)
   assert.deepEqual([calls.createAgent.mock.calls[0]![0].model, calls.createAgent.mock.calls[0]![0].modeId], ['opus', 'default'])
-  state.entries = [claudeSnapshot({ defaultModeId: 'auto', modes: modes.filter(mode => mode.id !== 'default') })]
+  state.entries = [providerSnapshot({ defaultModeId: 'auto', modes: modes.filter(mode => mode.id !== 'default') })]
   await assert.rejects(sessions.create(reservation(), signal), failsWith('invalid'))
-  const hiddenDefault = [{ provider: 'claude', id: 'hidden', label: 'Hidden', isDefault: true, isSelectable: false }]
+  const hiddenDefault = [{ provider: scripted.provider, id: 'hidden', label: 'Hidden', isDefault: true, isSelectable: false }]
   const noDefaults = [
-    claudeSnapshot({ defaultModeId: 'default', models: [] }),
-    claudeSnapshot({ defaultModeId: 'default', models: undefined }),
-    claudeSnapshot({ defaultModeId: 'default', models: hiddenDefault }),
-    claudeSnapshot({ defaultModeId: 'default', models: [{ provider: 'claude', id: 'sonnet', label: 'Sonnet' }] }),
+    providerSnapshot({ defaultModeId: 'default', models: [] }),
+    providerSnapshot({ defaultModeId: 'default', models: undefined }),
+    providerSnapshot({ defaultModeId: 'default', models: hiddenDefault }),
+    providerSnapshot({ defaultModeId: 'default', models: [{ provider: scripted.provider, id: 'sonnet', label: 'Sonnet' }] }),
   ]
   for (const entry of noDefaults) {
     state.entries = [entry]
@@ -229,11 +228,11 @@ const refusals = [
   ['an unknown model', { modelId: 'gpt', modeId: 'default' }, () => {}, 'invalid'],
   ['a non-selectable model', { modelId: 'hidden', modeId: 'default' }, () => {}, 'invalid'],
   ['a disabled source', { modeId: 'default' }, (state: ReturnType<typeof fakePaseo>['state']) => {
-    state.entries = [claudeSnapshot({ enabled: false })]
+    state.entries = [providerSnapshot({ enabled: false })]
   }, 'unsupported'],
   ['an absent source', { modeId: 'default' }, (state: ReturnType<typeof fakePaseo>['state']) => { state.entries = [] }, 'unsupported'],
   ['a loading source', { modeId: 'default' }, (state: ReturnType<typeof fakePaseo>['state']) => {
-    state.entries = [claudeSnapshot({ status: 'loading' })]
+    state.entries = [providerSnapshot({ status: 'loading' })]
   }, 'offline'],
   ['a missing directory', { modeId: 'default' }, (state: ReturnType<typeof fakePaseo>['state']) => {
     state.workspace = null
@@ -322,7 +321,7 @@ test('a busy turn is recognised as this message by either id the daemon records'
 })
 
 for (const patch of [{ status: 'running' }, { status: 'initializing' }, {
-  pendingPermissions: [{ id: 'p', provider: 'claude', name: 'Bash', kind: 'tool' }],
+  pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }],
 }] as const) {
   test(`a busy agent ${JSON.stringify(patch)} is never interrupted or queued`, async () => {
     const { sessions, state, calls } = setup()
@@ -357,10 +356,6 @@ test('an unknown delivery outcome is reported, and cancellation before delivery 
   assert.equal(state.deliveries.size, 0)
 })
 
-test('the logical agent id is stable', () => {
-  assert.equal(claudeCodeId, brandString<AgentId>('claude-code'))
-})
-
 test('a page request that fails because its connection was lost restarts the view quietly', async () => {
   const { sessions, state, calls, leases } = setup()
   state.pageLimit = 1
@@ -374,7 +369,7 @@ test('a page request that fails because its connection was lost restarts the vie
   assert.equal(leases.length, 2)
 })
 
-const signedOut = diagnosticOf('{"loggedIn":false}')
+const signedOut = 'required'
 const second = brandString<MessageId>('message-2')
 
 test('two messages that both find the agent idle never both go out', async () => {
@@ -452,7 +447,7 @@ test('a write is refused for a signed-out account, even without a catalog reader
   const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
-  reading.resolve({ diagnostic: diagnosticOf('{"loggedIn":true}') })
+  reading.resolve({ diagnostic: 'authenticated' })
   assert.equal((await sending).status, 'accepted')
   assert.equal(account.known(leases[0]!.generation), 'authenticated')
 })
@@ -468,7 +463,7 @@ test('the view withdraws sending when the account is found signed out, and resto
   await account.login(new Guard(lease, signal))
   const withdrawn = await next(stream)
   assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, ['follow', 'earlier', 'search'])
-  state.diagnostic = diagnosticOf('{"loggedIn":true}')
+  state.diagnostic = 'authenticated'
   forgetAccount(account)
   await account.login(new Guard(lease, signal))
   const restored = await next(stream)
@@ -592,7 +587,7 @@ test('a lookup answered after its connection was lost reports offline, not what 
 })
 
 test('a delivery the daemon answered stays accepted and frees the agent even when the connection drops right after; a lost answer keeps it held', async () => {
-  const claimsOf = (sessions: ClaudeSessions) => (sessions as unknown as { claims: Map<string, unknown> }).claims
+  const claimsOf = (sessions: PaseoSessions) => (sessions as unknown as { claims: Map<string, unknown> }).claims
   for (const answer of ['answered', 'dropped'] as const) {
     const { sessions, state, calls, leases } = setup()
     state.agents = [agentSnapshot()]
@@ -618,7 +613,7 @@ test('a delivery the daemon answered stays accepted and frees the agent even whe
 test('a send refused before delivery has sent nothing: every refusal code comes before the daemon is given the message', async () => {
   const refusals: [string, (doubles: ReturnType<typeof setup>) => void, NativeRef][] = [
     ['busy', ({ state }) => { state.agents = [agentSnapshot({ status: 'running' })] }, ref('agent-1')],
-    ['login-required', ({ state }) => { state.diagnostic = diagnosticOf('{"loggedIn":false}') }, ref('agent-1')],
+    ['login-required', ({ state }) => { state.diagnostic = 'required' }, ref('agent-1')],
     ['offline', ({ leases, calls }) => {
       const fetch = calls.fetchAgent.getMockImplementation()!
       calls.fetchAgent.mockImplementationOnce(async (id: string) => { leases[0]!.lost.abort(); return fetch(id) })
@@ -637,7 +632,7 @@ test('a send refused before delivery has sent nothing: every refusal code comes 
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const third = brandString<MessageId>('message-3')
-const listenersOf = (account: ClaudeAccount) => (account as unknown as { listeners: Set<unknown> }).listeners
+const listenersOf = (account: PaseoAccount) => (account as unknown as { listeners: Set<unknown> }).listeners
 
 test('while a new message checks the history for the held one, even its own retry is refused', async () => {
   const { sessions, state, calls } = setup()
@@ -725,7 +720,7 @@ test('a write waiting on an account read that a refresh replaced uses the newer 
     await tick()
     forgetAccount(account)
     state.diagnostic = signedOut
-    old.resolve({ diagnostic: diagnosticOf('{"loggedIn":true}') })
+    old.resolve({ diagnostic: 'authenticated' })
     await assert.rejects(pending, failsWith('login-required'))
   }
   assert.equal(calls.sendAgentMessage.mock.calls.length + calls.createAgent.mock.calls.length, 0)

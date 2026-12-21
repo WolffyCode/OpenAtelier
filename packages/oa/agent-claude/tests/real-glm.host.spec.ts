@@ -16,7 +16,6 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createHostClient } from '@getpaseo/client/node'
 import type {
   AgentId, Answer, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef,
 } from '@openatelier/agent-contracts/public'
@@ -24,9 +23,10 @@ import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
 import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
-import type { ClaudeModel } from '../../paseo-runtime/src/policy.ts'
+import type { ProviderModel } from '../../paseo-runtime/src/policy.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
-import { claudeProvider } from '../src/index.ts'
+import { agentProvider } from '../../agent-directory-paseo/src/index.ts'
+import { claudeCode } from '../src/agent.ts'
 
 const isEnabled = process.env.OA_REAL_CLAUDE_GLM === '1'
 const entryName = 'glm-opencodebay'
@@ -47,7 +47,7 @@ type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
 
 interface RelayEntry {
   readonly env: Readonly<Record<string, string>>
-  readonly models: readonly ClaudeModel[]
+  readonly models: readonly ProviderModel[]
   readonly disallowedTools?: readonly string[]
 }
 
@@ -147,6 +147,8 @@ async function start(run: Run, entry: RelayEntry) {
   const requireServer = createRequire(join(runtimeRoot, 'package.json'))
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
   const control = (await import(controlUrl)) as Control
+  const clientUrl = pathToFileURL(requireServer.resolve('@getpaseo/client/node')).href
+  const { createHostClient } = (await import(clientUrl)) as { createHostClient: ConstructorParameters<typeof PaseoRuntime>[0]['client'] }
   const warnings: string[] = []
   const report = (error: unknown) => { warnings.push(run.redact(String(error))) }
   const runtime = new PaseoRuntime({
@@ -158,20 +160,22 @@ async function start(run: Run, entry: RelayEntry) {
       HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY, NO_PROXY: '127.0.0.1,localhost',
     },
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
-    claude: {
-      env: {
-        ...entry.env,
-        // Its own config directory keeps the command away from the owner's settings and keychain entry.
-        CLAUDE_CONFIG_DIR: paths.claude,
-        DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    providers: {
+      claude: {
+        env: {
+          ...entry.env,
+          // Its own config directory keeps the command away from the owner's settings and keychain entry.
+          CLAUDE_CONFIG_DIR: paths.claude,
+          DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1',
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        },
+        models: entry.models,
+        ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
       },
-      models: entry.models,
-      ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
     },
   })
-  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, claudeConfigDirectory: paths.claude }
-  const provider = claudeProvider(runtime, options, report)
+  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
+  const provider = agentProvider(claudeCode(join(paths.claude, '.claude.json')), runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report)
   const unregister = host.register(provider)

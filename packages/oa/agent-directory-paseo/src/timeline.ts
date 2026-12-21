@@ -1,4 +1,4 @@
-/** Claude Code conversations in the private daemon: the newest history window merged with live rows, and the open requests. */
+/** An agent's conversations in the private daemon: the newest history window merged with live rows, and the open requests. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
@@ -7,6 +7,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
+import type { PaseoAgent, PermissionRequest } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { pendingOf, toolDetail } from './interactions.ts'
@@ -19,7 +20,6 @@ type ToolCall = Extract<Item, { type: 'tool_call' }>
 type ToolDetail = ToolCall['detail']
 type ToolUpdate = Extract<PublicUpdate, { toolCallId: string }>
 type PlanEntry = Extract<PublicUpdate, { sessionUpdate: 'plan' }>['entries'][number]
-type Request = Parameters<typeof pendingOf>[0]
 type TimelineMessage = Extract<SessionOutboundMessage, { type: 'agent_stream' | 'agent.timeline.replacement' | 'agent.timeline.rewind' }>
 /** A daemon timeline message for this agent, or the end of the subscription. */
 type Change = TimelineMessage | { readonly type: 'failed'; readonly error: unknown }
@@ -399,15 +399,17 @@ function activeTurn(agent: AgentSnapshot): NonNullable<SessionState['turn']> | n
   return { id: brandString<TurnId>(turn.turnId), ...(turn.startedAt === null ? {} : { startedAt: Date.parse(turn.startedAt) }) }
 }
 
-/** Live conversation of one Claude agent. */
-export class ClaudeTimeline {
+/** Live conversations of one agent. */
+export class PaseoTimeline {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
+   * @param agent The agent served.
    * @param limits Window and backlog sizes.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
+    private readonly agent: PaseoAgent,
     private readonly limits: TimelineLimits,
   ) {}
 
@@ -457,7 +459,7 @@ export class ClaudeTimeline {
 
   /** One read of the history. What it answers stays true whatever happens to the connection afterwards. */
   private async read<T>(native: NativeRef, signal: AbortSignal, call: (client: Client) => Promise<T>): Promise<T> {
-    const foreign = foreignAgent(native, this.instance)
+    const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       throw foreign
     }
@@ -465,7 +467,7 @@ export class ClaudeTimeline {
   }
 
   private async *frames(native: NativeRef, signal: AbortSignal): AsyncGenerator<Offer<ConversationFrame>> {
-    requireOwnAgent(native, this.instance)
+    requireOwnAgent(native, this.agent, this.instance)
     for await (const lease of leases(this.runtime, signal)) {
       // While the daemon is unavailable the reader keeps what it has.
       if (!lease) {
@@ -509,7 +511,7 @@ export class ClaudeTimeline {
           page: {
             state: { turn: activeTurn(agent) },
             rows: publicRows(rows),
-            pending: [...pending.values()].map(pendingOf),
+            pending: [...pending.values()].map(request => pendingOf(this.agent, request)),
             hasEarlier: page.hasOlder,
           },
         }))
@@ -527,10 +529,10 @@ export class ClaudeTimeline {
 
   /** @yields Frames for each change, until the scope ends or the reader needs a fresh baseline. */
   private async *apply(
-    changes: UpdateBuffer<Change>, rows: TimelineRows, pending: Map<string, Request>, guard: Guard<Client>, scope: AbortSignal,
+    changes: UpdateBuffer<Change>, rows: TimelineRows, pending: Map<string, PermissionRequest>, guard: Guard<Client>, scope: AbortSignal,
   ): AsyncGenerator<Offer<ConversationFrame>> {
     const cursor = () => cursorOf(guard.lease.generation, rows)
-    const requests = (): ConversationFrame => ({ cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(pendingOf) })
+    const requests = (): ConversationFrame => ({ cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(request => pendingOf(this.agent, request)) })
     for await (const change of changes.drain(scope)) {
       // A slow reader gets the current window instead of every change it missed.
       if (changes.size > this.limits.backlogLimit) {

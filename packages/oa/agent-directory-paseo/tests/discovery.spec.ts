@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { writeFileSync } from 'node:fs'
-import { inspectClaude } from '../src/discovery.ts'
+import { inspectInstallation } from '../src/discovery.ts'
 import { join } from 'node:path'
 import { test, type TestContext } from 'vitest'
 import { fileURLToPath } from 'node:url'
@@ -12,24 +12,26 @@ import { network } from '../../../../openatelier/tests/0311/process-tree.ts'
 
 const fixtures = new URL('../../../../openatelier/tests/0311/', import.meta.url)
 const preload = new URL('guard.mjs', fixtures).href
+/** Any command the shared fixture can play. */
+const command = 'claude'
 const script = fileURLToPath(new URL('fake-cli.mjs', fixtures))
 
-type Inspector = Parameters<typeof inspectClaude>[0]
+type Inspector = Parameters<typeof inspectInstallation>[0]
 type Reply = Awaited<ReturnType<Inspector['inspectProviderInstallation']>>
 function executable(bin: string) {
-  const path = join(bin, 'claude')
+  const path = join(bin, command)
   const args = [process.execPath, '--import', preload, script]
   const quoted = args.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'")
   writeFileSync(path, '#!/bin/sh\nexec ' + quoted.join(' ') + ' "$@"\n', { flag: 'wx', mode: 0o700 })
   return path
 }
 
-function fakePaseo(env: NodeJS.ProcessEnv, claudeBinary?: string): Inspector {
+function fakePaseo(env: NodeJS.ProcessEnv, binary?: string): Inspector {
   return {
     async inspectProviderInstallation(provider, options) {
-      assert.equal(provider, 'claude')
+      assert.equal(provider, command)
       assert.deepEqual(options, { refresh: true })
-      const child = spawn(claudeBinary ?? 'claude', ['--version'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+      const child = spawn(binary ?? command, ['--version'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
       const result = { provider, requestId: 'fixture', error: null }
       let output = ''
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => { output += chunk })
@@ -58,9 +60,9 @@ async function probe(context: TestContext, scenario: string) {
   if (scenario !== 'missing-path') {
     executable(env.PATH)
   }
-  const absent = join(root, 'absent', 'claude')
+  const absent = join(root, 'absent', command)
   const binary = scenario === 'missing-override' ? absent : undefined
-  const status = await inspectClaude(fakePaseo(launchEnv, binary))
+  const status = await inspectInstallation(fakePaseo(launchEnv, binary), command)
   const { events, escaped } = capture.read()
   assert.equal(escaped, 0)
   return { status, events }
@@ -80,11 +82,11 @@ test('available fixture resolves only its synthetic version', async (context) =>
   assert.deepEqual(events.map(entry => entry.event), ['ready', 'version', 'exit'])
 })
 
-const reply: Reply = { provider: 'claude', error: null, installation: null }
+const reply: Reply = { provider: command, error: null, installation: null }
 
 test('an installed wrapper need not report a version', async () => {
   const installation = { inspection: { status: 'installed' } } as const
-  const status = await inspectClaude({ inspectProviderInstallation: async () => ({ ...reply, installation }) })
+  const status = await inspectInstallation({ inspectProviderInstallation: async () => ({ ...reply, installation }) }, command)
   assert.deepEqual(status, { availability: 'installed' })
 })
 
@@ -95,6 +97,6 @@ const failures: Reply[] = [
   { ...reply, installation: { inspection: { status: 'error', message: 'synthetic' } } },
 ]
 test.each(failures)('indeterminate inspection %# differs from a missing command', async (result) => {
-  const status = await inspectClaude({ inspectProviderInstallation: async () => result })
+  const status = await inspectInstallation({ inspectProviderInstallation: async () => result }, command)
   assert.deepEqual(status, { availability: 'error' })
 })

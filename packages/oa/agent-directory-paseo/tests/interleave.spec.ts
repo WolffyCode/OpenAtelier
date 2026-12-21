@@ -11,17 +11,17 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import { ClaudeAccount } from '../src/account.ts'
+import { PaseoAccount } from '../src/account.ts'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { ClaudeSessions, paseoProvider } from '../src/sessions.ts'
-import { agentSnapshot, diagnosticOf, fakePaseo, turnPage } from './fake-paseo.ts'
+import { PaseoSessions } from '../src/sessions.ts'
+import { agentSnapshot, fakePaseo, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
-const agent: NativeRef = { provider: paseoProvider, instance, id: brandString<NativeId>('agent-1') }
+const agent: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const signal = new AbortController().signal
-const signedIn = '{"loggedIn":true}'
-const signedOut = '{"loggedIn":false}'
+const signedIn = 'authenticated'
+const signedOut = 'required'
 
 type Call = 'agent' | 'turn' | 'diagnostic' | 'send'
 type Outcome = 'answer' | 'drop' | 'lose'
@@ -105,7 +105,7 @@ function world(options: Options) {
       fetchAgentTimeline: () => gate('turn', () => turnPage(
         daemon.turn === undefined ? [] : [{ item: { type: 'user_message', text: daemon.turn, messageId: daemon.turn } }],
       )),
-      getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: diagnosticOf(options.logins[owner - 1]) })),
+      getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: options.logins[owner - 1] })),
       sendAgentMessage: (_agentId, _text, { messageId }) => gate('send', () => ({}), () => { deliver(messageId) }, () => {
         answered.set(messageId, (answered.get(messageId) ?? 0) + 1)
       }),
@@ -119,8 +119,8 @@ function world(options: Options) {
     }),
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }
-  const account = new ClaudeAccount(runtime, () => {})
-  const sessions = new ClaudeSessions(runtime, instance, account)
+  const account = new PaseoAccount(runtime, scripted, () => {})
+  const sessions = new PaseoSessions(runtime, instance, scripted, account)
   return {
     gates, receipts, answered, interrupts, staleCalls, account, sessions, daemon,
     generation: () => generation,

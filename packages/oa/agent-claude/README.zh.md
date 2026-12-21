@@ -1,0 +1,67 @@
+---
+description: "OpenAtelier agent 目录里的 Claude Code。"
+kind: "package-reference"
+---
+
+# @openatelier/agent-claude
+
+[English](README.md) | 中文
+
+## 概述
+
+这个模块把 Claude Code 加进 Host 的 agent 清单。它向 `@openatelier/agent-directory-paseo` 描述 Claude Code，由后者运行。
+
+## 目录
+
+- [使用这个包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用这个包
+
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+新会话用每次使用工具前都询问的模式。Paseo 自己的默认模式会让分类器替用户批准。计划还不能批准，所以不提供计划模式。
+
+账号取自守护进程诊断信息里的 Auth 行，内容到守护进程附加的那几行为止。只有唯一一个 Auth 行、整个值是带布尔 `loggedIn` 的 JSON 才算数，其他输出按未知处理。
+
+由程序驱动时，Claude Code 跳过自己的目录信任确认，直接运行目录里的 hooks 和 MCP 服务器。模块从项目设置和逐级向上的 `.mcp.json` 里列出它们，并从 Claude Code 的状态文件读用户已经信任过的目录。这些文件都只读不写。
+
+问题按完整题目文本作键，Claude Code 就是这样读答案的。一道题的多个答案合成一段文字。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。模块只向适配层描述 Claude Code。
+
+<a id="kv-cache-effect"></a>
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 账号状态取自 Paseo 诊断信息末尾 `claude auth status` 输出的 JSON 字段 `loggedIn`，其他输出一律按未知处理。测试只用合成输出，不运行真实账号命令。
+- 经 Anthropic 兼容中转、令牌写在提供方设置里时，`claude auth status` 报已登录，目录显示已登录。〔推理〕这是因为那里给 Claude Code 单独配了配置目录。换真 Claude 账号后要复核登录探测。
+- 调用自己的输入若让作用超出 Paseo 工具详情显示的范围，就只能拒绝：替换全部匹配的 Edit，或在后台、沙箱外运行，或实际文字和显示不同的 shell 命令。Paseo 0.22.2 在详情里丢掉了这些字段，批准就会放行用户没看到的东西。
+- Claude Code 还会从项目设置文件和 `.mcp.json` 以外的地方读设置，比如项目启用的插件。信任目录前显示的清单不包括这些。
+
+<a id="dev-note"></a>
+### 开发备注
+
+`tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。脱敏按原样替换该条目环境里的每个值和其中每个网址的主机部分；少于 8 个字符的值、网址带端口时单独出现的主机名、大小写不同的主机名都不会被替换，那条中转条目里没有这几种。
+
+验收发布时，在发布那次提交上手动跑一次：
+
+1. 检出这次提交，用钉住的 Node，运行 `pnpm install --frozen-lockfile`。
+2. 把 `claude` 命令放进 `PATH`，中转条目放在 `~/.paseo/config.json` 的 `agents.providers["glm-opencodebay"]` 下。用例不读这个文件里的其他内容。
+3. 清掉 shell 里所有 `PASEO_*`、`DSH_*` 和 `OA_*` 变量。
+4. 运行 `OA_REAL_CLAUDE_GLM=1 pnpm exec vitest run packages/oa/agent-claude/tests/real-glm.host.spec.ts --maxWorkers=1`，约三分钟。
+5. 核对两条用例都通过；临时目录里的 `oa-real-glm-evidence-*` 有步骤、帧和守护进程日志，凭据一律写成 `<redacted>`；没有留下别的 `oa-real-glm-*` 目录。

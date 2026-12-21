@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
-import { checkedClaudeSettings, type ClaudeSettings, isLocal, privateConfig } from './policy.ts'
+import { checkedProviders, isLocal, privateConfig, type ProviderSettings } from './policy.ts'
 
 const formatVersion = 1
 const mode = 0o600
@@ -34,8 +34,11 @@ export interface PaseoInstallation {
    * A journal written under another identifier is never adopted or stopped.
    */
   installationId: string
-  /** Settings the private daemon gives Claude Code. Without them it uses the command's own account and models. */
-  claude?: ClaudeSettings
+  /**
+   * The providers the private daemon enables, by its own id for each. Without settings a provider uses its command's
+   * own account and models.
+   */
+  providers?: Record<string, ProviderSettings>
 }
 
 /** A pending record belongs to one supervisor lifetime. */
@@ -118,12 +121,12 @@ export class ChannelFiles {
   private readonly record: string
   private readonly config: string
   private readonly identity: object
-  private readonly claude: ClaudeSettings | undefined
+  private readonly providers: Readonly<Record<string, ProviderSettings>>
 
   constructor(installation: PaseoInstallation) {
     const { root, channel, installationId } = installation
     // Checked before any directory or file is made, so a refused setting leaves nothing behind.
-    this.claude = installation.claude === undefined ? undefined : checkedClaudeSettings(installation.claude)
+    this.providers = checkedProviders(installation.providers ?? {})
     this.home = preparePaseoHome(root, channel)
     const oa = join(root, 'oa')
     privateDirectory(oa)
@@ -181,12 +184,12 @@ export class ChannelFiles {
 
   /** @param listen Endpoint selected while no daemon owns the lock. */
   configure(listen: string): void {
-    write(this.config, privateConfig(listen, this.claude))
+    write(this.config, privateConfig(listen, this.providers))
   }
 
   /** @param listen Listener reported by the owned lock. */
   verify(listen: string): void {
-    if (!isDeepStrictEqual(read(this.config), privateConfig(listen, this.claude))) {
+    if (!isDeepStrictEqual(read(this.config), privateConfig(listen, this.providers))) {
       throw new IdentityConflict('Private daemon policy changed')
     }
   }

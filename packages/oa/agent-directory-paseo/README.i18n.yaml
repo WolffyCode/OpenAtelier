@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/oa/agent-directory-paseo/README.md
 /:
-  en: 56dbc4682f03cdda
-  zh: 68bf2efcf3d35920
+  en: ae4eae8fd07eed6b
+  zh: 75dcb85001a74fdb
 /openatelier-agent-directory-paseo:
   en: 00396798f2104c7c
   zh: c46edc4f0dc03fbc
 /openatelier-agent-directory-paseo/summary:
-  en: 0b9cf43f7a8406bd
-  zh: 9c79cc3e3e3af7de
+  en: a2ebf248cddd5907
+  zh: 924f43dd3d9c8df4
 /openatelier-agent-directory-paseo/table-of-contents:
   en: cbfb676bb9a7a2de
   zh: a72979f9d00d7009
 /openatelier-agent-directory-paseo/use-this-package:
-  en: 5940f2e05cf65980
-  zh: 0a8d559789b32dab
+  en: 81b4f3904f884ebb
+  zh: 724e7669d02d5a11
 /openatelier-agent-directory-paseo/understand-the-implementation:
-  en: 9ece56eaf6ec3ab0
-  zh: c9a9417b8da72c35
+  en: 413279c4c73b25aa
+  zh: be7f69a88e32b10b
 /openatelier-agent-directory-paseo/model-experience:
   en: b3e9ce1e76786787
   zh: 51ef66d5915aa68c
@@ -27,8 +27,8 @@
   en: a26d4dad3b1dddc6
   zh: 6ccbddf8a5a43646
 /openatelier-agent-directory-paseo/known-limitations-and-deferred-work:
-  en: debb855d1b11e215
-  zh: e4ad52f4965c7472
+  en: fbff9672a93f8ca4
+  zh: edf7e14b75e12df0
 /openatelier-agent-directory-paseo/known-limitations-and-deferred-work/dev-note:
-  en: 23cd2be30171f7ae
-  zh: 9c2712b12f7d441b
+  en: 46cf38db75e1ffca
+  zh: d24d00ce7b2e8467

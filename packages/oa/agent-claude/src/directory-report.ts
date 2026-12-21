@@ -3,23 +3,12 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
 import type { DirectoryTrust } from '@openatelier/agent-contracts/public'
+import { type Fields, fieldsOf, listOf } from './fields.ts'
 
 type Run = DirectoryTrust['runs'][number]
-type Fields = Readonly<Record<string, unknown>>
 
 const projectSettings = ['.claude/settings.json', '.claude/settings.local.json']
 const mcpSettings = '.mcp.json'
-
-/** @param value Untrusted settings value.
- * @returns Its fields, none when it is no object.
- */
-function fieldsOf(value: unknown): Fields {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Fields : {}
-}
-
-function listOf(value: unknown): readonly unknown[] {
-  return Array.isArray(value) ? value : []
-}
 
 /** @param path A JSON file of the user or the project.
  * @returns Its fields, or undefined when there is no such file.

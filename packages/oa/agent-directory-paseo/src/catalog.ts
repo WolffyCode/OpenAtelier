@@ -1,19 +1,18 @@
-/** Claude Code's catalog entry for one Host and working directory, kept current from the daemon's snapshots. */
+/** An agent's catalog entry for one Host and working directory, kept current from the daemon's snapshots. */
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  AgentId, Availability, CatalogQuery, Capability, Choice, Login, SupplierId,
+  Availability, CatalogQuery, Capability, Choice, Login, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
-import type { ClaudeAccount } from './account.ts'
-import { claude, inspectClaude } from './discovery.ts'
+import type { PaseoAccount } from './account.ts'
+import type { PaseoAgent } from './agent.ts'
+import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-
-type Installation = Awaited<ReturnType<typeof inspectClaude>>
 
 /** What one check of the command found: its installation, then the account it reports. */
 export interface Check {
@@ -28,36 +27,27 @@ interface View {
   readonly watch: SnapshotWatch
 }
 
-/** The logical agent this provider registers on every Host. */
-export const claudeCodeId = brandString<AgentId>('claude-code')
 /** The connection that uses the command's own sign-in and settings. */
 export const officialSupplier = brandString<SupplierId>('official')
-const officialLabel = 'Claude Code'
-// Plan mode stays out of the options and defaults: 0311 offers no plan approval flow.
-const excludedModes = new Set(['plan'])
-/** Claude Code's mode that asks before each tool use. It is the default here whatever the daemon's default is (Paseo
- * 0.22.2 defaults to auto, where a classifier approves on the user's behalf): every new request is asked anew, and
- * nothing is approved for the user (design §1.3). The other offered modes stay choosable.
- */
-export const askEveryTime = 'default'
 const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']
 const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }
 
-/** @param snapshot Claude's daemon entry.
+/** @param snapshot The agent's daemon entry.
  * @returns Models a user may select, with the daemon's default among them.
  */
 export function selectableModels(snapshot: ProviderSnapshot) {
   return (snapshot.models ?? []).filter(model => model.isSelectable !== false)
 }
 
-/** @param snapshot Claude's daemon entry.
- * @returns Modes offered to the user, never plan mode.
+/** @param agent The agent described.
+ * @param snapshot Its daemon entry.
+ * @returns Modes offered to the user.
  */
-export function offeredModes(snapshot: ProviderSnapshot) {
-  return (snapshot.modes ?? []).filter(mode => !excludedModes.has(mode.id))
+export function offeredModes(agent: PaseoAgent, snapshot: ProviderSnapshot) {
+  return (snapshot.modes ?? []).filter(mode => !agent.hiddenModeIds.includes(mode.id))
 }
 
 function choice(id: string, name: string, description: string | undefined): Choice {
@@ -65,14 +55,17 @@ function choice(id: string, name: string, description: string | undefined): Choi
 }
 
 /** Build the public entry from the daemon's view. Unknown or missing information never reads as ready.
+ * @param agent The agent described.
  * @param query Host and directory being described.
- * @param snapshot Claude's entry in the daemon snapshot.
+ * @param snapshot Its entry in the daemon snapshot.
  * @param check The latest check of the command, absent until its installation is known.
  * @returns The public catalog entry.
  */
-export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | undefined, check: Check | undefined): AgentReport {
+export function agentEntry(
+  agent: PaseoAgent, query: CatalogQuery, snapshot: ProviderSnapshot | undefined, check: Check | undefined,
+): AgentReport {
   const entry: AgentReport = {
-    hostId: query.hostId, id: claudeCodeId, availability: 'disabled', login: 'not-applicable',
+    hostId: query.hostId, id: agent.id, availability: 'disabled', login: 'not-applicable',
     suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
   }
   if (!snapshot?.enabled) {
@@ -87,9 +80,9 @@ export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | un
   }
   const availability = states[snapshot.status]
   const models = selectableModels(snapshot)
-  const modes = offeredModes(snapshot)
+  const modes = offeredModes(agent, snapshot)
   const defaultModel = models.find(model => model.isDefault)
-  const defaultMode = modes.find(mode => mode.id === askEveryTime)
+  const defaultMode = modes.find(mode => mode.id === agent.defaultModeId)
   // Unknown is a wrapper or an older command that does not report the account; only a confirmed sign-out blocks.
   const isAccountSettled = login === 'authenticated' || login === 'unknown'
   const isUsable = availability === 'ready' && isAccountSettled
@@ -101,7 +94,7 @@ export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | un
     ...(installation.version === undefined ? {} : { version: installation.version }),
     login,
     suppliers: models.length === 0 ? [] : [{
-      id: officialSupplier, label: officialLabel, official: true, status: 'ready',
+      id: officialSupplier, label: agent.label, official: true, status: 'ready',
       models: models.map(({ id, label, description, thinkingOptions, defaultThinkingOptionId }) => ({
         ...choice(id, label, description),
         strengths: (thinkingOptions ?? []).map(option => choice(option.id, option.label, option.description)),
@@ -118,22 +111,24 @@ export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | un
   }
 }
 
-/** The daemon cannot be reached, so nothing about Claude is known. */
-function unreachable(query: CatalogQuery): AgentReport {
-  return { ...claudeEntry(query, undefined, undefined), availability: 'unreachable', login: 'unknown' }
+/** The daemon cannot be reached, so nothing about the agent is known. */
+function unreachable(agent: PaseoAgent, query: CatalogQuery): AgentReport {
+  return { ...agentEntry(agent, query, undefined, undefined), availability: 'unreachable', login: 'unknown' }
 }
 
-/** Streams Claude's entry and reports every observed discovery to the runtime's exit protection. */
-export class ClaudeCatalog {
+/** Streams the agent's entry and reports every observed discovery to the runtime's exit protection. */
+export class PaseoCatalog {
   private readonly views = new Set<View>()
 
   /** @param runtime Shared private daemon.
+   * @param agent The agent described.
    * @param account The connection's account, shared with the Sessions.
    * @param report Host warning for a check that failed on a live connection.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
-    private readonly account: ClaudeAccount,
+    private readonly agent: PaseoAgent,
+    private readonly account: PaseoAccount,
     private readonly report: (error: unknown) => void,
   ) {}
 
@@ -152,7 +147,7 @@ export class ClaudeCatalog {
       first = false
       return kind === 'baseline' ? { kind, entries: [entry] } : { kind, entry }
     }
-    const unreachableNow: Offer<ReportFrame> = () => (signal.aborted ? undefined : frame(unreachable(query)))
+    const unreachableNow: Offer<ReportFrame> = () => (signal.aborted ? undefined : frame(unreachable(this.agent, query)))
     for await (const lease of leases(this.runtime, signal)) {
       if (!lease) {
         yield unreachableNow
@@ -179,9 +174,10 @@ export class ClaudeCatalog {
   refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
     return withLease(this.runtime, signal, async (guard) => {
       const { generation } = guard.lease
+      const { provider } = this.agent
       const request = query.cwd === undefined ? {} : { cwd: query.cwd }
       const { entries } = (await guard.run(client => client.getProvidersSnapshot(request))).take()
-      if (!entries.find(entry => entry.provider === claude)?.enabled) {
+      if (!entries.find(entry => entry.provider === provider)?.enabled) {
         return
       }
       // Several catalogs may share the runtime, so the key must not repeat across them.
@@ -189,9 +185,9 @@ export class ClaudeCatalog {
       // The snapshot was taken in this synchronous run, so the refresh below goes out on the same check.
       this.runtime.recordProbe(key, generation, 'start')
       try {
-        const { acknowledged } = (await guard.run(client => client.refreshProvidersSnapshot({ providers: [claude], ...request }))).take()
+        const { acknowledged } = (await guard.run(client => client.refreshProvidersSnapshot({ providers: [provider], ...request }))).take()
         if (!acknowledged) {
-          throw new ProviderFailure('unknown-result', 'Claude refresh was not acknowledged')
+          throw new ProviderFailure('unknown-result', 'The refresh was not acknowledged')
         }
       } finally {
         this.runtime.recordProbe(key, generation, 'finish')
@@ -212,7 +208,7 @@ export class ClaudeCatalog {
    */
   private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<Offer<AgentReport>> {
     const guard = new Guard(lease, scope)
-    const watch = new SnapshotWatch({ runtime: this.runtime, guard, cwd: query.cwd, report: this.report })
+    const watch = new SnapshotWatch({ runtime: this.runtime, guard, provider: this.agent.provider, cwd: query.cwd, report: this.report })
     const view: View = { query, generation: lease.generation, watch }
     const wakes = watch.changes(scope)
     // The account is shared by every directory on the connection, so a read for any of them updates this view.
@@ -237,7 +233,7 @@ export class ClaudeCatalog {
       if (!moment || !isWanted()) {
         return undefined
       }
-      const entry = claudeEntry(query, watch.current, this.shown(check, moment))
+      const entry = agentEntry(this.agent, query, watch.current, this.shown(check, moment))
       // A wake may bring no visible change, such as a global probe or a repeated snapshot.
       const text = JSON.stringify(entry)
       if (text === published) {
@@ -309,7 +305,7 @@ export class ClaudeCatalog {
     const { lease } = guard
     let installation: Installation
     try {
-      installation = (await guard.run(client => inspectClaude(client))).take()
+      installation = (await guard.run(client => inspectInstallation(client, this.agent.provider))).take()
     } catch (error) {
       // A failed inspection reads as an error. A lost connection, a reader that left or a later check explains it.
       if (!lease.lost.aborted && isCurrent()) {

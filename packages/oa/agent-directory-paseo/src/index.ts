@@ -1,25 +1,25 @@
 /**
- * Claude Code in the private Paseo daemon, registered with the agent directory as one provider.
+ * Command-line agents in the private Paseo daemon, each registered with the agent directory as one provider.
  * @module @openatelier/agent-directory-paseo
  */
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { createHostClient } from '@getpaseo/client/node'
 import type { AgentProvider, InstanceId, ProviderRegistry } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import { ClaudeAccount } from './account.ts'
-import { ClaudeCatalog, claudeCodeId } from './catalog.ts'
+import { PaseoAccount } from './account.ts'
+import { type PaseoAgent, providerKey } from './agent.ts'
+import { PaseoCatalog } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
-import { inspectDirectory } from './directory-report.ts'
 import { ProviderFailure } from './failure.ts'
-import { ClaudeInteractions } from './interactions.ts'
-import { ClaudeSessions, paseoProvider } from './sessions.ts'
-import { ClaudeTimeline, type TimelineLimits } from './timeline.ts'
+import { PaseoInteractions } from './interactions.ts'
+import { PaseoSessions } from './sessions.ts'
+import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 
-/** Cordis plugin name. */
-export const name = 'oaAgentDirectoryPaseo'
-/** The runtime owns the daemon; the directory takes the registration. */
+export type { AccountLogin, PaseoAgent, PermissionRequest, QuestionAnswer } from './agent.ts'
+
+/** Cordis plugin name, and the service agent modules register with. */
+export const name = 'oaPaseoAgents'
+/** The runtime owns the daemon; the directory takes the registrations. */
 export const inject = ['oaPaseoRuntime', 'oaProviderRegistry']
 
 const defaultWindowRows = 200
@@ -34,40 +34,46 @@ export interface Config {
   backlogLimit?: number
   /** Milliseconds to wait for the daemon to confirm an answer. Defaults to 15000. */
   answerTimeoutMs?: number
-  /** Claude Code's own directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Its state file is in the home directory otherwise. */
-  claudeConfigDirectory?: string
 }
 
-/** What the provider is built from, so tests can build it without Cordis. */
+/** What a provider is built from, so tests can build it without Cordis. */
 export interface ProviderOptions extends TimelineLimits {
   readonly answerTimeoutMs: number
-  readonly claudeConfigDirectory: string
+}
+
+/** Takes one agent at a time, so each agent module is loaded and turned off on its own. */
+export interface PaseoAgents {
+  /** @returns Ends the registration. */
+  register(agent: PaseoAgent): () => void
 }
 
 interface Host {
   oaPaseoRuntime: Runtime<ReturnType<typeof createHostClient>>
   oaProviderRegistry: ProviderRegistry
-  effect(register: () => () => void): void
+  provide(key: typeof name, service: PaseoAgents): void
 }
 
-/** Claude Code as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
+/** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
  * runtime and one account read.
+ * @param agent The agent served.
  * @param runtime Shared private daemon.
  * @param options Conversation sizes and waits.
  * @param report Host warning for a check that failed on a live connection.
- * @returns Claude Code as one directory provider of this installation.
+ * @returns The agent as one directory provider of this installation.
  */
-export function claudeProvider(runtime: Runtime<PaseoClient>, options: ProviderOptions, report: (error: unknown) => void): AgentProvider {
+export function agentProvider(
+  agent: PaseoAgent, runtime: Runtime<PaseoClient>, options: ProviderOptions, report: (error: unknown) => void,
+): AgentProvider {
   const instance = brandString<InstanceId>(runtime.installationId)
-  const account = new ClaudeAccount(runtime, report)
-  const catalog = new ClaudeCatalog(runtime, account, report)
-  const sessions = new ClaudeSessions(runtime, instance, account)
-  const timeline = new ClaudeTimeline(runtime, instance, options)
-  const interactions = new ClaudeInteractions(runtime, instance, options.answerTimeoutMs, report)
+  const account = new PaseoAccount(runtime, agent, report)
+  const catalog = new PaseoCatalog(runtime, agent, account, report)
+  const sessions = new PaseoSessions(runtime, instance, agent, account)
+  const timeline = new PaseoTimeline(runtime, instance, agent, options)
+  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, report)
   return {
-    key: paseoProvider,
+    key: providerKey(agent),
     instance,
-    agentIds: [claudeCodeId],
+    agentIds: [agent.id],
     presentation: 'public',
     channel: {
       follow: (native, from, signal) => timeline.follow(native, from, signal),
@@ -80,10 +86,10 @@ export function claudeProvider(runtime: Runtime<PaseoClient>, options: ProviderO
     catalog: (query, signal) => catalog.follow(query, signal),
     refresh: (query, signal) => catalog.refresh(query, signal),
     sessions: signal => sessions.follow(signal),
-    inspectDirectory: cwd => inspectDirectory(cwd, join(options.claudeConfigDirectory, '.claude.json')),
+    ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
     create: (request, signal) => sessions.create(request, signal),
-    // Renaming, archiving and marking read are not verified for Claude yet, so no Session offers them (§5.2).
-    mutate: () => Promise.reject(new ProviderFailure('unsupported', 'Claude Code Sessions cannot be changed here yet')),
+    // Renaming, archiving and marking read are not wired yet, so no Session offers them.
+    mutate: () => Promise.reject(new ProviderFailure('unsupported', 'Sessions of this agent cannot be changed here yet')),
   }
 }
 
@@ -91,16 +97,18 @@ export function claudeProvider(runtime: Runtime<PaseoClient>, options: ProviderO
  * @param config Conversation sizes and waits.
  */
 export function apply(ctx: Host, config: Config): void {
-  const provider = claudeProvider(ctx.oaPaseoRuntime, {
+  const options = {
     windowRows: config.windowRows ?? defaultWindowRows,
     backlogLimit: config.backlogLimit ?? defaultBacklogLimit,
     answerTimeoutMs: config.answerTimeoutMs ?? defaultAnswerTimeoutMs,
-    claudeConfigDirectory: config.claudeConfigDirectory ?? homedir(),
-  }, (error) => {
+  }
+  const report = (error: unknown) => {
     // Like the runtime: a failed check has no caller to reject, and the catalog already shows it.
     process.emitWarning(error instanceof Error ? error : /* plain-error: Wraps a thrown non-Error value. */ new Error(
-      'Claude Code check failure', { cause: error },
+      'Agent check failure', { cause: error },
     ))
+  }
+  ctx.provide(name, {
+    register: agent => ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report)),
   })
-  ctx.effect(() => ctx.oaProviderRegistry.register(provider))
 }

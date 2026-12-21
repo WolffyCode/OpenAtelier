@@ -1,22 +1,21 @@
-/** Claude discovery against a structural daemon that answers in the released daemon's shapes and orders. */
+/** Discovery against a structural daemon that answers in the released daemon's shapes and orders. */
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type { CatalogQuery, HostId } from '@openatelier/agent-contracts/public'
-import { ClaudeAccount } from '../src/account.ts'
-import { ClaudeCatalog, claudeCodeId } from '../src/catalog.ts'
-import { loginFromDiagnostic } from '../src/discovery.ts'
+import { PaseoAccount } from '../src/account.ts'
+import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { snapshotKey } from '../src/snapshot-watch.ts'
-import { claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, hostId, next } from './fake-paseo.ts'
+import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const cwd = '/work/project'
 const query = { hostId, cwd }
 const globalKey = snapshotKey(undefined)
 const directoryKey = snapshotKey(cwd)
-const signedOut = diagnosticOf('{"loggedIn":false}')
+const signedOut = 'required'
 
 function entryOf(frame: ReportFrame): AgentReport {
   if (frame.kind === 'baseline') return frame.entries[0]!
@@ -46,8 +45,8 @@ function setup(prepare: (paseo: ReturnType<typeof fakePaseo>) => void = () => {}
   prepare(paseo)
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
-  const account = new ClaudeAccount(doubles.runtime, report)
-  return { ...paseo, ...doubles, report, account, catalog: new ClaudeCatalog(doubles.runtime, account, report) }
+  const account = new PaseoAccount(doubles.runtime, scripted, report)
+  return { ...paseo, ...doubles, report, account, catalog: new PaseoCatalog(doubles.runtime, scripted, account, report) }
 }
 
 /** @returns The stream, its first frame and the doubles behind it. */
@@ -70,11 +69,11 @@ function phases(probes: [string, number, 'start' | 'finish'][]) {
 
 const nothing = { prompt: {}, mcp: {}, plugins: [] }
 
-test('a ready, signed-in Claude offers selectable models and modes but never plan mode', async () => {
+test('a ready, signed-in agent offers selectable models and modes but never plan mode', async () => {
   const { stream, first, calls } = await follow()
   assert.equal(first.kind, 'baseline')
   assert.deepEqual(entryOf(first), {
-    hostId, id: claudeCodeId, availability: 'loading', login: 'checking',
+    hostId, id: scripted.id, availability: 'loading', login: 'checking',
     suppliers: [], modes: [], defaults: {}, inputs: nothing, capabilities: [],
   })
   const installed = entryOf(await next(stream))
@@ -83,9 +82,9 @@ test('a ready, signed-in Claude offers selectable models and modes but never pla
   assert.deepEqual(installed.capabilities, [])
   const signedIn = entryOf(await next(stream))
   assert.deepEqual(signedIn, {
-    hostId, id: claudeCodeId, availability: 'ready', version: '2.1.326', login: 'authenticated',
+    hostId, id: scripted.id, availability: 'ready', version: '2.1.326', login: 'authenticated',
     suppliers: [{
-      id: 'official', label: 'Claude Code', official: true, status: 'ready', defaultModelId: 'opus',
+      id: 'official', label: 'Scripted', official: true, status: 'ready', defaultModelId: 'opus',
       models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
     }],
     modes: [{ id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
@@ -93,11 +92,11 @@ test('a ready, signed-in Claude offers selectable models and modes but never pla
     capabilities: ['create', 'send', 'follow', 'cancel', 'respond', 'earlier', 'search'],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
-  assert.deepEqual(calls.inspectProviderInstallation.mock.calls, [['claude', { refresh: true }]])
+  assert.deepEqual(calls.inspectProviderInstallation.mock.calls, [['scripted', { refresh: true }]])
 })
 
 test('an allowed default mode is offered as the default', async () => {
-  const { stream } = await follow(({ state }) => { state.entries = [claudeSnapshot({ defaultModeId: 'default' })] })
+  const { stream } = await follow(({ state }) => { state.entries = [providerSnapshot({ defaultModeId: 'default' })] })
   await next(stream)
   assert.deepEqual(entryOf(await next(stream)).defaults, { supplierId: 'official', modeId: 'default' })
 })
@@ -124,14 +123,14 @@ test('an inspection that throws is an error and goes to the Host', async () => {
 })
 
 for (const [label, patch] of [['disabled', { enabled: false }], ['absent', undefined]] as const) {
-  test(`a ${label} Claude source is never probed`, async () => {
+  test(`a ${label} source is never probed`, async () => {
     const { stream, calls, first, push } = await follow(({ state }) => {
-      state.entries = patch ? [claudeSnapshot(patch)] : []
+      state.entries = patch ? [providerSnapshot(patch)] : []
     })
     assert.equal(entryOf(first).availability, 'disabled')
-    push([claudeSnapshot({ ...patch, status: 'loading' })], cwd)
-    push([claudeSnapshot({ ...patch, models: [] })], cwd)
-    push([claudeSnapshot()], cwd)
+    push([providerSnapshot({ ...patch, status: 'loading' })], cwd)
+    push([providerSnapshot({ ...patch, models: [] })], cwd)
+    push([providerSnapshot()], cwd)
     assert.equal(entryOf(await next(stream)).availability, 'loading')
     assert.equal(calls.inspectProviderInstallation.mock.calls.length, 0)
     assert.equal(entryOf(await next(stream)).availability, 'ready')
@@ -139,23 +138,9 @@ for (const [label, patch] of [['disabled', { enabled: false }], ['absent', undef
   })
 }
 
-const logins = [
-  ['pretty JSON signed in', diagnosticOf('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}'), 'authenticated'],
-  ['compact JSON signed out', signedOut, 'required'],
-  ['text output', diagnosticOf('Logged in as someone'), 'unknown'],
-  ['JSON mixed with a warning', diagnosticOf('{"loggedIn": true}\nwarning: update available'), 'unknown'],
-  ['a second Auth row in the output', diagnosticOf('note\n  Auth: {"loggedIn": true}'), 'unknown'],
-  ['a second Auth row after the appended rows', `${signedOut}\n  Auth: {"loggedIn": true}`, 'unknown'],
-  ['a non-boolean answer', diagnosticOf('{"loggedIn": "yes"}'), 'unknown'],
-  ['an array', diagnosticOf('[true]'), 'unknown'],
-  ['no Auth row', diagnosticOf(undefined), 'unknown'],
-  ['no rows appended by the daemon', 'Claude Code\n  Auth: {"loggedIn": true}', 'unknown'],
-  ['another provider', diagnosticOf('{"loggedIn": true}').replace('Claude Code', 'Codex'), 'unknown'],
-] as const
-for (const [label, diagnostic, login] of logins) {
-  test(`${label} reads as ${login}, and only a confirmed sign-out withholds actions`, async () => {
-    assert.equal(loginFromDiagnostic(diagnostic), login)
-    const { stream } = await follow(({ state }) => { state.diagnostic = diagnostic })
+for (const login of ['authenticated', 'required', 'unknown'] as const) {
+  test(`an account read as ${login} is shown so, and only a confirmed sign-out withholds actions`, async () => {
+    const { stream } = await follow(({ state }) => { state.diagnostic = login })
     await next(stream)
     const entry = entryOf(await next(stream))
     assert.equal(entry.login, login)
@@ -191,13 +176,13 @@ test('loading is recorded when it arrives, before the reader takes a frame, for 
   const generation = leases[0]!.generation
   assert.deepEqual(probes, [[globalKey, generation, 'finish'], [directoryKey, generation, 'finish']])
   probes.length = 0
-  push([claudeSnapshot({ status: 'loading' })], cwd)
-  push([claudeSnapshot({ status: 'loading' })], cwd)
-  push([claudeSnapshot({ status: 'loading' })])
-  push([claudeSnapshot({ status: 'loading' })], '/work/other')
+  push([providerSnapshot({ status: 'loading' })], cwd)
+  push([providerSnapshot({ status: 'loading' })], cwd)
+  push([providerSnapshot({ status: 'loading' })])
+  push([providerSnapshot({ status: 'loading' })], '/work/other')
   assert.deepEqual(phases(probes), [['directory', 'start'], ['global', 'start']])
-  push([claudeSnapshot({ status: 'error' })], cwd)
-  push([claudeSnapshot()])
+  push([providerSnapshot({ status: 'error' })], cwd)
+  push([providerSnapshot()])
   assert.deepEqual(phases(probes).slice(2), [['directory', 'finish'], ['global', 'finish']])
   assert.ok(probes.every(([, recorded]) => recorded === generation))
   const failed = await until(stream, entry => entry.availability === 'error' && entry.login === 'authenticated')
@@ -209,21 +194,21 @@ test('a global change alone records its probe without a new frame', async () => 
   await next(stream)
   await next(stream)
   probes.length = 0
-  push([claudeSnapshot({ status: 'loading' })])
-  push([claudeSnapshot()])
-  push([claudeSnapshot({ status: 'error' })], cwd)
+  push([providerSnapshot({ status: 'loading' })])
+  push([providerSnapshot()])
+  push([providerSnapshot({ status: 'error' })], cwd)
   // Ready to error is no probe: only entering and leaving loading are.
   assert.deepEqual(phases(probes), [['global', 'start'], ['global', 'finish']])
   assert.equal(entryOf(await next(stream)).availability, 'error')
 })
 
 test('an initial loading snapshot is a start, not a baseline', async () => {
-  const { probes, stream } = await follow(({ state }) => { state.entries = [claudeSnapshot({ status: 'unavailable' })] })
+  const { probes, stream } = await follow(({ state }) => { state.entries = [providerSnapshot({ status: 'unavailable' })] })
   assert.deepEqual(phases(probes), [['global', 'finish'], ['directory', 'finish']])
   const unavailable = entryOf(await next(stream))
   assert.equal(unavailable.availability, 'error')
   assert.deepEqual(unavailable.capabilities, [])
-  const loading = await follow(({ state }) => { state.entries = [claudeSnapshot({ status: 'loading' })] })
+  const loading = await follow(({ state }) => { state.entries = [providerSnapshot({ status: 'loading' })] })
   assert.deepEqual(phases(loading.probes), [['global', 'start'], ['directory', 'start']])
 })
 
@@ -232,8 +217,8 @@ test('an update older than the first read never replaces it, and a newer one doe
     const stale = now()
     calls.getProvidersSnapshot.mockImplementation(async (options) => {
       // Pushed before the read was answered, and produced before it.
-      if (options.cwd) push([claudeSnapshot({ status: 'loading' })], cwd, stale)
-      return { entries: [claudeSnapshot()], generatedAt: now() }
+      if (options.cwd) push([providerSnapshot({ status: 'loading' })], cwd, stale)
+      return { entries: [providerSnapshot()], generatedAt: now() }
     })
   })
   await next(older.stream)
@@ -242,8 +227,8 @@ test('an update older than the first read never replaces it, and a newer one doe
   const newer = await follow(({ calls, push, now }) => {
     calls.getProvidersSnapshot.mockImplementation(async (options) => {
       const read = now()
-      if (options.cwd) push([claudeSnapshot({ status: 'loading' })], cwd, now())
-      return { entries: [claudeSnapshot()], generatedAt: read }
+      if (options.cwd) push([providerSnapshot({ status: 'loading' })], cwd, now())
+      return { entries: [providerSnapshot()], generatedAt: read }
     })
   })
   assert.equal(entryOf(newer.first).availability, 'loading')
@@ -268,14 +253,14 @@ test('the account read is protected as a probe until the daemon answers, whether
 test('a reader that leaves during a probe keeps watching until it ends, then lets go', async () => {
   const { stream, controller, push, probes, listeners, released, leases } = await follow()
   await next(stream)
-  push([claudeSnapshot({ status: 'loading' })])
+  push([providerSnapshot({ status: 'loading' })])
   controller.abort()
   await settle()
   assert.equal(leases[0]!.released, 1)
   assert.equal(listeners.size, 1)
   assert.equal(released.mock.calls.length, 0)
-  push([claudeSnapshot()], cwd)
-  push([claudeSnapshot()])
+  push([providerSnapshot()], cwd)
+  push([providerSnapshot()])
   await settle()
   assert.deepEqual(phases(probes).slice(-1), [['global', 'finish']])
   assert.equal(listeners.size, 0)
@@ -286,7 +271,7 @@ test('a reader that leaves during a probe keeps watching until it ends, then let
 test('a reader that leaves during a probe stops watching when the connection is replaced', async () => {
   const { stream, controller, push, probes, listeners, released, leases } = await follow()
   await next(stream)
-  push([claudeSnapshot({ status: 'loading' })], cwd)
+  push([providerSnapshot({ status: 'loading' })], cwd)
   controller.abort()
   await settle()
   leases[0]!.lost.abort()
@@ -298,7 +283,7 @@ test('a reader that leaves during a probe stops watching when the connection is 
 test('a connection lost during a probe lets go even though the probe never ended', async () => {
   const { stream, push, listeners, released, leases } = await follow()
   await next(stream)
-  push([claudeSnapshot({ status: 'loading' })], cwd)
+  push([providerSnapshot({ status: 'loading' })], cwd)
   leases[0]!.lost.abort()
   await settle()
   assert.equal(listeners.size, 0)
@@ -326,7 +311,7 @@ test('a lost lease reports the agent unreachable, then a new lease resumes with 
   const lost = await next(stream)
   assert.equal(lost.kind, 'upsert')
   assert.deepEqual(entryOf(lost), {
-    hostId, id: claudeCodeId, availability: 'unreachable', login: 'unknown',
+    hostId, id: scripted.id, availability: 'unreachable', login: 'unknown',
     suppliers: [], modes: [], defaults: {}, inputs: nothing, capabilities: [],
   })
   assert.equal(leases[0]!.released, 1)
@@ -353,7 +338,7 @@ test('an account read that succeeds after its connection was lost is never publi
   const pending = next(stream)
   await settle()
   leases[0]!.lost.abort()
-  resolve({ diagnostic: diagnosticOf('{"loggedIn": true}') })
+  resolve({ diagnostic: 'authenticated' })
   assert.equal(entryOf(await pending).availability, 'unreachable')
 })
 
@@ -446,7 +431,7 @@ test('cancelling while the first snapshot is read ends quietly and lets go', asy
   const controller = new AbortController()
   calls.getProvidersSnapshot.mockImplementationOnce(async () => {
     controller.abort()
-    return { entries: [claudeSnapshot()], generatedAt: new Date().toISOString() }
+    return { entries: [providerSnapshot()], generatedAt: new Date().toISOString() }
   })
   assert.equal((await catalog.follow(query, controller.signal).next()).done, true)
   assert.equal(listeners.size, 0)
@@ -491,8 +476,8 @@ test('the global catalog asks for no directory and follows only global updates',
   const { stream, push, calls, probes } = await follow(() => {}, { hostId })
   await next(stream)
   await next(stream)
-  push([claudeSnapshot({ status: 'loading' })], cwd)
-  push([claudeSnapshot({ status: 'loading' })])
+  push([providerSnapshot({ status: 'loading' })], cwd)
+  push([providerSnapshot({ status: 'loading' })])
   assert.equal(entryOf(await next(stream)).availability, 'loading')
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}]])
   assert.deepEqual(phases(probes).filter(([kind]) => kind === 'directory'), [])
@@ -503,16 +488,16 @@ test('a wake without a visible change publishes no frame', async () => {
   await until(stream, entry => entry.login === 'authenticated')
   const waiting = next(stream)
   await settle()
-  push([claudeSnapshot()], cwd)
+  push([providerSnapshot()], cwd)
   for (const listener of listeners) listener({ type: 'agent_update', agentId: 'a', payload: { kind: 'remove', agentId: 'a' } })
   await settle()
-  push([claudeSnapshot({ status: 'error' })], cwd)
+  push([providerSnapshot({ status: 'error' })], cwd)
   assert.equal(entryOf(await waiting).availability, 'error')
 })
 
 test('a snapshot without models, modes or a default offers none', async () => {
   const { stream } = await follow(({ state }) => {
-    state.entries = [claudeSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
+    state.entries = [providerSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
   assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']])
@@ -536,8 +521,8 @@ test('an explicit refresh is protected from its start until the daemon answers, 
     return { acknowledged: true }
   })
   await catalog.refresh(query, new AbortController().signal)
-  await new ClaudeCatalog(runtime, account, report).refresh({ hostId }, new AbortController().signal)
-  assert.deepEqual(calls.refreshProvidersSnapshot.mock.calls, [[{ providers: ['claude'], cwd }], [{ providers: ['claude'] }]])
+  await new PaseoCatalog(runtime, scripted, account, report).refresh({ hostId }, new AbortController().signal)
+  assert.deepEqual(calls.refreshProvidersSnapshot.mock.calls, [[{ providers: ['scripted'], cwd }], [{ providers: ['scripted'] }]])
   assert.deepEqual(phases(probes), [['refresh', 'start'], ['refresh', 'finish'], ['refresh', 'start'], ['refresh', 'finish']])
   assert.equal(probes[0]![0], probes[1]![0])
   assert.notEqual(probes[0]![0], probes[2]![0])
@@ -556,15 +541,15 @@ test('an unacknowledged or failed refresh still closes its probe and lease', asy
 })
 
 test('refreshing a disabled source probes nothing, and a cancelled refresh never starts', async () => {
-  const { catalog, state, calls, probes, leases } = setup(({ state }) => { state.entries = [claudeSnapshot({ enabled: false })] })
+  const { catalog, state, calls, probes, leases } = setup(({ state }) => { state.entries = [providerSnapshot({ enabled: false })] })
   await catalog.refresh(query, new AbortController().signal)
   state.entries = []
   await catalog.refresh(query, new AbortController().signal)
-  state.entries = [claudeSnapshot()]
+  state.entries = [providerSnapshot()]
   const controller = new AbortController()
   calls.getProvidersSnapshot.mockImplementationOnce(async () => {
     controller.abort()
-    return { entries: [claudeSnapshot()], generatedAt: new Date().toISOString() }
+    return { entries: [providerSnapshot()], generatedAt: new Date().toISOString() }
   })
   await assert.rejects(catalog.refresh(query, controller.signal), /aborted/)
   assert.equal(calls.refreshProvidersSnapshot.mock.calls.length, 0)
@@ -579,10 +564,10 @@ test('an explicit refresh checks the command and account again for live views of
   state.diagnostic = signedOut
   await catalog.refresh({ hostId, cwd: '/work/other' }, new AbortController().signal)
   await catalog.refresh({ hostId: brandString<HostId>('host-2'), cwd }, new AbortController().signal)
-  push([claudeSnapshot({ status: 'error' })], cwd)
+  push([providerSnapshot({ status: 'error' })], cwd)
   assert.equal(entryOf(await next(stream)).login, 'authenticated')
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 1)
-  push([claudeSnapshot()], cwd)
+  push([providerSnapshot()], cwd)
   await next(stream)
   await catalog.refresh(query, new AbortController().signal)
   const frames: AgentReport[] = []
@@ -606,7 +591,7 @@ test('a refresh for another Host, or begun on an earlier connection, leaves the 
   answered.resolve({ acknowledged: true })
   // The connection it began on is gone, so it asks no view on the new one to check again.
   await assert.rejects(earlier, (error: unknown) => error instanceof ProviderFailure && error.code === 'offline')
-  push([claudeSnapshot({ status: 'error' })], cwd)
+  push([providerSnapshot({ status: 'error' })], cwd)
   assert.equal(entryOf(await next(stream)).availability, 'error')
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 2)
 })
@@ -621,11 +606,11 @@ test('installing the command and enabling the source are both noticed without re
   await next(stream)
   await next(stream)
   assert.equal(entryOf(await next(stream)).version, '2.1.327')
-  push([claudeSnapshot({ enabled: false })], cwd)
+  push([providerSnapshot({ enabled: false })], cwd)
   assert.equal(entryOf(await next(stream)).availability, 'disabled')
   state.diagnostic = signedOut
-  push([claudeSnapshot({ enabled: false, status: 'loading' })], cwd)
-  push([claudeSnapshot()], cwd)
+  push([providerSnapshot({ enabled: false, status: 'loading' })], cwd)
+  push([providerSnapshot()], cwd)
   await next(stream)
   await next(stream)
   assert.equal(entryOf(await next(stream)).login, 'required')
@@ -650,8 +635,8 @@ test('a check overtaken by a refresh or a disabled source is never published', a
   assert.equal(entryOf(await next(stream)).availability, 'ready')
   const reading = next(stream)
   await settle()
-  push([claudeSnapshot({ enabled: false })], cwd)
-  second.resolve({ diagnostic: diagnosticOf('{"loggedIn": true}') })
+  push([providerSnapshot({ enabled: false })], cwd)
+  second.resolve({ diagnostic: 'authenticated' })
   assert.deepEqual(entryOf(await reading).availability, 'disabled')
 })
 
@@ -698,12 +683,12 @@ test('a reader that leaves while parked on a frame leaves the live views at once
 
 test('a source disabled between the steps of a check starts no further command', async () => {
   const early = await follow()
-  early.push([claudeSnapshot({ enabled: false })], cwd)
+  early.push([providerSnapshot({ enabled: false })], cwd)
   assert.equal(entryOf(await next(early.stream)).availability, 'disabled')
   assert.equal(early.calls.inspectProviderInstallation.mock.calls.length, 0)
   const late = await follow()
   assert.equal(entryOf(await next(late.stream)).login, 'checking')
-  late.push([claudeSnapshot({ enabled: false })], cwd)
+  late.push([providerSnapshot({ enabled: false })], cwd)
   assert.equal(entryOf(await next(late.stream)).availability, 'disabled')
   assert.equal(late.calls.getProviderDiagnostic.mock.calls.length, 0)
 })
@@ -736,11 +721,11 @@ test('an account read for one directory updates every live view on the connectio
 
 test('a view that resumes after its connection was replaced makes the newer connection read nothing again', async () => {
   const { stream, state, push, calls, account, acquire, leases, first } = await follow(({ state }) => {
-    state.entries = [claudeSnapshot({ enabled: false })]
+    state.entries = [providerSnapshot({ enabled: false })]
   })
   assert.equal(entryOf(first).availability, 'disabled')
   // Enabled again, the source owes a check that starts the account over; the view parks on its loading frame.
-  push([claudeSnapshot()], cwd)
+  push([providerSnapshot()], cwd)
   assert.equal(entryOf(await next(stream)).availability, 'loading')
   leases[0]!.lost.abort()
   const signal = new AbortController().signal

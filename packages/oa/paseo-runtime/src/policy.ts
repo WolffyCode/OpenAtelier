@@ -6,13 +6,14 @@ import { join } from 'node:path'
 const maxSocketBytes = 103
 const localhost = '127.0.0.1'
 const forbiddenPorts = new Set([6767, 7897])
-const disabled = [
-  'codex', 'copilot', 'opencode', 'pi', 'omp', 'cursor', 'mock',
+/** Every provider this release brings. Only the ones the deployment names are enabled. */
+const builtin = [
+  'claude', 'codex', 'copilot', 'opencode', 'pi', 'omp', 'cursor', 'mock',
   'antigravity', 'fx', 'goose', 'hermes', 'hoplite', 'muse',
 ]
 
 /** A thinking level a model offers, in Paseo's provider model shape. */
-export interface ClaudeThinkingOption {
+export interface ThinkingOption {
   /** Identifier the model takes for this thinking level. */
   readonly id: string
   /** Name shown for the level. */
@@ -23,8 +24,8 @@ export interface ClaudeThinkingOption {
   readonly isDefault?: boolean
 }
 
-/** A model the Claude Code provider offers, in Paseo's provider model shape. */
-export interface ClaudeModel {
+/** A model a provider offers, in Paseo's provider model shape. */
+export interface ProviderModel {
   /** Identifier the command is started with, such as an endpoint's own model name. */
   readonly id: string
   /** Name shown for the model. */
@@ -34,20 +35,20 @@ export interface ClaudeModel {
   /** Whether a new conversation starts with this model. */
   readonly isDefault?: boolean
   /** Thinking levels the model offers. */
-  readonly thinkingOptions?: readonly ClaudeThinkingOption[]
+  readonly thinkingOptions?: readonly ThinkingOption[]
 }
 
 /**
- * What the private daemon may be told about Claude Code (Paseo's `agents.providers.claude`): the environment of the
- * command, such as an Anthropic-compatible endpoint and its token, the models it offers and the tools it may not use.
+ * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
+ * such as another endpoint and its token, the models it offers and the tools it may not use.
  * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
  * Paseo's own tools would change what runs in the private daemon.
  */
-export interface ClaudeSettings {
-  /** Environment of the command, such as `ANTHROPIC_BASE_URL` and its token; every value is a string. */
+export interface ProviderSettings {
+  /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
   /** Models the provider offers in place of the ones the command reports. */
-  readonly models?: readonly ClaudeModel[]
+  readonly models?: readonly ProviderModel[]
   /** Tools the command may not use. */
   readonly disallowedTools?: readonly string[]
 }
@@ -110,7 +111,7 @@ function plainCopy(value: unknown): unknown {
     text = JSON.stringify({ value })
   } catch {
     // The serializer's message may name a key or quote part of the value.
-    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError('Claude settings must be plain data')
+    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError('Provider settings must be plain data')
   }
   return (JSON.parse(text) as { value?: unknown }).value
 }
@@ -127,29 +128,44 @@ function deepFreeze<T>(value: T): T {
  * @returns A frozen copy of the settings, which is what was checked and what the daemon is told.
  * @throws TypeError naming the offending field, never a value: the environment holds credentials.
  */
-export function checkedClaudeSettings(settings: unknown): ClaudeSettings {
+export function checkedSettings(settings: unknown): ProviderSettings {
   const copy = plainCopy(settings)
   if (!isRecord(copy)) {
-    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError('Claude settings must be an object')
+    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError('Provider settings must be an object')
   }
   for (const [key, value] of Object.entries(copy)) {
     const field = settingFields[key]
     if (field === undefined || !fits(value, field)) {
       throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(
-        `Claude settings field ${field === undefined ? 'is not allowed' : 'is malformed'}: ${key}`,
+        `Provider settings field ${field === undefined ? 'is not allowed' : 'is malformed'}: ${key}`,
       )
     }
   }
   return deepFreeze(copy)
 }
 
+/** @param providers Settings from the deployment by the daemon's provider id.
+ * @returns A frozen copy, each checked as `checkedSettings` does.
+ * @throws TypeError for a provider this release does not bring.
+ */
+export function checkedProviders(providers: Readonly<Record<string, unknown>>): Readonly<Record<string, ProviderSettings>> {
+  const checked: Record<string, ProviderSettings> = {}
+  for (const [id, settings] of Object.entries(providers)) {
+    if (!builtin.includes(id)) {
+      throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(`Unknown provider: ${id}`)
+    }
+    checked[id] = checkedSettings(settings)
+  }
+  return Object.freeze(checked)
+}
+
 /** @param listen Private socket or loopback endpoint.
- * @param claude Settings for the Claude Code provider.
+ * @param providers The providers enabled, with their settings.
  * @returns Complete persisted configuration before the daemon boots.
  */
-export function privateConfig(listen: string, claude: ClaudeSettings = {}) {
+export function privateConfig(listen: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
   const off = { enabled: false }
-  const overrides = Object.fromEntries(disabled.map(id => [id, off]))
+  const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
   return {
     daemon: {
       listen, relay: off, cors: { allowedOrigins: [] }, tools: off, usage: off,
@@ -158,7 +174,7 @@ export function privateConfig(listen: string, claude: ClaudeSettings = {}) {
     features: { webUi: off, dictation: off, voiceMode: off },
     pluginsEnabled: false,
     agents: {
-      providers: { ...overrides, claude: { ...claude, enabled: true } },
+      providers: Object.fromEntries([...builtin.map(id => [id, off] as const), ...enabled]),
       resumeOnStartup: false,
       skills: { selection: { mode: 'custom', skills: [] } },
     },
