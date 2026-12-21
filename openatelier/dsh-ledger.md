@@ -1015,6 +1015,15 @@
 | 0321-D1150 | `packages/client/ui-chat/README.zh.md` | 压缩行什么时候禁用，照新的判断写 |
 | 0321-D1150 | `packages/client/ui-chat/README.i18n.yaml` | 压缩行什么时候禁用，照新的判断写 |
 | 0321-D1151 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 页签登记替身的嵌套三元拆成分支 |
+| 0321-D1200 | `packages/client/ui-primitives/src/client/FileTypeIcon.tsx` | 文件图标的口子：登记一个图片来源后，所有 FileTypeIcon 都从它画，撤掉回到原来的；能按名字画文件夹 |
+| 0321-D1200 | `packages/client/ui-primitives/src/client/file-icon-source.ts` | 文件图标的口子：登记一个图片来源后，所有 FileTypeIcon 都从它画，撤掉回到原来的；能按名字画文件夹 |
+| 0321-D1200 | `packages/client/ui-primitives/src/client/index.ts` | 文件图标的口子：登记一个图片来源后，所有 FileTypeIcon 都从它画，撤掉回到原来的；能按名字画文件夹 |
+| 0321-D1200 | `packages/client/ui-primitives/README.i18n.yaml` | 说明文件图标的口子 |
+| 0321-D1200 | `packages/client/ui-primitives/README.md` | 说明文件图标的口子 |
+| 0321-D1200 | `packages/client/ui-primitives/README.zh.md` | 说明文件图标的口子 |
+| 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 文件图标改传路径，图标来源才看得到名字 |
+| 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/TextTitle.tsx` | 文件图标改传路径，图标来源才看得到名字 |
+| 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.tsx` | 文件图标改传路径，图标来源才看得到名字 |
 
 ## 定制
 
