@@ -6675,6 +6675,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-claude -->
+<a id="openatelieragent-claude"></a>
+
+## `@openatelier/agent-claude`
+
+- `inject`: `oaPaseoAgents`
+- `source`: [`packages/oa/agent-claude/src/index.ts`](../packages/oa/agent-claude/src/index.ts)
+
+```ts config-catalog
+/** Where Claude Code keeps its own files. */
+export interface Config {
+  /** Claude Code's configuration directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Defaults to the home directory. */
+  configDirectory?: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-claude -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
 <a id="openatelieragent-directory"></a>
 
@@ -6784,27 +6801,30 @@ export interface PaseoInstallation {
    * A journal written under another identifier is never adopted or stopped.
    */
   installationId: string
-  /** Settings the private daemon gives Claude Code. Without them it uses the command's own account and models. */
-  claude?: ClaudeSettings
+  /**
+   * The providers the private daemon enables, by its own id for each. Without settings a provider uses its command's
+   * own account and models.
+   */
+  providers?: Record<string, ProviderSettings>
 }
 
 /**
- * What the private daemon may be told about Claude Code (Paseo's `agents.providers.claude`): the environment of the
- * command, such as an Anthropic-compatible endpoint and its token, the models it offers and the tools it may not use.
+ * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
+ * such as another endpoint and its token, the models it offers and the tools it may not use.
  * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
  * Paseo's own tools would change what runs in the private daemon.
  */
-export interface ClaudeSettings {
-  /** Environment of the command, such as `ANTHROPIC_BASE_URL` and its token; every value is a string. */
+export interface ProviderSettings {
+  /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
   readonly env?: Readonly<Record<string, string>>
   /** Models the provider offers in place of the ones the command reports. */
-  readonly models?: readonly ClaudeModel[]
+  readonly models?: readonly ProviderModel[]
   /** Tools the command may not use. */
   readonly disallowedTools?: readonly string[]
 }
 
-/** A model the Claude Code provider offers, in Paseo's provider model shape. */
-export interface ClaudeModel {
+/** A model a provider offers, in Paseo's provider model shape. */
+export interface ProviderModel {
   /** Identifier the command is started with, such as an endpoint's own model name. */
   readonly id: string
   /** Name shown for the model. */
@@ -6814,11 +6834,11 @@ export interface ClaudeModel {
   /** Whether a new conversation starts with this model. */
   readonly isDefault?: boolean
   /** Thinking levels the model offers. */
-  readonly thinkingOptions?: readonly ClaudeThinkingOption[]
+  readonly thinkingOptions?: readonly ThinkingOption[]
 }
 
 /** A thinking level a model offers, in Paseo's provider model shape. */
-export interface ClaudeThinkingOption {
+export interface ThinkingOption {
   /** Identifier the model takes for this thinking level. */
   readonly id: string
   /** Name shown for the level. */
