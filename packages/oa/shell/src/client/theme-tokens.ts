@@ -179,6 +179,10 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     light: '0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2)',
     dark: '0 6px 20px rgba(0, 0, 0, .45)',
   },
+  '--oa-card-strip': {
+    light: 'var(--dsw-alias-bg-layer-1)',
+    dark: 'rgb(from var(--dsw-alias-bg-layer-1) calc(r - 7) calc(g - 7) calc(b - 7))',
+  },
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },
   // The composer's queue, hint and quick-start surfaces (令牌.css --bg-elev): one step up from a card toward a popup;

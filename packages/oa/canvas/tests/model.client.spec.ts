@@ -417,8 +417,8 @@ describe('cards on a range that follows the window, drawn to scale (S14 五, C8b
     const harness = noteHarness({ extent: fixedTo(500, 400) })
     const card = placeOf(await harness.model.createCard({ pointer: { x: 250, y: 20 }, userInitiated: true }))
     // A new card is drawn at its own size where the user clicked; stored for the range it was laid out in.
-    expect(drawnOf(harness, card.cardId)).toEqual({ x: 250 - GRID_CARD_SIZE.w / 2, y: 2, ...GRID_CARD_SIZE })
-    expect(cardOf(harness, card.cardId)).toMatchObject({ x: 20, y: 4, w: GRID_CARD_SIZE.w * 2, h: GRID_CARD_SIZE.h * 2 })
+    expect(drawnOf(harness, card.cardId)).toEqual({ x: 250 - GRID_CARD_SIZE.w / 2, y: 1, ...GRID_CARD_SIZE })
+    expect(cardOf(harness, card.cardId)).toMatchObject({ x: 20, y: 2, w: GRID_CARD_SIZE.w * 2, h: GRID_CARD_SIZE.h * 2 })
     await harness.model.moveCard(card.cardId, { x: 20, y: 30 })
     expect(cardOf(harness, card.cardId)).toMatchObject({ x: 40, y: 60, w: GRID_CARD_SIZE.w * 2 })
     await harness.model.moveCard(card.cardId, { w: 300 })
@@ -432,7 +432,7 @@ describe('new cards and components', () => {
     const harness = noteHarness()
     const result = placeOf(await harness.model.createCard({ pointer, userInitiated: true }))
     expect(cardOf(harness, result.cardId)).toMatchObject({
-      x: pointer.x - GRID_CARD_SIZE.w / 2, y: pointer.y - 18, ...GRID_CARD_SIZE, status: 'open', selected: result.componentId,
+      x: pointer.x - GRID_CARD_SIZE.w / 2, y: pointer.y - 19, ...GRID_CARD_SIZE, status: 'open', selected: result.componentId,
     })
     expect(harness.model.component(result.componentId)).toMatchObject({ kind: GRID_KIND, state: null })
     expect(harness.sent).toHaveLength(1)
@@ -443,7 +443,7 @@ describe('new cards and components', () => {
   it('lays a card the user puts on another card over it, on top, instead of moving it aside', async () => {
     const harness = noteHarness()
     const below = placeOf(await harness.model.createCard({ at: { x: 0, y: 0 }, userInitiated: false }))
-    const above = placeOf(await harness.model.createCard({ pointer: { x: 240, y: 18 }, userInitiated: true }))
+    const above = placeOf(await harness.model.createCard({ pointer: { x: 240, y: 19 }, userInitiated: true }))
     expect(cardOf(harness, above.cardId)).toMatchObject({ x: 0, y: 0 })
     expect(cardOf(harness, above.cardId)?.z).toBeGreaterThan(cardOf(harness, below.cardId)?.z ?? 0)
   })

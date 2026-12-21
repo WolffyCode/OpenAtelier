@@ -65,7 +65,7 @@
 /* Card header only: the strip sits seven sRGB steps below the card surface. */
 .v1 {
   --v-head-body: var(--dsw-alias-bg-layer-1);
-  --v-head-strip: rgb(from var(--v-head-body) calc(r - 7) calc(g - 7) calc(b - 7));
+  --v-head-strip: var(--oa-card-strip);
   --v-head-tab: 32px;
   --v-head-flare: 8px;
   --v-head-gap: 2px;

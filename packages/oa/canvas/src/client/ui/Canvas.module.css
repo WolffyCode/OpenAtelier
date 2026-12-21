@@ -429,8 +429,10 @@
   background-size: 0 0, var(--v-head-flare) 100%;
 }
 
-.tab[aria-selected='false']:not(:hover):has(+ .tab[aria-selected='false']:not(:hover)) {
-  background: linear-gradient(var(--oa-border), var(--oa-border)) right center / 1px 14px no-repeat;
+@media (hover: hover) {
+  .tab[aria-selected='false']:not(:hover):has(+ .tab[aria-selected='false']:not(:hover)) {
+    background: linear-gradient(var(--oa-border), var(--oa-border)) right center / 1px 14px no-repeat;
+  }
 }
 
 .tab[data-icon-only] {
@@ -1028,13 +1030,15 @@
   transition: opacity var(--v-head-reveal) var(--v-ease);
 }
 
-.card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
-.head:not([data-menu-open]):not(:has([aria-expanded='true'])) .headActions
-.headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  right: 0;
+@media (hover: hover) {
+  .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
+  .head:not([data-menu-open]):not(:has([aria-expanded='true'])) .headActions
+  .headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+  }
 }
 
 .head > [data-oa-add-tab] {
@@ -1091,9 +1095,11 @@
     box-shadow: none;
   }
   .tabs[data-float] .tab[aria-selected='false'] > .tabMark + .tabClose { display: none; }
-  .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab] {
-    translate: var(--add-offset) 0;
-    background: var(--v-head-strip);
+  @media (hover: hover) {
+    .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab] {
+      translate: var(--add-offset) 0;
+      background: var(--v-head-strip);
+    }
   }
 
   .titleTab { gap: 3px; padding: 0 5px; }
