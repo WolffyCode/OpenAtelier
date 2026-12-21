@@ -148,17 +148,17 @@ minimumReleaseAgeExclude:
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
   # Pin the client package from the same reviewed Paseo server release.
-  - '@getpaseo/client@0.21.4'
+  - '@getpaseo/client@0.22.2'
   # Pin the highlight package from the same reviewed Paseo server release.
-  - '@getpaseo/highlight@0.21.4'
+  - '@getpaseo/highlight@0.22.2'
   # Pin the plugin package from the same reviewed Paseo server release.
-  - '@getpaseo/plugin@0.21.4'
+  - '@getpaseo/plugin@0.22.2'
   # Pin the protocol package from the same reviewed Paseo server release.
-  - '@getpaseo/protocol@0.21.4'
+  - '@getpaseo/protocol@0.22.2'
   # Pin the relay package from the same reviewed Paseo server release.
-  - '@getpaseo/relay@0.21.4'
+  - '@getpaseo/relay@0.22.2'
   # Pin the server package from the same reviewed Paseo server release.
-  - '@getpaseo/server@0.21.4'
+  - '@getpaseo/server@0.22.2'
 patchedDependencies:
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
   '@earendil-works/pi-ai@1.10.0': patches/@earendil-works__pi-ai@1.10.0.patch
