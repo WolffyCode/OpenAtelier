@@ -19,7 +19,7 @@ export const stream: AsyncIterable<OA.ConversationFrame> = directory.conversatio
 export const receipt: Promise<OA.SendReceipt> = directory.conversation.send(ref, {
   operationId, prompt: [{ type: 'text', text: 'Hello' }],
 }, signal)
-export const approve: OA.OnceOption = { kind: 'allow_once', name: 'Allow', optionId: 'yes' }
+export const approve: OA.DecisionOption = { kind: 'allow_once', name: 'Allow', optionId: 'yes' }
 
 // @ts-expect-error Engine identifiers cannot address arbitrary OpenAtelier Sessions.
 export const invalidId: OaSessionId = session
@@ -29,8 +29,8 @@ export const invalidSession: SessionId = ref.id
 export type ClientRegistry = OA.ProviderRegistry
 // @ts-expect-error A conversation has no provider management operations.
 export type Register = OA.Conversation['register']
-// @ts-expect-error Permission decisions apply once.
-export const always: OA.OnceOption = { ...approve, kind: 'allow_always' }
+// @ts-expect-error A lasting approval says how far it reaches and what it covers.
+export const always: OA.DecisionOption = { kind: 'allow_always', name: 'Always', optionId: 'always' }
 // @ts-expect-error Provider metadata is outside the public text projection.
 export const raw: OA.TextBlock = { type: 'text', text: 'Hello', _meta: {} }
 // @ts-expect-error An operation id cannot be used to answer an interaction.

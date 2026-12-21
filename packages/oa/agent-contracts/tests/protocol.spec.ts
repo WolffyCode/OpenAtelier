@@ -33,14 +33,14 @@ it('keeps engine ids, provider registration and raw ACP fields out of public cal
   expect(failures, failures.join('\n')).toEqual([])
 })
 
-it.each(['public', 'host', 'ids'])('preserves the %s declaration snapshot', (entry) => {
+it.each(['public', 'extensions', 'host', 'ids'])('preserves the %s declaration snapshot', (entry) => {
   const fileName = `${entry}.ts`
   const source = readFileSync(resolve(packageRoot, 'src', fileName), 'utf8')
   const declaration = ts.transpileDeclaration(source, {
     fileName, compilerOptions: { removeComments: true },
   })
   expect(declaration.diagnostics).toEqual([])
-  if (entry === 'public') {
+  if (entry === 'public' || entry === 'extensions') {
     expect(declaration.outputText).not.toMatch(/NativeRef|ProviderKey|Lease|@getpaseo|_meta|ProviderRegistry/)
   }
   expect(declaration.outputText).toMatchSnapshot()
@@ -50,5 +50,5 @@ it('uses the installed ACP version reviewed for this projection', () => {
   const installed: unknown = JSON.parse(readFileSync(resolve(packageRoot, 'node_modules/@agentclientprotocol/sdk/package.json'), 'utf8'))
   if (!installed || typeof installed !== 'object' || !('version' in installed)) throw new Error('Missing ACP SDK version')
   expect(installed.version).toBe(manifest.devDependencies['@agentclientprotocol/sdk'])
-  expect({ projection: '0.2.0', acp: 'v1 schema-v1.38.0 (2326d480)', sdk: installed.version }).toMatchSnapshot()
+  expect({ projection: '0.3.0', acp: 'v1 schema-v1.38.0 (2326d480)', sdk: installed.version }).toMatchSnapshot()
 })

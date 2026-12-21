@@ -2,8 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  AgentEntry, AgentId, Availability, CatalogFrame, CatalogQuery, Capability, Choice, Login,
+  AgentId, Availability, CatalogQuery, Capability, Choice, Login, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { ClaudeAccount } from './account.ts'
@@ -29,7 +30,9 @@ interface View {
 
 /** The logical agent this provider registers on every Host. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
-const label = 'Claude Code'
+/** The connection that uses the command's own sign-in and settings. */
+export const officialSupplier = brandString<SupplierId>('official')
+const officialLabel = 'Claude Code'
 // Plan mode stays out of the options and defaults: 0311 offers no plan approval flow.
 const excludedModes = new Set(['plan'])
 /** Claude Code's mode that asks before each tool use. It is the default here whatever the daemon's default is (Paseo
@@ -67,10 +70,10 @@ function choice(id: string, name: string, description: string | undefined): Choi
  * @param check The latest check of the command, absent until its installation is known.
  * @returns The public catalog entry.
  */
-export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | undefined, check: Check | undefined): AgentEntry {
-  const entry: AgentEntry = {
-    hostId: query.hostId, id: claudeCodeId, label, availability: 'disabled', login: 'not-applicable',
-    models: [], modes: [], defaults: {}, capabilities: [],
+export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | undefined, check: Check | undefined): AgentReport {
+  const entry: AgentReport = {
+    hostId: query.hostId, id: claudeCodeId, availability: 'disabled', login: 'not-applicable',
+    suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
   }
   if (!snapshot?.enabled) {
     return entry
@@ -97,10 +100,18 @@ export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | un
     availability,
     ...(installation.version === undefined ? {} : { version: installation.version }),
     login,
-    models: models.map(model => choice(model.id, model.label, model.description)),
-    modes: modes.map(mode => choice(mode.id, mode.label, mode.description)),
+    suppliers: models.length === 0 ? [] : [{
+      id: officialSupplier, label: officialLabel, official: true, status: 'ready',
+      models: models.map(({ id, label, description, thinkingOptions, defaultThinkingOptionId }) => ({
+        ...choice(id, label, description),
+        strengths: (thinkingOptions ?? []).map(option => choice(option.id, option.label, option.description)),
+        ...(defaultThinkingOptionId === undefined ? {} : { defaultStrengthId: defaultThinkingOptionId }),
+      })),
+      ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
+    }],
+    modes: modes.map(mode => ({ ...choice(mode.id, mode.label, mode.description), unattended: mode.isUnattended === true })),
     defaults: {
-      ...(defaultModel ? { modelId: defaultModel.id } : {}),
+      ...(models.length === 0 ? {} : { supplierId: officialSupplier }),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
     capabilities: isUsable ? offered : [],
@@ -108,7 +119,7 @@ export function claudeEntry(query: CatalogQuery, snapshot: ProviderSnapshot | un
 }
 
 /** The daemon cannot be reached, so nothing about Claude is known. */
-function unreachable(query: CatalogQuery): AgentEntry {
+function unreachable(query: CatalogQuery): AgentReport {
   return { ...claudeEntry(query, undefined, undefined), availability: 'unreachable', login: 'unknown' }
 }
 
@@ -130,18 +141,18 @@ export class ClaudeCatalog {
    * @param signal Ends the stream and releases its lease.
    * @returns A baseline, then upserts. A lost connection reports the agent unreachable until a lease is regained.
    */
-  follow(query: CatalogQuery, signal: AbortSignal): AsyncIterableIterator<CatalogFrame> {
+  follow(query: CatalogQuery, signal: AbortSignal): AsyncIterableIterator<ReportFrame> {
     return outlet(this.frames(query, signal))
   }
 
-  private async *frames(query: CatalogQuery, signal: AbortSignal): AsyncGenerator<Offer<CatalogFrame>> {
+  private async *frames(query: CatalogQuery, signal: AbortSignal): AsyncGenerator<Offer<ReportFrame>> {
     let first = true
-    const frame = (entry: AgentEntry): CatalogFrame => {
+    const frame = (entry: AgentReport): ReportFrame => {
       const kind = first ? 'baseline' : 'upsert'
       first = false
       return kind === 'baseline' ? { kind, entries: [entry] } : { kind, entry }
     }
-    const unreachableNow: Offer<CatalogFrame> = () => (signal.aborted ? undefined : frame(unreachable(query)))
+    const unreachableNow: Offer<ReportFrame> = () => (signal.aborted ? undefined : frame(unreachable(query)))
     for await (const lease of leases(this.runtime, signal)) {
       if (!lease) {
         yield unreachableNow
@@ -199,7 +210,7 @@ export class ClaudeCatalog {
    * account as they are then. The view itself checks it is still live each time it resumes, before it changes anything
    * shared, so a view resuming after its connection was replaced cannot make the newer connection check again.
    */
-  private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<Offer<AgentEntry>> {
+  private async *observe(lease: Lease<Client>, query: CatalogQuery, scope: AbortSignal): AsyncGenerator<Offer<AgentReport>> {
     const guard = new Guard(lease, scope)
     const watch = new SnapshotWatch({ runtime: this.runtime, guard, cwd: query.cwd, report: this.report })
     const view: View = { query, generation: lease.generation, watch }
@@ -221,7 +232,7 @@ export class ClaudeCatalog {
     const ended = () => scope.aborted
     // A refresh, a disabled or re-enabled source or a lost connection makes a check late, before each step and after.
     const isCurrent = () => !ended() && watch.checks === checked && watch.current?.enabled === true
-    const offer = (isWanted: () => boolean): Offer<AgentEntry> => () => {
+    const offer = (isWanted: () => boolean): Offer<AgentReport> => () => {
       const moment = Moment.of(guard)
       if (!moment || !isWanted()) {
         return undefined

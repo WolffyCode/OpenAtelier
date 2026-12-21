@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Host lists available agents, assigns Session references and routes actions to the provider that owns each Session.
+The Host lists the configured agents, assigns Session references and routes actions to the provider that owns each Session.
 
 ## Table of Contents
 
@@ -22,6 +22,8 @@ The Host lists available agents, assigns Session references and routes actions t
 ## Use this package
 
 The deployment supplies the local identity through `ctx.oaHostSource`, the workspace registry and Typert. Set `OA_DATA_ROOT` to the private desktop root.
+
+`agents` in the configuration names the agents users can choose, in order, each with its id, label and icon. A provider's registration only says which of them it runs: one without a provider is listed as `not-connected`, one with `enabled: false` is not listed, and a registered agent missing from the configuration is ignored. Sessions of an agent that is off or has no provider stay listed and readable from the index, without actions, and `problem` says why.
 
 The Host uses `ctx.oaAgentDirectory` to group the services. Register a provider through `ctx.oaProviderRegistry` with `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`. The embedded view checks ownership through `ctx.oaEmbeddedClaim`.
 
@@ -51,6 +53,7 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
+- The protocol is ahead of the implementation. Methods and fields without a capability behind them reject with `oa/unsupported`: directory trust, importing, carrying plugins, MCP servers or an earlier conversation into a Session, reconciling an unknown message and abandoning a creation.
 - A provider with embedded presentation owns its conversation. Public conversation calls return `oa/unsupported` for these Sessions.
 - The Host waits up to `writerWaitMs` for the previous writer to release the lock (8 seconds by default). A damaged index blocks startup and remains intact. A read-only recovery workflow is pending.
 - Operation records have no expiry. The index stores SHA-256 digests rather than prompt bodies. A reader of the private file can still guess short prompts by comparing digests.

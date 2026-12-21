@@ -29,13 +29,14 @@ async function exercise(ctx) {
   }
   ctx.get('llm').registerAdapter(['fixture-route'], new OfflineAdapter())
   ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'test', isLocal: true, online: true }) })
-  await ctx.plugin(directory)
+  await ctx.plugin(directory, { agents: [{ id: 'builtin:deepseek', label: 'DeepSeek', enabled: true }] })
   await ctx.plugin(builtin)
   const { catalog, index, conversation, claim } = ctx.get('oaAgentDirectory')
   const [agent] = await catalog.list({ hostId, cwd }, signal)
-  const modelId = agent.models.find(choice => choice.label.endsWith('/ Offline')).id
+  const supplierId = 'fixture-route'
+  const modelId = agent.suppliers.find(supplier => supplier.id === supplierId).models[0].id
   const modeId = agent.modes.find(mode => mode.id !== agent.defaults.modeId)?.id ?? agent.defaults.modeId
-  const input = { agentId: agent.id, hostId, cwd, modelId, modeId }
+  const input = { agentId: agent.id, hostId, cwd, supplierId, modelId, modeId }
   const ref = await conversation.create({ ...input, operationId: 'first' }, signal)
   const second = await conversation.create({ ...input, operationId: 'second' }, signal)
   const inspect = async () => (await index.list({ hostId, cwd }, signal)).find(row => row.ref.id === ref.id)
@@ -64,7 +65,7 @@ async function exercise(ctx) {
   return {
     reading: unread.unread && !read.unread, distinct: second.id !== ref.id,
     blank: raw.items.filter(row => [ref.id, second.id].includes(row.sessionId) && row.blank).length === 2,
-    selected: selected.modelId === modelId && selected.modeId === modeId,
+    selected: selected.supplierId === supplierId && selected.modelId === modelId && selected.modeId === modeId,
     renamed: renamed.title === 'Chosen', archived: archived.archived, restored: !restored.archived,
     claim: await claim.resolve(ref, signal), unsupported, calls,
   }

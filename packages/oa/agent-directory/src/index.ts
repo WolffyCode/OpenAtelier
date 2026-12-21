@@ -10,6 +10,7 @@ import { isAbsolute } from 'node:path'
 import { Catalog, Conversations, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
+import { type AgentConfig, Roster } from './roster.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -25,16 +26,26 @@ export const name = 'oaAgentDirectory'
 /** Host dependencies, supplied by the deployment. */
 export const inject = ['oaHostSource', 'workspaceRegistry', 'typert']
 
-/** Maximum wait for the first provider snapshot or an outstanding creation. */
+/** The agents offered and how long to wait for them. */
 export interface Config {
+  /** Agents users can choose, in the order they are listed. An agent no provider registers is listed as not connected. */
+  agents: AgentConfig[]
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
   writerWaitMs?: number
 }
 
-/** Directory wait policy in milliseconds. */
+const Agent: z<AgentConfig> = z.object({
+  id: z.string().required(),
+  label: z.string().required(),
+  icon: z.string(),
+  enabled: z.boolean().default(true),
+})
+
+/** Agents of the deployment, and the directory's wait policy in milliseconds. */
 export const Config: z<Config> = z.object({
+  agents: z.array(Agent).default([]),
   timeoutMs: z.natural().min(1).default(10_000),
   writerWaitMs: z.natural().default(writerHandoffMs),
 })
@@ -42,14 +53,14 @@ export const Config: z<Config> = z.object({
 /**
  * Install the public services and Host registration ports on the injected local Host.
  * @param ctx Deployment context.
- * @param config Directory wait policy.
+ * @param config Offered agents and wait policy.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const owner = ctx.oaHostSource.local()
   const root = process.env.OA_DATA_ROOT
   if (!owner.isLocal || !root || !isAbsolute(root)) throw new Error('Local Host identity and OA_DATA_ROOT are required')
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
-  const host = new DirectoryHost(store, config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
+  const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
   ctx.effect(() => {
     const remove = ctx.workspaceRegistry.activities.register(host.operations, name)
     return async () => {

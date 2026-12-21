@@ -1,6 +1,6 @@
 /** Claude's open requests as the directory shows them, and the answers and stops this provider sends for them. */
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, Choice, Detail, OnceOption, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
+import type { Answer, Choice, DecisionOption, Detail, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -19,7 +19,7 @@ type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
  * Claude Code keeps shell state across commands; approving it would show the user the wrong directory. Allowing such a
  * call needs the directory from upstream, or the owner's decision to fall back to the Session directory, marked so.
  */
-export const SHELL_APPROVAL_WITHOUT_CWD: Detail = { kind: 'incomplete', reason: 'Paseo gives no working directory for this command' }
+export const SHELL_APPROVAL_WITHOUT_CWD = 'Paseo gives no working directory for this command'
 
 /** Sent back to Claude when a plan is refused. Approving one would switch the Session to accept edits, which is a
  * permission the user never granted here, so only refusal is offered (design §5.2).
@@ -37,46 +37,94 @@ const unshownEffects: readonly (readonly [field: string, reason: string])[] = [
   ['dangerouslyDisableSandbox', 'The command runs outside the sandbox'],
 ]
 
-/** @param reason Missing user-visible material.
- * @returns A detail that only refusal and stopping may act on.
- */
-function incomplete(reason: string): Detail {
-  return { kind: 'incomplete', reason }
+/** A tool call as a row or a request names it. */
+interface NamedCall {
+  readonly name: string
+  readonly mcp?: { readonly server: string; readonly tool: string } | undefined
 }
 
-/** Approval material from a daemon tool detail. Anything an approval needs and the daemon left out makes it incomplete.
+/** @param call The tool's name and, for an MCP tool, its server.
+ * @param input Its whole input.
+ * @returns The call as it is, for a tool without a view of its own.
+ */
+function plainCall(call: NamedCall, input: unknown): Detail {
+  const text = input === undefined ? '' : JSON.stringify(input, null, 2)
+  return call.mcp
+    ? { kind: 'call', tool: call.mcp.tool, server: call.mcp.server, input: text }
+    : { kind: 'call', tool: call.name, input: text }
+}
+
+/** What a call does, with everything the daemon reports about it.
+ * @param call The tool's name and, for an MCP tool, its server.
  * @param detail Daemon tool detail.
  * @returns The user-visible detail.
  */
-export function toolDetail(detail: ToolDetail): Detail {
+export function toolDetail(call: NamedCall, detail: ToolDetail): Detail {
   switch (detail.type) {
     case 'shell':
-      return detail.cwd === undefined ? SHELL_APPROVAL_WITHOUT_CWD : { kind: 'exec', command: detail.command, cwd: detail.cwd }
+      return { kind: 'exec', command: detail.command, ...(detail.cwd === undefined ? {} : { cwd: detail.cwd }) }
     case 'write':
-      return detail.content === undefined ? incomplete('The write has no content') : { kind: 'write', path: detail.filePath, before: null, after: detail.content }
-    case 'edit':
-      if (detail.oldString === undefined || detail.newString === undefined) {
-        return incomplete('The edit has no before and after text')
-      }
-      return { kind: 'write', path: detail.filePath, before: detail.oldString, after: detail.newString }
+      return { kind: 'files', changes: [{ path: detail.filePath, before: null, after: detail.content ?? '' }] }
+    case 'edit': {
+      const { filePath: path, oldString, newString, unifiedDiff } = detail
+      const hasTexts = oldString !== undefined && newString !== undefined
+      return { kind: 'files', changes: [hasTexts ? { path, before: oldString, after: newString } : { path, diff: unifiedDiff ?? '' }] }
+    }
     case 'plan':
       return { kind: 'plan', markdown: detail.text }
     case 'read':
-      return { kind: 'other', description: `Read ${detail.filePath}` }
+      return {
+        kind: 'read', path: detail.filePath,
+        ...(detail.offset === undefined ? {} : { fromLine: detail.offset }),
+        ...(detail.limit === undefined ? {} : { lineCount: detail.limit }),
+      }
     case 'search':
-      return { kind: 'other', description: `Search ${detail.query}` }
+      return { kind: 'search', where: searchPlaces[detail.toolName ?? 'search'], query: detail.query }
     case 'fetch':
-      return { kind: 'other', description: `Fetch ${detail.url}` }
+      return { kind: 'fetch', url: detail.url, ...(detail.prompt === undefined ? {} : { prompt: detail.prompt }) }
     case 'plain_text':
-      return detail.text === undefined ? incomplete('The tool has no description') : { kind: 'other', description: detail.text }
+      return { kind: 'other', description: detail.text ?? detail.label ?? '' }
     case 'sub_agent':
-      return detail.description === undefined ? incomplete('The task has no description') : { kind: 'other', description: detail.description }
+      return { kind: 'task', agentName: detail.subAgentType ?? '', description: detail.description ?? '' }
     case 'worktree_setup':
       return { kind: 'other', description: `Set up ${detail.worktreePath}` }
     case 'unknown':
-      return incomplete('The tool call is of an unknown kind')
+      return plainCall(call, detail.input)
   }
 }
+
+const searchPlaces = { search: 'contents', grep: 'contents', glob: 'files', web_search: 'web' } as const
+
+/** What an approval needs and the daemon left out. Refusing never needs it.
+ * @param call The tool's name and, for an MCP tool, its server.
+ * @param detail Daemon tool detail.
+ * @returns Why the call can only be refused, or undefined when the user sees all of it.
+ */
+export function missingIn(call: NamedCall, detail: ToolDetail): string | undefined {
+  switch (detail.type) {
+    case 'shell':
+      return detail.cwd === undefined ? SHELL_APPROVAL_WITHOUT_CWD : undefined
+    case 'write':
+      return detail.content === undefined ? 'The write has no content' : undefined
+    case 'edit': {
+      const hasChange = (detail.oldString !== undefined && detail.newString !== undefined) || detail.unifiedDiff !== undefined
+      return hasChange ? undefined : 'The edit has no before and after text'
+    }
+    case 'plain_text':
+      return detail.text === undefined ? 'The tool has no description' : undefined
+    case 'sub_agent':
+      return detail.description === undefined ? 'The task has no description' : undefined
+    case 'unknown': {
+      // An MCP tool is only known by its server and name together, so one named like it without both is not shown.
+      const isUnplaced = call.name.startsWith(mcpPrefix) && !call.mcp
+      return isUnplaced || !isRecord(detail.input) ? 'The tool call has no server, name or input to show' : undefined
+    }
+    default:
+      return undefined
+  }
+}
+
+const mcpPrefix = 'mcp__'
 
 /** @param value Untrusted request input.
  * @returns Whether it is a plain object.
@@ -117,48 +165,54 @@ function questionsOf(input: unknown): Question[] | undefined {
       const description = typeof option.description === 'string' ? option.description : ''
       choices.push({ id: String(index), label, description })
     }
-    questions.push({ id: text, text, choices, multiple: raw.multiSelect === true, allowText: true, required: true })
+    const header = textOf(raw.header)
+    questions.push({
+      id: text, ...(header === undefined ? {} : { header }), text, choices,
+      multiple: raw.multiSelect === true, allowText: true, secret: false, required: true,
+    })
   }
   return questions
 }
 
+/** What the user is asked, and why it can only be refused if part of it is not shown. */
+interface Material { readonly detail: Detail; readonly unclear?: string | undefined }
+
 /** @param request Daemon request.
  * @returns What the user is asked, with the material an approval needs.
  */
-function detailOf(request: Request): Detail {
+function materialOf(request: Request): Material {
   if (request.kind === 'plan') {
     const plan = textOf(request.metadata?.planText) ?? (isRecord(request.input) ? textOf(request.input.plan) : undefined)
-    return plan === undefined ? incomplete('The plan has no text') : { kind: 'plan', markdown: plan }
+    return { detail: { kind: 'plan', markdown: plan ?? '' }, unclear: plan === undefined ? 'The plan has no text' : undefined }
   }
   if (request.kind !== 'tool') {
-    return incomplete(`Requests of kind ${request.kind} are not shown`)
+    return { detail: plainCall(request, request.input), unclear: `Requests of kind ${request.kind} are not shown` }
   }
   const { input } = request
+  const toolDetails: ToolDetail = request.detail ?? { type: 'unknown', input, output: null }
   const unshown = isRecord(input) ? unshownEffects.find(([field]) => input[field] === true) : undefined
-  if (unshown) {
-    return incomplete(unshown[1])
-  }
-  return request.detail ? toolDetail(request.detail) : incomplete('The request has no tool detail')
+  return { detail: toolDetail(request, toolDetails), unclear: unshown?.[1] ?? missingIn(request, toolDetails) }
 }
 
 /** Option ids are made for one request, so an id from another request never matches.
  * @param request Daemon request.
  * @returns The pending request as the directory shows it.
  */
-export function pendingOf(request: Request): Pending {
+export function pendingOf(request: Request): Exclude<Pending, { kind: 'elicitation' }> {
   const requestId = brandString<RequestId>(request.id)
+  const toolUseId = textOf(request.metadata?.toolUseId)
   const questions = request.kind === 'question' ? questionsOf(request.input) : undefined
   if (questions) {
-    return { kind: 'question', requestId, questions }
+    return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
-  const detail = detailOf(request)
-  const reject: OnceOption = { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' }
-  const allow: OnceOption = { optionId: `${request.id}:allow`, name: 'Allow once', kind: 'allow_once' }
-  // Incomplete material can only be refused, and approving a plan would raise the Session's permissions.
-  const canAllow = detail.kind !== 'incomplete' && request.kind !== 'plan'
-  const toolUseId = textOf(request.metadata?.toolUseId)
+  const { detail, unclear } = materialOf(request)
+  const reject: DecisionOption = { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' }
+  const allow: DecisionOption = { optionId: `${request.id}:allow`, name: 'Allow once', kind: 'allow_once' }
+  // Approving a plan would raise the Session's permissions.
+  const canAllow = unclear === undefined && request.kind !== 'plan'
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
+    ...(unclear === undefined ? {} : { unclear }),
     options: canAllow ? [allow, reject] : [reject],
   }
 }

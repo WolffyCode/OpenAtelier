@@ -58,7 +58,7 @@ const rules: readonly Rule[] = [
   { pattern: /\basync\s*\(?\s*moment\b/, reason: 'awaits while it holds a moment', sample: 'offer(async moment => frame)', owners: [] },
   { pattern: /\b(let|var)\s+\w*[mM]oment\b|\bthis\.\w*[mM]oment\s*=/, reason: 'keeps a moment', sample: 'let moment = Moment.of(guard)', owners: [] },
   {
-    pattern: /AsyncGenerator<(CatalogFrame|NativeFrame|ConversationFrame)>/,
+    pattern: /AsyncGenerator<(ReportFrame|NativeFrame|ConversationFrame)>/,
     reason: 'yields public frames, which an async generator hands out a microtask after its check',
     sample: 'async *follow(signal: AbortSignal): AsyncGenerator<NativeFrame> {', owners: [],
   },
@@ -66,7 +66,7 @@ const rules: readonly Rule[] = [
 
 /** Each public stream goes out through an outlet. */
 const outlets: readonly [string, RegExp][] = [
-  ['catalog.ts', /follow\(query: CatalogQuery, signal: AbortSignal\): AsyncIterableIterator<CatalogFrame> \{\n\s*return outlet\(this\.frames\(query, signal\)\)/],
+  ['catalog.ts', /follow\(query: CatalogQuery, signal: AbortSignal\): AsyncIterableIterator<ReportFrame> \{\n\s*return outlet\(this\.frames\(query, signal\)\)/],
   ['sessions.ts', /follow\(signal: AbortSignal\): AsyncIterableIterator<NativeFrame> \{\n\s*return outlet\(this\.frames\(signal\)\)/],
   ['timeline.ts', /follow\(native: NativeRef, _from: Cursor \| undefined, signal: AbortSignal\): AsyncIterableIterator<ConversationFrame> \{\n\s*return outlet\(this\.frames\(native, signal\)\)/],
 ]

@@ -12,6 +12,9 @@ import { agentSnapshot, fakePaseo, fakeRuntime, next } from './fake-paseo.ts'
 
 type Item = TimelineEntry['item']
 
+const recorded = '2026-12-15T00:00:00.000Z'
+const recordedAt = Date.parse(recorded)
+
 const instance = brandString<InstanceId>('installation-1')
 const native: NativeRef = { provider: paseoProvider, instance, id: brandString<NativeId>('agent-1') }
 const reply = (text: string, messageId?: string): Item => ({ type: 'assistant_message', text, ...(messageId ? { messageId } : {}) })
@@ -21,17 +24,19 @@ type ToolCall = Extract<Item, { type: 'tool_call' }>
 const tool = (status: 'running' | 'completed', detail: ToolCall['detail']): ToolCall => (
   { type: 'tool_call', callId: 'call-1', name: 'Bash', status, error: null, detail }
 )
-const entry = (seqStart: number, item: Item, turnId = 'turn-1', seqEnd = seqStart): TimelineEntry => ({ seqStart, seqEnd, turnId, item })
+/** A row the conversation does not show. */
+const hidden: Item = { type: 'plugin', id: 'x', pluginId: 'p', kind: 'k', version: 1, data: null }
+const entry = (seqStart: number, item: Item, turnId = 'turn-1', seqEnd = seqStart): TimelineEntry => ({ timestamp: recorded, seqStart, seqEnd, turnId, item })
 
 test('chunks of one reply, and of one thought, merge into the row they continue under its first anchor', () => {
   const rows = new TimelineRows('e', [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], 2)
-  assert.equal(rows.fold(3, reply('lo', 'a1'), 'turn-1').anchor, 2)
-  assert.equal(rows.fold(4, reply('!'), 'turn-1').anchor, 2)
-  assert.equal(rows.fold(5, reply('next', 'a2'), 'turn-1').anchor, 5)
-  assert.equal(rows.fold(6, thought('a'), 'turn-1').anchor, 6)
-  assert.equal(rows.fold(7, thought('b'), 'turn-1').anchor, 6)
+  assert.equal(rows.fold(3, reply('lo', 'a1'), 'turn-1', recordedAt).anchor, 2)
+  assert.equal(rows.fold(4, reply('!'), 'turn-1', recordedAt).anchor, 2)
+  assert.equal(rows.fold(5, reply('next', 'a2'), 'turn-1', recordedAt).anchor, 5)
+  assert.equal(rows.fold(6, thought('a'), 'turn-1', recordedAt).anchor, 6)
+  assert.equal(rows.fold(7, thought('b'), 'turn-1', recordedAt).anchor, 6)
   // Another turn, or a chunk that does not directly follow, starts a row.
-  assert.equal(rows.fold(8, thought('c'), 'turn-2').anchor, 8)
+  assert.equal(rows.fold(8, thought('c'), 'turn-2', recordedAt).anchor, 8)
   assert.deepEqual(rows.held().map(row => [row.anchor, 'text' in row.item ? row.item.text : '']), [
     [1, 'hi'], [2, 'Hello!'], [5, 'next'], [6, 'ab'], [8, 'c'],
   ])
@@ -39,28 +44,28 @@ test('chunks of one reply, and of one thought, merge into the row they continue 
 
 test('a reply with its message id continues across user rows recorded in between, a reply without one does not', () => {
   const rows = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
-  assert.equal(rows.fold(3, reply('b', 'a1'), 'turn-1').anchor, 1)
-  rows.fold(4, said('again', 'm3'), 'turn-1')
-  assert.equal(rows.fold(5, reply('c'), 'turn-1').anchor, 5)
+  assert.equal(rows.fold(3, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 1)
+  rows.fold(4, said('again', 'm3'), 'turn-1', recordedAt)
+  assert.equal(rows.fold(5, reply('c'), 'turn-1', recordedAt).anchor, 5)
   // A gap in what the user rows cover breaks the continuation.
   const gapped = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
-  assert.equal(gapped.fold(4, reply('b', 'a1'), 'turn-1').anchor, 4)
-  assert.equal(new TimelineRows('e', [], -1).fold(0, reply('x', 'a1'), undefined).anchor, 0)
+  assert.equal(gapped.fold(4, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 4)
+  assert.equal(new TimelineRows('e', [], -1).fold(0, reply('x', 'a1'), undefined, recordedAt).anchor, 0)
 })
 
 test('later states of a tool call update its row in the same turn, keeping known detail over an unknown one', () => {
   const rows = new TimelineRows('e', [entry(1, tool('running', { type: 'shell', command: 'ls', cwd: '/w' }))], 1)
-  const updated = rows.fold(2, { ...tool('completed', { type: 'unknown', input: null, output: null }), metadata: { exit: 0 } }, 'turn-1')
+  const updated = rows.fold(2, { ...tool('completed', { type: 'unknown', input: null, output: null }), metadata: { exit: 0 } }, 'turn-1', recordedAt)
   assert.equal(updated.anchor, 1)
   assert.deepEqual(updated.item.type === 'tool_call' && [updated.item.status, updated.item.detail.type, updated.item.metadata], ['completed', 'shell', { exit: 0 }])
-  assert.equal(rows.fold(3, tool('running', { type: 'shell', command: 'pwd', cwd: '/w' }), 'turn-2').anchor, 3)
+  assert.equal(rows.fold(3, tool('running', { type: 'shell', command: 'pwd', cwd: '/w' }), 'turn-2', recordedAt).anchor, 3)
 })
 
 test('a retirement takes out the rows anchored in its range, and a retired call starts afresh', () => {
   const rows = new TimelineRows('e', [entry(1, said('a', 'm1')), entry(2, tool('running', { type: 'plan', text: 'p' })), entry(4, said('b', 'm2'))], 4)
   assert.deepEqual(rows.retire(2, 5).map(row => row.anchor), [2, 4])
   assert.equal(rows.endSeq, 5)
-  assert.equal(rows.fold(6, tool('completed', { type: 'plan', text: 'p' }), 'turn-1').anchor, 6)
+  assert.equal(rows.fold(6, tool('completed', { type: 'plan', text: 'p' }), 'turn-1', recordedAt).anchor, 6)
 })
 
 test('rows project to the conversation: messages by id, tools with their approval material, plans and failed turns', () => {
@@ -74,15 +79,70 @@ test('rows project to the conversation: messages by id, tools with their approva
     type: 'tool_call', callId: 'c', name: 'Bash', status: 'canceled', error: null, detail: { type: 'shell', command: 'ls', output: 'x'.repeat(5000) },
   }, 'e:3')
   assert.deepEqual(shell?.kind === 'update' && shell.update.sessionUpdate === 'tool_call' && {
-    status: shell.update.status, outcome: shell.update.outcome, tail: shell.update.outputTail?.length, detail: shell.update.detail,
-  }, { status: 'failed', outcome: 'cancelled', tail: 4000, detail: { kind: 'incomplete', reason: 'Paseo gives no working directory for this command' } })
+    status: shell.update.status, outcome: shell.update.outcome,
+    tail: shell.update.output?.text.length, truncated: shell.update.output?.truncated, detail: shell.update.detail,
+  }, { status: 'failed', outcome: 'cancelled', tail: 4000, truncated: true, detail: { kind: 'exec', command: 'ls' } })
   assert.deepEqual(conversationItem({ type: 'todo', items: [{ text: 'a', completed: true }, { text: 'b', completed: false, status: 'in_progress' }] }, 'e:4'), {
     kind: 'update', update: { sessionUpdate: 'plan', entries: [
       { content: 'a', priority: 'medium', status: 'completed' }, { content: 'b', priority: 'medium', status: 'in_progress' },
     ] },
   })
   assert.deepEqual(conversationItem({ type: 'error', message: 'model overloaded' }, 'e:5'), { kind: 'error', code: 'turn-failed', message: 'model overloaded' })
-  assert.equal(conversationItem({ type: 'compaction', status: 'completed' }, 'e:6'), undefined)
+  assert.deepEqual(conversationItem({ type: 'compaction', status: 'completed', trigger: 'auto', preTokens: 900 }, 'e:6'), {
+    kind: 'update', update: { sessionUpdate: 'compaction_update', compactionId: 'e:6', status: 'completed', trigger: 'auto', tokensBefore: 900 },
+  })
+  assert.deepEqual(conversationItem({ type: 'compaction', status: 'loading' }, 'e:6'), {
+    kind: 'update', update: { sessionUpdate: 'compaction_update', compactionId: 'e:6', status: 'in_progress' },
+  })
+  assert.deepEqual(conversationItem({ type: 'notification', level: 'warning', message: 'slow' }, 'e:7'), {
+    kind: 'update', update: { sessionUpdate: 'notice', severity: 'warning', title: 'slow' },
+  })
+  assert.equal(conversationItem(hidden, 'e:8'), undefined)
+})
+
+test('a tool row carries what the tool gave back and why it failed', () => {
+  const outputOf = (detail: ToolCall['detail'], failed?: unknown) => {
+    const call: ToolCall = failed === undefined
+      ? tool('completed', detail)
+      : { type: 'tool_call', callId: 'call-1', name: 'Bash', status: 'failed', error: failed, detail }
+    const item = conversationItem(call, 'e:1')
+    return item?.kind === 'update' && item.update.sessionUpdate === 'tool_call' ? [item.update.output, item.update.error] : []
+  }
+  const plain = (text: string) => ({ text, truncated: false, links: [] })
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x', output: 'out', exitCode: 2 }, { message: 'exit 2' }), [{ ...plain('out'), exitCode: 2 }, 'exit 2'])
+  assert.deepEqual(outputOf({ type: 'shell', command: 'x', exitCode: 0 }), [{ ...plain(''), exitCode: 0 }, undefined])
+  assert.deepEqual(outputOf({ type: 'read', filePath: 'a', content: 'text' }, 'gone'), [plain('text'), 'gone'])
+  assert.deepEqual(outputOf({ type: 'read', filePath: 'a' }, { code: 1 }), [undefined, '{"code":1}'])
+  assert.deepEqual(outputOf({ type: 'search', query: 'q', filePaths: ['a', 'b'] }), [plain('a\nb'), undefined])
+  assert.deepEqual(outputOf({ type: 'search', query: 'q', webResults: [{ title: 'T', url: 'https://x' }] }), [
+    { text: '', truncated: false, links: [{ type: 'resource_link', uri: 'https://x', name: 'T' }] }, undefined,
+  ])
+  assert.deepEqual(outputOf({ type: 'search', query: 'q' }), [undefined, undefined])
+  assert.deepEqual(outputOf({ type: 'fetch', url: 'u', result: 'page' }), [plain('page'), undefined])
+  assert.deepEqual(outputOf({ type: 'fetch', url: 'u' }), [undefined, undefined])
+  assert.deepEqual(outputOf({ type: 'sub_agent', log: 'done' }), [plain('done'), undefined])
+  assert.deepEqual(outputOf({ type: 'sub_agent', log: '' }), [undefined, undefined])
+  assert.deepEqual(outputOf({ type: 'unknown', input: {}, output: 'raw' }), [plain('raw'), undefined])
+  assert.deepEqual(outputOf({ type: 'unknown', input: {}, output: { a: 1 } }), [plain('{\n  "a": 1\n}'), undefined])
+  assert.deepEqual(outputOf({ type: 'plan', text: 'p' }), [undefined, undefined])
+})
+
+test('a finished call says when it ended, and the state names the running turn', async () => {
+  const rows = new TimelineRows('e', [entry(1, tool('running', { type: 'plan', text: 'p' }))], 1)
+  assert.equal(rows.fold(2, tool('running', { type: 'plan', text: 'p' }), 'turn-1', recordedAt + 1).endedAt, undefined)
+  assert.equal(rows.fold(3, tool('completed', { type: 'plan', text: 'p' }), 'turn-1', recordedAt + 2).endedAt, recordedAt + 2)
+  for (const [startedAt, expected] of [[recorded, { id: 'turn-1', startedAt: recordedAt }], [null, { id: 'turn-1' }]] as const) {
+    const { timeline, state, stream } = setup()
+    state.agents = [agentSnapshot({ status: 'running', activeTurn: { turnId: 'turn-1', startedAt } })]
+    const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+    const baseline = await next(frames)
+    assert.deepEqual(baseline.kind === 'baseline' && [baseline.page.state, baseline.page.rows[0]?.order, baseline.page.rows[0]?.startedAt], [{ turn: expected }, 1, recordedAt])
+    stream(turnEvent({ type: 'turn_completed', provider: 'claude', turnId: 'turn-1' }))
+    assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
+    stream(turnEvent({ type: 'turn_started', provider: 'claude', turnId: 'turn-2' }))
+    assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: { id: 'turn-2', startedAt: recordedAt } })
+    await frames.return?.(undefined)
+  }
 })
 
 function setup(windowRows = 50, backlogLimit = 100) {
@@ -94,9 +154,13 @@ function setup(windowRows = 50, backlogLimit = 100) {
   return { ...paseo, ...doubles, timeline }
 }
 
+type StreamEvent = Extract<Parameters<ReturnType<typeof setup>['stream']>[0], { type: 'agent_stream' }>['payload']['event']
+const turnEvent = (event: StreamEvent) => ({
+  type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event },
+})
 const timelineEvent = (seq: number, item: Item, epoch = 'e') => ({
   type: 'agent_stream' as const,
-  payload: { agentId: 'agent-1', timestamp: '', seq, epoch, event: { type: 'timeline' as const, provider: 'claude' as const, item, turnId: 'turn-1' } },
+  payload: { agentId: 'agent-1', timestamp: recorded, seq, epoch, event: { type: 'timeline' as const, provider: 'claude' as const, item, turnId: 'turn-1' } },
 })
 
 test('a reader gets the window, then only the events after it, with each chunk as an upsert of its whole row', async () => {
@@ -113,7 +177,7 @@ test('a reader gets the window, then only the events after it, with each chunk a
     kind: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello' }, messageId: 'a1' },
   }])
   // Rows that are not shown move the cursor but publish nothing.
-  stream(timelineEvent(4, { type: 'compaction', status: 'loading' }))
+  stream(timelineEvent(4, hidden))
   stream(timelineEvent(5, reply('!', 'a1')))
   assert.deepEqual(await next(frames).then(frame => frame.cursor), '1:e:5')
   reader.abort()
@@ -127,12 +191,12 @@ test('a missing event, another epoch, a replacement or a rewind out of order mak
     timelineEvent(3, reply('x'), 'other'),
     { type: 'agent.timeline.replacement' as const, payload: { agentId: 'agent-1', epoch: 'e2' } },
     { type: 'agent.timeline.rewind' as const, payload: { agentId: 'agent-1', epoch: 'e', seq: 9, retireFromSeq: 1 } },
-    { type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: '', event: { type: 'timeline' as const, provider: 'claude' as const, item: reply('x') } } },
+    { type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { type: 'timeline' as const, provider: 'claude' as const, item: reply('x') } } },
   ]) {
     const { timeline, stream, calls } = setup()
     const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
     await next(frames)
-    stream({ type: 'agent_stream', payload: { agentId: 'agent-2', timestamp: '', seq: 3, epoch: 'e', event: { type: 'timeline', provider: 'claude', item: reply('other agent') } } })
+    stream({ type: 'agent_stream', payload: { agentId: 'agent-2', timestamp: recorded, seq: 3, epoch: 'e', event: { type: 'timeline', provider: 'claude', item: reply('other agent') } } })
     stream(change)
     assert.equal((await next(frames)).kind, 'baseline', JSON.stringify(change))
     assert.equal(calls.fetchAgentTimeline.mock.calls.length, 2)
@@ -158,7 +222,7 @@ test('open requests come with the window, follow requests and resolutions, and e
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.page.pending.map(request => request.requestId), ['p1'])
-  const event = (body: object) => ({ type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: '', event: { provider: 'claude' as const, ...body } } }) as never
+  const event = (body: object) => ({ type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { provider: 'claude' as const, ...body } } }) as never
   stream(event({ type: 'permission_requested', request: { id: 'p2', provider: 'claude', name: 'Bash', kind: 'tool' } }))
   const requests = (frame: ConversationFrame) => (frame.kind === 'pending' ? frame.requests.map(request => request.requestId) : undefined)
   assert.deepEqual(requests(await next(frames)), ['p1', 'p2'])
@@ -168,7 +232,7 @@ test('open requests come with the window, follow requests and resolutions, and e
   stream(event({ type: 'usage_updated', usage: {} }))
   stream(event({ type: 'turn_canceled', reason: 'stopped' }))
   assert.deepEqual(requests(await next(frames)), [])
-  stream(event({ type: 'turn_completed' }))
+  assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
   stream(timelineEvent(3, reply('lo', 'a1')))
   assert.equal((await next(frames)).kind, 'upsert')
   await frames.return?.(undefined)
@@ -213,25 +277,25 @@ test('a lost connection ends the reader quietly until another lease starts it ag
 test('folding keeps what it cannot improve on: calls outside the retired range, unknown details, rows without a turn', () => {
   const rows = new TimelineRows('e', [entry(1, tool('running', { type: 'unknown', input: 1, output: null })), entry(3, said('b', 'm2'))], 3)
   assert.deepEqual(rows.retire(3, 4).map(row => row.anchor), [3])
-  const unknown = rows.fold(5, tool('completed', { type: 'unknown', input: 2, output: null }), 'turn-1')
+  const unknown = rows.fold(5, tool('completed', { type: 'unknown', input: 2, output: null }), 'turn-1', recordedAt)
   assert.deepEqual(unknown.item.type === 'tool_call' && [unknown.anchor, unknown.item.detail, 'metadata' in unknown.item], [1, { type: 'unknown', input: 2, output: null }, false])
-  const known = rows.fold(6, tool('completed', { type: 'shell', command: 'ls', cwd: '/w' }), 'turn-1')
+  const known = rows.fold(6, tool('completed', { type: 'shell', command: 'ls', cwd: '/w' }), 'turn-1', recordedAt)
   assert.deepEqual(known.item.type === 'tool_call' && known.item.detail.type, 'shell')
   // A reply with its id does not continue a different reply across user rows.
   const steered = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
-  assert.equal(steered.fold(3, reply('b', 'a2'), 'turn-1').anchor, 3)
-  assert.equal(new TimelineRows('e', [entry(1, said('s', 'm1'))], 1).fold(2, reply('b', 'a1'), 'turn-1').anchor, 2)
-  const loose = new TimelineRows('e', [{ seqStart: 1, seqEnd: 1, item: said('x', 'm1') }], 1).held()[0]!
+  assert.equal(steered.fold(3, reply('b', 'a2'), 'turn-1', recordedAt).anchor, 3)
+  assert.equal(new TimelineRows('e', [entry(1, said('s', 'm1'))], 1).fold(2, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 2)
+  const loose = new TimelineRows('e', [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('x', 'm1') }], 1).held()[0]!
   assert.equal(loose.turnId, undefined)
 })
 
 test('rows project with their own id as turn when the daemon gives none, and tools show only what they carry', () => {
   const running = conversationItem({ type: 'tool_call', callId: 'c', name: 'Read', status: 'running', error: null, detail: { type: 'read', filePath: 'a' } }, 'e:1')
   assert.deepEqual(running?.kind === 'update' && running.update, {
-    sessionUpdate: 'tool_call', toolCallId: 'c', title: 'Read', kind: 'read', status: 'in_progress', detail: { kind: 'other', description: 'Read a' },
+    sessionUpdate: 'tool_call', toolCallId: 'c', name: 'Read', kind: 'read', status: 'in_progress', detail: { kind: 'read', path: 'a' },
   })
   const quiet = conversationItem({ type: 'tool_call', callId: 'c', name: 'Bash', status: 'completed', error: null, detail: { type: 'shell', command: 'ls', cwd: '/w' } }, 'e:2')
-  assert.deepEqual(quiet?.kind === 'update' && 'outputTail' in quiet.update, false)
+  assert.deepEqual(quiet?.kind === 'update' && 'output' in quiet.update, false)
   assert.deepEqual(conversationItem({ type: 'todo', items: [{ text: 'c', completed: false }] }, 'e:3'), {
     kind: 'update', update: { sessionUpdate: 'plan', entries: [{ content: 'c', priority: 'medium', status: 'pending' }] },
   })
@@ -239,7 +303,7 @@ test('rows project with their own id as turn when the daemon gives none, and too
 
 test('a reader without a turn id on the daemon rows gets each row as its own turn', async () => {
   const { timeline, state } = setup()
-  state.pages.set('agent-1', { epoch: 'e', entries: [{ seqStart: 1, seqEnd: 1, item: said('hi', 'm1') }], endSeq: 1, hasOlder: false })
+  state.pages.set('agent-1', { epoch: 'e', entries: [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('hi', 'm1') }], endSeq: 1, hasOlder: false })
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => row.turn), ['e:1'])

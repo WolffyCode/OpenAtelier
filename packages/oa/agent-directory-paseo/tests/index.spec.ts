@@ -25,7 +25,7 @@ test('the provider is Claude Code of this installation, with every Session actio
   const { runtime, calls, state } = setup()
   const provider = claudeProvider(runtime, { windowRows: 7, backlogLimit: 9, answerTimeoutMs: 11 }, vi.fn())
   assert.deepEqual([provider.key, provider.instance, provider.agentIds, provider.presentation], ['paseo', 'installation-1', [claudeCodeId], 'public'])
-  const created = await provider.create({ proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: claudeCodeId, cwd: '/work/project', modeId: 'default' } }, signal)
+  const created = await provider.create({ resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: claudeCodeId, cwd: '/work/project', modeId: 'default' } }, signal)
   assert.equal(created.claimedId, 'oa-1')
   const native: NativeRef = created.native
   state.agents[0]!.status = 'idle'

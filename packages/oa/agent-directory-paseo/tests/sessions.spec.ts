@@ -5,7 +5,7 @@ import type { createHostClient } from '@getpaseo/client/node'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { InstanceId, NativeFrame, NativeId, NativeRef, ProviderKey, Reservation } from '@openatelier/agent-contracts/host'
-import type { AgentId, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
+import type { AgentId, CreateInput, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
 import { claudeCodeId } from '../src/catalog.ts'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
@@ -21,8 +21,8 @@ const proposedId = brandString<OaSessionId>('oa-1')
 const operationId = brandString<OperationId>('operation-1')
 const messageId = brandString<MessageId>('message-1')
 
-function reservation(patch: { modelId?: string; modeId?: string } = {}): Reservation {
-  return { proposedId, input: { operationId, hostId, agentId: claudeCodeId, cwd, ...patch } }
+function reservation(patch: Partial<CreateInput> = {}): Reservation {
+  return { proposedId, resources: { plugins: [], mcpServers: [], instructions: '' }, input: { operationId, hostId, agentId: claudeCodeId, cwd, ...patch } }
 }
 
 function ref(id: string, owner: InstanceId = instance): NativeRef {
@@ -52,7 +52,7 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   assert.deepEqual(nativeSession(agent, instance, true), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: claudeCodeId, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
-    status: 'idle', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'send', 'cancel', 'respond'],
+    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'send', 'cancel', 'respond'],
   })
   const bare = nativeSession(agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])

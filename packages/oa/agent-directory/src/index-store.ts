@@ -5,7 +5,7 @@ import { mkdir, lstat, readFile, open, rename, unlink } from 'node:fs/promises'
 import { isAbsolute, join, normalize } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { brandString, type Branded } from '@deepseek-ai/dsh-brand'
-import type { HostId, AgentId, OperationId, MessageId } from '@openatelier/agent-contracts/public'
+import type { HostId, AgentId, Capability, OperationId, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { NativeRef, ProviderKey, InstanceId, NativeId } from '@openatelier/agent-contracts/host'
 import { z } from 'zod'
@@ -34,15 +34,26 @@ const sessionId = identifier<OaSessionId>()
 const agentId = identifier<AgentId>()
 const cwd = z.string().refine(path => isAbsolute(path) && normalize(path) === path && !path.includes('\0'))
 const operation = { operationId: identifier<OperationId>(), digest: z.string().regex(/^[a-f0-9]{64}$/u) }
+/** Every capability, so the compiler reports one the index would refuse to store. */
+const capabilities = Object.keys({
+  create: true, send: true, follow: true, cancel: true, respond: true, rename: true, archive: true, unarchive: true,
+  'mark-read': true, configure: true, steer: true, queue: true, interrupt: true, retry: true, reconcile: true,
+  'finish-setup': true, abandon: true, shell: true, 'add-directory': true, 'rewind-conversation': true,
+  'rewind-files': true, fork: true, 'carry-in': true, import: true, limits: true, rules: true, hooks: true, aside: true,
+  background: true,
+  'follow-task': true, 'stop-task': true,
+  'mcp-login': true, 'mcp-reconnect': true, 'mcp-toggle': true,
+} satisfies Record<Capability, true>) as [Capability, ...Capability[]]
 const binding = z.strictObject({
   id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),
   agentId, cwd, title: z.string(), updatedAt: z.number(), archived: z.boolean(), unread: z.boolean(),
-  reachable: z.boolean(), removed: z.boolean(), modelId: z.string().optional(), modeId: z.string().optional(),
+  reachable: z.boolean(), removed: z.boolean(),
+  supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
   status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
-  actions: z.array(z.enum(['create', 'send', 'follow', 'cancel', 'respond', 'rename', 'archive', 'unarchive', 'mark-read'])),
+  actions: z.array(z.enum(capabilities)),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'login-required', 'storage'])
+const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'login-required', 'storage'])
 const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   bindings: z.array(binding),

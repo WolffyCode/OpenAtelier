@@ -4,10 +4,10 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, ProviderKey, Reservation,
 } from '@openatelier/agent-contracts/host'
-import type { Capability, CreateInput, MessageId, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { Capability, CreateInput, MessageId, PromptBlock, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from './account.ts'
-import { askEveryTime, claudeCodeId, offeredModes, selectableModels } from './catalog.ts'
+import { askEveryTime, claudeCodeId, offeredModes, officialSupplier, selectableModels } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { claude } from './discovery.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
@@ -77,12 +77,25 @@ export function nativeSession(agent: AgentSnapshot, instance: InstanceId, canWri
     unread: agent.requiresAttention === true,
     reachable,
     status: needsInput ? 'needs-input' : statuses[agent.status],
+    supplierId: officialSupplier,
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
     // History stays readable. Writing needs an account, a reachable provider and a Session that can continue.
     actions: canWrite && reachable && recovery !== 'history-only' ? ['follow', ...writes] : ['follow'],
   }
+}
+
+/** @param prompt Blocks of one message.
+ * @returns Their text. The catalog offers no other kind of block.
+ */
+function promptText(prompt: readonly PromptBlock[]): string {
+  return prompt.map((block) => {
+    if (block.type !== 'text') {
+      throw new ProviderFailure('unsupported', 'The agent takes only text here')
+    }
+    return block.text
+  }).join('\n\n')
 }
 
 /** @param client Connected daemon.
@@ -243,7 +256,7 @@ export class ClaudeSessions {
       if (isBusy && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
-      const text = input.prompt.map(block => block.text).join('\n\n')
+      const text = promptText(input.prompt)
       const { sent } = await this.account.permit(guard, (client) => {
         progress.attempt = 'unsettled'
         return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'interrupt' })
@@ -446,10 +459,16 @@ function creationOptions(snapshot: ProviderSnapshot | undefined, input: CreateIn
   const modes = offeredModes(snapshot)
   const model = input.modelId ?? models.find(candidate => candidate.isDefault)?.id
   const modeId = input.modeId ?? askEveryTime
-  const isOfferedModel = models.some(candidate => candidate.id === model)
+  const chosen = models.find(candidate => candidate.id === model)
+  const { strengthId } = input
+  const isOfferedStrength = strengthId === undefined || chosen?.thinkingOptions?.some(option => option.id === strengthId) === true
   const isOfferedMode = modes.some(mode => mode.id === modeId)
-  if (!model || !isOfferedModel || !modeId || !isOfferedMode) {
+  if (!model || !chosen || !isOfferedMode || !isOfferedStrength) {
     throw new ProviderFailure('invalid', 'No selected or default model and mode is offered for this directory')
   }
-  return { model, modeId }
+  // Neither is offered in the catalog, so a request for one comes from a caller that did not read it.
+  if (input.config?.length || input.directories?.length) {
+    throw new ProviderFailure('unsupported', 'The agent takes no further options or directories')
+  }
+  return { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) }
 }

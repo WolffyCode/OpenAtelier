@@ -22,6 +22,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
+import { Roster } from '../../agent-directory/src/roster.ts'
 import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
 import type { ClaudeModel } from '../../paseo-runtime/src/policy.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
@@ -160,7 +161,7 @@ async function start(run: Run, entry: RelayEntry) {
   })
   const provider = claudeProvider(runtime, { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }, report)
   const store = await IndexStore.open(paths.index, hostId)
-  const host = new DirectoryHost(store, 60_000, report)
+  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report)
   const unregister = host.register(provider)
   // Like the Host's shutdown coordinator, wait until no probe is protected (about 65 seconds after the last one)
   // before stopping: a stop refused for a probe leaves the daemon to the next launch (finding in the report).
@@ -195,7 +196,7 @@ function follow(host: DirectoryHost, ref: SessionRef, run: Run) {
       rows.set(frame.row.id, frame.row)
     } else if (frame.kind === 'retire') {
       rows.delete(frame.id)
-    } else {
+    } else if (frame.kind === 'pending') {
       state.pending = frame.requests
     }
     appendFileSync(join(run.evidence, 'frames.jsonl'), run.redact(JSON.stringify(frame)) + '\n')
@@ -210,7 +211,7 @@ function follow(host: DirectoryHost, ref: SessionRef, run: Run) {
   const ordered = () => [...rows.values()].sort((a, b) => sequence(a) - sequence(b))
   const isKind = (row: Row, kind: string) => row.item.kind === 'update' && row.item.update.sessionUpdate === kind
   const textOf = (list: readonly Row[], kind: string) => list
-    .flatMap(row => (row.item.kind === 'update' && row.item.update.sessionUpdate === kind && 'content' in row.item.update ? [row.item.update.content.text] : []))
+    .flatMap(row => (row.item.kind === 'update' && row.item.update.sessionUpdate === kind && 'content' in row.item.update && row.item.update.content.type === 'text' ? [row.item.update.content.text] : []))
     .join('')
   const users = () => ordered().filter(row => isKind(row, 'user_message_chunk')).length
   // The rows after the newest user message.

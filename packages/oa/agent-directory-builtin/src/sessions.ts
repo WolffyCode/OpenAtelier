@@ -6,9 +6,9 @@ import type { SessionReadState } from '@deepseek-ai/dsh-client-ui-session-status
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { InstanceId, NativeId, NativeSession } from '@openatelier/agent-contracts/host'
-import type { Capability } from '@openatelier/agent-contracts/public'
+import type { Capability, SupplierId } from '@openatelier/agent-contracts/public'
 import { BuiltinFailure, builtinKey, deepSeekId, toOaSessionId } from './identity.ts'
-import { modelKey } from './catalog.ts'
+
 
 export class BuiltinSessionSource {
   private readonly observed = new Map<SessionId, number>()
@@ -75,7 +75,7 @@ export class BuiltinSessionSource {
       reachable: true, status: row.running ? 'running' : read?.failed ? 'error' : 'idle',
       recovery: row.formatStatus === 'migration-required' ? 'history-only' : row.agentAvailable ? 'ready' : 'requires-resume',
       actions,
-      ...model ? { modelId: modelKey(model.provider, model.model) } : {},
+      ...model ? { supplierId: brandString<SupplierId>(model.provider), modelId: model.model } : {},
       ...mode ? { modeId: mode } : {},
     }
   }
