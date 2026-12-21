@@ -106,3 +106,32 @@ it('offers reveal for a child whose project membership comes from its parent', (
   child.cwd = ''
   expect(readChild()?.can).not.toContain('reveal')
 })
+
+it('lists an agent\'s Session under the project of its directory, with what it reports it can do and the agent\'s name', () => {
+  const summary = (id: string) => ({ id, blank: false, title: id })
+  const entry = (cwd: string, actions: string[], archived = false) => ({ agentId: 'other', cwd, actions, archived })
+  const ctx = Object.assign(new Context(), {
+    sessions: { list: source({
+      phase: 'ready', ids: ['in', 'out', 'own'], byId: { in: summary('in'), out: summary('out'), own: summary('own') }, projectionsBySession: {},
+    }) },
+    workspaces: { list: source({
+      phase: 'ready', items: [{ workspaceId: 'repo', sessionIds: ['own'], path: '/repo' }], archivedSessionIds: [], pinnedSessionIds: [],
+    }) },
+    remoteAccess: { source: () => source(true) },
+    uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: {
+      sessions: source(new Map([['in', entry('/repo', ['send', 'rename', 'archive'])], ['out', entry('/elsewhere', ['unarchive'], true)]])),
+      agents: source([{ id: 'main', label: 'Main', embedded: true }, { id: 'other', label: 'Other' }]),
+    },
+    canvas: { components: source([]), focused: source(null) },
+    slots: { entries: () => [] },
+    hostStatus: { local: { status: source({ state: 'ready' }) } },
+  })
+  const { sessions } = catalogSource(ctx).getSnapshot()
+  const [inProject, elsewhere, own] = ['in', 'out', 'own'].map(id => sessions.find(row => row.id === id))
+  expect(inProject).toMatchObject({ project: 'repo', archived: false, cli: { id: 'other', name: 'Other' } })
+  expect(inProject?.can).toEqual(expect.arrayContaining(['open', 'rename', 'archive']))
+  expect(inProject?.can).not.toContain('stop')
+  expect(elsewhere).toMatchObject({ project: null, archived: true })
+  expect(own).toMatchObject({ project: 'repo', cli: { id: 'main', name: 'Main' } })
+})

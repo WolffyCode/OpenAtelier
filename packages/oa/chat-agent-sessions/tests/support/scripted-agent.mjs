@@ -2,6 +2,7 @@
  * Test-only agent of the directory, loaded as a Host plugin by the window suites. It makes one conversation and
  * answers each message with the script its first word names.
  */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const name = 'fixtureScriptedAgent'
@@ -46,10 +47,28 @@ class Conversation {
   archived = false
   title = ''
 
+  /** @param store - file the conversation is kept in across a Host restart, or undefined. */
+  constructor(store) {
+    this.store = store
+    if (store !== undefined && existsSync(store)) Object.assign(this, JSON.parse(readFileSync(store, 'utf8')))
+  }
+
+  save() {
+    if (this.store === undefined) return
+    const { rows, turn, announced, title, id, cwd, modelId, modeId } = this
+    writeFileSync(this.store, JSON.stringify({ rows, turn, announced, title, id, cwd, modelId, modeId }))
+  }
+
+  /** The rows a reader opens with: all of them, or the last turn alone for an agent that hands out its history in pages. */
+  window(isPaged) {
+    const from = isPaged ? this.rows.findIndex(row => row.turn === this.rows.at(-1)?.turn) : 0
+    return { rows: this.rows.slice(Math.max(0, from)), hasEarlier: from > 0 }
+  }
+
   entry() {
     return {
       native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: false,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive'],
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier'],
     }
   }
 
@@ -168,13 +187,18 @@ class Conversation {
     await this.scripts[script](`t${String(this.turn)}`)
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
+    this.save()
   }
 }
 
-/** @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there. */
+/**
+ * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
+ * `store` keeps the conversation in a file; `paged` opens it with its last turn and hands out the ones before it.
+ */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
-  const conversation = new Conversation()
+  const isPaged = config?.paged === true
+  const conversation = new Conversation(config?.store)
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
@@ -205,8 +229,14 @@ export function apply(ctx, config) {
     channel: {
       follow: (_native, _from, signal) => conversation.frames.read(signal, [{
         cursor: String(conversation.cursor), kind: 'baseline',
-        page: { state: { turn: conversation.running() }, rows: [...conversation.rows], pending: conversation.pending, hasEarlier: false },
+        page: { state: { turn: conversation.running() }, pending: conversation.pending, ...conversation.window(isPaged) },
       }]),
+      earlier: (_native, before) => {
+        const at = conversation.rows.findIndex(row => row.id === before)
+        const { turn } = conversation.rows[at - 1]
+        const from = conversation.rows.findIndex(row => row.turn === turn)
+        return Promise.resolve({ rows: conversation.rows.slice(from, at), hasEarlier: from > 0 })
+      },
       send: (_native, input, messageId) => {
         conversation.turn += 1
         if (conversation.title === '') conversation.title = 'Scripted agent'

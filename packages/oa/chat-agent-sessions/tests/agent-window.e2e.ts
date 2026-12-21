@@ -1,8 +1,9 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 import { directoryPlugins } from './support/agent-directory.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
@@ -163,19 +164,60 @@ it('takes the answer to a question, shows an edit with its to-dos, stops a turn 
   await shoot(page, '8-failed')
 })
 
-it('has the conversation again after a reload and after its card was closed', async () => {
+it('goes on after the Host was away, and shows the turns before the window when they are asked for', async () => {
+  const store = join(mkdtempSync(join(tmpdir(), 'agent-window-')), 'conversation.json')
+  const { page, card, say, settled, stopHost, startHost } = await agentDraft({ store, paged: true })
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await say('write the note')
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.locator('strong', { hasText: 'canvas' }).waitFor()
+  await settled()
+  await stopHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: 30_000 }).toBe('offline')
+  await startHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: 30_000 }).not.toBe('offline')
+  expect(await card.locator('strong', { hasText: 'canvas' }).count()).toBe(1)
+  await say('edit the note again')
+  // The window opened anew holds the last turn, so the only such reply is the new one.
+  await card.getByText('The note now says card.').waitFor()
+  await expect.poll(() => card.locator(editor).textContent()).toBe('')
+  await settled()
+  await shoot(page, '9-reconnected')
+  // Opened anew, the window holds the last turn; scrolling to its top brings the ones before it, each once and in order.
+  await page.reload()
+  await card.getByText('edit the note again', { exact: true }).waitFor()
+  expect(await card.getByText('write the note', { exact: true }).count()).toBe(0)
+  const said = card.getByText(/^(?:edit the note|write the note|edit the note again)$/u)
+  await expect.poll(async () => {
+    await card.getByText('edit the note again', { exact: true }).hover()
+    await page.mouse.wheel(0, -2000)
+    return said.allInnerTexts()
+  }, { timeout: 15_000 }).toEqual(['edit the note', 'write the note', 'edit the note again'])
+  await shoot(page, '9-earlier')
+  await say('edit the note once more')
+  await card.getByText('edit the note once more', { exact: true }).waitFor()
+  await settled()
+})
+
+it('is found where every conversation is: in the recent list and in search', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
-  await page.reload()
-  await card.getByText('The note now says card.').waitFor()
-  await card.getByText('Scripted agent').waitFor()
-  expect(await card.getByText('edit the note', { exact: true }).count()).toBe(1)
-  await say('edit the note once more')
-  await expect.poll(() => card.getByText('The note now says card.').count()).toBe(2)
-  await settled()
-  await shoot(page, '9-reloaded')
+  await (await sessionsButton(page)).click()
+  const recent = page.getByRole('region', { name: 'Sessions' })
+  await recent.getByText('Scripted agent').waitFor()
+  await shoot(page, '15-recent')
+  await page.keyboard.press('Escape')
+  await placeBarButtons(page, [['Search', 'Top']])
+  await page.locator('[data-oa-bar="top"]').getByRole('button', { name: 'Search', exact: true }).click()
+  const search = page.locator('[data-oa-search]')
+  await search.waitFor()
+  await page.keyboard.insertText('Scripted')
+  await search.getByText('Scripted agent').first().waitFor()
+  await shoot(page, '16-search')
 })
 
 it('asks before starting in a directory that runs things of its own', async () => {
