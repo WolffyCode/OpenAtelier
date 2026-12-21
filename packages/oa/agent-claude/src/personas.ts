@@ -1,0 +1,63 @@
+/** The agents a Session can start as: the user's own and the project's. Those Claude Code itself brings are not listed. */
+import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { Choice } from '@openatelier/agent-contracts/public'
+import { type Fields, textOf } from '@openatelier/agent-directory/parsing'
+import { documentAt, markdownIn } from '@openatelier/agent-directory/plugin-package'
+import { projectAgents, upward } from './settings-files.ts'
+
+/** One agent's file. */
+export interface Persona { readonly name: string; readonly description: string; readonly head: Fields }
+
+/** @param directory Where agents are defined.
+ * @returns Those Claude Code takes: it leaves out a file without a name or a description (2.1.353).
+ */
+async function definedIn(directory: string): Promise<Persona[]> {
+  // A file that cannot be read is no agent for Claude Code either.
+  const read = (path: string) => documentAt(path).catch(() => undefined)
+  const documents = await Promise.all((await markdownIn(directory)).map(read))
+  return documents.flatMap((document) => {
+    const name = textOf(document?.head.name)
+    const description = textOf(document?.head.description)
+    return document && name && description ? [{ name, description, head: document.head }] : []
+  })
+}
+
+/** Claude Code looks upwards as far as the repository's root (2.1.353), and not in the home directory, whose agents are the
+ * user's own.
+ * @param directory Directory a Session would start in.
+ * @returns The directories whose agents apply to it, the nearest first.
+ */
+async function projectOf(directory: string): Promise<string[]> {
+  const places: string[] = []
+  for (const place of upward(directory)) {
+    if (place === homedir()) {
+      break
+    }
+    places.push(place)
+    const isRoot = await stat(join(place, '.git')).then(() => true, () => false)
+    if (isRoot) {
+      break
+    }
+  }
+  return places
+}
+
+/** @param directory Directory a Session would start in.
+ * @returns The agents its project defines, those of nearer directories first. A name may come more than once.
+ */
+export async function projectPersonas(directory: string): Promise<Persona[]> {
+  const places = await projectOf(directory)
+  return (await Promise.all(places.map(place => definedIn(join(place, projectAgents))))).flat()
+}
+
+/** @param directory Directory a Session would start in, absent for the user's own agents only.
+ * @param own Where the user's own agents are.
+ * @returns What a Session can start as, by name. The nearest one counts, and the user's own last.
+ */
+export async function personasIn(directory: string | undefined, own: string): Promise<Choice[]> {
+  const found = [...directory === undefined ? [] : await projectPersonas(directory), ...await definedIn(own)]
+  const byName = new Map(found.reverse().map(({ name, description }) => [name, { id: name, label: name, description }]))
+  return [...byName.values()].sort((a, b) => a.label.localeCompare(b.label))
+}

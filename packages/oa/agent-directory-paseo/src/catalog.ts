@@ -23,6 +23,8 @@ export interface Check {
   readonly login: CheckedLogin
   /** Connections without a stored key. */
   readonly keyless: ReadonlySet<SupplierId>
+  /** Definitions the command can start as. */
+  readonly personas: NonNullable<AgentReport['personas']>
   /** Settings files the command leaves out. */
   readonly settingsProblems: NonNullable<AgentReport['settingsProblems']>
 }
@@ -110,7 +112,11 @@ export function agentEntry(
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
-    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts },
+    inputs: {
+      prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts,
+      ...(agent.takesFallbackModels ? { fallbackModels: true } : {}),
+    },
+    ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
   }
@@ -320,15 +326,16 @@ export class PaseoCatalog {
       installation = { availability: 'error' }
     }
     if (installation.availability !== 'installed') {
-      yield { installation, login: 'not-applicable', keyless: new Set(), settingsProblems: [] }
+      yield { installation, login: 'not-applicable', keyless: new Set(), personas: [], settingsProblems: [] }
       return
     }
     const keyless = this.agent.suppliers.length === 0 ? new Set<SupplierId>() : await keylessSuppliers(this.agent)
     const settingsProblems = await this.agent.settingsProblems?.(query.cwd) ?? []
-    yield { installation, login: 'checking', keyless, settingsProblems }
+    const personas = await this.agent.personasIn?.(query.cwd) ?? []
+    yield { installation, login: 'checking', keyless, personas, settingsProblems }
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.login(guard), keyless, settingsProblems }
+    yield { installation, login: await this.account.login(guard), keyless, personas, settingsProblems }
   }
 }

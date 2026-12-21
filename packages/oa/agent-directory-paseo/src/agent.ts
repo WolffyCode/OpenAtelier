@@ -77,6 +77,13 @@ export interface PaseoAgent {
   readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */
   readonly takesDirectories?: true
+  /** Set when it can be given other models to go on with, through `launchArguments`. */
+  readonly takesFallbackModels?: true
+  /**
+   * @returns The definitions of the user and of a directory it can start as, through `launchArguments`. Absent when it
+   * cannot start as one.
+   */
+  personasIn?(directory: string | undefined): Promise<NonNullable<AgentEntry['personas']>>
   /** @returns Arguments added to its command at each start in a directory the user trusts. */
   launchArguments?(brought: {
     readonly cwd: string
@@ -84,6 +91,10 @@ export interface PaseoAgent {
     readonly plugins: readonly string[]
     /** Further directories to work in. */
     readonly directories: readonly string[]
+    /** The definition to start as. */
+    readonly personaId?: string
+    /** Models to go on with, in this order. */
+    readonly fallbackModelIds: readonly string[]
   }): readonly string[]
   /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
   pluginCommandName?(plugin: string, name: string): string

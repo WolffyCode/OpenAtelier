@@ -8,9 +8,12 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { McpServerId, PluginId } from '@openatelier/agent-contracts/extensions'
 import type { CarriedPlugin, Resources } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
+import type { CreateInput, MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '../src/agent.ts'
+import { PaseoLaunches } from '../src/launches.ts'
+import { Guard } from '../src/leases.ts'
 import { agentProvider } from '../src/provider.ts'
+import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { fakePaseo, fakeRuntime, hostId, next, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
@@ -26,7 +29,10 @@ const entry = (enabled: boolean, directory?: string): CarriedPlugin => ({
 const loading: PaseoAgent = {
   ...scripted, pluginParts: [{ part: 'skills', support: 'native' }], mcpTransports: { http: true },
   takesDirectories: true,
-  launchArguments: ({ cwd, plugins, directories }) => [`--in=${cwd}`, ...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`)],
+  launchArguments: ({ cwd, plugins, directories, personaId, fallbackModelIds }) => [
+    `--in=${cwd}`, ...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`),
+    ...personaId === undefined ? [] : [`--as=${personaId}`], ...fallbackModelIds.map(id => `--or=${id}`),
+  ],
   pluginCommandName: (plugin, name) => `${plugin}:${name}`,
 }
 
@@ -37,11 +43,12 @@ function setup(agent: PaseoAgent, plugin = entry(true, '/plugins/kit')) {
     plugins: [plugin], instructions: 'Be brief.',
     mcpServers: [{ id: docs, name: 'docs', enabled: true, server: { type: 'http', name: 'docs', url: 'https://h.invalid', headers: [{ name: 'Key', value: 'secret-1' }] } }],
   }
-  const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: { resolve: () => Promise.resolve(resources) } }
+  const source = { ...noResources, resolve: () => Promise.resolve(resources) }
+  const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: source }
   const provider = agentProvider(agent, runtime, options, vi.fn())
-  const create = () => provider.create({
+  const create = (chosen: Partial<CreateInput> = {}) => provider.create({
     proposedId: brandString<OaSessionId>('oa-1'), resources: { carried },
-    input: { operationId, hostId, agentId: scripted.id, cwd: '/work', directories: ['/more'] },
+    input: { operationId, hostId, agentId: scripted.id, cwd: '/work', directories: ['/more'], ...chosen },
   }, signal)
   const prepared = () => paseo.calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'prepare').map(([, , input]) => input)
   return { ...paseo, provider, create, prepared }
@@ -106,4 +113,24 @@ test('an agent that cannot load plugins gets their servers on their own, and ref
     // The one of the plugin does not take the place of the user's.
     'plugin_my-kit_docs': { type: 'stdio', command: 'other', args: [], env: {} }, docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } },
   }])
+})
+
+test('a Session starts as the chosen agent, and its fallback models go along only on the connection they are from', async () => {
+  const { create, state } = setup(loading)
+  await create({ personaId: 'reviewer', fallbackModelIds: ['b', 'c'] })
+  const metadata = state.agents[0]!.metadata!
+  const started = async (moved: Record<string, string>) => {
+    const { runtime } = fakeRuntime(fakePaseo().client)
+    const lease = await runtime.acquire(signal)
+    const launches = new PaseoLaunches(loading, noResources)
+    const handed = vi.spyOn(lease.client, 'invokePluginRpc')
+    await launches.prepare(new Guard(lease, signal), { cwd: '/work', metadata: { ...metadata, ...moved } })
+    const { personaId, fallbackModelIds } = await launches.shown({ ...metadata, ...moved })
+    return [handed.mock.lastCall?.[2], personaId, fallbackModelIds]
+  }
+  const brought = (...more: string[]) => ({
+    sessionId: 'oa-1', instructions: '', mcpServers: {}, arguments: ['--in=/work', '--dir=/more', '--as=reviewer', ...more],
+  })
+  assert.deepEqual(await started({}), [brought('--or=b', '--or=c'), 'reviewer', ['b', 'c']])
+  assert.deepEqual(await started({ 'oa.supplierId': 'relay' }), [brought(), 'reviewer', undefined])
 })

@@ -36,7 +36,7 @@ function check(signal: AbortSignal): void {
  * @returns Whether every choice made is among them.
  */
 function isOffered(agent: AgentEntry, input: CreateInput): boolean {
-  const { supplierId, modelId, strengthId, modeId } = input
+  const { supplierId, modelId, strengthId, modeId, personaId, fallbackModelIds = [] } = input
   const chosen = supplierId ?? agent.defaults.supplierId
   const supplier = agent.suppliers.find(entry => entry.id === chosen)
   const model = supplier?.models.find(entry => entry.id === (modelId ?? supplier.defaultModelId))
@@ -44,7 +44,12 @@ function isOffered(agent: AgentEntry, input: CreateInput): boolean {
   const hasModel = modelId === undefined || model !== undefined
   const hasStrength = strengthId === undefined || !!model?.strengths.some(entry => entry.id === strengthId)
   const hasMode = modeId === undefined || agent.modes.some(entry => entry.id === modeId)
-  return hasSupplier && hasModel && hasStrength && hasMode
+  const hasPersona = personaId === undefined || !!agent.personas?.some(entry => entry.id === personaId)
+  const others = new Set(supplier?.models.map(({ id }) => id).filter(id => id !== model?.id))
+  const areDistinct = new Set(fallbackModelIds).size === fallbackModelIds.length
+  const areFallbacks = agent.inputs.fallbackModels === true && areDistinct && fallbackModelIds.every(id => others.has(id))
+  const hasFallbacks = fallbackModelIds.length === 0 || areFallbacks
+  return hasSupplier && hasModel && hasStrength && hasMode && hasPersona && hasFallbacks
 }
 
 /** @param cwd Directory as the user chose it.

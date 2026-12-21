@@ -260,7 +260,7 @@ export class Operations implements ActivitySource {
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
       try {
         const status = await this.confirm(id, messageId, receipt.status)
-        return { operationId, messageId, status }
+        return { operationId, messageId, status, ...receipt.withoutOrigin ? { withoutOrigin: true } : {} }
       } catch (error) {
         throw providerFailure(error, binding.native.provider, 'send', this.report, signal)
       }

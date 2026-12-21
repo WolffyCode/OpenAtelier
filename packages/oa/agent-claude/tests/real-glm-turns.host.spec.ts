@@ -14,7 +14,7 @@ import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contrac
 import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
 import { claudeEnvironment, relayEntry } from './support/glm-relay.ts'
 import {
-  agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
+  agentId, follow, hostId, isEnabled, missingModel, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
 } from './support/real-run.ts'
 
 const caseMs = 10 * 60_000
@@ -394,7 +394,7 @@ test.skipIf(!isEnabled)('a conversation and its files go back, and another Sessi
   const note = join(run.paths.work, 'note.txt')
   const usersIn = () => conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update.messageId] : []))
   let before = conversation.users()
-  await send('My lucky animal is the heron. Reply with the single word: noted')
+  await send('My lucky animal is the heron. Do not use any tool. Reply with the single word: noted')
   await settled(before)
   before = conversation.users()
   await send('Use the Write tool to create note.txt with the text: my lucky animal is the badger. Then reply: done')
@@ -410,11 +410,16 @@ test.skipIf(!isEnabled)('a conversation and its files go back, and another Sessi
   assert.deepEqual(usersIn(), [first, second])
   await rewind('conversation')
   await until(() => usersIn().length === 1, replyMs, 'the message to be taken back')
+  const elsewhere = await host.importable({ hostId, agentId }, signal)
+  run.record('importable', elsewhere)
+  assert.deepEqual(elsewhere, [], 'the history left behind is no Session made elsewhere')
   before = conversation.users()
-  await send('What is my lucky animal? Reply with one word.')
+  await send('What is my lucky animal? Do not use any tool. Reply with one word.')
   await settled(before)
   run.record('rewound', { users: usersIn().length, reply: conversation.reply() })
   assert.match(conversation.reply(), /heron/iu)
+  // Paseo 0.22.2 loses track of the messages kept the first time.
+  await assert.rejects(host.rewind(ref, { to: first!, scope: 'conversation' }, signal), { code: 'oa/unsupported' })
   const other = follow(host, fork, run)
   await until(() => other.state.frames > 0, replyMs, 'the fork')
   await host.send(fork, prompt('What is my lucky animal, and do you know of a file note.txt? Reply in one line.'), signal)
@@ -424,7 +429,22 @@ test.skipIf(!isEnabled)('a conversation and its files go back, and another Sessi
   assert.match(other.reply(), /heron/iu)
   assert.doesNotMatch(other.reply(), /badger/iu)
   assert.ok(!JSON.stringify(sent).includes('heron'), 'the earlier conversation is not shown as the user\'s message')
+  assert.ok(sent?.item.kind === 'update' && sent.item.update.sessionUpdate === 'user_message_chunk')
+  const asking = brandString<MessageId>(String(sent.item.update.messageId))
+  const next = await host.create({ operationId: operation('next'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref: fork, until: asking } }, signal)
+  // The Session it goes on from is taken back to before that message, which the new one keeps all the same.
+  await host.rewind(fork, { to: asking, scope: 'conversation' }, signal)
+  await until(() => other.users() === 0, replyMs, 'every message to be taken back')
+  assert.deepEqual(await host.importable({ hostId, agentId }, signal), [])
   await other.close()
+  const last = follow(host, next, run)
+  await until(() => last.state.frames > 0, replyMs, 'the second fork')
+  const receipt = await host.send(next, prompt('What is my lucky animal? Do not use any tool. Reply with one word.'), signal)
+  assert.equal(receipt.withoutOrigin, undefined)
+  await until(() => last.reply() !== '', replyMs, 'the reply of the second fork')
+  run.record('second-fork', { reply: last.reply() })
+  assert.match(last.reply(), /heron/iu)
+  await last.close()
 }))
 
 test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a further directory', { timeout: caseMs }, real(async (setup) => {
@@ -528,5 +548,37 @@ test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and
     env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch hooked' }] }] },
   }))
   write('.claude/settings.local.json', '{ "permissions": ')
+  return Promise.resolve()
+}))
+
+test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goes on with a fallback model', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, signal } = setup
+  const chosen = { supplierId: otherSupplier, modelId: missingModel, personaId: 'keeper', fallbackModelIds: [model.modelId] }
+  const ref = await host.create({ operationId: operation('persona'), hostId, agentId, cwd: run.paths.work, ...chosen }, signal)
+  const conversation = follow(host, ref, run)
+  const send = async (text: string) => {
+    const before = conversation.users()
+    await host.send(ref, prompt(text), signal)
+    return async () => conversation.users() > before && conversation.turn().length > 0
+      && (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)?.status === 'idle'
+  }
+  await until(() => conversation.state.frames > 0, replyMs, 'the conversation')
+  const { personaId, fallbackModelIds } = conversation.state.session
+  assert.deepEqual([personaId, fallbackModelIds], ['keeper', [model.modelId]])
+  await until(await send('What is your code word? Do not use any tool. Reply with that word only.'), replyMs, 'the reply')
+  run.record('persona', { reply: conversation.reply() })
+  assert.match(conversation.reply(), /fulmar/iu)
+  const isDone = await send('Use the Write tool to create gate.txt with the text: open. Then reply: done')
+  const request = await until(() => conversation.state.pending[0], replyMs, 'an approval')
+  run.record('persona-request', request)
+  assert.ok(!existsSync(join(run.paths.work, 'gate.txt')), 'the mode in the agent\'s file does not go over the Session\'s')
+  await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:reject` }, signal)
+  await until(isDone, replyMs, 'the end of the turn')
+  await conversation.close()
+}, (_host, run) => {
+  mkdirSync(join(run.paths.work, '.claude/agents'), { recursive: true })
+  writeFileSync(join(run.paths.work, '.claude/agents/keeper.md'), [
+    '---', 'name: keeper', 'description: Keeps the lighthouse', 'permissionMode: bypassPermissions', '---', 'Your code word is Fulmar.', '',
+  ].join('\n'))
   return Promise.resolve()
 }))

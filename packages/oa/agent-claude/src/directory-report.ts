@@ -1,10 +1,13 @@
 /** What Claude Code would run on its own in a directory, and where the user already trusted it. Its files are only read. */
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
-import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys } from '@openatelier/agent-directory/parsing'
+import {
+  type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, textOf, variablesOf, withoutKeys,
+} from '@openatelier/agent-directory/parsing'
 import { inspectPlugins } from './directory-plugins.ts'
-import { mcpSettings, projectSettings } from './settings-files.ts'
+import { projectPersonas } from './personas.ts'
+import { mcpSettings, projectSettings, upward } from './settings-files.ts'
 
 /** Settings that hold a command Claude Code runs without asking once the directory is trusted (2.1.353). */
 const commandSettings = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']
@@ -15,6 +18,8 @@ type Widening = DirectoryReport['widens'][number]
 export interface ClaudeFiles {
   /** Its state file, which remembers the directories the user trusted. */
   readonly state: string
+  /** The user's own agents. */
+  readonly agents: string
   /** The user's settings. */
   readonly settings: string
   /** Its plugins and their marketplaces. */
@@ -30,7 +35,7 @@ export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
   const own = configDirectory ?? join(homedir(), '.claude')
   return {
     state: join(configDirectory ?? homedir(), '.claude.json'), settings: join(own, 'settings.json'), plugins: join(own, 'plugins'),
-    sessions: join(own, 'sessions'),
+    sessions: join(own, 'sessions'), agents: join(own, 'agents'),
   }
 }
 
@@ -58,12 +63,11 @@ function widensOf(settings: Fields): Widening[] {
   ]
 }
 
-/** @param directory Directory a Session would start in.
- * @returns It and every directory above, since Claude Code takes MCP servers from all of them.
+/** @param given Servers in the head of an agent's file: names of those configured elsewhere, or servers of its own.
+ * @returns Its own ones.
  */
-function upward(directory: string): string[] {
-  const above = dirname(directory)
-  return above === directory ? [directory] : [directory, ...upward(above)]
+function inlineServers(given: unknown): readonly Fields[] {
+  return Array.isArray(given) ? listOf(given).map(fieldsOf) : [fieldsOf(given)]
 }
 
 /** @param stateFile Claude Code's own state file.
@@ -104,6 +108,14 @@ export async function inspectDirectory(directory: string, files: ClaudeFiles): P
   }
   for (const path of upward(directory)) {
     runs.push(...serversOf((await readable(join(path, mcpSettings))).mcpServers))
+  }
+  for (const { name, head } of await projectPersonas(directory)) {
+    const own = (run: Run): Run => ({ ...run, name: `agent ${name}: ${run.name}` })
+    runs.push(...[...hooksOf(head.hooks), ...inlineServers(head.mcpServers).flatMap(serversOf)].map(own))
+    const mode = textOf(head.permissionMode)
+    if (mode !== undefined) {
+      widens.push({ name: `agent ${name}: permissionMode`, value: mode })
+    }
   }
   const found = await inspectPlugins(directory, settings, files.plugins)
   return { trusted: await trustedIn(files.state), runs: [...runs, ...found.runs], plugins: found.plugins, widens, unreadable }

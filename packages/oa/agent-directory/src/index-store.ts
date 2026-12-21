@@ -83,10 +83,10 @@ function unique(keys: readonly string[]): void {
   if (new Set(keys).size !== keys.length) throw failure('conflict')
 }
 
-/** @returns The snapshot in a text, or undefined when the text is damaged. */
-function parsed(text: string): Snapshot | undefined {
+/** @returns What a file holds, or undefined when it is damaged. One of another version is not damaged, and is refused later. */
+function parsed(text: string): unknown {
   try {
-    return snapshot.parse(JSON.parse(text))
+    return JSON.parse(text)
   } catch {
     // The caller has another one to go by, or fails.
     return undefined
@@ -174,9 +174,9 @@ export class IndexStore {
         const text = await readFile(path, 'utf8')
         const content = parsed(text)
         store.committed = validate(content ?? parsed(await readFile(path + backup, 'utf8')), owner)
-        if (!content) {
+        if (content === undefined) {
           // Kept to look into. What the last change added is learned again from the agents.
-          await rename(path, path + damaged)
+          await rename(path, `${path}${damaged}-${new Date().toISOString().replaceAll(/[:.]/gu, '-')}`)
           await replace(path, JSON.stringify(store.committed))
           store.isRecovered = true
         }

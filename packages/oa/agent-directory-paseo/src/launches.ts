@@ -1,28 +1,42 @@
 /** What an agent's process starts with besides the daemon's own settings: its connection, plugins, servers and directories. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { McpServerId, PluginId, PluginItem } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedPlugin, CarriedServer, ResourceSource } from '@openatelier/agent-contracts/host'
-import type { Command, SessionState } from '@openatelier/agent-contracts/public'
-import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
+import type { Carried, CarriedPlugin, CarriedServer, EarlierConversations, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Command, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import { fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 import { plainName, reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
 import { launchMetadataKey, prepareMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
 import type { Guard } from './leases.ts'
+import { supplierIdOf } from './suppliers.ts'
 
 type Metadata = Readonly<Record<string, unknown>>
 type AcpServer = NonNullable<CarriedServer['server']>
 
 /** What a Session brings to its agent, kept in the agent's metadata. */
-export interface Launch extends Carried { readonly directories: readonly string[] }
+export interface Launch extends Carried {
+  readonly directories: readonly string[]
+  readonly personaId?: string
+  /** Models of one connection, of no use on another one the Session moves to. */
+  readonly fallback?: { readonly supplierId: SupplierId; readonly modelIds: readonly string[] }
+}
 
+/** What the reader of a Session is shown of it. */
+export type Brought = Pick<SessionState, 'plugins' | 'mcpServers' | 'directories' | 'personaId' | 'fallbackModelIds'>
 
 /** @param launch What a Session brings.
  * @returns The metadata that remembers it, and has the runtime's plugin refuse a start nothing was handed over for.
  */
-export function launchMetadata({ pluginIds, mcpServerIds, directories }: Launch): Record<string, JsonValue> {
-  return { [launchMetadataKey]: { pluginIds: [...pluginIds], mcpServerIds: [...mcpServerIds], directories: [...directories] } }
+export function launchMetadata({ pluginIds, mcpServerIds, directories, personaId, fallback }: Launch): Record<string, JsonValue> {
+  return {
+    [launchMetadataKey]: {
+      pluginIds: [...pluginIds], mcpServerIds: [...mcpServerIds], directories: [...directories],
+      ...(personaId === undefined ? {} : { personaId }),
+      ...(fallback ? { fallback: { supplierId: fallback.supplierId, modelIds: [...fallback.modelIds] } } : {}),
+    },
+  }
 }
 
 /** @param metadata An agent's metadata.
@@ -31,11 +45,26 @@ export function launchMetadata({ pluginIds, mcpServerIds, directories }: Launch)
 export function launchOf(metadata: Metadata | undefined): Launch {
   const kept = fieldsOf(metadata?.[launchMetadataKey])
   const texts = (value: unknown) => listOf(value).filter(item => typeof item === 'string')
+  const personaId = textOf(kept.personaId)
+  const fallback = fieldsOf(kept.fallback)
+  const supplierId = textOf(fallback.supplierId)
   return {
     pluginIds: texts(kept.pluginIds).map(id => brandString<PluginId>(id)),
     mcpServerIds: texts(kept.mcpServerIds).map(id => brandString<McpServerId>(id)),
     directories: texts(kept.directories),
+    ...(personaId === undefined ? {} : { personaId }),
+    ...(supplierId === undefined ? {} : {
+      fallback: { supplierId: brandString<SupplierId>(supplierId), modelIds: texts(fallback.modelIds) },
+    }),
   }
+}
+
+/** @param metadata An agent's metadata.
+ * @returns The models its Session can go on with on the connection it is on now.
+ */
+function fallbackModels(metadata: Metadata | undefined): readonly string[] {
+  const { fallback } = launchOf(metadata)
+  return fallback && fallback.supplierId === supplierIdOf({ metadata }) ? fallback.modelIds : []
 }
 
 /** @param pairs Named values.
@@ -70,6 +99,11 @@ export class PaseoLaunches {
    */
   constructor(private readonly agent: PaseoAgent, private readonly resources: ResourceSource) {}
 
+  /** The conversations of Sessions that go on from another one, until their first message. */
+  get earlier(): EarlierConversations {
+    return this.resources.earlier
+  }
+
   /** Goes before anything that may start the agent's process.
    * @param guard The request that needs it.
    * @param agent The agent, or one about to be created.
@@ -85,7 +119,10 @@ export class PaseoLaunches {
     const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const input = {
       sessionId, instructions,
-      arguments: [...this.agent.launchArguments?.({ cwd, plugins: loaded, directories: launch.directories }) ?? []],
+      arguments: [...this.agent.launchArguments?.({
+        cwd, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
+        ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }),
+      }) ?? []],
       mcpServers: {
         ...await this.serversOf(plugins),
         ...Object.fromEntries(mcpServers.flatMap(({ name, server }) => (server ? [[name, daemonServer(server)] as const] : []))),
@@ -97,11 +134,14 @@ export class PaseoLaunches {
   /** @param metadata The agent's metadata.
    * @returns What the reader of the Session is shown of it.
    */
-  async shown(metadata: AgentSnapshot['metadata']): Promise<Pick<SessionState, 'plugins' | 'mcpServers' | 'directories'>> {
+  async shown(metadata: AgentSnapshot['metadata']): Promise<Brought> {
     const launch = launchOf(metadata)
+    const fallbackModelIds = fallbackModels(metadata)
     const { plugins, mcpServers } = await this.resources.resolve(launch)
     return {
       directories: launch.directories,
+      ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }),
+      ...(fallbackModelIds.length === 0 ? {} : { fallbackModelIds }),
       plugins: plugins.map(({ id, name, enabled, directory, contents }) => ({
         id, name, parts: reachOf(contents, directory === undefined ? [] : this.agent.pluginParts),
         ...(directory === undefined ? { problem: problemOf(enabled, 'unusable') } : {}),

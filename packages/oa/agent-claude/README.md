@@ -31,9 +31,9 @@ Claude Code suggests permission rules with a request. They are offered for the S
 
 The account comes from the Auth row of the daemon's diagnostic, which runs up to the rows the daemon appends. Only one Auth row whose whole value is JSON with a boolean `loggedIn` counts. Any other output reads as unknown.
 
-When a program drives Claude Code it skips its own trust question and runs the hooks, MCP servers and plugins of the directory, and the commands its settings name, such as `apiKeyHelper`. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files. Each plugin the project turns on is named, with its hooks and MCP servers when a copy is on this machine: the installed one, or the one in its marketplace. The others are marked as not readable. Permission rules, further directories, environment variables and sandbox settings of the project are listed as what widens its permissions. What looks like a password or key in a value, a command or an address is masked.
+When a program drives Claude Code it skips its own trust question and runs the hooks, MCP servers and plugins of the directory, and the commands its settings name, such as `apiKeyHelper`. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files. Each plugin the project turns on is named, with its hooks and MCP servers when a copy is on this machine: the installed one, or the one in its marketplace. The others are marked as not readable. Permission rules, further directories, environment variables and sandbox settings of the project are listed as what widens its permissions. So are the permission modes of the project's agents, whose hooks and MCP servers are listed with the rest. What looks like a password or key in a value, a command or an address is masked.
 
-Claude Code loads agent plugins as a whole from their directories, and works in further directories given with `--add-dir`.
+Claude Code loads agent plugins as a whole from their directories, and works in further directories given with `--add-dir`. A Session can start as an agent of the user or the project (`--agent`), found as Claude Code finds them: upward to the repository's root, the nearest of a name first. Its file may name a permission mode, but the Session's own goes first. Fallback models are given with `--fallback-model`.
 
 Claude Code skips a settings file it cannot read without a word when a program drives it. The module checks the user's and the project's files itself, and names each one that is no JSON or has a part of the wrong shape.
 
@@ -52,7 +52,8 @@ Prompts and cache keys stay unchanged.
 - The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. The tests use synthetic output and never run a real account command.
 - Through an Anthropic-compatible relay with its token in the provider settings, `claude auth status` reports signed in, so the catalog shows the account as signed in. 〔Inference〕 This follows from Claude Code having its own configuration directory there. Recheck the login probe with a real Claude account.
 - A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, a shell command that runs in the background, outside the sandbox or with other text than shown, or a search with a setting not shown. A flag counts as set unless it is a plain `false`. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
-- The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills and agents.
+- The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills.
+- The agents Claude Code itself brings and those of plugins are not among the ones a Session can start as. When the file of a chosen agent is gone, Claude Code does not start and says so.
 
 ### Dev Note
 
