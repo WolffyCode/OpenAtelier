@@ -22,6 +22,10 @@
       "types": "./lib/types/order.d.ts",
       "default": "./lib/types/order.js"
     },
+    "./never-listed": {
+      "types": "./lib/types/never-listed.d.ts",
+      "default": "./lib/types/never-listed.js"
+    },
     "./types": {
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"

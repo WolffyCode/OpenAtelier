@@ -434,6 +434,7 @@
       "@deepseek-ai/dsh-client-ui-sidebar-browser/client": ["./packages/client/ui-sidebar-browser/src/client"],
       "@deepseek-ai/dsh-client-ui-sidebar-browser/types": ["./packages/client/ui-sidebar-browser/src/types.ts"],
       "@deepseek-ai/dsh-api-workspace-files": ["./packages/api/workspace-files/src"],
+      "@deepseek-ai/dsh-api-workspace-files/never-listed": ["./packages/api/workspace-files/src/never-listed.ts"],
       "@deepseek-ai/dsh-api-workspace-files/order": ["./packages/api/workspace-files/src/order.ts"],
       "@deepseek-ai/dsh-api-workspace-files/types": ["./packages/api/workspace-files/src/types.ts"],
       "@deepseek-ai/dsh-api-workspace-files/client": ["./packages/api/workspace-files/src/client/index.ts"],

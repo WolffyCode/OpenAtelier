@@ -11,7 +11,7 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { PaneId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import type { WorkspaceDirectoryEntry } from '@deepseek-ai/dsh-api-workspace-files/types'
+import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { isAbsoluteWorkspacePath, parseFileAddress, relativePathUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
@@ -67,6 +67,8 @@ export function navigatorGeometry(available: number | undefined, width: number):
 export interface DirLevel {
   /** The directory's entries, in the order they were listed in. */
   readonly entries: readonly WorkspaceDirectoryEntry[]
+  /** The order they were asked for in, and so are in; without it their order means nothing. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
   /** The listing's first page alone; the rest is on its way. */
   readonly isPartial?: true
 }

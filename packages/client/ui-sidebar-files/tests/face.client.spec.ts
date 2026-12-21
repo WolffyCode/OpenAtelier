@@ -11,7 +11,7 @@ import { createFilesStore } from '../src/client/store.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { DirectoryNode } from '../src/client/directory-node.ts'
 import { memoryBook, scriptedSearch } from './search-fixture.client.ts'
-import { scriptedList } from './scripted-list.client.ts'
+import { asListed, scriptedList } from './scripted-list.client.ts'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 
@@ -91,7 +91,7 @@ describe('filesFace', () => {
     expect(list).toHaveBeenCalledWith(SESSION, ROOT, ORDER, stream.signal)
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'loading' })
     await settle({ ok: true, value: LEVEL })
-    expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: LEVEL })
+    expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: asListed(LEVEL) })
   })
 
   it('records a failed listing under its level', async () => {
@@ -125,7 +125,7 @@ describe('filesFace', () => {
     expect(list).toHaveBeenCalledTimes(2)
     face.toggle(PANE, ROOT, child, [ROOT])
     // Reopened, the kept level draws at once and is marked until its listing settles.
-    expect(snapshot()!.levels[child]).toEqual({ kind: 'ready', level: LEVEL, refreshing: true })
+    expect(snapshot()!.levels[child]).toEqual({ kind: 'ready', level: asListed(LEVEL), refreshing: true })
     expect(list).toHaveBeenCalledTimes(2)
     const reopened = await watches.ready(child, 1)
     expect(reopened.signal).not.toBe(childStream.signal)
@@ -133,7 +133,7 @@ describe('filesFace', () => {
     expect(list).toHaveBeenLastCalledWith(SESSION, child, ORDER, reopened.signal)
     const current: DirLevel = { entries: [{ name: 'new.ts', type: 'file' }] }
     await settle({ ok: true, value: current })
-    expect(snapshot()!.levels[child]).toEqual({ kind: 'ready', level: current })
+    expect(snapshot()!.levels[child]).toEqual({ kind: 'ready', level: asListed(current) })
   })
 
   it.each([false, true])('keeps deep expansion intent while restoring an ancestor (reopen: %s)', async (reopen) => {
@@ -283,7 +283,7 @@ describe('filesFace', () => {
     await h.settle({ ok: true, value: LEVEL })
     h.face.hold(PANE, ROOT)
     expect(h.watches.opened).toHaveLength(1)
-    expect(h.snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: LEVEL })
+    expect(h.snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: asListed(LEVEL) })
 
     const other = '/work/other'
     h.face.hold(PANE, other)
@@ -291,7 +291,7 @@ describe('filesFace', () => {
     expect(h.snapshot()).toEqual({ root: other, levels: {}, expanded: [other], autoRefresh: true })
     const second = await h.watches.ready(other)
     await h.settle({ ok: true, value: LEVEL })
-    expect(h.snapshot()!.levels[other]).toEqual({ kind: 'ready', level: LEVEL })
+    expect(h.snapshot()!.levels[other]).toEqual({ kind: 'ready', level: asListed(LEVEL) })
     await h.leave()
     await second.released.promise
   })

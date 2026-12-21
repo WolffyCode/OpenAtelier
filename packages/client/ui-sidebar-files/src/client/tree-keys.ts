@@ -2,7 +2,7 @@
  * What a key does in the tree: where the keyboard goes, what is selected, and what is asked of the caller. The caller
  * of {@link treeKeyAction} carries the action out.
  */
-import { canExpand, type EntryRow, type TreeRow } from './tree-rows.ts'
+import { canExpand, lastRowUpTo, type EntryRow, type TreeRow } from './tree-rows.ts'
 import { pickAll, pickFocusOnly, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 
 /** How a file is opened: with the keyboard going to it, or staying in the tree, or beside what is open. */
@@ -58,7 +58,7 @@ function movementTarget(event: TreeKeyEvent, at: number, { rows, pageRows }: Tre
 /** The directory a row is in. */
 function parentRow(rows: readonly TreeRow[], at: number): EntryRow | undefined {
   const depth = rows[at]?.depth ?? 0
-  const above = rows.slice(0, at).findLast(row => row.depth < depth)
+  const above = rows[lastRowUpTo(rows, at, depth - 1)]
   return above?.type === 'entry' ? above : undefined
 }
 
@@ -151,7 +151,10 @@ export class TypedName {
     const at = rows.findIndex(row => row.key === focus)
     // A first letter goes on to the next row; more letters may still mean the row the first one led to.
     const from = isNew ? at + 1 : Math.max(at, 0)
-    const around = [...rows.slice(from), ...rows.slice(0, from)]
-    return around.find(row => row.type === 'entry' && row.entry.name.toLowerCase().startsWith(this.text)) as EntryRow | undefined
+    for (let step = 0; step < rows.length; step += 1) {
+      const row = rows[(from + step) % rows.length]
+      if (row?.type === 'entry' && row.entry.name.toLowerCase().startsWith(this.text)) return row
+    }
+    return undefined
   }
 }

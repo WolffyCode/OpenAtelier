@@ -7,8 +7,12 @@ import { DEFAULT_DIRECTORY_ORDER, entryOrder, type CompareEntries } from '@deeps
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeDirectoryState, TreeEntry, TreeEntryKind } from './FileTree.tsx'
 
-/** One level: a directory's entries as the caller knows them, in any order. */
-export type TreeLevel = readonly TreeEntry[]
+/** One level: a directory's entries as the caller knows them. */
+export interface TreeLevel {
+  readonly entries: readonly TreeEntry[]
+  /** The order they are in already, so that a tree drawn in it takes them as they are; any order without it. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
+}
 
 /** A file, a directory or anything else. */
 export interface EntryRow {
@@ -54,8 +58,8 @@ export interface TreeRowsInput {
 interface OrderedLevel {
   readonly source: TreeLevel
   readonly order: WorkspaceDirectoryOrder
-  /** Positions in the source, in the order drawn. */
-  readonly positions: readonly number[]
+  /** Positions in the source, in the order drawn; undefined when the source is in that order. */
+  readonly positions: readonly number[] | undefined
   readonly kinds: readonly TreeEntryKind[]
 }
 
@@ -75,7 +79,7 @@ interface Block {
   readonly rows: readonly TreeRow[]
 }
 
-const NO_LEVEL: TreeLevel = []
+const NO_LEVEL: TreeLevel = { entries: [] }
 const NO_ROWS: OwnRows = { level: undefined, rows: [] }
 
 /**
@@ -104,30 +108,58 @@ export function levelsOf(entries: readonly TreeEntry[], root: string): ReadonlyM
       byPath.set(parent, { path: parent, name: parent.slice(parent.lastIndexOf('/') + 1), meta: { kind: 'directory' } })
     }
   }
-  const levels = new Map<string, TreeEntry[]>()
+  const levels = new Map<string, { readonly entries: TreeEntry[] }>()
   for (const entry of byPath.values()) {
     const parent = levelOf(entry.path, root)
     const level = levels.get(parent)
-    if (level === undefined) levels.set(parent, [entry])
-    else level.push(entry)
+    if (level === undefined) levels.set(parent, { entries: [entry] })
+    else level.entries.push(entry)
   }
   return levels
 }
 
+function isSameOrder(order: WorkspaceDirectoryOrder, other: WorkspaceDirectoryOrder | undefined): boolean {
+  return order === other || (order.by === other?.by && order.isReversed === other.isReversed
+    && order.directoriesFirst === other.directoriesFirst && order.letterCase === other.letterCase)
+}
+
 /** Whether a level has the same entries in the same places, as far as their order goes. */
 function isOrderedAlike(level: TreeLevel, kinds: readonly TreeEntryKind[], known: OrderedLevel): boolean {
-  if (level.length !== known.source.length) return false
+  if (level.entries.length !== known.source.entries.length) return false
   const readsTime = known.order.by === 'modified'
-  return level.every((entry, at) => {
-    const before = known.source[at]
+  return level.entries.every((entry, at) => {
+    const before = known.source.entries[at]
     if (before === undefined || entry.name !== before.name || kinds[at] !== known.kinds[at]) return false
     return !readsTime || entry.meta?.modifiedMs === before.meta?.modifiedMs
   })
 }
 
 function positionsIn(level: TreeLevel, kinds: readonly TreeEntryKind[], compare: CompareEntries): readonly number[] {
-  const orderable = level.map(({ name, meta }, at) => ({ name, type: kinds[at] as TreeEntryKind, modifiedMs: meta?.modifiedMs, at }))
+  const orderable = level.entries.map(({ name, meta }, at) => (
+    { name, type: kinds[at] as TreeEntryKind, modifiedMs: meta?.modifiedMs, at }
+  ))
   return orderable.sort(compare).map(({ at }) => at)
+}
+
+/** Ordering a large level takes long, so it is done only when neither its listing nor the last ordering already did. */
+function positionsFor(
+  source: TreeLevel, kinds: readonly TreeEntryKind[], order: WorkspaceDirectoryOrder, known: OrderedLevel | undefined,
+): readonly number[] | undefined {
+  if (isSameOrder(order, source.order)) return undefined
+  const isKnown = known?.positions !== undefined && known.order === order && isOrderedAlike(source, kinds, known)
+  return isKnown ? known.positions : positionsIn(source, kinds, entryOrder(order))
+}
+
+/**
+ * The last row above another that is no deeper than a depth.
+ * @param rows - the tree's rows.
+ * @param before - the place looked up from; the row there is not looked at.
+ * @param depth - the depth.
+ * @returns its place, or -1.
+ */
+export function lastRowUpTo(rows: readonly TreeRow[], before: number, depth: number): number {
+  for (let at = before - 1; at >= 0; at -= 1) if ((rows[at]?.depth ?? 0) <= depth) return at
+  return -1
 }
 
 /** Makes the rows of one tree, keeping what it made between calls. */
@@ -171,8 +203,9 @@ export class TreeRowBuilder {
     // Opening, closing and listing elsewhere change what a directory's row says and never a file's.
     if (known?.own.level === level && known.depth === depth) return withDirectories(known.own, input)
     const before = known?.own.rows ?? []
-    const rows = level.positions.map((position, at) => {
-      const row = entryRow(level.source[position] as TreeEntry, level.kinds[position] as TreeEntryKind, path, depth, input)
+    const rows = level.source.entries.map((_, at) => {
+      const position = level.positions?.[at] ?? at
+      const row = entryRow(level.source.entries[position] as TreeEntry, level.kinds[position] as TreeEntryKind, path, depth, input)
       const previous = before[at]
       return previous !== undefined && isSameRow(row, previous) ? previous : row
     })
@@ -182,11 +215,8 @@ export class TreeRowBuilder {
   private orderedLevel(path: string, source: TreeLevel, { levels, order = DEFAULT_DIRECTORY_ORDER }: TreeRowsInput): OrderedLevel {
     const known = this.ordered.get(path)
     if (known?.source === source && known.order === order) return known
-    const kinds = source.map(entry => entry.meta?.kind ?? (levels.has(entry.path) ? 'directory' : 'file'))
-    const positions = known?.order === order && isOrderedAlike(source, kinds, known)
-      ? known.positions
-      : positionsIn(source, kinds, entryOrder(order))
-    const ordered: OrderedLevel = { source, order, positions, kinds }
+    const kinds = source.entries.map(entry => entry.meta?.kind ?? (levels.has(entry.path) ? 'directory' : 'file'))
+    const ordered: OrderedLevel = { source, order, positions: positionsFor(source, kinds, order, known), kinds }
     this.ordered.set(path, ordered)
     return ordered
   }
@@ -228,9 +258,9 @@ export function canExpand(entry: TreeEntry): boolean {
 }
 
 /** The only entry of a listed level when that is a directory of its own, not a link to one. */
-function onlyDirectoryOf(level: TreeLevel): TreeEntry | undefined {
-  const [only] = level
-  return level.length === 1 && only?.meta?.kind === 'directory' && only.meta.link === undefined ? only : undefined
+function onlyDirectoryOf({ entries }: TreeLevel): TreeEntry | undefined {
+  const [only] = entries
+  return entries.length === 1 && only?.meta?.kind === 'directory' && only.meta.link === undefined ? only : undefined
 }
 
 /**

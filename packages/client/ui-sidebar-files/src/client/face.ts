@@ -27,6 +27,8 @@ import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/or
 import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirectoryPage, WorkspaceFileWatchFrame } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DirectoryNode } from './directory-node.ts'
+import type { TreeEntry } from './FileTree.tsx'
+import { selectedIn } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import type { WorkspaceSearchPreferenceBook } from './search-preferences.ts'
 import { enabledPaths, type WorkspaceSearchPreferences } from './search-rules.ts'
@@ -162,6 +164,12 @@ export interface FilesInjected {
   readonly isTreeShown: (paneId: PaneId) => boolean
   /** Collapse every directory of a pane's tree. @param paneId - the pane being drawn. */
   readonly collapseAll: (paneId: PaneId) => void
+  /**
+   * What a command given to the pane's tree is for.
+   * @param paneId - the pane.
+   * @returns the selected entries, without those in a selected directory.
+   */
+  readonly selectedEntries: (paneId: PaneId) => readonly TreeEntry[]
   /**
    * Refresh the open directory tree, and run the pane's search again when it
    * has a query, since its results are a snapshot of one search.
@@ -540,7 +548,7 @@ export function filesFace(
           // The first page is drawn at once and the rest together, as every step in between would order them all again.
           // A listing already drawn stays until the new one is whole.
           const isDrawn = store.getSnapshot().byPane[paneId]?.tree?.levels[path]?.kind === 'ready'
-          if (!page.isLast && !isDrawn) actions.loaded(paneId, path, { entries: [...entries], isPartial: true })
+          if (!page.isLast && !isDrawn) actions.loaded(paneId, path, { entries: [...entries], order, isPartial: true })
         }
       } catch (error) {
         if (aborted()) return undefined
@@ -548,7 +556,7 @@ export function filesFace(
         return undefined
       }
       if (aborted()) return undefined
-      const level: DirLevel = { entries }
+      const level: DirLevel = { entries, order }
       actions.loaded(paneId, path, level)
       return level
     }
@@ -898,6 +906,12 @@ export function filesFace(
         root.setExpanded([root.path])
         for (const path of [...root.children.keys()]) void root.collapse(path)
         actions.collapsedAll(paneId)
+      },
+      selectedEntries: (paneId) => {
+        const pane = store.getSnapshot().byPane[paneId]
+        const result = pane?.search?.result
+        const trees = [...result?.kind === 'found' ? [result.tree] : [], ...pane?.tree === undefined ? [] : [pane.tree]]
+        return selectedIn(trees, pane?.selection.picked ?? [])
       },
       settleScroll(paneId) {
         const pane = panes.get(paneId)

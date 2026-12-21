@@ -34,7 +34,7 @@ import {
   DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type createFilesStore,
 } from './store.ts'
 import type { FilesSearchResult, FilesSearchState } from './store.ts'
-import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels } from './workspace-tree.ts'
+import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels, type ShownEntries } from './workspace-tree.ts'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeOpening } from './tree-keys.ts'
 import { NO_SELECTION } from './tree-selection.ts'
@@ -329,6 +329,8 @@ export interface NavigatorLook {
   readonly expanded?: readonly string[] | undefined
   /** Where a tree started now is scrolled to, in px. */
   readonly scrollTop?: number | undefined
+  /** Names left out even while hidden entries are shown. */
+  readonly leftOut?: ReadonlySet<string> | undefined
 }
 
 /** The tree a navigator draws, and the pane records and face it draws it through. */
@@ -429,17 +431,19 @@ export function NavigatorView({
     () => marks === 'directory' ? location?.ancestors.map(ancestor => ancestor.path) : undefined,
     [marks, location],
   )
+  const { leftOut } = look
+  const shownEntries = useMemo((): ShownEntries => ({ showHidden, leftOut }), [showHidden, leftOut])
   const drawnLevels = useMemo(
-    () => root === undefined || levels === undefined ? undefined : workspaceLevels({ root, levels }, showHidden, asked),
-    [root, levels, showHidden, asked],
+    () => root === undefined || levels === undefined ? undefined : workspaceLevels({ root, levels }, shownEntries, asked),
+    [root, levels, shownEntries, asked],
   )
   // A tree started with a place is scrolled there once its rows reach that far.
   useLayoutEffect(() => { settleScroll(paneId) }, [settleScroll, paneId, drawnLevels])
   const directories = useMemo(
     () => root === undefined || levels === undefined || expanded === undefined
       ? undefined
-      : workspaceDirectories({ root, levels, expanded }, t, showHidden),
-    [root, levels, expanded, t, showHidden],
+      : workspaceDirectories({ root, levels, expanded }, t, shownEntries),
+    [root, levels, expanded, t, shownEntries],
   )
   const resultTree = found !== undefined && found.count > 0 ? found.tree : undefined
   const resultCurrent = useMemo(
@@ -447,8 +451,8 @@ export function NavigatorView({
     [resultTree, relativePath, last],
   )
   const resultLevels = useMemo(
-    () => resultTree === undefined ? undefined : workspaceLevels(resultTree, showHidden),
-    [resultTree, showHidden],
+    () => resultTree === undefined ? undefined : workspaceLevels(resultTree, shownEntries),
+    [resultTree, shownEntries],
   )
   const resultDirectories = useMemo(() => resultTree === undefined ? undefined : searchDirectories(resultTree), [resultTree])
   // Kept between renders, so the tree redraws only when what it shows changes,

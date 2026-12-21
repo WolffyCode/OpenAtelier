@@ -233,16 +233,3 @@ export function changedSearchPreferences(
 export function isHiddenEntry(entry: { readonly name: string }): boolean {
   return entry.name.startsWith('.')
 }
-
-/** Version control's own directories, and files the operating system writes into every directory. */
-const NEVER_LISTED: ReadonlySet<string> = new Set(['.git', '.hg', '.jj', '.svn', '.DS_Store', 'Thumbs.db'])
-
-/**
- * Whether the tree leaves an entry out even while hidden entries are shown; the Host's search leaves out the same
- * version-control directories.
- * @param name - a listed entry's name.
- * @returns `true` for an entry nobody looks for in a tree of their files.
- */
-export function isNeverListed(name: string): boolean {
-  return NEVER_LISTED.has(name)
-}

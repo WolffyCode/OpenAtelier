@@ -30,6 +30,8 @@ export interface FileBrowserControls {
   readonly refresh: () => void
   /** Collapse every directory. */
   readonly collapseAll: () => void
+  /** @returns the selected entries, without those in a selected directory. */
+  readonly selected: () => readonly FileBrowserEntry[]
 }
 
 /** What of a tree outlasts the application when its owner keeps it. */
@@ -62,6 +64,8 @@ export interface FileBrowserInput {
   readonly order?: WorkspaceDirectoryOrder | undefined
   /** Draw a directory whose only entry is a directory in one row with it. */
   readonly isCompact?: boolean | undefined
+  /** Names the tree leaves out even while hidden entries are shown. Keep it stable between renders. */
+  readonly leftOut?: ReadonlySet<string> | undefined
   /** Where the tree starts; read when the directory is first drawn. */
   readonly startAt?: FileBrowserPlace | undefined
   /** The place changed. Keep it stable between renders. @param place - where the tree is now. */
@@ -105,11 +109,12 @@ const NOTHING_TO_REVEAL = ''
  * @returns the header above the tree.
  */
 export function FileBrowser({
-  id, signal, directory, current, onOpen, header, order, isCompact, startAt, onPlace, menuTarget, focus, refresh, scrolled, useContextMenu,
+  id, signal, directory, current, onOpen, header, order, isCompact, leftOut, startAt, onPlace, menuTarget,
+  focus, refresh, scrolled, useContextMenu,
   ...pane
 }: FactoryComponentPropsOf<'files.browser'>): ReactNode {
   const paneId = id as PaneId
-  const { actions, useStore, collapseAll, setSearchPreferences, useSearchPreferences } = pane
+  const { actions, useStore, collapseAll, selectedEntries, setSearchPreferences, useSearchPreferences } = pane
   const { getTriggerProps } = useContextMenu()
   const isSearchOpen = useStore(store => store.byPane[paneId]?.searchBarOpen) === true
   const isShowingHidden = useSearchPreferences(directory)?.showHidden === true
@@ -124,7 +129,8 @@ export function FileBrowser({
     showHidden: (showHidden) => { setSearchPreferences(directory, { showHidden }) },
     refresh: () => { refresh(paneId) },
     collapseAll: () => { collapseAll(paneId) },
-  }), [isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, paneId])
+    selected: () => selectedEntries(paneId).map(browserEntry),
+  }), [isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, paneId])
   const rows = useMemo((): NavigatorRows => ({
     onOpen: (_root, path, how) => {
       if (how === undefined) onOpen?.(path)
@@ -139,8 +145,8 @@ export function FileBrowser({
   const [start] = useState({ directory, place: startAt })
   const place = start.directory === directory ? start.place : undefined
   const look = useMemo((): NavigatorLook => ({
-    order, isCompact, expanded: place?.expanded, scrollTop: place?.scrollTop,
-  }), [order, isCompact, place])
+    order, isCompact, leftOut, expanded: place?.expanded, scrollTop: place?.scrollTop,
+  }), [order, isCompact, leftOut, place])
   const markedIn = useCallback((root: string): string | undefined => relativeDirectoryUnder(root, current), [current])
 
   const expanded = useStore(store => store.byPane[paneId]?.tree?.root === directory ? store.byPane[paneId].tree.expanded : undefined)

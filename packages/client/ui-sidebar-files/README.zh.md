@@ -61,7 +61,7 @@ kind: "package-reference"
 <a id="the-tree"></a>
 ## 树
 
-根是会话的工作目录，用 `selectSessionDirectory` 从列表快照选出：投影的 `workingDirectory`，否则为 header 目录。`/` 和 Windows 盘根等文件系统根路径均可作为树的根。每一层以绝对路径为键；子路径是父路径以 `/` 拼上条目名。一层在首次展开时经 `@deepseek-ai/dsh-api-workspace-files` 命名空间的流 `remote.workspaceFiles.list(sessionId, absolutePath, order)` 列出：第一页一到就画，其余接在下面。各行由[目录树 Factory](#tree-factory) 绘制并排序；`workspace-tree.ts` 传入每个已列出的条目，名字取目录列表中的拼写，类型作为 `meta.kind`，根的键去掉末尾分隔符，并传入已本地化的失败行。Factory 自行从 files locale 读取文案。名称以 `.` 开头的条目，在读者[显示隐藏条目](#search)之前不显示；没选过的读者看到什么由 `showHidden` 定。版本控制目录和系统文件（`.git`、`.hg`、`.jj`、`.svn`、`.DS_Store`、`Thumbs.db`）一律不列。
+根是会话的工作目录，用 `selectSessionDirectory` 从列表快照选出：投影的 `workingDirectory`，否则为 header 目录。`/` 和 Windows 盘根等文件系统根路径均可作为树的根。每一层以绝对路径为键；子路径是父路径以 `/` 拼上条目名。一层在首次展开时经 `@deepseek-ai/dsh-api-workspace-files` 命名空间的流 `remote.workspaceFiles.list(sessionId, absolutePath, order)` 列出：第一页一到就画，其余接在下面。各行由[目录树 Factory](#tree-factory) 绘制并排序；`workspace-tree.ts` 传入每个已列出的条目，名字取目录列表中的拼写，类型作为 `meta.kind`，根的键去掉末尾分隔符，并传入已本地化的失败行。Factory 自行从 files locale 读取文案。名称以 `.` 开头的条目，在读者[显示隐藏条目](#search)之前不显示；没选过的读者看到什么由 `showHidden` 定。
 
 | 条目类型 | 行 |
 |---|---|
@@ -97,7 +97,7 @@ kind: "package-reference"
 
 要绘制工作区列表、变更文件或本地 diff，在模块级声明 `const TREE_OPTIONS = { slots: { accessory: ModuleLevelComponent }, fallback: null }`，再调用 `renderFactorySlot('sidebar.files.tree', input, TREE_OPTIONS)`。保持 options 及其 `slots` 对象稳定；重新创建局部选择会让整棵树随父组件渲染而重画。该 root 作用域 Factory 仅在 files 插件加载时可用；未加载时，`renderFactorySlot` 绘制传入的 `fallback`，省略时不绘制内容。树在标了 `data-files-body` 的元素里、行数超过 100 时，文档里只有看得见的行，加上当前行和键盘所在的行。从 `@deepseek-ai/dsh-client-ui-sidebar-files/client` 仅以类型方式导入声明以及 `FileTreeInput`、`TreeEntry`、`TreeEntryMeta`、`TreeEntryKind`、`TreeDirectoryState`；不导出组件值。
 
-`FileTreeInput` 携带 `root`、条目、`expanded`、`onToggle(entry, expanded, run)` 和 `onOpen(entry, how)`。条目可以是扁平列表 `entries`，也可以是 `levels`，即每个目录的键到它自己那一层的映射；树很大时，调用方在一层没有变化期间保持同一个对象，只有变了的层会重新计算。可选的 `order` 决定每一层的顺序。`isCompact` 让只有一个子目录的目录和它画在同一行，`run` 给出这一行的所有目录。`selection` 与 `onSelect` 让调用方保管选中项；不给时由树自己保管。可选的 `directories` 按键提供加载、本地化失败和未列完状态，并通过 `omitted` 决定没有绘制条目的目录显示什么：`hidden` 说明其隐藏条目未显示，`unmatched` 用于搜索匹配这类选取结果，什么也不显示。可选的 `highlight` 在名称中标出其文字的每次出现，不区分大小写；`current` 与 `currentRef` 标记并提供当前行的按钮：文件的，或被定位的目录的。`canOpen(entry)` 可以拒绝打开文件而不禁用其附件。`rowTriggerProps(entry, kind, entries)` 为文件夹行和可打开的文件行提供右键菜单处理器；`entries()` 在菜单打开时说明它针对哪些条目：该行在选中项里就是全部选中项，否则只有这一行。Factory 通过 files locale 拥有加载、空目录、未列完与不可用文案；调用方负责数据访问、展开、打开、祖先定位和滚动。
+`FileTreeInput` 携带 `root`、条目、`expanded`、`onToggle(entry, expanded, run)` 和 `onOpen(entry, how)`。条目可以是扁平列表 `entries`，也可以是 `levels`，即每个目录的键到它自己那一层的映射；树很大时，调用方在一层没有变化期间保持同一个对象，只有变了的层会重新计算。一层用 `order` 说明条目已经按什么顺序排好，树也按这个顺序画时就不再排。可选的 `order` 决定每一层的顺序。`isCompact` 让只有一个子目录的目录和它画在同一行，`run` 给出这一行的所有目录。`selection` 与 `onSelect` 让调用方保管选中项；不给时由树自己保管。可选的 `directories` 按键提供加载、本地化失败和未列完状态，并通过 `omitted` 决定没有绘制条目的目录显示什么：`hidden` 说明其隐藏条目未显示，`unmatched` 用于搜索匹配这类选取结果，什么也不显示。可选的 `highlight` 在名称中标出其文字的每次出现，不区分大小写；`current` 与 `currentRef` 标记并提供当前行的按钮：文件的，或被定位的目录的。`canOpen(entry)` 可以拒绝打开文件而不禁用其附件。`rowTriggerProps(entry, kind, entries)` 为文件夹行和可打开的文件行提供右键菜单处理器；`entries()` 在菜单打开时说明它针对哪些条目：该行在选中项里就是全部选中项，否则只有这一行。Factory 通过 files locale 拥有加载、空目录、未列完与不可用文案；调用方负责数据访问、展开、打开、祖先定位和滚动。
 
 `TreeEntry` 为 `{ path, name, meta? }`，`meta` 可以说明它的 `kind`、是否 `hidden` 或 `isReadOnly`、`size`、`modifiedMs` 和 `link`，并用 `onlyDirectories` 给出紧凑行在那些目录列出之前要显示的名字。只有 `/` 分隔层级；父级是最后一个 `/` 前的部分，没有 `/` 时为 `root`。名字保持调用方传入的值；重复路径保留首个条目。根键条目被忽略，包括空根。缺少的中间目录只补一次，显式条目优先。省略 kind 时，路径下有条目则为目录，否则为文件。隐藏行用弱化文字颜色显示，不过滤；大小不显示。链接和只读条目带标记。只有可见层排序，按 `order`，不给时目录优先，再按名字的自然顺序、不区分大小写排列；各层的顺序保留到它变化为止。
 
@@ -110,7 +110,7 @@ kind: "package-reference"
 
 `renderFactorySlot('files.browser', { id, signal, directory, header, … })` 在不属于任何会话的画面上显示一个目录的树，搜索、监听和设置都带着。Host 按 `@deepseek-ai/dsh-session/directory-place` 的 `directoryPlace(directory)` 键解析这样的目录，只有所有者能用；分享会话的查看者会被拒绝。
 
-`id` 在所有画这个 Factory 的地方中标明是哪棵树。树保留的东西（列表、展开、滚动、搜索）按这个 id 找回，`signal` 结束时清掉。同一个 id 换了 `directory`，树从头开始。`current` 在文件已列出时标出它那一行，不会为了找它去展开文件夹。`onOpen(path, how)` 收到文件的绝对路径，按键要求留在树里或在旁边打开时带上 `how`；不给时，文件像没有查看器时那样置灰。`header(controls)` 画树上方的内容，`controls` 能显示搜索栏、显示隐藏条目、重新读取和全部折叠，供调用方的按钮和菜单使用。`order` 和 `isCompact` 交给树。`startAt` 给出第一次画时展开哪些目录、滚到哪里，`onPlace` 告知它们的每次变化，调用方可以据此记住位置。`menuTarget(entries)` 给出各行右键菜单的操作对象；不给时各行没有右键菜单。
+`id` 在所有画这个 Factory 的地方中标明是哪棵树。树保留的东西（列表、展开、滚动、搜索）按这个 id 找回，`signal` 结束时清掉。同一个 id 换了 `directory`，树从头开始。`current` 在文件已列出时标出它那一行，不会为了找它去展开文件夹。`onOpen(path, how)` 收到文件的绝对路径，按键要求留在树里或在旁边打开时带上 `how`；不给时，文件像没有查看器时那样置灰。`header(controls)` 画树上方的内容，`controls` 能显示搜索栏、显示隐藏条目、重新读取、全部折叠，并说明选中了什么，供调用方的按钮、菜单和快捷键使用。`order` 和 `isCompact` 交给树，`leftOut` 列出显示隐藏条目时也不列的名字。`startAt` 给出第一次画时展开哪些目录、滚到哪里，`onPlace` 告知它们的每次变化，调用方可以据此记住位置。`menuTarget(entries)` 给出各行右键菜单的操作对象；不给时各行没有右键菜单。
 
 容器可以用 `--files-row-height`、`--files-row-radius`、`--files-row-hover`、`--files-row-current`、`--files-row-picked`、`--files-row-picked-focused`、`--files-row-focus`、`--files-row-icon`、`--files-guide`、`--files-guide-lit` 和 `--files-stuck` 给各行定自己的尺寸和底色；最后一个是条目滚动时停在顶上的目录的底色。
 

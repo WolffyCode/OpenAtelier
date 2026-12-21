@@ -1,6 +1,7 @@
 /** The flat list of rows: what is in it, and what stays the same between two of them. */
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
+import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeEntry, TreeEntryMeta } from '../src/client/FileTree.tsx'
 import { levelsOf, TreeRowBuilder, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
 
@@ -8,7 +9,8 @@ const directory = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path
 const file = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'file', ...meta } })
 
 /** Levels by directory, each given by its entries. */
-const levels = (record: Record<string, readonly TreeEntry[]>): TreeRowsInput['levels'] => new Map(Object.entries(record))
+const levels = (record: Record<string, readonly TreeEntry[]>, order?: WorkspaceDirectoryOrder): TreeRowsInput['levels'] =>
+  new Map(Object.entries(record).map(([path, entries]) => [path, { entries, order }]))
 
 function input(over: Partial<TreeRowsInput> & Pick<TreeRowsInput, 'levels'>): TreeRowsInput {
   return { root: '/r', expanded: new Set(), directories: undefined, order: undefined, isCompact: false, ...over }
@@ -56,9 +58,21 @@ describe('TreeRowBuilder', () => {
     const builder = new TreeRowBuilder()
     const before = builder.rows(input({ levels: tree }))
     const readOnly = file('/r/a.ts', { isReadOnly: true })
-    const listed = levels({ ...Object.fromEntries(tree), '/r': (tree.get('/r') ?? []).map(entry => entry.path === '/r/a.ts' ? readOnly : entry) })
+    const root = tree.get('/r')?.entries ?? []
+    const listed = new Map([...tree, ['/r', { entries: root.map(entry => entry.path === '/r/a.ts' ? readOnly : entry) }]])
     const after = builder.rows(input({ levels: listed }))
     expect(after.map(row => before.includes(row))).toEqual([true, true, false, true])
+  })
+
+  it('takes a listing already in the order drawn as it is, and orders it once another order is asked for', () => {
+    // No order at all, which shows whether the level was ordered here.
+    const shuffled = [file('/r/b'), file('/r/c'), file('/r/a')]
+    const listed = levels({ '/r': shuffled }, { ...DEFAULT_DIRECTORY_ORDER })
+    const builder = new TreeRowBuilder()
+    expect(drawn(builder.rows(input({ levels: listed, order: { ...DEFAULT_DIRECTORY_ORDER } })))).toEqual(['b', 'c', 'a'])
+    const again = levels({ '/r': [...shuffled, file('/r/0')] }, DEFAULT_DIRECTORY_ORDER)
+    expect(drawn(builder.rows(input({ levels: again })))).toEqual(['b', 'c', 'a', '0'])
+    expect(drawn(builder.rows(input({ levels: again, order: { ...DEFAULT_DIRECTORY_ORDER, isReversed: true } })))).toEqual(['c', 'b', 'a', '0'])
   })
 
   it('orders each level as asked, and again when the times it is ordered by change', () => {
@@ -119,7 +133,7 @@ describe('compact directories', () => {
 
 it('groups flat entries, adding the directories their paths imply', () => {
   const grouped = levelsOf([file('/r/a/b/c.ts'), file('/r/x')], '/r')
-  expect([...grouped].map(([key, level]) => [key, level.map(entry => entry.path)])).toEqual([
+  expect([...grouped].map(([key, level]) => [key, level.entries.map(entry => entry.path)])).toEqual([
     ['/r/a/b', ['/r/a/b/c.ts']], ['/r', ['/r/x', '/r/a']], ['/r/a', ['/r/a/b']],
   ])
 })

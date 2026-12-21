@@ -1103,6 +1103,30 @@
 | 0321-D1202 | `packages/client/ui-sidebar-files/package.json` | 依赖和说明跟上 |
 | 0321-D1203 | `tsconfig.base.json` | ui-brand 的 file-icons 入口的源码路径映射 |
 | 0321-D1205 | `packages/client/tsdown.client.ts` | workspace-files 的 order 是纯函数，放进可以内联的名单 |
+| 0321-D1206 | `packages/api/workspace-files/src/never-listed.ts` | 版本控制目录的名单单独一份，Host 搜索和目录树共用 |
+| 0321-D1206 | `packages/api/workspace-files/src/search.ts` | 版本控制目录的名单单独一份，Host 搜索和目录树共用 |
+| 0321-D1206 | `packages/api/workspace-files/package.json` | 导出这份名单 |
+| 0321-D1206 | `packages/api/workspace-files/tsconfig.client.json` | 导出这份名单 |
+| 0321-D1206 | `packages/api/workspace-files/tsconfig.host.json` | 导出这份名单 |
+| 0321-D1206 | `packages/client/tsdown.client.ts` | 名单可以内联进前端包 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/face.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/store.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/files-navigator.client.spec.tsx` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/scripted-list.client.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明跟上 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
+| 0321-D1206 | `tsconfig.base.json` | 名单入口的源码路径映射 |
 
 ## 定制
 

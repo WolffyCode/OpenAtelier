@@ -21,6 +21,7 @@ import type { DirLevel, FilesTreeState } from '../src/client/store.ts'
 import { locateFile, navigatorGeometry, relativeFileOf } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
 import { mountNavigator, PANE, ROOT, SESSION, TAB } from './mount.client.tsx'
+import { asListed } from './scripted-list.client.ts'
 import type { Mounted } from './mount.client.tsx'
 
 const ROOT_LEVEL: DirLevel = {
@@ -773,7 +774,7 @@ describe('FileNavigator beside a preview', () => {
     expect(scrolled.mock.contexts.at(-1)).toBe(current)
     await act(() => h.script.watches.ready(`${ROOT}/src`, 1))
     await act(() => h.script.settle({ ok: true, value: SRC_LEVEL }))
-    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: SRC_LEVEL })
+    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: asListed(SRC_LEVEL) })
   })
 
   it('finishes a reveal on the kept listings below a directory that fails to list again, so its ancestors stay collapsible', async () => {
@@ -788,7 +789,7 @@ describe('FileNavigator beside a preview', () => {
     expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toMatchObject({ refreshing: true })
     await act(() => h.script.watches.ready(ROOT, 1))
     await act(() => h.script.settle({ ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }) }))
-    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: SRC_LEVEL })
+    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: asListed(SRC_LEVEL) })
     const src = (): HTMLElement => within(back.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })
     act(() => { fireEvent.click(src()) })
     expect(src().getAttribute('aria-expanded')).toBe('false')

@@ -14,7 +14,7 @@ import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context
 import type {} from './locales.ts'
 import { treeKeyAction, TypedName, type TreeKeyAction, type TreeOpening } from './tree-keys.ts'
 import { Entry, Note, StuckRow, type RowActions } from './tree-row-view.tsx'
-import { canExpand, levelsOf, TreeRowBuilder, type EntryRow, type TreeLevel, type TreeRow } from './tree-rows.ts'
+import { canExpand, lastRowUpTo, levelsOf, TreeRowBuilder, type EntryRow, type TreeLevel, type TreeRow } from './tree-rows.ts'
 import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 import css from './FileTree.module.css'
 
@@ -181,20 +181,18 @@ function isAppleKeyboard(): boolean {
 /**
  * The directories whose entries are at the top of what is in sight, while their own rows are not.
  * @param rows - the tree's rows.
- * @param firstInSight - which row is at the top, a part of one included.
+ * @param firstInSight - which row is at the top; it may be there in part.
  * @returns the rows from the outermost.
  */
 function stuckRows(rows: readonly TreeRow[], firstInSight: number): readonly EntryRow[] {
   const stuck: EntryRow[] = []
   for (let level = 0; level < STUCK_MAX; level += 1) {
     // Each row held at the top covers one more, so the next is asked of the first row below them.
-    const underAt = Math.floor(firstInSight) + level
+    const underAt = firstInSight + level
     const under = rows[underAt]
     if (under === undefined || under.depth <= level) break
-    const at = rows.slice(0, underAt).findLastIndex(row => row.depth <= level)
-    const holder = rows[at]
-    const isInSight = at >= firstInSight + level
-    if (holder?.type !== 'entry' || isInSight) break
+    const holder = rows[lastRowUpTo(rows, underAt, level)]
+    if (holder?.type !== 'entry') break
     stuck.push(holder)
   }
   return stuck
@@ -211,9 +209,9 @@ interface LitLevel {
 function litLevelOf(rows: readonly TreeRow[], focusAt: number): LitLevel | undefined {
   const depth = rows[focusAt]?.depth ?? 0
   if (depth === 0) return undefined
-  const from = rows.slice(0, focusAt).findLastIndex(row => row.depth < depth) + 1
-  const after = rows.slice(focusAt).findIndex(row => row.depth < depth)
-  return { from, to: after < 0 ? rows.length : focusAt + after, guide: depth - 1 }
+  let to = focusAt + 1
+  while (to < rows.length && (rows[to]?.depth ?? 0) >= depth) to += 1
+  return { from: lastRowUpTo(rows, focusAt, depth - 1) + 1, to, guide: depth - 1 }
 }
 
 /** The scroll container the tree is in, and how high its rows are, once it is in the document. */
@@ -265,6 +263,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     count: rows.length,
     enabled: isScrolled,
     getScrollElement: useCallback(() => scroller ?? null, [scroller]),
+    // The list moves the element to where it takes it to be, and a tree drawn again is already where the reader left it.
+    initialOffset: useCallback(() => scroller?.scrollTop ?? 0, [scroller]),
     getItemKey: useCallback((index: number) => rows[index]?.key ?? index, [rows]),
     estimateSize: useCallback(() => rowHeight, [rowHeight]),
     scrollMargin: offset,
@@ -277,7 +277,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   })
   // Another height makes every place kept from before wrong.
   useLayoutEffect(() => { virtualizer.measure() }, [virtualizer, rowHeight])
-  const firstInSight = Math.max(0, ((virtualizer.scrollOffset ?? 0) - offset) / rowHeight)
+  const firstInSight = Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - offset) / rowHeight))
   const stuck = useMemo(() => isScrolled ? stuckRows(rows, firstInSight) : [], [isScrolled, rows, firstInSight])
 
   // The keyboard goes to a row once that row is drawn.
@@ -370,7 +370,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const [typed] = useState(() => new TypedName())
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.target as Element).matches(`${ROW_BUTTON}, ${SCROLLER}`)) return
-    const now = performance.now()
+    // When the key was pressed, as a busy page may get to it late.
+    const now = event.timeStamp
     const isLetter = event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey
     if (isLetter && (event.key !== ' ' || typed.isTyping(now))) {
       event.preventDefault()

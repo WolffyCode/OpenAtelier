@@ -2,6 +2,7 @@
 import { readRipgrepLines, spawnRipgrep, type RipgrepLinesResult } from '@deepseek-ai/dsh-util-ripgrep'
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { VERSION_CONTROL_NAMES } from './never-listed.ts'
 import type { WorkspaceFileSearchMatch, WorkspaceFileSearchResult } from './types.ts'
 
 /** Deployment budgets on one search's results, listed files and process. */
@@ -34,9 +35,6 @@ export interface SearchSpec extends SearchLimits {
   /** Whether ripgrep's native ignore rules apply. */
   readonly respectGitignore: boolean
 }
-
-/** VCS metadata never contributes files or inferred directories. */
-const VCS_NAMES = ['.git', '.svn', '.hg', '.bzr', '.jj', '.sl']
 
 /** Quote names as literal rg glob components, not patterns. */
 function exclusion(path: string): string {
@@ -85,7 +83,7 @@ export async function searchWorkspace(
           '--files', ...sorted ? ['--sort=path'] : [], '--null', '--path-separator=/',
           ...spec.includeHidden ? ['--hidden'] : [],
           ...spec.respectGitignore ? [] : ['--no-ignore'],
-          ...[...VCS_NAMES, ...spec.excludedPaths].map(exclusion),
+          ...[...VERSION_CONTROL_NAMES, ...spec.excludedPaths].map(exclusion),
         ],
         cwd: spec.cwd,
         stdio: { stdin: 'ignore', stdout: 'pipe', stderr: { maxBytes: spec.stderrMaxBytes } },
