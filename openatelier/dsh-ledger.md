@@ -1196,6 +1196,16 @@
 | 0311-D80 | `packages/api/session-controller/README.md` | 说明会话来源 |
 | 0311-D80 | `packages/api/session-controller/README.zh.md` | 说明会话来源 |
 | 0311-D80 | `packages/api/session-controller/README.i18n.yaml` | 同步会话来源说明的翻译记录 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/contract/composer-senders.ts` | 定下输入框消息交给别的归属方的契约 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/input/senders.ts` | 按会话登记替代的发送方 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/input/hub.ts` | 普通消息先交给登记的发送方 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/service.ts` | 提供 ctx.conversation.senders |
+| 0311-D81 | `packages/client/ui-conversation/src/client/index.ts` | 导出发送方类型 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 矮卡片可以给出输入区文字的可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 核对消息转交、拒收留草稿和撤掉后恢复 |
+| 0311-D81 | `packages/client/ui-conversation/README.md` | 说明发送方和可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/README.zh.md` | 说明发送方和可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/README.i18n.yaml` | 同步发送方说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
