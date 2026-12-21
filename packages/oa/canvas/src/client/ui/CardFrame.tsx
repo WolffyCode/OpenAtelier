@@ -987,6 +987,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         ref={strip}
         className={css.tabs}
         data-last-selected={lastTab && tabIdOf(lastTab) === headerSelection ? '' : undefined}
+        data-fill-last={fit.fillLast ? '' : undefined}
         data-fit-icons={fit.compact && !canFloatAdd && unseen === 0 ? '' : undefined}
         data-compact={fit.compact ? '' : undefined}
         data-float={canFloatAdd ? '' : undefined}

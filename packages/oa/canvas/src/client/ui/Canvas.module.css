@@ -390,6 +390,11 @@
   padding: 0 var(--v-head-tight-inset);
 }
 
+.tabs[data-fill-last] .tab[aria-selected='true']:last-child {
+  flex: 0 0 100%;
+  max-width: 100%;
+}
+
 .tabs[data-compact] .tab[aria-selected='true']:has(> .statusChip) {
   --tab-status-room: calc(18px + var(--v-head-tight-gap));
 }

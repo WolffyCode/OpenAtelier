@@ -529,6 +529,11 @@ it('keeps the complete running terminal title at 300, folding other tabs before 
   const more = card.locator('[data-oa-tabs-more]')
   await expect.poll(() => more.getAttribute('data-oa-tabs-more')).toBe('2')
   expect(await selected.locator('[data-oa-tab-close]').isVisible()).toBe(true)
+  await expect.poll(() => selected.evaluate((el) => {
+    const strip = el.parentElement?.getBoundingClientRect()
+    const tab = el.getBoundingClientRect()
+    return strip && [tab.left - strip.left, strip.right - tab.right]
+  })).toEqual([0, 0])
   await dragWidth('multi', 330)
   await expect.poll(() => more.count()).toBe(0)
 })

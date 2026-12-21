@@ -15,6 +15,8 @@ import {
 /** How the strip fits. */
 export interface TabStripFit {
   readonly compact: boolean
+  /** The last selection must fill the row so scrollLeft can reach its leading edge. */
+  readonly fillLast?: boolean
   readonly fades: StripFades
   /** How many other tabs are out of sight: the number 「⌄ n」 shows; none hides it. */
   readonly unseen: number
@@ -111,7 +113,9 @@ function measure(
   const scale = strip.offsetWidth === 0 ? 1 : box.width / strip.offsetWidth
   const others = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')].filter(tab => tab !== selected)
   const unseen = unseenTabCount({ left: box.left, right: box.right }, fades, scale, others.map(contentSpanOf))
-  return { compact, fades, unseen, isCrowdedOut: false }
+  // No next tab peeks out after the last one. Preserve a full left fade when it fits beside the selection.
+  const fillLast = active === strip.lastElementChild && room - selectedWidth < FADE_WIDTH.left
+  return { compact, fades, unseen, isCrowdedOut: false, fillLast }
 }
 
 /**
@@ -121,7 +125,7 @@ function measure(
  */
 function isSameFit(left: TabStripFit, right: TabStripFit): boolean {
   return left.compact === right.compact && left.unseen === right.unseen && left.isCrowdedOut === right.isCrowdedOut
-    && left.fades.left === right.fades.left && left.fades.right === right.fades.right
+    && left.fillLast === right.fillLast && left.fades.left === right.fades.left && left.fades.right === right.fades.right
 }
 
 /**
@@ -165,7 +169,7 @@ export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStri
   useLayoutEffect(() => {
     const stripElement = strip.current
     if (stripElement !== null && !moving && preview === undefined) revealSelected(stripElement, selected)
-  }, [strip, tabKey, selected, picked, fit.compact, fit.isCrowdedOut])
+  }, [strip, tabKey, selected, picked, fit.compact, fit.isCrowdedOut, fit.fillLast])
   useLayoutEffect(() => {
     const stripElement = strip.current
     const growElement = grow.current
