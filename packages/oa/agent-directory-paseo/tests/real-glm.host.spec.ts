@@ -170,7 +170,8 @@ async function start(run: Run, entry: RelayEntry) {
       ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
     },
   })
-  const provider = claudeProvider(runtime, { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }, report)
+  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, claudeConfigDirectory: paths.claude }
+  const provider = claudeProvider(runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report)
   const unregister = host.register(provider)
@@ -297,6 +298,8 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
       assert.fail(`Creation is not offered: availability ${claude.availability}, login ${claude.login}`)
     }
     // 2. An empty Session, claimed under the reserved id.
+    await assert.rejects(host.create({ operationId: operation('early'), hostId, agentId, cwd: run.paths.work, ...model }, signal), /trust/i)
+    await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
     // No mode chosen: the default asks, so the write and the command below come to the user.
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const listed = await host.listSessions({ hostId }, signal)

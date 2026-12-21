@@ -6,7 +6,7 @@ import type {
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
   OptionsQuery, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
-  SessionEntry, SessionIndex, SessionRef, ShellInput, TaskId, WhenBusy,
+  SessionEntry, SessionIndex, SessionRef, TaskId, TrustQuery, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import type { Resume } from './types.ts'
 import { failure } from './failures.ts'
@@ -63,13 +63,13 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   }
 
   @Remote
-  async trust(query: DirectoryQuery, signal: AbortSignal): Promise<DirectoryTrust> {
-    return unavailable(query, signal)
+  async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
+    return this.host.trust(query, signal)
   }
 
   @Remote
   async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
-    return unavailable(query, signal)
+    await this.host.trustDirectory(query, signal)
   }
 }
 
@@ -176,11 +176,6 @@ export class Conversations extends TypertRemoteService implements Conversation {
   }
 
   @Remote
-  async retry(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'retry', signal, (channel, native, scope) => channel.retry?.(native, scope))
-  }
-
-  @Remote
   async reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled> {
     return unavailable({ ref, operationId }, signal)
   }
@@ -198,11 +193,6 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void> {
     await this.host.rewind(ref, input, signal)
-  }
-
-  @Remote
-  async shell(ref: SessionRef, input: ShellInput, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'shell', signal, (channel, native, scope) => channel.shell?.(native, input, scope))
   }
 
   @Remote

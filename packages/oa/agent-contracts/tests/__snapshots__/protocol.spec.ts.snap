@@ -155,10 +155,8 @@ export interface SessionChannel {
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>;
     promote?(native: NativeRef, id: OA.MessageId, how: Exclude<OA.WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
-    retry?(native: NativeRef, signal: AbortSignal): Promise<void>;
     reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>;
     rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>;
-    shell?(native: NativeRef, input: OA.ShellInput, signal: AbortSignal): Promise<void>;
     addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>;
     earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>;
     search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>;
@@ -172,6 +170,9 @@ export type Mutation = {
 } | {
     kind: 'archive' | 'unarchive' | 'mark-read';
 };
+export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'unreadable'> {
+    readonly trusted: readonly string[];
+}
 export interface AgentProvider {
     readonly key: ProviderKey;
     readonly instance: InstanceId;
@@ -184,6 +185,7 @@ export interface AgentProvider {
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
     mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
+    inspectDirectory?(cwd: string, signal: AbortSignal): Promise<DirectoryReport>;
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
@@ -306,7 +308,7 @@ export interface AgentEntry {
     }[];
     readonly capabilities: readonly Capability[];
 }
-export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'steer' | 'queue' | 'interrupt' | 'retry' | 'reconcile' | 'finish-setup' | 'abandon' | 'shell' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
+export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'finish-setup' | 'abandon' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
 export interface Origin {
     readonly ref: SessionRef;
     readonly until?: MessageId;
@@ -416,6 +418,12 @@ export interface DirectoryTrust {
         readonly name: string;
         readonly command: string;
     }[];
+    readonly unreadable: readonly string[];
+}
+export interface TrustQuery {
+    readonly hostId: HostId;
+    readonly agentId: AgentId;
+    readonly cwd: string;
 }
 export interface DirectoryQuery {
     readonly hostId: HostId;
@@ -425,7 +433,7 @@ export interface AgentCatalog {
     list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
-    trust(query: DirectoryQuery, signal: AbortSignal): Promise<DirectoryTrust>;
+    trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;
     trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>;
     options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>;
@@ -630,7 +638,6 @@ export type PublicUpdate = {
     output?: ToolOutput;
     error?: string;
     outcome?: 'denied' | 'cancelled';
-    byUser?: true;
     parentToolCallId?: string;
     taskId?: TaskId;
 } | {
@@ -773,10 +780,6 @@ export interface RewindInput {
     readonly to: MessageId;
     readonly scope: 'conversation' | 'files' | 'both';
 }
-export interface ShellInput {
-    readonly operationId: OperationId;
-    readonly command: string;
-}
 export interface Conversation {
     create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>;
     follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
@@ -786,12 +789,10 @@ export interface Conversation {
     configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>;
     promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
-    retry(ref: SessionRef, signal: AbortSignal): Promise<void>;
     reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>;
     finishSetup(ref: SessionRef, signal: AbortSignal): Promise<void>;
     abandon(ref: SessionRef, signal: AbortSignal): Promise<void>;
     rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>;
-    shell(ref: SessionRef, input: ShellInput, signal: AbortSignal): Promise<void>;
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
     earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>;
     search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>;

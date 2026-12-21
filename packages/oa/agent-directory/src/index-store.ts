@@ -37,8 +37,8 @@ const operation = { operationId: identifier<OperationId>(), digest: z.string().r
 /** Every capability, so the compiler reports one the index would refuse to store. */
 const capabilities = Object.keys({
   create: true, send: true, follow: true, cancel: true, respond: true, rename: true, archive: true, unarchive: true,
-  'mark-read': true, configure: true, steer: true, queue: true, interrupt: true, retry: true, reconcile: true,
-  'finish-setup': true, abandon: true, shell: true, 'add-directory': true, 'rewind-conversation': true,
+  'mark-read': true, configure: true, steer: true, queue: true, interrupt: true, reconcile: true,
+  'finish-setup': true, abandon: true, 'add-directory': true, 'rewind-conversation': true,
   'rewind-files': true, fork: true, 'carry-in': true, import: true, limits: true, earlier: true, search: true,
   'follow-task': true, 'stop-task': true, 'archive-task': true,
 } satisfies Record<Capability, true>) as [Capability, ...Capability[]]
@@ -54,6 +54,8 @@ const binding = z.strictObject({
 const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'login-required', 'storage'])
 const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
+  /** Directories the user trusts, by their real path. */
+  trusted: z.array(cwd).default([]),
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
     ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
@@ -140,7 +142,7 @@ export class IndexStore {
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
     const path = join(directory, 'index.json')
-    const store = new IndexStore(path, { formatVersion, hostId: owner, bindings: [], creates: [], sends: [] })
+    const store = new IndexStore(path, { formatVersion, hostId: owner, trusted: [], bindings: [], creates: [], sends: [] })
     const acquired = Promise.withResolvers<undefined>()
     store.writer = withFileLock(path, async () => {
       acquired.resolve(undefined)
