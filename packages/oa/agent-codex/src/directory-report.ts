@@ -111,7 +111,11 @@ export async function inspectDirectory(directory: string, userConfig: string): P
   const config = await readFields(userConfig, parse).catch(() => undefined) ?? {}
   const configuredMarkers = config.project_root_markers
   const markers = Array.isArray(configuredMarkers) ? configuredMarkers.filter(marker => typeof marker === 'string') : defaultRootMarkers
-  const layers = await projectLayers(directory, markers)
+  // A Session on a connection reads Codex's settings from that connection's home, where the default markers hold.
+  const ownLayers = await projectLayers(directory, markers)
+  // Every layer is the directory or one above it, so the shorter path is the higher one.
+  const allLayers = new Set([...ownLayers, ...await projectLayers(directory, defaultRootMarkers)])
+  const layers = [...allLayers].sort((one, other) => one.length - other.length)
   const runs: Run[] = []
   const plugins: Plugin[] = []
   const widens: Widening[] = []
@@ -124,6 +128,6 @@ export async function inspectDirectory(directory: string, userConfig: string): P
     const enabled = Object.entries(fieldsOf(project.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
     plugins.push(...enabled.map(([name]) => ({ name, readable: false })))
   }
-  const root = layers[0] ?? directory
+  const root = ownLayers[0] ?? directory
   return { trusted: isTrustedIn(config, [directory, root]) ? [directory] : [], runs, plugins, widens, unreadable }
 }

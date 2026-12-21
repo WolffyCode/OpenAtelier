@@ -58,8 +58,20 @@ const ownAccount = 'official'
 /** The model provider each connection's Codex home names, and the variable its key comes in. */
 const providerId = 'openatelier'
 const keyVariable = 'OPENATELIER_SUPPLIER_KEY'
+const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const directoryMode = 0o700
 const fileMode = 0o600
+
+/** @param address An endpoint's address.
+ * @returns Whether the key may be sent to it: over HTTPS, or to this machine.
+ */
+function isSafeAddress(address: string): boolean {
+  if (!URL.canParse(address)) {
+    return false
+  }
+  const { protocol, hostname } = new URL(address)
+  return protocol === 'https:' || (protocol === 'http:' && loopbackHosts.has(hostname))
+}
 
 /** @param home The connection's Codex home, created or brought up to date.
  * @param config The connection.
@@ -91,10 +103,10 @@ export function suppliersOf(configs: readonly SupplierConfig[], homes: string, k
   return configs.map((config) => {
     const { id, label, baseUrl, credential, models } = config
     // The id names a directory, so it may not climb out of the homes.
-    const isUsable = !ids.has(id) && /^[\w-]+$/.test(id) && URL.canParse(baseUrl) && models.length > 0
+    const isUsable = !ids.has(id) && /^[\w-]+$/.test(id) && isSafeAddress(baseUrl) && models.length > 0
     if (!isUsable) {
       throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(
-        `Connection ${id} needs an id of its own made of letters, digits, _ and -, a valid address and a model`,
+        `Connection ${id} needs an id of its own made of letters, digits, _ and -, an HTTPS address or one on this machine, and a model`,
       )
     }
     ids.add(id)

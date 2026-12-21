@@ -52,10 +52,14 @@ test('without a root marker only the directory itself is read', async () => {
   write(join(session, '.codex', 'config.toml'), server('own'))
   const report = await inspectDirectory(session, userConfig)
   assert.deepEqual(report.runs, [{ kind: 'mcp-server', name: 'own', command: 'node own.mjs' }])
-  // Markers set in the user's configuration take the place of `.git`.
+  // Markers set in the user's configuration take the place of `.git` for Sessions on the user's own account.
   write(userConfig, 'project_root_markers = [".project"]\n')
   writeFileSync(join(root, 'loose', '.project'), '')
   assert.deepEqual((await inspectDirectory(session, userConfig)).runs.map(run => run.name), ['parent', 'own'])
+  // A Session on a connection keeps to `.git`, so what lies between a `.git` and the directory is listed as well.
+  mkdirSync(join(root, '.git'))
+  write(join(root, '.codex', 'config.toml'), server('top'))
+  assert.deepEqual((await inspectDirectory(session, userConfig)).runs.map(run => run.name), ['top', 'parent', 'own'])
 })
 
 test('a project the user trusted in Codex is trusted for the directory and its project root only', async () => {

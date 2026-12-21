@@ -52,10 +52,15 @@ test('a connection that could not be told apart, placed, reached or used fails t
   const keys: KeyStore = { resolve: () => Promise.resolve(undefined) }
   for (const configs of [
     [{ ...relay, id: 'official' }], [relay, relay], [{ ...relay, id: '../up' }], [{ ...relay, baseUrl: 'relay' }], [{ ...relay, models: [] }],
+    [{ ...relay, baseUrl: 'http://relay.example.invalid/v1' }],
   ]) {
     assert.throws(() => suppliersOf(configs, homes, keys), TypeError, JSON.stringify(configs.map(({ id }) => id)))
   }
   assert.throws(() => suppliersOf([{ ...relay, credential: 'not a name' }], homes, keys))
+  // The key goes in the clear only to this machine.
+  for (const local of ['http://127.0.0.1:8080/v1', 'http://localhost:8080/v1', 'http://[::1]:8080/v1']) {
+    assert.equal(suppliersOf([{ ...relay, id: 'local', baseUrl: local }], homes, keys).length, 1, local)
+  }
 })
 
 test('the configuration names each field a connection needs, and connections need a place for their homes', () => {

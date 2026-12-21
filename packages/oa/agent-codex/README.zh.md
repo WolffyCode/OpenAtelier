@@ -22,16 +22,16 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。私有守护进程不会把用户环境里的 `CODEX_HOME` 传下去，所以 Codex 用 `~/.codex`；运行时的提供方设置给 Codex 另设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Responses 接口的端点：标识、名称、到 `/v1` 为止的地址、模型，以及密钥在凭据库里的名字。每个端点在 `homesDirectory` 下有自己的 Codex 目录，默认是 `OA_DATA_ROOT` 里的 `oa/codex-homes`。配置里从不写密钥本身。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。私有守护进程不会把用户环境里的 `CODEX_HOME` 传下去，所以 Codex 用 `~/.codex`；运行时的提供方设置给 Codex 另设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Responses 接口的端点：标识、名称、到 `/v1` 为止的地址（HTTPS，或本机的 HTTP）、模型，以及密钥在凭据库里的名字。每个端点在 `homesDirectory` 下有自己的 Codex 目录，默认是 `OA_DATA_ROOT` 里的 `oa/codex-homes`。配置里从不写密钥本身。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
 新会话用 `auto`，也就是 Codex 自己的默认：工作区里改文件、沙箱里跑命令不问，越出沙箱才问用户。Paseo 0.22.2 没有每次都问的模式；它自己的默认是 Codex 支持时用 `auto-review`，会把用户的批准交给一个审核 agent。账号状态是未知：守护进程的 Codex 诊断信息只写命令和版本。
 
-Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（默认 `.git`，用户配置里可以用 `project_root_markers` 改）；没有标记时只算会话目录本身。项目没被信任时，它照样启动这些目录里的 MCP 服务器，所以先问用户。模块列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks，以及这些目录启用的插件（只列名字）。Codex 自己的配置里把会话目录或它的项目根标为信任的，算作已信任。这些文件都只读不写。
+Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（`.git`；用户自己账号的会话还认用户配置里的 `project_root_markers`）；没有标记时只算会话目录本身。项目没被信任时，它照样启动这些目录里的 MCP 服务器，把 `shell_environment_policy.set` 的变量交给每条命令，让 `shell_environment_policy.exclude` 盖掉用户的排除，并把 `sandbox_workspace_write.writable_roots` 和 `network_access` 并进会话的沙箱，所以先问用户。模块列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks、这些目录启用的插件（只列名字），以及放宽沙箱或环境的设置（变量的值不显示）。`notify` 和 `model_providers` 在项目里会被忽略。Codex 自己的配置里把会话目录或它的项目根标为信任的，算作已信任。这些文件都只读不写。
 
-命令的批准显示 Codex 为它报的执行目录；不这样，守护进程会显示会话目录。改动只有整份 diff 都显示出来才能批准；守护进程会把超过 12000 字的截断。MCP 的请求只能拒绝，因为守护进程只留了服务器的表单，没留调用的入参。
+Codex 只在命令或改动要越出沙箱时才问，所以批准都标明“在沙箱外运行”，并带 Codex 给的理由。命令显示 Codex 为它报的执行目录；不这样，守护进程会显示会话目录。改动只有整份 diff 都显示出来才能批准，一个文件一项；守护进程会把超过 12000 字的截断。批准计划时会关掉 Codex 的计划开关，并用一起选的模式接着做。没有本会话一直允许：守护进程只回 Codex 单次的允许或拒绝。MCP 的请求只能拒绝，因为守护进程只留了服务器的表单，没留调用的入参。
 
 供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），也不把密钥交给 Codex 运行的命令。
 
@@ -50,8 +50,10 @@ Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根�
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
+- 会话一直用建它时的供应商：它的历史在那个供应商的 Codex 目录里，换了供应商读不到。
 - 走供应商的会话用那个供应商的 Codex 目录，不用 `~/.codex`：用户自己的 MCP 服务器、说明、技能和信任过的项目在那里都不生效。
 - 保密提问的答案会原样写进守护进程的历史和 Codex 自己的会话文件。对话里显示成遮住的。
+- `/review`、`/init` 等这里没有对应动作的终端命令不提供：守护进程没有办法执行它们。
 - 项目的 hooks 只在 Codex 配置信任了这个项目、也信任了那一条时才运行。清单照样全列出来，但不包括链接 worktree 时 Codex 从主检出读的 hooks。
 - Codex 0.177.4 在默认模式下提问，要打开 `default_mode_request_user_input` 这个功能；否则只在计划模式里提问。
 
