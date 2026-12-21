@@ -302,6 +302,33 @@ describe('canvas store', () => {
     expect(strip).toEqual([kept, { ...dragged, cardId: targetId, order: 1 }])
   })
 
+  it('rejects a whole renumbering when a second window has taken the final tab of the batch', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
+    const { store, ctx } = await startHost(root)
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const other = brandString<CardId>('other')
+    const make = (name: string, order: number) => newComponentRecord({
+      id: brandString<ComponentId>(name), cardId, order, kind: 'test.note', state: name,
+    })
+    const tabs = [make('a', 0), make('b', Number.EPSILON), make('c', 4), make('d', 5)] as const
+    const [a, b, c, d] = tabs
+    await store.write([
+      { type: 'card', value: cardOf(canvasId, { selected: a.id }) },
+      { type: 'card', value: cardOf(canvasId, { id: other }) },
+      ...tabs.map(value => ({ type: 'component' as const, value })),
+    ], nextTicket())
+    const reorder: CanvasChange = { type: 'move-tab', sourceId: cardId, cardId, id: c.id, before: b.id }
+    await store.write([{ type: 'move-tab', sourceId: cardId, cardId: other, id: d.id, before: null }],
+      { writer: 'other-window', seq: 1, answeredThrough: 0 })
+    const before = await baselineOf(store)
+    await expect(store.write([reorder, { ...reorder, id: d.id }], nextTicket())).rejects.toThrow('changed cards')
+    expect(await baselineOf(store)).toEqual(before)
+    await store.write([reorder], nextTicket())
+    const reopened = await baselineOf(await restart(ctx, root))
+    const ordered = reopened.components.filter(item => item.cardId === cardId).sort((left, right) => left.order - right.order)
+    expect(ordered.map(item => [item.id, item.order])).toEqual([[a.id, 0], [c.id, 1], [b.id, 2]])
+  })
+
   it('repairs what an interrupted write order left when it opens', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { ctx, store } = await startHost(root)

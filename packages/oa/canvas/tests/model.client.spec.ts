@@ -1516,6 +1516,12 @@ describe('tab actions (K11)', () => {
     const a = placeOf(await model.open(openRequest('a'), { userInitiated: true }))
     const b = placeOf(await model.open(openRequest('b'), { userInitiated: true, card: a.cardId }))
     const copy = placeOf(await model.duplicateTab(a.componentId))
+    const insertion = harness.sent.find(batch => batch.some(change => change.type === 'component' && change.value.id === copy.componentId))
+    expect(insertion).toMatchObject([
+      { type: 'component', value: { id: copy.componentId, order: 2 } },
+      { type: 'move-tab', id: copy.componentId, sourceId: a.cardId, cardId: a.cardId, before: b.componentId },
+      { type: 'card-patch', id: a.cardId, fields: { selected: copy.componentId } },
+    ])
     expect(near).toBe(a.componentId)
     expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind === 'component' ? tab.record.id : 'placeholder'))
       .toEqual([a.componentId, copy.componentId, b.componentId])

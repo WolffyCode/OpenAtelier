@@ -28,7 +28,7 @@ import type {
   UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
-import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
+import { isPinned, newComponentRecord, placeAmong, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import {
   findSpotFrom, isClearSpot, isInsideBounds, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, planFitInto,
@@ -1518,7 +1518,10 @@ export class CanvasModel implements CanvasService {
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
     const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
     const insertAt = rightOfIndex < 0 ? siblings.length : rightOfIndex + 1
-    const order = replaced?.order ?? orderBetween(siblings, insertAt)
+    // Only the Host can renumber existing tabs. Create at the end, then move in the same write.
+    const before = siblings[insertAt]
+    const append = placeAmong(siblings, siblings.length)
+    const order = replaced?.order ?? append.order
     const component = newComponentRecord({
       id: this.newComponentId(), cardId: card.id, order, kind: type.kind, state: jsonOf(state),
       ...hostId === undefined ? {} : { hostId },
@@ -1527,6 +1530,10 @@ export class CanvasModel implements CanvasService {
     const opened: CardRecord = { ...card, status: 'open', selected: component.id }
     const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
     changes.push({ type: 'component', value: component })
+    const needsPlacement = before !== undefined || append.renumbered.length > 0
+    if (replaced === undefined && needsPlacement) {
+      changes.push({ type: 'move-tab', id: component.id, sourceId: card.id, cardId: card.id, before: before?.id ?? null })
+    }
     // The card keeps its size and place; the new tab fills it where the grid was (卡片实现规格 10.3).
     if (replaced !== undefined) changes.push({ type: 'close-tab', id: replaced.id, keepsCard: true })
     changes.push({ type: 'card', value: opened })
