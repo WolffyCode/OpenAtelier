@@ -53,13 +53,16 @@ export async function projectPersonas(directory: string): Promise<Persona[]> {
 }
 
 /**
- * Modes in the file of an agent with which it may do things unasked as a subagent of a Session that asks. Measured on
+ * Modes in the file of an agent with which it does nothing unasked as a subagent of a Session that asks. Measured on
  * Claude Code 2.1.353: with `acceptEdits` it changes files unasked and asks for other commands, with `auto` it asks for
  * nothing and a classifier decides. With `bypassPermissions` it still asked for everything, but Claude Code's documentation
- * says otherwise and another version may follow it, so the user is warned all the same. With `plan` it asks, and with
- * `dontAsk` it is refused what would be asked for.
+ * says otherwise and another version may follow it, so the user is warned all the same, as of any mode not known here.
  */
-const unaskedModes = ['acceptEdits', 'auto', 'bypassPermissions']
+const askingModes = [
+  'default', 'plan',
+  // What would be asked for is refused.
+  'dontAsk',
+]
 
 /** @param persona One agent.
  * @returns The mode its file asks for, and whether it may act unasked for it.
@@ -69,7 +72,7 @@ export function modeOf({ head }: Persona): Pick<PersonaEntry, 'fileModeId' | 'ma
   if (mode === undefined) {
     return {}
   }
-  return unaskedModes.includes(mode) ? { fileModeId: mode, mayActUnasked: true } : { fileModeId: mode }
+  return askingModes.includes(mode) ? { fileModeId: mode } : { fileModeId: mode, mayActUnasked: true }
 }
 
 /** A Session started as the agent goes by `--permission-mode`, which the daemon always gives, whatever the file asks for

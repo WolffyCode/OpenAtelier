@@ -147,7 +147,7 @@ test('a Session can start as an agent of the user or the project, and what the p
   const { root, repo, write, files } = setup(context)
   const agent = (path: string, name: string, more = '') => write(path, `---\nname: ${name}\ndescription: From ${path}\n${more}---\nHello`)
   const own = join(root, 'state/agents')
-  agent('state/agents/deep/mine.md', 'mine', 'permissionMode: acceptEdits\n')
+  agent('state/agents/deep/mine.md', 'mine', 'permissionMode: some-new-mode\n')
   agent('state/agents/both.md', 'both')
   agent('.claude/agents/above.md', 'above')
   mkdirSync(join(root, 'repo/.git'), { recursive: true })
@@ -160,11 +160,11 @@ test('a Session can start as an agent of the user or the project, and what the p
   )
   // Claude Code 2.1.353 looks no further than the repository's root.
   assert.deepEqual(await listed(repo), [
-    ['both', 'From repo/.claude/agents/both.md', 'bypassPermissions', true], ['mine', 'From state/agents/deep/mine.md', 'acceptEdits', true],
+    ['both', 'From repo/.claude/agents/both.md', 'bypassPermissions', true], ['mine', 'From state/agents/deep/mine.md', 'some-new-mode', true],
     ['near', 'From repo/app/.claude/agents/near.md', 'plan', undefined],
   ])
   assert.deepEqual(await listed(), [
-    ['both', 'From state/agents/both.md', undefined, undefined], ['mine', 'From state/agents/deep/mine.md', 'acceptEdits', true],
+    ['both', 'From state/agents/both.md', undefined, undefined], ['mine', 'From state/agents/deep/mine.md', 'some-new-mode', true],
   ])
   const { runs, widens } = await inspectDirectory(repo, files)
   assert.deepEqual(runs, [

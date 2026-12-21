@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
+import type { ConversationFrame, MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
 import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
 import { claudeEnvironment, relayEntry } from './support/glm-relay.ts'
 import {
@@ -598,6 +598,18 @@ test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goe
 }))
 
 const everything = ['files', 'exec']
+/** @param frames A conversation as it is opened.
+ * @returns The tools called in it, and how each call stands.
+ */
+async function callsIn(frames: AsyncIterable<ConversationFrame>) {
+  for await (const frame of frames) {
+    const rows = frame.kind === 'baseline' ? frame.page.rows : []
+    return rows.flatMap(({ item }) => (
+      item.kind === 'update' && item.update.sessionUpdate === 'tool_call' ? [{ tool: item.update.name, status: item.update.status }] : []
+    ))
+  }
+  return []
+}
 /** Agents whose files ask for a mode of their own, of the project and of the user, and what they ask the user for. */
 const ownModes = [
   { name: 'plain', mode: undefined, isUsers: false, asks: everything, makes: true },
@@ -613,7 +625,7 @@ const ownModes = [
 test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes of an agent\'s own file apply', { timeout: caseMs }, real(async (setup) => {
   const { run, host, ref, signal, conversation, session, send, status } = setup
   assert.equal(session().config?.find(({ id }) => id === 'mode')?.currentValue, 'default')
-  for (const { name, asks, makes } of ownModes) {
+  for (const { name, mode, asks, makes } of ownModes) {
     const file = join(run.paths.work, `${name}.txt`)
     const ran = join(run.paths.work, `${name}-ran.txt`)
     const before = conversation.users()
@@ -631,6 +643,13 @@ test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes o
       return conversation.users() > before && task !== undefined && task.status !== 'running' && !session().turn && (await status()) !== 'running'
     }, replyMs, `the work of ${name}`)
     run.record('subagent', { name, kinds, made: existsSync(file), ran: existsSync(ran) })
+    if (mode === 'dontAsk') {
+      // It did try: that nothing was asked and nothing made would be so without a try as well.
+      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      const calls = await callsIn(host.followTask(ref, task!.id, undefined, signal))
+      run.record('refused', calls)
+      assert.ok(calls.some(({ tool, status: outcome }) => tool === 'Write' && outcome === 'failed'))
+    }
     // A command under `auto` is left to a classifier, which the relay does not have.
     assert.deepEqual([kinds, existsSync(file)], [[...asks], makes], name)
   }

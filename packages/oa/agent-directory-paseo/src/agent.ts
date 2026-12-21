@@ -11,8 +11,17 @@ import type { AgentSnapshot } from './client.ts'
 /** What reading the account can find. */
 export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknown'>
 
+/** A call of the history that a request is about. */
+export interface FoundCall {
+  readonly id: string
+  readonly input: NonNullable<AgentSnapshot['pendingPermissions'][number]['input']>
+}
+
 /** A request of the agent that waits for the user, as the daemon keeps it. */
-export type PermissionRequest = AgentSnapshot['pendingPermissions'][number]
+export type PermissionRequest = AgentSnapshot['pendingPermissions'][number] & {
+  /** Set when the daemon left the call out and the history has it (`takesInputFromHistory`). `input` is then the call's. */
+  readonly call?: FoundCall
+}
 
 /** A question and the user's answer to it: the labels chosen, then any text of the user's own. */
 export interface QuestionAnswer { readonly question: Question; readonly values: readonly string[] }
@@ -109,6 +118,13 @@ export interface PaseoAgent {
   readonly opensMentionsInLastTextOnly: boolean
   /** @returns The call a request is about, as the history names it, or undefined when the daemon does not say. */
   callIn(request: PermissionRequest): string | undefined
+  /**
+   * Present when the daemon passes on requests about MCP tools without the call and its input.
+   * @returns Whether a request is one of those, about a call of the conversation itself and not of a subagent. Its call is
+   * then looked for in the history and given with the request (`call`), unless it could be another one or was cut. Without
+   * it `unshownIn` still has to say that the input is not shown.
+   */
+  takesInputFromHistory?(request: PermissionRequest, sessionId: string | undefined): boolean
   /** @returns Where the command of a request will run, only as the agent itself says it. */
   commandDirectoryIn(request: PermissionRequest): string | undefined
   /** @returns Whether an approved call runs outside the sandbox the agent otherwise works in. */
