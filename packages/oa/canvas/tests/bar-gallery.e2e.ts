@@ -4,13 +4,15 @@ import { writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { openCanvas, openAnotherWindow } from './support/composition-window.ts'
 
-const OUTPUT = process.env.OA_BAR_SHOTS ?? '/tmp/oa-0321/bars'
+const OUTPUT = process.env.OA_BAR_SHOTS?.trim()
 const VIEWPORT = { width: 1440, height: 900 }
 
 it('previews a chat button and places it on the left bar at the indicated insertion line', async () => {
   const first = await openCanvas()
   const page = await openAnotherWindow(first.page, VIEWPORT, { locale: 'zh-CN', deviceScaleFactor: 2 })
-  const shoot = (name: string) => page.screenshot({ path: join(OUTPUT, name + '.png'), animations: 'disabled' })
+  const shoot = async (name: string) => {
+    if (OUTPUT) await page.screenshot({ path: join(OUTPUT, name + '.png'), animations: 'disabled' })
+  }
   await page.mouse.click(350, 20, { button: 'right' })
   await page.getByRole('menuitem', { name: /边栏图标设置|Bar icon settings/u }).click()
   await page.getByRole('menu').waitFor({ state: 'detached' })
@@ -52,7 +54,7 @@ it('previews a chat button and places it on the left bar at the indicated insert
   })
   const shellFont = await page.locator('[data-oa-bar="top"]').evaluate(row => getComputedStyle(row.parentElement ?? row).fontFamily)
   for (const measured of metrics) expect(measured.fontFamily, measured.selector).toBe(shellFont)
-  writeFileSync(join(OUTPUT, 'metrics.json'), JSON.stringify({ metrics, line }))
+  if (OUTPUT) writeFileSync(join(OUTPUT, 'metrics.json'), JSON.stringify({ metrics, line }))
   expect(await chat.count()).toBe(0)
   expect(await dialog.boundingBox()).toMatchObject({ width: 816, y: 58 })
   expect(await preview.boundingBox()).toMatchObject({ width: 784, height: 490 })
@@ -64,7 +66,9 @@ it('previews a chat button and places it on the left bar at the indicated insert
   if (!narrowPreview || !narrowButton || !footer) throw new Error('Missing compact preview controls')
   expect(narrowButton.width).toBeCloseTo(28 * 1.4 * narrowPreview.width / VIEWPORT.width, 1)
   expect(footer.y + footer.height).toBeLessThan(narrowWindow.height)
+  await shoot('narrow')
   await tray.locator('[data-button="search"]').scrollIntoViewIfNeeded()
+  await shoot('narrow-scrolled')
   expect(await dialog.getByRole('button', { name: '好了' }).boundingBox()).toEqual(footer)
   await page.setViewportSize(VIEWPORT)
   await placed.dragTo(tray)
