@@ -18,7 +18,32 @@ export const FILES_SERVICE = 'files'
 export interface FilesTabState {
   /** The directory's absolute path on the computer the application runs on; absent until one is chosen. */
   readonly directory?: string
+  /** What of {@link DEFAULT_VIEW} the user changed for this tab. */
+  readonly view?: Partial<FilesView>
+  /** The folders open in {@link directory}, by absolute path; at most {@link EXPANDED_KEPT}. */
+  readonly expanded?: readonly string[]
+  /** Where the tree is scrolled to, in pixels. */
+  readonly scrollTop?: number
 }
+
+/** How a tab shows its folders. */
+export interface FilesView {
+  /** What the entries of a folder are ordered by; `type` is the extension, `modified` puts the newest first. */
+  readonly sortBy: 'name' | 'type' | 'modified'
+  readonly isReversed: boolean
+  readonly foldersFirst: boolean
+  /** Whether names in upper and lower case are ordered together, or those beginning with one of them first. */
+  readonly letterCase: 'mixed' | 'upper' | 'lower'
+  /** Whether folders that hold nothing but the next are one row. */
+  readonly isCompact: boolean
+}
+
+/** What a tab shows its folders like until the user changes it. */
+export const DEFAULT_VIEW: FilesView = {
+  sortBy: 'name', isReversed: false, foldersFirst: true, letterCase: 'mixed', isCompact: true,
+}
+/** How many open folders a tab remembers over a restart. */
+export const EXPANDED_KEPT = 500
 
 /** A file tree tab as it is now. */
 export interface FilesSnapshot {

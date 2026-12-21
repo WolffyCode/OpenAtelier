@@ -1,0 +1,207 @@
+/**
+ * How one row of the file tree is drawn: its indent and lines, its arrow and icon, its name or names, and what a
+ * directory says in place of entries. A row is drawn again only when one of its own facts changes.
+ */
+import { memo } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
+import clsx from 'clsx'
+import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { FileTypeIcon, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TreeEntry } from './FileTree.tsx'
+import { matchRanges } from './search-tree.ts'
+import { canExpand, type EntryRow, type NoteRow } from './tree-rows.ts'
+import css from './FileTree.module.css'
+
+/** Names up to this long are cut only at their end. */
+const LONG_NAME = 22
+/** How much of a long name's end stays in sight at most, its extension and two letters before it. */
+const LONG_NAME_END = 14
+const NAME_END = /(?:\.(?:test|spec|stories|module|config|d|min))?\.[^.\s]+$/i
+/** The piece of a name from one place to another, with the occurrences of the text to highlight marked. */
+function NamePiece({ name, from, to, ranges }: {
+  readonly name: string
+  readonly from: number
+  readonly to: number
+  readonly ranges: readonly (readonly [number, number])[]
+}): ReactNode {
+  const parts: ReactNode[] = []
+  let at = from
+  for (const [rangeStart, rangeEnd] of ranges) {
+    const start = Math.max(rangeStart, from)
+    const end = Math.min(rangeEnd, to)
+    if (start >= end) continue
+    if (start > at) parts.push(name.slice(at, start))
+    parts.push(<mark key={start} className={css.match}>{name.slice(start, end)}</mark>)
+    at = end
+  }
+  if (at < to) parts.push(name.slice(at, to))
+  return parts
+}
+
+const NOTHING_MARKED: readonly never[] = []
+
+/** One entry's name. A long one gives way in the middle, so that what kind of file it is stays in sight. */
+const Name = memo(function Name({ name, highlight }: { readonly name: string; readonly highlight: string | undefined }): ReactNode {
+  const ranges = highlight === undefined ? NOTHING_MARKED : matchRanges(name, highlight)
+  if (name.length <= LONG_NAME) return <span className={css.name}><NamePiece name={name} from={0} to={name.length} ranges={ranges} /></span>
+  const ending = NAME_END.exec(name)?.[0].length ?? 0
+  const cut = name.length - Math.min(LONG_NAME_END, ending + 2)
+  return (
+    <span className={clsx(css.name, css.longName)}>
+      <span className={css.nameStart}><NamePiece name={name} from={0} to={cut} ranges={ranges} /></span>
+      <span className={css.nameEnd}><NamePiece name={name} from={cut} to={name.length} ranges={ranges} /></span>
+    </span>
+  )
+})
+
+/** The lines that show which directory a row is in, one per level above it. */
+function Guides({ depth, lit }: { readonly depth: number; readonly lit: number | undefined }): ReactNode {
+  return Array.from({ length: depth }, (_, level) => (
+    <i key={level} className={clsx(css.guide, level === lit && css.litGuide)} style={{ '--files-guide-level': level } as object} aria-hidden />
+  ))
+}
+
+/** What the rows ask of the tree; one object for its lifetime, so that a row is never drawn for it. */
+export interface RowActions {
+  readonly press: (row: EntryRow, event: MouseEvent) => void
+  /** Bring a row that is out of sight back into it, with the keyboard on it. */
+  readonly goTo: (row: EntryRow) => void
+  readonly triggerProps: (entry: TreeEntry, kind: 'file' | 'directory') => ContextMenuTriggerProps | undefined
+}
+
+/** What is drawn of one entry's row besides the entry. */
+export interface RowLook {
+  readonly row: EntryRow
+  readonly actions: RowActions
+  readonly highlight: string | undefined
+  readonly t: FactoryComponentPropsOf<'sidebar.files.tree'>['t']
+}
+
+/** The arrow, the icon and the name or names of a row. */
+function RowContent({ row, actions, highlight, t, icon }: RowLook & { readonly icon: ReactNode }): ReactNode {
+  const { entry, run, kind, isExpanded } = row
+  const isLinked = entry.meta?.link !== undefined
+  return (
+    <>
+      <i className={clsx(css.arrow, isExpanded && css.openArrow)} aria-hidden>
+        {kind === 'directory' && canExpand(entry) && <IconChevronRightOutlineRegular size={12} />}
+      </i>
+      <i className={clsx(css.art, isLinked && css.linked, isLinked && kind === 'other' && css.brokenLink)}>{icon}</i>
+      {run.length === 1
+        ? <Name name={entry.name} highlight={highlight} />
+        : <span className={css.run}>
+          {run.map((part, at) => (
+            <span key={part.path} className={css.runPart} data-files-part={part.path} {...withoutTabStop(actions.triggerProps(part, 'directory'))}>
+              {at > 0 && <i className={css.slash} aria-hidden>/</i>}
+              <Name name={part.name} highlight={highlight} />
+            </span>
+          ))}
+        </span>}
+      {entry.meta?.isReadOnly === true && <i className={css.readOnly} title={t('entry.readOnly')}><LockGlyph /></i>}
+    </>
+  )
+}
+
+/** The names in a row take the pointer's menu; the keyboard's is the row's. */
+function withoutTabStop(props: ContextMenuTriggerProps | undefined): ContextMenuTriggerProps {
+  return props?.onContextMenu === undefined ? {} : { onContextMenu: props.onContextMenu }
+}
+
+function LockGlyph(): ReactNode {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  )
+}
+
+/** One entry's row. */
+export const Entry = memo(function Entry({
+  row, top, isOpenable, isCurrent, isPicked, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef, actions, Accessory, t,
+}: RowLook & {
+  /** Where the row is when only the rows in sight are drawn. */
+  readonly top: number | undefined
+  readonly isOpenable: boolean
+  readonly isCurrent: boolean
+  readonly isPicked: boolean
+  readonly isJoinedAbove: boolean
+  readonly isJoinedBelow: boolean
+  /** The row takes the keyboard when it comes to the tree. */
+  readonly isStop: boolean
+  readonly litGuide: number | undefined
+  readonly currentRef: ((row: HTMLElement | null) => void) | undefined
+  readonly Accessory: ReturnType<FactoryComponentPropsOf<'sidebar.files.tree'>['useFactorySlot']>
+}): ReactNode {
+  const { entry, kind, depth, isExpanded, run } = row
+  const isDirectory = kind === 'directory'
+  const icon = <FileTypeIcon {...isDirectory ? { folder: (run[0] ?? entry).name, isOpen: isExpanded } : { path: entry.name }} size={16}
+    className={isDirectory ? css.icon : css.fileIcon} />
+  const content = <RowContent row={row} actions={actions} highlight={highlight} t={t} icon={kind === 'other' && entry.meta?.link === undefined ? null : icon} />
+  const isDimmed = entry.meta?.hidden === true && css.hidden
+  const isPressable = isDirectory || isOpenable
+  const openState = isDirectory ? isExpanded : undefined
+  const menuKind = isDirectory ? 'directory' : 'file'
+  const ownRef = isCurrent ? currentRef : undefined
+  const tabIndex = isStop ? 0 : -1
+  return (
+    <li className={clsx(css.item, top !== undefined && css.placed)} style={{ '--files-depth': depth, top } as object}
+      data-files-entry={kind} data-files-path={entry.path} aria-level={depth + 1}>
+      <div className={clsx(
+        css.row, isCurrent && css.current, isPicked && css.picked, isJoinedAbove && css.joinedAbove, isJoinedBelow && css.joinedBelow,
+        !isPressable && css.inactive,
+      )}>
+        {isPressable
+          ? <button type="button" className={clsx(css.action, isDimmed)} aria-expanded={openState}
+            aria-current={isCurrent || undefined} ref={ownRef}
+            onClick={(event) => { actions.press(row, event) }}
+            {...actions.triggerProps(entry, menuKind)} tabIndex={tabIndex}>
+            {content}
+          </button>
+          // A file the caller refuses is listed like anything else that does not open.
+          : <span className={clsx(css.action, isDimmed, css.other)} aria-disabled="true" title={unopenableReason(row, t)}>{content}</span>}
+        <div className={css.accessory}><Accessory entry={entry} /></div>
+        <Guides depth={depth} lit={litGuide} />
+      </div>
+    </li>
+  )
+})
+
+/** Why a row that does nothing does nothing. */
+function unopenableReason({ kind, entry }: EntryRow, t: RowLook['t']): string {
+  if (kind === 'file') return t('entry.noViewer')
+  const target = entry.meta?.link?.target
+  return target === undefined ? t('entry.other') : t('entry.brokenLink', { target })
+}
+
+function noteText(row: NoteRow, t: RowLook['t']): string | undefined {
+  switch (row.note) {
+    case 'loading': return t('loading')
+    case 'empty': return t('empty')
+    case 'hidden-only': return t('emptyHidden')
+    case 'rest': return t('loadingRest')
+    case 'failed': return row.text
+  }
+}
+
+/** What a directory says in place of entries. */
+export function Note({ row, top, t }: { readonly row: NoteRow; readonly top: number | undefined; readonly t: RowLook['t'] }): ReactNode {
+  return (
+    <li className={clsx(css.note, top !== undefined && css.placed)} style={{ '--files-depth': row.depth, top } as object} data-files-row={row.note}>
+      {noteText(row, t)}
+      <Guides depth={row.depth} lit={undefined} />
+    </li>
+  )
+}
+
+/** A directory held at the top while its entries scroll; pressing it goes back to its own row. */
+export function StuckRow({ row, actions, t }: Omit<RowLook, 'highlight'>): ReactNode {
+  const icon = <FileTypeIcon folder={(row.run[0] ?? row.entry).name} isOpen size={16} className={css.icon} />
+  return (
+    <button type="button" tabIndex={-1} className={css.stuckRow} style={{ '--files-depth': row.depth } as object}
+      onClick={() => { actions.goTo(row) }}>
+      <RowContent row={row} actions={actions} highlight={undefined} t={t} icon={icon} />
+    </button>
+  )
+}

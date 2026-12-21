@@ -83,7 +83,7 @@ export class ComposerSession {
     else if (available(clis, selected) || (!canConfigure && cli !== undefined)) readiness = 'ready'
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && location.project && !facts.draft && !facts.attachments
-    const base: Omit<Snapshot, 'picker'> = {
+    const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
       phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, readiness),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,

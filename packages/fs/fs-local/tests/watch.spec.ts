@@ -1,7 +1,9 @@
-/** Watch initialization and asynchronous release at the Chokidar adapter. */
+/** Watch initialization and asynchronous release: a file through Chokidar, a directory through the system. */
 import { Context } from '@deepseek-ai/cordis'
 import type { FsTargetKey, FsVersion } from '@deepseek-ai/dsh-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import * as chokidar from 'chokidar'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -71,19 +73,27 @@ describe('local filesystem watch', () => {
     expect(h.watcher.closed).toBe(true)
   })
 
-  it('watches a directory itself without filtering its direct entries', async () => {
+  it('watches a directory through the system, which looks at none of its children, and stops when closed', async () => {
     const h = await setup('directory')
-    const pending = h.fs.watch(h.target, h.changed, h.controller.signal)
-    await h.started
-    expect(h.watch.mock.calls[0]![0]).toBe(h.path)
-    const ignored = h.watch.mock.calls[0]![1]!.ignored
-    if (typeof ignored !== 'function') throw new Error('Expected a target filter')
-    expect(ignored(join(h.path, 'child.txt'))).toBe(false)
-    h.watcher.emit('ready')
-    const close = await pending
-    h.watcher.emit('all', 'change', join(h.path, 'child.txt'))
-    expect(h.changed).toHaveBeenCalledExactlyOnceWith()
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-fs-local-watch-')))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const target = { targetKey: brandString<FsTargetKey>(root), displayPath: root }
+    const close = await h.fs.watch(target, h.changed, h.controller.signal)
+    expect(h.watch).not.toHaveBeenCalled()
+    await writeFile(join(root, 'child.txt'), 'x')
+    await vi.waitFor(() => { expect(h.changed).toHaveBeenCalledWith() }, { timeout: 4000 })
     await close()
+    // What the system had already sent is delivered before the count starts.
+    await new Promise((resolve) => { setTimeout(resolve, 100) })
+    h.changed.mockClear()
+    await writeFile(join(root, 'later.txt'), 'x')
+    await new Promise((resolve) => { setTimeout(resolve, 200) })
+    expect(h.changed).not.toHaveBeenCalled()
+  })
+
+  it('refuses a directory that went before it could be watched', async () => {
+    const h = await setup('directory')
+    await expect(h.fs.watch(h.target, h.changed, h.controller.signal)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('does not acquire a watcher when cancelled during metadata lookup', async () => {

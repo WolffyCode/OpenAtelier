@@ -9,9 +9,10 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ComposerMessage, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId, CreateInput, HostId, OperationId, SessionRef } from '@openatelier/agent-contracts/public'
+import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { AgentId, CommandsQuery, CreateInput, HostId, OperationId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, ShowStarted } from '../service.ts'
-import type { AgentSessions } from '../source.ts'
+import type { AgentSessions, DraftSpeaker } from '../source.ts'
 import { explain, type Translate } from '../errors.ts'
 import { askTrust } from './trust.ts'
 
@@ -41,7 +42,7 @@ function storedChoices(): Choices {
 }
 
 /** The agent chosen per blank conversation, and starting it with the first message. */
-export class AgentDrafts {
+export class AgentDrafts implements DraftSpeaker {
   readonly choices = createSnapshotStore<Choices>(storedChoices())
   /** A creation that did not come back is asked for again under its own id, so it never makes two Sessions. */
   private readonly attempts = new Map<SessionId, { readonly key: string; readonly operationId: OperationId }>()
@@ -60,6 +61,7 @@ export class AgentDrafts {
     private readonly ctx: Context, private readonly hostId: HostId, private readonly sessions: AgentSessions,
     private readonly translate: Translate, private readonly nameOf: (agent: AgentId) => string,
   ) {
+    sessions.speakForDrafts(this)
     for (const draft of this.choices.getSnapshot().keys()) this.takeMessages(draft)
   }
 
@@ -86,7 +88,21 @@ export class AgentDrafts {
       this.takeMessages(draft)
     }
     this.choices.set(next)
+    this.sessions.commands.changed(draft)
     localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]))
+  }
+
+  queryOf(draft: SessionId): CommandsQuery | undefined {
+    const choice = this.choices.getSnapshot().get(draft)
+    const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
+    return choice === undefined || cwd === undefined ? undefined : { hostId: this.hostId, agentId: choice.agentId, cwd }
+  }
+
+  /** A command sent before the Session is there starts it, as the first message does. */
+  async say(draft: SessionId, line: string): Promise<RemoteResult<unknown>> {
+    const outcome = await this.deliver(draft, { text: line, attachmentIds: [], mode: 'queue', signal: new AbortController().signal })
+    if (outcome.kind === 'success') return { ok: true, value: undefined }
+    return { ok: false, error: new RemoteError('session/source-refused', outcome.text ?? '', {}) }
   }
 
   /** Give every draft back to DSH; the choices stay stored for the next start. */
@@ -95,16 +111,18 @@ export class AgentDrafts {
   }
 
   private takeMessages(draft: SessionId): void {
-    this.ctx.conversation.senders.set(draft, (message) => {
-      const running = this.starting.get(draft)
-      // Pressed again before the Session is there: it is still the same first message.
-      if (running?.signal.aborted === false) return running.outcome
-      const outcome = this.start(draft, message).finally(() => {
-        if (this.starting.get(draft)?.outcome === outcome) this.starting.delete(draft)
-      })
-      this.starting.set(draft, { signal: message.signal, outcome })
-      return outcome
+    this.ctx.conversation.senders.set(draft, message => this.deliver(draft, message))
+  }
+
+  private deliver(draft: SessionId, message: ComposerMessage): Promise<SubmitOutcome> {
+    const running = this.starting.get(draft)
+    // Pressed again before the Session is there: it is still the same first message.
+    if (running?.signal.aborted === false) return running.outcome
+    const outcome = this.start(draft, message).finally(() => {
+      if (this.starting.get(draft)?.outcome === outcome) this.starting.delete(draft)
     })
+    this.starting.set(draft, { signal: message.signal, outcome })
+    return outcome
   }
 
   private async start(draft: SessionId, message: ComposerMessage): Promise<SubmitOutcome> {

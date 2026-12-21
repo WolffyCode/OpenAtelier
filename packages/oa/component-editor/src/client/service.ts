@@ -46,7 +46,7 @@ export function createEditorService(canvas: CanvasOfFiles, sessions: TabSessions
 
   const place = (options: OpenFileOptions): Promise<OpenResult> => {
     const tab: NewComponent = { kind: EDITOR_KIND, mode: 'state', state: { path: options.path } }
-    const cardId = options.cardId ?? cards.latest()?.id
+    const cardId = options.cardId ?? (options.inNewCard === true ? undefined : cards.latest()?.id)
     if (cardId !== undefined) return canvas.addComponent(cardId, tab, TO_THE_USER)
     const near = canvas.focused.getSnapshot()?.cardId
     return canvas.createCard({ first: tab, ...near === undefined ? {} : { near }, ...TO_THE_USER })

@@ -16,7 +16,7 @@ const controls: Controls = [
   { type: 'toggle', key: 'quick', label: 'Quick', defaultValue: true },
   { type: 'toggle', key: 'loud', label: 'Loud', description: 'Say more' },
   { type: 'select', key: 'tone', label: 'Tone', choices: [{ value: 'dry', label: 'Dry' }] },
-] as unknown as Controls
+]
 
 function setup() {
   const paseo = fakePaseo()

@@ -169,10 +169,10 @@ export function isDefaultRules(rules: readonly ExclusionRule[]): boolean {
  * is dropped; a rule whose normalized path repeats an earlier one is dropped
  * too. A stored empty list stays empty.
  * @param value - the parsed stored value.
+ * @param defaults - what a missing or malformed field gets.
  * @returns the preferences to use.
  */
-export function readSearchPreferences(value: unknown): WorkspaceSearchPreferences {
-  const defaults = defaultSearchPreferences()
+export function readSearchPreferences(value: unknown, defaults = defaultSearchPreferences()): WorkspaceSearchPreferences {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return defaults
   const field = (name: string): unknown => Object.hasOwn(value, name) ? Object.getOwnPropertyDescriptor(value, name)?.value : undefined
   const rules = field('rules')
@@ -208,10 +208,12 @@ function readRules(rules: readonly unknown[]): ExclusionRule[] {
  * keeps them: a field equal to its default is left out, so a later build's
  * default reaches it.
  * @param preferences - the preferences to store.
- * @returns the differing fields, or `undefined` when nothing differs from {@link defaultSearchPreferences}.
+ * @param defaults - what they are compared with.
+ * @returns the differing fields, or `undefined` when nothing differs.
  */
-export function changedSearchPreferences(preferences: WorkspaceSearchPreferences): Partial<WorkspaceSearchPreferences> | undefined {
-  const defaults = defaultSearchPreferences()
+export function changedSearchPreferences(
+  preferences: WorkspaceSearchPreferences, defaults = defaultSearchPreferences(),
+): Partial<WorkspaceSearchPreferences> | undefined {
   const changed: { -readonly [K in keyof WorkspaceSearchPreferences]?: WorkspaceSearchPreferences[K] } = {}
   if (!isDefaultRules(preferences.rules)) changed.rules = preferences.rules.map(rule => ({ path: rule.path, enabled: rule.enabled }))
   if (preferences.showHidden !== defaults.showHidden) changed.showHidden = preferences.showHidden

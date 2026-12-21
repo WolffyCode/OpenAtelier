@@ -20,6 +20,8 @@ export type CommandSubmitAttachment =
 export interface CommandInputDescriptor {
   /** Placeholder shown before the user supplies free-form input. */
   readonly hint: string
+  /** The command does something without input too, so it runs at once when its name was typed in full. */
+  readonly optional?: true
   /**
    * Whether composer attachments may accompany an invocation. Absent or
    * false = the executor rejects an invocation carrying attachments and capable
@@ -59,6 +61,8 @@ export interface CommandDescriptor {
   readonly definitionId?: CommandDefinitionId
   /** Lowercase command name without the leading slash. */
   readonly name: string
+  /** Other names a typed line may use, without the leading slash. */
+  readonly aliases?: readonly string[]
   /** Human-readable summary used in discovery UI. */
   readonly description: string
   /** Optional free-form input hint advertised to capable clients. */

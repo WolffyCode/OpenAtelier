@@ -15,7 +15,7 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
     ...(approval.callId === undefined ? {} : { callId: approval.callId }),
     ...approval.presentation,
     canAnswer: () => approval.answerable,
-    onAllow: () => approval.answer('allowed-once'),
-    onReject: () => approval.answer('rejected'),
+    onAllow: choiceId => approval.answer('allowed-once', choiceId === undefined ? {} : { choiceId }),
+    onReject: note => approval.answer('rejected', note === undefined ? {} : { note }),
   })
 }

@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent。
+注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`states` 说明每个打开的会话现在的情况，`configure` 让它换设置继续，`onCommand(action, run)` 执行 `/` 命令代表的动作。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent。
 
 目录条目标了 `embedded` 的 agent 自带对话，它的会话留给 DSH。
 
@@ -31,9 +31,11 @@ kind: "package-reference"
 
 `AgentSessions`（`source.ts`）登记到 `ctx.sessionSources`：把目录里的会话列进 `ctx.sessions`，并回答关于它们的调用。它还按目录报的动作告诉 `ctx.remoteAccess` 每个会话接受哪些端点，其余功能的按钮界面就不画。`AgentDrafts`（`directory/drafts.ts`）通过 `ctx.conversation.senders` 接管空白对话输入框的发送。`AgentRequests`（`requests.ts`）用 DSH 自己的批准卡和提问面板显示请求，改文件的批准会带上要改的内容。
 
-`AgentDeliveries`（`directory/deliveries.ts`）保留每条消息，直到确定它的结果，刷新页面也不丢。结果不明的消息会挡住同一会话后面的所有消息，所以发送返回时、索引列出它时、打开对话时都会去查。到了的从输入框里清掉；没到的放回输入框，用户正在写别的内容时就在输入框上方等着（`delivery/`）。谁也说不清时，用户可以用第一次的编号再发一次，目录不会送两遍。
+`AgentDeliveries`（`directory/deliveries.ts`）保留每条消息，直到确定它的结果，刷新页面也不丢。结果不明的消息会挡住同一会话后面的所有消息，所以发送返回时、索引列出它时、打开对话时都会去查。到了的从输入框里清掉；没到的放回输入框，用户正在写别的内容时就在输入框上方等着（`dock/`）。谁也说不清时，用户可以用第一次的编号再发一次，目录不会送两遍。
 
-用户还没同意目录自带的东西自动运行时，agent 目录会拒绝在那里开始。这时 `askTrust`（`directory/trust.ts`）在草稿的输入框位置询问，列出 hooks、MCP 服务和读不出来的设置文件，用户信任后用同一个创建请求再试一次。
+`AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列。`AgentQueue`（`directory/queue.ts`）用 DSH 的队列条显示等待的消息，`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
+
+用户还没同意目录自带的东西自动运行时，agent 目录会拒绝在那里开始。这时 `askTrust`（`directory/trust.ts`）在草稿的输入框位置询问，列出 hooks、MCP 服务、会放宽权限的设置和读不出来的设置文件，用户信任后用同一个创建请求再试一次。
 
 `RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
 
@@ -53,11 +55,10 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 以 `/` 开头的一行照原样发给 agent，没有可选的命令清单。
 - 消息只能带文字，附件会被拒绝。
-- 一轮还在跑时发的消息要等 agent 收下，排队的消息不列出来。
-- 对话开始后不能再换模型、模式和强度。
-- 压缩还不画。
+- 改过的排队消息会排到其他消息后面。
+- 已开始的对话不能换连接，agent 自己的开关还不显示。
+- 回退、分叉、子 agent 和附加目录还没有提供。
 
 <a id="dev-note"></a>
 ### 开发备注

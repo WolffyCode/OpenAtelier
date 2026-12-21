@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { mountSearchSubprocess } from './search-harness.ts'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
 import { WorkspaceFiles, type Config, type WorkspaceFileSearchRequest } from '../src/index.ts'
-import { failureOf, openWorkspace, signal, type Caps, type Harness } from './harness.ts'
+import { failureOf, listAll, openWorkspace, signal, type Caps, type Harness } from './harness.ts'
 
 let harness: Harness
 beforeEach(async () => {
@@ -279,7 +279,7 @@ describe('ripgrep-backed workspace discovery', () => {
 it('fails only search when subprocess is absent; reads and listings remain usable', async () => {
   await files('a.txt')
   expect((await failureOf(search('a'))).code).toBe('workspace-file/search-failed')
-  expect((await harness.endpoint().list(harness.scope, '.', signal())).entries).toHaveLength(1)
+  expect((await listAll(harness.endpoint(), harness.scope, '.')).entries).toHaveLength(1)
   expect((await harness.endpoint().read(harness.scope, 'a.txt', {}, signal())).text).toBe('')
 })
 

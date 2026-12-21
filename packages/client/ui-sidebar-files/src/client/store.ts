@@ -11,9 +11,10 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { PaneId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import type { WorkspaceDirectoryEntry } from '@deepseek-ai/dsh-api-workspace-files/types'
+import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { isAbsoluteWorkspacePath, parseFileAddress, relativePathUnder } from '@deepseek-ai/dsh-util-workspace-path'
+import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
 
 /** The navigator's width before a pane has a preference, in CSS pixels. */
 export const DEFAULT_NAVIGATOR_WIDTH = 260
@@ -64,10 +65,12 @@ export function navigatorGeometry(available: number | undefined, width: number):
  * the tree keys every level by absolute path instead, so the adapter drops it.
  */
 export interface DirLevel {
-  /** The directory's entries, in the endpoint's order. */
+  /** The directory's entries, in the order they were listed in. */
   readonly entries: readonly WorkspaceDirectoryEntry[]
-  /** The listing hit the endpoint's entry cap, so entries are missing. */
-  readonly truncated: boolean
+  /** The order they were asked for in, and so are in; without it their order means nothing. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
+  /** The listing's first page alone; the rest is on its way. */
+  readonly isPartial?: true
 }
 
 /**
@@ -153,6 +156,8 @@ export interface FilesPaneState {
   width: number
   /** The tree, listed once the navigator is first shown. */
   tree: FilesTreeState | undefined
+  /** Which rows are selected, of the tree or of the search results in its place, and where the keyboard is. */
+  selection: TreeSelection
   /** The search field's text, as typed; not persisted. */
   query: string
   /** Whether the files page draws its search bar; hiding it retains the query and results. */
@@ -258,7 +263,7 @@ export function relativeFileOf(address: string, sessionId: SessionId, root: stri
  */
 function pane(state: FilesState, paneId: PaneId): FilesPaneState {
   state.byPane[paneId] ??= {
-    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, query: '', searchBarOpen: false, search: undefined,
+    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, query: '', searchBarOpen: false, search: undefined,
   }
   return state.byPane[paneId]
 }
@@ -279,11 +284,13 @@ function tree(state: FilesState, paneId: PaneId): FilesTreeState {
 /** The tree store's write set; every action names the pane it writes. */
 type FilesActions = {
   autoRefresh: (draft: FilesState, paneId: PaneId, enabled: boolean) => void
-  start: (draft: FilesState, paneId: PaneId, root: string) => void
+  start: (draft: FilesState, paneId: PaneId, root: string, expanded?: readonly string[]) => void
   loading: (draft: FilesState, paneId: PaneId, path: string) => void
   loaded: (draft: FilesState, paneId: PaneId, path: string, level: DirLevel) => void
   failed: (draft: FilesState, paneId: PaneId, path: string, failure: RemoteFailure) => void
-  toggled: (draft: FilesState, paneId: PaneId, path: string) => void
+  toggled: (draft: FilesState, paneId: PaneId, paths: readonly string[], isExpanding: boolean) => void
+  collapsedAll: (draft: FilesState, paneId: PaneId) => void
+  selected: (draft: FilesState, paneId: PaneId, selection: TreeSelection) => void
   shown: (draft: FilesState, paneId: PaneId, open: boolean) => void
   searchBarShown: (draft: FilesState, paneId: PaneId, open: boolean) => void
   resized: (draft: FilesState, paneId: PaneId, width: number) => void
@@ -311,9 +318,12 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param d - draft state.
        * @param paneId - the pane being drawn.
        * @param root - absolute path of the workspace root.
+       * @param expanded - directories below it to have open from the start.
        */
-      start: (d, paneId: PaneId, root: string) => {
-        pane(d, paneId).tree = { root, levels: {}, expanded: [root], autoRefresh: true }
+      start: (d, paneId: PaneId, root: string, expanded: readonly string[] = []) => {
+        const started = pane(d, paneId)
+        started.tree = { root, levels: {}, expanded: [root, ...expanded], autoRefresh: true }
+        started.selection = NO_SELECTION
       },
       /**
        * Mark one directory as being listed; a listed level keeps its entries and is marked refreshing.
@@ -372,19 +382,35 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
         }
       },
       /**
-       * Open a collapsed directory, or collapse an open one.
+       * Open directories, or collapse them.
        *
        * A collapsed level keeps what it loaded, so reopening it draws at once.
        * @param d - draft state.
        * @param paneId - the pane being drawn.
-       * @param path - absolute directory path.
+       * @param paths - absolute directory paths: one, or those one row stands for.
+       * @param isExpanding - whether they open.
        */
-      toggled: (d, paneId: PaneId, path: string) => {
+      toggled: (d, paneId: PaneId, paths: readonly string[], isExpanding: boolean) => {
         const state = tree(d, paneId)
-        const at = state.expanded.indexOf(path)
-        if (at >= 0) state.expanded.splice(at, 1)
-        else state.expanded.push(path)
+        const others = state.expanded.filter(path => !paths.includes(path))
+        state.expanded = isExpanding ? [...others, ...paths] : others
       },
+      /**
+       * Collapse every directory below the root.
+       * @param d - draft state.
+       * @param paneId - the pane being drawn.
+       */
+      collapsedAll: (d, paneId: PaneId) => {
+        const state = tree(d, paneId)
+        state.expanded = [state.root]
+      },
+      /**
+       * Record which rows are selected and where the keyboard is.
+       * @param d - draft state.
+       * @param paneId - the pane being drawn.
+       * @param selection - the selection.
+       */
+      selected: (d, paneId: PaneId, selection: TreeSelection) => { pane(d, paneId).selection = selection },
       /**
        * Show or hide one pane's navigator.
        * @param d - draft state.

@@ -48,6 +48,7 @@ if (opened.status !== 'rejected') {
 - `path` 是文件的绝对路径。多余的分隔符、`.` 和 `..` 会先规整，所以一条路径的两种写法算同一个文件。不是绝对路径的会被拒绝，原因是 `relative-path`。文件不存在也会打开，由页签说明。
 - `line` 从 1 数起，已经开着的文件会跳到那一行。不是从 1 起的整数会被拒绝，原因是 `invalid-line`。
 - `cardId` 指定由当前画布上哪张开着的卡来放还没打开的文件。画布放不下页签时，返回 `no-card`。
+- `inNewCard` 让还没打开的文件在焦点卡片旁新开一张卡。同时给了 `cardId` 时听 `cardId` 的。
 - 结果的 `status`：新开页签是 `opened`，文件已经开着是 `revealed`。
 - 快照里有 `tabId`、`path`、`title`、`type`、`status`（`loading`、`ready` 或 `failed`），失败时还有 `failure`，它的 `reason` 是 `missing`、`not-a-file` 或 `unavailable`。
 - `subscribe` 在快照每次变化之后调用回调，页签出现和消失也算；订阅时不调用。

@@ -66,6 +66,8 @@ export interface OpenFileOptions {
   readonly line?: number
   /** The open card, on the canvas shown, that takes the file when it is not open yet. */
   readonly cardId?: CardId
+  /** Put a file that is not open yet in a new card beside the focused one, rather than among the files; `cardId` wins over it. */
+  readonly inNewCard?: boolean
 }
 
 /** What {@link EditorService.open} came to. */

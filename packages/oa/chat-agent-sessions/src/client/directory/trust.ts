@@ -10,15 +10,18 @@ import { explained, type Translate } from '../errors.ts'
 
 type Run = DirectoryTrust['runs'][number]
 
-/** Everything the agent would run there on its own, one a line, what a plugin brings below that plugin. */
-function listOf({ runs, plugins }: DirectoryTrust, translate: Translate): string {
+/** Everything the agent would run there on its own, one a line, what a plugin brings below that plugin; then what is let through. */
+function listOf({ runs, plugins, widens }: DirectoryTrust, translate: Translate): string {
   const kinds: Readonly<Record<Run['kind'], string>> = { hook: 'hook', 'mcp-server': 'MCP', command: translate('trust.command') }
   const lineOf = ({ kind, name, command }: Run): string => `${kinds[kind]} ${name}: ${command}`
   const pluginLines = plugins.flatMap(({ name, readable }) => [
     translate(readable ? 'trust.plugin' : 'trust.pluginUnread', { name }),
     ...runs.filter(run => run.plugin === name).map(run => `  ${lineOf(run)}`),
   ])
-  return [...runs.filter(run => run.plugin === undefined).map(lineOf), ...pluginLines].join('\n')
+  const ran = [...runs.filter(run => run.plugin === undefined).map(lineOf), ...pluginLines]
+  if (widens.length === 0) return ran.join('\n')
+  const widened = [translate('trust.widens'), ...widens.map(({ name, value }) => `  ${name}: ${value}`)]
+  return [...ran, ...ran.length === 0 ? [] : [''], ...widened].join('\n')
 }
 
 /** What trusting means for this directory, one fact a line, what is unknown first. */
@@ -58,7 +61,7 @@ export async function askTrust(
   if (found.value.trusted) return true
   const translateFor: Translate = (key, params) => translate(key, { agent, ...params })
   const command = listOf(found.value, translate)
-  const decision = await ctx.approvalRequests.ask(draft, {
+  const { decision } = await ctx.approvalRequests.ask(draft, {
     toolName: 'directory', reason: translate('trust.title'), allowLabel: translate('trust.allow'), signal,
     location: { label: translate('trust.directory'), path: query.cwd }, description: consequences(found.value, translateFor),
     ...command === '' ? {} : { command },

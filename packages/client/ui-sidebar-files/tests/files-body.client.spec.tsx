@@ -12,6 +12,9 @@ import { zh } from '../src/client/locales.ts'
 import { mountBody, PANE, ROOT, SESSION, TAB } from './mount.client.tsx'
 import { answer, searchesSettled } from './search-fixture.client.ts'
 
+/** Every listing of these suites is asked for in the plain order. */
+const ORDER: unknown = expect.objectContaining({ by: 'name', directoriesFirst: true })
+
 const ROOT_LEVEL: DirLevel = {
   entries: [
     { name: 'README.md', type: 'file', size: 12 },
@@ -19,15 +22,14 @@ const ROOT_LEVEL: DirLevel = {
     { name: '.env', type: 'file', size: 2 },
     { name: 'pipe', type: 'other' },
   ],
-  truncated: false,
 }
 
 /** The page tab's own content address, as the tab record carries it. */
 const PAGE = 'sidebar://files'
-const SRC_LEVEL: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }], truncated: false }
-const WITH_OTHER: DirLevel = { entries: [...ROOT_LEVEL.entries, { name: 'other', type: 'directory' }], truncated: false }
-const WITH_DEEP: DirLevel = { entries: [...SRC_LEVEL.entries, { name: 'deep', type: 'directory' }], truncated: false }
-const WITH_HIDDEN: DirLevel = { entries: [...ROOT_LEVEL.entries, { name: '.agents', type: 'directory' }], truncated: false }
+const SRC_LEVEL: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }] }
+const WITH_OTHER: DirLevel = { entries: [...ROOT_LEVEL.entries, { name: 'other', type: 'directory' }] }
+const WITH_DEEP: DirLevel = { entries: [...SRC_LEVEL.entries, { name: 'deep', type: 'directory' }] }
+const WITH_HIDDEN: DirLevel = { entries: [...ROOT_LEVEL.entries, { name: '.agents', type: 'directory' }] }
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
 afterEach(() => {
@@ -177,7 +179,7 @@ describe('FilesBody', () => {
     h.placement.params = { path: `${ROOT}/other` }
     h.rerender()
     await act(() => h.script.watches.ready(`${ROOT}/other`))
-    await act(() => h.script.settle({ ok: true, value: { entries: [], truncated: false } }))
+    await act(() => h.script.settle({ ok: true, value: { entries: [] } }))
     expect(h.view.container.querySelector('[data-files-body]')?.getAttribute('data-files-view')).toBe('tree')
     const other = h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/other"]`)!
     expect(other.querySelector('[aria-current="true"]')).not.toBeNull()
@@ -275,7 +277,7 @@ describe('FilesBody', () => {
     h.placement.params = { path: `${ROOT}/other` }
     h.rerender()
     await act(() => h.script.watches.ready(`${ROOT}/other`))
-    await act(() => h.script.settle({ ok: true, value: { entries: [], truncated: false } }))
+    await act(() => h.script.settle({ ok: true, value: { entries: [] } }))
     const other = h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/other"]`)!
     expect(other.querySelector('[aria-current="true"]')).not.toBeNull()
     const last = scrolled.mock.contexts.at(-1) as Element | undefined
@@ -322,7 +324,7 @@ describe('FilesBody', () => {
     await act(() => script.watches.ready(ROOT))
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     await act(() => script.watches.ready(`${ROOT}/src`))
-    expect(script.list).toHaveBeenCalledWith(SESSION, `${ROOT}/src`, expect.any(AbortSignal))
+    expect(script.list).toHaveBeenCalledWith(SESSION, `${ROOT}/src`, ORDER, expect.any(AbortSignal))
   })
 
   it('marks nothing when the page is opened without a directory', async () => {
@@ -487,7 +489,7 @@ describe('FilesBody', () => {
     const { view, script } = mountBody()
     expect(script.list).not.toHaveBeenCalled()
     await act(() => script.watches.ready(ROOT))
-    expect(script.list).toHaveBeenCalledWith(SESSION, ROOT, expect.any(AbortSignal))
+    expect(script.list).toHaveBeenCalledWith(SESSION, ROOT, ORDER, expect.any(AbortSignal))
     expect(view.container.querySelector('[data-files-row="loading"]')).not.toBeNull()
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     expect(view.container.querySelector('[data-files-state="tree"]')?.getAttribute('data-files-root')).toBe(ROOT)
@@ -571,9 +573,9 @@ describe('FilesBody', () => {
     act(() => { fireEvent.click(dir) })
     expect(script.list).toHaveBeenCalledTimes(1)
     const childStream = await act(() => script.watches.ready(`${ROOT}/src`))
-    expect(script.list).toHaveBeenLastCalledWith(SESSION, `${ROOT}/src`, expect.any(AbortSignal))
+    expect(script.list).toHaveBeenLastCalledWith(SESSION, `${ROOT}/src`, ORDER, expect.any(AbortSignal))
     expect(dir.getAttribute('aria-expanded')).toBe('true')
-    await act(() => script.settle({ ok: true, value: { entries: [{ name: 'a.ts', type: 'file' }], truncated: false } }))
+    await act(() => script.settle({ ok: true, value: { entries: [{ name: 'a.ts', type: 'file' }] } }))
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
     act(() => { fireEvent.click(dir) })
     expect(childStream.signal.aborted).toBe(true)
@@ -586,7 +588,7 @@ describe('FilesBody', () => {
     await act(() => script.watches.ready(`${ROOT}/src`, 1))
     expect(script.list).toHaveBeenCalledTimes(3)
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
-    await act(() => script.settle({ ok: true, value: { entries: [{ name: 'b.ts', type: 'file' }], truncated: false } }))
+    await act(() => script.settle({ ok: true, value: { entries: [{ name: 'b.ts', type: 'file' }] } }))
     expect(names(view.container)).toContain(`${ROOT}/src/b.ts`)
     expect(names(view.container)).not.toContain(`${ROOT}/src/a.ts`)
   })
@@ -611,11 +613,11 @@ describe('FilesBody', () => {
   it('marks a cut listing and an empty one', async () => {
     const { view, script } = mountBody()
     await act(() => script.watches.ready(ROOT))
-    await act(() => script.settle({ ok: true, value: { entries: [{ name: 'd', type: 'directory' }], truncated: true } }))
-    expect(view.container.querySelector('[data-files-row="truncated"]')?.textContent).toBe(zh.truncated)
+    await act(() => script.settle({ ok: true, value: { entries: [{ name: 'd', type: 'directory' }], isPartial: true } }))
+    expect(view.container.querySelector('[data-files-row="rest"]')?.textContent).toBe(zh.loadingRest)
     act(() => { fireEvent.click(within(view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/d"]`)!).getByRole('button', { name: 'd' })) })
     await act(() => script.watches.ready(`${ROOT}/d`))
-    await act(() => script.settle({ ok: true, value: { entries: [], truncated: false } }))
+    await act(() => script.settle({ ok: true, value: { entries: [] } }))
     expect(view.container.querySelector('[data-files-row="empty"]')?.textContent).toBe(zh.empty)
   })
 
@@ -668,7 +670,7 @@ describe('FilesBody', () => {
       else tabActions.bindCommands.mock.calls.at(-1)![0].refresh!()
     })
     expect(script.list.mock.calls.slice(2).map(call => call[1])).toEqual([ROOT])
-    expect(script.list).toHaveBeenLastCalledWith(SESSION, ROOT, rootStream.signal)
+    expect(script.list).toHaveBeenLastCalledWith(SESSION, ROOT, ORDER, rootStream.signal)
     // A level listed again keeps its entries, marked as refreshing.
     expect(instance.getSnapshot().byPane[PANE]!.tree!.levels)
       .toEqual({ ...cached.levels, [ROOT]: { ...cached.levels[ROOT], refreshing: true } })

@@ -13,10 +13,10 @@ import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import WorkspaceFiles, { type WorkspaceFileScope } from '../src/index.ts'
-import { failureOf, openWorkspace, signal, type Harness } from './harness.ts'
+import { failureOf, listAll, openWorkspace, signal, type Harness } from './harness.ts'
 
 const CAPS = {
-  maxBytes: 1024, maxFileBytes: 1024, maxLines: 100, maxEntries: 100,
+  maxBytes: 1024, maxFileBytes: 1024, maxLines: 100,
   search: { maxResults: 100, maxEntries: 1000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
 }
 
@@ -80,8 +80,8 @@ describe('files of a directory that belongs to no Session', () => {
   it('lists, reads and describes them, whatever the Session workspace is', async () => {
     await mkdir(join(harness.outside, 'src'))
     await writeFile(join(harness.outside, 'src', 'a.ts'), 'one\ntwo\n', 'utf8')
-    const listing = await harness.endpoint().list(scope, harness.outside, signal())
-    expect(listing).toEqual({ path: '', entries: [{ name: 'src', type: 'directory' }], truncated: false })
+    const listing = await listAll(harness.endpoint(), scope, harness.outside)
+    expect(listing).toEqual({ path: '', entries: [{ name: 'src', type: 'directory' }], total: 1 })
     const page = await harness.endpoint().read(scope, join(harness.outside, 'src', 'a.ts'), {}, signal())
     expect(page).toMatchObject({ text: 'one\ntwo', lines: 2, eof: true })
     const facts = await harness.endpoint().stat(scope, 'src/a.ts', signal())
@@ -90,9 +90,9 @@ describe('files of a directory that belongs to no Session', () => {
 
   it('keeps a listing inside the directory, as it keeps a Session inside its workspace', async () => {
     const refused = { code: 'workspace-file/outside-workspace', details: { path: harness.workspace } }
-    await expect(failureOf(harness.endpoint().list(scope, harness.workspace, signal()))).resolves.toEqual(refused)
+    await expect(failureOf(listAll(harness.endpoint(), scope, harness.workspace))).resolves.toEqual(refused)
     await symlink(harness.workspace, join(harness.outside, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
     // A link the directory itself holds is one of its entries.
-    await expect(harness.endpoint().list(scope, 'link', signal())).resolves.toMatchObject({ path: 'link' })
+    await expect(listAll(harness.endpoint(), scope, 'link')).resolves.toMatchObject({ path: 'link' })
   })
 })

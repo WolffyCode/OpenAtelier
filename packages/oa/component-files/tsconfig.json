@@ -18,6 +18,27 @@
       "path": "../../util/workspace-path"
     },
     {
+      "path": "../../api/remotes/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/shortcuts/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/workspace-files/tsconfig.client.json"
+    },
+    {
+      "path": "../shell"
+    },
+    {
+      "path": "../../client/ui-context-menu"
+    },
+    {
+      "path": "../../client/ui-primitives"
+    },
+    {
+      "path": "../search"
+    },
+    {
       "path": "../../client/ui-slots"
     },
     {

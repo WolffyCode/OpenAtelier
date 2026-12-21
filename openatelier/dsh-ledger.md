@@ -1056,6 +1056,129 @@
 | 0321-D1150 | `packages/client/ui-chat/README.zh.md` | 压缩行什么时候禁用，照新的判断写 |
 | 0321-D1150 | `packages/client/ui-chat/README.i18n.yaml` | 压缩行什么时候禁用，照新的判断写 |
 | 0321-D1151 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 页签登记替身的嵌套三元拆成分支 |
+| 0321-D1200 | `packages/client/ui-primitives/src/client/FileTypeIcon.tsx` | 文件图标的口子：登记一个图片来源后，所有 FileTypeIcon 都从它画，撤掉回到原来的；能按名字画文件夹 |
+| 0321-D1200 | `packages/client/ui-primitives/src/client/file-icon-source.ts` | 文件图标的口子：登记一个图片来源后，所有 FileTypeIcon 都从它画，撤掉回到原来的；能按名字画文件夹 |
+| 0321-D1200 | `packages/client/ui-primitives/src/client/index.ts` | 文件图标的口子：登记一个图片来源后，所有 FileTypeIcon 都从它画，撤掉回到原来的；能按名字画文件夹 |
+| 0321-D1200 | `packages/client/ui-primitives/README.i18n.yaml` | 说明文件图标的口子 |
+| 0321-D1200 | `packages/client/ui-primitives/README.md` | 说明文件图标的口子 |
+| 0321-D1200 | `packages/client/ui-primitives/README.zh.md` | 说明文件图标的口子 |
+| 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 文件图标改传路径，图标来源才看得到名字 |
+| 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/TextTitle.tsx` | 文件图标改传路径，图标来源才看得到名字 |
+| 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.tsx` | 文件图标改传路径，图标来源才看得到名字 |
+| 0321-D1201 | `packages/fs/fs/src/index.ts` | 加 scanDir、describeEntries，大目录先列名字、只看要显示的那些；默认由 listDir 得出 |
+| 0321-D1201 | `packages/fs/fs/src/types.ts` | 加 scanDir、describeEntries，大目录先列名字、只看要显示的那些；默认由 listDir 得出 |
+| 0321-D1201 | `packages/fs/fs/tests/directory-defaults.spec.ts` | 两个方法的默认实现的用例 |
+| 0321-D1201 | `packages/fs/fs/README.i18n.yaml` | 说明两个新方法 |
+| 0321-D1201 | `packages/fs/fs/README.md` | 说明两个新方法 |
+| 0321-D1201 | `packages/fs/fs/README.zh.md` | 说明两个新方法 |
+| 0321-D1201 | `packages/fs/fs-local/src/directory.ts` | 重写两个方法；文件夹监听改用一个 fs.watch，原来给每个子项各开一个，一千项要 226 毫秒 |
+| 0321-D1201 | `packages/fs/fs-local/src/index.ts` | 重写两个方法；文件夹监听改用一个 fs.watch，原来给每个子项各开一个，一千项要 226 毫秒 |
+| 0321-D1201 | `packages/fs/fs-local/tests/watch.spec.ts` | 文件夹监听的用例跟上 |
+| 0321-D1201 | `packages/fs/fs-local/README.i18n.yaml` | 说明文件夹监听的做法 |
+| 0321-D1201 | `packages/fs/fs-local/README.md` | 说明文件夹监听的做法 |
+| 0321-D1201 | `packages/fs/fs-local/README.zh.md` | 说明文件夹监听的做法 |
+| 0321-D1201 | `docs/subsystems/filesystem.i18n.yaml` | 登记两个新类型和两个新方法 |
+| 0321-D1201 | `docs/subsystems/filesystem.md` | 登记两个新类型和两个新方法 |
+| 0321-D1201 | `docs/subsystems/filesystem.zh.md` | 登记两个新类型和两个新方法 |
+| 0321-D1201 | `scripts/type-equiv.manifest.json` | 两个新类型的文档核对 |
+| 0321-D1202 | `packages/api/workspace-files/src/index.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/src/listing.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/src/order.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/src/types.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/tests/binary-rpc.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/changes.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/directory-scope.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/harness.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/list.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/order.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/scope.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/README.i18n.yaml` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/README.md` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/README.zh.md` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/package.json` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/tsconfig.client.json` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/tsconfig.host.json` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `docs/subsystems/workspace.md` | list 的签名跟上 |
+| 0321-D1202 | `docs/subsystems/workspace.zh.md` | list 的签名跟上 |
+| 0321-D1202 | `scripts/gen-cordis-catalog.ts` | 登记列目录的两个类型、文件系统的两个类型和 ctx.fileIcons |
+| 0321-D1202 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 用例去掉已删的 maxEntries 配置 |
+| 0321-D1202 | `packages/client/ui-deliverables/tests/present-open.host.spec.ts` | 用例去掉已删的 maxEntries 配置 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/face.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/index.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/search-preferences.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/store.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/index.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/types.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/files-body.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/files-navigator.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/scripted-list.client.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/search.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 依赖和说明跟上 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/README.md` | 依赖和说明跟上 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/README.zh.md` | 依赖和说明跟上 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/package.json` | 依赖和说明跟上 |
+| 0321-D1203 | `tsconfig.base.json` | ui-brand 的 file-icons 入口的源码路径映射 |
+| 0321-D1205 | `packages/client/tsdown.client.ts` | workspace-files 的 order 是纯函数，放进可以内联的名单 |
+| 0321-D1206 | `packages/api/workspace-files/src/never-listed.ts` | 版本控制目录的名单单独一份，Host 搜索和目录树共用 |
+| 0321-D1206 | `packages/api/workspace-files/src/search.ts` | 版本控制目录的名单单独一份，Host 搜索和目录树共用 |
+| 0321-D1206 | `packages/api/workspace-files/package.json` | 导出这份名单 |
+| 0321-D1206 | `packages/api/workspace-files/tsconfig.client.json` | 导出这份名单 |
+| 0321-D1206 | `packages/api/workspace-files/tsconfig.host.json` | 导出这份名单 |
+| 0321-D1206 | `packages/client/tsdown.client.ts` | 名单可以内联进前端包 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/face.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/store.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 一层已经按要的顺序列出就不再排，十万项省 0.4 秒；不列的名字由调用方给，DeepSeek 的文件页照旧列 .git；粘性上级和键盘不再复制整张行表；重新画出来时留在原来的位置；调用方能问选中了什么 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/files-navigator.client.spec.tsx` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/scripted-list.client.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 假后端照要求的顺序给条目；加不重排、不列的名字、选中项的用例 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明跟上 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
+| 0321-D1206 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
+| 0321-D1206 | `tsconfig.base.json` | 名单入口的源码路径映射 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 按键打开选中的几个文件只调用一次，调用方才能先问 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 按键打开选中的几个文件只调用一次，调用方才能先问 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 按键打开选中的几个文件只调用一次，调用方才能先问 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例跟上 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明跟上 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
+| 0321-D1209 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 按键打开选中的几个文件时一次交给调用方 |
+| 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
+| 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
+| 0321-D1390 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 细线半像素，焦点圈用共用色，选中行的悬停样式只给能悬停的设备 |
 
 ## 定制
 
@@ -1302,6 +1425,60 @@
 | 0311-D94 | `packages/api/session-controller/README.md` | 说明 session/source-refused |
 | 0311-D94 | `packages/api/session-controller/README.zh.md` | 说明 session/source-refused |
 | 0311-D94 | `packages/api/session-controller/README.i18n.yaml` | 同步 session/source-refused 说明的翻译记录 |
+| 0311-D96 | `packages/interaction/commands/src/types.ts` | 命令可带别名，输入可标为可省 |
+| 0311-D96 | `packages/interaction/commands/src/builtin.ts` | 输入的命令先认准确名称，再认别名 |
+| 0311-D96 | `packages/interaction/commands/tests/builtin.spec.ts` | 核对别名排在准确名称之后 |
+| 0311-D96 | `packages/interaction/commands/README.md` | 说明别名和可省的输入 |
+| 0311-D96 | `packages/interaction/commands/README.zh.md` | 说明别名和可省的输入 |
+| 0311-D96 | `packages/interaction/commands/README.i18n.yaml` | 同步别名和可省的输入说明的翻译记录 |
+| 0311-D97 | `packages/api/session-controller/src/client/sessions/sources.ts` | 来源可为还不归它的会话回答命令，命令变化时发事件 |
+| 0311-D97 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对来源为空白会话回答命令 |
+| 0311-D97 | `packages/api/session-controller/README.md` | 说明来源为空白会话回答命令 |
+| 0311-D97 | `packages/api/session-controller/README.zh.md` | 说明来源为空白会话回答命令 |
+| 0311-D97 | `packages/api/session-controller/README.i18n.yaml` | 同步来源为空白会话回答命令说明的翻译记录 |
+| 0311-D97 | `scripts/gen-cordis-catalog.ts` | 登记命令变化的事件归会话接口的说明 |
+| 0311-D98 | `packages/client/ui-commands/src/client/service.ts` | 别家会话只列来源的命令，认别名，来源的拒绝原样显示，可省输入的命令名称打全就执行 |
+| 0311-D98 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对别名、重取、拒绝的写法和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.md` | 说明来源的命令和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.zh.md` | 说明来源的命令和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.i18n.yaml` | 同步来源的命令和可省的输入说明的翻译记录 |
+| 0311-D99 | `packages/client/ui-input-trigger/src/types.ts` | 来源可标明只给 Host 自己的 Agent |
+| 0311-D99 | `packages/client/ui-input-trigger/src/client/service.ts` | 别的 agent 运行的会话去掉这类来源 |
+| 0311-D99 | `packages/client/ui-input-trigger/README.md` | 说明ownAgentOnly |
+| 0311-D99 | `packages/client/ui-input-trigger/README.zh.md` | 说明ownAgentOnly |
+| 0311-D99 | `packages/client/ui-input-trigger/README.i18n.yaml` | 同步ownAgentOnly说明的翻译记录 |
+| 0311-D99 | `packages/client/ui-skill/src/client/index.ts` | Host 的技能只给 Host 自己的 Agent |
+| 0311-D99 | `packages/client/ui-plugin-manager/src/client/plugin-reference.ts` | 插件提及只给 Host 自己的 Agent |
+| 0311-D100 | `packages/client/ui-session-status/src/client/status.ts` | 接收别处保管的会话的未读完成 |
+| 0311-D100 | `packages/client/ui-session-status/src/client/index.ts` | 导出未读来源的类型 |
+| 0311-D100 | `packages/client/ui-session-status/tests/status-view.client.spec.ts` | 核对别处的未读和看到时的告知 |
+| 0311-D100 | `packages/client/ui-session-status/README.md` | 说明addReading |
+| 0311-D100 | `packages/client/ui-session-status/README.zh.md` | 说明addReading |
+| 0311-D100 | `packages/client/ui-session-status/README.i18n.yaml` | 同步addReading说明的翻译记录 |
+| 0311-D101 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可带文档、允许方式和拒绝说明，答复带回选择 |
+| 0311-D101 | `packages/client/ui-approval/src/client/index.ts` | 把选择和说明交还给请求方 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 传递选中的方式和说明 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画文档、允许方式的下拉和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 文档、下拉和说明框的样式 |
+| 0311-D101 | `packages/client/ui-approval/src/client/locales.ts` | 允许方式的八种语言文案 |
+| 0311-D101 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对选中的方式、放行内容、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.md` | 说明允许方式、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.zh.md` | 说明允许方式、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.i18n.yaml` | 同步允许方式、文档和拒绝说明说明的翻译记录 |
+| 0311-D103 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝说明先收成一行，放不下的文档可在弹窗里看全文 |
+| 0311-D103 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 文档占满宿主给的高度，最小的卡里也留放大按钮 |
+| 0311-D103 | `packages/client/ui-approval/src/client/locales.ts` | 放大和关闭的八种语言文案 |
+| 0311-D103 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对点开说明再写 |
+| 0311-D103 | `packages/client/ui-approval/README.md` | 说明放大文档和收起的说明框 |
+| 0311-D103 | `packages/client/ui-approval/README.zh.md` | 说明放大文档和收起的说明框 |
+| 0311-D103 | `packages/client/ui-approval/README.i18n.yaml` | 同步放大文档说明的翻译记录 |
+| 0311-D104 | `docs/subsystems/commands.md` | 写上命令的别名和可省的输入 |
+| 0311-D104 | `docs/subsystems/commands.zh.md` | 写上命令的别名和可省的输入 |
+| 0311-D104 | `packages/client/ui-commands/src/client/service.ts` | 注明报错只给人看，不带错误码 |
+| 0311-D104 | `packages/client/ui-approval/src/client/contract/slots.ts` | 补 answerOf 的参数和返回说明 |
+| 0311-D104 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 两位数的列表序号不被切掉 |
+| 0311-D105 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 有没有文档改由卡片标明，不用 :has |
+| 0311-D105 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标明卡里有文档、能不能放大 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -1981,6 +2158,12 @@
 | 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
 | 0311-D35 | `pnpm-lock.yaml` | agent 目录读技能说明用 yaml、存 MCP 密钥用凭据库，Claude 模块和 Paseo 适配引目录包 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
+| 0321-D1204 | `pnpm-lock.yaml` | 目录树虚拟列表、图标包的依赖锁 |
+| 0321-D1204 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
+| 0321-D1204 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
+| 0321-D1204 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：文件图标设置行和目录树的位置 |
+| 0321-D1204 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：文件系统两个新方法、逐页的 list |
+| 0321-D1207 | `pnpm-lock.yaml` | 目录树组件用快捷键、外壳和工作区文件包的依赖锁 |
 | 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
 | 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
 | 0311-D86 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
@@ -1990,6 +2173,9 @@
 | 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
+| 0311-D102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示条改名 |
+| 0311-D102 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-api 生成：命令别名和可省的输入 |
+| 0311-P95 | `pnpm-lock.yaml` | 本地 CLI 对话包用到的 Agent 类型和会话状态表 |
 
 ## 迁走
 

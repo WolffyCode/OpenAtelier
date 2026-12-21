@@ -19,9 +19,11 @@ import type {
   FsDirEntry,
   FsEditOutcome,
   FsEditRequest,
+  FsEntryFacts,
   FsInfo,
   FsPathInfo,
   FsObservation,
+  FsScannedEntry,
   FsTarget,
   FsVersion,
   FsWriteIntent,
@@ -43,10 +45,12 @@ export type {
   FsEditOutcome,
   FsEditRequest,
   FsDirEntry,
+  FsEntryFacts,
   FsErrorCode,
   FsInfo,
   FsObservation,
   FsPathInfo,
+  FsScannedEntry,
   FsTarget,
   FsWriteIntent,
   FsWriteBytesOutcome,
@@ -278,6 +282,35 @@ export abstract class FileSystem extends Service {
    * @returns one entry per direct child, in stable name order.
    */
   abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>
+
+  /**
+   * Name the direct children of a directory with what each is, and nothing that takes a look at every child. A listing
+   * of a large directory orders these and describes only the children it shows; {@link describeEntries} does that.
+   * The base implementation takes them from {@link listDir}.
+   * @param target - the resolved directory target.
+   * @param signal - aborts the scan.
+   * @returns the children, in no particular order.
+   */
+  async scanDir(target: FsTarget, signal?: AbortSignal): Promise<readonly FsScannedEntry[]> {
+    const children = await this.listDir(target, signal)
+    return children.map(({ name, type }) => ({ name, type }))
+  }
+
+  /**
+   * Look at some of a directory's direct children. The base implementation tells what {@link listDir} does.
+   * @param target - the resolved directory target.
+   * @param names - the children's basenames.
+   * @param signal - aborts the lookup.
+   * @returns what is known of each child that is still there, in the order of `names`.
+   */
+  async describeEntries(target: FsTarget, names: readonly string[], signal?: AbortSignal): Promise<readonly FsEntryFacts[]> {
+    const children = new Map((await this.listDir(target, signal)).map(child => [child.name, child]))
+    return names.flatMap((name) => {
+      const child = children.get(name)
+      if (child === undefined) return []
+      return [{ name, type: child.type, ...child.size === undefined ? {} : { size: child.size } }]
+    })
+  }
 
   /**
    * Atomically create or replace UTF-8 text. `expected` guards intent and

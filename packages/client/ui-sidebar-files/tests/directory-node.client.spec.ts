@@ -3,19 +3,23 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import { DirectoryNode } from '../src/client/directory-node.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { scriptedList } from './scripted-list.client.ts'
 import type { ScriptedList } from './scripted-list.client.ts'
 import type { DirectoryWatch } from './scripted-watch.client.ts'
 
+/** Every listing of these suites is asked for in the plain order. */
+const ORDER: unknown = expect.objectContaining({ by: 'name', directoriesFirst: true })
+
 const SESSION = 'directory-node-session' as SessionId
 const ROOT = '/work/app'
 const SRC = `${ROOT}/src`
 const COMPONENTS = `${SRC}/components`
-const EMPTY: DirLevel = { entries: [], truncated: false }
-const ROOT_LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }], truncated: false }
-const SRC_LEVEL: DirLevel = { entries: [{ name: 'components', type: 'directory' }], truncated: false }
+const EMPTY: DirLevel = { entries: [] }
+const ROOT_LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }] }
+const SRC_LEVEL: DirLevel = { entries: [{ name: 'components', type: 'directory' }] }
 
 function mount(path = ROOT, restore: readonly string[] = []) {
   const script = scriptedList()
@@ -23,8 +27,14 @@ function mount(path = ROOT, restore: readonly string[] = []) {
   const reported = Promise.withResolvers<readonly [string, unknown]>()
   const failed = vi.fn((path: string, error: unknown) => { reported.resolve([path, error]) })
   const node = new DirectoryNode(path, async (path, signal) => {
-    const result = await script.list(SESSION, path, signal)
-    return result.ok ? result.value : undefined
+    try {
+      const entries: DirLevel['entries'][number][] = []
+      for await (const page of script.list(SESSION, path, DEFAULT_DIRECTORY_ORDER, signal)) entries.push(...page.entries)
+      return { entries }
+    } catch {
+      // A failed listing gives the node nothing to reconcile.
+      return undefined
+    }
   }, (path, signal) => script.watch(SESSION, path, signal), failed, lifetime.signal, restore)
   onTestFinished(async () => {
     const closing = node.close()
@@ -85,7 +95,7 @@ describe('DirectoryNode', () => {
     expect(node.find(COMPONENTS)).toBeUndefined()
     expect(script.list).toHaveBeenCalledTimes(1)
     const stream = await listReady(child, script, SRC_LEVEL)
-    expect(script.list).toHaveBeenLastCalledWith(SESSION, SRC, stream.signal)
+    expect(script.list).toHaveBeenLastCalledWith(SESSION, SRC, ORDER, stream.signal)
     expect(script.watches.opened.map(stream => stream.path)).toEqual([ROOT, SRC])
     expect(child.children.size).toBe(0)
   })
@@ -126,14 +136,13 @@ describe('DirectoryNode', () => {
     await node.collapse(COMPONENTS)
     await script.settle({ ok: true, value: {
       entries: [{ name: 'components', type: 'directory' }, { name: 'components-other', type: 'directory' }],
-      truncated: false,
     } })
     await read.finished
     expect([...node.children.keys()]).toEqual([sibling])
     expect(script.watches.opened.map(stream => stream.path)).toEqual([SRC, sibling])
 
     const reopened = node.expand(COMPONENTS)!
-    await listReady(reopened, script, { entries: [{ name: 'nested', type: 'directory' }], truncated: false })
+    await listReady(reopened, script, { entries: [{ name: 'nested', type: 'directory' }] })
     expect(reopened.children.size).toBe(0)
     expect(script.watches.opened.some(stream => stream.path === descendant)).toBe(false)
   })
@@ -147,7 +156,6 @@ describe('DirectoryNode', () => {
     const read = await watchedRead(node, script, 'change')
     await script.settle({ ok: true, value: {
       entries: replacement === 'file' ? [{ name: 'src', type: 'file' }] : [],
-      truncated: false,
     } })
     await read.finished
     expect(node.children.size).toBe(0)

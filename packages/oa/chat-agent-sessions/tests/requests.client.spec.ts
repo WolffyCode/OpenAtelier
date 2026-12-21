@@ -1,6 +1,6 @@
 /** An agent's open requests on the approval card and the question panel, and the answers it gets back. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
+import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
@@ -10,9 +10,10 @@ import { AgentRequests } from '../src/client/requests.ts'
 import { ref, scopeWith, sessionId, translate } from './support/directory.client.ts'
 
 const requestId = brandString<RequestId>('request')
+const no = { optionId: 'no', name: 'No', kind: 'reject_once' as const }
 const permission = (detail: Detail, changes: Partial<Pick<Extract<Pending, { kind: 'permission' }>, 'unclear' | 'directoryUnknown'>> = {}): Pending => ({
   kind: 'permission', requestId, toolCallId: 'call', detail,
-  options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }], ...changes,
+  options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, no], ...changes,
 })
 const question: Pending = {
   kind: 'question', requestId, questions: [{
@@ -21,11 +22,11 @@ const question: Pending = {
 }
 
 function setup() {
-  const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<'allowed-once' | 'rejected'>('allowed-once'))
+  const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
   const { ctx, conversation } = scopeWith({ approvalRequests: { ask: approve }, questionRequests: { ask: answer } })
-  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture' }))
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }] }))
   return { approve, answer, conversation, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
@@ -44,6 +45,14 @@ it('shows where a command runs only when the agent says so', async () => {
   show(permission({ kind: 'exec', command: 'ls' }))
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('location')
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('description')
+})
+
+it('says why the agent asks and what approving opens, before anything else', () => {
+  const { approve, show } = setup()
+  show({ ...permission({ kind: 'exec', command: 'curl x', cwd: '/there' }), reason: 'Needs the network', outsideSandbox: true } as Pending)
+  expect(approve.mock.lastCall?.[1].description?.split('\n')).toEqual([
+    'Its reason: Needs the network', 'Once allowed it runs outside the sandbox and may reach any file and the network',
+  ])
 })
 
 it('shows what would be written, and names a file it can show nothing of', () => {
@@ -78,10 +87,39 @@ it('says where a search looks and which files it leaves out', () => {
 
 it('offers refusal alone for a request that cannot be shown whole', async () => {
   const { approve, conversation, show } = setup()
-  approve.mockResolvedValueOnce('rejected')
-  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { unclear: 'Runs outside the sandbox' }))
+  approve.mockResolvedValueOnce({ decision: 'rejected' })
+  show({ ...permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { unclear: 'Runs outside the sandbox' }), options: [no] } as Pending)
   expect(approve.mock.lastCall?.[1]).toMatchObject({ rejectOnly: true, location: { path: '/there' }, description: 'Runs outside the sandbox' })
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no' }) })
+})
+
+it('offers every way to allow a request with what it lets through, and answers with the one taken', async () => {
+  const { approve, conversation, show } = setup()
+  approve.mockResolvedValueOnce({ decision: 'allowed-once', choiceId: 'always' })
+  show({ ...permission({ kind: 'exec', command: 'npm test' }), options: [
+    { optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'mode', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
+    { optionId: 'always', name: 'Always', kind: 'allow_always', scope: 'project', rule: 'Bash(npm test:*)' },
+    { optionId: 'all', name: 'Always', kind: 'allow_always', scope: 'user', rule: 'Bash', wholeTools: ['Bash'] }, no,
+  ] } as Pending)
+  expect(approve.mock.lastCall?.[1].choices).toEqual([
+    { id: 'yes', label: 'This time only' },
+    { id: 'mode', label: 'Allow, then go on in “Accept edits”' },
+    { id: 'always', label: 'From now on in this project', detail: 'Bash(npm test:*)' },
+    { id: 'all', label: 'From now on everywhere', detail: 'Every later call of Bash runs without asking' },
+  ])
+  await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'always' }) })
+})
+
+it('shows a plan as a document and tells the agent what to change in a refused one', async () => {
+  const { approve, conversation, show } = setup()
+  approve.mockResolvedValueOnce({ decision: 'rejected', note: 'Smaller steps' })
+  show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [{ optionId: 'go', name: 'Go', kind: 'allow_once', modeId: 'edits' }, no] } as Pending)
+  expect(approve.mock.lastCall?.[1]).toMatchObject({
+    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits' }],
+  })
+  await vi.waitFor(() => {
+    expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
+  })
 })
 
 it('answers a question in the agent\'s ids, and tells it when the user leaves one unanswered', async () => {

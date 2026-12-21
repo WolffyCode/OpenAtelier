@@ -171,6 +171,10 @@ export interface CanvasTabMenuItem {
   /** True while it can run; a localized reason greys it and is written on its right (卡片实现规格 9.1). */
   readonly enabled?: () => true | string
   readonly separatorBefore?: boolean
+  /** One choice among the items around it, read out as checked or not; true marks it with a check. */
+  readonly checked?: boolean
+  /** The items of a submenu; an item with some opens it instead of running. */
+  readonly children?: readonly CanvasTabMenuItem[]
   readonly run: () => void | Promise<void>
 }
 

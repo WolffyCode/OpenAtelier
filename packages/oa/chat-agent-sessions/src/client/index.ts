@@ -6,11 +6,13 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
-import { DeliveryDock, type DeliveryDockInjected } from './delivery/DeliveryDock.tsx'
+import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
+import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { problemOf, supplierProblemOf } from './errors.ts'
@@ -26,7 +28,7 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
-  'locale', 'hosts', 'remoteAccess',
+  'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiSession.sessionStatus',
 ]
 
 /**
@@ -38,16 +40,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: 'agent-notice' }, NoticeRow))
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: 'agent-notice', locale: NS }, NoticeRow))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
     const translate = scope.locale.bind(NS)
-    const nameOf = (id: AgentId): string => agents.getSnapshot().find(agent => agent.id === id)?.label ?? id
+    const agentOf = (id: AgentId | undefined): AgentEntry | undefined => agents.getSnapshot().find(agent => agent.id === id)
+    const nameOf = (id: AgentId): string => agentOf(id)?.label ?? id
     const askerOf = (id: SessionId): Asker => {
       const entry = sessions.entries.getSnapshot().get(id)
-      return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId) }
+      const modes = agentOf(entry?.agentId)?.modes ?? []
+      return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes }
     }
     const requests = new AgentRequests(scope, translate, askerOf)
     const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate)
@@ -58,16 +62,23 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
+    scope.effect(() => ownCommands(sessions, drafts, agentOf, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
-      name: 'conversation.input.dock', id: 'agent-delivery', order: 5, locale: NS,
-      inject: (sessionId: SessionId): DeliveryDockInjected => ({
-        hooks: { deliveries: sessions.deliveries.current }, sessionId,
+      name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,
+      inject: (sessionId: SessionId): AgentDockInjected => ({
+        hooks: {
+          deliveries: sessions.deliveries.current, states: sessions.states.current, agents, entries: sessions.entries,
+          choices: drafts.choices,
+        },
+        sessionId,
+        sendWaiting: () => sessions.sendWaiting(sessionId),
         resend: () => sessions.deliveries.resend(sessionId),
         refreshComposer: () => { sessions.deliveries.refreshComposer(sessionId) },
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
-    }, DeliveryDock))
+    }, AgentDock))
     scope.effect(() => scope.sessionSources.register(sessions), 'agent-sessions: Session source')
+    scope.effect(() => scope.uiSession.sessionStatus.addReading(sessions.reading), 'agent-sessions: unread replies')
     scope.remoteAccess.grant('session', sessions.grants)
     scope.effect(() => follow(scope, {
       name: 'agent catalog', open: signal => scope.remote.oaAgentCatalog.follow({ hostId }, signal),
@@ -88,8 +99,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
+      states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
       choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
+      onCommand: (action, run) => sessions.commands.register(action, run),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })

@@ -12,7 +12,6 @@ const PANE = 'pane-1' as PaneId
 
 const LEVEL: DirLevel = {
   entries: [{ name: 'src', type: 'directory' }, { name: 'README.md', type: 'file', size: 12 }],
-  truncated: false,
 }
 
 describe('createFilesStore', () => {
@@ -45,7 +44,7 @@ describe('createFilesStore', () => {
     const getSnapshot = (): ReturnType<typeof store.getSnapshot> => store.getSnapshot()
     actions.start(PANE, ROOT)
     expect(getSnapshot().byPane[PANE]).toEqual({
-      open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, query: '', searchBarOpen: false, search: undefined,
+      open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, query: '', searchBarOpen: false, search: undefined, selection: { picked: [] },
       tree: { root: ROOT, levels: {}, expanded: [ROOT], autoRefresh: true },
     })
   })
@@ -117,9 +116,9 @@ describe('createFilesStore', () => {
     const child = `${ROOT}/src`
     actions.start(PANE, ROOT)
     actions.loaded(PANE, child, LEVEL)
-    actions.toggled(PANE, child)
+    actions.toggled(PANE, [child], true)
     expect(getSnapshot().byPane[PANE]!.tree!.expanded).toEqual([ROOT, child])
-    actions.toggled(PANE, child)
+    actions.toggled(PANE, [child], false)
     expect(getSnapshot().byPane[PANE]!.tree!.expanded).toEqual([ROOT])
     expect(getSnapshot().byPane[PANE]!.tree!.levels[child]).toEqual({ kind: 'ready', level: LEVEL })
   })
@@ -145,14 +144,14 @@ describe('createFilesStore', () => {
     actions.start(PANE, ROOT)
     actions.loaded(PANE, ROOT, { entries: [
       { name: 'src', type: 'directory' }, { name: 'src-other', type: 'directory' },
-    ], truncated: false })
+    ] })
     for (const path of [child, grandchild, sibling]) {
-      actions.toggled(PANE, path)
+      actions.toggled(PANE, [path], true)
       actions.loaded(PANE, path, LEVEL)
     }
     actions.loaded(PANE, ROOT, { entries: replacement === 'file'
       ? [{ name: 'src', type: 'file' }, { name: 'src-other', type: 'directory' }]
-      : [{ name: 'src-other', type: 'directory' }], truncated: false })
+      : [{ name: 'src-other', type: 'directory' }] })
     const state = store.getSnapshot().byPane[PANE]!.tree!
     expect(state.expanded).toEqual([ROOT, sibling])
     expect(Object.keys(state.levels)).toEqual([ROOT, sibling])
@@ -164,12 +163,12 @@ describe('createFilesStore', () => {
     const { actions } = store
     actions.shown(PANE, true)
     actions.resized(PANE, 320)
-    expect(store.getSnapshot().byPane[PANE]).toEqual({ open: true, width: 320, tree: undefined, query: '', searchBarOpen: false, search: undefined })
+    expect(store.getSnapshot().byPane[PANE]).toEqual({ open: true, width: 320, tree: undefined, selection: { picked: [] }, query: '', searchBarOpen: false, search: undefined })
     actions.start(PANE, ROOT)
     actions.loaded(PANE, ROOT, LEVEL)
     actions.start(PANE, '/work/other')
     expect(store.getSnapshot().byPane[PANE]).toEqual({
-      open: true, width: 320, query: '', searchBarOpen: false, search: undefined,
+      open: true, width: 320, query: '', searchBarOpen: false, search: undefined, selection: { picked: [] },
       tree: { root: '/work/other', levels: {}, expanded: ['/work/other'], autoRefresh: true },
     })
   })
@@ -242,7 +241,7 @@ describe('locateFile', () => {
     root: ROOT,
     levels: {
       [ROOT]: { kind: 'ready', level: LEVEL },
-      [`${ROOT}/src`]: { kind: 'ready', level: { entries: [{ name: 'a.ts', type: 'file', size: 1 }], truncated: false } },
+      [`${ROOT}/src`]: { kind: 'ready', level: { entries: [{ name: 'a.ts', type: 'file', size: 1 }] } },
     },
     expanded: [ROOT],
     autoRefresh: true,

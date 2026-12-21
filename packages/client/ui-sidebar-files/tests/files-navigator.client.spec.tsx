@@ -21,13 +21,13 @@ import type { DirLevel, FilesTreeState } from '../src/client/store.ts'
 import { locateFile, navigatorGeometry, relativeFileOf } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
 import { mountNavigator, PANE, ROOT, SESSION, TAB } from './mount.client.tsx'
+import { asListed } from './scripted-list.client.ts'
 import type { Mounted } from './mount.client.tsx'
 
 const ROOT_LEVEL: DirLevel = {
   entries: [{ name: 'src', type: 'directory' }, { name: 'README.md', type: 'file', size: 1 }],
-  truncated: false,
 }
-const SRC_LEVEL: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }, { name: 'b.ts', type: 'file', size: 1 }], truncated: false }
+const SRC_LEVEL: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }, { name: 'b.ts', type: 'file', size: 1 }] }
 const A = sessionFileAddress(SESSION, `${ROOT}/src/a.ts`)
 const B = sessionFileAddress(SESSION, `${ROOT}/src/b.ts`)
 
@@ -105,7 +105,7 @@ describe('FileNavigator beside a preview', () => {
     h.rerender()
     act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
     await act(() => h.script.watches.ready(ROOT))
-    await act(() => h.script.settle({ ok: true, value: { entries: [...ROOT_LEVEL.entries, { name: '.agents', type: 'directory' }], truncated: false } }))
+    await act(() => h.script.settle({ ok: true, value: { entries: [...ROOT_LEVEL.entries, { name: '.agents', type: 'directory' }] } }))
     await act(() => h.script.watches.ready(`${ROOT}/src`))
     await act(() => h.script.settle({ ok: true, value: SRC_LEVEL }))
     // The folder belongs to the files page; a preview beside it keeps hidden entries hidden.
@@ -765,16 +765,16 @@ describe('FileNavigator beside a preview', () => {
     expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[ROOT]).toMatchObject({ kind: 'ready', refreshing: true })
     expect(back.container.querySelector(`[data-files-path="${ROOT}/lib"]`)).toBeNull()
     await act(() => h.script.watches.ready(ROOT, 1))
-    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'lib', type: 'directory' }, ...ROOT_LEVEL.entries], truncated: false } }))
+    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'lib', type: 'directory' }, ...ROOT_LEVEL.entries] } }))
     expect(within(back.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/lib"]`)!).getByRole('button', { name: 'lib' })?.getAttribute('aria-expanded')).toBe('true')
     await act(() => h.script.watches.ready(`${ROOT}/lib`))
-    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'c.ts', type: 'file', size: 1 }], truncated: false } }))
+    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'c.ts', type: 'file', size: 1 }] } }))
     const current = back.container.querySelector('[aria-current="true"]')
     expect(current?.closest('[data-files-path]')?.getAttribute('data-files-path')).toBe(`${ROOT}/lib/c.ts`)
     expect(scrolled.mock.contexts.at(-1)).toBe(current)
     await act(() => h.script.watches.ready(`${ROOT}/src`, 1))
     await act(() => h.script.settle({ ok: true, value: SRC_LEVEL }))
-    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: SRC_LEVEL })
+    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: asListed(SRC_LEVEL) })
   })
 
   it('finishes a reveal on the kept listings below a directory that fails to list again, so its ancestors stay collapsible', async () => {
@@ -789,7 +789,7 @@ describe('FileNavigator beside a preview', () => {
     expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toMatchObject({ refreshing: true })
     await act(() => h.script.watches.ready(ROOT, 1))
     await act(() => h.script.settle({ ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }) }))
-    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: SRC_LEVEL })
+    expect(h.instance.getSnapshot().byPane[PANE]?.tree?.levels[`${ROOT}/src`]).toEqual({ kind: 'ready', level: asListed(SRC_LEVEL) })
     const src = (): HTMLElement => within(back.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })
     act(() => { fireEvent.click(src()) })
     expect(src().getAttribute('aria-expanded')).toBe('false')

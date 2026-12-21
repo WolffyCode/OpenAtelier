@@ -27,6 +27,17 @@ export interface SessionStatus {
   readonly completionFailed: boolean
 }
 
+/** Reading state of Sessions this Host keeps no reading records of, told by whoever keeps them. */
+export interface ReadingSource {
+  /** The Sessions with an unread completion; `failed` when it ended with an error. */
+  readonly unread: HostObservable<ReadonlyMap<SessionId, { readonly failed: boolean }>>
+  /**
+   * The user has an unread one on screen. Called again until {@link unread} leaves it out.
+   * @param sessionId - Session being viewed.
+   */
+  acknowledge(sessionId: SessionId): void
+}
+
 /** Current UI status indexed by Session identity. */
 export type SessionStatusSnapshot = ReadonlyMap<SessionId, SessionStatus>
 /** Selector hook over the unified Session UI status snapshot. */
@@ -56,6 +67,7 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
   /** Each viewed Session's binding and open state. */
   private readonly viewed = new Map<SessionId, ViewedSession>()
   private readonly statusListeners = new Set<() => void>()
+  private readonly readingSources = new Set<ReadingSource>()
   /**
    * Package-internal Client copy of the Host reading records, which the reading installer follows into.
    * @internal
@@ -135,6 +147,22 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
     await this.reading.mark(sessionId, unread)
   }
 
+  /**
+   * Take the reading state of further Sessions from the one who keeps it.
+   * @param source - their unread completions.
+   * @returns the disposer.
+   */
+  addReading(source: ReadingSource): () => void {
+    this.readingSources.add(source)
+    const stop = source.unread.subscribe(() => { this.publishStatus() })
+    this.publishStatus()
+    return () => {
+      stop()
+      this.readingSources.delete(source)
+      this.publishStatus()
+    }
+  }
+
   private observeRunning(sessionId: SessionId, running: boolean): void {
     this.running.set(sessionId, running)
     this.publishStatus()
@@ -208,16 +236,24 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
       ...pending.keys(),
       ...(Object.keys(reading) as SessionId[]),
     ])
+    const kept = new Map<SessionId, { readonly failed: boolean }>()
+    for (const source of this.readingSources) {
+      for (const [id, completion] of source.unread.getSnapshot()) {
+        if (viewing.has(id)) source.acknowledge(id)
+        else kept.set(id, completion)
+      }
+    }
     const next = new Map<SessionId, SessionStatus>()
     for (const id of ids) {
       const record = reading[id]
-      const unread = record !== undefined
+      const completion = kept.get(id)
+      const unread = completion !== undefined || record !== undefined
         && (record.manualUnread || (!viewing.has(id) && record.completedTurn > record.readTurn))
       next.set(id, {
         running: this.running.get(id),
         pendingInteraction: pending.get(id),
         completionUnread: unread,
-        completionFailed: unread && record.failed,
+        completionFailed: unread && (completion ?? record)?.failed === true,
       })
     }
     if (sameSessionStatus(this.statusSnapshot, next)) return
