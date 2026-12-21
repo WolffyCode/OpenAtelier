@@ -9,7 +9,7 @@ import {
   IconCloseOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { TreeMover } from './FileTree.tsx'
+import type { TreeHandle } from './FileTree.tsx'
 import type {} from './locales.ts'
 import type { FilesSearchResult } from './store.ts'
 import css from './FindBar.module.css'
@@ -42,7 +42,7 @@ function countOf(result: FilesSearchResult, at: number | undefined, t: Translate
  * @returns the field, and below it the choices and how much was found.
  */
 export function FindBar({
-  query, result, isPending, at, finding, inputRef, rulesButton, isRulesOpen, mover, onQuery, onRules, onStep, onOpen, onLeave, t,
+  query, result, isPending, at, finding, inputRef, rulesButton, isRulesOpen, tree, onQuery, onRules, onStep, onOpen, onLeave, t,
 }: {
   readonly query: string
   readonly result: FilesSearchResult | undefined
@@ -53,7 +53,7 @@ export function FindBar({
   readonly inputRef: Ref<HTMLInputElement>
   readonly rulesButton: RefObject<HTMLButtonElement | null>
   readonly isRulesOpen: boolean
-  readonly mover: RefObject<TreeMover | null>
+  readonly tree: RefObject<TreeHandle | null>
   readonly onQuery: (text: string) => void
   readonly onRules: () => void
   /** Go to the next marked entry, or the one before. */
@@ -67,8 +67,8 @@ export function FindBar({
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
     switch (event.key) {
-      case 'ArrowDown': mover.current?.move(1); break
-      case 'ArrowUp': mover.current?.move(-1); break
+      case 'ArrowDown': tree.current?.move(1); break
+      case 'ArrowUp': tree.current?.move(-1); break
       case 'Escape': onLeave(); break
       case 'Enter':
         if (shows === 'mark') onStep(event.shiftKey ? -1 : 1)

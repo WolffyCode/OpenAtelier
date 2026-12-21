@@ -20,7 +20,7 @@ import {
 import {
   lastRowUpTo, levelsOf, TreeRowBuilder, withNaming, type EntryRow, type NestFiles, type TreeLevel, type TreeNaming, type TreeRow,
 } from './tree-rows.ts'
-import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
+import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, rowAfter, type TreeSelection } from './tree-selection.ts'
 import css from './FileTree.module.css'
 
 /** What a row is: a directory toggles, a file opens, and anything else is listed without either. */
@@ -82,10 +82,33 @@ export interface TreeReveal {
   readonly takesKeyboard: boolean
 }
 
-/** Moves the selection from outside the tree. */
-export interface TreeMover {
+/** An entry a command is for. */
+export interface CommandEntry extends TreeEntry {
+  /** The files listed under it while they are put away: they have no row to be meant by, and the command may be for them too. */
+  readonly putAway?: readonly TreeEntry[] | undefined
+}
+
+/**
+ * The tree as those outside of it ask it while it is drawn. Its rows alone say what a command is for and where the
+ * keyboard goes next, so that no command is for something out of sight.
+ */
+export interface TreeHandle {
   /** Select the next or the row before, and bring it into sight; the keyboard stays where it is. @param step - which way. */
   readonly move: (step: 1 | -1) => void
+  /**
+   * What a command is for: the selected rows, or the one it was given on when that is not among them, which is then selected.
+   * @param key - the key of the row it was given on; the selection without it.
+   * @returns the entries from the top, without those in a directory that is among them.
+   */
+  readonly commandEntries: (key?: string) => readonly CommandEntry[]
+  /** @returns the entry of the row the keyboard is on, or was last. */
+  readonly focused: () => TreeEntry | undefined
+  /**
+   * Where the keyboard goes once entries are gone. Asked while they still have their rows.
+   * @param keys - their keys.
+   * @returns the key of the row to go to; undefined when there is none.
+   */
+  readonly entryAfter: (keys: readonly string[]) => string | undefined
 }
 
 /** The `sidebar.files.tree` Factory's input: data and callbacks only. */
@@ -140,8 +163,10 @@ export interface FileTreeInput {
   readonly onToggleNest?: ((entry: TreeEntry, isOpening: boolean) => void) | undefined
   /** The tree's name for a screen reader, which then hears it as a tree; a list of buttons without it. */
   readonly label?: string | undefined
-  /** Set while the tree is drawn, for a field that moves the selection without giving up the keyboard. */
-  readonly mover?: RefObject<TreeMover | null> | undefined
+  /** Set while the tree is drawn. */
+  readonly handle?: RefObject<TreeHandle | null> | undefined
+  /** Keys of the entries a search found, for a tree of its results; the other rows are only the way to them. */
+  readonly found?: ReadonlySet<string> | undefined
   /** Key of the row to mark as current, when it is drawn: a file a tab shows, or a directory it revealed. */
   readonly current?: string | undefined
   /** Receives the current row's main button while drawn. @param row - the button, or `null` once it goes. */
@@ -197,12 +222,11 @@ export interface FileTreeInput {
    * stands for several directories.
    * @param entry - the caller's entry, or the directory the tree added.
    * @param kind - the kind the tree resolved for the row.
-   * @param entries - what a command on the row is for, to be read when the menu opens: the selected entries when the
-   *   row is one of them, else its own, which is then selected.
+   * @param entries - what a command on the row is for, to be read when the menu opens; as {@link TreeHandle.commandEntries} says.
    * @returns the handlers spread onto the row's button.
    */
   readonly rowTriggerProps?: ((
-    entry: TreeEntry, kind: 'file' | 'directory', entries: () => readonly TreeEntry[],
+    entry: TreeEntry, kind: 'file' | 'directory', entries: () => readonly CommandEntry[],
   ) => ContextMenuTriggerProps) | undefined
 }
 
@@ -488,12 +512,13 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   }
 
   // The rows keep one object of actions, and each action reads the tree as it is when it is used.
-  const commandEntries = (entry: TreeEntry): readonly TreeEntry[] => {
-    const meant = commandRows(selection, entry.path, rows).map(row => row.entry)
-    // A directory inside a run has no row of its own.
-    if (meant.length === 0) return [entry]
-    if (!selection.picked.includes(entry.path)) select(pickOnly(entry.path))
-    return meant
+  const commandEntries = (key?: string): readonly CommandEntry[] => {
+    const meant = commandRows(selection, key, rows)
+    if (key !== undefined && meant.length > 0 && !selection.picked.includes(key)) select(pickOnly(key))
+    return meant.map((row) => {
+      const isHolding = row.kind === 'file' && row.isExpandable && !row.isExpanded
+      return isHolding ? { ...row.entry, putAway: builder.listedUnder(row.key) } : row.entry
+    })
   }
   const goTo = (row: EntryRow): void => { moveTo(pickOnly(row.key)) }
   const latest = useRef({ press, goTo, commandEntries })
@@ -502,10 +527,20 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const actions = useMemo((): RowActions => ({
     press: (row, event) => { latest.current.press(row, event) },
     goTo: (row) => { latest.current.goTo(row) },
-    triggerProps: (entry, kind) => rowTriggerProps?.(entry, kind, () => latest.current.commandEntries(entry)),
+    triggerProps: (entry, kind) => rowTriggerProps?.(entry, kind, () => {
+      const meant = latest.current.commandEntries(entry.path)
+      // A directory inside a run has no row of its own.
+      return meant.length === 0 ? [entry] : meant
+    }),
   }), [rowTriggerProps])
 
-  useImperativeHandle(input.mover, () => ({
+  useImperativeHandle(input.handle, () => ({
+    commandEntries,
+    focused: () => {
+      const row = rows[focusAt]
+      return row?.type === 'entry' ? row.entry : undefined
+    },
+    entryAfter: keys => rowAfter(rows, new Set(keys), input.found)?.key,
     move: (step) => {
       const next = nextEntry(rows, focusAt < 0 ? 0 : focusAt + step, step)
       if (next === undefined) return

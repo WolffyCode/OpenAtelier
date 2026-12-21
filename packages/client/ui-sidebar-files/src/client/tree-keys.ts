@@ -2,7 +2,7 @@
  * What a key does in the tree: where the keyboard goes, what is selected, and what is asked of the caller. The caller
  * of {@link treeKeyAction} carries the action out.
  */
-import { lastRowUpTo, type EntryRow, type TreeRow } from './tree-rows.ts'
+import { rowAbove, type EntryRow, type TreeRow } from './tree-rows.ts'
 import { pinyinInitialsRange } from '@deepseek-ai/dsh-util-text-search/pinyin'
 import { pickAll, pickFocusOnly, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 
@@ -66,13 +66,6 @@ function movementTarget(event: TreeKeyEvent, at: number, { rows, pageRows }: Tre
   }
 }
 
-/** The directory a row is in. */
-function parentRow(rows: readonly TreeRow[], at: number): EntryRow | undefined {
-  const depth = rows[at]?.depth ?? 0
-  const above = rows[lastRowUpTo(rows, at, depth - 1)]
-  return above?.type === 'entry' ? above : undefined
-}
-
 function right(row: EntryRow, at: number, event: TreeKeyEvent, context: TreeKeyContext): TreeKeyAction | undefined {
   if (!row.isExpandable) return undefined
   if (!row.isExpanded) return { type: 'toggle', row }
@@ -81,7 +74,7 @@ function right(row: EntryRow, at: number, event: TreeKeyEvent, context: TreeKeyC
 }
 
 function left(row: EntryRow, at: number, event: TreeKeyEvent, context: TreeKeyContext): TreeKeyAction | undefined {
-  return row.isExpanded ? { type: 'toggle', row } : movedTo(parentRow(context.rows, at), event, context)
+  return row.isExpanded ? { type: 'toggle', row } : movedTo(rowAbove(context.rows, at), event, context)
 }
 
 /** The files a key opens: the selected ones when the keyboard is on one of them. */

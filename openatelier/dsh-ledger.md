@@ -1321,6 +1321,25 @@
 | 0321-D1234 | `packages/api/workspace-files/tsconfig.host.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
 | 0321-D1234 | `packages/client/tsdown.client.ts` | `./excluded-paths` 跟 `./never-listed` 一样可以内联进插件 |
 | 0321-D1234 | `tsconfig.base.json` | 新的子路径导出指到源码 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/README.i18n.yaml` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/README.md` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/README.zh.md` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/SearchSettings.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/face.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/search-workspace.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/search-rules.client.spec.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1235 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
 
 ## 定制
 

@@ -18,9 +18,8 @@ import {
   IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from './locales.ts'
-import {
-  addRule, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule, type RuleInvalidReason,
-} from './search-rules.ts'
+import type { RuleInvalidReason } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
+import { addRule, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule } from './search-rules.ts'
 import css from './FilesBody.module.css'
 
 /**

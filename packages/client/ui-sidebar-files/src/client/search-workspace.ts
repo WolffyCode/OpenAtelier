@@ -21,6 +21,8 @@ export interface WorkspaceSearchRequest {
   readonly respectGitignore: boolean
   /** How names are found, as the Host defines it; the query is one run of characters without it. */
   readonly matching?: 'words' | 'loose'
+  /** The files were just changed, so that the Host's last listing of them does not do. */
+  readonly isListedAnew?: boolean
 }
 
 /** One settled search's matches. */

@@ -11,8 +11,8 @@ import type { OrderableEntry } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ExpandingEnd, FilesInjected } from './face.ts'
-import { NavigatorView, type NavigatorLook, type NavigatorRows } from './FileNavigator.tsx'
-import type { TreeEntry, TreeEntryKind } from './FileTree.tsx'
+import { NavigatorView, useShownEntries, type NavigatorLook, type NavigatorRows } from './FileNavigator.tsx'
+import type { CommandEntry, TreeEntry, TreeEntryKind, TreeHandle } from './FileTree.tsx'
 import type {} from './locales.ts'
 import type { TreeFinding } from './FindBar.tsx'
 import { defaultRules, defaultSearchPreferences } from './search-rules.ts'
@@ -40,18 +40,32 @@ export interface FileBrowserControls {
   readonly endSearch: () => void
   /** Show the search bar with the exclusion rules open. */
   readonly showRules: () => void
-  /** @returns the selected entries, without those in a selected directory. */
-  readonly selected: () => readonly FileBrowserEntry[]
+  /**
+   * What a command is for: of the selected entries those that have a row, or the one of the row it was given on when that
+   * is not among them, which is then selected. The rows' own menus ask the same.
+   * @param path - the absolute path of the row's entry; the selection without it.
+   * @returns the entries from the top, without those in a directory that is among them; none while no tree is drawn.
+   */
+  readonly commandEntries: (path?: string) => readonly FileBrowserEntry[]
+  /**
+   * Where the keyboard goes once entries are gone: the next row, else the one before, else their directory; among the
+   * results of a search only to an entry that was found. Ask while they still have their rows.
+   * @param paths - their absolute paths.
+   * @returns the absolute path of the entry to select; undefined when there is none.
+   */
+  readonly entryAfter: (paths: readonly string[]) => string | undefined
+  /** Entries were changed by the owner: a search that is shown runs again, and what is selected stays. */
+  readonly searchChanged: () => void
   /**
    * Select entries and bring the last into sight; ones that are not listed yet count once they are.
-   * @param paths - their absolute paths.
-   * @param takesKeyboard - whether the keyboard goes to the last.
+   * @param paths - their absolute paths; none to select nothing.
+   * @param takesKeyboard - whether the keyboard goes to the last, or to the tree itself without any.
    */
   readonly select: (paths: readonly string[], takesKeyboard: boolean) => void
   /** Open a directory whose row is there. @param path - its absolute path. */
   readonly openDirectory: (path: string) => void
   /**
-   * Open a directory and everything in it, level by level, but for links.
+   * Open a directory and everything in it that the tree lists, level by level, but for links.
    * @param path - its absolute path; the browser's own directory for the whole tree.
    * @param skips - whether to leave a directory closed. @param skips.path - its absolute path. @param skips.name - its name.
    * @param signal - stops it; what is open by then stays open.
@@ -162,6 +176,11 @@ export interface FileBrowserEntry {
   readonly name: string
   readonly type: TreeEntryKind
   readonly isReadOnly: boolean
+  /**
+   * The files listed under it while they are put away: they have no row of their own, so a command that is for them too
+   * should say how many it is for.
+   */
+  readonly putAway?: readonly FileBrowserEntry[]
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -193,7 +212,7 @@ export function FileBrowser({
 }: FactoryComponentPropsOf<'files.browser'>): ReactNode {
   const paneId = id as PaneId
   const {
-    actions, useStore, collapseAll, selectedEntries, selectEntries, openDirectory, expandAll, listedIn, setQuery,
+    actions, useStore, collapseAll, searchChanged, selectEntries, openDirectory, expandAll, listedIn, setQuery,
     setSearchPreferences, useSearchPreferences, setPreferenceDefaults, leaveSearch, openRules,
   } = pane
   useLayoutEffect(() => {
@@ -204,7 +223,12 @@ export function FileBrowser({
   const isFinding = finding !== undefined
   const { getTriggerProps } = useContextMenu()
   const isSearchOpen = useStore(store => store.byPane[paneId]?.searchBarOpen) === true
-  const isShowingHidden = useSearchPreferences(directory)?.showHidden === true
+  // The face resolves every key to a source, so the renderer never reports one unavailable.
+  /* v8 ignore next -- the fallback only satisfies the keyed hook's optional snapshot type. */
+  const preferences = useSearchPreferences(directory) ?? defaultSearchPreferences()
+  const isShowingHidden = preferences.showHidden
+  const shown = useShownEntries(directory, preferences, { leftOut, isLeftOut, finding })
+  const handle = useRef<TreeHandle | null>(null)
   const toggleSearch = useCallback((): void => {
     if (!isSearchOpen) focus(paneId)
     else if (isFinding) leaveSearch(paneId, { takesKeyboard: true })
@@ -222,14 +246,16 @@ export function FileBrowser({
       actions.searchBarShown(paneId, false)
     },
     showRules: () => { openRules(paneId) },
-    selected: () => selectedEntries(paneId).map(browserEntry),
+    commandEntries: path => (handle.current?.commandEntries(path) ?? []).map(commandEntry),
+    entryAfter: paths => handle.current?.entryAfter(paths),
+    searchChanged: () => { searchChanged(paneId) },
     select: (paths, takesKeyboard) => { selectEntries(paneId, paths, takesKeyboard) },
     openDirectory: (path) => { openDirectory(paneId, path) },
-    expandAll: (path, skips, signal) => expandAll(paneId, path, skips, signal),
+    expandAll: (path, skips, signal) => expandAll(paneId, path, shown, skips, signal),
     listedIn: path => listedIn(paneId, path),
   }), [
-    isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, selectEntries,
-    openDirectory, expandAll, listedIn, actions, setQuery, openRules, paneId,
+    isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, searchChanged, selectEntries,
+    openDirectory, expandAll, shown, listedIn, actions, setQuery, openRules, paneId,
   ])
   const rows = useMemo((): NavigatorRows => ({
     onOpen: (_root, paths, how) => { onOpen?.(paths, how) },
@@ -237,7 +263,7 @@ export function FileBrowser({
     ...onRename === undefined ? {} : { onRename: (entry: TreeEntry) => { onRename(browserEntry(entry)) } },
     ...onExpandAll === undefined ? {} : { onExpandAll: (entry: TreeEntry) => { onExpandAll(entry.path) } },
     ...menuTarget === undefined ? {} : {
-      triggerProps: (_path, _kind, entries) => getTriggerProps(() => menuTarget(entries().map(browserEntry))),
+      triggerProps: (_path, _kind, entries) => getTriggerProps(() => menuTarget(entries().map(commandEntry))),
     },
   }), [onOpen, onRename, onExpandAll, menuTarget, getTriggerProps])
   // The place is where a tree starts; what the owner keeps of it afterwards does not move the one drawn.
@@ -283,8 +309,8 @@ export function FileBrowser({
     <div className={css.page} data-files-browser={id}>
       {header(controls)}
       <div className={css.content} data-files-content>
-        <NavigatorView {...pane} scrolled={onScrolled} paneId={paneId} tabId={id as TabId} signal={signal} contentId={NOTHING_TO_REVEAL}
-          page directory={directory} marks="file" markedIn={markedIn} rows={rows} look={look} />
+        <NavigatorView {...pane} handle={handle} scrolled={onScrolled} paneId={paneId} tabId={id as TabId} signal={signal}
+          contentId={NOTHING_TO_REVEAL} page directory={directory} marks="file" markedIn={markedIn} rows={rows} look={look} />
       </div>
     </div>
   )
@@ -292,4 +318,8 @@ export function FileBrowser({
 
 function browserEntry({ path, name, meta }: TreeEntry): FileBrowserEntry {
   return { path, name, type: meta?.kind ?? 'other', isReadOnly: meta?.isReadOnly === true }
+}
+
+function commandEntry({ putAway, ...entry }: CommandEntry): FileBrowserEntry {
+  return { ...browserEntry(entry), ...putAway === undefined ? {} : { putAway: putAway.map(browserEntry) } }
 }

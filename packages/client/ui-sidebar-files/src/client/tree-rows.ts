@@ -199,6 +199,18 @@ export function lastRowUpTo(rows: readonly TreeRow[], before: number, depth: num
   return -1
 }
 
+/**
+ * The row a row is under: its directory's, or that of the file it is listed under.
+ * @param rows - the tree's rows.
+ * @param at - the row's place.
+ * @returns that row; undefined for one at the top.
+ */
+export function rowAbove(rows: readonly TreeRow[], at: number): EntryRow | undefined {
+  const depth = rows[at]?.depth ?? 0
+  const above = rows[lastRowUpTo(rows, at, depth - 1)]
+  return above?.type === 'entry' ? above : undefined
+}
+
 const NAMING_KEY = '\0naming'
 
 /**
@@ -244,6 +256,15 @@ export class TreeRowBuilder {
    */
   sizeOf(level: string): number {
     return this.blocks.get(level)?.own.rows.length ?? 0
+  }
+
+  /**
+   * The files listed under a file.
+   * @param key - that file's key.
+   * @returns their entries; none for any other entry.
+   */
+  listedUnder(key: string): readonly TreeEntry[] {
+    return this.nests.get(key)?.entries ?? []
   }
 
   /**

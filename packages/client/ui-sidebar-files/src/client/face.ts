@@ -27,8 +27,7 @@ import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/or
 import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirectoryPage, WorkspaceFileWatchFrame } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DirectoryNode } from './directory-node.ts'
-import type { TreeEntry } from './FileTree.tsx'
-import { parentOf, selectedIn } from './workspace-tree.ts'
+import { isShownEntry, parentOf, type ShownEntries } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
 import type { WorkspaceSearchPreferenceBook } from './search-preferences.ts'
@@ -173,16 +172,10 @@ export interface FilesInjected {
   /** Collapse every directory of a pane's tree. @param paneId - the pane being drawn. */
   readonly collapseAll: (paneId: PaneId) => void
   /**
-   * What a command given to the pane's tree is for.
-   * @param paneId - the pane.
-   * @returns the selected entries, without those in a selected directory.
-   */
-  readonly selectedEntries: (paneId: PaneId) => readonly TreeEntry[]
-  /**
    * Select entries, which may only be listed later, and bring the last into sight once it is.
    * @param paneId - the pane.
-   * @param paths - their absolute paths.
-   * @param takesKeyboard - whether the keyboard goes to the last.
+   * @param paths - their absolute paths; none to select nothing.
+   * @param takesKeyboard - whether the keyboard goes to the last, or to the tree itself without any.
    */
   readonly selectEntries: (paneId: PaneId, paths: readonly string[], takesKeyboard: boolean) => void
   /**
@@ -193,15 +186,16 @@ export interface FilesInjected {
   readonly openDirectory: (paneId: PaneId, path: string) => void
   /**
    * Open a directory and everything in it, some directories at a time and level by level, but for links; no more are
-   * opened once {@link EXPANDED_ROWS_AT_MOST} rows came.
+   * opened once {@link EXPANDED_ROWS_AT_MOST} rows came. What is not drawn is neither opened nor counted.
    * @param paneId - the pane.
    * @param path - its absolute path.
+   * @param shown - what the tree draws.
    * @param skips - whether to leave a directory closed, by its absolute path and its name.
    * @param signal - stops it; what is open by then stays open.
    * @returns how it ended.
    */
   readonly expandAll: (
-    paneId: PaneId, path: string, skips: (path: string, name: string) => boolean, signal: AbortSignal,
+    paneId: PaneId, path: string, shown: ShownEntries, skips: (path: string, name: string) => boolean, signal: AbortSignal,
   ) => Promise<ExpandingEnd>
   /**
    * What a directory holds, as it was last listed.
@@ -274,6 +268,12 @@ export interface FilesInjected {
    * @param paneId - the pane being drawn.
    */
   readonly retrySearch: (paneId: PaneId) => void
+  /**
+   * Run an attached pane's search again after what it looks through was changed. What is selected and where the results
+   * are scrolled to stay, and the Host lists the files anew.
+   * @param paneId - the pane being drawn.
+   */
+  readonly searchChanged: (paneId: PaneId) => void
   /**
    * End a pane's search and hide its bar. The entry the reader went to stays selected, with the directories on its way
    * open; without one the tree is as it was before.
@@ -746,7 +746,7 @@ export function filesFace(
       pane.searching?.abort()
       pane.searching = undefined
     }
-    const runSearch = (paneId: PaneId, pane: PaneRecord, cwd: string): void => {
+    const runSearch = (paneId: PaneId, pane: PaneRecord, cwd: string, isAfterChange = false): void => {
       pane.searching?.abort()
       const controller = new AbortController()
       pane.searching = controller
@@ -759,6 +759,10 @@ export function filesFace(
         // A newer search, the end of the search, or the pane's end replaced this one.
         if (pane.searching !== controller) return
         pane.searching = undefined
+        if (isAfterChange) {
+          actions.searched(paneId, result)
+          return
+        }
         // New results start at their top; the tree drawn in their place keeps its offset.
         pane.searchScrollTop = 0
         if (pane.drawn !== undefined && !pane.isMarking) pane.drawn.body.scrollTop = 0
@@ -770,6 +774,7 @@ export function filesFace(
       }
       const request = {
         query, excludedPaths, includeHidden: showHidden, respectGitignore, ...finding === undefined ? {} : { matching: finding.matching },
+        ...isAfterChange ? { isListedAnew: true } : {},
       }
       search(owner.keyOf(cwd), request, controller.signal).then((answer) => {
         settle(answer.ok
@@ -787,10 +792,10 @@ export function filesFace(
       })
     }
     /** Run an attached pane's search again with its current query; a pane without a query is left alone. */
-    const searchAgain = (paneId: PaneId): void => {
+    const searchAgain = (paneId: PaneId, isAfterChange = false): void => {
       const pane = panes.get(paneId)
       if (pane?.following === undefined) return
-      runSearch(paneId, pane, pane.following.cwd)
+      runSearch(paneId, pane, pane.following.cwd, isAfterChange)
     }
     const follow = (paneId: PaneId, pane: PaneRecord, cwd: string): void => {
       if (pane.following?.cwd === cwd) return
@@ -1020,7 +1025,7 @@ export function filesFace(
       refresh: (paneId) => {
         const pane = panes.get(paneId)
         void pane?.root?.refreshTree()
-        searchAgain(paneId)
+        searchAgain(paneId, true)
       },
       setAutoRefresh: (paneId, enabled) => {
         actions.autoRefresh(paneId, enabled)
@@ -1035,15 +1040,14 @@ export function filesFace(
         for (const path of [...root.children.keys()]) void root.collapse(path)
         actions.collapsedAll(paneId)
       },
-      selectedEntries: (paneId) => {
-        const pane = store.getSnapshot().byPane[paneId]
-        const result = pane?.search?.result
-        const trees = [...result?.kind === 'found' ? [result.tree] : [], ...pane?.tree === undefined ? [] : [pane.tree]]
-        return selectedIn(trees, pane?.selection.picked ?? [])
-      },
       selectEntries: (paneId, paths, takesKeyboard) => {
         const last = paths.at(-1)
-        if (last === undefined) return
+        if (last === undefined) {
+          actions.selected(paneId, NO_SELECTION)
+          const pane = panes.get(paneId)
+          if (takesKeyboard && pane !== undefined) focusTree(pane)
+          return
+        }
         actions.selected(paneId, { picked: paths, focus: last, anchor: paths[0] })
         actions.revealAsked(paneId, { key: last, takesKeyboard })
       },
@@ -1066,7 +1070,7 @@ export function filesFace(
         face.openDirectory(paneId, parentOf(tree, path))
         face.selectEntries(paneId, [path], takesKeyboard)
       },
-      async expandAll(paneId, path, skips, signal) {
+      async expandAll(paneId, path, shown, skips, signal) {
         const waiting = [path]
         let rowCount = 0
         while (waiting.length > 0) {
@@ -1076,10 +1080,10 @@ export function filesFace(
           for (const directory of opened) face.openDirectory(paneId, directory)
           if (!await listed(paneId, opened, signal)) return 'stopped'
           const found = opened.flatMap((directory) => {
-            const entries = face.listedIn(paneId, directory) ?? []
+            const entries = (face.listedIn(paneId, directory) ?? []).map(entry => ({ ...entry, path: childPath(directory, entry.name) }))
+              .filter(entry => isShownEntry(shown, entry.name, entry.path))
             rowCount += entries.length
             return entries.filter(entry => entry.type === 'directory' && entry.link === undefined)
-              .map(entry => ({ path: childPath(directory, entry.name), name: entry.name }))
           }).filter(directory => !skips(directory.path, directory.name))
           waiting.push(...found.map(directory => directory.path))
         }
@@ -1179,7 +1183,8 @@ export function filesFace(
         walkToDirectory(pane, path, replacesDrawing)
         step(paneId, pane)
       },
-      retrySearch: searchAgain,
+      retrySearch: (paneId) => { searchAgain(paneId) },
+      searchChanged: (paneId) => { searchAgain(paneId, true) },
       leaveSearch(paneId, { takesKeyboard, to }) {
         const pane = panes.get(paneId)
         const drawn = store.getSnapshot().byPane[paneId]

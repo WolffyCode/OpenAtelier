@@ -9,9 +9,12 @@
  * reader types, and reads the list back from a stored value; the Host's
  * workspace search applies the rules.
  *
+ * How a typed path is read is the Host search's, in `@deepseek-ai/dsh-api-workspace-files/excluded-paths`.
+ *
  * The list records no origin: a default path the reader removed and then
  * added again by hand counts as a default that is present.
  */
+import { normalizeRulePath, type RuleInvalidReason } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
 
 /** One exclusion rule as the settings list shows and stores it. */
 export interface ExclusionRule {
@@ -20,14 +23,6 @@ export interface ExclusionRule {
   /** Whether the search leaves this path out now. */
   readonly enabled: boolean
 }
-
-/** Why a typed rule path was refused; each reason has its own `settings.invalid.*` line. */
-export type RuleInvalidReason = 'empty' | 'nul' | 'absolute' | 'parent' | 'glob'
-
-/** A typed rule path after normalization, or why it was refused. */
-export type RulePathResult =
-  | { readonly kind: 'ok'; readonly path: string }
-  | { readonly kind: 'invalid'; readonly reason: RuleInvalidReason }
 
 /** The search panel's persisted choices. */
 export interface WorkspaceSearchPreferences {
@@ -49,36 +44,6 @@ const DEFAULT_EXCLUDED_PATHS: readonly string[] = [
   '.git', '.hg', '.next', '.pnpm-store', '.svn', '.turbo', '.yarn', 'build', 'coverage', 'dist', 'node_modules',
   '.DS_Store', '.Spotlight-V100', '.Trashes', '.fseventsd', 'Thumbs.db', 'desktop.ini', '$RECYCLE.BIN', 'System Volume Information',
 ]
-
-/** Characters that would make a literal path read as a pattern. */
-const GLOB = /[*?[\]{}!]/
-
-/**
- * Normalize a typed rule path: trim it, turn `\` into `/`, merge repeated
- * `/`, and drop leading `./`, trailing `/`, and whitespace exposed at either
- * edge. Internal whitespace stays unchanged.
- *
- * Refuses an empty path, one containing NUL, an absolute one (leading `/`, a
- * drive letter such as `C:`, or `~`, including prefixes exposed by dropping
- * leading `./` and whitespace), one with a `.` or `..` segment, and one
- * containing a glob character (`* ? [ ] { } !`). Other characters, such as
- * `$` and spaces, are kept literally.
- * @param input - the text the reader typed.
- * @returns the normalized path, unchanged by normalization again, or why it was refused.
- */
-export function normalizeRulePath(input: string): RulePathResult {
-  const slashed = input.trim().replace(/\\/g, '/')
-  if (slashed === '') return { kind: 'invalid', reason: 'empty' }
-  if (slashed.includes('\0')) return { kind: 'invalid', reason: 'nul' }
-  const relative = slashed.replace(/\/{2,}/g, '/').replace(/^(?:\s|\.\/)+/, '')
-  if (slashed.startsWith('/') || /^(?:\/|~|[A-Za-z]:)/.test(relative)) return { kind: 'invalid', reason: 'absolute' }
-  // Anchor the suffix scan at the start so long internal whitespace is not scanned repeatedly.
-  const path = relative.replace(/^(.*[^\s/])?[\s/]*$/s, '$1')
-  if (GLOB.test(path)) return { kind: 'invalid', reason: 'glob' }
-  if (path === '') return { kind: 'invalid', reason: 'empty' }
-  if (path.split('/').some(segment => segment === '.' || segment === '..')) return { kind: 'invalid', reason: 'parent' }
-  return { kind: 'ok', path }
-}
 
 /**
  * A rule list with every rule enabled.
