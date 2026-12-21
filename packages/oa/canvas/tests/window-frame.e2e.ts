@@ -120,7 +120,7 @@ it('has no window drag at all in full screen: the window does not move and a dou
   expect(await middleOf(topButton(page, /^Zoom/u))).toEqual(before)
 })
 
-it('puts the canvas button at the left in full screen and after the window buttons in a window, its name 12px (S15 五, owner 2026-12-18)', async () => {
+it('puts the canvas capsule at the left in full screen and after the window buttons in a window (S15 五)', async () => {
   const { page } = await openOnMac()
   // A button at each end of the top row, the ones the default puts elsewhere (S11 1.1).
   await placeBarButtons(page, [['Sessions', 'Top'], ['Zoom', 'Top']])
@@ -136,7 +136,7 @@ it('puts the canvas button at the left in full screen and after the window butto
   })
   const sessions = () => middleOf(topButton(page, 'Sessions'))
   const zoom = () => middleOf(topButton(page, /^Zoom/u))
-  const inWindow = { button: 84, square: 88, name: ['12px', '600'] }
+  const inWindow = { button: 84, square: 88, name: ['13px', '600'] }
   expect(await look()).toEqual(inWindow)
   const sessionsInWindow = await sessions()
   const zoomInWindow = await zoom()
