@@ -1158,9 +1158,11 @@
 | 0307-D6 | `apps/desktop/scripts/package-target.ts` | 在品牌包存在后打入桌面 Host 的私有插件 |
 | 0307-VI | `apps/desktop/scripts/smoke-channel.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/scripts/smoke-network.mjs` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0311-D25 | `apps/desktop/scripts/smoke-network.mjs` | 断网守卫放行本机套接字文件，私有守护进程走它 |
 | 0307-VI | `apps/desktop/scripts/smoke-runtime.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/src/host-process.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/tests/smoke-network.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0311-D25 | `apps/desktop/tests/smoke-network.spec.ts` | 断网守卫放行本机套接字文件的用例 |
 | 0307-VI | `apps/desktop/tests/smoke-runtime.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0308-C1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 无凭据发送时按错误码显示行内提示，保留错误码 |
 | 0308-C1 | `packages/client/ui-chat/src/client/locale.ts` | 八种语言说明如何在设置中配置提供商或选择已有模型 |
@@ -1845,15 +1847,18 @@
 | 0321-D1145 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
 | 0311-D23 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
 | 0311-D24 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
+| 0311-D25 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
 | 0311-D23 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
 | 0311-D24 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
+| 0311-D25 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
 | 0311-D23 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记 Claude 模块 |
 | 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
 | 0311-D23 | `pnpm-lock.yaml` | Claude 模块的导入项，第三方依赖不变 |
 | 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
+| 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 
 ## 迁走
