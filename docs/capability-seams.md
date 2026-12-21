@@ -9,6 +9,8 @@ A service can be a core spine service, a swappable capability seam, a bundle/com
 flowchart LR
   pkg__openatelier_hosts["@openatelier/hosts"]
   svc_localHostIdentity["ctx.localHostIdentity<br/>Local Host identity"]
+  pkg__openatelier_component_files["@openatelier/component-files"]
+  svc_fileChanges["ctx.fileChanges<br/>File tree changes"]
   pkg_device_hub["device-hub"]
   svc_deviceHub["ctx.deviceHub<br/>Device directory"]
   pkg_remote_config["remote-config"]
@@ -392,6 +394,7 @@ flowchart LR
   pkg_experimental_liveshare["experimental-liveshare"]
   svc_liveshareShares["ctx.liveshareShares<br/>Owner share management Remote"]
   pkg__openatelier_canvas --> svc_canvasStore
+  pkg__openatelier_component_files --> svc_fileChanges
   pkg__openatelier_hosts --> svc_localHostIdentity
   pkg_action_cards --> svc_actionCards
   pkg_agent --> svc_agents
@@ -646,6 +649,7 @@ flowchart LR
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
   svc_execHostOption --> pkg_tool_exec_host
+  svc_fileChanges --> pkg__openatelier_component_files
   svc_fileUploads --> pkg_api_session_controller
   svc_forge --> pkg_experimental_client_ui_forge
   svc_forge --> pkg_experimental_forge_session
@@ -813,6 +817,7 @@ flowchart LR
 | ctx key | Role | Owner | Implementations | Direct consumers | Companion plugins | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | `ctx.localHostIdentity` | `service` | `@openatelier/hosts` | - | `@openatelier/hosts` | - | Persists a UUID and host name per application data directory for the connected browser’s host list. |
+| `ctx.fileChanges` | `service` | `@openatelier/component-files` | - | `@openatelier/component-files` | - | Makes, moves, copies, trashes and puts back the items of a file tree tab for its owner. |
 | `ctx.deviceHub` | `service` | [`device-hub`](../packages/host/device-hub) | - | - | - | Associates authenticated Peers with device identities and counts live browser streams for the owner’s device list. |
 | `ctx.remoteConfig` | `core` | [`remote-config`](../packages/boot/remote-config) | - | - | - | Retrieves and persists validated configuration by default on Desktop; consumers own the resulting product behavior. |
 | `ctx.remoteConnection` | `service` | [`client-remote-connection`](../packages/client/remote-connection) | - | - | - | Owns QR invitations, approved pairing requests, Remote browser credentials and the anonymous login document; its Client provides approval controls and an independent Token-link shortcut. |

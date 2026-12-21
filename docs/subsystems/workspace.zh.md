@@ -280,6 +280,45 @@ Host service backing the generated `ctx.remote.directoryPicker` namespace. The s
 
 Source: [`packages/api/workspace-controller/src/directory-picker.ts`](../../packages/api/workspace-controller/src/directory-picker.ts)
 
+<a id="ctxfilechanges--filechangesservice"></a>
+
+### `ctx.fileChanges` — `FileChangesService`
+
+The changes as the browser calls them.
+
+```ts cordis-catalog
+/**
+ * Make an empty file or a folder, and the folders on the way to it. An item that is there stays as it is.
+ * @param request - what, and where.
+ * @returns how much of the way was there.
+ */
+@Remote create(request: CreateRequest): Promise<CreatedEntry>
+
+/**
+ * Move or copy one item, with all that is in it.
+ * @param request - what, where to, and what to do when the name is taken.
+ * @param signal - stops a copy, which leaves nothing behind.
+ * @returns how far a copy is, and at last what the item is called there.
+ */
+@Remote({ mode: 'stream' }) transfer(request: TransferRequest, signal: AbortSignal): AsyncIterable<TransferFrame>
+
+/**
+ * Move items to the trash.
+ * @param places - the items; one with a mark goes only while it is what the mark says.
+ * @returns a receipt or a reason for each, in their order.
+ */
+@Remote trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]>
+
+/**
+ * Put items back from the trash to where they were.
+ * @param receipts - what {@link trash} or {@link transfer} gave for them since the application started.
+ * @returns what became of each, in their order.
+ */
+@Remote restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]>
+```
+
+Source: [`packages/oa/component-files/src/index.ts`](../../packages/oa/component-files/src/index.ts)
+
 <a id="ctxterminalcontroller--terminalcontroller"></a>
 
 ### `ctx.terminalController` — `TerminalController`

@@ -1197,6 +1197,11 @@
 | 0321-D1216 | `packages/client/ui-sidebar-files/README.md` | 文件树的名字行、变暗、控制项写进说明 |
 | 0321-D1216 | `packages/client/ui-sidebar-files/README.zh.md` | 文件树的名字行、变暗、控制项写进说明 |
 | 0321-D1216 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 去掉嵌套的三元，行为不变 |
+| 0321-D1217 | `docs/capability-seams.i18n.yaml` | 写文件服务进关系图 |
+| 0321-D1217 | `docs/capability-seams.md` | 写文件服务进关系图 |
+| 0321-D1217 | `docs/capability-seams.zh.md` | 写文件服务进关系图 |
+| 0321-D1217 | `docs/subsystems/workspace.md` | 写文件服务进工作区这一页 |
+| 0321-D1217 | `docs/subsystems/workspace.zh.md` | 写文件服务进工作区这一页 |
 
 ## 定制
 
