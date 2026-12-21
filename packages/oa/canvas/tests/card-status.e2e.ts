@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { expectedAccent } from './support/expected-accent.ts'
 import { build } from 'vite'
 import tsconfigPaths from 'vite-tsconfig-paths'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 /** What the page publishes on `window.oaStatusFixture`. */
