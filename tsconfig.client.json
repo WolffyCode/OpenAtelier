@@ -148,8 +148,6 @@
     { "path": "./packages/oa/component-chat-tree" },
     { "path": "./packages/oa/component-editor" },
     { "path": "./packages/oa/component-files/tsconfig.client.json" },
-    // Its client suites change real folders through the Host half, which merges nothing into the Context.
-    { "path": "./packages/oa/component-files/tsconfig.host.json" },
     { "path": "./packages/oa/component-terminal" },
     { "path": "./packages/oa/chat-content-embedded/tsconfig.client.json" },
     { "path": "./packages/oa/chat-agent-sessions" },
