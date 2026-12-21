@@ -18,10 +18,10 @@ function pluginPackage(): string {
     writeFileSync(join(root, path), text)
   }
   write('.claude-plugin/plugin.json', JSON.stringify({ name: 'notes-helper', version: '1.2.0', description: 'Keeps notes tidy' }))
-  write('skills/tidy/SKILL.md', '---\nname: tidy\ndescription: Tidy the notes\n---\nTidy them.\n')
+  write('skills/tidy/SKILL.md', '---\nname: tidy\ndescription: Tidy the notes\nallowed-tools: Bash(git add:*)\n---\nTidy them.\n')
   write('commands/sort.md', '---\ndescription: Sort the notes\n---\nSort them.\n')
   write('hooks/hooks.json', JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: './check.sh' }] }] } }))
-  write('.mcp.json', JSON.stringify({ mcpServers: { notes: { command: 'npx', args: ['notes-server'] } } }))
+  write('.mcp.json', JSON.stringify({ mcpServers: { notes: { command: 'npx', args: ['notes-server'], env: { NOTES_KEY: '${ANTHROPIC_API_KEY}', NOTES_HOME: '/notes' } } } }))
   return root
 }
 
@@ -46,7 +46,7 @@ async function extensionsPage() {
   return { ...window, section: page.locator('[data-oa-extensions]'), open, shoot }
 }
 
-it('shows what a plugin brings and runs before it is added, then turns it off, has a change confirmed and removes it', async () => {
+it('shows what a plugin brings and runs before it is added, then turns it off, takes over a change and removes it', async () => {
   const { page, section, open, shoot } = await extensionsPage()
   const path = section.getByRole('textbox', { name: /Full path/u })
   await path.fill('/no/such/plugin')
@@ -60,7 +60,11 @@ it('shows what a plugin brings and runs before it is added, then turns it off, h
   await preview.getByText('notes-helper').waitFor()
   const runs = preview.locator('[data-oa-plugin-runs]')
   await runs.getByText('./check.sh').waitFor()
-  await runs.getByText('npx notes-server').waitFor()
+  await runs.getByText('npx notes-server', { exact: true }).waitFor()
+  await runs.getByText('NOTES_HOME=/notes').waitFor()
+  await runs.getByText('Hands ANTHROPIC_API_KEY to npx notes-server').waitFor()
+  await preview.locator('[data-oa-plugin-allows]').getByText('Bash(git add:*)').waitFor()
+  await preview.getByText('Whatever a plugin runs can read the agent’s environment').waitFor()
   expect(await preview.innerText()).toMatch(/Own\s+None of it works/u)
   await preview.getByText('Hooks: not available — This agent runs no hooks').waitFor()
   await preview.getByRole('button', { name: 'Add', exact: true }).scrollIntoViewIfNeeded()
@@ -74,18 +78,19 @@ it('shows what a plugin brings and runs before it is added, then turns it off, h
   await expect.poll(() => isOn.getAttribute('aria-checked')).toBe('true')
   await isOn.click()
   await expect.poll(() => isOn.getAttribute('aria-checked')).toBe('false')
+  await plugin.getByText('Off. A conversation that runs keeps it').waitFor()
   await shoot('62-plugin-added')
 
-  // The package runs something else now, which the user has not agreed to.
+  // Its directory holds something else now, which the user has not agreed to: the copy stays as it was.
   writeFileSync(join(root, 'hooks/hooks.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: './other.sh' }] }] } }))
   await page.reload()
   await open()
-  await plugin.getByText('Changed: confirm it to use it again').waitFor()
-  await shoot('63-plugin-changed')
-  await plugin.getByRole('button', { name: 'Review' }).click()
+  await plugin.getByText('Its directory has new contents').waitFor()
+  await shoot('63-plugin-update')
+  await plugin.getByRole('button', { name: 'Update…' }).click()
   await runs.getByText('./other.sh').waitFor()
   await preview.getByRole('button', { name: 'Add', exact: true }).click()
-  await plugin.getByRole('button', { name: 'Review' }).waitFor({ state: 'hidden' })
+  await plugin.getByRole('button', { name: 'Update…' }).waitFor({ state: 'hidden' })
 
   await plugin.getByText('Details').click()
   await plugin.getByRole('button', { name: 'Remove' }).click()

@@ -11,7 +11,7 @@ import type { AgentSessionsKey } from '../locales.ts'
 /** What the settings page does, each rejecting with the reason in the user's words. */
 export interface ExtensionActions {
   inspect(path: string): Promise<PluginPreview>
-  /** Add a package as the user saw it, or agree to one that changed. */
+  /** Add a package as the user saw it, or take over what its directory holds now. */
   add(preview: PluginPreview): Promise<void>
   setPluginEnabled(id: PluginId, enabled: boolean): Promise<void>
   removePlugin(id: PluginId): Promise<void>
@@ -70,8 +70,11 @@ export class Extensions implements ExtensionActions {
     const result = await call
     if (result.ok) return result.value
     const meanings: Partial<Record<string, AgentSessionsKey>> = { 'oa/invalid': invalid, 'oa/stale': 'extension.changed' }
-    const key = meanings[result.error.code]
+    const { code, details } = result.error
+    const key = meanings[code]
     if (key === undefined) throw explained(result.error, this.translate)
-    throw new RemoteError('session/source-refused', this.translate(key), {}, { cause: result.error })
+    // The Host's own reason, such as the file that cannot be read, is only there in English.
+    const reason = 'reason' in details && typeof details.reason === 'string' ? `\n${details.reason}` : ''
+    throw new RemoteError('session/source-refused', this.translate(key) + reason, {}, { cause: result.error })
   }
 }

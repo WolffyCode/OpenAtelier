@@ -700,6 +700,7 @@ it('asks before starting in a directory that runs things of its own', async () =
   const body = card.locator('[data-approval-scroll]')
   for (const named of [
     'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh', 'Plugin helper', 'MCP notes: npx notes', 'Plugin far',
+    'NOTES_KEY=${FIXTURE_KEY}', 'Hands FIXTURE_KEY to npx notes',
     'These plugins cannot be read', '.fixture/broken.json', 'It lets these through:', 'permissions.allow: Bash(npm:*)',
   ]) expect(await body.innerText()).toContain(named)
   await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)

@@ -104,6 +104,7 @@ function ServerRow({ server, actions, onEdit, t }: {
       <Button size="sm" disabled={isBusy} onClick={removal.open}>{t('remove')}</Button>
       <Switch checked={enabled} disabled={isBusy} label={t('enable', { name })} onChange={enable} />
     </div>
+    {!enabled && <p className={css.empty}>{t('off')}</p>}
     <Failure text={failure} />
     <ConfirmRemoval dialog={removal} title={t('mcp.removeTitle', { name })} words={{ cancel: t('cancel'), remove: t('remove') }} remove={remove} />
   </li>

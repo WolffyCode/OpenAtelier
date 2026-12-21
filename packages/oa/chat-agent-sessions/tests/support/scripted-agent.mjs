@@ -438,7 +438,8 @@ export function apply(ctx, config) {
       trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
-        { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
+        { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper',
+          variables: [{ name: 'NOTES_KEY', value: '${FIXTURE_KEY}' }], takes: [{ name: 'FIXTURE_KEY', isSecret: true }] },
         { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
       ],
       plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],

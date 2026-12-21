@@ -53,6 +53,8 @@ export function AgentDock({
   const { unsettled, lost, arrived } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
   const withoutSecret = useStates(states => (states.get(sessionId)?.mcpServers ?? [])
     .filter(server => server.problem === 'secret-missing').map(server => server.name).join(', '))
+  const unusable = useStates(states => (states.get(sessionId)?.plugins ?? [])
+    .filter(plugin => plugin.problem === 'unusable').map(plugin => plugin.name).join(', '))
   const isHeld = useStates((states) => {
     const state = states.get(sessionId)
     return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
@@ -77,6 +79,7 @@ export function AgentDock({
   const again = useCallback(() => { run(resend) }, [run, resend])
   const goOn = useCallback(() => { run(sendWaiting) }, [run, sendWaiting])
   const seeProblems = useCallback(() => { setSeen(see(problems)) }, [problems])
+  const seeUnusable = useCallback(() => { setSeen(see(unusable)) }, [unusable])
   const seeSecret = useCallback(() => { setSeen(see(withoutSecret)) }, [withoutSecret])
 
   if (lost !== undefined && hasOtherDraft) {
@@ -95,6 +98,9 @@ export function AgentDock({
   }
   if (withoutSecret !== '' && !seenProblems.has(withoutSecret)) {
     return <Strip text={t('mcp.secretMissing', { names: withoutSecret })} action={t('settings.seen')} isBusy={false} onAct={seeSecret} />
+  }
+  if (unusable !== '' && !seenProblems.has(unusable)) {
+    return <Strip text={t('plugins.unusable', { names: unusable })} action={t('settings.seen')} isBusy={false} onAct={seeUnusable} />
   }
   return null
 }

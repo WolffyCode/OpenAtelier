@@ -1,7 +1,7 @@
 /** Agent plugins: what was added, and what a package would bring and run before it is. */
 import { useCallback, useState, type ChangeEvent } from 'react'
 import { Button, Input, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PluginContents, PluginEntry, PluginPart, PluginPreview, PluginReach } from '@openatelier/agent-contracts/extensions'
+import type { PluginContents, PluginEntry, PluginPart, PluginPreview, PluginReach, PluginRun } from '@openatelier/agent-contracts/extensions'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { ConfirmRemoval, Failure, useAction, useDialog } from './action.tsx'
 import css from './Extensions.module.css'
@@ -98,13 +98,15 @@ function PluginRow({ plugin, agents, actions, inspect, t }: {
       <div className={css.grow}>
         <div className={css.name}>
           {name}{version !== undefined && <span className={css.faint}>{version}</span>}
+          {plugin.hasUpdate === true && <Tag tone="neutral">{t('plugins.hasUpdate')}</Tag>}
           {status !== 'ready' && <Tag tone="warning">{t(`plugins.status.${status}`)}</Tag>}
         </div>
         {description !== '' && <p className={css.intro}>{description}</p>}
       </div>
-      {status === 'changed' && <Button size="sm" variant="outline" onClick={review}>{t('plugins.review')}</Button>}
+      {(plugin.hasUpdate === true || status === 'missing') && <Button size="sm" variant="outline" onClick={review}>{t(status === 'missing' ? 'plugins.look' : 'plugins.review')}</Button>}
       <Switch checked={enabled} disabled={isBusy} label={t('enable', { name })} onChange={enable} />
     </div>
+    {!enabled && <p className={css.empty}>{t('off')}</p>}
     <Failure text={plugin.problem} />
     <Failure text={failure} />
     <details className={css.details}>
@@ -133,7 +135,7 @@ function partsOf({ skills, commands, agents, hooks, mcpServers, other }: PluginC
 
 /** What a package brings, what of it each agent leaves out, and what runs on its own. */
 function Contents({ plugin, agents, t }: {
-  plugin: Pick<PluginEntry, 'contents' | 'reach' | 'runs'>
+  plugin: Pick<PluginEntry, 'contents' | 'reach' | 'runs' | 'allows'>
   agents: readonly AgentEntry[]
   t: Words
 }) {
@@ -149,11 +151,27 @@ function Contents({ plugin, agents, t }: {
     })}
     {plugin.runs.length > 0 && <div className={css.runs} data-oa-plugin-runs="">
       <strong>{t('plugins.runs')}</strong>
-      <ul>{plugin.runs.map(({ kind, name, command }) => <li key={`${kind} ${name} ${command}`}>
-        <span>{t(`run.${kind}`)} · {name}</span><code>{command}</code>
-      </li>)}</ul>
+      <ul>{plugin.runs.map(run => <RunRow key={`${run.kind} ${run.name} ${run.command}`} run={run} t={t} />)}</ul>
     </div>}
+    {plugin.allows !== undefined && plugin.allows.length > 0 && <div className={css.runs} data-oa-plugin-allows="">
+      <strong>{t('plugins.allows')}</strong>
+      <ul>{plugin.allows.map(({ name, tools }) => <li key={`${name} ${tools}`}><span>{name}</span><code>{tools}</code></li>)}</ul>
+    </div>}
+    <p className={css.intro}>{t('plugins.environment')}</p>
   </>
+}
+
+/** One thing that runs, what it is given by name, and what of the agent's environment it is handed. */
+function RunRow({ run: { kind, name, command, variables = [], takes = [] }, t }: { run: PluginRun; t: Words }) {
+  const namesOf = (isSecret: boolean): string => takes.filter(taken => taken.isSecret === isSecret).map(taken => taken.name).join(', ')
+  const secrets = namesOf(true)
+  const others = namesOf(false)
+  return <li>
+    <span>{t(`run.${kind}`)} · {name}</span><code>{command}</code>
+    {variables.map(variable => <code key={variable.name}>{variable.name}={variable.value}</code>)}
+    {others !== '' && <span>{t('plugins.takes', { names: others })}</span>}
+    {secrets !== '' && <strong className={css.secret}>{t('plugins.takesSecret', { names: secrets, command })}</strong>}
+  </li>
 }
 
 function Reach({ reach: { parts }, name, t }: {
