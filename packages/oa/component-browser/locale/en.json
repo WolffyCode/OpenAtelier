@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Browser",
+    "description": "Shows web pages in canvas tabs and provides the ctx.browser service."
+  }
+}

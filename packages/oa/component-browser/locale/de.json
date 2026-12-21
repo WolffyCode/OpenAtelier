@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Browser",
+    "description": "Zeigt Webseiten in Karten des Canvases und stellt den Dienst ctx.browser bereit."
+  }
+}
