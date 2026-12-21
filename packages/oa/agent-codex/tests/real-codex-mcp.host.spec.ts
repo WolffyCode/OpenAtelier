@@ -41,18 +41,19 @@ test.skipIf(!isEnabled)('an MCP server added here reaches Codex with its secret,
     const refuseAll = async (text: string) => {
       const before = conversation.users()
       await host.send(ref, prompt(text), signal)
-      let refused = 0
+      // Counted by request, as one answered may still be listed for a moment.
+      const refused = new Set<string>()
       await until(async () => {
-        const asked = conversation.state.pending.find(request => request.kind === 'permission')
+        const asked = conversation.state.pending.find(request => request.kind === 'permission' && !refused.has(request.requestId))
         if (asked?.kind === 'permission') {
           assert.deepEqual(asked.options.map(option => option.kind), ['reject_once'], text)
+          refused.add(asked.requestId)
           await host.respond(ref, asked.requestId, { kind: 'permission', optionId: optionOf(asked, 'reject_once')!.optionId }, signal)
-          refused++
         }
         return conversation.users() > before && conversation.reply().startsWith('tool said') && await idle()
       }, replyMs, `the reply after refusing ${text}`)
-      assert.ok(refused >= 1 && !conversation.reply().includes(reversed), `${String(refused)} ${conversation.reply()}`)
-      return refused
+      assert.ok(refused.size >= 1 && !conversation.reply().includes(reversed), `${String(refused.size)} ${conversation.reply()}`)
+      return refused.size
     }
     await refuseAll('MCP mcp__keeper read_word {"colour":"teal"}')
     await refuseAll('MCP mcp__keeper read_word {"tags":["a","b"]}')

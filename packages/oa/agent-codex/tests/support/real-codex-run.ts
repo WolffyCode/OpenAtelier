@@ -3,10 +3,12 @@
  * scripted model of fake-responses.ts, for the suites that run it end to end. Optional and local only: it runs when
  * OA_REAL_CODEX=1 and a `codex` command is found.
  */
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
@@ -187,6 +189,43 @@ export async function until<T>(condition: Check<T>, timeoutMs: number, what: str
     if (value) return value
     if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
     await new Promise(resolve => setTimeout(resolve, pollMs))
+  }
+}
+
+/** A hook as Codex lists it for a directory. */
+export interface ListedHook {
+  readonly key: string
+  readonly currentHash: string
+  readonly trustStatus: string
+}
+
+/** Asks Codex's own app server, as the run's `codex` command, which hooks it finds for a directory.
+ * @param run The run's directories.
+ * @param cwd The directory, trusted for this start as a Session there is.
+ * @returns Its hooks, with the hash a user trusts one by.
+ */
+export async function hooksOf(run: Run, cwd: string): Promise<ListedHook[]> {
+  const { paths } = run
+  const env = { PATH: `${paths.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: paths.home, CODEX_HOME: paths.codex }
+  const child = spawn(join(paths.bin, 'codex'), ['app-server', '-c', `projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`], {
+    cwd, env, stdio: ['pipe', 'pipe', 'ignore'],
+  })
+  try {
+    const answers = new Map<number, (result: unknown) => void>()
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      const message = JSON.parse(line) as { id?: number; method?: string; result?: unknown }
+      if (message.id !== undefined && message.method === undefined) answers.get(message.id)?.(message.result)
+    })
+    const call = (id: number, method: string, params: unknown) => new Promise<unknown>((resolve) => {
+      answers.set(id, resolve)
+      child.stdin.write(`${JSON.stringify({ id, method, params })}\n`)
+    })
+    await call(1, 'initialize', { clientInfo: { name: 'oa-test', title: 'oa-test', version: '1' }, capabilities: { experimentalApi: true } })
+    child.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`)
+    const listed = await call(2, 'hooks/list', { cwds: [cwd] }) as { data: { hooks: ListedHook[] }[] }
+    return listed.data.flatMap(({ hooks }) => hooks)
+  } finally {
+    child.kill()
   }
 }
 

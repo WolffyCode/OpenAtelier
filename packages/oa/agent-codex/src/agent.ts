@@ -69,6 +69,9 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     defaultModeId: 'auto',
     // Planning is a switch of its own beside the mode (paseo 0.22.2 CodexProviderOptionsSchema `plan_mode`).
     switchCategories: { plan_mode: 'planning' },
+    // Paseo 0.22.2 makes up Codex's plan approval after the turn and, on a refusal, tells Codex nothing
+    // (handlePlanPermissionResponse), so the user's note on what to change is sent as the next message.
+    dropsPlanNote: true,
     commands: appCommands,
     hiddenCommands: [],
     // A Session's history is in the Codex home of the connection it was created on, which another one cannot read.

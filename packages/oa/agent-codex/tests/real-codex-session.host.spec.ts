@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -15,7 +15,7 @@ import { test } from 'vitest'
 import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
-  agentId, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
+  agentId, follow, hooksOf, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
 } from './support/real-codex-run.ts'
 
 const server = join(import.meta.dirname, 'fixtures', 'word-server.mjs')
@@ -72,6 +72,10 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     const echoed = await answered([text('ECHO'), file, folder, excerpt])
     const parts = [`@"${join(paths.work, 'my notes.txt')}"`, `@${join(paths.work, 'docs')}`, "const ship = 'Marigold'"]
     for (const part of parts) assert.ok(echoed.includes(part), `${part} in ${echoed}`)
+    // Codex reads the hook, and leaves it untrusted, so it did not run.
+    const [hook] = await hooksOf(run, paths.work)
+    assert.ok(hook, 'Codex lists the hook')
+    assert.equal(hook.trustStatus, 'untrusted', JSON.stringify(hook))
     assert.ok(!existsSync(hooked), 'the hook of the project did not run')
     // 3. A skill is named to Codex, which hands the model its instructions.
     await answered([text('/harbour')])
@@ -101,25 +105,36 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await until(() => session().queueHeld === true, replyMs, 'the queue to be held')
     await promote(held)
     await until(async () => conversation.reply() === 'held' && await idle(), replyMs, 'the held message to be answered')
-    assert.ok(!fake.seen.some(request => request.prompt === 'SAY withdrawn'), 'the message taken back never reached the model')
+    assert.ok(!fake.seen.some(request => request.users.some(user => user.includes('SAY withdrawn'))), 'the message taken back never reached the model')
     await assert.rejects(withdraw(brandString<MessageId>('nowhere')))
     // 6. The same operation sent twice is one message.
     const usersBefore = conversation.users()
     const twice = { ...prompt('SAY once'), operationId: operation('twice') }
     const receipts = await Promise.all([host.send(ref, twice, signal), host.send(ref, twice, signal)])
     await until(async () => conversation.reply() === 'once' && await idle(), replyMs, 'the reply sent once')
-    assert.deepEqual([receipts[0].messageId === receipts[1].messageId, conversation.users() - usersBefore], [true, 1])
-    // 7. A plan is sent back with a word on what to change. Paseo 0.22.2 only records the plan as rejected and tells Codex
-    // nothing (handlePlanPermissionResponse), so neither the plan is carried out nor the word reaches Codex.
+    const onceAsked = fake.seen.filter(request => request.prompt === 'SAY once').length
+    assert.deepEqual([receipts[0].messageId === receipts[1].messageId, conversation.users() - usersBefore, onceAsked], [true, 1, 1])
+    // 7. A plan is sent back with a word on what to change. Paseo 0.22.2 tells Codex nothing of a refused plan
+    // (handlePlanPermissionResponse), so the word goes to Codex as the next message; without one nothing is sent.
     await host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'plan_mode', value: true }, scope))
-    await send([text('PLAN')])
-    const plan = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the plan to approve')
+    const refusePlan = async (note?: string) => {
+      await send([text('PLAN')])
+      const plan = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the plan to approve')
+      const users = conversation.users()
+      const asking = fake.seen.length
+      const reject = optionOf(plan, 'reject_once')!.optionId
+      await host.respond(ref, plan.requestId, { kind: 'permission', optionId: reject, ...note === undefined ? {} : { note } }, signal)
+      return { users, asking }
+    }
     const note = 'Split it into two steps'
-    await host.respond(ref, plan.requestId, { kind: 'permission', optionId: optionOf(plan, 'reject_once')!.optionId, note }, signal)
-    const asking = fake.seen.length
-    await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan sent back')
+    const sentBack = await refusePlan(`  ${note}\n`)
+    const told = await until(() => fake.seen.slice(sentBack.asking).find(request => request.prompt.startsWith('I did not approve the plan. What to change:')), replyMs, 'the word on the plan to reach Codex')
+    assert.ok(told.prompt.includes(note), told.prompt)
+    await until(async () => conversation.users() === sentBack.users + 1 && await idle(), replyMs, 'the word as a message of the user')
+    const silent = await refusePlan()
+    await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan sent back without a word')
     await new Promise(resolve => setTimeout(resolve, 2000))
-    assert.equal(fake.seen.length, asking, 'Codex was not asked again')
+    assert.deepEqual([fake.seen.length, conversation.users()], [silent.asking, silent.users], 'nothing more went to Codex')
     await host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'plan_mode', value: false }, scope))
     // 8. Compaction.
     await send([text('/compact')])
@@ -146,6 +161,23 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await host.send(ref, prompt('SAY back'), signal)
     await until(async () => again.users() > last && again.reply() === 'back' && await idle(), replyMs, 'the reply after the archive')
     await again.close()
+    // 10. The hook runs once the user trusts it in Codex's own configuration, and no longer once that is taken back.
+    const config = join(paths.codex, 'config.toml')
+    const untrusted = readFileSync(config, 'utf8')
+    appendFileSync(config, `[hooks.state.${JSON.stringify(hook.key)}]\ntrusted_hash = ${JSON.stringify(hook.currentHash)}\n`)
+    const sayIn = async (word: string) => {
+      const fresh = await host.create({ operationId: operation(word), hostId, agentId, cwd: paths.work, ...model }, signal)
+      const freshConversation = follow(host, fresh)
+      await host.send(fresh, prompt(`SAY ${word}`), signal)
+      await until(() => freshConversation.reply() === word, replyMs, `the reply ${word}`)
+      await freshConversation.close()
+    }
+    await sayIn('trusted')
+    assert.ok(existsSync(hooked), 'the hook trusted in Codex ran')
+    rmSync(hooked)
+    writeFileSync(config, untrusted)
+    await sayIn('untrusted')
+    assert.ok(!existsSync(hooked), 'the hook no longer trusted did not run')
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })
     await fake.close()
