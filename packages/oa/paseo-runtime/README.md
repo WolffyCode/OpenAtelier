@@ -43,6 +43,7 @@ The checks do not change prompts or cache keys.
 
 - The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A discovery that has not finished 65 seconds after it started is reported once as a Host warning. A pending shutdown blocks replacement.
 - A stop asked while a discovery is still protected returns pending for the refresh. The Host may leave: a detached process, `scripts/stop-later.mjs`, stops the daemon when the protection ends, unless another Host has taken it over by then. Any later stop by the same runtime reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop at once waits out the protection first.
+- A stop asked while the daemon still starts ends the start. When the daemon has not gone by the deadline, the same process stops it later. This also covers a stop whose time is already up.
 - The desktop package leaves out Paseo's own plugins, and Paseo has no setting that turns them off. It writes 21 `Failed to start built-in plugin` errors to the daemon's log at every start and goes on without them.
 - A protected discovery is no work of the user's, so inspection reports idle and a quit goes through without a warning. An update asked within the protection is still refused, because it needs the daemon gone.
 

@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { test } from 'vitest'
+import { test, type TestContext, vi } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { PaseoRuntime } from '../src/runtime.ts'
@@ -19,7 +19,8 @@ const script = join(import.meta.dirname, '../scripts/stop-later.mjs')
 const startMs = 90_000
 const waitMs = 500
 
-test('the daemon goes once the wait is over, and stays while its journal has a newer owner', { timeout: 2 * startMs }, async (context) => {
+/** One Host's runtime on the real daemon, and what it asks to have stopped later. */
+async function real(context: TestContext) {
   const { env } = isolation(context)
   writeFileSync(join(env.OA_DATA_ROOT, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
   const requireServer = createRequire(join(import.meta.dirname, '../package.json'))
@@ -33,6 +34,11 @@ test('the daemon goes once the wait is over, and stays while its journal has a n
     command: process.execPath, executable: 'node', environment, stopLater: (...request) => { asked.push(request) },
     timeoutMs: startMs, retries: 0, retryDelayMs: 0, report: () => {},
   })
+  return { runtime, control, environment, asked, home: env.PASEO_HOME, journal: join(env.OA_DATA_ROOT, 'oa', 'contract', 'paseo-instance.json') }
+}
+
+test('the daemon goes once the wait is over, and stays while its journal has a newer owner', { timeout: 2 * startMs }, async (context) => {
+  const { runtime, control, environment, asked } = await real(context)
   const lease = await runtime.acquire(AbortSignal.timeout(startMs))
   runtime.recordProbe('discovery', lease.generation, 'start')
   const stopped = await runtime.stop('quit', performance.now() + startMs, AbortSignal.timeout(startMs))
@@ -50,3 +56,29 @@ test('the daemon goes once the wait is over, and stays while its journal has a n
   assert.ok(daemon)
   assert.equal(await run(), null)
 })
+
+for (const { budgetMs, result } of [
+  { budgetMs: startMs, result: { kind: 'stopped' } },
+  // The Host leaves at once, and what it asked for does the rest.
+  { budgetMs: 0, result: { kind: 'pending', reason: 'timeout' } },
+]) {
+  test(`no process is left of a daemon whose Host stops while it starts and has ${budgetMs} ms for it`, { timeout: 2 * startMs }, async (context) => {
+    const { runtime, control, environment, asked, home, journal } = await real(context)
+    const waiting = assert.rejects(runtime.acquire(AbortSignal.timeout(startMs)))
+    const owner = await vi.waitFor(() => (
+      (JSON.parse(readFileSync(journal, 'utf8')) as { owner?: { pid: number; stage: string } }).owner ?? assert.fail('not started')
+    ), { timeout: startMs, interval: 20 })
+    assert.equal(owner.stage, 'acquired')
+    assert.deepEqual(await runtime.stop('quit', performance.now() + budgetMs, AbortSignal.timeout(startMs)), result)
+    const later = asked.map(request => [script, ...request.map(String)])
+    assert.equal(later.length, budgetMs === 0 ? 1 : 0)
+    for (const request of later) {
+      const child = spawn(process.execPath, request, { env: { ...environment, PASEO_HOME: home }, stdio: 'inherit' })
+      assert.deepEqual(await once(child, 'exit'), [0, null])
+    }
+    await waiting
+    assert.equal(await control.readDaemonInstance(home), null)
+    // Its supervisor leads the group that its workers are in.
+    assert.throws(() => process.kill(-owner.pid, 0), { code: 'ESRCH' })
+  })
+}
