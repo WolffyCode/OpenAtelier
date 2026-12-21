@@ -271,6 +271,7 @@ describe('tabs (K9 多页签)', () => {
     if (box === null) throw new Error('no tab')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await expect.poll(() => close.isVisible()).toBe(true)
+    expect(await marked.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('color(srgb 1 1 1 / 0.045)')
     expect(await marked.locator('[data-oa-tab-mark]').isVisible()).toBe(false)
     // The mark sits where the × is.
     const closeBox = await close.boundingBox()
