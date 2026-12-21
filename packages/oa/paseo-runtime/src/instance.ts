@@ -71,7 +71,7 @@ export class Instance<C extends Connection> {
     storage.verify(owner.listen)
     const credential = control.readLocalCredentialForTarget(storage.home, owner.listen)
     if (!credential) {
-      throw new Error('Private credential unavailable')
+      throw /* plain-error: The launch stops, whatever the cause. */ new Error('Private credential unavailable')
     }
     const client = config.client(owner.listen, {
       clientId: randomUUID(), clientType: 'cli', localCredential: () => credential,
@@ -103,7 +103,7 @@ export class Instance<C extends Connection> {
     const listen = await endpoint(home)
     signal.throwIfAborted()
     if (!isLocal(home, listen)) {
-      throw new Error('Private port unavailable')
+      throw /* plain-error: The launch stops, whatever the cause. */ new Error('Private port unavailable')
     }
     storage.configure(listen)
     const result = await control.startDaemonInstance({

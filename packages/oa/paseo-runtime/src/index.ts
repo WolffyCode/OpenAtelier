@@ -61,7 +61,9 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
     retries: config.retries ?? defaultRetries, retryDelayMs: config.retryDelayMs ?? defaultDelayMs,
     // Background cleanup has no caller to reject. The journal preserves work for the next launch.
     report: (error) => {
-      process.emitWarning(error instanceof Error ? error : new Error('Paseo lifecycle failure', { cause: error }))
+      process.emitWarning(error instanceof Error ? error : /* plain-error: Wraps a thrown non-Error value. */ new Error(
+        'Paseo lifecycle failure', { cause: error },
+      ))
     },
   })
   ctx.effect(() => {
@@ -117,7 +119,9 @@ async function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> 
   const cancelled = new Promise<never>((_, reject) => {
     cancel = () => {
       const reason: unknown = signal.reason
-      reject(reason instanceof Error ? reason : new Error('Operation aborted', { cause: reason }))
+      reject(reason instanceof Error ? reason : /* plain-error: Wraps an abort reason that is not an Error. */ new Error(
+        'Operation aborted', { cause: reason },
+      ))
     }
     signal.addEventListener('abort', cancel, { once: true })
   })
@@ -171,7 +175,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     const session = this.current ?? await until(this.ensureOnline(), signal)
     signal.throwIfAborted()
     if (session !== this.current || this.frozen) {
-      throw new Error('Generation unavailable')
+      throw /* plain-error: The caller waits for the next generation on any failure. */ new Error('Generation unavailable')
     }
     session.leases++
     let released = false
@@ -191,7 +195,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   // A separate check keeps the compiler from assuming the flag is still false after the launch awaits.
   private assertAccepting() {
     if (this.frozen || this.stopping) {
-      throw new Error('Runtime frozen')
+      throw /* plain-error: A frozen runtime refuses every lease alike. */ new Error('Runtime frozen')
     }
   }
 
@@ -276,7 +280,9 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     }
     const alarm = setTimeout(() => {
       session.stalls.delete(key)
-      this.config.report(new Error(`Discovery probe ${key} has not finished after ${String(protectionMs)} ms`))
+      this.config.report(/* plain-error: Reported to the Host log only. */ new Error(
+        `Discovery probe ${key} has not finished after ${String(protectionMs)} ms`,
+      ))
     }, protectionMs)
     alarm.unref()
     session.stalls.set(key, alarm)

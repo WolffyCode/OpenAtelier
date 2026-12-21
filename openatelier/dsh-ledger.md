@@ -145,13 +145,16 @@
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
 | 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明活动登记和停止结果，撤销句柄可接收本代销毁确认 |
 | 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 按登记代次冻结和逆序停止，拒绝逾期确认，撤销后解冻失败须由所有者确认销毁 |
+| 0311-D21 | `packages/workspace/workspace/src/interruptible-activity.ts` | 内置错误按错误类型规则写明理由 |
 | 0311-D1 | `packages/workspace/workspace/src/index.ts` | 工作区注册表提供活动登记表并导出类型 |
 | 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证登记变化、逆序停止、截止、解冻重试和销毁确认的代次隔离 |
 | 0311-D1 | `packages/workspace/workspace/README.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
 | 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
 | 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步登记和销毁责任移交的双语记录 |
 | 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 按时限冻结复查，拒绝忙、未知或失效的锁，解锁失败后仅在全部恢复或确认销毁时恢复准入 |
+| 0311-D21 | `apps/desktop-host/src/update-tasks.ts` | 内置错误按错误类型规则写明理由 |
 | 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 限时检查可打断活动，同一份会话清单核对提醒 |
+| 0311-D21 | `apps/desktop-host/src/quit-inspection.ts` | 内置错误按错误类型规则写明理由 |
 | 0311-D1 | `apps/desktop-host/src/authentication.ts` | 显式关停按锁状态决定更新或退出，只有认证终止或断连才触发销毁 |
 | 0311-D1 | `apps/desktop-host/src/index.ts` | 经认证通道统一分派关停原因，校验更新动作并拒绝未停净更新的确认 |
 | 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动，限制无应答请求的生命周期 |
@@ -1614,6 +1617,7 @@
 | 0311-P4 | `docs/config-catalog.zh.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
 | 0311-P4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | Paseo 的 Claude 提供方列入可加载插件 |
 | 0311-D1 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 活动登记的销毁确认参数和恢复状态 |
+| 0311-D21 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 并入 alpha-2.0 后重新生成 |
 | 0310-P1 | `pnpm-lock.yaml` | agent 协议标识和画布七个私有包 |
 | 0310-D1 | `pnpm-lock.yaml` | 三个包依赖 ui-session |
 | 0310-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 右栏三处对话插槽加 onScreen |

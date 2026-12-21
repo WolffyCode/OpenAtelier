@@ -48,7 +48,7 @@ export interface Owner {
 }
 
 /** Identity mismatches forbid both attaching and stopping. */
-export class IdentityConflict extends Error {
+export class IdentityConflict extends /* plain-error: Callers catch the class. */ Error {
   readonly code = 'conflict'
 }
 

@@ -36,7 +36,9 @@ export async function runTaskCheck<T>(lifetime: AbortSignal, budgetMs: number, c
   lifetime.throwIfAborted()
   const deadline = new AbortController()
   const signal = AbortSignal.any([lifetime, deadline.signal])
-  const timer = setTimeout(() => { deadline.abort(new Error('task inspection timed out')) }, budgetMs)
+  const timer = setTimeout(() => { deadline.abort(/* plain-error: The desktop shell only learns that the check failed. */ new Error(
+    'task inspection timed out',
+  )) }, budgetMs)
   const aborted = Promise.withResolvers<never>()
   const cancel = (): void => { aborted.reject(signal.reason) }
   signal.addEventListener('abort', cancel, { once: true })
@@ -61,7 +63,9 @@ export async function inspectDesktopTasks(ctx: Context, signal: AbortSignal) {
   const agents = ctx.get('agents')
   const jobs = ctx.get('jobs')
   const workspaces = ctx.get('workspaceRegistry')
-  if (agents === undefined || jobs === undefined || workspaces === undefined) throw new Error('task services are unavailable')
+  if (agents === undefined || jobs === undefined || workspaces === undefined) {
+    throw /* plain-error: The desktop shell only learns that the check failed. */ new Error('task services are unavailable')
+  }
   const roster = agents.list()
   const busy = hasDesktopActiveTasks(roster, jobs)
   const activity = await workspaces.activities.inspect(signal)
@@ -148,7 +152,9 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
       })
     }
     if (!activities) throw new Error('desktop update: task services are unavailable')
-    if (locked()) throw new Error('desktop update: admission already locked')
+    if (locked()) throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+      'desktop update: admission already locked',
+    )
     lock = new AbortController()
     const lifetime = AbortSignal.any([hostLifetime.signal, lock.signal])
     const version = activities.version
@@ -158,12 +164,16 @@ export function installDesktopUpdateTaskControl(ctx: Context): DesktopUpdateTask
       await activities.freeze(signal)
       signal.throwIfAborted()
       const snapshot = await inspectDesktopTasks(ctx, signal)
-      if (snapshot.activity !== 'idle') throw new Error(`desktop update: registered work is ${snapshot.activity}`)
+      if (snapshot.activity !== 'idle') throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+        `desktop update: registered work is ${snapshot.activity}`,
+      )
       return snapshot.busy
     })
     lifetime.throwIfAborted()
     if (version !== activities.version || activities !== ctx.get('workspaceRegistry')?.activities) {
-      throw new Error('desktop update: activity registrations changed')
+      throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+        'desktop update: activity registrations changed',
+      )
     }
     return busy
   }

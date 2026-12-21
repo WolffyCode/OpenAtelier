@@ -58,7 +58,9 @@ export const Config: z<Config> = z.object({
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const owner = ctx.oaHostSource.local()
   const root = process.env.OA_DATA_ROOT
-  if (!owner.isLocal || !root || !isAbsolute(root)) throw new Error('Local Host identity and OA_DATA_ROOT are required')
+  if (!owner.isLocal || !root || !isAbsolute(root)) throw /* plain-error: A deployment without identity fails at load. */ new Error(
+    'Local Host identity and OA_DATA_ROOT are required',
+  )
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
   const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
   ctx.effect(() => {

@@ -15,7 +15,7 @@ const inheritedKeys = [
 function requirePrivateOwner(stats: Stats): void {
   const isPrivate = (stats.mode & otherPermissions) === 0 && stats.uid === process.getuid?.()
   if (!isPrivate) {
-    throw new Error('Private desktop storage required')
+    throw /* plain-error: Unsafe storage stops the launch, whatever the cause. */ new Error('Private desktop storage required')
   }
 }
 
@@ -26,18 +26,18 @@ function requirePrivateOwner(stats: Stats): void {
  */
 export function preparePaseoHome(root: string, channel: string): string {
   if (!isAbsolute(root) || realpathSync(root) !== root) {
-    throw new Error('Expected a canonical desktop root')
+    throw /* plain-error: Unsafe storage stops the launch, whatever the cause. */ new Error('Expected a canonical desktop root')
   }
   requirePrivateOwner(lstatSync(root))
   const marker = join(root, 'oa-root.json')
   const stats = lstatSync(marker)
   if (!stats.isFile() || stats.nlink !== 1) {
-    throw new Error('Invalid desktop marker')
+    throw /* plain-error: Unsafe storage stops the launch, whatever the cause. */ new Error('Invalid desktop marker')
   }
   requirePrivateOwner(stats)
   const record = parseObject(readFileSync(marker, 'utf8'))
   if (!channel || record?.channel !== channel || record.formatVersion !== rootFormat) {
-    throw new Error('Desktop identity mismatch')
+    throw /* plain-error: Unsafe storage stops the launch, whatever the cause. */ new Error('Desktop identity mismatch')
   }
 
   const home = join(root, 'paseo')
@@ -47,7 +47,7 @@ export function preparePaseoHome(root: string, channel: string): string {
   }
   const directory = lstatSync(home)
   if (!directory.isDirectory() || realpathSync(home) !== home) {
-    throw new Error('Invalid private daemon directory')
+    throw /* plain-error: Unsafe storage stops the launch, whatever the cause. */ new Error('Invalid private daemon directory')
   }
   requirePrivateOwner(directory)
   return home
@@ -65,7 +65,7 @@ export function supervisorEnvironment(
   executable: 'node' | 'electron',
 ): NodeJS.ProcessEnv {
   if (!isAbsolute(home)) {
-    throw new Error('Expected an absolute private daemon directory')
+    throw /* plain-error: Unsafe storage stops the launch, whatever the cause. */ new Error('Expected an absolute private daemon directory')
   }
   const env: NodeJS.ProcessEnv = { PASEO_HOME: home }
   for (const key of inheritedKeys) {

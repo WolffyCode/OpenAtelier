@@ -20,7 +20,7 @@ const launchFiles = [
 
 function checkFile(path: string): void {
   if (realpathSync(path) !== path || !lstatSync(path).isFile()) {
-    throw new Error('Expected a regular file inside the server package')
+    throw /* plain-error: A broken deployment fails loud at load. */ new Error('Expected a regular file inside the server package')
   }
 }
 
@@ -34,19 +34,19 @@ export function serverResources(
   controlUrl = import.meta.resolve('@getpaseo/server/daemon-control'),
 ): { version: string; supervisor: string } {
   if (!isAbsolute(deploymentRoot)) {
-    throw new Error('Expected an absolute installation root')
+    throw /* plain-error: A broken deployment fails loud at load. */ new Error('Expected an absolute installation root')
   }
   const entry = fileURLToPath(controlUrl)
   const root = entry.slice(0, -control.length - sep.length)
   const deployment = realpathSync(deploymentRoot)
   if (!root.startsWith(deployment + sep) || entry !== join(root, control)) {
-    throw new Error('Unexpected daemon-control location')
+    throw /* plain-error: A broken deployment fails loud at load. */ new Error('Unexpected daemon-control location')
   }
   const manifest = join(root, 'package.json')
   checkFile(manifest)
   const metadata = parseObject(readFileSync(manifest, 'utf8'))
   if (metadata?.name !== serverPackage || metadata.version !== release) {
-    throw new Error('Unexpected Paseo release')
+    throw /* plain-error: A broken deployment fails loud at load. */ new Error('Unexpected Paseo release')
   }
   checkFile(entry)
   for (const file of launchFiles) {

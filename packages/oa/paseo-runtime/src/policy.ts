@@ -110,7 +110,7 @@ function plainCopy(value: unknown): unknown {
     text = JSON.stringify({ value })
   } catch {
     // The serializer's message may name a key or quote part of the value.
-    throw new TypeError('Claude settings must be plain data')
+    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError('Claude settings must be plain data')
   }
   return (JSON.parse(text) as { value?: unknown }).value
 }
@@ -130,12 +130,14 @@ function deepFreeze<T>(value: T): T {
 export function checkedClaudeSettings(settings: unknown): ClaudeSettings {
   const copy = plainCopy(settings)
   if (!isRecord(copy)) {
-    throw new TypeError('Claude settings must be an object')
+    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError('Claude settings must be an object')
   }
   for (const [key, value] of Object.entries(copy)) {
     const field = settingFields[key]
     if (field === undefined || !fits(value, field)) {
-      throw new TypeError(`Claude settings field ${field === undefined ? 'is not allowed' : 'is malformed'}: ${key}`)
+      throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(
+        `Claude settings field ${field === undefined ? 'is not allowed' : 'is malformed'}: ${key}`,
+      )
     }
   }
   return deepFreeze(copy)
